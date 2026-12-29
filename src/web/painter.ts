@@ -186,6 +186,9 @@ function newRunning(gl: WebGL2RenderingContext, says: Program): Running {
       screen = screen === undefined ? link(gl, program) : screen;
       gl.useProgram(program);
       gl.bindVertexArray(list);
+      if (start === undefined) {
+        turnOnShapes(gl, says);
+      }
       if (from !== start) {
         // No call says at which shape to begin. So the inputs begin there.
         start = from;
@@ -245,6 +248,9 @@ function bindShapes(gl: WebGL2RenderingContext, { inputs = [] }: Program, from: 
   for (const [k, [at, one]] of ([[28, "color"], [32, "color"], ...inputs] as const).entries()) {
     holds[one](k + 4, at);
   }
+}
+/** Each shape is one step for all of its inputs. A list of them keeps that, wherever they begin. */
+function turnOnShapes(gl: WebGL2RenderingContext, { inputs = [] }: Program): void {
   for (let input = 0; input < 6 + inputs.length; input++) {
     gl.enableVertexAttribArray(input);
     gl.vertexAttribDivisor(input, 1);

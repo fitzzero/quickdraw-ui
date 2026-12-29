@@ -58,7 +58,8 @@ void main() {
   uint what = kind.y & 15u;
   vec4 place = texelFetch(places, ivec2(0, kind.x), 0);
   seen = texelFetch(places, ivec2(1, kind.x), 0);
-  much = texelFetch(places, ivec2(2, kind.x), 0).x;
+  vec4 last = texelFetch(places, ivec2(2, kind.x), 0);
+  much = last.x;
   float scale = abs(place.w);
   float still = step(0.0, place.w);
   box = place.xyxy + vec4(shape.xy, shape.xy + shape.zw) * scale;
@@ -79,6 +80,11 @@ void main() {
   ${does}
   vec2 side = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   vec2 corner = mix(box.xy, box.zw, side) + (side * 2.0 - 1.0) * reach;
+  if (last.z > 0.0) {
+    vec4 around = texelFetch(places, ivec2(1, int(last.z)), 0);
+    around = still == 1.0 ? floor(around + HALF) : around;
+    corner = clamp(corner, around.xy, max(around.xy, around.zw));
+  }
   point = clamp(corner, seen.xy, max(seen.xy, seen.zw));
   gl_Position = vec4(point / screen * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
 }`;

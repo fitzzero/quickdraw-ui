@@ -45,12 +45,12 @@ export function raise({ shapes, places, parts }: Shot, hand: Doing): readonly Po
   const known = new Map<Part, Things>();
   /** The same by the places that a part has in the table. */
   const homes: Things[] = [];
-  for (const { part, first, home } of parts) {
+  for (const [k, { part, first, home }] of parts.entries()) {
     // The rows of a list go along with whatever that is in.
     const around = home && known.get(home.part)?.[home.at];
     const come = hand.comeOf(part);
     if (around || come?.size) {
-      const { cells, scrollers } = part.list;
+      const { cells } = part.list;
       const things = cells.map(() => around);
       // The outer ones come first, because what is on them goes along.
       for (const [at, own] of [...(come ?? [])].sort(([one], [other]) => one - other)) {
@@ -61,8 +61,8 @@ export function raise({ shapes, places, parts }: Shot, hand: Doing): readonly Po
         raised.push({ part, at, pose });
       }
       known.set(part, things);
-      for (let place = 0; place <= scrollers.length; place++) {
-        homes[first + place] = things;
+      for (let place = first; place < (parts[k + 1]?.first ?? places.count); place++) {
+        homes[place] = things;
       }
     }
   }
@@ -141,6 +141,11 @@ function placeOn(up: Up, place: number, places: Places): number {
     }
   }
   data[at + 9] = up.row;
+  // What the place around it cuts off lies on the thing as well, unless that lies flat in the window.
+  const around = data[at + 10] ?? 0;
+  const goesOn = around > 0 ? placeOn(up, around, places) : 0;
+  // The table can be another one by now.
+  places.data[at + 10] = goesOn;
   up.places.set(place, own);
   return own;
 }

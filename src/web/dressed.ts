@@ -32,5 +32,7 @@ export function dressed(
   const ruler = newRuler(twin, (then) => leaning.flat(then));
   const dresser = skin.flesh?.newDresser(skin.paper);
   dresser?.touch(hovered, held);
-  return { ruler, dresser, pen: { ...newPen(twin, ruler, pictures, skin), dresser } };
+  const isSketched: Pen["isSketched"] = (part, cell) =>
+    twin.faces?.sketched.isIn(part, cell) === true;
+  return { ruler, dresser, pen: { ...newPen(twin, ruler, pictures, skin), dresser, isSketched } };
 }

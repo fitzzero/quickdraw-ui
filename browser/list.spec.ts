@@ -3,7 +3,7 @@
 import { expect, type Locator, type Page, test } from "playwright/test";
 import { column, drawing, row as line, screen, text } from "#draw/index";
 import { write } from "#twin/write";
-import type { Playing } from "#web/play";
+import type { Playing } from "#web/playing";
 import { look } from "../demo/chats/look";
 import { chatsWith } from "../demo/chats/screen";
 import type { Setter, State } from "../demo/team/main";

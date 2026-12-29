@@ -1,7 +1,18 @@
 // Shapes of light and glass: what goes from point to point, what lies between two edges, and lines through many points. They
 // stand on the same list as boxes, from back to front. But only whoever draws some needs this one.
 import { type Run, runsOf, stepsOf, thinned } from "#engine/points";
-import { BEAM, LINK, MORE, pair, PARTS, type Point, Shapes, SHEET } from "#engine/shape";
+import {
+  BEAM,
+  LINK,
+  MORE,
+  type Paint,
+  pair,
+  PARTS,
+  type Point,
+  type Rect,
+  Shapes,
+  SHEET,
+} from "#engine/shape";
 import { faded, mixColor } from "#skin/mix";
 import type { Color } from "#skin/skin";
 
@@ -44,6 +55,9 @@ const inBytes = (part: number): number => Math.round(255 * Math.max(0, Math.min(
 export class Lights extends Shapes {
   /** The row in the table of places that light and glass get from here on. */
   place = 0;
+  override box(rect: Rect, paint: Partial<Paint> & Pick<Paint, "fill">): void {
+    super.box(rect, { place: this.place, ...paint });
+  }
   /** Light from one point to another, and on it a line with round ends. */
   beam([x, y]: Point, [u, v]: Point, beam: Beam): void {
     const { ink, until = ink, thick = 1, glow = 0, shine = SHINE } = beam;

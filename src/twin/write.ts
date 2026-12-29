@@ -2,12 +2,13 @@
 // and a server later. There's no script in it, and it needs none to look right.
 import type { Filled } from "#draw/fill";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
+import { type Sketch, sketchOf } from "#engine/sketch";
 import type { Tree } from "#bones/tree";
 import { isLong } from "#engine/list";
 import { type Cell, type Page, prepare } from "#engine/page";
 import { inDark, type Skin } from "#skin/skin";
 import { colors, hands, sizes } from "#twin/css";
-import { FIRST, firstOf, pageHtml, rowHtml } from "#twin/html";
+import { FIRST, firstOf, frameHtml, pageHtml, rowHtml, type RowsOf, type Stills } from "#twin/html";
 
 export interface Written {
   /** Its style sheets. A page shows nothing before it has them, so they come first. */
@@ -16,11 +17,39 @@ export interface Written {
   readonly body: string;
 }
 
-export function write({ drawing, screen, values }: Filled, skin: Skin): Written {
+export function write({ drawing, screen, values, behind }: Filled, skin: Skin): Written {
   const page = prepare(drawing, screen, skin);
   const part = newPart(page);
   take(part, values);
-  return { head: sheetsOf(page, drawing), body: pageHtml(page, part, rowsHtml) };
+  const stills: Stills = (one, cell) => {
+    const isPage = one === part && cell.up < 0;
+    const own = isPage ? behind : sketchOf(one, cell);
+    return own ? stillOf(own, isPage ? WINDOW : cell.size, skin, isPage) : "";
+  };
+  return { head: sheetsOf(page, drawing), body: pageHtml(page, part, rowsWith(stills), stills) };
+}
+/** Nobody knows yet how large a box is that no drawing says a size of, or a window. So it's drawn for this, and stretches. */
+const [SIZE, WINDOW] = [100, [1280, 800]] as const;
+/** The first moment of what code draws. A skin that knows day and night gets one of each, and a browser shows the right one. */
+function stillOf(
+  sketch: Sketch,
+  [wide, high]: readonly [number, number],
+  skin: Skin,
+  isBehind: boolean,
+): string {
+  const sides = skin.dark
+    ? ([
+        [skin, " by-day"],
+        [inDark(skin), " by-night"],
+      ] as const)
+    : ([[skin, ""]] as const);
+  const size = { wide: wide < 0 ? SIZE : wide, high: high < 0 ? SIZE : high };
+  return sides
+    .map(([{ paper }, when]) => {
+      const html = sketch.open().html({ ...size, paper, time: 0, isCalm: true });
+      return frameHtml(html, isBehind, when);
+    })
+    .join("");
 }
 /** The style sheets of a page: for the light, and for the dark when its skin knows about that. */
 export function sheetsOf(page: Page, drawing: Tree): string {
@@ -31,11 +60,16 @@ export function sheetsOf(page: Page, drawing: Tree): string {
   const dark = prepare(drawing, screen, inDark(skin));
   return [
     sheet(sizes(page)),
-    sheet(hands(page), BY_DAY) + sheet(hands(dark), BY_NIGHT),
+    sheet(`${hands(page)}\n.by-night{display:none}`, BY_DAY) +
+      sheet(`${hands(dark)}\n.by-day{display:none}`, BY_NIGHT),
     sheet(colors(page), COLORS + BY_DAY) + sheet(colors(dark), COLORS + BY_NIGHT),
   ].join("");
 }
-function rowsHtml(list: Cell, part: Part): string {
+const rowsWith = (stills: Stills): RowsOf => {
+  const rowsHtml: RowsOf = (list, part) => rowsIn(list, part, rowsHtml, stills);
+  return rowsHtml;
+};
+function rowsIn(list: Cell, part: Part, rowsHtml: RowsOf, stills: Stills): string {
   const given = rowsOf(part, list);
   if (!given?.items || !list.rows) {
     return "";
@@ -50,7 +84,7 @@ function rowsHtml(list: Cell, part: Part): string {
     .map((item, k) => {
       take(one, row(item as never, shared as never));
       one.number = from + k;
-      return rowHtml(one, rowsHtml, list, items.length, k === 0 ? room : 0);
+      return rowHtml(one, rowsHtml, list, items.length, k === 0 ? room : 0, stills);
     })
     .join("");
 }

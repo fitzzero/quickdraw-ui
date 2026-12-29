@@ -567,17 +567,17 @@ it.each<[what: string, code: string, says: string]>([
   [
     "a picture that says nothing",
     'export const one: Fill<typeof Team, "Logo"> = { src };',
-    "Type '{ src: string; }' is not assignable to type 'Picture'.\n  Property 'says' is missing in type",
+    "Type '{ src: string; }' is not assignable to type 'PictureOrSketch'.\n  Property 'says' is missing in type",
   ],
   [
     "the same in a row",
     'export const one = (): Fill<typeof Team, "Member"> => ({ Who: "Ada", Face: { src } });',
-    "Type '{ src: string; }' is not assignable to type 'Picture'.\n  Property 'says' is missing in type",
+    "Type '{ src: string; }' is not assignable to type 'PictureOrSketch'.\n  Property 'says' is missing in type",
   ],
   [
     "only an address",
     'export const one: Fill<typeof Team, "Logo"> = src;',
-    "Type 'string' is not assignable to type 'Picture'.",
+    "Type 'string' is not assignable to type 'PictureOrSketch'.",
   ],
   [
     "the same for one of many",

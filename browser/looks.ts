@@ -179,9 +179,15 @@ export async function expectSoon(
 const REACH = 80;
 /**
  * Fails when the engine's picture isn't the one that the browser draws of the same page. With a box, it only looks at
- * that one and at what is around it. The switch below the page is a page of its own, with a time of its own.
+ * that one and at what is around it. The switch below the page is a page of its own, with a time of its own. In places that
+ * are `loose`, a color can be as far off as on the side of a thing.
  */
-export async function expectBoth(page: Page, info: TestInfo, box?: Locator): Promise<void> {
+export async function expectBoth(
+  page: Page,
+  info: TestInfo,
+  box?: Locator,
+  loose: readonly Side[] = [],
+): Promise<void> {
   const whole = (await page.locator("#app").boundingBox()) ?? { x: 0, y: 0, ...SIZES.desk };
   const { x, y, width, height } = (await box?.boundingBox()) ?? whole;
   const [left, top] = [Math.max(0, Math.floor(x) - REACH), Math.max(0, Math.floor(y) - REACH)];
@@ -193,13 +199,13 @@ export async function expectBoth(page: Page, info: TestInfo, box?: Locator): Pro
   const take = (): Promise<Buffer> => page.screenshot({ clip });
   const engine = await take();
   await setPlain(page, true);
-  const drawn = await drawnNow(page, take, [left, top]);
+  const { html, sides } = await drawnNow(page, take, [left, top]);
+  const drawn = { html, sides: [...sides, ...loose] };
   await setPlain(page, false);
   if (isLate(page)) {
     await expectSoon(page, info, drawn, take);
   } else {
-    const { html, sides } = drawn;
-    await expectSame(page, info, { html, engine }, { ...LOOSE, sides });
+    await expectSame(page, info, { html, engine }, { ...LOOSE, sides: drawn.sides });
   }
 }
 /** Lets the browser draw the page, or the engine again. */

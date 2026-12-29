@@ -6,6 +6,8 @@ import type { Places } from "#engine/places";
 import { BEAM, CROSSED, type Rect, SHAPE, type Shapes } from "#engine/shape";
 import { isBeside, isBox, kindOf, RICH } from "#flesh/numbers";
 
+/** What code draws has the number of its box as well. So beside that box, it stands so much further. */
+const APART = 4096;
 /** The shapes of one box, in the order in which they're drawn. */
 export interface Own {
   readonly boxes: number[];
@@ -44,20 +46,36 @@ export class Index {
   homeOf(place: number): Home {
     return this.homes[place] as Home;
   }
+  /** Whether this is one of the places that a part has. */
+  isIn(part: Part, place: number): boolean {
+    return this.homes[place]?.part === part;
+  }
   /** Which one it is among those of the same sort in its box. */
   nthOf(shape: number): number {
     return this.nth[shape] ?? 0;
+  }
+  /** Whether something counts from the corner of its own box, as what code draws does. It goes along with that by itself. */
+  isApart(place: number): boolean {
+    const { part, first } = this.homeOf(place);
+    return place - first > part.list.scrollers.length;
   }
   firstOf(part: Part): number | undefined {
     return this.firsts.get(part);
   }
   ownOf(shape: number): Own {
-    const { part } = this.homeOf(placeOf(this.shapes, shape));
-    const all = this.parts.get(part) ?? [];
-    return (all[numberOf(this.shapes, shape)] ??= { boxes: [], words: [], lights: [] });
+    const place = placeOf(this.shapes, shape);
+    const all = this.parts.get(this.homeOf(place).part) ?? [];
+    const at = numberOf(this.shapes, shape) + (this.isApart(place) ? APART : 0);
+    return (all[at] ??= { boxes: [], words: [], lights: [] });
   }
-  find(part: Part, at: number): Own | undefined {
-    return this.parts.get(part)?.[at];
+  /** What a part has of a box, by its number. With `isApart`, that's what code has drawn there. */
+  find(part: Part, at: number, isApart: boolean): Own | undefined {
+    return this.parts.get(part)?.[at + (isApart ? APART : 0)];
+  }
+  /** Whether it's the one with which all that a box has begins. */
+  isFirst(shape: number): boolean {
+    const { boxes, lights } = this.ownOf(shape);
+    return (boxes[0] ?? lights[0]) === shape;
   }
   rectOf(shape: number): Rect {
     const at = shape * SHAPE;

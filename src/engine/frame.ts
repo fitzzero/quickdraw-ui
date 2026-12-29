@@ -29,6 +29,8 @@ export interface Scene {
   readonly rowsOf: (part: Part, at: number) => readonly Part[];
   /** How far a box is scrolled, in pixels of the page. */
   readonly scrolledTo: (part: Part, at: number) => number;
+  /** What code draws into a box, or behind a page. It's only asked about those that can be seen. */
+  readonly sketchedIn?: (part: Part, at: number) => Shapes | undefined;
 }
 /** Where a page lies on the screen, in pixels of the screen, and how big one of its own pixels is there. */
 export interface View {
@@ -63,14 +65,22 @@ export class Composer {
     const drawn = scene.drawnOf(part, view);
     const first = places.count;
     const views = this.place(part, view);
+    const sketches = this.sketched(part, drawn, views, first);
     let from = 0;
-    const lists = drawn.cuts.map(
-      ({ at }) => [list.cells[at] as Cell, scene.rowsOf(part, at)] as const,
+    const lists = drawn.cuts.flatMap(({ at, isSketch }) =>
+      isSketch ? [] : [[list.cells[at] as Cell, scene.rowsOf(part, at)] as const],
     );
-    for (const [k, { before }] of drawn.cuts.entries()) {
+    let nth = 0;
+    for (const { before, at, isSketch } of drawn.cuts) {
       shapes.copy(drawn.shapes, from, before, first);
       from = before;
-      const [cell, rows] = inTurn(lists, k);
+      if (isSketch) {
+        const [own, place] = sketches.get(at) ?? [];
+        shapes.copy(own ?? NOTHING, 0, own?.count ?? 0, place ?? 0);
+        continue;
+      }
+      const [cell, rows] = inTurn(lists, nth);
+      nth += 1;
       const around = views[cell.place] ?? view;
       for (const row of rows) {
         const [left, top] = standsIn(row, part, cell, around);
@@ -81,6 +91,33 @@ export class Composer {
       }
     }
     shapes.copy(drawn.shapes, from, drawn.shapes.count, first);
+  }
+  /**
+   * What code draws has a place of its own, from the corner of its box. They come right after those of the page, in the order in
+   * which they're drawn, and those that nobody sees have one as well. So they stay the same ones from picture to picture.
+   */
+  private sketched(
+    part: Part,
+    { cuts }: Drawn,
+    views: readonly View[],
+    first: number,
+  ): ReadonlyMap<number, readonly [Shapes, place: number]> {
+    const found = new Map<number, readonly [Shapes, number]>();
+    for (const { at } of cuts.filter(({ isSketch }) => isSketch)) {
+      const { place, look } = part.list.cells[at] as Cell;
+      const { isMoving, much, ...around } = views[place] as View;
+      const [left, top, seen] = windowOf(part, at, around);
+      const { scale } = around;
+      const [right, bottom] = [left + (part.w[at] ?? 0) * scale, top + (part.h[at] ?? 0) * scale];
+      const clip = { left, top, right, bottom, round: look.round * scale };
+      const own = this.places.add(left, top, scale, clip, isMoving, much, first + place);
+      const isSeen = seen.right > seen.left && seen.bottom > seen.top;
+      const shapes = isSeen ? this.scene.sketchedIn?.(part, at) : undefined;
+      if (shapes) {
+        found.set(at, [shapes, own]);
+      }
+    }
+    return found;
   }
   /**
    * Only the places of a page, for whoever keeps its shapes: the page itself has one, and so has everything inside
@@ -94,6 +131,7 @@ export class Composer {
     return views;
   }
 }
+const NOTHING = new Shapes(1);
 /** A list, and its rows from the back to the front. */
 type Rows = readonly [list: Cell, rows: readonly Part[]];
 /**
@@ -119,23 +157,32 @@ export function viewsIn(part: Part, view: View, scene: Pick<Scene, "scrolledTo">
 }
 /** What is inside of a box that scrolls: where it lies now, and what can be seen of it. */
 function scrolled(part: Part, at: number, around: View, scene: Pick<Scene, "scrolledTo">): View {
-  const { look, along, box } = part.list.cells[at] as Cell;
+  const { along, box } = part.list.cells[at] as Cell;
   const way = box.scrolls === undefined ? 1 : along;
-  const { scale, clip } = around;
-  const [left, top] = [around.x + (part.x[at] ?? 0) * scale, around.y + (part.y[at] ?? 0) * scale];
-  const by = part.isThere[at] ? whole(scene.scrolledTo(part, at) * scale, around) : 0;
+  const by = part.isThere[at] ? whole(scene.scrolledTo(part, at) * around.scale, around) : 0;
+  const [, , clip] = windowOf(part, at, around);
   return {
     ...around,
     x: around.x - (way === 0 ? by : 0),
     y: around.y - (way === 1 ? by : 0),
-    clip: {
-      left: Math.max(clip.left, left),
-      top: Math.max(clip.top, top),
-      right: Math.min(clip.right, left + (part.w[at] ?? 0) * scale),
-      bottom: Math.min(clip.bottom, top + (part.h[at] ?? 0) * scale),
-      round: look.round * scale,
-    },
+    clip,
   };
+}
+/** Where a box has its corner on the screen, and what one sees through it. */
+function windowOf(
+  { x, y, w, h, list }: Part,
+  at: number,
+  { scale, clip, ...around }: View,
+): readonly [left: number, top: number, clip: Clip] {
+  const [left, top] = [around.x + (x[at] ?? 0) * scale, around.y + (y[at] ?? 0) * scale];
+  const own = {
+    left: Math.max(clip.left, left),
+    top: Math.max(clip.top, top),
+    right: Math.min(clip.right, left + (w[at] ?? 0) * scale),
+    bottom: Math.min(clip.bottom, top + (h[at] ?? 0) * scale),
+    round: (list.cells[at] as Cell).look.round * scale,
+  };
+  return [left, top, own];
 }
 const asItIs = (size: number): number => size;
 /**

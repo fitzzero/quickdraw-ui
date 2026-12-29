@@ -1,7 +1,7 @@
 // What one says to a page that runs, and what it says back.
 import type { Filled } from "#draw/fill";
 import type { Checks } from "#engine/checks";
-import type { Screen } from "#engine/screen";
+import type { Opened, Screen } from "#engine/screen";
 import type { Skin } from "#skin/skin";
 import type { Place } from "#web/place";
 import type { Follow } from "#web/stay";
@@ -25,6 +25,8 @@ export interface Options {
   /** Says what is wrong while somebody develops: `watch(console.warn)`. Leave it out of what you ship. */
   readonly checks?: Checks | undefined;
 }
+/** Opens a screen. What it gets is called whenever the state has changed. */
+export type Begin = (onChange: () => void) => Opened;
 export interface Playing {
   /**
    * Shows the page with other values, or another page. When this comes back, the HTML is right: call it
@@ -43,6 +45,11 @@ export interface Playing {
    * skins are dressed and the engine draws, everything glides to where it belongs now.
    */
   readonly wear: (skin: Skin) => void;
+  /**
+   * Draws all that code draws by itself once more, also what lies behind the page, and nothing else. That's for numbers that
+   * flow in outside of any state. Whoever says `every` can call this as often as they like.
+   */
+  readonly redraw: () => void;
   /** For whoever makes the page bigger or smaller from outside. A browser tells nobody about that. */
   readonly measure: () => void;
   /** Ends it, and the state of its screen. The page stays in its element, as HTML that nobody looks after. */

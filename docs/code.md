@@ -14,7 +14,7 @@
 | `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                |
 | `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`: [Fields](#fields)                                          |
 | `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`                                                                                 |
-| `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures)                                                    |
+| `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures). Or [a sketch](#what-code-draws-by-itself)         |
 | `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                      |
 | A box in which others are only there in a state        | That state: `"empty"`, or several: `["online", "late"]`. For any other it's `null`. Beside other values it's called `is` |
 | Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose`. If it needs nothing, `true`      |
@@ -93,6 +93,64 @@ const face = { src: person.photo, says: person.name };
 - **A logo that one sees through** gets `letter: ""` as well. Otherwise its letter shows behind it in the HTML of a build, until the page runs.
 - **A server on another address** has to allow that a page draws its pictures: `Access-Control-Allow-Origin`.
 - **How large it can be** is one of the things that [it can't do yet](../README.md#what-it-cant-do-yet).
+
+## What code draws by itself
+
+A meter in each row, a small chart in a tile: the drawing says where it goes, as for any picture, such as `Level: picture.wide(120).high(10)`. Code gives it a sketch, and that's a function which gets a pencil.
+
+```ts
+import { faded, type Point, type Sketch, sketch } from "@fitzzero/quickdraw-ui/sketch";
+
+const meter = (part: number): Sketch =>
+  sketch(
+    `${Math.round(part * 100)} % full`,
+    (pen, { wide, high, paper }) => {
+      const [y, thick] = [high / 2, high];
+      const end = y + (wide - high) * part;
+      pen.beam([y, y], [wide - y, y], { ink: faded(paper.ink, 0.14), thick });
+      pen.beam([y, y], [end, y], { ink: 0x3f8fd8ff, thick });
+    },
+    { key: part },
+  );
+```
+
+All of it counts in pixels from the corner of its box, and nothing goes beyond that. It scrolls and glides with its row, and lies below a dialog, because it's in the same picture as everything else. A pencil has four words, and what comes later lies on what was there:
+
+| Word        | What it draws                                                                                                                                 |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pen.box`   | A flat box with a `fill`. With `edge` and `line` it has an edge inside, and with `round`, round corners                                       |
+| `pen.beam`  | From one point to another, as `thick` as you say. With the same point twice, it's a dot. `until` is its color at the other end                |
+| `pen.line`  | One line through many points, without any joint. Where a point is `undefined`, it has a gap                                                   |
+| `pen.sheet` | All that lies between an upper and a lower edge, from the color `ink` to `until`. With `covers: 0`, it's light and only adds to what is there |
+
+A beam or a line that has a `glow` shines so many pixels far, and `shine` says how bright that is, from 0 to 1. This is a chart of the last hours. It hears where the mouse is, or a finger:
+
+```ts
+const rainOf = (hours: readonly number[], point: (hour: number | undefined) => void): Sketch => {
+  let apart = 1;
+  return sketch(
+    `Rain of the last ${hours.length} hours`,
+    (pen, { wide, high }) => {
+      apart = wide / (hours.length - 1);
+      const most = Math.max(...hours);
+      const upper = hours.map((much, k): Point => [k * apart, high - (high - 4) * (much / most)]);
+      const lower = upper.map(([x]): Point => [x, high]);
+      pen.sheet(upper, lower, { ink: 0x3f8fd873, until: 0x3f8fd80d });
+      pen.line(upper, { ink: 0x3f8fd8ff, thick: 2 });
+    },
+    { onPoint: (at) => point(at && Math.round(at[0] / apart)) },
+  );
+};
+```
+
+- **What a sketch says is for whoever can't see it.** With `""`, nobody hears of it. That's right when the same stands beside it in words.
+- **With a `key`, it's only drawn again when that is another one.** Without it, each new function draws anew. So in a list, give it one.
+- **Something can lie behind a whole page:** `fill(Drawing, "Chats", { ... }, { behind: sketch("", ...) })`. It lies above the ground, and below all boxes. There, `onPoint` only hears of a mouse that is on none of them.
+- **`page.redraw()` draws all sketches once more,** for a clock or for numbers that flow in. No box is worked out again for that, and `show` doesn't run. With `every: 33`, there are at most 30 pictures a second of that one, however often you ask.
+- **It's there before its script,** on paper, and without a graphics card. Then the same function writes an SVG.
+- **When the function fails,** its box stays empty, and the console says why. Everything else goes on.
+
+[`demo/meters`](../demo/meters/sketches.ts) has all of this.
 
 ## Menus and dialogs
 

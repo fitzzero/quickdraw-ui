@@ -1,0 +1,131 @@
+// What the pencil writes for a page without an engine. `browser/sketches-picture.spec.ts` compares how both look.
+import { expect, it } from "vitest";
+import type { Point } from "#engine/shape";
+import { SvgPencil } from "#sketch/svg";
+
+const SIZE = { wide: 100, high: 40 };
+const INK = 0x336699ff;
+const drawn = (draw: (pen: SvgPencil) => void): string => {
+  const pen = new SvgPencil();
+  draw(pen);
+  return pen.html(SIZE);
+};
+const count = (html: string, what: string): number => html.split(what).length - 1;
+
+it("is as large as its box, and says nothing to whoever can't see it", () => {
+  expect(drawn((pen) => pen.box({ x: 1, y: 2, wide: 3, high: 4 }, { fill: INK }))).toBe(
+    '<svg aria-hidden="true" viewBox="0 0 100 40" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;z-index:var(--qd-deep,auto)"><rect x="1" y="2" width="3" height="4" rx="0" fill="#336699ff"></rect></svg>',
+  );
+  expect(drawn(() => undefined)).toBe("");
+});
+
+it("begins another SVG for each light, or that would only add to what is in its own", () => {
+  const dot = (pen: SvgPencil, glow: number): void =>
+    pen.beam([9, 9], [9, 9], { ink: INK, thick: 4, glow });
+  const html = drawn((pen) => {
+    dot(pen, 0);
+    dot(pen, 0);
+    dot(pen, 20);
+    dot(pen, 20);
+  });
+  const layers = html.split("<svg").slice(1);
+  expect(layers.map((layer) => layer.includes("mix-blend-mode:plus-lighter"))).toEqual([
+    ...[false, true, false, true, false],
+  ]);
+  expect(layers.map((layer) => count(layer, "<path") + count(layer, "<circle"))).toEqual([
+    ...[2, 1, 1, 1, 1],
+  ]);
+});
+
+it("lets the edge of a box lie inside of it", () => {
+  const box = { x: 10, y: 5, wide: 30, high: 20 };
+  expect(
+    drawn((pen) => pen.box(box, { fill: INK, edge: 0xffffff80, line: 2, round: 6 })),
+  ).toContain(
+    '<rect x="11" y="6" width="28" height="18" rx="5" fill="#336699ff" stroke="#ffffff80" stroke-width="2">',
+  );
+  expect(drawn((pen) => pen.box(box, { fill: INK }))).toContain(
+    '<rect x="10" y="5" width="30" height="20" rx="0" fill="#336699ff">',
+  );
+});
+
+it("ends a line at a gap, and leaves a dot where a point stands alone", () => {
+  const points: (Point | undefined)[] = [
+    [0, 1],
+    [5, 9.12345],
+    undefined,
+    [20, 3],
+    undefined,
+    [30, 3],
+    [40, 3],
+  ];
+  const html = drawn((pen) => pen.line(points, { ink: INK, thick: 3 }));
+  expect(html).toContain('d="M0 1L5 9.12"');
+  expect(html).toContain('d="M20 3L20 3"');
+  expect(html).toContain('d="M30 3L40 3"');
+  expect(count(html, "<path")).toBe(3);
+});
+
+it("gives each gradient a name of its own, also in two drawings on one page", () => {
+  const draw = (pen: SvgPencil): void => {
+    pen.beam([0, 0], [90, 9], { ink: INK, until: 0xff0000ff });
+    pen.beam([0, 0], [0, 0], { ink: INK, thick: 0, glow: 20 });
+  };
+  const ids = [drawn(draw), drawn(draw)].flatMap((html) =>
+    [...html.matchAll(/ id="(.+?)"/g)].map(([, id]) => id),
+  );
+  expect(ids).toHaveLength(4);
+  expect(new Set(ids).size).toBe(4);
+});
+
+it("lets light fall off as it does in the engine, in steps that nobody sees", () => {
+  const glow = 14;
+  const html = drawn((pen) =>
+    pen.line(
+      [
+        [0, 20],
+        [50, 20],
+        [100, 20],
+      ],
+      { ink: INK, thick: 0, glow, shine: 0.8 },
+    ),
+  );
+  const rings = [...html.matchAll(/stroke-width="(.+?)" stroke-opacity="(.+?)"/g)].map(
+    ([, wide, seen]) => [Number(wide) / 2, Number(seen)] as const,
+  );
+  /** All rings that lie over a point so far away from the line, one on top of the other. */
+  const seenAt = (far: number): number =>
+    1 - rings.reduce((left, [half, seen]) => (half > far ? left * (1 - seen) : left), 1);
+  for (let far = 0.5; far < glow; far += 0.5) {
+    // In `shone`, all pieces of a straight line add up to this.
+    const wanted = 0.8 * (1 - (far / glow) ** 2) ** 2.5;
+    expect(Math.abs(seenAt(far) - wanted), `${far}`).toBeLessThan(0.05);
+  }
+  expect(seenAt(glow)).toBe(0);
+});
+
+it("lets light only add to what is there, and glass cover it", () => {
+  const [upper, lower]: Point[][] = [
+    [
+      [0, 0],
+      [50, 5],
+      [100, 0],
+    ],
+    [
+      [0, 40],
+      [50, 40],
+      [100, 40],
+    ],
+  ];
+  const sheet = (covers: number): string =>
+    drawn((pen) => pen.sheet(upper ?? [], lower ?? [], { ink: INK, until: 0, covers }));
+  const adds = "plus-lighter";
+  expect([sheet(1), sheet(0), sheet(0.5)].map((html) => count(html, adds))).toEqual([0, 1, 1]);
+  // 50 slices, each 2 pixels wide, and that twice where it does a bit of both.
+  expect([sheet(1), sheet(0), sheet(0.5)].map((html) => count(html, "<path"))).toEqual([
+    50, 50, 100,
+  ]);
+  const beam = drawn((pen) => pen.beam([0, 9], [90, 9], { ink: INK, thick: 2, glow: 12 }));
+  // Its light is the same way again and again, each time a bit thinner.
+  expect([count(beam, adds), count(beam, "<path"), count(beam, "<use")]).toEqual([1, 2, 12]);
+});

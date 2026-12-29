@@ -48,6 +48,21 @@ it("loads nothing of a look with more than flat colors, while a page only has th
   expect(files.filter((path) => /^src\/(flesh|solid)/.test(path))).toEqual([]);
   expect(await loadedBy("garden/office.ts")).toContain("src/flesh/shader.ts");
 });
+it("loads nothing of what code draws by itself, while no code does that", async () => {
+  const isIt = (path: string): boolean => /^src\/(sketch|engine\/light)/.test(path);
+  const [without, withOne] = await Promise.all([
+    loadedBy("demo/chats/main.ts"),
+    loadedBy("demo/meters/sketches.ts"),
+  ]);
+  expect(without.filter(isIt)).toEqual([]);
+  expect(withOne.filter(isIt)).toEqual(
+    expect.arrayContaining([
+      "src/engine/light-shader.ts",
+      "src/engine/lights.ts",
+      "src/sketch/svg.ts",
+    ]),
+  );
+});
 it("loads nothing for things with a thickness, while its look has none", async () => {
   const [flat, solid] = await Promise.all([
     loadedBy("garden/office.ts"),

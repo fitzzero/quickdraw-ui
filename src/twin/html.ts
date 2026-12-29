@@ -6,6 +6,7 @@ import { isUsed, type Kind } from "#bones/tree";
 import { faceOf, letterIn } from "#engine/face";
 import { isLong } from "#engine/list";
 import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf, typedIn } from "#engine/given";
+import { hasBox } from "#engine/part";
 import {
   type Cell,
   type Cells,
@@ -26,9 +27,13 @@ export const firstOf = (list: Cells, cell: Cell, count: number): number =>
   isInHanging(list, cell) ? Math.max(0, count - FIRST) : 0;
 /** Writes the rows of a list. */
 export type RowsOf = (list: Cell, part: Part) => string;
+/** Writes what code draws into a box, or behind the page whose box this is. Nothing for all others. */
+export type Stills = (part: Part, cell: Cell) => string;
 interface Writing {
   readonly part: Part;
   readonly rowsOf: RowsOf;
+  /** Only a page as text needs this. While a page runs, the player writes them by itself. */
+  readonly stills: Stills | undefined;
   /** The main title of the page. All others come after it. */
   readonly title: Cell | undefined;
   /** Which boxes stand for `<main>`, `<header>`, `<footer>` and `<nav>`, by their number. */
@@ -38,16 +43,22 @@ interface Writing {
 const NO_PLACES: ReadonlyMap<number, string> = new Map();
 
 /** What goes into the element that holds the page. */
-export function pageHtml({ cells }: Page, part: Part, rowsOf: RowsOf): string {
+export function pageHtml({ cells }: Page, part: Part, rowsOf: RowsOf, stills?: Stills): string {
   const title = mainTitleOf(part);
-  return boxHtml({ part, rowsOf, title, places: placesOf(cells), isRow: false }, first(part.list));
+  const writing = { part, rowsOf, stills, title, places: placesOf(cells), isRow: false };
+  return boxHtml(writing, first(part.list));
 }
 /** One row of a list that has so many. `room` is for others above it that aren't there, in pixels. */
-export function rowHtml(part: Part, rowsOf: RowsOf, list: Cell, count: number, room = 0): string {
-  const inside = boxHtml(
-    { part, rowsOf, title: undefined, places: NO_PLACES, isRow: true },
-    first(part.list),
-  );
+export function rowHtml(
+  part: Part,
+  rowsOf: RowsOf,
+  list: Cell,
+  count: number,
+  room = 0,
+  stills?: Stills,
+): string {
+  const writing = { part, rowsOf, stills, title: undefined, places: NO_PLACES, isRow: true };
+  const inside = boxHtml(writing, first(part.list));
   const about = {
     ...placeOf(part, list, count),
     style: room > 0 ? `margin-top:${room}px` : undefined,
@@ -154,16 +165,37 @@ const isSafe = (to: string): boolean => {
 function boxHtml(writing: Writing, cell: Cell): string {
   const { part } = writing;
   const tag = tagOf(cell, writing);
-  const start = `<${tag}${written(attributesOf(tag, part, cell))}>`;
+  const still = writing.stills?.(part, cell) ?? "";
+  const about = attributesOf(tag, part, cell);
+  const own = isApart(part, cell) ? { style: APART } : {};
+  const said = cell.box.kind === "screen" ? own : { "data-picture": "there" };
+  const start = `<${tag}${written(still === "" ? about : { ...about, ...said })}>`;
   if (tag === "input") {
     return start;
   }
   if (cell.rows) {
     return `${start}${part.isThere[cell.at] ? writing.rowsOf(cell, part) : ""}</${tag}>`;
   }
-  const inside = cell.holds ? insideOf(writing, cell) : wrap(cell, wordsIn(writing, cell));
+  const inside = cell.holds
+    ? insideOf(writing, cell) + still
+    : wrap(cell, wordsIn(writing, cell) + still);
   return `${start}${inside}</${tag}>`;
 }
+/**
+ * What code draws stands in a frame over all of its box. Behind a page means above its ground, and below all of its boxes.
+ * With an order of its own, the frame would be a picture for itself, and light in there would add to nothing. So it only says
+ * by this name how deep all of that lies. `when` says that it's only for the day, or for the night.
+ */
+export const DEEP = "--qd-deep";
+export const frameOf = (isBehind: boolean, when = ""): Attributes => ({
+  class: `qd-sketch${when}`,
+  style: `position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none${isBehind ? `;${DEEP}:-1` : ""}`,
+});
+/** When a page has a ground of its own, what is behind it lies on that, and not below it. */
+export const isApart = (part: Part, cell: Cell): boolean => cell.up < 0 && hasBox(part, cell);
+export const APART = "isolation:isolate";
+export const frameHtml = (inside: string, isBehind: boolean, when?: string): string =>
+  `<div${written(frameOf(isBehind, when))}>${inside}</div>`;
 const SIMPLE_TAGS: Partial<Record<Kind, string>> = {
   button: "button",
   toggle: "button",

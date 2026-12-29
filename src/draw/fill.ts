@@ -2,6 +2,7 @@
 // in needs.ts.
 import type { Drawing } from "#draw/check";
 import type { Fill, Item } from "#draw/needs";
+import type { Sketch } from "#engine/sketch";
 
 /** A screen of a drawing with what code gives to it. */
 export interface Filled {
@@ -9,17 +10,20 @@ export interface Filled {
   readonly screen: string;
   /** By the keys that `needs` tells. */
   readonly values: unknown;
+  /** What code draws behind all of its boxes. */
+  readonly behind?: Sketch | undefined;
 }
 
 // Both hand on what they get, as it is. An app fills its page anew for every picture, and the
 // engine can only leave alone what is still the same object.
 
-/** Gives a screen of a drawing what its boxes need. */
+/** Gives a screen of a drawing what its boxes need. With `behind`, code also draws something behind all of them. */
 export const fill = <D, const N extends keyof D & string>(
   drawing: Drawing<D>,
   screen: N,
   values: Fill<Drawing<D>, N>,
-): Filled => ({ drawing, screen, values });
+  { behind }: Pick<Filled, "behind"> = {},
+): Filled => (behind ? { drawing, screen, values, behind } : { drawing, screen, values });
 
 /** A row for each item. What the rows share with their page is a value of its own. */
 export const each = <T extends Item, const V, S = undefined>(

@@ -2,9 +2,10 @@
 
 ## What an app downloads
 
-[The small app](../README.md#use-it-in-an-app) is about 60 KB, compressed and with everything in it. An app loads only the parts that it imports:
+[The small app](../README.md#use-it-in-an-app) is about 70 KB, compressed and with everything in it. An app loads only the parts that it imports:
 
 - **An app that stays in `bones`** loads nothing of what goes beyond flat colors. A dressed look adds about 12 KB, and one in which [things have a thickness](looks.md#things-that-one-can-press) 4.5 KB more.
+- **What [code draws by itself](code.md#what-code-draws-by-itself)** adds about 7 KB, with light and glass.
 - **A board** is about 230 KB. An app without one loads none of it.
 - **Trying a page** on a board comes with an `import()` of its own, as soon as the board is at rest.
 

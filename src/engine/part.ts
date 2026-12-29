@@ -17,6 +17,8 @@ export interface Pen {
   readonly write: (part: Part, cell: Cell, ink: Color, shapes: Shapes) => void;
   /** What puts the picture that code gives on the list, once it's there. It has the size and the corners of its box. */
   readonly picture?: (part: Part, cell: Cell) => ((shapes: Shapes) => void) | undefined;
+  /** Whether code draws into this box, or behind the page whose box this is. Somebody else has the shapes of that. */
+  readonly isSketched?: (part: Part, cell: Cell) => boolean;
   /** Puts the name of a box where it belongs. */
   readonly name: (part: Part, cell: Cell, shapes: Shapes) => void;
   /** Whether it also has something to put at the edge of a box that shows no name. */
@@ -39,8 +41,8 @@ export interface Pen {
 /** What a part looks like, until something in it changes. */
 export interface Drawn {
   readonly shapes: Shapes;
-  /** Where the rows of a list go: before which shape, and in which box. */
-  readonly cuts: { readonly before: number; readonly at: number }[];
+  /** Where the rows of a list go, or what code draws: before which shape, and in which box. */
+  readonly cuts: { readonly before: number; readonly at: number; readonly isSketch?: boolean }[];
   /** The number of its oldest picture of letters. */
   since: number;
   /** How often its boxes had moved by then. It's -1 when it has to be drawn anyway. */
@@ -140,6 +142,10 @@ class Drawing {
     shapes.height = this.heights.foot[cell.at] ?? 0;
     this.pen.behind?.(this.part, cell, shapes, this.heights);
     this.box(cell);
+    if (cell.box.kind === "screen" && this.pen.isSketched?.(this.part, cell)) {
+      // It lies on the page, and behind all of its boxes.
+      this.sketch(cell);
+    }
     if (isScroller(cell) && cell.look.line > 0) {
       edges.push(cell);
     }
@@ -201,7 +207,7 @@ class Drawing {
       shapes.box(this.rectOf(cell.up), { place, fill: paper.shade });
     }
     this.stand(at);
-    const picture = pen.picture?.(part, cell);
+    const picture = this.pictureIn(cell);
     if (picture) {
       this.covered(cell, picture);
       return;
@@ -225,6 +231,16 @@ class Drawing {
     if (!holds) {
       pen.write(part, cell, ink, shapes);
     }
+  }
+  /** What code gives to a picture: that picture, or something that it draws by itself. */
+  private pictureIn(cell: Cell): ((shapes: Shapes) => void) | undefined {
+    const { part, pen } = this;
+    const isSketched = cell.box.kind === "picture" && pen.isSketched?.(part, cell);
+    return isSketched ? () => this.sketch(cell) : pen.picture?.(part, cell);
+  }
+  private sketch({ at }: Cell): void {
+    const { cuts, shapes } = this.drawn;
+    cuts.push({ before: shapes.count, at, isSketch: true });
   }
   /** A picture lies on all of its box, and only the edge of that lies on the picture. */
   private covered(cell: Cell, draw: (shapes: Shapes) => void): void {

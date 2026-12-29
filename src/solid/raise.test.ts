@@ -1,10 +1,11 @@
 // What a picture has more once something in it has come toward the hand. Without any browser: every letter is 8 pixels wide.
 import { expect, it } from "vitest";
-import { button, column, drawing, field, row, screen, text } from "#draw/index";
+import { button, column, drawing, field, picture, row, screen, text } from "#draw/index";
 import { type Fixture, layPage } from "#engine/fixture";
 import type { Shot } from "#engine/flesh";
 import { Composer } from "#engine/frame";
 import type { Part } from "#engine/given";
+import { Lights } from "#engine/lights";
 import { drawPart, newDrawn, type Pen } from "#engine/part";
 import { PLACE } from "#engine/places";
 import { PICTURE, SHAPE } from "#engine/shape";
@@ -72,15 +73,17 @@ const pen: Pen = {
   ...{ name: nothing, begin: nothing, oldest: () => 0, gone: () => 0 },
 };
 /** The picture of a page that is scrolled so far. */
-function shoot({ part, rowsAt, find }: Fixture, by = 0): Shot {
+function shoot({ part, rowsAt, find }: Fixture, by = 0, sketched?: Lights): Shot {
   const dresser = new Tailor(skin.paper);
   dresser.begin(0, false);
   const parts: Shot["parts"][number][] = [];
   const homes = new Map<Part, Shot["parts"][number]["home"]>();
   const composer: Composer = new Composer({
+    sketchedIn: () => sketched,
     drawnOf: (one) => {
       const drawn = newDrawn();
-      drawPart(one, skin.paper, { ...pen, dresser }, drawn, -1);
+      const isSketched: Pen["isSketched"] = (_, { box }) => box.name === "Look" && !!sketched;
+      drawPart(one, skin.paper, { ...pen, dresser, isSketched }, drawn, -1);
       parts.push({ part: one, first: composer.places.count, home: homes.get(one) });
       return drawn;
     },
@@ -238,4 +241,53 @@ it("cuts a thing off the same way, however full the table of places is by then",
     const there = rowIn(shot, placesIn(shot)[face]?.[1] ?? 0)[9] ?? 0;
     expect(rowIn(shot, there + 1).slice(0, 4), `${count} places`).toEqual([0, 40, 400, 500]);
   }
+});
+
+it("takes along what code draws on a thing, at its own place", () => {
+  const Shown = drawing({
+    Home: screen({
+      Cards: column.rest.scrolls({
+        Card: column.many.high(200)({ Name: text, Look: picture.high(60) }),
+      }),
+    }),
+  });
+  const values = {
+    Card: { items: [1, 2], row: (id: number) => ({ Name: `Card ${id}` }), shared: undefined },
+  };
+  const page = layPage(Shown, "Home", PHONE, { skin, values });
+  const [first, second] = page.rowsAt(page.part, page.find("Card").at) as [Part, Part];
+  const { at } = page.find("Look", first);
+  const lights = new Lights();
+  lights.tag = at;
+  lights.line(
+    [
+      [0, 0],
+      [10, 5],
+      [20, 0],
+    ],
+    { ink: 0xff0000ff },
+  );
+  const shot = shoot(page, 0, lights);
+  const before = placesIn(shot);
+  /** Its own place in a row comes right after the one of that row. */
+  const [placeIn, otherIn] = [first, second].map(
+    (card) => (shot.parts.find(({ part }) => part === card)?.first ?? 0) + 1,
+  ) as [number, number];
+  expect(before.filter(([, place]) => place === placeIn)).toHaveLength(3);
+  lift(shot, [[first, { 0: [8, 0] }]]);
+  const after = placesIn(shot);
+  const moved = before.flatMap(([, place], k) => (place === placeIn ? [after[k]?.[1] ?? 0] : []));
+  expect(new Set(moved).size).toBe(1);
+  // It stands where it did, on the same thing as the words beside it.
+  const [now, was] = [rowIn(shot, moved[0] ?? 0), rowIn(shot, placeIn)];
+  expect(now.slice(0, 4)).toEqual(was.slice(0, 4));
+  expect(now[9]).toBeGreaterThan(0);
+  const beside = before.findIndex(([, place]) => place === placeIn - 1);
+  expect(rowIn(shot, after[beside]?.[1] ?? 0)[9]).toBe(now[9]);
+  // What cuts off its row lies flat in the window. So nothing of that is left on the thing.
+  const around = now[10] ?? 0;
+  expect([was[10], around > (was[10] ?? 0)]).toEqual([placeIn - 1, true]);
+  expect(rowIn(shot, around).slice(4, 8)).toEqual([-100_000, -100_000, 100_000, 100_000]);
+  // The other one stays where it is.
+  expect(after.filter(([, place]) => place === otherIn)).toHaveLength(3);
 });

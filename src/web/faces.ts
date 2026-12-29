@@ -5,9 +5,11 @@ import type { Checks } from "#engine/checks";
 import { faceOf, isTooLarge } from "#engine/face";
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
+import { sketchOf } from "#engine/sketch";
 import { imageHtml, imageOf, namesOf } from "#twin/html";
 import { isThere, type Loaded, loadedFrom } from "#web/loaded";
 import { setAll } from "#web/rows";
+import { type Host, Sketched } from "#web/sketched";
 import type { Twin } from "#web/twin";
 
 /** What is known about an address. Without anything else, its picture is on its way. */
@@ -27,6 +29,8 @@ const WAITING = "[data-picture=coming],[data-picture=shown]";
 export class Faces {
   /** Whoever wants to know why one of them doesn't come. */
   readonly checks: Checks | undefined;
+  /** What code draws by itself, in place of a picture. */
+  readonly sketched: Sketched;
   private readonly root: HTMLElement;
   private readonly onCome: () => void;
   private readonly known = new Map<string, Known>();
@@ -47,8 +51,9 @@ export class Faces {
   });
 
   /** `onCome` hears that a box can show something else now than before. Then somebody has to `look`. */
-  constructor(root: HTMLElement, onCome: () => void, checks: Checks | undefined) {
+  constructor(root: HTMLElement, onCome: () => void, checks: Checks | undefined, host: Host) {
     [this.root, this.onCome, this.checks] = [root, onCome, checks];
+    this.sketched = new Sketched(host);
   }
 
   // --- by their address
@@ -144,7 +149,7 @@ export class Faces {
     const box = twin.elementAt(part, at);
     const { src } = faceOf(part, cell) ?? {};
     if (src === undefined) {
-      return setAll(box, { "data-picture": undefined });
+      return setAll(box, { "data-picture": this.sketch(part, cell) });
     }
     const { loaded, isClosed, isLost } = this.knownAt(box, src);
     const isLarge = this.isLargeAt(box, cell);
@@ -155,6 +160,14 @@ export class Faces {
     const isShown = !isLost && isLarge !== true && image?.complete && image.naturalWidth > 0;
     const isHere = loaded && isLarge === false;
     return setAll(box, { "data-picture": isHere ? "there" : isShown ? "shown" : "coming" });
+  }
+  /** What code draws by itself is there at once. */
+  private sketch(part: Part, cell: Cell): "there" | undefined {
+    const own = sketchOf(part, cell);
+    if (own) {
+      this.sketched.follow(part, cell.at, own);
+    }
+    return own && "there";
   }
   /** A picture can have come before anybody heard of it, as in a page that a build wrote. */
   private knownAt(box: Element, src: string): Known {
@@ -222,6 +235,7 @@ export class Faces {
   /** From here on, the browser shows each of them by itself, once it's there. */
   close(): void {
     this.isOver = true;
+    this.sketched.close();
     this.watcher.disconnect();
     this.known.clear();
     for (const box of this.root.querySelectorAll(WAITING)) {

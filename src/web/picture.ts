@@ -72,6 +72,8 @@ export class Picture implements Scene {
   private isWhole = false;
   /** Somebody wanted less motion when the parts were drawn. */
   private isCalm = false;
+  /** When this picture is made, for whatever code draws. */
+  private now: Pick<Now, "time" | "isCalm"> = { time: 0, isCalm: false };
 
   constructor(twin: Twin, density: number, touched: Touched) {
     [this.twin, this.density, this.touched] = [twin, density, touched];
@@ -214,6 +216,8 @@ export class Picture implements Scene {
     const more = isWhole || this.gliding.isInRows ? page.clip.bottom : 0;
     const view = { ...page, isMoving: isWhole, more };
     this.own.dresser?.begin(now.time, isWhole, isCalm);
+    this.now = now;
+    this.twin.faces?.sketched.start();
     const before = this.moving;
     this.moving = new Set();
     // Whatever moved in the last picture isn't where it was. It may also be out of sight by now.
@@ -313,6 +317,8 @@ export class Picture implements Scene {
   scrolledTo(part: Part, at: number): number {
     return this.twin.scrolledTo(part, at);
   }
+  readonly sketchedIn: Scene["sketchedIn"] = (part, at) =>
+    this.twin.faces?.sketched.shapesIn(part, at, this.now);
   /** Where the browser has a box, for whoever compares the two. */
   readonly placeOf = (at: number): readonly number[] => this.own.ruler.placeOf(at);
 }

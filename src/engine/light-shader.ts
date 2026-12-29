@@ -32,6 +32,7 @@ flat out vec4 rim;
 flat out vec4 sizes;
 flat out vec4 seen;
 flat out vec4 cut;
+flat out vec4 wide;
 flat out vec2 looks;
 flat out mat3 back;
 vec4 light(vec4 color, float covers) {
@@ -56,7 +57,7 @@ void main() {
   }
   vec4 place = numbers(int(kind.x), 0);
   seen = numbers(int(kind.x), 1);
-  vec2 last = numbers(int(kind.x), 2).xy;
+  vec4 last = numbers(int(kind.x), 2);
   looks = vec2(last.x, place.z);
   // Whatever has come toward the hand takes all of this along. What cuts that off lies flat in the window.
   mat3 pose = mat3(1.0);
@@ -66,12 +67,14 @@ void main() {
     pose = mat3(numbers(leans, 0).xyz, numbers(leans, 1).xyz, numbers(leans, 2).xyz);
     cut = numbers(leans + 1, 0);
   }
-  // And this is the way back from there, for what cuts it off on the thing itself.
+  // And this is the way back from there, for what cuts it off on the thing itself: its own box, and the place around it.
   back = mat3(cross(pose[1], pose[2]), cross(pose[2], pose[0]), cross(pose[0], pose[1]));
+  wide = last.z > 0.0 ? numbers(int(last.z), 1) : vec4(-99999.0, -99999.0, 99999.0, 99999.0);
   if (place.w > 0.0) {
     place.xy = floor(place.xy + HALF);
     seen = floor(seen + HALF);
     cut = floor(cut + HALF);
+    wide = floor(wide + HALF);
   }
   one = vec4(inWindow(shape.xy, place, pose), inWindow(shape.zw, place, pose));
   two = vec4(inWindow(behind.xy, place, pose), inWindow(behind.zw, place, pose));
@@ -224,6 +227,7 @@ flat in vec4 rim;
 flat in vec4 sizes;
 flat in vec4 seen;
 flat in vec4 cut;
+flat in vec4 wide;
 flat in vec2 looks;
 flat in mat3 back;
 out vec4 color;
@@ -242,6 +246,10 @@ float outside(vec2 at, vec4 area, float round) {
   vec2 d = abs(at - (area.xy + area.zw) * 0.5) - reach + corner;
   return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - corner;
 }
+float within(vec2 at, vec4 area) {
+  vec2 far = clamp(min(at - area.xy, area.zw - at) + 0.5, 0.0, 1.0);
+  return far.x * far.y;
+}
 void main() {
   // Two neighbors have to ask about the very same point, or a joint would get a hole now and then.
   vec2 at = floor(point) + 0.5;
@@ -257,9 +265,10 @@ void main() {
   // What is dark has few steps from one color to the next, and one sees each of them. A bit of grain hides that.
   float grain = fract(52.9829189 * fract(dot(at + one.xy * 7.0, vec2(0.06711056, 0.00583715))));
   color.rgb += (grain - 0.5) / 255.0 * step(0.0005, max(color.r, max(color.g, color.b)));
-  vec2 free = clamp(min(at - cut.xy, cut.zw - at) + 0.5, 0.0, 1.0);
   vec3 lies = back * vec3(at, 1.0);
-  color *= clamp(0.5 - outside(lies.xy / lies.z, seen, looks.y), 0.0, 1.0) * free.x * free.y * looks.x;
+  lies /= lies.z;
+  float own = clamp(0.5 - outside(lies.xy, seen, looks.y), 0.0, 1.0);
+  color *= own * within(at, cut) * within(lies.xy, wide) * looks.x;
 }`;
 
 /** Draws beams, sheets and lines, whatever draws the boxes around them. */

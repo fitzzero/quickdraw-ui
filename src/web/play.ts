@@ -1,47 +1,16 @@
 // Runs a page. First it's HTML, which the browser lays out and draws. As soon as the engine can, it draws
 // the same page below, and the HTML stays on top of it, see-through. Without a graphics card, or when
 // it goes away, the HTML is the page.
-import { open, type Opened, type Screen } from "#engine/screen";
+import type { Opened } from "#engine/screen";
 import { Arrival, PageSize, Paper, type Place } from "#web/arrive";
 import { Faces } from "#web/faces";
 import { Hands, type Stage } from "#web/hands";
 import { isHidden, newPainter, type WebPainter } from "#web/painter";
 import { type Now, Picture, type Touched } from "#web/picture";
-import type { Filled, How, Options, Playing, Skin } from "#web/playing";
+import type { Begin, Filled, How, Options, Skin } from "#web/playing";
 import { Sheets } from "#web/sheets";
 import { type Follow, stay } from "#web/stay";
 import { type Change, type Spot, Twin } from "#web/twin";
-
-export type { How, Options, Playing } from "#web/playing";
-
-/**
- * Shows a page in this element, which has to have a size. A `Screen` has a state of its own, and the
- * page follows it. If the page is in the element already, because a build wrote it, it stays, so it
- * has to say the same. There can be one page in each document or shadow root. In an app with style
- * sheets of its own, a shadow root also keeps those out.
- */
-export function play<S extends object>(
-  root: HTMLElement,
-  page: Filled | Screen<S>,
-  options: Options,
-): Playing {
-  const player = new Player(root, begin(page), options);
-  return {
-    show: (next, how = {}) => player.show(begin(next), how, "start" in next),
-    place: () => player.place(),
-    setPlain: (isPlain) => player.setPlain(isPlain),
-    wear: (skin) => player.wear(skin),
-    measure: () => player.measure(),
-    close: () => player.close(),
-  };
-}
-/** Opens a screen. What it gets is called whenever the state has changed. */
-type Begin = (onChange: () => void) => Opened;
-/** A page without a state of its own is a screen that always shows the same. */
-const begin =
-  <S extends object>(page: Filled | Screen<S>): Begin =>
-  (onChange) =>
-    "start" in page ? open(page, onChange) : { show: () => page, close: () => undefined };
 
 /** So many rows of a long list come with each frame in which nothing else happens. */
 const MORE = 6;
@@ -52,7 +21,7 @@ const [TRIES, PAUSE] = [4, 250];
 const NOBODY: Touched = { hovered: [], held: undefined };
 /** No box has another address than before. */
 const SAME: Follow = (path) => path;
-class Player implements Stage {
+export class Player implements Stage {
   twin: Twin;
   private readonly root: HTMLElement;
   private readonly options: Options;
@@ -86,7 +55,7 @@ class Player implements Stage {
   private isOther = true;
   private isPlain: boolean;
   private isDrawn = false;
-  private readonly faces: Faces;
+  readonly faces: Faces;
   /** A picture that code gives has come, and the page doesn't show it yet. */
   private hasCome = false;
   /** For which density, and for which zoom, the picture is made. */
@@ -105,7 +74,7 @@ class Player implements Stage {
       this.hasCome = true;
       this.ask();
     };
-    this.faces = new Faces(root, come, options.checks);
+    this.faces = new Faces(root, come, options.checks, this);
     root.classList.add("qd");
     this.opened = start(this.outdate);
     this.page = this.opened.show();
@@ -118,6 +87,7 @@ class Player implements Stage {
     this.arrive(false);
     this.hands.tops.stand();
     this.hands.catchUp(this.over.signal);
+    this.faces.sketched.show(false, performance.now());
     const turn = (): void => {
       this.hasCome = true;
       this.drawNow();
@@ -133,6 +103,7 @@ class Player implements Stage {
 
   private open(page: Filled): Twin {
     this.sheets.open(page, this.skin);
+    this.faces.sketched.lie(page.behind);
     const shown = this.sheets.pageIn(page, this.skin);
     const twin = new Twin(this.root, shown, page.values, this.faces);
     twin.zoom = this.size.zoom;
@@ -204,6 +175,7 @@ class Player implements Stage {
     let change: Change | undefined;
     if (isSame) {
       change = twin.follow(page.values, arrival.rest.look(this));
+      this.faces.sketched.lie(page.behind, change);
       this.picture?.follow(change);
     } else if (isHere) {
       this.redraw(page, to);
@@ -321,6 +293,7 @@ class Player implements Stage {
       program: this.skin.flesh?.program,
       onScreen: () => this.drawNow(),
     });
+    this.faces.sketched.begin(this.light);
     if (this.painter) {
       this.tries = 0;
     } else if (this.tries < TRIES) {
@@ -408,6 +381,7 @@ class Player implements Stage {
       this.paint(painter, at);
     }
     this.turn(canDraw);
+    this.faces.sketched.show(canDraw, at);
     if (isWaiting || this.isDue) {
       this.ask();
     }
@@ -511,6 +485,17 @@ class Player implements Stage {
   private use(skin: Skin, goesOn = false): void {
     this.skin = skin;
     this.painter?.use(skin.flesh?.program, goesOn);
+    this.pause();
+  }
+  readonly light: WebPainter["light"] = (program) => {
+    this.painter?.light(program);
+    this.pause();
+  };
+  readonly refresh = (): void => {
+    this.isDue = true;
+    this.ask();
+  };
+  private pause(): void {
     if (this.painter?.isReady() === false) {
       // Until its program is, the browser draws.
       this.turn(false);
