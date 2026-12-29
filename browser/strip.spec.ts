@@ -107,3 +107,15 @@ test("without a graphics card, and while a program isn't ready, the browser has 
   expect((await svgIn(page, "Chart 2"))[1]).toBe(20);
 });
 
+test("on a panel at an angle, it's drawn for the box that it's in", async ({ page }) => {
+  await open(page, true);
+  const [size, [box]] = [
+    await page
+      .getByRole("img", { name: /^Meter/ })
+      .evaluate((one) => [(one as HTMLElement).offsetWidth, (one as HTMLElement).offsetHeight]),
+    await svgIn(page, "Meter"),
+  ];
+  expect(size[1]).toBe(12);
+  expect(box).toBe(`0 0 ${size.join(" ")}`);
+});
+

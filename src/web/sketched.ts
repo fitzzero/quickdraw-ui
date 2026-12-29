@@ -8,7 +8,7 @@ import type { Point } from "#engine/shape";
 import { type Heard, type Moment, type Sketch, type Sketches, sketchOf } from "#engine/sketch";
 import { Behind } from "#web/behind";
 import { listenTo, listenToKeys } from "#web/fingers";
-import { dropFrames, type Told, writeFrames } from "#web/frames";
+import { dropFrames, rectOn, type Told, writeFrames } from "#web/frames";
 import { goTo, listenToWords, tellIn, thingIn } from "#web/telling";
 import type { Change, Spot, Twin } from "#web/twin";
 
@@ -99,12 +99,7 @@ export class Sketched {
         },
         report: (error) => reportError(error),
         refresh: () => this.renew(),
-        rectIn: (part, at) => {
-          const { twin } = this.host;
-          const { x, y, width, height } = twin.elementAt(part, at).getBoundingClientRect();
-          const [left, top, wide, high] = [x, y, width, height].map((size) => size / twin.zoom);
-          return { x: left ?? 0, y: top ?? 0, wide: wide ?? 0, high: high ?? 0 };
-        },
+        rectIn: (part, at) => rectOn(this.host.twin, part, at),
       });
       this.program = kit.program;
       this.host.light(this.program);

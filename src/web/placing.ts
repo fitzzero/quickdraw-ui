@@ -5,6 +5,7 @@ import type { Id } from "#engine/list";
 import type { Part } from "#engine/given";
 import type { Point } from "#engine/shape";
 import type { Seat, Sketches } from "#engine/sketch";
+import { lying } from "#web/angles";
 import { tell, toldOf } from "#web/seating";
 import type { Twin } from "#web/twin";
 
@@ -39,9 +40,9 @@ export function placeAll(twin: Twin, sketches: Sketches, parts: Iterable<Part>, 
     element.style.opacity = "";
   }
   const cornerOf = (element: Element): DOMRect => element.getBoundingClientRect();
-  const wanted = all.map(({ element, part, seat }) => {
+  const wantedBy = ({ element, part, seat }: Placed): readonly [HTMLElement, string, number] => {
     if (!seat || seat.much === 0) {
-      return [element, toldOf(undefined), 0] as const;
+      return [element, toldOf(undefined), 0];
     }
     const [own, home] = [cornerOf(element), cornerOf(twin.elementAt(part, seat.by))];
     const { at, from, much } = seat;
@@ -49,8 +50,9 @@ export function placeAll(twin: Twin, sketches: Sketches, parts: Iterable<Part>, 
       (home.x - own.x - from[0] * own.width) / twin.zoom + at[0],
       (home.y - own.y - from[1] * own.height) / twin.zoom + at[1],
     ];
-    return [element, toldOf(by), much] as const;
-  });
+    return [element, toldOf(by), much];
+  };
+  const wanted = lying(twin, () => all.map(wantedBy));
   for (const [element, says, much] of wanted) {
     tell(element, says);
     element.style.opacity = much > 0 && much < 1 ? String(Math.round(much * 100) / 100) : "";
