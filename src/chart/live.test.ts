@@ -331,6 +331,34 @@ it("knows from where one sees it, and goes back to where somebody was", () => {
   expect(lost.camera).toEqual(usual.camera);
 });
 
+it("stands where code says, also when code doesn't want to hear of anything else", () => {
+  const momentAt = (page: Page): number | undefined => page.labels.get("Mark moment")?.at[0];
+  const page = new Page(givenOf(ONE, { view: { at: 36_000, isFront: true } }));
+  page.rest();
+  const before = momentAt(page) ?? 0;
+  page.give({ view: { at: 72_000, isFront: true } });
+  page.rest();
+  const fresh = new Page(page.given);
+  fresh.rest();
+  expect(momentAt(page)).toBeCloseTo(momentAt(fresh) ?? 0, 6);
+  expect(momentAt(page)).toBeGreaterThan(before + 200);
+  // The word above the plane says what code says. So a hand doesn't take the plane away from there.
+  page.hear({ does: "point", at: [200, 200] });
+  page.rest();
+  expect(momentAt(page)).toBeCloseTo(momentAt(fresh) ?? 0, 6);
+  // What code leaves out is up to whoever uses it.
+  page.live.hear?.(key("ArrowUp"));
+  page.rest();
+  const [first, second] = ["lane-0", "lane-1"].map((id) => page.labels.get(`Lane ${id}`)?.much);
+  expect(first).toBeGreaterThan(second ?? 1);
+  // And when code says nothing any more, they are still there.
+  page.hear({ does: "point", at: undefined });
+  page.give({ view: {} });
+  page.rest();
+  page.live.hear?.(key("ArrowLeft"));
+  expect(page.live.place?.()).toEqual({ at: 72_000 - 300, isFront: true, chosen: "lane-0" });
+});
+
 it("is quick enough for every picture", () => {
   const lanes = lanesWith(4, diceWith(3)).map((lane, n) => ({
     ...lane,

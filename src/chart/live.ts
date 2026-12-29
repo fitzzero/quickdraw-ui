@@ -9,6 +9,9 @@ import type { Point, Rect } from "#engine/shape";
 import type { Heard, Live, Room, Sketch, Stance } from "#engine/sketch";
 import { areaIn, innerHeard, innerRoom, movedBy } from "#scene/within";
 
+/** Only what a view says, without anything that it leaves open. */
+const saidIn = (view: View = {}): View =>
+  Object.fromEntries(Object.entries(view).filter(([, one]) => one !== undefined));
 /** On anything narrower, a chart begins at its front. */
 const NARROW = 600;
 /** Whoever hasn't drawn for a while doesn't make up for that. */
@@ -17,8 +20,8 @@ const LONG = 100;
 export class Living implements Live, Hand {
   readonly keeps = true;
   private given: Given;
-  /** Where somebody is, as long as no code keeps that. */
-  private kept: View;
+  /** Where somebody is, as far as no code says that. */
+  private kept: View = {};
   /** Where they want to be, until code has answered. Several keys can come before the next picture, and none of them is lost. */
   private wanted: View | undefined;
   private readonly wake: () => void;
@@ -35,7 +38,7 @@ export class Living implements Live, Hand {
   private area: Rect | undefined;
 
   constructor(own: Own, wake: () => void) {
-    [this.given, this.kept, this.wake] = [own.given, own.given.view ?? {}, wake];
+    [this.given, this.wake] = [own.given, wake];
     linkFor(own.given).live = this;
     this.hands = new Hands({
       view: () => this.next,
@@ -54,10 +57,15 @@ export class Living implements Live, Hand {
 
   // --- where somebody is
 
-  /** Code says where somebody is, or without that the chart remembers it. */
+  /** Whatever code says about it counts. When code doesn't hear of any changes, the chart remembers all else by itself. */
   private get view(): View {
     const { view = {}, onView } = this.given;
-    return onView ? view : this.kept;
+    return onView ? view : { ...this.kept, ...saidIn(view) };
+  }
+  /** The plane goes along with a hand, unless code says where it stands and doesn't want to hear of anything else. */
+  private get handOnPlane(): Point | undefined {
+    const { view, onView } = this.given;
+    return onView || view?.at === undefined ? this.hand : undefined;
   }
   private get next(): View {
     return this.wanted ?? this.view;
@@ -108,6 +116,8 @@ export class Living implements Live, Hand {
     const [before, next] = [this.given, of.given];
     linkFor(next).live = this;
     this.wanted = undefined;
+    // When code says nothing any more, somebody still is where they were.
+    this.kept = { ...this.kept, ...saidIn(before.view) };
     const isLike = hasSameNumbers(before, next);
     // Whoever gets the same numbers once more draws the same lines.
     this.given = isLike ? { ...next, lanes: before.lanes, usual: before.usual ?? [] } : next;
@@ -150,7 +160,7 @@ export class Living implements Live, Hand {
   }
   /** Says which moment is below the hand, but only when that's another one. */
   private read(): void {
-    const { picture, hand, given, next: view } = this;
+    const { picture, handOnPlane: hand, given, next: view } = this;
     const now = hand && picture.momentAt(hand);
     if (now !== undefined) {
       const at = given.from + Math.round((now - given.from) / given.step) * given.step;
@@ -177,7 +187,7 @@ export class Living implements Live, Hand {
       isByHand: this.byHand !== undefined && isSameRow(view.window, this.byHand),
       isCalm: room.isCalm,
     });
-    this.picture.draw(shapes, { given, view, hand: this.hand, ...ways.now }, room);
+    this.picture.draw(shapes, { given, view, hand: this.handOnPlane, ...ways.now }, room);
     if (area && shapes.camera) {
       shapes.camera = movedBy(shapes.camera, area);
     }

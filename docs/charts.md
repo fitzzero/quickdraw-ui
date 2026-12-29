@@ -70,7 +70,7 @@ What comes back is what [a picture of the drawing](code.md#what-code-draws-by-it
 - **`reads`** is what was measured at the moment that somebody reads: `says` is the time, `lanes` has each lane with its `value` and that in words, and `sum` is all of them together.
 - **`turn`** is for a button that turns the chart to its front, and back.
 
-Without `onView`, a chart remembers by itself where somebody is. But then no word can say which moment they read.
+Whatever a `view` says counts, also without `onView`. What it leaves out, a chart remembers by itself then. But no word can say which moment somebody reads as long as your code doesn't know it.
 
 ## How to read it
 
