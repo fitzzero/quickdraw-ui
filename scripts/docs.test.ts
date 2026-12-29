@@ -42,8 +42,8 @@ const blocksIn = (page: string): readonly (readonly [language: string, code: str
     code,
   ]);
 /** Around code that has such a fence itself, there is a longer one. */
-const withoutCode = (page: string): string =>
-  page.replaceAll(/^(`{3,})[\s\S]*?^\1$/gm, "").replaceAll(/`[^`\n]*`/g, "");
+const withoutBlocks = (page: string): string => page.replaceAll(/^(`{3,})[\s\S]*?^\1$/gm, "");
+const withoutCode = (page: string): string => withoutBlocks(page).replaceAll(/`[^`\n]*`/g, "");
 
 describe("links", () => {
   /** As GitHub makes the address of a heading. */
@@ -54,7 +54,7 @@ describe("links", () => {
       .trim()
       .replaceAll(/\s/g, "-");
   const headingsIn = (path: string): readonly string[] =>
-    [...withoutCode(read(path)).matchAll(/^#+ (.+)$/gm)].map(([, says = ""]) => slugOf(says));
+    [...withoutBlocks(read(path)).matchAll(/^#+ (.+)$/gm)].map(([, says = ""]) => slugOf(says));
   const linksIn = (page: string): readonly string[] => [
     ...[...withoutCode(page).matchAll(/\]\(([^)\s]+)\)/g)].map(([, to = ""]) => to),
     ...[...page.matchAll(/(?:src|srcset|href)="([^"]+)"/g)].map(([, to = ""]) => to),
@@ -155,6 +155,11 @@ describe("the code on a page", () => {
        import { play } from "@fitzzero/quickdraw-ui/web";
        import type { Filled } from "@fitzzero/quickdraw-ui/draw";
        declare const [element, dinner]: readonly [HTMLElement, Filled];`,
+    ],
+    "docs/short-text.md": [
+      "demo/board",
+      `import { writeFileSync } from "node:fs";
+       declare const text: string;`,
     ],
     "docs/board.md": [
       "demo/board",

@@ -72,6 +72,7 @@ What an app can import, and through which door. The door is what stands behind t
 /bones      WrongLine       type
 /checks     Checks          type
 /checks     watch           function
+/code       addressInCode   function
 /code       readCode        function
 /code       writeCode       function
 /draw       Address         type

@@ -185,7 +185,7 @@ it("lists everything that only shows when the file loads", () => {
     drawing({
       Home: screen({
         Save: button,
-        save: button,
+        SAVE: button,
         Ask: column.over("Ask")({ "Hint ": text }),
         Head: row.high(0),
         Side: box.rightOf("Save").rightOf("Head", 8),
@@ -194,11 +194,24 @@ it("lists everything that only shows when the file loads", () => {
   expect(draw).toThrow(
     [
       "Mistakes in this drawing:",
-      `  Home.save: "Save" is already there, give one of them another name`,
+      `  Home.SAVE: "Save" is already there, give one of them another name`,
       `  Home.Ask.Hint : a name can't start or end with a space, or go on in a new line: "Hint "`,
       `  Home.Head: high wants a whole number above 0, not 0`,
       `  Home.Ask: no other box is called "Ask"`,
       `  Home.Side: "right of" is said twice`,
+    ].join("\n"),
+  );
+});
+
+it("refuses small names where no compiler has read the file", () => {
+  const why = "start this name with a capital letter, because small words are those of fill";
+  // @ts-expect-error: and so does the compiler
+  expect(() => drawing({ home: screen({ Bar: row({ hint: text, value: text }) }) })).toThrow(
+    [
+      "Mistakes in this drawing:",
+      `  home.Bar.value: ${why}`,
+      `  home: ${why}`,
+      `  home.Bar.hint: ${why}`,
     ].join("\n"),
   );
 });

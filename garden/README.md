@@ -119,7 +119,7 @@ Your chats: screen, 1280 x 800, row
   Sidebar: 280 wide
     Brand: row
       Logo: picture, 32 x 32
-      "quickdraw": title, rest
+      Quickdraw: title "quickdraw", rest
     Places: rest, scrolls
       "Home": link
       "Chats": link, on

@@ -1,6 +1,7 @@
 // Reads a drawing file. TypeScript's own parser takes it apart, and only our own words run:
 // whatever else stands in the file never does.
 import type * as TypeScript from "typescript";
+import { IS_SMALL, isSmall } from "#bones/names";
 import { inOrder } from "#bones/resolve";
 import type { ReadLines, WrongLine } from "#bones/text";
 import { type Arrow, type Box, PLACES, type Tree } from "#bones/tree";
@@ -325,9 +326,13 @@ class Reader {
   }
 
   boxes(node: Expression): Record<string, Chain> {
-    return this.each(node, (value, property) =>
-      words.onLine(this.chain(value), this.line(property)),
-    );
+    return this.each(node, (value, property) => {
+      const { text: name } = property.name as TypeScript.Identifier;
+      if (isSmall(name)) {
+        this.fail(property, `${name}: ${IS_SMALL}`);
+      }
+      return words.onLine(this.chain(value), this.line(property));
+    });
   }
 
   /** What stands in `export default drawing({ ... })`. */
@@ -388,7 +393,9 @@ export function readCode(ts: Ts, code: string): ReadLines {
   const lines = new Map<Box | Arrow, number>();
   const raw = treeWithLines(inside ? reader.boxes(inside) : {}, lines);
   const tree = inOrder(raw, ({ what, of }) => {
-    reader.wrong.push({ line: lines.get(of) ?? 1, what });
+    if (what !== IS_SMALL) {
+      reader.wrong.push({ line: lines.get(of) ?? 1, what });
+    }
   });
   return { tree, wrong: [...reader.wrong].sort((a, b) => a.line - b.line) };
 }

@@ -1,5 +1,6 @@
 // The words of a drawing as running code. Each one adds a fact and hands on a new chain.
 // words.ts has their types, and check.ts what the compiler refuses in a whole drawing.
+import { IS_SMALL, isSmall } from "#bones/names";
 import {
   canBeExample,
   canBeOff,
@@ -12,6 +13,7 @@ import {
 import {
   type Arrow,
   type Box,
+  entries,
   type Facts,
   type Kind,
   packedStates,
@@ -241,9 +243,11 @@ export const same = <const A extends string>(part: A): Part<`same as ${A}`> =>
 /** A whole drawing, as the only thing in its file: `export default drawing({ ... })`. */
 export function drawing<const D extends Tops>(boxes: Right<D>): Drawing<D> {
   const { tree, wrong } = resolve(treeOf(boxes as unknown as Inside));
-  if (wrong.length > 0) {
-    // The compiler can't see these. So here they are, all of them at once.
-    const list = wrong.map((one) => `  ${one.box}: ${one.what}`);
+  const small = entries(tree).filter((one) => isSmall(one.box.name));
+  const all = [...wrong, ...small.map(({ path }) => ({ box: path, what: IS_SMALL }))];
+  if (all.length > 0) {
+    // The compiler can't see most of these, and not everybody has one. So here they are, all of them at once.
+    const list = all.map((one) => `  ${one.box}: ${one.what}`);
     throw new Error(`Mistakes in this drawing:\n${list.join("\n")}`);
   }
   return tree as Drawing<D>;

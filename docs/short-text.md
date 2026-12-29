@@ -2,7 +2,7 @@
 
 One drawing, two notations. [Typed code](drawing.md) is what a repository keeps, because the compiler refuses a wrong word. The short text is for the board and for talking: one line a box, and any agent reads it at first sight. Both say the same fourteen things and nothing else: no conditions, no loops, no expressions.
 
-`readText` and `writeText` from `/bones` go from one to the other, and nothing gets lost on the way there and back.
+`readText` and `writeText` from `/bones` read and write the short text, and `readCode` and `writeCode` from `/code` do the same with a file of typed code. All four mean the same drawing, so nothing gets lost [on the way from a board into a file](#from-a-board-into-a-file), and back.
 
 ## The fourteen
 
@@ -89,3 +89,21 @@ add Save -> Confirm: closes                       if it's there already, it says
 **They're read kindly.** `box` for a plain box, a comma in place of the first colon, `64px high`, `at bottom`, quotes around a name and a list with numbers all do no harm. What nobody understands is left out, and the answer names it: ``line 3: I don't know `red`, so it's left out``. An address that fits no box, or two, is never guessed.
 
 **`change(tree, lines)` from `/bones` does them,** and says for each one what it did and what takes it back. It never throws. A board sends the same changes as data.
+
+## From a board into a file
+
+Whatever people and agents have drawn becomes the `drawing.ts` of an app, and the app runs just that:
+
+```ts
+import { readText } from "@fitzzero/quickdraw-ui/bones";
+import { writeCode } from "@fitzzero/quickdraw-ui/code";
+
+const { tree, wrong } = readText(text);
+wrong.forEach(({ line, what }) => console.warn(`line ${line}: ${what}`));
+writeFileSync("drawing.ts", writeCode(tree));
+```
+
+- **`text` is the board as text,** such as `start().text` of [a `Room`](server.md#on-the-server-a-room). Ctrl+C on a board copies its pages as such a text, too.
+- **`wrong` says what couldn't be read,** and in which line. That isn't in the drawing then, so look at it first.
+- **A small name gets a capital letter:** `save` on the board is `Save` in the file, where small words are those of `fill`. Arrows, places and parts go along. For whatever else names a box, `addressInCode(tree, "Home.save")` from `/code` says how it's called there: for the steps of a walk, a note, or a look.
+- **Back again,** `readCode(ts, code)` reads such a file, with `import ts from "typescript"`. It gives a `tree` and `wrong` as well, and never runs anything in the file. `writeText(tree)` is a board again.
