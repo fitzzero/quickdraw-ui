@@ -44,8 +44,16 @@ export function isMute(part: Part, cell: Cell): boolean {
     return words.trim() === "" ? isPlainName(box.name) : isBesideName(part, cell, words.trim());
   }
   // One that code gives is what somebody has written, such as a message that is nothing but 👍.
-  return words.trim() !== "" && words === box.words && !isSpoken(words);
+  return (
+    words.trim() !== "" && words === box.words && !isSpoken(words) && !isBesideNumber(part, cell)
+  );
 }
+/** Signs that say something about a number: "42 €", "87 %", "3 / 5" and "+ 12". Alone, they say as little as any other. */
+const UNIT = /[\p{Sc}%‰°+−±×÷=≈≤≥/]/u;
+export const isUnit = ({ words = "" }: Cell["box"]): boolean =>
+  UNIT.test(words) && !isSpoken(words);
+const isBesideNumber = (part: Part, cell: Cell): boolean =>
+  isUnit(cell.box) && wordsBeside(part, cell).some((words) => /\p{N}/u.test(words));
 /** What code draws there can have all of it in words as well, such as a table. */
 const tells = (part: Part, cell: Cell): boolean => sketchOf(part, cell)?.table !== undefined;
 const canPress = (given: unknown): boolean => typeof handsOf(given).onPress === "function";
@@ -85,16 +93,17 @@ function isPressed(part: Part, cell: Cell): boolean {
 }
 const pressed = new WeakMap<object, { readonly shared: unknown; readonly is: boolean }>();
 /** Whether the box before a picture or behind it says the same: itself, or by a text in it. */
-function isBesideName(
-  { list: { cells }, isThere, words }: Part,
-  cell: Cell,
-  says: string,
-): boolean {
+const isBesideName = (part: Part, cell: Cell, says: string): boolean =>
+  wordsBeside(part, cell).includes(says);
+/** All words in the box before this one, and in the one behind it. */
+function wordsBeside({ list: { cells }, isThere, words }: Part, cell: Cell): readonly string[] {
   const all = cells.filter((one) => one.up === cell.up && isThere[one.at] && !isLifted(one));
   const at = all.indexOf(cell);
-  return [all[at - 1], all[at + 1]].some((one) =>
+  return [all[at - 1], all[at + 1]].flatMap((one) =>
     cells
       .slice(one?.at ?? 0, one?.end ?? 0)
-      .some((kid) => isThere[kid.at] && !isPicture(kid.box.kind) && words[kid.at]?.trim() === says),
+      .flatMap((kid) =>
+        isThere[kid.at] && !isPicture(kid.box.kind) ? [words[kid.at]?.trim() ?? ""] : [],
+      ),
   );
 }

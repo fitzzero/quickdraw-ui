@@ -4,7 +4,7 @@
 import { isPicture, type Sits } from "#bones/place";
 import { isUsed, type Kind } from "#bones/tree";
 import { faceOf, letterIn } from "#engine/face";
-import { heardName, isMute, isPlainName, isSpoken, isToldInside } from "#engine/heard";
+import { heardName, isMute, isPlainName, isSpoken, isToldInside, isUnit } from "#engine/heard";
 import { isLong } from "#engine/list";
 import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf, typedIn } from "#engine/given";
 import { hasBox } from "#engine/part";
@@ -422,9 +422,12 @@ const valueOf = ({ given }: Part, cell: Cell): Attributes => ({
   value: typedIn(cell, given[cell.at]) || undefined,
 });
 
-/** Whether any of that can change while the page runs. Of a picture, one hears nothing when its name stands beside it. */
+/**
+ * Whether any of that can change while the page runs. Of a picture, one hears nothing when its name stands beside it, and of a
+ * sign such as "%" only when a number does.
+ */
 export const canChange = ({ needed, box }: Cell): boolean =>
-  needed !== undefined || isPicture(box.kind);
+  needed !== undefined || isPicture(box.kind) || isUnit(box);
 /**
  * What an element says about its box beside the words, as far as code can change it. For a field
  * that's the input, wherever it stands.

@@ -86,6 +86,14 @@ test("nobody hears a note that is gone at once, or that only counts on", async (
     await set(page, { note: `Trying again in ${left} s` });
     expect(await heard(page)).toEqual(["Trying again in 9 s, Undo"]);
   }
+  for (const done of ["0.5 MB of 3 MB", "1 MB of 3 MB", "2.25 MB of 3 MB"]) {
+    await set(page, { note: done });
+    expect((await heard(page)).slice(1)).toEqual(["0.5 MB of 3 MB, Undo"]);
+  }
+  for (const count of ["999", "1,000", "1.000", "1\u202f001"]) {
+    await set(page, { note: `${count} files` });
+    expect((await heard(page)).slice(2)).toEqual(["999 files, Undo"]);
+  }
 });
 
 test("a note that was there already says nothing, also on the next page", async ({ page }) => {
@@ -143,6 +151,56 @@ test("nobody hears their own message, whenever it comes back, and by whatever id
   await add(page, line(9, "One"));
   await add(page, line(10, "Two"), line(11, "Three", "Ben"));
   expect((await heard(page)).slice(1)).toEqual(["Ben, Three"]);
+});
+
+test("nobody hears their own message that comes back while its words still stand in the field", async ({
+  page,
+}) => {
+  await open(page, { isSlow: true });
+  const field = page.getByRole("textbox", { name: "Write a message" });
+  await field.fill("Yes");
+  await field.press("Enter");
+  await add(page, line(3, "Yes"));
+  expect(await heard(page)).toEqual([]);
+  await set(page, { draft: "" });
+  expect(await heard(page)).toEqual([]);
+  await add(page, line(4, "Yes", "Ada"));
+  expect(await heard(page)).toEqual(["Ada, Yes"]);
+});
+
+test("one hears whoever says the very words that one is about to send, and still not oneself", async ({
+  page,
+}) => {
+  await open(page, { isSlow: true });
+  const field = page.getByRole("textbox", { name: "Write a message" });
+  // They have pressed nothing yet.
+  await field.fill("Yes");
+  await add(page, line(3, "Yes", "Ada"));
+  expect(await heard(page)).toEqual(["Ada, Yes"]);
+  // Somebody else is quicker. One only knows that when one's own comes.
+  await field.press("Enter");
+  await add(page, line(4, "Yes", "Ben"));
+  expect(await heard(page)).toHaveLength(1);
+  const { lines } = await page.evaluate(() => (window as unknown as Shown).app.state());
+  await set(page, { draft: "", lines: [...lines, line(5, "Yes")] });
+  expect((await heard(page)).slice(1)).toEqual(["Ben, Yes"]);
+  // Or when one writes on: then nothing has been sent.
+  await field.fill("No");
+  await field.press("Enter");
+  await add(page, line(6, "No", "Cleo"));
+  expect(await heard(page)).toHaveLength(2);
+  await field.pressSequentially("body");
+  expect((await heard(page)).slice(2)).toEqual(["Cleo, No"]);
+});
+
+test("one hears a unit as soon as a number stands beside it", async ({ page }) => {
+  await open(page, { on: "Tides", moon: "?" });
+  const unit = page.locator(".qd p", { hasText: "%" });
+  await expect(unit).toHaveAttribute("aria-hidden", "true");
+  await set(page, { moon: "87" });
+  await expect(unit).not.toHaveAttribute("aria-hidden");
+  await set(page, { moon: "?" });
+  await expect(unit).toHaveAttribute("aria-hidden", "true");
 });
 
 test("one hears a message that is still being written as a whole, and then what is added to it", async ({

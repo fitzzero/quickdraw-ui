@@ -34,6 +34,7 @@ const Harbour = drawing({
     Low: text("13:20"),
     Told: text.over("Tides").at("top"),
     Away: text("Reconnecting…").over("Tides").at("top right").onlyIn("offline"),
+    Moon: row({ Full: text, Percent: text("%") }),
   }),
 });
 export interface Line {
@@ -47,6 +48,9 @@ export interface State {
   readonly draft: string;
   readonly note: string | null;
   readonly isOffline: boolean;
+  /** The field only gets empty once the server has the message. A test does that. */
+  readonly isSlow: boolean;
+  readonly moon: string;
 }
 /** What the window has of it. */
 export interface App {
@@ -64,18 +68,18 @@ let state: State = {
   ],
   draft: "",
   note: null,
-  isOffline: false,
+  ...{ isOffline: false, isSlow: false, moon: "42" },
 };
 const nothing = (): void => undefined;
-const send = (): void => app.set({ draft: "" });
+const send = (): void => app.set(state.isSlow ? {} : { draft: "" });
 function pageNow(): Filled {
-  const { on, lines, draft, note, isOffline } = state;
+  const { on, lines, draft, note, isOffline, moon } = state;
   const is = isOffline ? ("offline" as const) : null;
   switch (on) {
     case "Log":
       return fill(Harbour, "Log", { Ship: each(lines, ({ says }) => ({ Says: says })) });
     case "Tides":
-      return fill(Harbour, "Tides", { is, Told: note });
+      return fill(Harbour, "Tides", { is, Told: note, Full: moon });
     default:
       return fill(Harbour, "Chat", {
         is,

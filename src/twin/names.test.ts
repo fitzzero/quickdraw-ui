@@ -127,6 +127,23 @@ it("says nothing of a sign that stands there alone", () => {
   });
 });
 
+it("says a unit beside a number, and only there", () => {
+  const Bill = drawing({
+    Home: screen({
+      Total: row({ Sum: text, Euro: text("€") }),
+      Pages: row({ Page: text("3"), Of: text("/"), All: column({ Count: text("5") }) }),
+      Way: row({ Harbour: text("Harbour"), Next: text("/"), Pier: text("Pier") }),
+      More: row({ Rest: text("12 more"), Go: text("›") }),
+    }),
+  });
+  const page = (Sum: string): Readonly<Record<string, string>> =>
+    heard(fill(Bill, "Home", { Sum }));
+  expect(page("42")).toMatchObject({ Euro: "p", Of: "p" });
+  // There, it only parts one word from another. And an arrow says nothing about a number.
+  expect(page("42")).toMatchObject({ Next: 'p aria-hidden="true"', Go: 'p aria-hidden="true"' });
+  expect(page("?")).toMatchObject({ Euro: 'p aria-hidden="true"' });
+});
+
 it("says nothing of a face right beside the name that it belongs to", () => {
   const Rows = drawing({
     Home: screen({

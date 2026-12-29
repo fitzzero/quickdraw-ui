@@ -46,6 +46,8 @@ interface Sent {
 interface Draft {
   readonly field: FieldElement;
   readonly words: string;
+  /** This has come with the same words while they still stood there. So it's theirs, or somebody else's. */
+  same?: Message;
 }
 
 export class Aloud {
@@ -90,6 +92,11 @@ export class Aloud {
    */
   press(field?: FieldElement): void {
     const words = field?.value.trim();
+    if (this.draft?.same) {
+      // The words from before still stand there. So nobody has sent them, and somebody else has said the same.
+      this.hear([this.draft.same]);
+      this.wait();
+    }
     this.draft = field && words ? { field, words } : undefined;
   }
   /** The page has changed. `isOwn` says that all of it belongs to a press. */
@@ -104,15 +111,16 @@ export class Aloud {
     }
     const news = newsIn(twin.part, listAt, held);
     if (twin === this.twin) {
-      const others = news.filter((come) => !this.isMine(come) && !isOwn);
-      const fresh = others.map(({ part, at, list, number }): Message => {
-        const id = idOf(list.all[number] ?? null);
-        return { home: { part, at }, id, said: new Map() };
-      });
-      this.messages = [...this.messages, ...fresh].slice(-MOST);
+      this.hear(news.filter((come) => !this.isMine(come) && !isOwn).map(messageOf));
     } else {
       // On another page, nobody has written anything yet.
       [this.twin, this.messages] = [twin, []];
+    }
+    const own = this.sent.at(-1);
+    if (own && draft?.same && !this.draft) {
+      // Now the field is empty. One that has come together with that is their own, and otherwise, it's the one from before.
+      this.hear(own.id === undefined ? [] : [draft.same]);
+      own.id ??= draft.same.id;
     }
     this.notes = [...notesIn(twin.part, listAt)];
     const there = new Set(this.notes.map(plain));
@@ -123,8 +131,12 @@ export class Aloud {
     }
     this.wait();
   }
+  private hear(all: readonly Message[]): void {
+    this.messages = [...this.messages, ...all].slice(-MOST);
+  }
   /** Whether somebody has written this themselves. It may only come once a server has it, and then once more by another id. */
-  private isMine({ part, at, list, number }: Come): boolean {
+  private isMine(come: Come): boolean {
+    const { part, at, list, number } = come;
     const cell = part.list.cells[at];
     const beside = cell ? besideOf(part, this.listAt, cell) : [];
     const isThere = (id?: Id): boolean =>
@@ -133,8 +145,15 @@ export class Aloud {
     const own = this.sent.find(({ words, id }) => says.includes(words) && !isThere(id));
     if (own) {
       own.id = idOf(list.all[number] ?? null);
+      return true;
     }
-    return own !== undefined;
+    const { draft } = this;
+    if (!draft || draft.same || !says.includes(draft.words)) {
+      return false;
+    }
+    // Some come back before code has emptied the field. Nobody knows that yet.
+    draft.same = messageOf(come);
+    return true;
   }
 
   private wait(): void {
@@ -196,6 +215,12 @@ export class Aloud {
     }
   }
 }
-/** What only counts on is the same note. */
+const messageOf = ({ part, at, list, number }: Come): Message => ({
+  home: { part, at },
+  id: idOf(list.all[number] ?? null),
+  said: new Map(),
+});
+/** What only counts on is the same note, also with a number such as 0.5 or 1,000. */
 const plain = (note: Note): string =>
-  sentenceOf(note.map(([, words]) => words)).replaceAll(/\p{N}+/gu, "0");
+  sentenceOf(note.map(([, words]) => words)).replaceAll(NUMBER, "0");
+const NUMBER = /\p{N}+([.,:’'\u00a0\u202f]\p{N}+)*/gu;
