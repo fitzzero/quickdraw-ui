@@ -1,25 +1,16 @@
 // Whoever can't see a page hears what comes by itself: a note such as "Message sent", and what others write in a chat. An app
 // writes nothing for that.
-import { expect, type Locator, type Page, test } from "playwright/test";
+import { expect, type Page, test } from "playwright/test";
+import { openTrees, place } from "./aloud";
 import type { App, Line, State } from "./aloud-app";
+import { costs, countIn, NOTHING, PICTURE } from "./counts";
 import { runApp } from "./run-app";
-import { button, draft, messages, openTalk, write } from "./talk";
-import { nothingFor } from "./waits";
+import { button, draft, messages, openTalk, type Talk, write } from "./talk";
+import { nothingFor, PATIENT } from "./waits";
 
 type Shown = Window & { app: App; said: readonly string[] };
 const set = (page: Page, change: Partial<State>): Promise<void> =>
   page.evaluate((to) => (window as unknown as Shown).app.set(to), change);
-/** The place that a screen reader listens to. Nobody sees it, and only here somebody finds it: see `openTrees`. */
-const place = (page: Page): Locator => page.getByRole("log");
-/** It stands in a tree that is closed, so that nobody finds the words of a note twice. From now on, those are open. */
-async function openTrees(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const { attachShadow } = Element.prototype;
-    Element.prototype.attachShadow = function attachOpen(how) {
-      return attachShadow.call(this, { ...how, mode: "open" });
-    };
-  });
-}
 /** From now on, all that comes into that place is kept. */
 const listen = (page: Page): Promise<void> =>
   place(page).evaluate((log) => {
@@ -242,6 +233,29 @@ test("in the chat of the demo, one hears the others and not oneself", async ({ p
   await expect(messages(page).getByRole("listitem")).toHaveCount(112);
   await write(page, "Bring the lamps.", "Cleo");
   await expect.poll(() => said(page)).toEqual(["Ben, The boat is here.", "Cleo, Bring the lamps."]);
+});
+
+test("what gets read out costs nothing, neither when it comes nor when it goes", async ({
+  page,
+}) => {
+  await openTrees(page);
+  await countIn(page);
+  // With more motion, the others make room for a new message a bit longer.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/talk/index.html?every=0");
+  await expect(page.locator("#app canvas")).toBeVisible();
+  const come = (): Promise<void> =>
+    page.evaluate(() =>
+      (window as unknown as Talk).set(({ messages: all }) => ({
+        messages: [...all, { id: 1000, who: "Ben", says: "The boat is here." }],
+      })),
+    );
+  await costs(page, come, PICTURE);
+  const isRead = async (): Promise<void> => {
+    await expect(place(page)).toHaveText("Ben, The boat is here.");
+    await expect(place(page)).toBeEmpty(PATIENT);
+  };
+  await costs(page, isRead, NOTHING);
 });
 
 test("whoever looks for the words of a note finds only that one", async ({ page }) => {
