@@ -131,3 +131,28 @@ test("on a phone, all of it is flat, and there's one page after the other", asyn
     await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
   ).toBeLessThanOrEqual(0);
 });
+
+test("the strip at the bottom has room for its words, however narrow the window is", async ({
+  page,
+}) => {
+  // With wide letters, "away since 14:02" takes two lines in the first one. In the last one, it does so with any.
+  for (const [width, height] of [
+    [1360, 860],
+    [1100, 800],
+    [920, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await open(page, "?still");
+    const strip = button(page, "On a wall").locator("..");
+    await expect(strip).toContainText("away since 14:02");
+    const outside = await strip.evaluate((element) => {
+      const { bottom } = element.getBoundingClientRect();
+      // So much stays free at its edge.
+      const end = bottom - 8;
+      return [...element.querySelectorAll("*")]
+        .filter((one) => one.childElementCount === 0 && one.getBoundingClientRect().bottom > end)
+        .map(({ textContent }) => textContent);
+    });
+    expect(outside, `${width} wide`).toEqual([]);
+  }
+});
