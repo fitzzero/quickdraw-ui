@@ -113,10 +113,7 @@ export class Sketched {
     if (!this.own) {
       this.own = kit.newSketches({
         page: () => (this.host as Partial<Host>).twin?.part,
-        rowWith: (part, at, id) => {
-          const list = this.host.twin.listAt(part, at);
-          return list?.there.get(list.numberOf(id));
-        },
+        listAt: (part, at) => this.host.twin.listAt(part, at),
         report: (error) => reportError(error),
         refresh: () => this.renew(),
         rectIn: (part, at) => rectOn(this.host.twin, part, at),

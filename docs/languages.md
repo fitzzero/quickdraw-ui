@@ -54,7 +54,7 @@ export function dinner(dishes: Dish[], idea: string, { vote, onType }: Hands): F
 }
 ```
 
-- **The names of the boxes stay as they are.** In an app nobody sees them, but whoever can't see the page [hears some of them](accessibility.md#which-name-one-hears). That's why the list has a `says` here.
+- **The names of the boxes stay as they are.** In an app nobody sees them, but whoever can't see the page [hears some of them](accessibility.md#which-name-one-hears). That's why the list has a `says` here, and a button that shows only a sign gets a `called` in the same way.
 - **When one can choose the language on the page,** hand `words` on as the third value of `each`. [A row only runs again](code.md#lists) when that is another one, or its item.
 - **Other languages need more room.** [The lab](lab.md#what-one-sees) shows each page with its words twice as long.
 - **A page goes from left to right,** also with Arabic or Hebrew words in it. Give its element no `dir="rtl"`: a button would then be somewhere else than where one sees it.

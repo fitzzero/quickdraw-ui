@@ -1,6 +1,6 @@
 // Where the editor of a layer stands, and when: it opens and closes, makes room for what it's about, is a sheet on a phone, and
 // leaves the board alone while a hand pulls. And the menu at the hand, which does the same.
-import { expect, type Locator, test } from "playwright/test";
+import { expect, test } from "playwright/test";
 import { Board, keyboardOf, RESTS } from "./board";
 import { field, item, layer, lineOf, named, PLACES, TEXT } from "./editor";
 import { nothingFor, PATIENT } from "./waits";
@@ -105,12 +105,8 @@ test("on a phone, it's a sheet over the lower half, and one sees the box above i
   const board = await Board.with(page, TEXT.slice(0, TEXT.indexOf("Magic")), {}, true);
   await board.press(await board.spot("Hoard.Buy all"));
   await expect(layer(board)).toBeHidden();
-  const tap = async (one: Locator): Promise<void> => {
-    const { x = 0, y = 0, width = 0, height = 0 } = (await one.boundingBox()) ?? {};
-    await board.press([x + width / 2, y + height / 2]);
-  };
   const before = await board.where("Hoard.Buy all");
-  await tap(board.button("Everything about it"));
+  await board.tap(board.button("Everything about it"));
   await expect(layer(board)).toBeVisible();
   const top = async (): Promise<number> => (await layer(board).boundingBox())?.y ?? 0;
   const isAbove = async (): Promise<boolean> => {
@@ -119,7 +115,7 @@ test("on a phone, it's a sheet over the lower half, and one sees the box above i
   };
   expect(await top()).toBeGreaterThan(PHONE.height * 0.4);
   await expect.poll(isAbove).toBe(true);
-  await tap(named(board, "Top right"));
+  await board.tap(named(board, "Top right"));
   expect(await lineOf(board, "Buy all")).toMatch(/^"Buy all": button, /);
   // Its keyboard comes, and the sheet stands above that.
   await field(board, "Name").focus();
@@ -133,13 +129,13 @@ test("on a phone, it's a sheet over the lower half, and one sees the box above i
   await page.keyboard.press("Enter");
   await cover(0);
   // It takes turns with the threads.
-  await tap(board.part("talks"));
+  await board.tap(board.part("talks"));
   await expect(layer(board)).toBeHidden();
-  await tap(board.part("talks"));
+  await board.tap(board.part("talks"));
   await expect(layer(board)).toBeVisible();
   // Without it, one sees as much as before.
-  await tap(named(board, "Fills its room"));
-  await tap(named(board, "Close"));
+  await board.tap(named(board, "Fills its room"));
+  await board.tap(named(board, "Close"));
   await expect(board.button("Everything about it")).toBeVisible();
   await expect.poll(() => board.where("Hoard.Buy all")).toEqual(before);
   expect(board.errors).toEqual([]);

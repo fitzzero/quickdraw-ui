@@ -305,7 +305,7 @@ export const checksOf = (look: string): Readonly<Record<string, readonly Asked[]
   "by day": momentsOf(look, "light"),
   "by night": momentsOf(look, "dark"),
   // The light changes no size.
-  "with larger words": momentsOf(look, "light").map((one) => ({ ...one, text: 1.5 })),
+  "with larger words": momentsOf(look, "light").map((one) => ({ ...one, text: 2 })),
 });
 /** Everything that is wrong with a look at these moments, one sentence for each thing. */
 export async function wrongAt(

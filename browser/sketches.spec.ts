@@ -124,20 +124,21 @@ test("code says how often at most it needs another picture", async ({ page }) =>
   await open(page);
   await set(page, { how: { every: 100 } });
   await drawn(page);
-  const count = await page.evaluate(async () => {
+  // For a second, and on a busy machine until some have come. However long that takes, there is never more than one in 100 ms.
+  const [count, took] = await page.evaluate(async () => {
     const { app } = window as unknown as Shown;
     const before = app.drawn["behind"] ?? 0;
     const start = performance.now();
-    while (performance.now() - start < 1000) {
+    const since = (): number => (app.drawn["behind"] ?? 0) - before;
+    while (performance.now() - start < 1000 || since() <= 3) {
       app.playing.redraw();
       await new Promise((then) => {
         requestAnimationFrame(then);
       });
     }
-    return (app.drawn["behind"] ?? 0) - before;
+    return [since(), performance.now() - start] as const;
   });
-  expect(count).toBeGreaterThan(3);
-  expect(count).toBeLessThanOrEqual(11);
+  expect(count).toBeLessThanOrEqual(Math.ceil(took / 100) + 1);
 });
 
 test("whatever lies over a page lies over all of it, and what is behind the page below its boxes", async ({

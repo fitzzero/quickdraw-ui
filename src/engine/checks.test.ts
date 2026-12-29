@@ -172,6 +172,48 @@ it("names whatever can be used and has no words", () => {
   ]);
 });
 
+it("names a button of which nobody hears what it's for", () => {
+  const Signs = drawing({
+    Signs: screen({
+      "Button 2": button("☰"),
+      "Open menu": button("☰"),
+      Icon: button.row({ Cross: picture }),
+      Link: link("Home"),
+      Row: row.many({ Name: text, Toggle: toggle("★") }),
+    }),
+  });
+  const said: string[] = [];
+  const checks = watcher((what) => said.push(what));
+  const all = prepare(Signs, "Signs", bones);
+  const show = (more: object = {}): void => {
+    const whole = newPart(all);
+    const icon = { onPress: nothing, says: "✕" };
+    const values = { "Button 2": nothing, "Open menu": nothing, Icon: icon, Link: "/", ...more };
+    take(whole, { ...values, Row: each([], nothing as never) });
+    checks.part(whole);
+  };
+  show();
+  const why = (name: string): string =>
+    `whoever can't see it only hears "${name}". Call the box by what it does, such as "Open menu"`;
+  expect(said).toEqual([`Signs.Button 2: ${why("Button 2")}`, `Signs.Icon: ${why("Icon")}`]);
+  // Code can say it as well, and somebody who only speaks has to find the words that they see.
+  show({
+    "Button 2": { onPress: nothing, called: "Open the menu" },
+    Link: { to: "/", called: "Back to the start" },
+  });
+  expect(said.slice(2)).toEqual([
+    `Signs.Link: one sees "Home", but it's called "Back to the start". Whoever speaks to their computer says what they see, so that has to be in there`,
+  ]);
+  show({ Link: { to: "/", called: "Home, back to  the start" } });
+  expect(said).toHaveLength(3);
+  // In each row of a list, it's the same one.
+  const { rows } = all.cells.find(({ box }) => box.name === "Row") ?? {};
+  const row1 = newPart(rows ?? all);
+  take(row1, { Name: "Ada", Toggle: { on: true, onToggle: nothing } });
+  checks.part(row1);
+  expect(said.slice(3)).toEqual([`Signs.Row.Toggle: ${why("Toggle")}`]);
+});
+
 it("names a dialog that nobody can close", () => {
   expect(watched(page({ Ask: { Yes: nothing } }))).toEqual([
     expect.stringMatching(/^Chats\.Ask: without `onClose`, neither Escape nor/),

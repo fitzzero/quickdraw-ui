@@ -3,11 +3,9 @@
 import type { Filled } from "#draw/fill";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
 import { AT_REST, type OwnSketch, placesAny, sketchOf } from "#engine/sketch";
-import type { Tree } from "#bones/tree";
 import { isLong } from "#engine/list";
-import { type Cell, type Page, prepare } from "#engine/page";
+import { type Cell, prepare } from "#engine/page";
 import { inDark, type Skin } from "#skin/skin";
-import { colors, hands, sizes } from "#twin/css";
 import {
   FIRST,
   firstOf,
@@ -20,6 +18,7 @@ import {
   type Stills,
 } from "#twin/html";
 import { MADE, madeBy } from "#twin/made";
+import { type Sheet, sheetHtml, sheetsAhead } from "#twin/sheets";
 
 export interface Written {
   /** Its style sheets. A page shows nothing before it has them, so they come first. */
@@ -30,29 +29,12 @@ export interface Written {
   readonly body: string;
 }
 
-/** A style sheet of a page. Its element says `data-qd`, and `data-colors` as well when it only has colors: so `play` finds it. */
-export interface Sheet {
-  readonly rules: string;
-  /** It only counts by day, or at night. Without this, always. */
-  readonly when?: "day" | "night";
-  /** It has nothing but colors, and is off while the engine draws. */
-  readonly isColors?: true;
-}
-
 export function write(filled: Filled, skin: Skin): Written {
   const { drawing, screen, values, behind } = filled;
   const page = prepare(drawing, screen, skin);
   const part = newPart(page);
   take(part, values);
-  // On paper, no name stands where what lies behind the page wants it.
-  const paper = behind ? "\n@media print{.qd .on-screen{display:none}}" : "";
-  const sheets = sheetsOf(
-    page,
-    drawing,
-    (rules, when, isColors): Sheet => ({
-      ...{ rules: rules + paper, ...(when && { when }), ...(isColors && { isColors }) },
-    }),
-  );
+  const sheets = sheetsAhead(page, drawing, behind !== undefined);
   const stills: Stills = (one, cell) => {
     const isPage = one === part && cell.up < 0;
     const own = isPage ? (behind as OwnSketch | undefined) : sketchOf(one, cell);
@@ -96,25 +78,6 @@ function stillOf(sketch: OwnSketch, home: Cell | Part, skin: Skin): string {
     })
     .join("");
 }
-type Make<T> = (rules: string, when?: Sheet["when"], isColors?: true) => T;
-/** The style sheets of a page: for the light, and for the dark when its skin knows about that. */
-export function sheetsOf<T>(page: Page, drawing: Tree, make: Make<T>): readonly T[] {
-  const { screen, skin } = page;
-  const night = skin.dark && prepare(drawing, screen, inDark(skin));
-  const both = (rulesOf: (side: Page) => string, isColors?: true): readonly T[] =>
-    night
-      ? [make(rulesOf(page), "day", isColors), make(rulesOf(night), "night", isColors)]
-      : [make(rulesOf(page), undefined, isColors)];
-  // Of what code draws, a page that a build wrote has one for each side.
-  const other = (side: Page): string =>
-    night ? `\n.by-${side === night ? "day" : "night"}{display:none}` : "";
-  return [make(sizes(page)), ...both((side) => hands(side) + other(side)), ...both(colors, true)];
-}
-/** One of them as HTML. */
-export const sheetHtml: Make<string> = (rules, when, isColors) => {
-  const media = `media="${when === "day" ? "not all and " : ""}(prefers-color-scheme:dark)"`;
-  return `<style data-qd${isColors ? " data-colors" : ""}${when ? ` ${media}` : ""}>\n${rules}\n</style>\n`;
-};
 const rowsWith = (stills: Stills): RowsOf => {
   const rowsHtml: RowsOf = (list, part) => rowsIn(list, part, rowsHtml, stills);
   return rowsHtml;

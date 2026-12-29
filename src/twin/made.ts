@@ -3,7 +3,7 @@
 import type { Filled } from "#draw/fill";
 
 /** The version of this package. `bun run changes` writes it here with each release, as it does in package.json. */
-export const VERSION = "0.3.0";
+export const VERSION = "0.4.0";
 
 /** Where the element of a page says who has made it. */
 export const MADE = "data-made";

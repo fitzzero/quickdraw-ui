@@ -1,8 +1,11 @@
 // What comes with one's own press comes into sight, such as the message that one has just sent. Nobody writes a line for
-// that: whatever is new at the end of a list when the press is over belongs to it. What others send leaves one alone.
+// that: whatever is new at the end of a list when the press is over belongs to it. What others send leaves one alone, and
+// whoever can't see it hears of it.
 import type { Part } from "#engine/given";
 import { idOf } from "#engine/list";
 import { type Cell, isLifted } from "#engine/page";
+import { Aloud } from "#web/aloud";
+import type { FieldElement } from "#web/focus";
 import type { Scroller } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
@@ -16,19 +19,21 @@ const STEPS = 50;
 export class Own {
   /** A press isn't over yet. */
   isNow = false;
-  private readonly update: () => void;
+  private readonly stage: Stage;
   private readonly signal: AbortSignal;
+  private readonly aloud: Aloud;
   private count = 0;
-  /** `update` brings the page in line with its state. */
-  constructor(update: () => void, signal: AbortSignal) {
-    [this.update, this.signal] = [update, signal];
+  constructor(root: HTMLElement, stage: Stage, signal: AbortSignal) {
+    [this.stage, this.signal] = [stage, signal];
+    this.aloud = new Aloud(root, stage, signal);
   }
-  /** Runs what code gave for a press, and shows what has come of it. */
-  press(run: () => void): void {
+  /** Runs what code gave for a press, and shows what has come of it. `from` is the field that somebody comes from. */
+  press(run: () => void, from?: FieldElement): void {
     this.isNow = true;
+    this.aloud.press(from);
     try {
       run();
-      this.update();
+      this.stage.update();
     } finally {
       this.count += 1;
       this.end(this.count, STEPS);
@@ -45,11 +50,24 @@ export class Own {
         return;
       }
       if (!this.signal.aborted) {
-        this.update();
+        this.stage.update();
       }
       this.isNow = false;
     });
   }
+  /** The page has changed. */
+  settle(): void {
+    this.aloud.look(this.isNow);
+  }
+  /** Somebody writes in a field. So whatever they have pressed before hasn't taken any words from there. */
+  write(): void {
+    this.aloud.press();
+  }
+}
+/** The page as it is now, and what brings it in line with its state. */
+interface Stage {
+  readonly twin: Twin;
+  readonly update: () => void;
 }
 
 /**

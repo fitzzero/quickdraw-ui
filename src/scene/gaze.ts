@@ -1,9 +1,11 @@
 // From where somebody looks at a scene right now: from where code wants it, from where their hand has pulled it, or on the way
 // between the two. All of the floor fits into the room that there is, and it stays as large while they go around it.
+import type { Id } from "#engine/list";
 import type { Point, Rect, Spot } from "#engine/shape";
-import type { Passing, Stance } from "#engine/sketch";
+import type { Passing, SketchRoom, Stance } from "#engine/sketch";
 import { cameraOf, type Eye, eyeFrom, seenAt, stanceOf } from "#scene/eye";
-import type { SceneStand } from "#scene/given";
+import { NAMES } from "#scene/flags";
+import type { SceneOptions, SceneStand } from "#scene/given";
 import { DEEP, TALL, WIDE } from "#scene/plots";
 import type { Sight } from "#scene/seen";
 import { eased, Way } from "#sketch/way";
@@ -74,10 +76,30 @@ export function eyeFor({ around, above }: SceneStand, room: Rect, isTurned: bool
   return { ...bare, lens: far * mix(wide.grows, close.grows, flat), middle: [x ?? 0, y ?? 0] };
 }
 
+/** How high the names in a scene are. Nobody knows that where a browser draws the page, and then it's 0. */
+export function nameHigh(
+  { words = {}, plots = [], things }: SceneOptions,
+  { sizeOf }: Pick<SketchRoom, "sizeOf">,
+): number {
+  const highIn = (box: string, all: readonly { readonly id: Id }[]): number => {
+    for (const { id } of all) {
+      const size = sizeOf(box, id);
+      if (size) {
+        return size.high;
+      }
+    }
+    return 0;
+  };
+  const { plot = NAMES.plot, thing = NAMES.thing } = words;
+  return Math.max(highIn(plot, plots), highIn(thing, things));
+}
 /** So much room the names of the highest towers have above them, and the names of the plots below. In a small one, that's less. */
 const [ABOVE, BELOW, BESIDE] = [44, 26, 10];
-function besideNames({ x, y, wide, high }: Rect): Rect {
-  const [top, bottom] = [Math.min(ABOVE, high / 8), Math.min(BELOW, high / 12)];
+/** That's for names of this height, as each look of ours has them. With larger letters, they need so many times more. */
+const NAME = 22;
+function besideNames({ x, y, wide, high }: Rect, name: number): Rect {
+  const by = Math.max(1, name / NAME);
+  const [top, bottom] = [Math.min(ABOVE, high / 8) * by, Math.min(BELOW, high / 12) * by];
   const side = Math.min(BESIDE, wide / 30);
   return { x: x + side, y: y + top, wide: wide - 2 * side, high: high - top - bottom };
 }
@@ -99,6 +121,8 @@ export class Gaze {
   /** Which room it had, and in which it will be when it has arrived. */
   private rooms: readonly [from: Rect, to: Rect] | undefined;
   private readonly moves = new Way(1);
+  /** How high a name is. */
+  private name = 0;
   constructor(stand: SceneStand) {
     [this.from, this.to] = [stand, stand];
   }
@@ -129,9 +153,10 @@ export class Gaze {
     const { around, above } = this.now;
     this.fly({ around: around - across * PULLS[0], above: within(above + down * PULLS[1]) }, true);
   }
-  /** The room that it has from here on, with all of its names. Within the same window, it goes there. */
-  move(all: Rect, isAtOnce: boolean): void {
-    const to = besideNames(all);
+  /** The room that it has from here on, with all of its names, each so high. Within the same window, it goes there. */
+  move(all: Rect, isAtOnce: boolean, name = 0): void {
+    this.name = name;
+    const to = besideNames(all, name);
     const [, last] = this.rooms ?? [];
     const isLike =
       last && ["x", "y", "wide", "high"].every((side) => last[side as "x"] === to[side as "x"]);
@@ -177,7 +202,7 @@ export class Gaze {
   }
   /** The same for others, in this room and while nothing leans. */
   stance(room: Rect, isTurned: boolean): Stance {
-    return stanceOf(eyeFor(this.now, besideNames(room), isTurned));
+    return stanceOf(eyeFor(this.now, besideNames(room, this.name), isTurned));
   }
   eye(isTurned: boolean): Eye {
     const { now, lean } = this;

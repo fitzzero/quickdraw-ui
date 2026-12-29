@@ -318,8 +318,7 @@ test("a thumb follows somebody, and one finger ends it", async ({ page, browserN
   const { ada, ben } = watched;
   await page.mouse.move(...(await ben.spot("Page 12")));
   await watched.pass(100);
-  const { x = 0, y = 0, width = 0 } = (await ada.button("Follow Ben").boundingBox()) ?? {};
-  await ada.press([x + width / 2, y + width / 2]);
+  await ada.tap(ada.button("Follow Ben"));
   await watched.pass(SOON);
   await isFollowed(ada, "Ben");
   const { x: left, wide } = await ada.where("Page 12");
