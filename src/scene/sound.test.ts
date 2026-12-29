@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import type { Id } from "#engine/list";
 import { HARBOUR, Page } from "#scene/fixture";
 import type { SceneOptions, Plot, Thing, Tower } from "#scene/given";
+import { scene } from "#scene/scene";
 import { soundOf } from "#scene/sound";
 import { toldOf } from "#scene/told";
 import { Town } from "#scene/town";
@@ -64,6 +65,19 @@ it("shows all others, and rests, with one number that is none", () => {
       expect([page.next, page.shapes.count > 100]).toEqual([undefined, true]);
       expect(page.shapes.camera?.some(Number.isNaN)).toBe(false);
     }
+  }
+});
+
+it("still has a tower when a server leaves out what it doesn't know of it", () => {
+  for (const gone of [["floor"], ["high"], ["floor", "high"]]) {
+    const things = TWELVE.things.map((one) =>
+      one.id === 4
+        ? (Object.fromEntries(Object.entries(one).filter(([key]) => !gone.includes(key))) as Thing)
+        : one,
+    );
+    const given = { ...TWELVE, things };
+    expect(isRight(sizesIn(given)), gone.join()).toBe(true);
+    expect(scene(given).names.items).toHaveLength(12);
   }
 });
 

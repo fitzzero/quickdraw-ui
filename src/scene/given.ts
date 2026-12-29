@@ -53,8 +53,9 @@ export interface ScenePane extends InSpace {
   readonly lower: readonly Spot[];
 }
 export type Thing = Tower | SceneLine | ScenePane;
-export const isTower = (thing: Thing): thing is Tower => "floor" in thing;
 export const isWire = (thing: Thing): thing is SceneLine => "through" in thing;
+/** Whatever is none of the others. A server can leave out what it doesn't know, and without its numbers it's still a tower. */
+export const isTower = (thing: Thing): thing is Tower => !isWire(thing) && !("upper" in thing);
 
 /** From where somebody looks, in degrees. */
 export interface SceneStand {

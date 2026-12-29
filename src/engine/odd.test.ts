@@ -6,7 +6,7 @@ import { watcher } from "#engine/checks";
 import { layPage } from "#engine/fixture";
 import type { OwnSketch } from "#engine/sketch";
 import { asLook, dress } from "#flesh/dress";
-import type { Thing } from "#scene/given";
+import type { Thing, Tower } from "#scene/given";
 import { scene as sceneOf } from "#scene/scene";
 import { sketch as sketchOf } from "#sketch/sketch";
 import { bones } from "#skin/bones";
@@ -85,6 +85,8 @@ it("names a thing or a plot of a scene that has no number, and a place to look f
     { id: 1, name: "Crane 2", on: "pier", floor: Number.NaN, high: 3 },
     { id: 2, name: "Ferry", on: "pier", floor: 2, high: undefined as unknown as number },
     { id: 3, name: "Rope", through: [] },
+    // A server has left out what it doesn't know.
+    { id: 4, name: "Boat", on: "pier", high: 1 } as Omit<Tower, "floor"> as Tower,
   ];
   const plots = [{ id: "pier", name: "Pier", size: Number.POSITIVE_INFINITY }];
   const own = scene({ says: "", most: 8, things, plots, stand: { around: Number.NaN, above: 40 } });
@@ -93,6 +95,7 @@ it("names a thing or a plot of a scene that has no number, and a place to look f
     'Map: the `size` of the plot "Pier" is Infinity. It counts as 0',
     'Map: the `floor` of "Crane 2" is NaN. It counts as 0',
     'Map: the `high` of "Ferry" is undefined. It counts as 0',
+    'Map: the `floor` of "Boat" is undefined. It counts as 0',
   ]);
   // Behind a page it's the same, and that belongs to the page itself.
   expect(said({ behind: own })[0]).toMatch(/^Overview: the `around`/);

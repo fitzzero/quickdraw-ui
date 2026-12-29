@@ -27,10 +27,11 @@ export function oddIn(sketch: OwnSketch): readonly Odd[] {
     ...(things ? noNumbers("this scene", { most }) : []),
     ...(stand ? noNumbers("the `stand` of this scene", { ...stand }, SEEN) : []),
     ...plots.flatMap(({ name, size }) => noNumbers(`the plot "${name}"`, { size })),
+    // Whatever is no line and no pane is a tower, also without its numbers.
     ...(things ?? []).flatMap((thing) =>
-      "floor" in thing
-        ? noNumbers(`"${thing.name}"`, { floor: thing.floor, high: thing.high })
-        : [],
+      "through" in thing || "upper" in thing
+        ? []
+        : noNumbers(`"${thing.name}"`, { floor: thing.floor, high: thing.high }),
     ),
   ];
 }
