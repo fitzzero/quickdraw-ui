@@ -18,7 +18,7 @@ const BOARD_SIDE = new RegExp(
 );
 const COLON_FREE_QUOTED = /^("(?:[^"\\]|\\.)*")\s+(.+)$/;
 const COLON_FREE_PLAIN = new RegExp(
-  `^(.+?)\\s+((?:to the\\s+(?:right|left)\\s+of|\\d+(?:\\.\\d+)? ?px\\s+(?:${SIDE_WORDS})|${SIDE_WORDS})(?:\\s+.*)?)$`,
+  `^(.+?)(?<=\\S)\\s+((?:to the\\s+(?:right|left)\\s+of|\\d+(?:\\.\\d+)? ?px\\s+(?:${SIDE_WORDS})|${SIDE_WORDS})(?:\\s+.*)?)$`,
   "i",
 );
 const TOP_LEVEL = /^(?:(?:into|in|to|at|on) )?(?:the )?top level$/i;

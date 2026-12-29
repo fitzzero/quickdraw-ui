@@ -48,8 +48,9 @@ export function arrowLine(
 export const isOwnLine = (said: string): boolean =>
   IS_CHANGE.test(said) && !/^(?:add|create) [^.:,>]*(?:[:,]|$)/.test(said);
 
+/** It looks for the place only where a word has ended. So a long gap in a line costs no more than its letters. */
 const PLACE_TAIL =
-  /^(.+?)\s+((?:before|after) .+|(?:into|in|to) (?!front of\b).+|first|last|(?:(?:at|on) )?(?:the )?top level)$/;
+  /^(.+?)(?<=\S)\s+((?:before|after) .+|(?:into|in|to) (?!front of\b).+|first|last|(?:(?:at|on) )?(?:the )?top level)$/;
 export function splitMove(
   rest: string,
   isKnown: (name: string) => boolean,
@@ -72,7 +73,7 @@ export function splitSwap(rest: string): readonly [string, string] | undefined {
     return [parts[0], parts[1]];
   }
   const body = parts.length === 1 ? (parts[0] ?? "") : "";
-  const found = /^(.+?)\s+(?:and|with|<->)\s+(.+)$/i.exec(mask(body));
+  const found = /^(.+?)(?<=\S)\s+(?:and|with|<->)\s+(.+)$/i.exec(mask(body));
   return found?.[1] && found[2]
     ? [body.slice(0, found[1].length).trim(), body.slice(body.length - found[2].length).trim()]
     : undefined;

@@ -295,8 +295,11 @@ function nearest(text: string): string | undefined {
 }
 /** The one of these that somebody meant with a slip or two. Nothing, when two are equally near. */
 export function nearestOf(word: string, all: readonly string[]): string | undefined {
-  // Something longer is no word with a slip in it.
-  let far = word.length > 40 ? 0 : Math.max(1, Math.floor(word.length / 3)) + 1;
+  if (word.length > 40) {
+    // That's no word with a slip in it, and to count them would take long.
+    return undefined;
+  }
+  let far = Math.max(1, Math.floor(word.length / 3)) + 1;
   let best: string | undefined;
   for (const one of all) {
     // A slip can be at one end, but hardly ever at both. And this is quick, which counting isn't.
@@ -353,15 +356,42 @@ export function head(text: string): readonly [name: string, about: string] {
   return [text.trim(), ""];
 }
 
-const CURLY =
-  /"(?:[^"\\]|\\.)*"|“([^”]*)”|„([^“”]*)[”“]|(?<![\p{L}\p{N}])‘([^‘]*?)’(?![\p{L}\p{N}])/gu;
+/** Something in quotes from here on, or a mark that opens it. */
+const OPENS = /"(?:[^"\\]|\\.)*"|[“„]|(?<![\p{L}\p{N}])‘([^‘]*?)’(?![\p{L}\p{N}])/gu;
 /** Turns outer curly quotes on a line into straight quotes, keeping every quote inside of words as written. */
-export const straightQuotes = (line: string): string =>
-  /[“”„‘’]/.test(line)
-    ? line.replaceAll(CURLY, (all, a?: string, b?: string, c?: string) => {
-        const inner = a ?? b ?? c;
-        return inner === undefined
-          ? all
-          : `"${inner.replaceAll(/\\.|"/g, (m) => (m === '"' ? String.raw`\"` : m))}"`;
-      })
-    : line;
+export function straightQuotes(line: string): string {
+  if (!/[“”„‘’]/.test(line)) {
+    return line;
+  }
+  const ends = new Map([
+    ["“", nextOf(line, "”")],
+    ["„", nextOf(line, "”“")],
+  ]);
+  const all = new RegExp(OPENS);
+  let [said, at] = ["", 0];
+  for (let one = all.exec(line); one; one = all.exec(line)) {
+    const [mark, single] = one;
+    const end = ends.get(mark)?.(all.lastIndex);
+    const inner = end === undefined ? single : line.slice(all.lastIndex, end);
+    all.lastIndex = end === undefined ? all.lastIndex : end + 1;
+    said += line.slice(at, one.index) + (inner === undefined ? mark : inStraight(inner));
+    at = all.lastIndex;
+  }
+  return said + line.slice(at);
+}
+const inStraight = (words: string): string =>
+  `"${words.replaceAll(/\\.|"/g, (one) => (one === '"' ? String.raw`\"` : one))}"`;
+/**
+ * Where the next of these marks stands from a place on, which never goes back. It only looks at each letter once. So a line
+ * with many quotes that never end is read as quickly as any other.
+ */
+function nextOf(line: string, marks: string): (from: number) => number | undefined {
+  let at = 0;
+  return (from) => {
+    at = Math.max(at, from);
+    while (at < line.length && !marks.includes(line.charAt(at))) {
+      at += 1;
+    }
+    return at < line.length ? at : undefined;
+  };
+}
