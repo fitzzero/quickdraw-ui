@@ -3,14 +3,14 @@
 import { expect, it } from "vitest";
 import type { Id } from "#engine/list";
 import { HARBOUR, Page } from "#scene/fixture";
-import type { Given, Plot, Thing, Tower } from "#scene/given";
+import type { SceneOptions, Plot, Thing, Tower } from "#scene/given";
 import { soundOf } from "#scene/sound";
 import { toldOf } from "#scene/told";
 import { Town } from "#scene/town";
 import { bones } from "#skin/bones";
 
 const NONE = [Number.NaN, Number.POSITIVE_INFINITY, undefined, null, "3"] as unknown as number[];
-const TWELVE: Given = {
+const TWELVE: SceneOptions = {
   ...HARBOUR,
   things: Array.from(
     { length: 12 },
@@ -20,16 +20,16 @@ const TWELVE: Given = {
     }),
   ),
 };
-const withThing = (change: object): Given => ({
+const withThing = (change: object): SceneOptions => ({
   ...TWELVE,
   things: TWELVE.things.map((one) => (one.id === 4 ? ({ ...one, ...change } as Thing) : one)),
 });
-const withPlot = (change: Partial<Plot>): Given => ({
+const withPlot = (change: Partial<Plot>): SceneOptions => ({
   ...TWELVE,
   plots: (TWELVE.plots ?? []).map((one) => (one.id === "yard" ? { ...one, ...change } : one)),
 });
 /** How large the foot of each thing is, and how high it stands. */
-function sizesIn(given: Given): ReadonlyMap<Id, readonly [area: number, tall: number]> {
+function sizesIn(given: SceneOptions): ReadonlyMap<Id, readonly [area: number, tall: number]> {
   const town = new Town(-34);
   town.aim(soundOf(given), bones.paper);
   town.settle();

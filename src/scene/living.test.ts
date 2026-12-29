@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Id } from "#engine/list";
 import { type Point, Shapes } from "#engine/shape";
 import { HARBOUR, Page } from "#scene/fixture";
-import type { Given } from "#scene/given";
+import type { SceneOptions } from "#scene/given";
 import { toldFor } from "#scene/told";
 
 const [FIRST] = HARBOUR.things;
@@ -22,7 +22,7 @@ function newShapes(): () => number {
 afterEach(() => {
   vi.restoreAllMocks();
 });
-const without = (id: Id): Given["things"] => HARBOUR.things.filter((one) => one.id !== id);
+const without = (id: Id): SceneOptions["things"] => HARBOUR.things.filter((one) => one.id !== id);
 const middleOf = (page: Page, id: Id): Point => {
   // Its name stands beside its line, and that begins in the middle of its roof.
   const { at = [0, 0], from } = page.names.get(id) ?? {};
@@ -327,7 +327,7 @@ it("makes nobody pale for something that isn't there: from an old address, or go
     page.live.html(page.room).replaceAll(/qd-k\d+/g, "gradient");
   const colorsOf = (page: Page): string =>
     page.shapes.floats.slice(0, page.shapes.count * 8).join();
-  const stillWith = (given: Given): Page => {
+  const stillWith = (given: SceneOptions): Page => {
     const page = new Page(given);
     page.isCalm = true;
     return page.draw().draw();
@@ -372,7 +372,7 @@ it("turns to its front and back with one key", () => {
 
 it("draws what an app has of its own, as often as that wants it", () => {
   const times: number[] = [];
-  const draw: Given["draw"] = (pen, { time, on }) => {
+  const draw: SceneOptions["draw"] = (pen, { time, on }) => {
     times.push(time);
     pen.beam(on([0, 0, 0], "yard"), on([1, 0, 1], "yard"), { ink: 0xff0000ff });
     return times.length < 4 ? 500 : undefined;

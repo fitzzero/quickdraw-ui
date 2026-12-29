@@ -9,7 +9,7 @@ import { handsOf, type Part } from "#engine/given";
 import type { List } from "#engine/list";
 import { coveredBy, oddIn } from "#engine/odd";
 import type { Cell, Cells } from "#engine/page";
-import { type Sketch, sketchOf } from "#engine/sketch";
+import { type OwnSketch, sketchOf } from "#engine/sketch";
 
 declare const watching: unique symbol;
 /** What `watch` gives, for `play`. Nobody else can write one. So it can look at more one day, and no app has to change. */
@@ -28,7 +28,7 @@ export interface Watcher extends Checks {
   readonly picture: (
     page: Part,
     placeOf: (at: number) => readonly number[],
-    behind?: Sketch | undefined,
+    behind?: OwnSketch | undefined,
   ) => void;
   /** A picture that code gave isn't to be seen, and this is why. */
   readonly noPicture: (part: Part, at: number, why: NoPicture) => void;
@@ -56,7 +56,7 @@ function onceWith(say: (what: string) => void): Say {
     }
   };
 }
-function numbersIn(once: Say, list: Cells, cell: Cell, sketch: Sketch | undefined): void {
+function numbersIn(once: Say, list: Cells, cell: Cell, sketch: OwnSketch | undefined): void {
   for (const [about, what] of sketch ? oddIn(sketch) : []) {
     once(list, cell, what, about);
   }

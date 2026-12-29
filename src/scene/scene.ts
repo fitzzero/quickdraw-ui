@@ -2,8 +2,8 @@
 // numbers. docs/scenes.md has all that somebody can do with it.
 import { each } from "#draw/fill";
 import type { Id } from "#engine/list";
-import type { Sketch } from "#engine/sketch";
-import type { Given } from "#scene/given";
+import { closed, type Sketch } from "#engine/sketch";
+import type { SceneOptions } from "#scene/given";
 import { Living } from "#scene/living";
 import { type Own, ownFor } from "#scene/own";
 import { soundOf } from "#scene/sound";
@@ -20,7 +20,7 @@ export interface Scene extends Sketch {
   /** For a button: to its front, right above and flat, or back into its depth. */
   readonly turn: () => void;
 }
-const namesOf = ({ things, chosen }: Given, own: Own) =>
+const namesOf = ({ things, chosen }: SceneOptions, own: Own) =>
   each(
     itemsOf(things),
     ({ id, name }, now) => ({ says: name, on: now === id, onPress: () => press(own, id) }),
@@ -29,18 +29,18 @@ const namesOf = ({ things, chosen }: Given, own: Own) =>
 /** A row only runs when it says something else. So it may be an older scene that has made it, and the one on the page knows more. */
 const press = ({ live, given }: Own, id: Id): void =>
   live ? live.press(id) : void given.onPress?.(id);
-const marksOf = ({ plots = [] }: Given) => each(itemsOf(plots), ({ name }) => name);
+const marksOf = ({ plots = [] }: SceneOptions) => each(itemsOf(plots), ({ name }) => name);
 
 /** So large it is on most pages. */
 const USUAL = [900, 560] as const;
-export function scene(asked: Given): Scene {
+export function scene(asked: SceneOptions): Scene {
   const given = soundOf(asked);
   const own = ownFor(asked, given);
-  return {
+  return closed({
     ...{ says: given.says, isUsed: true, usual: USUAL, of: own, kit: KIT },
     table: () => toldOf(given),
-    open: (wake) => new Living(own, wake ?? (() => undefined)),
+    open: (wake?: () => void) => new Living(own, wake ?? (() => undefined)),
     ...{ names: namesOf(given, own), marks: marksOf(given) },
     turn: () => own.live?.turn(),
-  };
+  });
 }

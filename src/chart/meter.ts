@@ -1,12 +1,12 @@
 // One value of a most, as a thin bar with round ends. When it's made of several things, each of them has its color.
 import { flowing } from "#chart/flow";
-import { type Whole, wholeOf } from "#chart/whole";
+import { type ChartWhole, wholeOf } from "#chart/whole";
 import type { Sketch } from "#engine/sketch";
 import { faded } from "#skin/mix";
 
 /** Between two parts one sees a bit of what is below. */
 const [GAP, LEAST] = [2, 2];
-export function meter(whole: Whole): Sketch {
+export function meter(whole: ChartWhole): Sketch {
   const { ids, shares, inks, key } = wholeOf(whole);
   return flowing(whole.says ?? "", {
     ...{ ids, numbers: shares, key: `meter ${key}` },
@@ -29,7 +29,7 @@ export function meter(whole: Whole): Sketch {
   });
 }
 /** The color of a thing, as a small sign before its name. */
-export function sign(whole: Whole): Sketch {
+export function sign(whole: ChartWhole): Sketch {
   const { ids, inks, key } = wholeOf(whole);
   return flowing("", {
     ...{ ids, numbers: [], key: `sign ${key}` },

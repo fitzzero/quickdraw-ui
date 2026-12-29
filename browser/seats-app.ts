@@ -12,7 +12,7 @@ import {
 } from "@fitzzero/quickdraw-ui/draw";
 import type { Setter } from "@fitzzero/quickdraw-ui/engine";
 import { bones, withoutNames } from "@fitzzero/quickdraw-ui/skin";
-import { type Point, type Room, type Sketch, sketch } from "@fitzzero/quickdraw-ui/sketch";
+import { type Point, type SketchRoom, type Sketch, sketch } from "@fitzzero/quickdraw-ui/sketch";
 import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 
 const Page = drawing({
@@ -51,7 +51,7 @@ const [pressed, sizes, wanted]: [string[], unknown[], Record<string, Point>] = [
 const nameOf = (id: number): string => `Name ${id}`;
 const RED = 0xe00000ff;
 /** On a spiral, and all of them turn around its middle. */
-const spotOf = (id: number, { turn }: State, { wide, high }: Room): Point => {
+const spotOf = (id: number, { turn }: State, { wide, high }: SketchRoom): Point => {
   const [angle, far] = [id * 2.4 + turn, 0.1 + 0.36 * Math.sqrt((id + 0.5) / 80)];
   return [wide * (0.5 + far * Math.cos(angle) * 1.1), high * (0.5 + far * Math.sin(angle) * 1.2)];
 };

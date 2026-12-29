@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { Lights } from "#engine/lights";
-import type { Live, Passing, Room, Stance } from "#engine/sketch";
+import type { Live, Passing, SketchRoom, Stance } from "#engine/sketch";
 import { Passage } from "#sketch/passage";
 import { bones } from "#skin/bones";
 
@@ -15,7 +15,7 @@ class Thing implements Live {
   take(): undefined {
     return undefined;
   }
-  draw(shapes: Lights, { passing }: Room): undefined {
+  draw(shapes: Lights, { passing }: SketchRoom): undefined {
     this.seen.push(passing);
     this.all.push(passing ?? this.stance);
     shapes.clear();
@@ -32,7 +32,7 @@ const [CITY, CHART]: [Stance, Stance] = [
   { turn: -34, above: 37, middle: [600, 400], scale: 0.7 },
   { turn: 21, above: 17, middle: [500, 380], scale: 0.9 },
 ];
-const roomAt = (time: number): Room => ({
+const roomAt = (time: number): SketchRoom => ({
   ...{ wide: 1000, high: 800, time, isCalm: false, isFlat: false, paper: bones.paper },
   ...{ place: () => undefined, sizeOf: () => undefined, rectOf: () => undefined },
 });

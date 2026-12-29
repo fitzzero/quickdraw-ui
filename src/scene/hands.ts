@@ -3,12 +3,12 @@
 import type { Id } from "#engine/list";
 import type { Point } from "#engine/shape";
 import type { Heard, Pressed } from "#engine/sketch";
-import type { Given } from "#scene/given";
+import type { SceneOptions } from "#scene/given";
 import { thingTold } from "#scene/told";
 
 /** What a scene is asked and told. */
 export interface Doing {
-  readonly given: Given;
+  readonly given: SceneOptions;
   /** What one sees at a point, and what is next in a direction. */
   readonly thingAt: (at: Point) => Id | undefined;
   readonly nextTo: (from: Id | undefined, way: Point) => Id | undefined;

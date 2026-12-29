@@ -2,7 +2,7 @@
 // as long as it doesn't go through them, and what lies flat on the floor is below all of them.
 import type { Id } from "#engine/list";
 import type { Point, Spot } from "#engine/shape";
-import { isWire, type Pane, type Wire } from "#scene/given";
+import { isWire, type ScenePane, type SceneLine } from "#scene/given";
 import { type Air, glassOf } from "#scene/glass";
 import { Kept, type Layer } from "#scene/kept";
 import type { Block } from "#scene/order";
@@ -24,7 +24,7 @@ const THICK = 1.5;
 const PALE = 0.4;
 
 export class Loose {
-  thing: Wire | Pane;
+  thing: SceneLine | ScenePane;
   isGone = false;
   /** From 0 to 1. */
   private life = 0;
@@ -32,7 +32,7 @@ export class Loose {
   private ink: Color;
   private points: Points;
   private readonly kept = new Kept();
-  constructor(thing: Wire | Pane, ink: Color, on: (spot: Spot) => Spot) {
+  constructor(thing: SceneLine | ScenePane, ink: Color, on: (spot: Spot) => Spot) {
     [this.thing, this.ink] = [thing, ink];
     this.points = pointsOf(thing, on);
   }
@@ -40,7 +40,7 @@ export class Loose {
     return this.thing.id;
   }
   /** Wherever code wants it, it's there at once. So code can also move it by itself. */
-  aim(thing: Wire | Pane, ink: Color, on: (spot: Spot) => Spot): void {
+  aim(thing: SceneLine | ScenePane, ink: Color, on: (spot: Spot) => Spot): void {
     [this.thing, this.ink, this.isGone] = [thing, ink, false];
     this.points = pointsOf(thing, on);
   }
@@ -115,7 +115,7 @@ export class Loose {
         });
   }
 }
-function pointsOf(thing: Wire | Pane, on: (spot: Spot) => Spot): Points {
+function pointsOf(thing: SceneLine | ScenePane, on: (spot: Spot) => Spot): Points {
   return isWire(thing)
     ? { upper: thing.through.map(on), lower: [] }
     : { upper: thing.upper.map(on), lower: thing.lower.map(on) };
@@ -123,7 +123,7 @@ function pointsOf(thing: Wire | Pane, on: (spot: Spot) => Spot): Points {
 function drawInto(
   pen: SpacePen,
   { upper, lower }: Points,
-  thing: Wire | Pane,
+  thing: SceneLine | ScenePane,
   { ink, seen, air }: { readonly ink: Color; readonly seen: number; readonly air: Air },
 ): void {
   const { ground, isNight } = air;

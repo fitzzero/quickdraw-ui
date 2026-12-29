@@ -1,7 +1,7 @@
 // A small drawing whose numbers flow to new ones, such as a meter that gets fuller. It knows nothing about what they mean.
 import type { Id } from "#engine/list";
 import type { Lights } from "#engine/lights";
-import type { Live, Room, Sketch } from "#engine/sketch";
+import { closed, type Live, type OwnSketch, type Sketch, type SketchRoom } from "#engine/sketch";
 import { type Pencil, pencilFor } from "#sketch/pencil";
 import { KIT } from "#sketch/sketch";
 import { SvgPencil } from "#sketch/svg";
@@ -13,13 +13,13 @@ export interface Flow {
   readonly numbers: readonly number[];
   /** Whatever else decides what one sees. As long as it's the same, nobody draws anything. */
   readonly key: string;
-  readonly draw: (pen: Pencil, room: Room, numbers: readonly number[]) => void;
+  readonly draw: (pen: Pencil, room: SketchRoom, numbers: readonly number[]) => void;
 }
 const FLOWS = new WeakSet<object>();
 const isFlow = (of: object): of is Flow => FLOWS.has(of);
 export function flowing(says: string, flow: Flow): Sketch {
   FLOWS.add(flow);
-  return { says, kit: KIT, of: flow, open: () => new Flowing(flow) };
+  return closed({ says, kit: KIT, of: flow, open: () => new Flowing(flow) });
 }
 
 /** After so many milliseconds, a third of the way is left. */
@@ -34,7 +34,7 @@ class Flowing implements Live {
   constructor(flow: Flow) {
     [this.flow, this.shown] = [flow, flow.numbers];
   }
-  take({ of }: Sketch): boolean | undefined {
+  take({ of }: OwnSketch): boolean | undefined {
     if (!isFlow(of)) {
       return undefined;
     }
@@ -46,7 +46,7 @@ class Flowing implements Live {
     }
     return key !== of.key || numbers.some((one, k) => one !== of.numbers[k]);
   }
-  draw(shapes: Lights, room: Room): number | undefined {
+  draw(shapes: Lights, room: SketchRoom): number | undefined {
     const { flow, shown, time } = this;
     // It may not have been drawn for a long time.
     const after = time === undefined ? 0 : Math.min(LONG, room.time - time);
@@ -61,7 +61,7 @@ class Flowing implements Live {
     flow.draw(pencilFor(shapes), room, next);
     return isThere ? undefined : 0;
   }
-  html(room: Room): string {
+  html(room: SketchRoom): string {
     const pen = new SvgPencil();
     this.flow.draw(pen, room, this.flow.numbers);
     return pen.html(room);

@@ -15,10 +15,10 @@ import type { Setter } from "@fitzzero/quickdraw-ui/engine";
 import { bones, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
 import {
   faded,
-  type How,
+  type SketchOptions,
   type Pencil,
   type Point,
-  type Room,
+  type SketchRoom,
   type Sketch,
   sketch,
 } from "@fitzzero/quickdraw-ui/sketch";
@@ -91,7 +91,7 @@ const CARDS = {
       { ink: faded(WHITE, 0.3), covers: 0 },
     );
   },
-  Lights: (pen: Pencil, { wide, high }: Room) => {
+  Lights: (pen: Pencil, { wide, high }: SketchRoom) => {
     pen.box({ x: 0, y: 0, wide, high }, { fill: 0x141826ff });
     pen.beam([24, 24], [24, 24], { ink: RED, thick: 0, glow: 22, shine: 0.8 });
     pen.beam([20, 64], [80, 64], { ink: BLUE, thick: 2, glow: 14, shine: 0.4 });
@@ -110,7 +110,7 @@ interface State {
   readonly isBehind: boolean;
   /** The code of this row fails. */
   readonly wrong: number | undefined;
-  readonly how: How;
+  readonly how: SketchOptions;
 }
 export interface App {
   readonly playing: Playing;
@@ -123,7 +123,11 @@ export interface App {
 }
 const drawn: App["drawn"] = {};
 const pointed: App["pointed"] = [];
-const own = (name: string, draw: (pen: Pencil, room: Room) => void, how: How = {}): Sketch =>
+const own = (
+  name: string,
+  draw: (pen: Pencil, room: SketchRoom) => void,
+  how: SketchOptions = {},
+): Sketch =>
   sketch(
     `The picture ${name}`,
     (pen, room) => {

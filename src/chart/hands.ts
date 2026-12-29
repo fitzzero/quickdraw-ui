@@ -1,6 +1,6 @@
 // What a hand does with a chart: where somebody is in it afterwards, whichever way they went there. The mouse, the keys and
 // fingers all lead to the same few things, and none of them knows how a chart is drawn.
-import type { View } from "#chart/given";
+import type { ChartView } from "#chart/given";
 import type { Window } from "#chart/series";
 import type { Id } from "#engine/list";
 import type { Point } from "#engine/shape";
@@ -9,7 +9,7 @@ import type { Heard, Pressed } from "#engine/sketch";
 /** What a chart is asked and told. All times are in seconds. */
 export interface Reach {
   /** Where somebody is right now. */
-  readonly view: () => View;
+  readonly view: () => ChartView;
   /** All of the time that there is, and the part of it that one sees. */
   readonly all: () => Window;
   readonly window: () => Window;
@@ -23,7 +23,7 @@ export interface Reach {
   readonly partAt: (at: Point) => number | undefined;
   /** Which lane is there. */
   readonly laneAt: (at: Point) => Id | undefined;
-  readonly change: (view: View) => void;
+  readonly change: (view: ChartView) => void;
   /** Goes into a lane, or out of this chart. Says whether it can. */
   readonly open: (id: Id) => boolean;
   readonly back: () => boolean;
@@ -108,7 +108,7 @@ export class Hands {
 
   // --- time
 
-  private to(view: Partial<View>): boolean {
+  private to(view: Partial<ChartView>): boolean {
     this.reach.change({ ...this.reach.view(), ...view });
     return true;
   }

@@ -7,7 +7,7 @@ import { edgesFor, placeWords } from "#chart/room";
 import { Sides } from "#chart/side";
 import { laneAt, momentAt, partAt } from "#chart/under";
 import type { Point, Rect } from "#engine/shape";
-import type { Live, Room, Stance } from "#engine/sketch";
+import type { Live, SketchRoom, Stance } from "#engine/sketch";
 import { movedBy } from "#scene/within";
 
 /** Which chart, where somebody is in it, and all that is on its way there. */
@@ -19,21 +19,24 @@ export class Picture {
   private readonly sides = new Sides();
   private readonly made = new Made();
   private last: Composed | undefined;
-  private compose(asked: Asked, { wide, high, paper, passing, ...asks }: Room): Now {
+  private compose(asked: Asked, { wide, high, paper, passing, ...asks }: SketchRoom): Now {
     const { given, view } = asked;
     const edges = edgesFor(given, view, { ...asks, wide });
     const now = { ...asked, size: { wide, high }, edges, paper, passing };
     this.last = compose(now, this.sides);
     return now;
   }
-  draw(shapes: Parameters<Live["draw"]>[0], asked: Asked, room: Room): void {
+  draw(shapes: Parameters<Live["draw"]>[0], asked: Asked, room: SketchRoom): void {
     const now = this.compose(asked, room);
     if (this.last) {
       this.made.draw(shapes, this.last, placeWords(this.last, now, room));
     }
   }
   /** From where one sees it when nothing is on its way. */
-  stance({ given, view, front }: Pick<Asked, "given" | "view" | "front">, room: Room): Stance {
+  stance(
+    { given, view, front }: Pick<Asked, "given" | "view" | "front">,
+    room: SketchRoom,
+  ): Stance {
     const { wide, high } = room;
     return stanceFor({ given, front, size: { wide, high }, edges: edgesFor(given, view, room) });
   }
@@ -43,7 +46,7 @@ export class Picture {
    */
   html(
     { given, view }: Pick<Asked, "given" | "view">,
-    room: Room,
+    room: SketchRoom,
     [area, around]: readonly [Rect, Pick<Rect, "wide" | "high">],
   ): string {
     const still = { hand: undefined, into: undefined, fade: undefined, lean: [0, 0] } as const;

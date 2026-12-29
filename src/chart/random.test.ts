@@ -1,14 +1,17 @@
 // Whatever numbers an app has, a chart draws them: no lane, one value, only gaps, all the same, far more than there are pixels.
 // Nothing may throw, and nothing may stand nowhere.
 import { expect, it } from "vitest";
-import { chart } from "#chart/chart";
+import { chart as chartOf } from "#chart/chart";
 import { diceWith, givenOf } from "#chart/fixture";
-import type { Given } from "#chart/given";
+import type { ChartOptions } from "#chart/given";
 import type { Series } from "#chart/series";
 import { Lights } from "#engine/lights";
 import { SHAPE } from "#engine/shape";
-import type { Heard, Room } from "#engine/sketch";
+import type { Heard, SketchRoom } from "#engine/sketch";
 import { bones } from "#skin/bones";
+import { inside } from "#sketch/fixture";
+
+const chart = inside(chartOf);
 
 const night = { ...bones.paper, ground: 0x11111aff, ink: 0xffffffff };
 const SORTS: Readonly<Record<string, (dice: () => number) => Series>> = {
@@ -37,11 +40,11 @@ const HANDS: readonly Heard[] = [
   { does: "point", at: undefined },
 ];
 /** Draws it at rest, on its way and after everything that a hand can do. Says how many shapes that were. */
-function drawn(given: Given, dice: () => number): number {
+function drawn(given: ChartOptions, dice: () => number): number {
   const live = chart(given).open(() => undefined);
   const shapes = new Lights();
   let [time, count] = [0, 0];
-  const room = (): Room => ({
+  const room = (): SketchRoom => ({
     ...{ wide: 300 + dice() * 600, high: 160 + dice() * 300, time, isCalm: dice() < 0.2 },
     ...{ isFlat: false, rectOf: () => undefined },
     paper: dice() < 0.5 ? night : bones.paper,

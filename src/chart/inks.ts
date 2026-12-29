@@ -1,5 +1,5 @@
 // The colors of a chart. All of them come from the look, and light only shines where it's dark.
-import type { Given } from "#chart/given";
+import type { ChartOptions } from "#chart/given";
 import { mixColor } from "#skin/mix";
 import { inksFor, inOrder, isDark, sumOf } from "#skin/shades";
 import type { Color, Paper } from "#skin/skin";
@@ -25,7 +25,7 @@ export const brightOf = (ink: Color, isNight: boolean): Color =>
   isNight ? mixColor(ink, 0xffffffff, 0.14) : ink;
 /** The kind of a lane says its color. Days have one after the other instead, from the light of today into dusk. */
 export function inksOf(
-  { lanes, depth = "each" }: Pick<Given, "lanes" | "depth">,
+  { lanes, depth = "each" }: Pick<ChartOptions, "lanes" | "depth">,
   paper: Paper,
 ): readonly Color[] {
   return depth === "each"

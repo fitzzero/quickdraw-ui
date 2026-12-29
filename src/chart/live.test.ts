@@ -1,12 +1,15 @@
 // A chart that lives on a page: what is on its way when code gives something else, when somebody does something, and that
 // nothing runs when nothing changes.
 import { expect, it } from "vitest";
-import { type Chart, chart } from "#chart/chart";
+import { chart as chartOf } from "#chart/chart";
 import { addedUp, diceWith, givenOf, lanesWith } from "#chart/fixture";
-import type { Given, View } from "#chart/given";
+import type { ChartOptions, ChartView } from "#chart/given";
 import { Lights } from "#engine/lights";
-import type { Heard, Live, Placing, Room } from "#engine/sketch";
+import type { Heard, Live, Placing, SketchRoom } from "#engine/sketch";
 import { bones } from "#skin/bones";
+import { inside } from "#sketch/fixture";
+
+const chart = inside(chartOf);
 
 type Labels = ReadonlyMap<
   string,
@@ -20,18 +23,20 @@ class Page {
   high = 460;
   readonly shapes = new Lights();
   labels: Labels = new Map();
-  given: Given;
+  given: ChartOptions;
   /** What code has given last. */
-  chart: Chart;
+  chart: ReturnType<typeof chart>;
   live: Live;
   wakes = 0;
-  constructor(given: Given) {
+  constructor(given: ChartOptions) {
     [this.given, this.chart] = [given, chart(given)];
     this.live = this.chart.open(() => (this.wakes += 1));
   }
-  private room(labels = new Map<string, { at: readonly [number, number]; much: number }>()): Room {
+  private room(
+    labels = new Map<string, { at: readonly [number, number]; much: number }>(),
+  ): SketchRoom {
     const { time, isCalm, wide, high } = this;
-    const place: Room["place"] = (name, at, { id = "", much = 1 }: Placing = {}) =>
+    const place: SketchRoom["place"] = (name, at, { id = "", much = 1 }: Placing = {}) =>
       labels.set(`${name} ${id}`, { at, much });
     return {
       ...{ wide, high, time, isCalm, isFlat: isCalm, paper: bones.paper },
@@ -61,7 +66,7 @@ class Page {
   html(): string {
     return this.live.html(this.room());
   }
-  give(more: Partial<Given>): boolean | undefined {
+  give(more: Partial<ChartOptions>): boolean | undefined {
     this.given = { ...this.given, ...more };
     this.chart = chart(this.given);
     return this.live.take(this.chart);
@@ -75,9 +80,9 @@ class Page {
   }
 }
 /** Where somebody is, as long as the chart remembers that by itself. */
-const viewIn = (page: Page): View => (page.live.place?.() ?? {}) as View;
+const viewIn = (page: Page): ChartView => (page.live.place?.() ?? {}) as ChartView;
 /** Somebody presses the name of this lane. */
-function press({ names: { items = [], row, shared } }: Chart, id: string): void {
+function press({ names: { items = [], row, shared } }: ReturnType<typeof chart>, id: string): void {
   for (const item of items.filter((one) => one.id === id)) {
     row(item, shared as never).onPress();
   }
@@ -237,7 +242,7 @@ it("remembers by itself where somebody is, when no code does", () => {
 });
 
 it("does what code says, and nothing else, when that keeps where somebody is", () => {
-  const all: View[] = [];
+  const all: ChartView[] = [];
   const opened: unknown[] = [];
   const page = new Page(
     givenOf(ONE, {
@@ -257,7 +262,7 @@ it("does what code says, and nothing else, when that keeps where somebody is", (
 });
 
 it("loses nothing when several keys come before code has answered", () => {
-  const all: View[] = [];
+  const all: ChartView[] = [];
   const page = new Page(givenOf(ONE, { view: {}, onView: (view) => all.push(view) }));
   page.rest();
   for (const name of ["ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowUp", "+", "+"]) {
@@ -294,9 +299,9 @@ it("says which moment is below the mouse only when that is another one", () => {
 it("takes only the room of one box when it lies behind a page, and hears a hand there", () => {
   const page = new Page({ ...givenOf(ONE), within: "Stage", view: { isFront: true } });
   page.rest();
-  const inside = [...page.labels.values()].map(({ at }) => at);
-  expect(inside.length).toBeGreaterThan(6);
-  for (const [x, y] of inside) {
+  const places = [...page.labels.values()].map(({ at }) => at);
+  expect(places.length).toBeGreaterThan(6);
+  for (const [x, y] of places) {
     expect(x).toBeGreaterThan(200);
     expect(x).toBeLessThan(700);
     expect(y).toBeGreaterThan(60);
@@ -367,7 +372,7 @@ it("stands where code says, also when code doesn't want to hear of anything else
 });
 
 it("still hears its button and its names when a small one shows the same lanes", () => {
-  const views: View[] = [];
+  const views: ChartView[] = [];
   const large = givenOf(ONE, { view: {}, onView: (view) => views.push(view) });
   const page = new Page(large);
   page.rest();
@@ -397,7 +402,7 @@ it("hears only its own names, also beside another one of the same lanes", () => 
   expect([one, other].map(viewIn)).toEqual([{ chosen: "lane-1" }, {}]);
 });
 it("still hears a name whose row an older chart has made, because it says the same", () => {
-  const views: View[] = [];
+  const views: ChartView[] = [];
   const page = new Page(givenOf(ONE, { view: {}, onView: (view) => views.push(view) }));
   const { chart: older } = page;
   // The same numbers in other objects, as an app makes them out of what a server sends each second.
@@ -456,7 +461,7 @@ it.each([
 );
 
 /** One more value each second, and so many of them are kept. */
-const minutes = (now: number, count = 180): Partial<Given> => ({
+const minutes = (now: number, count = 180): Partial<ChartOptions> => ({
   ...{ from: now - count + 1, step: 1 },
   lanes: [
     { id: "a", name: "A", of: Array.from({ length: count }, (_, k) => 5 + ((now + k) % 7) / 9) },

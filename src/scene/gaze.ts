@@ -3,15 +3,15 @@
 import type { Point, Rect, Spot } from "#engine/shape";
 import type { Passing, Stance } from "#engine/sketch";
 import { cameraOf, type Eye, eyeFrom, seenAt, stanceOf } from "#scene/eye";
-import type { Stand } from "#scene/given";
+import type { SceneStand } from "#scene/given";
 import { DEEP, TALL, WIDE } from "#scene/plots";
 import type { Sight } from "#scene/seen";
 import { eased, Way } from "#sketch/way";
 
 /** From here one sees both numbers of a tower, and what stands behind it. */
-export const HOME: Stand = { around: -34, above: 37 };
+export const HOME: SceneStand = { around: -34, above: 37 };
 /** From right above, all of it is a flat plan. */
-export const FRONT: Stand = { around: 0, above: 90 };
+export const FRONT: SceneStand = { around: 0, above: 90 };
 /** So far away one stands. From above, that's so much further, and then no side of a tower shows. */
 const [FAR, FLAT] = [1520, 100_000];
 /** From here on, it gets flatter and flatter up to the top. */
@@ -62,7 +62,7 @@ interface Fit {
   readonly middle: Point;
 }
 /** The eye for that, with all of the scene in this part of the page. */
-export function eyeFor({ around, above }: Stand, room: Rect, isTurned: boolean): Eye {
+export function eyeFor({ around, above }: SceneStand, room: Rect, isTurned: boolean): Eye {
   const flat = flatIn(above);
   const far = 1 / mix(1 / FAR, 1 / FLAT, flat);
   const bare: Eye = { turn: around, above, far, at: [0, RISE, 0], middle: [0, 0], lens: far };
@@ -87,34 +87,34 @@ const [LEANS, FOLLOWS] = [[6, 4], 140] as const;
 /** So far a hand turns it, in degrees for each pixel. */
 const PULLS = [0.32, 0.22] as const;
 const LITTLE = 0.002;
-const isSame = (one: Stand, other: Stand): boolean =>
+const isSame = (one: SceneStand, other: SceneStand): boolean =>
   one.around === other.around && one.above === other.above;
 const within = (above: number): number => Math.max(LOW, Math.min(90, above));
 
 export class Gaze {
-  private from: Stand;
-  private to: Stand;
+  private from: SceneStand;
+  private to: SceneStand;
   private readonly way = new Way(1);
   private lean: Point = [0, 0];
   /** Which room it had, and in which it will be when it has arrived. */
   private rooms: readonly [from: Rect, to: Rect] | undefined;
   private readonly moves = new Way(1);
-  constructor(stand: Stand) {
+  constructor(stand: SceneStand) {
     [this.from, this.to] = [stand, stand];
   }
 
   /** Where it wants to be. */
-  get aim(): Stand {
+  get aim(): SceneStand {
     return this.to;
   }
   /** Where it is, without leaning. */
-  get now(): Stand {
+  get now(): SceneStand {
     const { from, to } = this;
     const part = eased(this.way.at);
     return { around: mix(from.around, to.around, part), above: mix(from.above, to.above, part) };
   }
   /** Flies there, by the shorter way around. Whoever is on a way already goes on from where they are. */
-  fly(to: Stand, isAtOnce = false): void {
+  fly(to: SceneStand, isAtOnce = false): void {
     if (!isAtOnce && isSame(to, this.to)) {
       return;
     }

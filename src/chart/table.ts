@@ -1,12 +1,12 @@
 // A chart as a table, for whoever can't see it: a row for each lane, a column for each time below it, and one for the highest
 // value. All numbers are those that were measured.
-import { type Given, NOTHING, readsOf, type Tick, wordsOf } from "#chart/given";
+import { type ChartOptions, NOTHING, readsOf, type Tick, wordsOf } from "#chart/given";
 import { valuesOf } from "#chart/series";
 import { clean } from "#twin/html";
 
 const cell = (tag: "td" | "th", says: string, scope?: "col" | "row"): string =>
   `<${tag}${scope ? ` scope="${scope}"` : ""}>${clean(says)}</${tag}>`;
-export function tableOf(given: Given, times: readonly Tick[]): string {
+export function tableOf(given: ChartOptions, times: readonly Tick[]): string {
   const { lanes, says, from, step } = given;
   const { amountOf, timeOf } = wordsOf(given);
   const columns = times.filter(({ at }) => at >= from);

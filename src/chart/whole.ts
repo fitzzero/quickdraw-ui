@@ -5,20 +5,20 @@ import type { Id } from "#engine/list";
 import { isNumber } from "#sketch/sound";
 import type { Color, Paper } from "#skin/skin";
 
-export interface Part {
+export interface ChartPart {
   readonly id: Id;
   /** Which kind of thing it is. The look has a color for each. */
   readonly kind?: string;
   /** Without anything, nobody has measured. */
   readonly value: number | null;
 }
-export interface Whole {
+export interface ChartWhole {
   /** What one sees there in a few words, for whoever can't see it. Beside its numbers, nobody has to hear that. */
   readonly says?: string;
   /** The most that there can be. */
   readonly most: number;
   /** In the same order as the lanes of their chart, because that says their colors. */
-  readonly parts: readonly Part[];
+  readonly parts: readonly ChartPart[];
   /** As in the chart: days have other colors than kinds of things. */
   readonly depth?: "each" | "days" | "weeks" | "months";
   /** One sees only this one of them. */
@@ -30,14 +30,14 @@ export interface Seen {
   readonly id: Id;
   readonly ink: Color;
 }
-export function wholeOf({ most, parts, depth = "each", only }: Whole): {
+export function wholeOf({ most, parts, depth = "each", only }: ChartWhole): {
   readonly ids: readonly Id[];
   /** From 0 to 1. */
   readonly shares: readonly number[];
   readonly inks: (paper: Paper) => readonly Seen[];
   readonly key: string;
 } {
-  const isSeen = ({ id }: Part): boolean => only === undefined || only === id;
+  const isSeen = ({ id }: ChartPart): boolean => only === undefined || only === id;
   const seen = parts.filter(isSeen);
   const lanes = parts.map(({ id, kind }) => ({
     id,

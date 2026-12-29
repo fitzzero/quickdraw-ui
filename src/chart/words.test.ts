@@ -2,13 +2,13 @@
 // names are.
 import { expect, it } from "vitest";
 import { compose, type Now } from "#chart/compose";
-import { type Given, MOMENT, VALUE } from "#chart/given";
+import { type ChartOptions, MOMENT, VALUE } from "#chart/given";
 import { edgesFor, placeWords, shortened } from "#chart/room";
 import { Sides } from "#chart/side";
 import { spread } from "#chart/words";
 import type { Id } from "#engine/list";
 import type { Point } from "#engine/shape";
-import type { Placing, Room } from "#engine/sketch";
+import type { Placing, SketchRoom } from "#engine/sketch";
 import { bones } from "#skin/bones";
 
 /** The same numbers each time. */
@@ -30,7 +30,7 @@ interface Put {
 }
 type About = Omit<Now, "edges" | "paper" | "window" | "into" | "fade">;
 const sizesWith =
-  ({ given }: About, letters: number): Room["sizeOf"] =>
+  ({ given }: About, letters: number): SketchRoom["sizeOf"] =>
   (name, id) => {
     const says = given.lanes.find((lane) => lane.id === id)?.name ?? "00:00";
     const { length } = shortened(name === "Lane" ? says : "00:00");
@@ -57,7 +57,11 @@ function wordsOf(now: About, letters = 1): readonly Put[] {
   return put.filter(({ much }) => much > 0.05);
 }
 const LONG = "A name that nobody would ever give to anything";
-function givenWith(count: number, dice: () => number, depth: Given["depth"] = "each"): Given {
+function givenWith(
+  count: number,
+  dice: () => number,
+  depth: ChartOptions["depth"] = "each",
+): ChartOptions {
   return {
     ...{ says: "", most: 32, unit: "kW", from: 0, step: 300 },
     ...(depth !== undefined && { depth }),

@@ -2,14 +2,17 @@
 import { expect, it, vi } from "vitest";
 import type { Id } from "#engine/list";
 import { HARBOUR } from "#scene/fixture";
-import type { Given, Plot, Tower } from "#scene/given";
-import { scene } from "#scene/scene";
+import type { SceneOptions, Plot, Tower } from "#scene/given";
+import { scene as sceneOf } from "#scene/scene";
 import { thingTold, toldFor, toldOf } from "#scene/told";
+import { inside } from "#sketch/fixture";
+
+const scene = inside(sceneOf);
 
 it("gives the same rows for the same names, so none of them runs for nothing", () => {
   // An app makes all of it anew for each picture. A row only runs when its item is another object, or when somebody has chosen
   // another one.
-  const again = (more: Partial<Given> = {}): Given => ({
+  const again = (more: Partial<SceneOptions> = {}): SceneOptions => ({
     ...HARBOUR,
     things: HARBOUR.things.map((one) => ({ ...one })),
     ...more,
@@ -56,7 +59,7 @@ it("calls what an app says right now, also from a row that an older scene has ma
 });
 
 it("tells somebody who can't see it the same things, plot by plot", () => {
-  const given: Given = {
+  const given: SceneOptions = {
     ...{ says: "A harbour", most: 5, onPress: () => undefined },
     plots: [
       { id: "pier", name: 'The "old" pier', size: 5 },

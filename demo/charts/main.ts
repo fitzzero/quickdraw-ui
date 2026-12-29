@@ -9,7 +9,7 @@ import {
   meter,
   ring,
   sign,
-  type View,
+  type ChartView,
 } from "@fitzzero/quickdraw-ui/chart";
 import { watch } from "@fitzzero/quickdraw-ui/checks";
 import { each, type Filled, fill } from "@fitzzero/quickdraw-ui/draw";
@@ -28,7 +28,7 @@ export interface Hatch {
 }
 export interface State {
   readonly path: readonly string[];
-  readonly view: View;
+  readonly view: ChartView;
   readonly isNarrow: boolean;
 }
 const asked = new URLSearchParams(location.search);

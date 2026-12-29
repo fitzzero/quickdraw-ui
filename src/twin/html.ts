@@ -7,7 +7,7 @@ import { faceOf, letterIn } from "#engine/face";
 import { isLong } from "#engine/list";
 import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf, typedIn } from "#engine/given";
 import { hasBox } from "#engine/part";
-import { type Sketch, sketchOf } from "#engine/sketch";
+import { type OwnSketch, sketchOf } from "#engine/sketch";
 import {
   type Cell,
   type Cells,
@@ -266,7 +266,7 @@ export const groupOf = (says: string): Attributes => ({
   ...{ class: "qd-behind", role: "group", "aria-label": says, tabindex: "0", "data-used": "" },
   style: "position:absolute;inset:0;pointer-events:none",
 });
-export const groupHtml = ({ says, table, ...sketch }: Sketch): string =>
+export const groupHtml = ({ says, table, ...sketch }: OwnSketch): string =>
   sketch.isUsed ? `<div${written(groupOf(says))}>${tableHtml(table?.())}</div>` : "";
 export function imageHtml(part: Part, cell: Cell): string {
   const image = imageOf(part, cell);

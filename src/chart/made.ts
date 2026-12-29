@@ -5,7 +5,7 @@ import { drawChart, type Scene } from "#chart/draw";
 import { penThrough, type SpacePen } from "#scene/pen";
 import { drawSmall } from "#chart/small";
 import type { Lights } from "#engine/lights";
-import type { Room } from "#engine/sketch";
+import type { SketchRoom } from "#engine/sketch";
 import { SvgPencil } from "#sketch/svg";
 
 function drawInto(pen: SpacePen, { scene }: Composed, lifts: Scene["lifts"]): void {
@@ -40,7 +40,7 @@ export class Made {
 export function htmlOf(
   composed: Composed,
   lifts: Scene["lifts"],
-  room: Pick<Room, "wide" | "high">,
+  room: Pick<SketchRoom, "wide" | "high">,
 ): string {
   const pen = new SvgPencil();
   drawInto(penThrough(pen, composed.camera), composed, lifts);

@@ -1,6 +1,6 @@
 // What an app hands over for a chart, and what it means where it says nothing. All of it is numbers and words: no geometry, and
 // no color.
-import type { Whole } from "#chart/whole";
+import type { ChartWhole } from "#chart/whole";
 import type { Id } from "#engine/list";
 import { exactAt, lastOf, type Series, type Window } from "#chart/series";
 import { amountIn, isNumber, numberOr } from "#sketch/sound";
@@ -15,7 +15,7 @@ export interface Lane {
   readonly of: Series;
 }
 /** Where somebody is in a chart. It's plain data, so an app can keep it in its address. Whatever it leaves out is as usual. */
-export interface View {
+export interface ChartView {
   /** The moment at which the plane of light stands, in the same seconds as `from`. */
   readonly at?: number | undefined;
   /** The lane that somebody has chosen. */
@@ -28,7 +28,7 @@ export interface View {
   readonly last?: number | undefined;
 }
 /** Only what can be a view. Somebody can have kept it with an address long ago, and an address can say anything. */
-export function soundView(view: unknown): View {
+export function soundView(view: unknown): ChartView {
   const { at, chosen, isFront, window, last } = (view ?? {}) as Readonly<Record<string, unknown>>;
   const [from, to] = Array.isArray(window) ? (window as readonly unknown[]) : [];
   return {
@@ -39,7 +39,7 @@ export function soundView(view: unknown): View {
     ...(isNumber(last) && last > 0 && { last }),
   };
 }
-export interface Given {
+export interface ChartOptions {
   /** What one sees there in a few words, for whoever can't see it. */
   readonly says: string;
   /** The most that there can be, such as all that a battery holds. The scale ends there, and never changes by itself. */
@@ -66,9 +66,9 @@ export interface Given {
   readonly onOpen?: (id: Id) => void;
   /** Somebody wants to go back out of it. */
   readonly onBack?: () => void;
-  readonly view?: View;
+  readonly view?: ChartView;
   /** Somebody looks at something else. Without it, the chart remembers that by itself. */
-  readonly onView?: (view: View) => void;
+  readonly onView?: (view: ChartView) => void;
   /** How a moment is written. Without it, the seconds count from midnight, and it's a time of day. */
   readonly timeOf?: (time: number) => string;
   /** How a value is written, with its unit. */
@@ -84,7 +84,7 @@ export interface Given {
 }
 
 /** With one number that is none, a chart still shows all others. Values that aren't numbers are gaps in their lane anyway. */
-export function soundOf(given: Given): Given {
+export function soundOf(given: ChartOptions): ChartOptions {
   const { most, from, step } = given;
   return {
     ...given,
@@ -128,7 +128,7 @@ export interface Words {
   readonly amountOf: (value: number) => string;
   readonly levelOf: (value: number) => string;
 }
-export function wordsOf(given: Given): Words {
+export function wordsOf(given: ChartOptions): Words {
   const { depth = "each", unit = "", most, step, timeOf } = given;
   const clock = (time: number): string => clockOf(time, step < MINUTE);
   const dayAt = (time: number): number => Math.floor(time / DAY) + 1;
@@ -154,14 +154,18 @@ export const LEVELS = [0.25, 0.5, 0.75, 1] as const;
 export const TICKS = 8;
 
 /** All of the time that there is. */
-export function rangeOf({ from, step, lanes }: Pick<Given, "from" | "step" | "lanes">): Window {
+export function rangeOf({
+  from,
+  step,
+  lanes,
+}: Pick<ChartOptions, "from" | "step" | "lanes">): Window {
   return [from, from + step * lastOf(lanes.map(({ of }) => of))];
 }
 /**
  * What one sees of the time. Where old values are gone, it's as much of what is there: nobody has to look at less and less of it,
  * or at everything at once.
  */
-export function windowOf(given: Given, { window, last }: View): Window {
+export function windowOf(given: ChartOptions, { window, last }: ChartView): Window {
   const [first, end] = rangeOf(given);
   const [from, to] = window ?? (last === undefined ? [first, end] : [end - last, end]);
   const long = Math.min(end - first, to - from);
@@ -179,13 +183,13 @@ export interface Tick extends Mark {
   /** Counted from the beginning of all time. Where there's no room for all of them, the even ones stay. */
   readonly nth: number;
 }
-export function timesOf(given: Given, view: View): readonly Tick[] {
+export function timesOf(given: ChartOptions, view: ChartView): readonly Tick[] {
   const { tickOf } = wordsOf(given);
   const all = ticksIn(windowOf(given, view), TICKS, given.step);
   const step = (all[1] ?? 1) - (all[0] ?? 0) || 1;
   return all.map((at) => ({ id: `t${at}`, says: tickOf(at), at, nth: Math.round(at / step) }));
 }
-export function levelsOf(given: Given): readonly Tick[] {
+export function levelsOf(given: ChartOptions): readonly Tick[] {
   const { levelOf } = wordsOf(given);
   return LEVELS.map((at, nth) => ({ id: `l${at}`, says: levelOf(at * given.most), at, nth }));
 }
@@ -207,16 +211,16 @@ export interface Reads {
   /** What all of them add up to. When one of them has a gap, nobody knows that. */
   readonly sum: number | null;
   /** The same for a ring or a meter beside the chart, with the colors that their lanes have. */
-  readonly whole: Whole;
+  readonly whole: ChartWhole;
 }
 /** What stands there when nobody has measured. */
 export const NOTHING = "–";
 /** Which value somebody reads, counted from the first one. When that is gone by now, it's as if nobody had chosen any. */
-export function nthOf({ from, step, lanes }: Given, { at }: View): number | undefined {
+export function nthOf({ from, step, lanes }: ChartOptions, { at }: ChartView): number | undefined {
   const nth = at === undefined ? -1 : Math.round((at - from) / step);
   return nth < 0 ? undefined : Math.min(nth, lastOf(lanes.map(({ of }) => of)));
 }
-export function readsOf(given: Given, view: View): Reads {
+export function readsOf(given: ChartOptions, view: ChartView): Reads {
   const { from, step, lanes, most, depth = "each" } = given;
   const { timeOf, amountOf } = wordsOf(given);
   const nth = nthOf(given, view) ?? lastOf(lanes.map(({ of }) => of));

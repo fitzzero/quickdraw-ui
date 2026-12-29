@@ -1,19 +1,22 @@
 // What a sketch writes for a browser are its shapes, whatever somebody hands on in place of a number. Nothing of that gets into the
 // page as HTML.
 import { expect, it } from "vitest";
-import { AT_REST, type Room, type Sketch } from "#engine/sketch";
+import { AT_REST, type SketchRoom, type OwnSketch } from "#engine/sketch";
 import { bones } from "#skin/bones";
 import type { Pencil } from "#sketch/pencil";
-import { sketch } from "#sketch/sketch";
+import { sketch as drawnBy } from "#sketch/sketch";
+import { inside } from "#sketch/fixture";
+
+const sketch = inside(drawnBy);
 
 /** It would begin an element of its own, or an attribute, or end what it stands in. */
 const WORDS = ['"><b title="', "' x='1", "<i>", "url(#a)", "&quot;", "5", "0x10", ""];
-const ROOM: Room = {
+const ROOM: SketchRoom = {
   ...{ wide: 700, high: 400, time: 0, isCalm: true, isFlat: false, paper: bones.paper },
   ...AT_REST,
   rectOf: () => ({ x: 0, y: 0, wide: 700, high: 400 }),
 };
-const htmlOf = ({ open, table }: Sketch): string =>
+const htmlOf = ({ open, table }: OwnSketch): string =>
   `${open(() => undefined).html(ROOM)}${table?.() ?? ""}`;
 
 const TAG = /<\/?[a-zA-Z]+((?: [-:a-zA-Z0-9]+(?:="[^"<>]*")?)*)\/?>/g;
@@ -44,7 +47,7 @@ function* withEach(data: unknown, word: string): Generator<unknown> {
   }
 }
 /** Goes through all numbers in there. Says how many that were. */
-function expectClean<T>(data: T, sketchOf: (data: T) => Sketch): number {
+function expectClean<T>(data: T, sketchOf: (data: T) => OwnSketch): number {
   const [names, words] = madeOf(htmlOf(sketchOf(data)));
   expect(names.size).toBeGreaterThan(9);
   expect(words).not.toMatch(/[<>]/);

@@ -1,8 +1,11 @@
 // The same chart as a table: what somebody hears who can't see it.
 import { expect, it } from "vitest";
-import { type Chart, chart } from "#chart/chart";
+import { type Chart, chart as chartOf } from "#chart/chart";
 import { givenOf } from "#chart/fixture";
-import type { View } from "#chart/given";
+import type { ChartView } from "#chart/given";
+import { inside } from "#sketch/fixture";
+
+const chart = inside(chartOf);
 
 const HOUR = 3600;
 const day = (values: (hour: number) => number | null): readonly (number | null)[] =>
@@ -78,7 +81,7 @@ it("adds up what is there at one moment, but no days", () => {
 
 it("hands over the same objects as long as nothing is different, so no row of an app runs again", () => {
   // As an app makes it anew for every picture, out of numbers that a server has just sent once more.
-  const made = (view: View): Chart => {
+  const made = (view: ChartView): Chart => {
     const lanes = given.lanes.map((lane) => ({ ...lane, of: [...lane.of] }));
     return chart({ ...given, lanes, view });
   };

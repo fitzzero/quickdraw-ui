@@ -2,7 +2,7 @@
 // on its way, and then the next one rises out of it. When both changed at once, one would see through each of them. Whoever turns
 // around halfway goes back the same way.
 import type { Lights } from "#engine/lights";
-import { AT_REST, type Live, type Passing, type Room, type Stance } from "#engine/sketch";
+import { AT_REST, type Live, type Passing, type SketchRoom, type Stance } from "#engine/sketch";
 import { eased } from "#sketch/way";
 
 /** In milliseconds, all of it. Until here, the first one goes, and from here on, the second one comes. */
@@ -54,7 +54,7 @@ export class Passage {
     return this.time === undefined ? 0 : Math.max(0, Math.min(1, far / COMES));
   }
   /** Says after how many milliseconds there has to be another picture. */
-  draw(shapes: Lights, room: Room): number | undefined {
+  draw(shapes: Lights, room: SketchRoom): number | undefined {
     const after = Math.min(LONG, Math.max(0, room.time - (this.time ?? room.time)));
     this.time = room.time;
     const by = after / TAKES;
@@ -71,7 +71,7 @@ export class Passage {
     const next = live.draw(shapes, { ...own, passing: this.passingIn(room, isFirst) });
     return this.isOver ? next : 0;
   }
-  private passingIn(room: Room, isFirst: boolean): Passing | undefined {
+  private passingIn(room: SketchRoom, isFirst: boolean): Passing | undefined {
     const [one, other] = [this.from.stand?.(room), this.to.stand?.(room)];
     if (this.isOver || !one || !other) {
       return undefined;

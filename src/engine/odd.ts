@@ -1,22 +1,22 @@
 // What is odd about a chart or a scene, for whoever watches a page: numbers that are none, and boxes that cover it. All else of it is still
 // there. But somebody sees something else than an app means, and nothing would say why.
-import type { Given as Chart } from "#chart/given";
+import type { ChartOptions } from "#chart/given";
 import { isObject, type Part, rectOf } from "#engine/given";
 import type { Cell } from "#engine/page";
 import { hasBox } from "#engine/part";
 import type { Rect } from "#engine/shape";
-import { calledIn, type Sketch } from "#engine/sketch";
-import type { Given as Scene } from "#scene/given";
+import { calledIn, type OwnSketch } from "#engine/sketch";
+import type { SceneOptions } from "#scene/given";
 
 /** What is odd, and what about it. However often its number changes, somebody only hears once of each. */
 export type Odd = readonly [about: string, what: string];
 
 /** What code has handed over, when it's one of these two. Whatever an app draws by itself is made of what it likes. */
-function askedIn({ of }: Sketch): Partial<Chart & Scene> | undefined {
+function askedIn({ of }: OwnSketch): Partial<ChartOptions & SceneOptions> | undefined {
   const { asked } = of as { readonly asked?: unknown };
   return isObject(asked) ? asked : undefined;
 }
-export function oddIn(sketch: Sketch): readonly Odd[] {
+export function oddIn(sketch: OwnSketch): readonly Odd[] {
   const { lanes, things, plots = [], stand, from, step, most } = askedIn(sketch) ?? {};
   if (lanes) {
     return [...noNumbers("this chart", { most, from, step }), ...lanes.flatMap(oddInLane)];
@@ -46,7 +46,7 @@ const noNumbers = (
   );
 /** Values that somebody has looked through already. A lane that has new ones has a new array. */
 const RIGHT = new WeakSet<object>();
-function oddInLane({ name, of }: Chart["lanes"][number]): readonly Odd[] {
+function oddInLane({ name, of }: ChartOptions["lanes"][number]): readonly Odd[] {
   if (RIGHT.has(of)) {
     return [];
   }
@@ -76,7 +76,7 @@ const MOST = 0.5;
  * The boxes that lie over a chart or a scene behind the page, and have a fill or an edge. Below such a box nobody sees it, and no hand
  * gets to it.
  */
-export function coveredBy(page: Part, behind: Sketch | undefined): readonly Cell[] {
+export function coveredBy(page: Part, behind: OwnSketch | undefined): readonly Cell[] {
   const { lanes, things, within } = (behind && askedIn(behind)) ?? {};
   if (!lanes && !things) {
     return [];

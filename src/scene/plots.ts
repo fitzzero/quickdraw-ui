@@ -2,7 +2,7 @@
 // same thing would on any other plot.
 import type { Id } from "#engine/list";
 import type { Spot } from "#engine/shape";
-import { type Given, isTower, type Plot, type Tower } from "#scene/given";
+import { type SceneOptions, isTower, type Plot, type Tower } from "#scene/given";
 import { COVERS } from "#scene/ground";
 import type { Feet } from "#scene/order";
 
@@ -43,7 +43,10 @@ const takenBy = (towers: readonly Tower[]): number =>
  * All plots, each with what stands on it. Whatever says nothing about that, or something that isn't there, stands on the largest
  * one. Without any plots, everything stands on one that has room for it, and some to spare.
  */
-export function homesOf({ plots = [], things }: Pick<Given, "plots" | "things">): readonly Home[] {
+export function homesOf({
+  plots = [],
+  things,
+}: Pick<SceneOptions, "plots" | "things">): readonly Home[] {
   const towers = things.filter(isTower);
   const all =
     plots.length > 0
@@ -118,7 +121,7 @@ export const insideOf = ({ left, right, near, far }: Feet): Feet => {
 };
 /** So much of the floor each one of the numbers covers, on every plot. */
 export const coversIn = ({ each }: Land): number => each * COVERS;
-export const tallOf = ({ most, grows = "even" }: Given, high: number): number => {
+export const tallOf = ({ most, grows = "even" }: SceneOptions, high: number): number => {
   const part = Math.max(0, Math.min(1, high / (most || 1)));
   return LEAST + (TALL - LEAST) * (grows === "root" ? Math.sqrt(part) : part);
 };

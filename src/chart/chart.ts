@@ -1,7 +1,7 @@
 // One chart for everything that changes over time. Time goes to the right, how much goes up, and the depth says what it belongs
 // to. An app only gives its numbers. docs/charts.md has all that somebody can do with it.
 import {
-  type Given,
+  type ChartOptions,
   levelsOf,
   type Mark,
   MOMENT,
@@ -17,7 +17,7 @@ import { type Own, ownFor } from "#chart/own";
 import { shortened } from "#chart/room";
 import { tableOf } from "#chart/table";
 import { each } from "#draw/fill";
-import type { Sketch } from "#engine/sketch";
+import { closed, type Sketch } from "#engine/sketch";
 import { itemsOf, same } from "#sketch/same";
 import { KIT } from "#sketch/sketch";
 
@@ -32,7 +32,7 @@ export interface Chart extends Sketch {
   /** For a button: to the front, or back into its depth. */
   readonly turn: () => void;
 }
-const namesOf = ({ lanes, view = {} }: Given, own: Own) =>
+const namesOf = ({ lanes, view = {} }: ChartOptions, own: Own) =>
   each(
     itemsOf(lanes),
     ({ id, name }, chosen) => ({
@@ -57,7 +57,7 @@ const [SMALL, LARGE] = [
   [180, 60],
   [820, 440],
 ] as const;
-export function chart(asked: Given): Chart {
+export function chart(asked: ChartOptions): Chart {
   const given = soundOf(asked);
   const { says, view = {}, isSmall = false } = given;
   const own = ownFor(asked, given);
@@ -70,11 +70,11 @@ export function chart(asked: Given): Chart {
     ...(isRead ? [{ id: MOMENT, says: reads.says }] : []),
     ...(isRead && value ? [{ id: VALUE, says: value.says }] : []),
   ];
-  return {
+  return closed({
     ...{ says, isUsed: !isSmall, usual: isSmall ? SMALL : LARGE, of: own, kit: KIT },
     table: () => tableOf(given, times),
-    open: (wake) => new Living(own, wake ?? (() => undefined)),
+    open: (wake?: () => void) => new Living(own, wake ?? (() => undefined)),
     ...{ names: namesOf(given, own), marks: marksOf(marks), reads },
     turn: () => own.live?.turn(),
-  };
+  });
 }

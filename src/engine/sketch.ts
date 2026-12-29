@@ -12,8 +12,16 @@ import type { Program } from "#engine/shader";
 import type { Point, Rect, Shapes } from "#engine/shape";
 import type { Color, Paper } from "#skin/skin";
 
-/** What code gives to a picture of the drawing, in place of an address. */
+declare const drawn: unique symbol;
+/**
+ * Something that code draws: what `sketch`, `chart`, `scene`, `ring`, `meter` and `sign` give, for a `picture` of the drawing or for what
+ * lies behind a page. Nobody else can write one. So one can know more some day, and no app has to change.
+ */
 export interface Sketch {
+  readonly [drawn]: true;
+}
+/** The same as a player knows it. */
+export interface OwnSketch extends Sketch {
   /** What one sees there, for whoever can't see it. With `""` it's only decoration, and nobody hears of it. */
   readonly says: string;
   /** Somebody can use it. So Tab gets to it, and it hears keys, fingers and the wheel. */
@@ -33,6 +41,9 @@ export interface Sketch {
   readonly of: object;
   readonly kit: Kit;
 }
+/** Only this package makes them. */
+export const closed = <T extends Omit<OwnSketch, typeof drawn>>(own: T): T & OwnSketch =>
+  own as T & OwnSketch;
 /** What all sketches of a page have in common. */
 export interface Kit {
   /** Draws light and glass. */
@@ -81,7 +92,7 @@ export interface Placing {
   readonly ink?: Color | undefined;
 }
 /** What a sketch has to know for one picture. */
-export interface Room extends Pick<Rect, "wide" | "high"> {
+export interface SketchRoom extends Pick<Rect, "wide" | "high"> {
   /** In milliseconds. It goes on evenly, and says nothing about the time of day. */
   readonly time: number;
   /** Somebody wants less motion. So whatever is on its way has arrived. */
@@ -113,7 +124,7 @@ export interface Seat {
   readonly ink?: Color | undefined;
 }
 /** What a sketch gets where nobody can bring a box anywhere. They stand where the layout has them. */
-export const AT_REST: Pick<Room, "place" | "sizeOf" | "rectOf"> = {
+export const AT_REST: Pick<SketchRoom, "place" | "sizeOf" | "rectOf"> = {
   place: () => undefined,
   sizeOf: () => undefined,
   rectOf: () => undefined,
@@ -154,21 +165,21 @@ export interface Live {
    * Code has given another sketch. Says whether one sees that. When it's one of another kind, nothing comes back, and somebody
    * else goes on with it.
    */
-  readonly take: (sketch: Sketch) => boolean | undefined;
+  readonly take: (sketch: OwnSketch) => boolean | undefined;
   /** Puts it on the list. Says after how many milliseconds it wants to be drawn again by itself. That's 0 for the next picture. */
-  readonly draw: (shapes: Lights, room: Room) => number | undefined;
+  readonly draw: (shapes: Lights, room: SketchRoom) => number | undefined;
   /** It begins its list anew by itself, and only when something is different. Otherwise, the list is always empty. */
   readonly keeps?: boolean;
   /** At least so many milliseconds lie between two of its pictures. */
   readonly every?: number | undefined;
   /** The same as HTML, for whoever has no engine, and for paper. Nothing is on its way there, and on paper nothing is placed. */
-  readonly html: (room: Room) => string;
+  readonly html: (room: SketchRoom) => string;
   /** Says whether it has done something with that. Then there's another picture, and nobody else hears of it. */
   readonly hear?: (heard: Heard) => boolean;
   /** At which thing of its `table` somebody is with the keys. The focus goes there, so a screen reader says what it is. */
   readonly told?: () => string | undefined;
   /** From where one sees it once nothing is on its way. Between two things that say this, a page can fly. */
-  readonly stand?: (room: Room) => Stance | undefined;
+  readonly stand?: (room: SketchRoom) => Stance | undefined;
   /** Where somebody is in it, as plain data, when it's them who has gone there. With `goTo`, they are there again. */
   readonly place?: () => unknown;
   readonly goTo?: (place: unknown) => void;
@@ -177,16 +188,16 @@ export interface Live {
 /** Looks after all sketches of a page. Each is in a box of a part, and `at` is the number of that. */
 export interface Sketches {
   /** What lies behind the page from here on. It belongs to the box of the page itself. Says whether one sees something else. */
-  readonly lie: (behind: Sketch | undefined) => boolean;
+  readonly lie: (behind: OwnSketch | undefined) => boolean;
   /** Where somebody is in that, for whoever keeps it with the page, and the way back there. */
   readonly place: () => unknown;
   readonly goTo: (place: unknown) => void;
   /** How much one sees of the page before it. While the last one still goes, that's nothing. */
   readonly much: () => number;
   /** What code draws into a box, or behind the page whose box this is. */
-  readonly sketchIn: (part: Part, cell: Cell) => Sketch | undefined;
+  readonly sketchIn: (part: Part, cell: Cell) => OwnSketch | undefined;
   /** Code has given this to a box, or once more. Says whether one sees that. */
-  readonly follow: (part: Part, at: number, sketch: Sketch) => boolean;
+  readonly follow: (part: Part, at: number, sketch: OwnSketch) => boolean;
   /** Another picture begins. Without anything, the browser draws the page. */
   readonly begin: (now?: Moment) => void;
   /** What one sees in a box in this picture. Only what has changed is drawn anew. */
@@ -217,13 +228,13 @@ export interface Sketches {
 }
 type Size = Pick<Rect, "wide" | "high">;
 /** What all sketches in a picture have in common. */
-export type Moment = Pick<Room, "time" | "isCalm" | "isFlat" | "paper">;
+export type Moment = Pick<SketchRoom, "time" | "isCalm" | "isFlat" | "paper">;
 
 /** What code draws into this box, if it does. */
-export function sketchOf({ given }: Part, cell: Cell): Sketch | undefined {
+export function sketchOf({ given }: Part, cell: Cell): OwnSketch | undefined {
   const own = given[cell.at];
   const isSketch = isFace(cell) && isObject(own) && typeof own["open"] === "function";
-  return isSketch ? (own as unknown as Sketch) : undefined;
+  return isSketch ? (own as unknown as OwnSketch) : undefined;
 }
 /** What a box is called in the object of `fill` that it stands in. */
 export const calledIn = ({ needed, box }: Cell): string => needed?.key ?? box.name;

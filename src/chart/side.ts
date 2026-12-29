@@ -1,5 +1,5 @@
 // One chart, as it's drawn: its lines for what one sees of the time, a color for each lane, and how high everything stands.
-import type { Given } from "#chart/given";
+import type { ChartOptions } from "#chart/given";
 import { inksOf } from "#chart/inks";
 import { type Lines, linesOf, sumAt, type Usual, usualOf } from "#chart/lines";
 import type { Pose } from "#chart/pose";
@@ -7,7 +7,7 @@ import type { Series, Window } from "#chart/series";
 import type { Color, Paper } from "#skin/skin";
 
 export interface Side {
-  readonly given: Given;
+  readonly given: ChartOptions;
   /** Its lanes add up to something. Days don't. */
   readonly isSum: boolean;
   readonly lines: Lines;
@@ -16,7 +16,7 @@ export interface Side {
   readonly usual: Usual | undefined;
 }
 /** `points` is how many of them a line has at most. */
-export function sideOf(given: Given, paper: Paper, window: Window, points: number): Side {
+export function sideOf(given: ChartOptions, paper: Paper, window: Window, points: number): Side {
   const { lanes, usual = [], depth = "each", most } = given;
   const size = { points, most };
   const lines = linesOf(
@@ -96,7 +96,7 @@ function partsLike(
 /** The lines of a chart only change with its numbers, and with what one sees of the time. So the last few are kept. */
 export class Sides {
   private all: readonly { readonly key: readonly unknown[]; readonly side: Side }[] = [];
-  sideFor(given: Given, paper: Paper, window: Window, points: number): Side {
+  sideFor(given: ChartOptions, paper: Paper, window: Window, points: number): Side {
     const { from, step, lanes, usual, depth } = given;
     const steps = window.map((at) => (at - from) / step) as unknown as Window;
     const key = [lanes, usual, depth, given.most, paper, ...steps, points];

@@ -1,13 +1,13 @@
 // What a hand does with a chart: with the mouse, with the keys and with fingers, one gets to the same places.
 import { beforeEach, expect, it } from "vitest";
-import type { View } from "#chart/given";
+import type { ChartView } from "#chart/given";
 import { closer, Hands, type Reach } from "#chart/hands";
 import type { Window } from "#chart/series";
 import type { Point } from "#engine/shape";
 
 const [HOUR, DAY] = [3600, 86_400];
 const ALL: Window = [0, DAY];
-let [view, opened, wentBack, canOpen]: [View, unknown[], number, boolean] = [{}, [], 0, true];
+let [view, opened, wentBack, canOpen]: [ChartView, unknown[], number, boolean] = [{}, [], 0, true];
 const windowNow = (): Window => view.window ?? [DAY - (view.last ?? DAY), DAY];
 const reach: Reach = {
   ...{ view: () => view, all: () => ALL, window: windowNow, step: () => 300 },

@@ -1,18 +1,18 @@
 // What a scene on a page is made of, and whether another one shows the same. An app makes its scene anew for every picture, and most
 // of them are only the same once more.
 import type { Id } from "#engine/list";
-import type { Given } from "#scene/given";
+import type { SceneOptions } from "#scene/given";
 
 export interface Own {
-  readonly given: Given;
+  readonly given: SceneOptions;
   /** The same with every number as an app has said it, also when it's none. */
-  readonly asked: Given;
+  readonly asked: SceneOptions;
   /** The one on the page, once there is one. */
   live?: { readonly turn: () => void; readonly press: (id: Id) => void };
 }
 /** All that were made here. Other sketches are made of something else. */
 const OWN = new WeakSet<object>();
-export function ownFor(asked: Given, given = asked): Own {
+export function ownFor(asked: SceneOptions, given = asked): Own {
   const own: Own = { given, asked };
   OWN.add(own);
   return own;
@@ -34,13 +34,13 @@ function isAlike(one: unknown, other: unknown): boolean {
   );
 }
 /** Whether there is something else in the scene now. */
-export const hasOtherThings = (one: Given, other: Given): boolean =>
+export const hasOtherThings = (one: SceneOptions, other: SceneOptions): boolean =>
   one.most !== other.most ||
   one.grows !== other.grows ||
   !isAlike(one.things, other.things) ||
   !isAlike(one.plots, other.plots);
 /** Whether one sees something else, though everything stands where it did. */
-export const looksOther = (one: Given, other: Given): boolean =>
+export const looksOther = (one: SceneOptions, other: SceneOptions): boolean =>
   one.chosen !== other.chosen ||
   one.named !== other.named ||
   one.within !== other.within ||

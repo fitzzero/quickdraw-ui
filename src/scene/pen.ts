@@ -1,5 +1,5 @@
 // Whoever draws a chart or a scene gives points in space, and one of these brings them onto the page.
-import type { Beam, Lights, Sheet } from "#engine/lights";
+import type { Beam, Lights, LightSheet } from "#engine/lights";
 import type { Camera } from "#engine/places";
 import type { Place } from "#engine/points";
 import type { Point, Spot } from "#engine/shape";
@@ -16,7 +16,7 @@ export function penThrough(pen: Pencil, camera: Camera): SpacePen {
   return {
     beam: (from: Place, to: Place, beam: Beam) => pen.beam(see(from), see(to), beam),
     line: (points: Parameters<Lights["line"]>[0], beam: Beam) => pen.line(all(points), beam),
-    sheet: (upper: Parameters<Lights["sheet"]>[0], lower: typeof upper, sheet: Sheet) =>
+    sheet: (upper: Parameters<Lights["sheet"]>[0], lower: typeof upper, sheet: LightSheet) =>
       pen.sheet(all(upper), all(lower), sheet),
   };
 }

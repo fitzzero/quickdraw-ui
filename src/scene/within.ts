@@ -2,16 +2,16 @@
 // have to know: they count from the corner of that room, and here all of it is brought to the page and back.
 import type { Camera } from "#engine/places";
 import type { Point, Rect } from "#engine/shape";
-import type { Heard, Passing, Room } from "#engine/sketch";
+import type { Heard, Passing, SketchRoom } from "#engine/sketch";
 
 /** The room of the box with this name, or all of it. Nothing comes back while nobody knows where that box lies. */
 export const areaIn = (
-  { wide, high, rectOf }: Room,
+  { wide, high, rectOf }: SketchRoom,
   within: string | undefined,
 ): Rect | undefined => (within === undefined ? { x: 0, y: 0, wide, high } : rectOf(within));
 const minus = ([x, y]: Point, area: Rect): Point => [x - area.x, y - area.y];
 /** The same room as if there were nothing else. */
-export function innerRoom(room: Room, area: Rect): Room {
+export function innerRoom(room: SketchRoom, area: Rect): SketchRoom {
   const { place, passing } = room;
   const inner = passing && ({ ...passing, middle: minus(passing.middle, area) } satisfies Passing);
   return {

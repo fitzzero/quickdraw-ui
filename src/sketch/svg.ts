@@ -1,10 +1,10 @@
 // The pencil for whoever has no engine: the first moment of a page, paper, and a browser without a graphics card. It writes
 // SVGs that look the same, as far as SVG can do that. Light only adds to what is below it there as well. In Firefox, nothing
 // in an SVG does that for what is outside of it, only the SVG as a whole. So each light is one of its own.
-import type { Beam, Sheet } from "#engine/lights";
+import type { Beam, LightSheet } from "#engine/lights";
 import { runsOf } from "#engine/points";
 import type { Point, Rect } from "#engine/shape";
-import type { Room } from "#engine/sketch";
+import type { SketchRoom } from "#engine/sketch";
 import type { Flat, Pencil, Points } from "#sketch/pencil";
 import { faded, seenOf } from "#skin/mix";
 import type { Color } from "#skin/skin";
@@ -154,7 +154,7 @@ export class SvgPencil implements Pencil {
     const fill = this.gradient("radialGradient", {}, stops);
     this.put("circle", { cx: Number(cx), cy: Number(cy), r: Number(glow), fill }, "", true);
   }
-  sheet(upper: Points, lower: Points, sheet: Sheet): void {
+  sheet(upper: Points, lower: Points, sheet: LightSheet): void {
     const { ink, until = ink, covers = 1, edge = 0, hasBack } = sheet;
     if (hasBack && upper.length > 2) {
       // Each piece of it can look elsewhere.
@@ -259,7 +259,7 @@ export class SvgPencil implements Pencil {
     this.defs = [];
   }
   /** All of it, for a box of this size. If that has another one by then, it stretches. */
-  html({ wide, high }: Pick<Room, "wide" | "high">): string {
+  html({ wide, high }: Pick<SketchRoom, "wide" | "high">): string {
     const box = written({
       viewBox: `0 0 ${short(wide)} ${short(high)}`,
       preserveAspectRatio: "none",

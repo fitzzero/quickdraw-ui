@@ -1,11 +1,15 @@
 // What an address can say about a chart, and what it can't.
 import { expect, it } from "vitest";
-import { chart } from "#chart/chart";
+import { chart as chartOf } from "#chart/chart";
 import { diceWith, givenOf, lanesWith } from "#chart/fixture";
-import { type Given, levelsOf, soundView, ticksIn, timesOf } from "#chart/given";
+import { type ChartOptions, levelsOf, soundView, ticksIn, timesOf } from "#chart/given";
+import { inside } from "#sketch/fixture";
+
+const chart = inside(chartOf);
 
 const [HOUR, DAY] = [3600, 86_400];
-const readAt = (given: Given, at: number | undefined) => chart({ ...given, view: { at } }).reads;
+const readAt = (given: ChartOptions, at: number | undefined) =>
+  chart({ ...given, view: { at } }).reads;
 
 it("takes from an address only what can be a view", () => {
   const view = { at: 60, chosen: "boats", isFront: true, window: [0, 300] };

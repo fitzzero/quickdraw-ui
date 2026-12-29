@@ -25,12 +25,12 @@ export default drawing({
 And code gives it numbers. This is a whole screen with a chart in it:
 
 ```ts
-import { chart, type Lane, type View } from "@fitzzero/quickdraw-ui/chart";
+import { chart, type ChartView, type Lane } from "@fitzzero/quickdraw-ui/chart";
 import type { Screen } from "@fitzzero/quickdraw-ui/engine";
 
 interface State {
   readonly lanes: readonly Lane[];
-  readonly view: View;
+  readonly view: ChartView;
 }
 const power: Screen<State> = {
   start: () => ({ lanes, view: {} }),

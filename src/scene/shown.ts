@@ -1,8 +1,8 @@
 // All that one sees of a scene: what stands there as time goes on, in the colors of the look, and what an app draws on its floor.
 import type { Lights } from "#engine/lights";
 import type { Id } from "#engine/list";
-import type { Room } from "#engine/sketch";
-import type { Given, Ground } from "#scene/given";
+import type { SketchRoom } from "#engine/sketch";
+import type { SceneOptions, SceneFloor } from "#scene/given";
 import { type Air, airOf } from "#scene/glass";
 import { Kept, type Layer } from "#scene/kept";
 import { type Asked, Picture } from "#scene/picture";
@@ -49,7 +49,7 @@ export class Shown {
   }
 
   /** What there is from here on, and in which colors. */
-  follow(given: Given, { paper }: Pick<Room, "paper">, isOther: boolean): void {
+  follow(given: SceneOptions, { paper }: Pick<SketchRoom, "paper">, isOther: boolean): void {
     const isDyed = paper !== this.paper;
     if (isDyed) {
       [this.paper, this.air] = [paper, airOf(paper)];
@@ -59,7 +59,7 @@ export class Shown {
     }
   }
   /** Says after how many milliseconds there has to be another picture. With `isAtOnce`, nothing is on its way. */
-  draw(shapes: Lights, asked: Look, passed: Passed, room: Room): number | undefined {
+  draw(shapes: Lights, asked: Look, passed: Passed, room: SketchRoom): number | undefined {
     const { town, picture } = this;
     const look = onlyThere(asked);
     const { given, pointed } = look;
@@ -77,7 +77,7 @@ export class Shown {
     );
     return next.length > 0 ? Math.min(...next) : undefined;
   }
-  html(asked: Look, room: Room): string {
+  html(asked: Look, room: SketchRoom): string {
     const { town } = this;
     const look = onlyThere(asked);
     this.follow(look.given, room, true);
@@ -85,7 +85,7 @@ export class Shown {
     town.forget();
     return this.picture.html(this.asked(look, room), room);
   }
-  private asked(look: Look, room: Room): Asked {
+  private asked(look: Look, room: SketchRoom): Asked {
     const { town, paper } = this;
     return {
       ...look,
@@ -95,12 +95,12 @@ export class Shown {
     };
   }
   /** An app only draws when it's time for that, or when it gives another function. */
-  private ownOf({ draw }: Given, { time, isCalm }: Room): Layer | undefined {
+  private ownOf({ draw }: SceneOptions, { time, isCalm }: SketchRoom): Layer | undefined {
     if (!draw) {
       return undefined;
     }
     this.turn += this.due !== undefined && time >= this.due ? 1 : 0;
-    const ground: Ground = {
+    const ground: SceneFloor = {
       ...{ time, isCalm, isNight: this.air?.isNight ?? false },
       on: (at, id) => spotOn(this.town.land, at, id),
     };

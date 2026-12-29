@@ -2,7 +2,7 @@
 // the page: wherever no box lies in between. For the keys and for a screen reader, it has an element of its own.
 import { hasBox } from "#engine/part";
 import type { Point } from "#engine/shape";
-import type { Sketch } from "#engine/sketch";
+import type { OwnSketch } from "#engine/sketch";
 import { groupOf } from "#twin/html";
 import { listenTo, listenToKeys } from "#web/fingers";
 import { focusFirst } from "#web/focus";
@@ -22,7 +22,7 @@ export interface Page {
 const USED = "button,a,input,textarea,dialog,[data-press],[data-picture]";
 export class Behind {
   private readonly page: Page;
-  sketch: Sketch | undefined;
+  sketch: OwnSketch | undefined;
   /** Its element, for the keys and for a screen reader. */
   group: HTMLElement | undefined;
   private isHeard = false;
@@ -30,7 +30,7 @@ export class Behind {
     this.page = page;
   }
   /** What lies there from here on. When the page itself is another one, somebody calls `stand` after that. */
-  lie(sketch: Sketch | undefined): void {
+  lie(sketch: OwnSketch | undefined): void {
     this.sketch = sketch;
   }
   /** Brings its element in line, on the page that there is now. */

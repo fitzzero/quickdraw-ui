@@ -2,10 +2,17 @@
 // place. So one thing without a number takes no other with it.
 import type { Spot } from "#engine/shape";
 import { HOME } from "#scene/gaze";
-import { type Given, isTower, isWire, type Plot, type Stand, type Thing } from "#scene/given";
+import {
+  type SceneOptions,
+  isTower,
+  isWire,
+  type Plot,
+  type SceneStand,
+  type Thing,
+} from "#scene/given";
 import { amountIn, isNumber, numberOr } from "#sketch/sound";
 
-export function soundOf(given: Given): Given {
+export function soundOf(given: SceneOptions): SceneOptions {
   const { things, plots, stand, most, named } = given;
   return {
     ...given,
@@ -23,7 +30,7 @@ function soundAll<T>(all: readonly T[], soundOne: (one: T) => T): readonly T[] {
 const isAmount = (one: number): boolean => amountIn(one) === one;
 const soundPlot = (plot: Plot): Plot =>
   isAmount(plot.size) ? plot : { ...plot, size: amountIn(plot.size) };
-const soundStand = ({ around, above }: Stand): Stand => ({
+const soundStand = ({ around, above }: SceneStand): SceneStand => ({
   around: numberOr(around, HOME.around),
   above: numberOr(above, HOME.above),
 });

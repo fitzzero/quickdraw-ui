@@ -1,7 +1,7 @@
 // All that can be on its way in a chart: to the front and back into its depth, into a lane and out of it, from one chart to
 // another one, along the time, and the bit that it leans toward the mouse. When all of it has arrived, nothing runs.
 import type { Now } from "#chart/compose";
-import type { Given } from "#chart/given";
+import type { ChartOptions } from "#chart/given";
 import { Glide } from "#chart/glide";
 import type { Window } from "#chart/series";
 import { isSameRow } from "#chart/own";
@@ -25,12 +25,12 @@ const LITTLE = 0.002;
 
 /** Into a lane of the chart around it, or out of that again. */
 interface Turn {
-  readonly outer: Given;
-  readonly inner: Given;
+  readonly outer: ChartOptions;
+  readonly inner: ChartOptions;
   readonly lane: number;
   readonly isIn: boolean;
 }
-function turnBetween(before: Given, next: Given): Turn | undefined {
+function turnBetween(before: ChartOptions, next: ChartOptions): Turn | undefined {
   const [from, to] = [before.path ?? [], next.path ?? []];
   const isIn = to.length > from.length;
   const [long, short] = isIn ? [to, from] : [from, to];
@@ -41,14 +41,14 @@ function turnBetween(before: Given, next: Given): Turn | undefined {
   const lane = outer.lanes.findIndex(({ id }) => id === long.at(-1));
   return lane < 0 ? undefined : { outer, inner, lane, isIn };
 }
-const sharesLane = (one: Given, other: Given): boolean =>
+const sharesLane = (one: ChartOptions, other: ChartOptions): boolean =>
   one.lanes.some(({ id }) => other.lanes.some((lane) => lane.id === id));
 
 export class Ways {
   private readonly front = new Way(0);
   private readonly glide = new Glide();
   private into: (Omit<Turn, "isIn"> & { readonly way: Way }) | undefined;
-  private fade: { readonly from: Given; readonly way: Way } | undefined;
+  private fade: { readonly from: ChartOptions; readonly way: Way } | undefined;
   private lean: Point = [0, 0];
   /** Nobody has seen anything yet. So nothing is on its way. */
   private isNew = true;
@@ -58,7 +58,7 @@ export class Ways {
     [this.front.at, this.isNew] = [1, false];
   }
   /** Code gives another chart. */
-  go(before: Given, next: Given): void {
+  go(before: ChartOptions, next: ChartOptions): void {
     const turn = turnBetween(before, next);
     if (this.isNew) {
       return;

@@ -42,29 +42,29 @@ interface InSpace extends Named {
   readonly on?: Id | undefined;
 }
 /** A line through these points. With two of them, it's a beam. */
-export interface Wire extends InSpace {
+export interface SceneLine extends InSpace {
   readonly through: readonly Spot[];
   readonly thick?: number | undefined;
   readonly glow?: number | undefined;
 }
 /** Glass between an upper and a lower edge, which have equally many points. */
-export interface Pane extends InSpace {
+export interface ScenePane extends InSpace {
   readonly upper: readonly Spot[];
   readonly lower: readonly Spot[];
 }
-export type Thing = Tower | Wire | Pane;
+export type Thing = Tower | SceneLine | ScenePane;
 export const isTower = (thing: Thing): thing is Tower => "floor" in thing;
-export const isWire = (thing: Thing): thing is Wire => "through" in thing;
+export const isWire = (thing: Thing): thing is SceneLine => "through" in thing;
 
 /** From where somebody looks, in degrees. */
-export interface Stand {
+export interface SceneStand {
   /** So far they have gone around to the right side of it. */
   readonly around: number;
   /** So far they look down on it. From 90, right above, all of it is flat: that's its front. */
   readonly above: number;
 }
 /** What a scene tells whoever draws something of their own into it. */
-export interface Ground {
+export interface SceneFloor {
   /** In milliseconds, evenly, and with nothing to do with the time of day. */
   readonly time: number;
   /** Somebody wants less motion. */
@@ -75,7 +75,7 @@ export interface Ground {
   readonly on: (at: Spot, id?: Id) => Spot;
 }
 
-export interface Given {
+export interface SceneOptions {
   /** What it's about, for whoever can't see it. */
   readonly says: string;
   readonly things: readonly Thing[];
@@ -89,7 +89,7 @@ export interface Given {
    */
   readonly grows?: "root" | "even" | undefined;
   /** When it changes, the camera flies there. A phone, and whoever wants less motion, begin right above. */
-  readonly stand?: Stand | undefined;
+  readonly stand?: SceneStand | undefined;
   /** A hand can pull it around. */
   readonly canTurn?: boolean | undefined;
   /** This one is lit, and its name is there. */
@@ -106,5 +106,5 @@ export interface Given {
    * Draws something of one's own on the floor, below everything that stands there. It says after how many milliseconds it wants to
    * do that again: 0 for the next picture, and nothing when it can stay.
    */
-  readonly draw?: ((pen: SpacePen, ground: Ground) => number | undefined) | undefined;
+  readonly draw?: ((pen: SpacePen, ground: SceneFloor) => number | undefined) | undefined;
 }

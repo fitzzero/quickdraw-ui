@@ -2,7 +2,7 @@
 // and a server later. There's no script in it, and it needs none to look right.
 import type { Filled } from "#draw/fill";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
-import { AT_REST, placesAny, type Sketch, sketchOf } from "#engine/sketch";
+import { AT_REST, type OwnSketch, placesAny, sketchOf } from "#engine/sketch";
 import type { Tree } from "#bones/tree";
 import { isLong } from "#engine/list";
 import { type Cell, type Page, prepare } from "#engine/page";
@@ -53,7 +53,7 @@ export function write({ drawing, screen, values, behind }: Filled, skin: Skin): 
   );
   const stills: Stills = (one, cell) => {
     const isPage = one === part && cell.up < 0;
-    const own = isPage ? behind : sketchOf(one, cell);
+    const own = isPage ? (behind as OwnSketch | undefined) : sketchOf(one, cell);
     const still = own ? stillOf(own, isPage ? part : cell, skin) : "";
     return own && isPage ? still + groupHtml(own) : still;
   };
@@ -71,7 +71,7 @@ const STILL = { isCalm: true, isFlat: false } as const;
  * The first moment of what code draws, in this box or behind this page. A skin that knows day and night gets one of each, and a
  * browser shows the right one.
  */
-function stillOf(sketch: Sketch, home: Cell | Part, skin: Skin): string {
+function stillOf(sketch: OwnSketch, home: Cell | Part, skin: Skin): string {
   const sides = skin.dark
     ? ([
         [skin, " by-day"],

@@ -2,21 +2,26 @@
 import { expect, it } from "vitest";
 import { chart } from "#chart/chart";
 import { givenOf } from "#chart/fixture";
-import { meter, sign } from "#chart/meter";
-import { ring } from "#chart/ring";
+import { meter as meterOf, sign as signOf } from "#chart/meter";
+import { ring as ringOf } from "#chart/ring";
 import { inksOf } from "#chart/inks";
-import type { Whole } from "#chart/whole";
+import type { ChartWhole } from "#chart/whole";
 import { Lights } from "#engine/lights";
-import type { Live, Room, Sketch } from "#engine/sketch";
+import type { Live, SketchRoom, OwnSketch } from "#engine/sketch";
 import { css } from "#twin/color";
 import { bones } from "#skin/bones";
 import type { Paper } from "#skin/skin";
+import { inside } from "#sketch/fixture";
+
+const meter = inside(meterOf);
+const sign = inside(signOf);
+const ring = inside(ringOf);
 
 const paper: Paper = {
   ...bones.paper,
   things: { crane: 0x7f9fffff, boat: 0x25b5a5ff, rest: 0x767a90ff },
 };
-const roomWith = (more: Partial<Room> = {}): Room => ({
+const roomWith = (more: Partial<SketchRoom> = {}): SketchRoom => ({
   ...{ wide: 200, high: 8, time: 0, isCalm: false, isFlat: false, paper },
   ...{ place: () => undefined, sizeOf: () => undefined, rectOf: () => undefined },
   ...more,
@@ -26,8 +31,8 @@ const parts = [
   { id: "b", kind: "boat", value: 4 },
   { id: "c", kind: "crane", value: null },
 ];
-const whole: Whole = { says: "12 of 16", most: 16, parts };
-const live = (sketch: Sketch): Live => sketch.open(() => undefined);
+const whole: ChartWhole = { says: "12 of 16", most: 16, parts };
+const live = (sketch: OwnSketch): Live => sketch.open(() => undefined);
 /** How wide each colored box of a meter is, in the HTML that it writes. */
 const boxesIn = (html: string): readonly (readonly [string, number])[] =>
   [...html.matchAll(/<rect x="[\d.]+" y="0" width="([\d.]+)"[^>]*fill="([^"]+)"/g)].map(
@@ -80,7 +85,7 @@ it("flows to new numbers, and then it's quiet", () => {
   const own = live(meter(whole));
   const widths = (): readonly number[] =>
     Array.from({ length: shapes.count }, (_, k) => shapes.floats[k * 10 + 2] ?? 0);
-  const draw = (time: number, more: Partial<Room> = {}): number | undefined => {
+  const draw = (time: number, more: Partial<SketchRoom> = {}): number | undefined => {
     shapes.clear();
     return own.draw(shapes, roomWith({ time, ...more }));
   };
@@ -130,7 +135,7 @@ it("lets the chosen part rise out of its ring, and one sees all of it in every s
 });
 
 /** The same picture is the same text, but for the names of its colors: those count on and on. */
-const seenIn = (sketch: Sketch, room = roomWith()): string =>
+const seenIn = (sketch: OwnSketch, room = roomWith()): string =>
   live(sketch)
     .html(room)
     .replaceAll(/id="[^"]+"|url\([^)]+\)/g, "");

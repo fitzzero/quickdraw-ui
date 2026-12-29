@@ -5,7 +5,14 @@ import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Program } from "#engine/shader";
 import type { Point } from "#engine/shape";
-import { type Heard, type Moment, type Sketch, type Sketches, sketchOf } from "#engine/sketch";
+import {
+  type Heard,
+  type Moment,
+  type OwnSketch,
+  type Sketch,
+  type Sketches,
+  sketchOf,
+} from "#engine/sketch";
 import { Behind } from "#web/behind";
 import { listenTo, listenToKeys } from "#web/fingers";
 import { dropFrames, rectOn, type Told, writeFrames } from "#web/frames";
@@ -102,7 +109,7 @@ export class Sketched {
     }
     return isFor;
   }
-  private ownFor({ kit }: Sketch): Sketches {
+  private ownFor({ kit }: OwnSketch): Sketches {
     if (!this.own) {
       this.own = kit.newSketches({
         page: () => (this.host as Partial<Host>).twin?.part,
@@ -120,7 +127,8 @@ export class Sketched {
     return this.own;
   }
   /** What lies behind the page from here on. When that begins or ends, the page itself looks different. */
-  lie(behind: Sketch | undefined, change?: Change): void {
+  lie(given: Sketch | undefined, change?: Change): void {
+    const behind = given as OwnSketch | undefined;
     if (this.isBehind !== (behind !== undefined)) {
       this.isBehind = behind !== undefined;
       change?.parts.add(this.host.twin.part);
@@ -138,7 +146,7 @@ export class Sketched {
     }
   }
   /** What lies behind the page right now, for whoever watches it. */
-  get lies(): Sketch | undefined {
+  get lies(): OwnSketch | undefined {
     return this.behind.sketch;
   }
   /** The page is there, and what lies behind it gets its element in there. `at` says where somebody was on it before. */

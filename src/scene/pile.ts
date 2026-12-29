@@ -2,7 +2,7 @@
 // when one of them is another one, or when they lie in another order.
 import type { Lights } from "#engine/lights";
 import type { Camera } from "#engine/places";
-import type { Room } from "#engine/sketch";
+import type { SketchRoom } from "#engine/sketch";
 import type { Layer } from "#scene/kept";
 import { penThrough } from "#scene/pen";
 import { SvgPencil } from "#sketch/svg";
@@ -30,7 +30,7 @@ export class Pile {
 export function svgOf(
   layers: readonly Layer[],
   camera: Camera,
-  room: Pick<Room, "wide" | "high">,
+  room: Pick<SketchRoom, "wide" | "high">,
 ): string {
   const pencil = new SvgPencil();
   const pen = penThrough(pencil, camera);

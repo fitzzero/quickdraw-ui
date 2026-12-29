@@ -1,7 +1,14 @@
 // Puts a chart together for one picture: which one somebody sees right now, how it stands, from where they look at it, and where
 // the plane is. Whoever draws it and whoever wants to know what is below the mouse both start from here.
 import type { Scene } from "#chart/draw";
-import { type Given, levelsOf, rangeOf, timesOf, type View, windowOf } from "#chart/given";
+import {
+  type ChartOptions,
+  levelsOf,
+  rangeOf,
+  timesOf,
+  type ChartView,
+  windowOf,
+} from "#chart/given";
 import { inksIn } from "#chart/inks";
 import { lineAt, type Series, type Window } from "#chart/lines";
 import { eased, type Into, type Pose, poseAt, poseInto } from "#chart/pose";
@@ -22,8 +29,8 @@ import type { Paper } from "#skin/skin";
 
 /** All that says what one sees right now. */
 export interface Now {
-  readonly given: Given;
-  readonly view: View;
+  readonly given: ChartOptions;
+  readonly view: ChartView;
   /** In seconds. It can still be on its way to the one of the view. */
   readonly window: Window;
   readonly size: Size;
@@ -36,10 +43,15 @@ export interface Now {
   readonly hand: Point | undefined;
   /** Somebody goes into a lane, or comes out of it. `at` goes from 0 to 1. */
   readonly into:
-    | { readonly outer: Given; readonly inner: Given; readonly lane: number; readonly at: number }
+    | {
+        readonly outer: ChartOptions;
+        readonly inner: ChartOptions;
+        readonly lane: number;
+        readonly at: number;
+      }
     | undefined;
   /** One chart gets pale, and the next one comes. */
-  readonly fade: { readonly from: Given; readonly at: number } | undefined;
+  readonly fade: { readonly from: ChartOptions; readonly at: number } | undefined;
   /** All of it comes with a page, or goes. */
   readonly passing?: Passing | undefined;
 }
@@ -59,12 +71,12 @@ const [PIXELS, POINTS] = [1.6, 420];
 const pointsFor = ({ wide }: Stage): number => Math.max(24, Math.min(POINTS, wide / PIXELS));
 /** Which chart one sees, and how it stands. */
 interface Shown {
-  readonly given: Given;
+  readonly given: ChartOptions;
   readonly pose: Pose;
   readonly much: number;
   readonly chosen: number | undefined;
 }
-const isSum = ({ depth = "each" }: Given): boolean => depth === "each";
+const isSum = ({ depth = "each" }: ChartOptions): boolean => depth === "each";
 function shownOf({ given, view, front, into, fade }: Now): Shown {
   if (into) {
     const { isOuter, pose } = poseInto(into.at, front, isSum(into.inner));
@@ -84,7 +96,7 @@ function shownOf({ given, view, front, into, fade }: Now): Shown {
 /** What somebody has chosen is bright, and one still sees so much of all others. */
 const PALE = 0.3;
 
-const stageOf = ({ size, edges }: Pick<Now, "size" | "edges">, given: Given): Stage =>
+const stageOf = ({ size, edges }: Pick<Now, "size" | "edges">, given: ChartOptions): Stage =>
   stageFor(size, edges, { count: given.lanes.length, isSum: isSum(given) });
 /** From where one sees it. */
 function eyeIn(now: Now, stage: Stage): Eye {
@@ -178,7 +190,7 @@ export function partAt(hand: Point, eye: Eye, stage: Stage, front: number): numb
 /** The plane goes right through the mouse. */
 function momentOf(
   { hand, front, view }: Now,
-  given: Given,
+  given: ChartOptions,
   {
     eye,
     stage,

@@ -15,7 +15,7 @@ import {
   title,
 } from "@fitzzero/quickdraw-ui/draw";
 import type { Setter } from "@fitzzero/quickdraw-ui/engine";
-import { type Plot, scene, type Stand, type Tower } from "@fitzzero/quickdraw-ui/scene";
+import { type Plot, scene, type SceneStand, type Tower } from "@fitzzero/quickdraw-ui/scene";
 import { bones, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
 import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 import night from "../garden/night";
@@ -57,7 +57,7 @@ export interface State {
   readonly plots: readonly Plot[];
   readonly things: readonly Tower[];
   readonly chosen: string | undefined;
-  readonly stand: Stand | undefined;
+  readonly stand: SceneStand | undefined;
   readonly hasNames: boolean;
 }
 export interface App {

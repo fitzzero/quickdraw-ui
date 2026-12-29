@@ -1,6 +1,6 @@
 // What the code of an app draws with. One pencil makes shapes for the engine, and another one HTML for whoever has none. The
 // code doesn't know which of them it has.
-import type { Beam, Lights, Sheet } from "#engine/lights";
+import type { Beam, Lights, LightSheet } from "#engine/lights";
 import type { Paint, Point, Rect } from "#engine/shape";
 
 /** A flat box. Its edge is inside of it. */
@@ -16,7 +16,7 @@ export interface Pencil {
   /** One line through many points. */
   readonly line: (points: Points, beam: Beam) => void;
   /** All that lies between an upper and a lower edge, which have equally many points. */
-  readonly sheet: (upper: Points, lower: Points, sheet: Sheet) => void;
+  readonly sheet: (upper: Points, lower: Points, sheet: LightSheet) => void;
 }
 /** The pencil of the engine puts its shapes on a list. */
 export const pencilFor = (shapes: Lights): Pencil => shapes;

@@ -5,7 +5,7 @@ import type { Part } from "#engine/given";
 import type { Id } from "#engine/list";
 import type { Cell, Cells } from "#engine/page";
 import type { Point, Rect } from "#engine/shape";
-import { calledIn, type Host, type Placing, type Room, type Seat } from "#engine/sketch";
+import { calledIn, type Host, type Placing, type SketchRoom, type Seat } from "#engine/sketch";
 
 /** All that one sketch says about that. */
 export class Seats {
@@ -77,7 +77,7 @@ export function rectAmong(
   { list, isThere }: Part,
   by: number,
   rectIn: (at: number) => Rect,
-): Room["rectOf"] {
+): SketchRoom["rectOf"] {
   return (name) => {
     const cell = cellNamed(list, by, name, false);
     if (!cell || !isThere[cell.at]) {
@@ -93,7 +93,7 @@ export function sizeAmong(
   part: Part,
   by: number,
   rectIn: NonNullable<Host["rectIn"]>,
-): Room["sizeOf"] {
+): SketchRoom["sizeOf"] {
   const { list, isThere } = part;
   return (name, id) => {
     const cell = cellNamed(list, by, name, true);

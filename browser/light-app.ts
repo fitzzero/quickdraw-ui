@@ -3,7 +3,7 @@
 // times as fine, and makes that smaller. No browser draws lines so well by itself: without a graphics card, Chrome only knows
 // four steps between a line and what is beside it.
 import { LIGHT } from "#engine/light-shader";
-import { type Beam, Lights, type Sheet } from "#engine/lights";
+import { type Beam, Lights, type LightSheet } from "#engine/lights";
 import { type Camera, PLACE, Places } from "#engine/places";
 import type { Place } from "#engine/points";
 import type { Point } from "#engine/shape";
@@ -20,7 +20,7 @@ export type Drawn =
   | {
       readonly upper: readonly (Place | undefined)[];
       readonly lower: readonly (Place | undefined)[];
-      readonly how: Sheet;
+      readonly how: LightSheet;
     }
   | { readonly box: readonly [x: number, y: number, wide: number, high: number]; fill: number };
 export interface How {

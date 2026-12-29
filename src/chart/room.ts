@@ -1,11 +1,11 @@
 // The words around a chart are boxes of the drawing. This asks how large they are, leaves room for them, and brings each of them
 // to its place.
 import type { Composed, Now } from "#chart/compose";
-import { type Given, levelsOf, type Tick, timesOf, type View } from "#chart/given";
+import { type ChartOptions, levelsOf, type Tick, timesOf, type ChartView } from "#chart/given";
 import type { Around, Size } from "#chart/stage";
 import { type Asked, type Label, marksFor, namesFor } from "#chart/words";
 import type { Id } from "#engine/list";
-import type { Room } from "#engine/sketch";
+import type { SketchRoom } from "#engine/sketch";
 
 /** What the boxes of its words are called, unless an app says something else. */
 const NAMES = { lane: "Lane", mark: "Mark" } as const;
@@ -25,9 +25,9 @@ function guessed(says: string): Size {
   );
   return { wide: widths.reduce((sum, one) => sum + one, AROUND), high: LINE };
 }
-type Asks = Pick<Room, "sizeOf">;
+type Asks = Pick<SketchRoom, "sizeOf">;
 function sizesIn(
-  { words = {} }: Given,
+  { words = {} }: ChartOptions,
   { sizeOf }: Asks,
 ): (box: Label["box"], id: Id) => Size | undefined {
   return (box, id) => sizeOf(words[box] ?? NAMES[box], id);
@@ -37,7 +37,11 @@ const [EDGE, BESIDE] = [4, 18];
 /** So much of its width belongs to the chart itself. With large letters on a phone, its words would take all of it. */
 const OWN = 0.5;
 /** Where there's no room for all words, the names that are too long give way first, and the scale after them. */
-export function edgesFor(given: Given, view: View, room: Asks & Pick<Room, "wide">): Around {
+export function edgesFor(
+  given: ChartOptions,
+  view: ChartView,
+  room: Asks & Pick<SketchRoom, "wide">,
+): Around {
   if (given.isSmall) {
     const none = { wall: 0, half: 0, named: new Set<Id>(), hasScale: false };
     return { left: 0, right: 5, top: 6, bottom: 1, ...none };
@@ -83,7 +87,7 @@ export function shortened(name: string): string {
 export function placeWords(
   { scene, camera, isOwn }: Composed,
   { given, view, size, edges }: Now,
-  room: Pick<Room, "sizeOf" | "place">,
+  room: Pick<SketchRoom, "sizeOf" | "place">,
 ): readonly number[] {
   if (given.isSmall) {
     return [];

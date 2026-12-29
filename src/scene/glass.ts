@@ -1,6 +1,6 @@
 // What a scene looks like: towers of glass on a dark floor, or of thin color on a bright one. Whoever calls this says where all of
 // it is. And none of it asks from where somebody looks, so it can stay as it is while they go around it.
-import type { Sheet } from "#engine/lights";
+import type { LightSheet } from "#engine/lights";
 import type { Point, Spot } from "#engine/shape";
 import type { Feet } from "#scene/order";
 import type { SpacePen } from "#scene/pen";
@@ -110,7 +110,7 @@ function drawEdge(
   const between = (
     upper: number,
     lower: number,
-    inks: Pick<Sheet, "ink" | "until" | "covers">,
+    inks: Pick<LightSheet, "ink" | "until" | "covers">,
   ): void =>
     pen.sheet([at(from, upper), at(to, upper)], [at(from, lower), at(to, lower)], {
       ...inks,

@@ -4,10 +4,13 @@ import { drawing, picture, screen } from "#draw/index";
 import { layPage } from "#engine/fixture";
 import type { Part } from "#engine/given";
 import type { Lights } from "#engine/lights";
-import type { Live, Moment, Sketch } from "#engine/sketch";
+import { closed, type Live, type Moment, type OwnSketch } from "#engine/sketch";
 import { bones } from "#skin/bones";
-import { type How, KIT, sketch } from "#sketch/sketch";
+import { type SketchOptions, KIT, sketch as sketchOf } from "#sketch/sketch";
 import { Desk } from "#sketch/sketches";
+import { inside } from "#sketch/fixture";
+
+const sketch = inside(sketchOf);
 
 const Page = drawing({
   Home: screen({ Own: picture.wide(100).high(20), Other: picture.wide(100).high(20) }),
@@ -23,9 +26,9 @@ interface Test {
   part: Part;
   drawn: string[];
   errors: unknown[];
-  make: (name: string, how?: How) => Sketch;
+  make: (name: string, how?: SketchOptions) => OwnSketch;
   /** Code gives this to the box, and that's one picture with it. Says when it wants the next one. */
-  see: (own: Sketch, time: number, more?: Partial<Moment>) => number | undefined;
+  see: (own: OwnSketch, time: number, more?: Partial<Moment>) => number | undefined;
 }
 /** Counts how often each of its sketches is drawn. */
 function newPage(): Test {
@@ -148,7 +151,7 @@ it("lets one draw by itself for as long as it wants", () => {
       return time < 40 ? 0 : time < 100 ? 50 : undefined;
     },
   };
-  const own: Sketch = { says: "", kit: KIT, of: {}, open: () => live };
+  const own = closed({ says: "", kit: KIT, of: {}, open: () => live });
   const waits = [0, 16, 32, 48, 64, 80, 98, 114, 130].map((time) => see(own, time));
   expect(times).toEqual([0, 16, 32, 48, 98, 148].filter((time) => time <= 130));
   expect(waits).toEqual([0, 0, 0, 50, 34, 18, 50, 34, 18]);
@@ -174,7 +177,7 @@ it("leaves only its own box empty when the code of a sketch fails, and says why"
 it("hands a sketch of another kind to somebody else", () => {
   const { desk, part, drawn, make, see } = newPage();
   see(make("mine"), 0);
-  const other: Sketch = {
+  const other = closed({
     ...{ says: "", kit: KIT, of: {} },
     open: () => ({
       take: () => undefined,
@@ -184,7 +187,7 @@ it("hands a sketch of another kind to somebody else", () => {
         return undefined;
       },
     }),
-  };
+  });
   expect(desk.follow(part, OWN, other)).toBe(true);
   see(other, 16);
   desk.follow(part, OWN, make("mine again"));
@@ -205,7 +208,7 @@ it("hears where the mouse is, also when it's gone", () => {
 it("draws one that calls by itself, and asks for a picture for that", () => {
   const { desk, drawn, see } = newPage();
   let [call, count] = [(): void => undefined, 0];
-  const own: Sketch = {
+  const own = closed({
     ...{ says: "", kit: KIT, of: {} },
     open: (wake) => {
       call = wake ?? call;
@@ -218,7 +221,7 @@ it("draws one that calls by itself, and asks for a picture for that", () => {
         },
       };
     },
-  };
+  });
   see(own, 0);
   expect([count, see(own, 16), count]).toEqual([1, undefined, 1]);
   call();
@@ -231,7 +234,7 @@ it("draws one that calls by itself, and asks for a picture for that", () => {
 it("draws one only once for each picture, however often somebody asks for it there", () => {
   const { desk, part } = newPage();
   const times: number[] = [];
-  const own: Sketch = {
+  const own = closed({
     ...{ says: "", kit: KIT, of: {} },
     open: () => ({
       take: () => false,
@@ -242,7 +245,7 @@ it("draws one only once for each picture, however often somebody asks for it the
         return 0;
       },
     }),
-  };
+  });
   part.given[OWN] = own;
   for (const time of [0, 16, 32]) {
     desk.begin(moment(time));
@@ -255,7 +258,7 @@ it("draws one only once for each picture, however often somebody asks for it the
 it("keeps the list of one that begins it by itself, and says whether a hand has done something", () => {
   const { desk, part, see } = newPage();
   let isOther = true;
-  const own: Sketch = {
+  const own = closed({
     ...{ says: "", kit: KIT, of: {} },
     open: () => ({
       ...{ keeps: true, take: () => false, html: () => "" },
@@ -268,7 +271,7 @@ it("keeps the list of one that begins it by itself, and says whether a hand has 
       },
       hear: ({ does }) => does === "key",
     }),
-  };
+  });
   see(own, 0);
   const { turn } = desk.shapesIn(part, OWN) ?? {};
   isOther = false;
@@ -309,13 +312,13 @@ it("says where any other box lies, and draws again only when that is somewhere e
 it("keeps where somebody is in what lies behind the page, and brings them back there", () => {
   const { desk, part } = newPage();
   const went: unknown[] = [];
-  const own: Sketch = {
+  const own = closed({
     ...{ says: "", kit: KIT, of: {} },
     open: () => ({
       ...{ take: () => false, draw: () => undefined, html: () => "" },
       ...{ place: () => ({ around: 5 }), goTo: (place: unknown) => went.push(place) },
     }),
-  };
+  });
   expect(desk.place()).toBeUndefined();
   desk.goTo({ around: 1 });
   desk.lie(own);
@@ -356,7 +359,7 @@ it("says whether one sees something else behind the page", () => {
   const [sand, also, sky] = [
     ...[make("sand", { key: 1 }), make("sand", { key: 1 })],
     make("sky", { key: 2 }),
-  ] as [Sketch, Sketch, Sketch];
+  ] as [OwnSketch, OwnSketch, OwnSketch];
   expect([desk.lie(undefined), desk.lie(sand)]).toEqual([false, true]);
   desk.begin(moment(0));
   desk.shapesIn(part, 0);
@@ -368,9 +371,9 @@ it("says whether one sees something else behind the page", () => {
 it("lets only what one sees right now fly to the next one, and never what was there a while ago", () => {
   const { desk, part, drawn } = newPage();
   /** Something with depth. Each is of another kind, so none goes on with another one. */
-  const deep = (name: string, turn: number): Sketch => {
+  const deep = (name: string, turn: number): OwnSketch => {
     const of = {};
-    return {
+    return closed({
       ...{ says: "", kit: KIT, of },
       open: () => ({
         take: (next) => (next.of === of ? false : undefined),
@@ -378,10 +381,10 @@ it("lets only what one sees right now fly to the next one, and never what was th
         html: () => "",
         stand: () => ({ turn, above: 20, middle: [50, 50], scale: 1 }),
       }),
-    };
+    });
   };
   /** Says how much one sees of the page after each picture. */
-  const see = (behind: Sketch | undefined, time: number): number => {
+  const see = (behind: OwnSketch | undefined, time: number): number => {
     desk.lie(behind);
     desk.begin(moment(time));
     desk.shapesIn(part, 0);

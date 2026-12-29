@@ -1,16 +1,23 @@
 // A chart on a page, for as long as its box is there. It knows where somebody is, hears what they do, and says where that leads.
-import { type Given, type Lane, rangeOf, soundView, type View, windowOf } from "#chart/given";
+import {
+  type ChartOptions,
+  type Lane,
+  rangeOf,
+  soundView,
+  type ChartView,
+  windowOf,
+} from "#chart/given";
 import { Hands } from "#chart/hands";
 import { type Hand, hasSameNumbers, isOwn, isSameRow, looksOther, type Own } from "#chart/own";
 import { Picture } from "#chart/picture";
 import type { Window } from "#chart/series";
 import { Ways } from "#chart/ways";
 import type { Point, Rect } from "#engine/shape";
-import type { Heard, Live, Room, Sketch, Stance } from "#engine/sketch";
+import type { Heard, Live, SketchRoom, OwnSketch, Stance } from "#engine/sketch";
 import { areaIn, innerHeard, innerRoom, movedBy } from "#scene/within";
 
 /** Only what a view says, without anything that it leaves open. */
-const saidIn = (view: View = {}): View =>
+const saidIn = (view: ChartView = {}): ChartView =>
   Object.fromEntries(Object.entries(view).filter(([, one]) => one !== undefined));
 /** On anything narrower, a chart begins at its front. */
 const NARROW = 600;
@@ -19,11 +26,11 @@ const LONG = 100;
 
 export class Living implements Live, Hand {
   readonly keeps = true;
-  private given: Given;
+  private given: ChartOptions;
   /** Where somebody is, as far as no code says that. */
-  private kept: View = {};
+  private kept: ChartView = {};
   /** Where they want to be, until code has answered. Several keys can come before the next picture, and none of them is lost. */
-  private wanted: View | undefined;
+  private wanted: ChartView | undefined;
   private readonly wake: () => void;
   private readonly hands: Hands;
   private readonly ways = new Ways();
@@ -33,7 +40,7 @@ export class Living implements Live, Hand {
   private isFinger = false;
   /** What a hand has just chosen of the time. That is there at once, but not what comes after that by itself. */
   private byHand: Window | undefined;
-  private room: Pick<Room, "wide" | "isFlat" | "time"> | undefined;
+  private room: Pick<SketchRoom, "wide" | "isFlat" | "time"> | undefined;
   /** The part of its box that belongs to it, when it lies behind a page. */
   private area: Rect | undefined;
 
@@ -58,7 +65,7 @@ export class Living implements Live, Hand {
   // --- where somebody is
 
   /** Whatever code says about it counts. When code doesn't hear of any changes, the chart remembers all else by itself. */
-  private get view(): View {
+  private get view(): ChartView {
     const { view = {}, onView } = this.given;
     return onView ? view : { ...this.kept, ...saidIn(view) };
   }
@@ -67,16 +74,19 @@ export class Living implements Live, Hand {
     const { view, onView } = this.given;
     return onView || view?.at === undefined ? this.hand : undefined;
   }
-  private get next(): View {
+  private get next(): ChartView {
     return this.wanted ?? this.view;
   }
-  private isFrontIn(view: View): boolean {
+  private isFrontIn(view: ChartView): boolean {
     return this.isFrontFor(view, this.room ?? { isFlat: false, wide: NARROW });
   }
-  private isFrontFor({ isFront }: View, { isFlat, wide }: Pick<Room, "isFlat" | "wide">): boolean {
+  private isFrontFor(
+    { isFront }: ChartView,
+    { isFlat, wide }: Pick<SketchRoom, "isFlat" | "wide">,
+  ): boolean {
     return this.given.isSmall === true || (isFront ?? (isFlat || wide < NARROW));
   }
-  private change(view: View): void {
+  private change(view: ChartView): void {
     this.byHand = windowOf(this.given, view);
     const { onView } = this.given;
     if (onView) {
@@ -109,7 +119,7 @@ export class Living implements Live, Hand {
 
   // --- what code gives, and what a hand does
 
-  take({ of }: Sketch): boolean | undefined {
+  take({ of }: OwnSketch): boolean | undefined {
     if (!isOwn(of)) {
       return undefined;
     }
@@ -173,11 +183,11 @@ export class Living implements Live, Hand {
   // --- a picture
 
   /** The room that belongs to it, as if there were nothing else. When its box is gone with its page, it stays where it was. */
-  private inner(room: Room): readonly [area: Rect, room: Room] | undefined {
+  private inner(room: SketchRoom): readonly [area: Rect, room: SketchRoom] | undefined {
     this.area = areaIn(room, this.given.within) ?? this.area;
     return this.area && [this.area, innerRoom(room, this.area)];
   }
-  draw(shapes: Parameters<Live["draw"]>[0], whole: Room): number | undefined {
+  draw(shapes: Parameters<Live["draw"]>[0], whole: SketchRoom): number | undefined {
     const { given, view, ways } = this;
     const [area, room] = this.inner(whole) ?? [undefined, whole];
     const after = Math.min(LONG, Math.max(0, room.time - (this.room?.time ?? room.time)));
@@ -198,12 +208,12 @@ export class Living implements Live, Hand {
     return isMoving ? 0 : undefined;
   }
   /** What stands in space leans a bit toward the mouse. */
-  private leanIn({ wide, high, isCalm }: Room): Point {
+  private leanIn({ wide, high, isCalm }: SketchRoom): Point {
     const { hand, isFinger, given } = this;
     const isStill = isCalm || isFinger || given.isSmall === true;
     return hand && !isStill ? [(hand[0] / wide) * 2 - 1, (hand[1] / high) * 2 - 1] : [0, 0];
   }
-  html(whole: Room): string {
+  html(whole: SketchRoom): string {
     const { given, view, ways, picture } = this;
     const [area, room] = this.inner(whole) ?? [];
     if (!area || !room) {
@@ -218,7 +228,7 @@ export class Living implements Live, Hand {
 
   // --- from one page to the next
 
-  stand(whole: Room): Stance | undefined {
+  stand(whole: SketchRoom): Stance | undefined {
     const { given, view, ways } = this;
     const [area, room] = this.inner(whole) ?? [];
     if (!area || !room) {
@@ -229,7 +239,7 @@ export class Living implements Live, Hand {
     return { ...stance, middle: [middle[0] + area.x, middle[1] + area.y] };
   }
   /** Where somebody has gone in it, unless code keeps that by itself. */
-  place(): View | undefined {
+  place(): ChartView | undefined {
     const { kept } = this;
     const isElsewhere = Object.values(kept).some((one) => one !== undefined);
     return this.isKeeper && isElsewhere ? kept : undefined;

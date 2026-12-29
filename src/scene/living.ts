@@ -1,9 +1,9 @@
 // A scene on a page, for as long as its box is there. It knows what stands there, from where somebody looks, and what they do.
 import type { Id } from "#engine/list";
 import type { Point, Rect } from "#engine/shape";
-import type { Heard, Live, Room, Sketch, Stance } from "#engine/sketch";
+import type { Heard, Live, SketchRoom, OwnSketch, Stance } from "#engine/sketch";
 import { FRONT, Gaze, HOME } from "#scene/gaze";
-import type { Given, Stand } from "#scene/given";
+import type { SceneOptions, SceneStand } from "#scene/given";
 import { type Doing, Hands } from "#scene/hands";
 import { hasOtherThings, isOwn, looksOther, type Own } from "#scene/own";
 import { Shown } from "#scene/shown";
@@ -15,19 +15,19 @@ const LONG = 100;
 /** On anything narrower, a scene begins at its front. */
 const NARROW = 560;
 const NOWHERE: Point = [0, 0];
-const isTurned = ({ canTurn }: Given): boolean => canTurn === true;
+const isTurned = ({ canTurn }: SceneOptions): boolean => canTurn === true;
 
 export class Living implements Live, Doing {
   readonly keeps = true;
-  given: Given;
+  given: SceneOptions;
   private readonly wake: () => void;
   private readonly gaze: Gaze;
   private readonly shown: Shown;
   private readonly hands = new Hands(this);
-  private room: Room | undefined;
+  private room: SketchRoom | undefined;
   private area: Rect | undefined;
   /** From where code wants it to be seen, or the page. */
-  private asked: Stand;
+  private asked: SceneStand;
   /** There is something else in it than what stands there. */
   private isOld = true;
 
@@ -42,7 +42,7 @@ export class Living implements Live, Doing {
 
   // --- what code gives
 
-  take({ of }: Sketch): boolean | undefined {
+  take({ of }: OwnSketch): boolean | undefined {
     if (!isOwn(of)) {
       return undefined;
     }
@@ -90,7 +90,7 @@ export class Living implements Live, Doing {
   // --- a picture
 
   /** From where the page wants it to be seen. While that stays the same, a hand can have pulled it elsewhere. */
-  private look({ isFlat, wide }: Pick<Room, "isFlat" | "wide">, isAtOnce: boolean): void {
+  private look({ isFlat, wide }: Pick<SketchRoom, "isFlat" | "wide">, isAtOnce: boolean): void {
     const asked = isFlat || wide < NARROW ? FRONT : (this.given.stand ?? HOME);
     const isOther = asked.around !== this.asked.around || asked.above !== this.asked.above;
     this.asked = asked;
@@ -99,11 +99,11 @@ export class Living implements Live, Doing {
     }
   }
   /** The part of the page that belongs to it. When its box is gone with its page, it stays where it was. */
-  private areaFor(room: Room): Rect | undefined {
+  private areaFor(room: SketchRoom): Rect | undefined {
     this.area = areaIn(room, this.given.within) ?? this.area;
     return this.area;
   }
-  draw(shapes: Parameters<Live["draw"]>[0], room: Room): number | undefined {
+  draw(shapes: Parameters<Live["draw"]>[0], room: SketchRoom): number | undefined {
     const { given, gaze, hands, shown, room: last } = this;
     const area = this.areaFor(room) ?? { x: 0, y: 0, wide: room.wide, high: room.high };
     const passed = Math.max(0, room.time - (last?.time ?? room.time));
@@ -132,11 +132,11 @@ export class Living implements Live, Doing {
     return isMoving ? 0 : next;
   }
   /** What stands in space leans a bit toward the mouse. */
-  private leanIn({ wide, high }: Room): Point {
+  private leanIn({ wide, high }: SketchRoom): Point {
     const { mouse } = this.hands;
     return mouse ? [(mouse[0] / wide) * 2 - 1, (mouse[1] / high) * 2 - 1] : NOWHERE;
   }
-  html(room: Room): string {
+  html(room: SketchRoom): string {
     const { given, gaze, hands, shown } = this;
     const area = this.areaFor(room);
     if (!area) {
@@ -154,7 +154,7 @@ export class Living implements Live, Doing {
 
   // --- from one page to the next
 
-  stand(room: Room): Stance | undefined {
+  stand(room: SketchRoom): Stance | undefined {
     const area = this.areaFor(room);
     if (!this.room) {
       this.look(room, true);
@@ -181,6 +181,6 @@ export class Living implements Live, Doing {
   }
 }
 /** Where somebody is in a scene. It's plain data, and an app keeps it with the address. */
-interface Spot extends Partial<Stand> {
+interface Spot extends Partial<SceneStand> {
   readonly at?: Id;
 }

@@ -2,16 +2,19 @@
 import type { Id } from "#engine/list";
 import { Lights } from "#engine/lights";
 import type { Point } from "#engine/shape";
-import type { Heard, Live, Placing, Room } from "#engine/sketch";
-import type { Given, Tower } from "#scene/given";
-import { scene } from "#scene/scene";
+import type { Heard, Live, Placing, SketchRoom } from "#engine/sketch";
+import type { SceneOptions, Tower } from "#scene/given";
+import { scene as sceneOf } from "#scene/scene";
 import { bones } from "#skin/bones";
+import { inside } from "#sketch/fixture";
+
+const scene = inside(sceneOf);
 
 const towerOf = (id: string, on: string, high: number, floor: number): Tower => ({
   ...{ id, name: id, on, high, floor },
   kind: id.startsWith("crane") ? "crane" : "boat",
 });
-export const HARBOUR: Given = {
+export const HARBOUR: SceneOptions = {
   says: "A small harbour",
   most: 8,
   plots: [
@@ -42,14 +45,14 @@ export class Page {
   /** When it wants to be drawn again, and how often it wanted that. */
   next: number | undefined;
   woken = 0;
-  private readonly given: Given;
-  constructor(given: Given) {
+  private readonly given: SceneOptions;
+  constructor(given: SceneOptions) {
     this.given = given;
     this.live = scene(given).open(() => {
       this.woken += 1;
     });
   }
-  get room(): Room {
+  get room(): SketchRoom {
     const { time, isCalm, isFlat, wide } = this;
     return {
       ...{ wide, high: 600, time, isCalm, isFlat, paper: bones.paper },
@@ -80,7 +83,7 @@ export class Page {
     this.next = this.live.draw(this.shapes, this.room);
     return this;
   }
-  give(change: Partial<Given>): boolean | undefined {
+  give(change: Partial<SceneOptions>): boolean | undefined {
     return this.live.take(scene({ ...this.given, ...change }));
   }
   hear(heard: Heard): boolean {

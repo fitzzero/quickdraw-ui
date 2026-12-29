@@ -2,7 +2,14 @@
 // its place. What is new rises out of the floor, what is gone sinks into it, and nothing else moves for that.
 import type { Id } from "#engine/list";
 import type { Spot } from "#engine/shape";
-import { type Given, isTower, type Pane, type Thing, type Tower, type Wire } from "#scene/given";
+import {
+  type SceneOptions,
+  isTower,
+  type ScenePane,
+  type Thing,
+  type Tower,
+  type SceneLine,
+} from "#scene/given";
 import { colorsOf } from "#scene/glass";
 import { Ground } from "#scene/ground";
 import { Loose } from "#scene/loose";
@@ -44,7 +51,7 @@ export class Town {
   }
 
   /** This is what there is from now on. */
-  aim(given: Given, paper: Paper): void {
+  aim(given: SceneOptions, paper: Paper): void {
     const { things } = given;
     const colors = colorsOf(paper, things.map(kindOf));
     const inkOf = (thing: Thing): Color =>
@@ -73,7 +80,7 @@ export class Town {
     }
     this.isOpen = true;
   }
-  private put(thing: Wire | Pane, ink: Color): void {
+  private put(thing: SceneLine | ScenePane, ink: Color): void {
     const on = (spot: Spot): Spot => spotOn(this.land, spot, thing.on);
     const known = this.loose.get(thing.id);
     known?.aim(thing, ink, on);

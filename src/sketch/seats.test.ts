@@ -7,7 +7,7 @@ import type { Part } from "#engine/given";
 import { drawPart, newDrawn, type Pen } from "#engine/part";
 import { PLACE } from "#engine/places";
 import type { Point } from "#engine/shape";
-import type { Room, Sketch } from "#engine/sketch";
+import type { SketchRoom, Sketch } from "#engine/sketch";
 import { sketch } from "#sketch/sketch";
 import { Desk } from "#sketch/sketches";
 
@@ -68,7 +68,8 @@ function look(
   };
   return { sits, placesOf, errors };
 }
-const drawn = (draw: (room: Room) => void): Sketch => sketch("A chart", (_, room) => draw(room));
+const drawn = (draw: (room: SketchRoom) => void): Sketch =>
+  sketch("A chart", (_, room) => draw(room));
 
 const Chart = drawing({
   Home: screen({
@@ -153,7 +154,7 @@ it("keeps one for the keys that is only scrolled out of sight", () => {
   const Long = drawing({
     Home: screen({
       List: column.high(200).scrolls({
-        Room: text.high(300),
+        SketchRoom: text.high(300),
         Lines: picture.high(100),
         Names: row.high(24)({ Name: button.wide(60).high(20).many.placed }),
       }),
@@ -170,7 +171,9 @@ it("keeps one for the keys that is only scrolled out of sight", () => {
     NAMES.map((says, id) => ({ id, says })),
     ({ says }) => ({ says, onPress: null }),
   );
-  const home = layPage(Long, "Home", SIZE, { values: { Room: "", Lines: chart, Name: names } });
+  const home = layPage(Long, "Home", SIZE, {
+    values: { SketchRoom: "", Lines: chart, Name: names },
+  });
   const isThere = (seen: Seen): readonly boolean[] =>
     ["Ada", "Ben", "Cleo", "now"].map((name) => seen.sits.get(name) !== undefined);
   // The chart is below what one sees of the list. The second name isn't even in the chart, and nobody can scroll to that.
@@ -182,12 +185,12 @@ it("keeps one for the keys that is only scrolled out of sight", () => {
 it("goes along with what draws, also when that scrolls, and with a page that somebody makes larger", () => {
   const Long = drawing({
     Home: screen({
-      List: column.high(200).scrolls({ Room: text.high(100), Lines: picture.high(500) }),
+      List: column.high(200).scrolls({ SketchRoom: text.high(100), Lines: picture.high(500) }),
       Now: text("now").wide(40).high(20).placed,
     }),
   });
   const chart = drawn(({ place }) => place("Now", [20, 60], { from: "top left" }));
-  const home = layPage(Long, "Home", SIZE, { values: { Room: "", Lines: chart } });
+  const home = layPage(Long, "Home", SIZE, { values: { SketchRoom: "", Lines: chart } });
   const [, top = 0] = home.place("Lines");
   const at = (seen: Seen): readonly number[] => seen.placesOf(home.part).at(-1) ?? [];
   const [left = 0, over = 0] = home.place("Now");

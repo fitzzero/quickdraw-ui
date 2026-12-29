@@ -18,7 +18,7 @@ export interface Beam {
   readonly shine?: number;
 }
 /** What lies between an upper and a lower edge. */
-export interface Sheet {
+export interface LightSheet {
   /** Its color at the upper edge. */
   readonly ink: Color;
   /** Its color at the lower one. */
@@ -127,7 +127,7 @@ export class Lights extends Shapes {
    * All that lies between two edges, from point to point. Where one of the points is missing, it has a gap. Neighbors have
    * the same corners, so nobody sees where they meet.
    */
-  sheet(upper: readonly (Place | undefined)[], lower: typeof upper, sheet: Sheet): void {
+  sheet(upper: readonly (Place | undefined)[], lower: typeof upper, sheet: LightSheet): void {
     const { ink, until = ink, covers = 1, edge = 0, hasBack } = sheet;
     const isThere = (k: number): boolean => upper[k] !== undefined && lower[k] !== undefined;
     const says = (hasBack ? BACK : 0) | (inBytes(covers) << 8);

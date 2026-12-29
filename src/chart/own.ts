@@ -1,6 +1,6 @@
 // What a chart on a page is made of, and whether another one shows the same. An app makes its chart anew for every picture, and
 // most of them are only the same once more.
-import type { Given } from "#chart/given";
+import type { ChartOptions } from "#chart/given";
 import type { Id } from "#engine/list";
 
 /** What somebody can do with the one on the page. */
@@ -9,15 +9,15 @@ export interface Hand {
   readonly turn: () => void;
 }
 export interface Own {
-  readonly given: Given;
+  readonly given: ChartOptions;
   /** The same with every number as an app has said it, also when it's none. */
-  readonly asked: Given;
+  readonly asked: ChartOptions;
   /** The one on the page, once there is one. */
   live?: Hand;
 }
 /** All that were made here. Other sketches are made of something else. */
 const OWN = new WeakSet<object>();
-export function ownFor(asked: Given, given = asked): Own {
+export function ownFor(asked: ChartOptions, given = asked): Own {
   const own: Own = { given, asked };
   OWN.add(own);
   return own;
@@ -30,7 +30,7 @@ export function isSameRow(one: readonly unknown[] = [], other: readonly unknown[
   );
 }
 /** An app can make its numbers anew for every picture. Only when one of them is different, the lines are. */
-export function hasSameNumbers(one: Given, other: Given): boolean {
+export function hasSameNumbers(one: ChartOptions, other: ChartOptions): boolean {
   const [before, now] = [one.usual ?? [], other.usual ?? []];
   return (
     one.from === other.from &&
@@ -47,7 +47,7 @@ export function hasSameNumbers(one: Given, other: Given): boolean {
   );
 }
 /** Whether one sees something else, though all numbers are the same. */
-export function looksOther(one: Given, other: Given): boolean {
+export function looksOther(one: ChartOptions, other: ChartOptions): boolean {
   const [before, now] = [one.view ?? {}, other.view ?? {}];
   return (
     one.most !== other.most ||

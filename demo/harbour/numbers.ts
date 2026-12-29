@@ -1,6 +1,6 @@
 // A harbour that somebody has made up, as a server would say it: what stands there right now, and how much power it has used in the
 // last days, weeks and months. The same moment always has the same numbers.
-import type { Given, Lane } from "@fitzzero/quickdraw-ui/chart";
+import type { ChartOptions, Lane } from "@fitzzero/quickdraw-ui/chart";
 import type { Plot, Tower } from "@fitzzero/quickdraw-ui/scene";
 
 export const [MOST_POWER, MOST_WEIGHT] = [32, 94];
@@ -177,7 +177,7 @@ const thereAt = (at: number): readonly Work[] =>
   });
 export const WORK = thereAt(1);
 /** A chart of the harbour's power, and what it says beside that. */
-export interface Level extends Pick<Given, "lanes" | "depth" | "usual" | "from" | "step"> {
+export interface Level extends Pick<ChartOptions, "lanes" | "depth" | "usual" | "from" | "step"> {
   readonly says: string;
   readonly about: string;
   readonly most: number;

@@ -1,7 +1,7 @@
 // Where somebody is in the harbour. All of it stands in the address, so the same address is always the same picture:
 // `?page=power&path=day-0,crane` is the power of all cranes, `?thing=crane-4` lights one of them, and `?quarter=40` is a moment of
 // the day that one can play.
-import type { View } from "@fitzzero/quickdraw-ui/chart";
+import type { ChartView } from "@fitzzero/quickdraw-ui/chart";
 import type { Setter } from "@fitzzero/quickdraw-ui/engine";
 import { type Kind, KINDS, QUARTERS } from "./numbers";
 
@@ -10,7 +10,7 @@ export interface State {
   readonly page: (typeof PAGES)[number];
   /** Which lanes led here: one of the last days, and in that one kind of things. */
   readonly path: readonly string[];
-  readonly view: View;
+  readonly view: ChartView;
   /** The thing that is lit, in the scene and in the list. */
   readonly thing: string | undefined;
   /** The thing that somebody is at in the scene. That's only for this moment, so no address says it. */

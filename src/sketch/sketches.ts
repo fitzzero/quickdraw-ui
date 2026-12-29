@@ -11,9 +11,9 @@ import {
   type Host,
   type Live,
   type Moment,
-  type Room,
+  type SketchRoom,
   type Seat,
-  type Sketch,
+  type OwnSketch,
   type Sketches,
   sketchOf,
   placesAny,
@@ -42,7 +42,7 @@ interface Own {
   /** What a browser shows of it, as long as that's still right. */
   written: Written | undefined;
 }
-type Seen = Omit<Room, keyof typeof AT_REST>;
+type Seen = Omit<SketchRoom, keyof typeof AT_REST>;
 interface Written {
   readonly room: Seen;
   readonly isPlaced: boolean;
@@ -68,7 +68,7 @@ const NOWHERE = (): Rect => ({ x: 0, y: 0, wide: 0, high: 0 });
 export class Desk implements Sketches {
   private readonly host: Host;
   private readonly all = new WeakMap<object, Map<number, Own>>();
-  private behind: Sketch | undefined;
+  private behind: OwnSketch | undefined;
   private now: Moment | undefined;
   private turn = 0;
   /** Those that one sees right now, and when the first of them wants to be drawn again. */
@@ -82,14 +82,14 @@ export class Desk implements Sketches {
 
   // --- which box has which
 
-  lie(behind: Sketch | undefined): boolean {
+  lie(behind: OwnSketch | undefined): boolean {
     const isOther = (behind === undefined) !== (this.behind === undefined);
     this.behind = behind;
     // The page itself can be about to become another one. So nobody asks for that here.
     const own = this.all.get(this)?.get(0);
     return own && behind ? this.take(own, behind) || isOther : isOther;
   }
-  sketchIn(part: Part, cell: Cell): Sketch | undefined {
+  sketchIn(part: Part, cell: Cell): OwnSketch | undefined {
     return this.isPage(part, cell.at) ? this.behind : sketchOf(part, cell);
   }
   private isPage(part: Part, at: number): boolean {
@@ -102,7 +102,7 @@ export class Desk implements Sketches {
   private known(part: Part, at: number): Own | undefined {
     return this.all.get(this.homeOf(part, at))?.get(at);
   }
-  private ownOf(part: Part, at: number, sketch: Sketch): Own {
+  private ownOf(part: Part, at: number, sketch: OwnSketch): Own {
     const home = this.homeOf(part, at);
     const boxes = this.all.get(home) ?? new Map<number, Own>();
     this.all.set(home, boxes);
@@ -126,12 +126,12 @@ export class Desk implements Sketches {
 
   // --- what changes
 
-  follow(part: Part, at: number, sketch: Sketch): boolean {
+  follow(part: Part, at: number, sketch: OwnSketch): boolean {
     const own = this.known(part, at);
     // Nobody may have seen it yet. When somebody does, it's drawn for the first time.
     return own !== undefined && this.take(own, sketch);
   }
-  private take(own: Own, sketch: Sketch): boolean {
+  private take(own: Own, sketch: OwnSketch): boolean {
     const isOther = own.live.take(sketch);
     if (isOther === undefined) {
       this.pass(own, sketch);
@@ -142,7 +142,7 @@ export class Desk implements Sketches {
     return isOther !== false;
   }
   /** Another kind of sketch comes. Behind a page, one sees how it does that, when both have depth and somebody has seen the first. */
-  private pass(own: Own, sketch: Sketch): void {
+  private pass(own: Own, sketch: OwnSketch): void {
     const { passage, live } = own;
     if (passage && passage.source.take(sketch) !== undefined) {
       // Somebody goes back before they have arrived.
@@ -263,7 +263,7 @@ export class Desk implements Sketches {
     part: Part,
     at: number,
     rectIn: NonNullable<Host["rectIn"]>,
-  ): Pick<Room, keyof typeof AT_REST> {
+  ): Pick<SketchRoom, keyof typeof AT_REST> {
     const find = rectAmong(part, at, (box) => rectIn(part, box));
     const sizeOf = sizeAmong(this.host, part, at, rectIn);
     return {

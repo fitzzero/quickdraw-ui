@@ -1,7 +1,7 @@
 // What a scene is for whoever can't see it: the same things as a list of buttons, plot by plot. Each says by a name for which thing
 // it stands, and that's made of its `id`. A number in the list would be another thing's as soon as one before it is gone.
 import type { Id } from "#engine/list";
-import type { Given, Thing } from "#scene/given";
+import type { SceneOptions, Thing } from "#scene/given";
 import { type Home, homesOf } from "#scene/plots";
 import { clean } from "#twin/html";
 
@@ -14,7 +14,7 @@ const short = (amount: number): string => String(Number(amount.toPrecision(3)));
 export const calledFor = ({ plot, taken, isFull }: Home): string =>
   plot.says ??
   (isFull ? `${plot.name}: ${short(taken)} of ${short(plot.size)}, too full` : plot.name);
-export function toldOf({ things, plots = [], onPress }: Given): string {
+export function toldOf({ things, plots = [], onPress }: SceneOptions): string {
   const homes = new Map(plots.map(({ id }) => [id, [] as string[]]));
   const others: string[] = [];
   for (const thing of things) {
@@ -34,5 +34,5 @@ export function toldOf({ things, plots = [], onPress }: Given): string {
   return lists.join("") + listOf(others, "");
 }
 /** The thing with this name, as long as it's there. */
-export const thingTold = ({ things }: Given, name: string | undefined): Thing | undefined =>
+export const thingTold = ({ things }: SceneOptions, name: string | undefined): Thing | undefined =>
   name === undefined ? undefined : things.find(({ id }) => toldFor(id) === name);

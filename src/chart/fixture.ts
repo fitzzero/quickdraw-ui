@@ -1,5 +1,5 @@
 // Charts with made-up numbers for the tests of this folder. They're the same each time.
-import type { Given, Lane } from "#chart/given";
+import type { ChartOptions, Lane } from "#chart/given";
 import type { Series } from "#chart/series";
 
 /** From 0 to 1, and each time in the same order. */
@@ -31,7 +31,10 @@ export function lanesWith(count: number, dice: () => number, name = "lane"): rea
   }));
 }
 /** A day in steps of five minutes. */
-export const givenOf = (lanes: readonly Lane[], more: Partial<Given> = {}): Given => ({
+export const givenOf = (
+  lanes: readonly Lane[],
+  more: Partial<ChartOptions> = {},
+): ChartOptions => ({
   ...{ says: "Power of a day", most: 40, unit: "kW", from: 0, step: 300, lanes },
   ...more,
 });

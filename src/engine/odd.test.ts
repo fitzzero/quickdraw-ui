@@ -1,16 +1,21 @@
 // What somebody hears about the numbers of a chart or a scene, and about boxes that cover what lies behind a page.
 import { expect, it } from "vitest";
-import { chart } from "#chart/chart";
+import { chart as chartOf } from "#chart/chart";
 import { box, button, column, drawing, each, fill, picture, row, screen, text } from "#draw/index";
 import { watcher } from "#engine/checks";
 import { layPage } from "#engine/fixture";
-import type { Sketch } from "#engine/sketch";
+import type { OwnSketch } from "#engine/sketch";
 import { asLook, dress } from "#flesh/dress";
 import type { Thing } from "#scene/given";
-import { scene } from "#scene/scene";
-import { sketch } from "#sketch/sketch";
+import { scene as sceneOf } from "#scene/scene";
+import { sketch as sketchOf } from "#sketch/sketch";
 import { bones } from "#skin/bones";
 import { type Skin, withoutNames } from "#skin/skin";
+import { inside } from "#sketch/fixture";
+
+const chart = inside(chartOf);
+const scene = inside(sceneOf);
+const sketch = inside(sketchOf);
 
 const Harbour = drawing({
   Overview: screen({
@@ -34,8 +39,8 @@ const look: Skin = dress(Harbour, {
   boxes: { Body: CLEAR, Stage: CLEAR, Words: CLEAR, Air: CLEAR },
 });
 interface Own {
-  readonly map?: Sketch;
-  readonly behind?: Sketch;
+  readonly map?: OwnSketch;
+  readonly behind?: OwnSketch;
   readonly skin?: Skin;
 }
 /** What somebody hears about a page with this in a box, or behind it, one after the other. */

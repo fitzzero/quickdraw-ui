@@ -2,7 +2,7 @@
 import { brightOf, inksIn, SHINE } from "#chart/inks";
 import { penThrough, type SpacePen } from "#scene/pen";
 import { flowing } from "#chart/flow";
-import { type Whole, wholeOf } from "#chart/whole";
+import { type ChartWhole, wholeOf } from "#chart/whole";
 import type { Point, Spot } from "#engine/shape";
 import type { Sketch } from "#engine/sketch";
 import { cameraOf, type Eye } from "#scene/eye";
@@ -45,7 +45,7 @@ const stepsOf = ({ from, to }: Arc): readonly number[] => {
   return Array.from({ length: count + 1 }, (_, k) => from + ((to - from) * k) / count);
 };
 
-export function ring(whole: Whole): Sketch {
+export function ring(whole: ChartWhole): Sketch {
   const { ids, shares, inks, key } = wholeOf(whole);
   const rises = ids.map((id) => (id === whole.chosen ? 1 : 0));
   // One that isn't among them, such as out of an old address, makes nobody else pale.

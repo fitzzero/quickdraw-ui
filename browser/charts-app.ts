@@ -1,5 +1,5 @@
 // The app for charts.spec.ts and charts-picture.spec.ts: one chart whose place code keeps, or that keeps it by itself.
-import { chart, type Given, type Lane, type View } from "@fitzzero/quickdraw-ui/chart";
+import { chart, type ChartOptions, type Lane, type ChartView } from "@fitzzero/quickdraw-ui/chart";
 import {
   button,
   column,
@@ -25,7 +25,7 @@ const Page = drawing({
 });
 export interface State {
   readonly path: readonly string[];
-  readonly view: View;
+  readonly view: ChartView;
   /** The chart remembers by itself where somebody is. */
   readonly isFree: boolean;
   readonly isLong: boolean;
@@ -72,11 +72,11 @@ let state: State = {
 };
 const pressed: string[] = [];
 let set: App["set"] = () => undefined;
-const givenIn = ({ path, view, isFree, depth }: State): Given => ({
+const givenIn = ({ path, view, isFree, depth }: State): ChartOptions => ({
   ...{ says: "Power of a day", most: 90, unit: "kW", from: 0, step: 300, depth },
   ...{ path, lanes: PARTS[path[0] ?? ""] ?? LANES },
   ...(!isFree && {
-    ...{ view, onView: (next: View) => set(() => ({ view: next })) },
+    ...{ view, onView: (next: ChartView) => set(() => ({ view: next })) },
     onOpen: (id) => {
       pressed.push(`open ${id}`);
       if (path.length === 0) {

@@ -2,9 +2,9 @@
 // where it was, and comes where it is. So two names never lie over each other, not even on their way.
 import type { Id } from "#engine/list";
 import type { Point, Rect, Spot } from "#engine/shape";
-import type { Placing, Room } from "#engine/sketch";
+import type { Placing, SketchRoom } from "#engine/sketch";
 import { type Eye, LENS, seenAt, upOf } from "#scene/eye";
-import type { Given } from "#scene/given";
+import type { SceneOptions } from "#scene/given";
 import { type Asked, type Placed, placesFor } from "#scene/names";
 import type { Laid } from "#scene/plots";
 import type { Known, Seen } from "#scene/seen";
@@ -27,7 +27,7 @@ const STEEP = 60;
 /** What somebody points at has its name, and so has what calls. While nobody points at anything, so have the highest towers. */
 export function namedIn(
   all: readonly Known[],
-  { named = USUAL, chosen }: Pick<Given, "named" | "chosen">,
+  { named = USUAL, chosen }: Pick<SceneOptions, "named" | "chosen">,
   pointed: Id | undefined,
   has: (id: Id) => boolean,
 ): readonly Known[] {
@@ -78,7 +78,7 @@ export class Flags {
       isCalm,
       sizeOf,
       place,
-    }: Pick<Given, "words"> & Pick<Room, "isCalm" | "sizeOf" | "place">,
+    }: Pick<SceneOptions, "words"> & Pick<SketchRoom, "isCalm" | "sizeOf" | "place">,
   ): void {
     const box = words.thing ?? NAMES.thing;
     const wayTo = waysIn(eye);
@@ -122,7 +122,7 @@ function waysIn(eye: Eye): (step: number) => Spot {
   };
 }
 
-interface SignWords extends Pick<Given, "words">, Pick<Room, "sizeOf" | "place"> {
+interface SignWords extends Pick<SceneOptions, "words">, Pick<SketchRoom, "sizeOf" | "place"> {
   /** The plots on which more stands than has room there, and the color that says so. */
   readonly full: ReadonlySet<Id>;
   readonly alarm: Color;

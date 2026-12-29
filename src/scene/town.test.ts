@@ -3,7 +3,7 @@ import type { Id } from "#engine/list";
 import type { Point, Spot } from "#engine/shape";
 import { cameraOf, seenAt, standsAt } from "#scene/eye";
 import { eyeFor, HOME } from "#scene/gaze";
-import { type Given, isTower, type Plot, type Thing, type Tower } from "#scene/given";
+import { type SceneOptions, isTower, type Plot, type Thing, type Tower } from "#scene/given";
 import { type Known, type Seen, seenFrom } from "#scene/seen";
 import type { Standing } from "#scene/tower";
 import { Town } from "#scene/town";
@@ -18,7 +18,7 @@ function dice(seed: number): () => number {
   };
 }
 const AREA = { x: 0, y: 0, wide: 900, high: 700 };
-function givenFrom(roll: () => number, count: number): Given {
+function givenFrom(roll: () => number, count: number): SceneOptions {
   const plots = Array.from(
     { length: 1 + Math.floor(roll() * 5) },
     (_, id): Plot => ({
@@ -40,7 +40,7 @@ function seenOf(town: Town, around = HOME.around): Seen {
   const eye = eyeFor({ ...HOME, around }, AREA, true);
   return seenFrom(town, { eye, much: 1, area: AREA });
 }
-const newTown = (given: Given): Town => {
+const newTown = (given: SceneOptions): Town => {
   const town = new Town(HOME.around);
   town.aim(given, bones.paper);
   town.settle();
@@ -70,7 +70,10 @@ it("shows each thing once, and all of them from every side", () => {
 /** Every plot is taken up to such a part, whatever stands on it. */
 const PARTS = [0.05, 0.25, 0.5, 0.75, 0.9, 1, 1.5, 2, 4];
 /** The same scene, with each plot taken up to one of these parts. */
-function filled(roll: () => number, count: number): readonly [Given, ReadonlyMap<Id, number>] {
+function filled(
+  roll: () => number,
+  count: number,
+): readonly [SceneOptions, ReadonlyMap<Id, number>] {
   const { plots = [], things, ...given } = givenFrom(roll, count);
   const parts = new Map(plots.map(({ id }) => [id, PARTS[Math.floor(roll() * 9)] ?? 1]));
   const towers = plots.flatMap(({ id, size }) => {

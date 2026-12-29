@@ -1,6 +1,6 @@
 // What stands in the harbour at a moment, as a scene and in numbers. Both pages and the phone show the same.
-import { chart, type Chart, sign, type Whole } from "@fitzzero/quickdraw-ui/chart";
-import { type Given, scene, type Scene, type Tower } from "@fitzzero/quickdraw-ui/scene";
+import { chart, type Chart, sign, type ChartWhole } from "@fitzzero/quickdraw-ui/chart";
+import { type SceneOptions, scene, type Scene, type Tower } from "@fitzzero/quickdraw-ui/scene";
 import type { Sketch } from "@fitzzero/quickdraw-ui/sketch";
 import {
   EARLIER_TODAY,
@@ -65,7 +65,7 @@ const towerOf = (one: Work): Tower => {
 export function sceneOf(
   now: State,
   does: Does,
-  own: Pick<Given, "within" | "words" | "named">,
+  own: Pick<SceneOptions, "within" | "words" | "named">,
 ): Scene {
   const work = seenAt(now);
   const kinds = new Map(work.map(({ id, kind }) => [id, kind]));
@@ -88,7 +88,7 @@ export function sceneOf(
 }
 
 /** How much of all that each kind has. What nobody knows counts as the rest. */
-const sharesOf = (work: readonly Work[], most: number, of: (one: Work) => number): Whole => ({
+const sharesOf = (work: readonly Work[], most: number, of: (one: Work) => number): ChartWhole => ({
   most,
   parts: KINDS.map(({ id }) => ({
     ...{ id, kind: id },
@@ -103,7 +103,7 @@ export interface Tile {
   readonly id: string;
   readonly says: (moment: Moment) => string;
   readonly about: (moment: Moment) => string;
-  readonly parts?: (moment: Moment) => Whole;
+  readonly parts?: (moment: Moment) => ChartWhole;
 }
 export const TILES: readonly Tile[] = [
   {
