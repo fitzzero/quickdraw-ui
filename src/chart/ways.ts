@@ -3,7 +3,7 @@
 import type { Now } from "#chart/compose";
 import type { Given } from "#chart/given";
 import { Glide } from "#chart/glide";
-import type { Window } from "#chart/lines";
+import type { Window } from "#chart/series";
 import { isSameRow } from "#chart/own";
 import type { Point } from "#engine/shape";
 import { eased, Way } from "#sketch/way";

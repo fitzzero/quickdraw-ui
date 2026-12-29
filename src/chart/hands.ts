@@ -1,7 +1,7 @@
 // What a hand does with a chart: where somebody is in it afterwards, whichever way they went there. The mouse, the keys and
 // fingers all lead to the same few things, and none of them knows how a chart is drawn.
 import type { View } from "#chart/given";
-import type { Window } from "#chart/lines";
+import type { Window } from "#chart/series";
 import type { Id } from "#engine/list";
 import type { Point } from "#engine/shape";
 import type { Heard, Pressed } from "#engine/sketch";

@@ -1,6 +1,6 @@
 // Charts with made-up numbers for the tests of this folder. They're the same each time.
 import type { Given, Lane } from "#chart/given";
-import type { Series } from "#chart/lines";
+import type { Series } from "#chart/series";
 
 /** From 0 to 1, and each time in the same order. */
 export function diceWith(seed: number): () => number {

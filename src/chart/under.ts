@@ -1,7 +1,7 @@
 // What is below a hand: which moment, and which lane. Both go by the picture that somebody sees right now.
 import { type Composed, momentOf, type Now } from "#chart/compose";
 import { acrossAt } from "#chart/draw";
-import type { Window } from "#chart/lines";
+import type { Window } from "#chart/series";
 import type { Point } from "#engine/shape";
 import { seenAt } from "#scene/eye";
 

@@ -2,7 +2,7 @@
 import { beforeEach, expect, it } from "vitest";
 import type { View } from "#chart/given";
 import { closer, Hands, type Reach } from "#chart/hands";
-import type { Window } from "#chart/lines";
+import type { Window } from "#chart/series";
 import type { Point } from "#engine/shape";
 
 const [HOUR, DAY] = [3600, 86_400];

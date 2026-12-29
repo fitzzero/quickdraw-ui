@@ -1,16 +1,9 @@
 // One chart, as it's drawn: its lines for what one sees of the time, a color for each lane, and how high everything stands.
 import type { Given } from "#chart/given";
 import { inksOf } from "#chart/inks";
-import {
-  type Lines,
-  linesOf,
-  type Series,
-  sumAt,
-  type Usual,
-  usualOf,
-  type Window,
-} from "#chart/lines";
+import { type Lines, linesOf, sumAt, type Usual, usualOf } from "#chart/lines";
 import type { Pose } from "#chart/pose";
+import type { Series, Window } from "#chart/series";
 import type { Color, Paper } from "#skin/skin";
 
 export interface Side {
@@ -22,17 +15,18 @@ export interface Side {
   /** From the lowest to the highest of the same hours on other days, for each moment. */
   readonly usual: Usual | undefined;
 }
-/** `most` is how many points a line has at most. */
-export function sideOf(given: Given, paper: Paper, window: Window, most: number): Side {
-  const { lanes, usual = [], depth = "each" } = given;
+/** `points` is how many of them a line has at most. */
+export function sideOf(given: Given, paper: Paper, window: Window, points: number): Side {
+  const { lanes, usual = [], depth = "each", most } = given;
+  const size = { points, most };
   const lines = linesOf(
     lanes.map(({ of }) => of),
     window,
-    most,
+    size,
   );
   return {
     ...{ given, lines, isSum: depth === "each", inks: inksOf(given, paper) },
-    usual: usual.length > 0 ? usualOf(usual, lines) : undefined,
+    usual: usual.length > 0 ? usualOf(usual, lines, size) : undefined,
   };
 }
 
@@ -102,12 +96,12 @@ function partsLike(
 /** The lines of a chart only change with its numbers, and with what one sees of the time. So the last few are kept. */
 export class Sides {
   private all: readonly { readonly key: readonly unknown[]; readonly side: Side }[] = [];
-  sideFor(given: Given, paper: Paper, window: Window, most: number): Side {
+  sideFor(given: Given, paper: Paper, window: Window, points: number): Side {
     const { from, step, lanes, usual, depth } = given;
     const steps = window.map((at) => (at - from) / step) as unknown as Window;
-    const key = [lanes, usual, depth, given.most, paper, ...steps, most];
+    const key = [lanes, usual, depth, given.most, paper, ...steps, points];
     const known = this.all.find((one) => one.key.every((part, k) => part === key[k]));
-    const own = known ?? { key, side: sideOf(given, paper, steps, most) };
+    const own = known ?? { key, side: sideOf(given, paper, steps, points) };
     this.all = [own, ...this.all.filter((one) => one !== own)].slice(0, 3);
     return own.side;
   }

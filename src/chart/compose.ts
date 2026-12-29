@@ -3,7 +3,7 @@
 import type { Scene } from "#chart/draw";
 import { type Given, levelsOf, rangeOf, timesOf, type View, windowOf } from "#chart/given";
 import { inksIn } from "#chart/inks";
-import { flowAt, type Series, type Window } from "#chart/lines";
+import { lineAt, type Series, type Window } from "#chart/lines";
 import { eased, type Into, type Pose, poseAt, poseInto } from "#chart/pose";
 import { layOf, type Side, type Sides } from "#chart/side";
 import { type Edges, eyeOf, highOf, type Size, type Stage, stageFor } from "#chart/stage";
@@ -155,11 +155,11 @@ function laneIn(
   const { outer, lane, at } = into;
   const { of } = outer.lanes[lane] ?? {};
   const side = sides.sideFor(outer, paper, windowOf(outer, { window }), pointsFor(stage));
-  const last = rangeOf(outer)[1];
+  const [last, flow] = [rangeOf(outer)[1], side.lines.flows[lane]];
   const row = lines.moments.map((moment) => {
     const time = given.from + moment * given.step;
-    const isThere = of && time >= outer.from && time <= last + 1e-6;
-    return isThere ? flowAt(of, (time - outer.from) / outer.step, side.lines.soft) : null;
+    const isThere = of && flow && time >= outer.from && time <= last + 1e-6;
+    return isThere ? lineAt(of, (time - outer.from) / outer.step, flow) : null;
   });
   const { lane: much, like } = poseInto(at, front, true);
   return { row, ink: side.inks[lane] ?? paper.ink, lane: much, like };

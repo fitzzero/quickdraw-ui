@@ -1,6 +1,6 @@
 // Which part of the time one sees, on its way to another one. When a new value comes in at the end, all of the time goes along,
 // so nothing ever jumps. And what a hand does is there at once.
-import type { Window } from "#chart/lines";
+import type { Window } from "#chart/series";
 import { eased, Way } from "#sketch/way";
 
 /** So many milliseconds it takes. */

@@ -78,7 +78,7 @@ Without `onView`, a chart remembers by itself where somebody is. But then no wor
 2. **Each lane has a color, and that follows it everywhere.** What is of one kind has shades of the same one. Days go one after the other from the first color of the look to its last.
 3. **A plane of light stands at one moment,** right where the mouse is, and cuts through all lanes. What stands in front of it covers it, and it covers what is behind it.
 4. **On the wall stands what all lanes add up to.** With `usual`, there's a pale band behind that. So one sees at once whether this night was busier than others.
-5. **Lines flow, and are still true.** Noise goes, and every peak keeps nine tenths of its height at least. The closer one looks, the less they flow, and from close up a line goes through every value. What `reads` says was always measured.
+5. **Lines flow, and are still true.** Noise goes, and whatever stands out of its surroundings stays as it was measured, up as well as down: a single high value as much as an outage of five minutes. That's what is a tenth higher or lower than all around it, and further out than the values there go up and down anyway. The highest value of a lane and its lowest one are always among it. The closer one looks, the less a line flows, and from close up it goes through every value. What `reads` says was always measured.
 6. **Where nobody has measured, there's a gap,** in the lane and in what stands on it, and never a line down to nothing.
 7. **From the front it's an ordinary chart.** The lanes slide together out of the depth and stand on each other, so what was the line on the wall is their upper edge now. Days lie over each other there, as lines only.
 

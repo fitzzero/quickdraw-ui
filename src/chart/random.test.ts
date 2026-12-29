@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { chart } from "#chart/chart";
 import { diceWith, givenOf } from "#chart/fixture";
 import type { Given } from "#chart/given";
-import type { Series } from "#chart/lines";
+import type { Series } from "#chart/series";
 import { Lights } from "#engine/lights";
 import { SHAPE } from "#engine/shape";
 import type { Heard, Room } from "#engine/sketch";

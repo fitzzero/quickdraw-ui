@@ -2,7 +2,8 @@
 // no color.
 import type { Whole } from "#chart/whole";
 import type { Id } from "#engine/list";
-import { exactAt, lastOf, type Series, type Window } from "#chart/lines";
+import { exactAt, lastOf, type Series, type Window } from "#chart/series";
+import { isNumber } from "#sketch/sound";
 
 /** One thing whose numbers change over time, such as a machine, a kind of machines, or a day. */
 export interface Lane {
@@ -28,7 +29,6 @@ export interface View {
 export function soundView(view: unknown): View {
   const { at, chosen, isFront, window } = (view ?? {}) as Readonly<Record<string, unknown>>;
   const [from, to] = Array.isArray(window) ? (window as readonly unknown[]) : [];
-  const isNumber = (one: unknown): one is number => typeof one === "number" && Number.isFinite(one);
   return {
     ...(isNumber(at) && { at }),
     ...((typeof chosen === "string" || isNumber(chosen)) && { chosen }),
