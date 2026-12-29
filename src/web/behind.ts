@@ -37,7 +37,7 @@ export class Behind {
     const home = twin.elementAt(part, 0);
     const known = home.querySelector<HTMLElement>(":scope>.qd-behind") ?? undefined;
     // A finger that goes to the side is for the scene, unless something else lies there.
-    root.style.touchAction = sketch?.isUsed ? "pan-y pinch-zoom" : "";
+    root.style.touchAction = sketch?.isUsed || sketch?.isPointed ? "pan-y pinch-zoom" : "";
     if (!sketch?.isUsed) {
       known?.remove();
       this.group = undefined;

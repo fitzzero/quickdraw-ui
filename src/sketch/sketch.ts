@@ -19,7 +19,10 @@ export interface How {
   readonly key?: string | number;
   /** At least so many milliseconds lie between two pictures of it. With 33, numbers that flow in cost half as much. */
   readonly every?: number;
-  /** Where the mouse is in it, from its corner. It's `undefined` when that is gone. A finger is there while it's down. */
+  /**
+   * Where the mouse is in it, from its corner. It's `undefined` when that is gone. A finger is there while it's down, and when it
+   * goes beyond the edge, that's the nearest place inside.
+   */
   readonly onPoint?: (at: Point | undefined) => void;
 }
 interface Own {
@@ -37,7 +40,8 @@ const isOwn = (of: object): of is Own => OWN.has(of);
 export function sketch(says: string, draw: Draw, how: How = {}): Sketch {
   const own = { draw, how };
   OWN.add(own);
-  return { says, kit: KIT, of: own, open: () => new Drawn(own) };
+  const isPointed = how.onPoint !== undefined;
+  return { says, isPointed, kit: KIT, of: own, open: () => new Drawn(own) };
 }
 class Drawn implements Live {
   private own: Own;

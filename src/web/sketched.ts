@@ -22,6 +22,13 @@ export interface Host {
   /** From here on, the painter needs this as well. */
   readonly light: (program: Program) => void;
 }
+/** In no smaller steps does a browser count where something is. */
+const STEP = 1 / 64;
+/** A finger can go beyond the edge of what it has come down on. Then it's at the nearest place that is still inside. */
+const within = ([x, y]: Point, wide: number, high: number): Point => [
+  Math.max(0, Math.min(x, wide - STEP)),
+  Math.max(0, Math.min(y, high - STEP)),
+];
 /** A timer never rings right with a picture of the screen. So it rings a bit before that. */
 const SOON = 8;
 
@@ -261,15 +268,17 @@ export class Sketched {
     const cell = part?.list.cells[at];
     if (part && cell && sketchOf(part, cell)) {
       // It counts from the edge of what the mouse is on, also when that leans. That can stand a step further in.
-      const inside =
-        twin.elementAt(part, at) === target ? [0, 0] : [target.offsetLeft, target.offsetTop];
-      const [x = 0, y = 0] = [event.offsetX + target.clientLeft, event.offsetY + target.clientTop];
-      return [{ part, at }, [x + (inside[0] ?? 0), y + (inside[1] ?? 0)]];
+      const box = twin.elementAt(part, at);
+      const [left, top] = box === target ? [0, 0] : [target.offsetLeft, target.offsetTop];
+      const [x, y] = [event.offsetX + target.clientLeft, event.offsetY + target.clientTop];
+      return [{ part, at }, within([x + left, y + top], box.offsetWidth, box.offsetHeight)];
     }
     if (!this.isBehind || this.behind.isCovered(target)) {
       return undefined;
     }
-    return [{ part: twin.part, at: 0 }, this.behind.placeOf(event)];
+    const { width, height } = twin.root.getBoundingClientRect();
+    const place = this.behind.placeOf(event);
+    return [{ part: twin.part, at: 0 }, within(place, width / twin.zoom, height / twin.zoom)];
   }
 
   close(): void {

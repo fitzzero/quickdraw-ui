@@ -119,3 +119,43 @@ test("on a panel at an angle, it's drawn for the box that it's in", async ({ pag
   expect(box).toBe(`0 0 ${size.join(" ")}`);
 });
 
+test("a finger goes all the way along one, and up and down it scrolls the list", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "only Chrome lets a test have fingers");
+  await open(page);
+  const list = page.locator(".v");
+  const { x = 0, y = 0 } =
+    (await page.getByRole("img", { name: "Card 1", exact: true }).boundingBox()) ?? {};
+  const hand = await page.context().newCDPSession(page);
+  const touch = async (type: "touchStart" | "touchMove" | "touchEnd", ...at: number[]) => {
+    const touchPoints = at.length > 0 ? [{ x: at[0] ?? 0, y: at[1] ?? 0 }] : [];
+    await hand.send("Input.dispatchTouchEvent", { type, touchPoints });
+    await drawn(page);
+  };
+  const places = (): Promise<App["pointed"]> =>
+    page.evaluate(() => (window as unknown as Shown).app.pointed.splice(0));
+  await touch("touchStart", x + 20, y + 30);
+  for (let far = 40; far <= 300; far += 20) {
+    await touch("touchMove", x + far, y + 32);
+  }
+  const all = await places();
+  expect(all).not.toContain(undefined);
+  expect(all.at(-1)).toEqual([expect.closeTo(300, 0), expect.closeTo(32, 0)]);
+  // Beyond the edge, it's at the nearest place that is still in there.
+  await touch("touchMove", x + 260, y - 25);
+  await touch("touchMove", x - 9, y + 20);
+  expect((await places()).slice(-2)).toEqual([
+    [expect.closeTo(260, 0), 0],
+    [0, expect.closeTo(20, 0)],
+  ]);
+  await touch("touchEnd");
+  expect((await places()).at(-1)).toBeUndefined();
+  await touch("touchStart", x + 100, y + 60);
+  for (let far = 45; far >= -60; far -= 15) {
+    await touch("touchMove", x + 100, y + far);
+  }
+  await touch("touchEnd");
+  await expect.poll(() => list.evaluate((one) => one.scrollTop), PATIENT).toBeGreaterThan(40);
+});

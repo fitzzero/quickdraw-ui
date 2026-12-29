@@ -395,3 +395,15 @@ it("shows what code draws before any code of the page has come, by day and by ni
   const clear: Skin = { ...bones, kinds: { ...bones.kinds, screen: { ...own, fill: 0 } } };
   expect(write(page, clear).body).not.toContain("isolation");
 });
+
+it("says of what code draws that a finger is for it, when it wants to know where that is", () => {
+  const Sky = drawing({ Home: screen({ Sun: picture, Moon: picture }) });
+  const values = {
+    Sun: sketch("The sun", () => undefined, { onPoint: () => undefined }),
+    Moon: sketch("The moon", () => undefined),
+  };
+  const { body, head } = write(fill(Sky, "Home", values), bones);
+  expect(tagOf(body, "The sun")).toContain("data-pointed");
+  expect(tagOf(body, "The moon")).not.toContain("data-pointed");
+  expect(head).toContain("[data-pointed]){touch-action:pan-y}");
+});

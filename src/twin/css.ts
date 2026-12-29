@@ -93,7 +93,7 @@ const BASE = [
   ".qd [hidden]{display:none!important}",
   ".qd button,.qd a,.qd [data-press]{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}",
   // A finger that goes up or down scrolls the page, and all others are for what lies below it.
-  ".qd [data-used]{touch-action:pan-y;-webkit-user-select:none;user-select:none}",
+  ".qd :is([data-used],[data-pointed]){touch-action:pan-y}.qd [data-used]{-webkit-user-select:none;user-select:none}",
   // An iPhone shows what nobody can use half as strong. Here the skin says how it looks.
   ".qd :disabled,.qd [aria-disabled=true]{cursor:default;opacity:1}",
   // A spacer. It gets nothing while a box beside it takes the rest.

@@ -18,6 +18,8 @@ export interface Sketch {
   readonly says: string;
   /** Somebody can use it. So Tab gets to it, and it hears keys, fingers and the wheel. */
   readonly isUsed?: boolean;
+  /** It wants to know where a finger is. So one that goes to the side is for it, and only up and down scrolls the page. */
+  readonly isPointed?: boolean;
   /** How large it usually is. A page that a build writes is drawn for that, where no drawing says it, and stretches. */
   readonly usual?: readonly [wide: number, high: number];
   /** The same as a table, written as HTML. It stands in the box for a screen reader, whoever draws the page. */

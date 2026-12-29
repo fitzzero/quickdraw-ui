@@ -492,15 +492,21 @@ function isShown(part: Part, cell: Cell, says: string | undefined): boolean {
   const face = faceOf(part, cell);
   return face ? face.src === undefined && says !== undefined : isDrawn(cell);
 }
+/** Whether somebody uses what code draws there by keys of its own, or it hears of a finger. */
+function heardOf(part: Part, cell: Cell): Attributes {
+  const { isUsed: isTaken, isPointed } = sketchOf(part, cell) ?? {};
+  return { "data-used": mark(isTaken === true), "data-pointed": mark(isPointed === true) };
+}
 /** Whether a box can be pressed that is no button. */
 function pressOf(part: Part, cell: Cell, canPress: boolean, says: string | undefined): Attributes {
   const { box, holds, holdsUsed, up } = cell;
   const isPicture = isShown(part, cell, says);
   const isNameless = !holds && (says === undefined || isDrawn(cell));
   const label = labelIf(isPicture || (canPress && isNameless), says ?? box.name);
-  if (sketchOf(part, cell)?.isUsed) {
+  const heard = heardOf(part, cell);
+  if (heard["data-used"] !== undefined) {
     // What somebody uses by its own keys is no picture, and what stands in it can be read.
-    return { ...label, role: "group", tabindex: "0", "data-used": "" };
+    return { ...label, ...heard, role: "group", tabindex: "0" };
   }
   // Nobody would find a button inside of a button.
   const isButton = canPress && !holdsUsed;
@@ -511,6 +517,6 @@ function pressOf(part: Part, cell: Cell, canPress: boolean, says: string | undef
     // Of all rows, Tab goes to one, and the player says which.
     tabindex: canPress ? (up < 0 ? "-1" : "0") : undefined,
     "data-press": mark(canPress),
-    "data-used": undefined,
+    ...heard,
   };
 }

@@ -147,6 +147,7 @@ const rainOf = (hours: readonly number[], point: (hour: number | undefined) => v
 - **With a `key`, it's only drawn again when that is another one.** Without it, each new function draws anew. So in a list, give it one.
 - **Something can lie behind a whole page:** `fill(Drawing, "Chats", { ... }, { behind: sketch("", ...) })`. It lies above the ground, and below all boxes. There, `onPoint` only hears of a mouse that is on none of them. [A chart](charts.md#behind-a-page) and [a scene](scenes.md) can lie there as well, and somebody uses them wherever no box lies in between.
 - **`page.redraw()` draws all sketches once more,** for a clock or for numbers that flow in. No box is worked out again for that, and `show` doesn't run. With `every: 33`, there are at most 30 pictures a second of that one, however often you ask.
+- **A finger is there for as long as it's down.** One that goes to the side is for the sketch, and up and down it scrolls the page. When it goes beyond the edge, `onPoint` gets the nearest place that is still inside.
 - **It's there before its script,** on paper, and without a graphics card. Then the same function writes an SVG.
 - **When the function fails,** its box stays empty, and the console says why. Everything else goes on.
 
