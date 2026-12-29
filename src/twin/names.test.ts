@@ -1,0 +1,231 @@
+import { expect, it } from "vitest";
+import {
+  box,
+  button,
+  column,
+  type Drawing,
+  drawing,
+  each,
+  field,
+  fill,
+  type Filled,
+  link,
+  picture,
+  row,
+  screen,
+  text,
+  title,
+  toggle,
+} from "#draw/index";
+import { type Cells, prepare } from "#engine/page";
+import { bones } from "#skin/bones";
+import { withoutNames } from "#skin/skin";
+import { write } from "#twin/write";
+
+const nothing = (): void => undefined;
+const skin = withoutNames(bones);
+/** What the HTML says about each box, by its name: its tag, and what is in there. Of a row, only the first one counts. */
+function heard(page: Filled): Readonly<Record<string, string>> {
+  const { body } = write(page, skin);
+  const names = new Map<number, string>();
+  const walk = ({ cells }: Cells): void => {
+    for (const { id, box: own, rows } of cells) {
+      names.set(id, rows ? `${own.name}, all` : own.name);
+      if (rows) {
+        walk(rows);
+      }
+    }
+  };
+  walk(prepare(page.drawing as Drawing, page.screen, skin));
+  const found: Record<string, string> = {};
+  for (const [, tag = "", id, about = ""] of body.matchAll(/<(\w+) class="b(\d+)"([^>]*)>/g)) {
+    const said = about.replaceAll(
+      / (type|tabindex|data-[a-z]+|style|size|autocomplete)(="[^"]*")?/g,
+      "",
+    );
+    found[names.get(Number(id)) ?? ""] ??= `${tag}${said}`;
+  }
+  return found;
+}
+
+it("calls a sign like its box, for whatever somebody can use", () => {
+  const Signs = drawing({
+    Home: screen({
+      "Open menu": button("☰"),
+      Code: link("⚗"),
+      Quiet: toggle("🔇"),
+      Search: field("🔍"),
+      Save: button("Save"),
+      Chat: button("💬 3"),
+    }),
+  });
+  const {
+    "Open menu": menu,
+    Code,
+    Quiet,
+    Search,
+    Save,
+    Chat,
+  } = heard(
+    fill(Signs, "Home", {
+      ...{ "Open menu": nothing, Code: "/", Save: nothing, Chat: nothing },
+      Quiet: { on: false, onToggle: nothing },
+      Search: { value: "", onType: nothing },
+    }),
+  );
+  expect([menu, Code, Quiet, Search]).toEqual([
+    'button aria-label="Open menu"',
+    'a href="/" aria-label="Code"',
+    'button role="switch" aria-checked="false" aria-label="Quiet"',
+    'input placeholder="🔍" aria-label="Search"',
+  ]);
+  // Words with a letter or a number in them say it themselves.
+  expect([Save, Chat]).toEqual(["button", "button"]);
+});
+
+it("takes the words that code gives, and what nobody sees", () => {
+  const Rows = drawing({
+    Home: screen({ Trip: row.many({ Name: text.rest, More: button("⋯"), Buy: button("Buy") }) }),
+  });
+  const page = (more: object, buy: object = {}): Readonly<Record<string, string>> =>
+    heard(
+      fill(Rows, "Home", {
+        Trip: each([1], () => ({
+          Name: "Passport",
+          More: { onPress: nothing, ...more },
+          Buy: { onPress: nothing, ...buy },
+        })),
+      }),
+    );
+  expect(page({})["More"]).toBe('button aria-label="More"');
+  expect(page({ says: "Options" })["More"]).toBe("button");
+  expect(page({ called: "Options for Passport" })["More"]).toBe(
+    'button aria-label="Options for Passport"',
+  );
+  expect(page({}, { called: "Buy the Passport" })["Buy"]).toBe(
+    'button aria-label="Buy the Passport"',
+  );
+  // Nobody hears a sign there either.
+  expect(page({ called: "…" })["More"]).toBe('button aria-label="More"');
+});
+
+it("says nothing of a sign that stands there alone", () => {
+  const Signs = drawing({
+    Home: screen({
+      Party: title("🎉"),
+      Cup: text("🏆"),
+      Heading: title("High scores"),
+      Points: text("🏆 12"),
+    }),
+  });
+  expect(heard(fill(Signs, "Home", {}))).toMatchObject({
+    // Nor is it the main title of a page.
+    ...{ Party: 'h2 aria-hidden="true"', Cup: 'p aria-hidden="true"' },
+    ...{ Heading: "h1", Points: "p" },
+  });
+});
+
+it("says nothing of a face right beside the name that it belongs to", () => {
+  const Rows = drawing({
+    Home: screen({
+      Score: row.many({
+        Rank: text,
+        Face: picture.wide(32).high(32),
+        Side: column.rest({ Name: text, When: text }),
+      }),
+    }),
+  });
+  const faceOf = (says: string, name: string, src?: string): string | undefined => {
+    const page = fill(Rows, "Home", {
+      Score: each([1], () => ({
+        Rank: "1",
+        Face: { src, says, letter: name },
+        Name: name,
+        When: "now",
+      })),
+    });
+    return heard(page)["Face"];
+  };
+  expect(faceOf("Ada Moss", "Ada Moss")).toBe('div aria-hidden="true"');
+  expect(faceOf("Ada Moss", "Ada Moss", "/ada.png")).toBe('div aria-hidden="true"');
+  // It says something else, so one hears both.
+  expect(faceOf("Ada Moss, online", "Ada Moss")).toBe(
+    'div aria-label="Ada Moss, online" role="img"',
+  );
+  // The rank stands beside it as well, and is no name.
+  expect(faceOf("Ada Moss", "somebody")).toBe('div aria-label="Ada Moss" role="img"');
+});
+
+it("says nothing of small boxes that only show how much there is of something", () => {
+  const Bar = drawing({
+    Home: screen({
+      Bar: row({ Full: box.many.wide(10), Left: box.many.wide(10) }),
+      Star: row.many({ Sign: text }),
+    }),
+  });
+  const page = (onPress?: () => void): Readonly<Record<string, string>> =>
+    heard(
+      fill(Bar, "Home", {
+        Full: each([1, 2], () => ({ onPress })),
+        Left: each([1], () => ({})),
+        Star: each([1], () => ({ Sign: "★" })),
+      } as never),
+    );
+  expect(page()).toMatchObject({
+    "Full, all": 'div role="list" aria-label="Full" aria-hidden="true"',
+    "Left, all": 'div role="list" aria-label="Left" aria-hidden="true"',
+    // Here, words can come at any moment.
+    "Star, all": 'div role="list" aria-label="Star"',
+    Sign: 'span aria-hidden="true"',
+  });
+  // Whatever somebody can press, they have to hear.
+  expect(page(nothing)).toMatchObject({
+    "Full, all": 'div role="list" aria-label="Full"',
+    Full: 'div aria-label="Full" role="button"',
+  });
+});
+
+it("calls a card that one can press by what stands in it", () => {
+  const Cards = drawing({
+    Home: screen({
+      Card: button.many.column({ Icon: picture, Name: title, About: text }),
+      Close: button.row({ Cross: picture }),
+      Open: row.many({ Icon: picture, Says: text }),
+    }),
+  });
+  const page = (name: string): Readonly<Record<string, string>> =>
+    heard(
+      fill(Cards, "Home", {
+        Card: each([1], () => ({ onPress: nothing, Name: name, About: name })),
+        Close: nothing,
+        Open: each([1], () => ({ onPress: nothing, Says: name })),
+      } as never),
+    );
+  expect(page("Users")).toMatchObject({
+    ...{ Card: "button", Name: "h2", Open: 'div role="button"' },
+    // Somebody has drawn that to look at. It's no name of anything.
+    Icon: 'div aria-hidden="true"',
+    // And where nothing else says it, its box does.
+    ...{ Close: 'button aria-label="Close"', Cross: 'div aria-label="Cross" role="img"' },
+  });
+  expect(page("★")).toMatchObject({
+    Card: 'button aria-label="Card"',
+    Open: 'div aria-label="Open" role="button"',
+  });
+});
+
+it("calls a dialog by its first title that says something", () => {
+  const Ask = drawing({
+    Home: screen({
+      Go: button("Go"),
+      Sure: column.over("Home").at("middle")({ Sign: title("⚠"), What: title, No: button("No") }),
+    }),
+  });
+  const labelIn = (What: string): string | undefined => {
+    const values = { Go: nothing, Sure: { No: nothing, What } };
+    return /<dialog[^>]* aria-label="([^"]*)"/.exec(
+      write(fill(Ask, "Home", values), skin).body,
+    )?.[1];
+  };
+  expect([labelIn("Delete it?"), labelIn("")]).toEqual(["Delete it?", "Sure"]);
+});

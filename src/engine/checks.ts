@@ -7,6 +7,7 @@ import { whyBlank } from "#engine/blank";
 import { faceOf } from "#engine/face";
 import { handsOf, type Part } from "#engine/given";
 import type { List } from "#engine/list";
+import { whyNameless } from "#engine/nameless";
 import type { Cell, Cells } from "#engine/page";
 
 declare const watching: unique symbol;
@@ -53,7 +54,8 @@ export function watcher(say: (what: string) => void): Watcher {
       const { list, given, isThere, words } = part;
       for (const cell of list.cells) {
         const { at, box, isDialog, isMenu, rows } = cell;
-        const why = whyBlank(part, cell) ?? (isThere[at] ? wrongWords(box, words[at]) : undefined);
+        const wrong = isThere[at] ? wrongWords(box, words[at]) : undefined;
+        const why = whyBlank(part, cell) ?? wrong ?? whyNameless(part, cell);
         if (why !== undefined) {
           once(list, cell, why);
         }

@@ -9,10 +9,17 @@ export type Press = (() => void) | null;
 interface Closing {
   onClose?: Press;
 }
+interface Called {
+  /**
+   * What it's called for whoever can't see it, when its words don't say that. That's for a sign in each row of a list, such
+   * as "Options for Passport". Without this, a sign is called like its box.
+   */
+  readonly called?: string;
+}
 // `says` are the thing's words, in place of those in the drawing. Whether the screen shows them
 // or an icon is up to the look. Without words in the drawing, code has to give them.
 /** `on`: it's the one that somebody has chosen, such as the tab one is on. Without it, the drawing says that. */
-interface Chosen {
+interface Chosen extends Called {
   readonly says?: string;
   readonly on?: boolean;
 }
@@ -33,7 +40,7 @@ export interface Field {
   readonly onLeave?: () => void;
   readonly says?: string;
 }
-export interface Toggle {
+export interface Toggle extends Called {
   readonly on: boolean;
   /** `null` says that nobody can turn it now. */
   readonly onToggle: ((on: boolean) => void) | null;

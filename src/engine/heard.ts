@@ -1,0 +1,83 @@
+// What somebody hears who can't see the page: what a box is called, and which boxes say nothing at all. A drawing has a name
+// for each box, and that helps where its words are only a sign, such as ☰. Every player asks here, and whatever watches a page.
+import { isPicture } from "#bones/place";
+import { isUsed, speaks } from "#bones/tree";
+import { handsOf, type Part, rowsOf } from "#engine/given";
+import { type Cell, type Cells, isLifted } from "#engine/page";
+
+/** Whether there's anything to hear in these words. Without a letter or a number, one only hears what a sign looks like. */
+export const isSpoken = (words = ""): boolean => /[\p{L}\p{N}]/u.test(words.replaceAll("ℹ", ""));
+
+/** What a box is called: as code says, or by its own words, or else as in the drawing. */
+export function calledIn({ given, words }: Part, { at, box }: Cell): string {
+  const { called = words[at] } = handsOf(given[at]);
+  return called !== undefined && isSpoken(called) ? called : box.name;
+}
+/** Whether what stands in a box says something. Then nobody has to say it for the box once more. */
+export const isToldInside = ({ list, isThere, words }: Part, { at, end }: Cell): boolean =>
+  list.cells
+    .slice(at + 1, end)
+    .some((one) => isThere[one.at] && (one.rows ? hasWords(one.rows) : isSpoken(words[one.at])));
+
+/**
+ * Whether nobody hears of a box: of a sign that stands there alone, of a face right beside its name, and of small boxes that
+ * only show how much there is of something. What somebody can use is never one of them.
+ */
+export function isMute(part: Part, cell: Cell): boolean {
+  const { at, box, holds, rows } = cell;
+  if (rows) {
+    return !hasWords(rows) && !isPressed(part, cell);
+  }
+  if (holds || isUsed(box.kind) || canPress(part.given[at])) {
+    return false;
+  }
+  const words = part.words[at] ?? "";
+  return isPicture(box.kind)
+    ? words.trim() === ""
+      ? isInNamed(part, cell)
+      : isBesideName(part, cell, words.trim())
+    : words.trim() !== "" && !isSpoken(words);
+}
+const canPress = (given: unknown): boolean => typeof handsOf(given).onPress === "function";
+/** Whether a row can have anything to say. */
+const hasWords = ({ cells }: Cells): boolean =>
+  cells.some(
+    ({ box, rows }) =>
+      speaks(box.kind) ||
+      box.words !== undefined ||
+      isPicture(box.kind) ||
+      (rows !== undefined && hasWords(rows)),
+  );
+/** Whether somebody can press one of the rows. Only asked for those without any words, and these give away nothing else. */
+function isPressed(part: Part, cell: Cell): boolean {
+  const { items = [], row, shared } = rowsOf(part, cell) ?? {};
+  try {
+    return items.some((item) => canPress(row?.(item as never, shared as never)));
+  } catch {
+    // An item that nobody has expected. The page says so where it makes that row.
+    return true;
+  }
+}
+/** A picture that only somebody has drawn, in a button that says what it does. */
+function isInNamed(part: Part, cell: Cell): boolean {
+  const around = part.list.cells[cell.up];
+  if (!around || isLifted(cell)) {
+    return false;
+  }
+  const isButton = isUsed(around.box.kind) || canPress(part.given[around.at]);
+  return (isButton && isToldInside(part, around)) || isInNamed(part, around);
+}
+/** Whether the box before a picture or behind it says the same: itself, or by a text in it. */
+function isBesideName(
+  { list: { cells }, isThere, words }: Part,
+  cell: Cell,
+  says: string,
+): boolean {
+  const all = cells.filter((one) => one.up === cell.up && isThere[one.at] && !isLifted(one));
+  const at = all.indexOf(cell);
+  return [all[at - 1], all[at + 1]].some((one) =>
+    cells
+      .slice(one?.at ?? 0, one?.end ?? 0)
+      .some((kid) => isThere[kid.at] && !isPicture(kid.box.kind) && words[kid.at]?.trim() === says),
+  );
+}

@@ -19,6 +19,7 @@ import {
 } from "#engine/page";
 import {
   type Attributes,
+  canChange,
   labelOf,
   levelsOf,
   listNameOf,
@@ -444,7 +445,7 @@ export class Twin {
     for (const cell of cells) {
       if (cell.rows) {
         this.followRows(part, cell, change, before[cell.at]);
-      } else if (cell.needed && this.say(part, cell, before[cell.at])) {
+      } else if (canChange(cell) && this.say(part, cell, before[cell.at])) {
         change.parts.add(part);
       }
       if (cell.isDialog && changed.length > 0) {
@@ -614,4 +615,4 @@ const NOTHING: Change = { parts: new Set(), isMoved: false };
 
 /** All that an element says beside its words. */
 const heardOf = (part: Part, cell: Cell): Attributes =>
-  cell.rows ? listNameOf(part, cell) : cell.needed ? saidOf(part, cell) : {};
+  cell.rows ? listNameOf(part, cell) : canChange(cell) ? saidOf(part, cell) : {};
