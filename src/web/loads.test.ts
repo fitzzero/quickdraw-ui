@@ -35,8 +35,14 @@ it("does nothing with a browser before somebody calls it, because a server loads
     import("@fitzzero/quickdraw-ui/web/try"),
     import("@fitzzero/quickdraw-ui/web/lab"),
     import("@fitzzero/quickdraw-ui/lab"),
+    // These bring along what the browser does for them.
+    import("@fitzzero/quickdraw-ui/sketch"),
+    import("@fitzzero/quickdraw-ui/chart"),
+    import("@fitzzero/quickdraw-ui/scene"),
   ]);
   expect(parts.map((part) => Object.keys(part).length > 0)).not.toContain(false);
+  const { KIT } = await import("#kit");
+  expect(KIT.player, "it's the browser's kit that runs here").toBeDefined();
 });
 it("loads what draws only behind the page, because the browser shows that by itself", async () => {
   const [first, later] = await Promise.all([
