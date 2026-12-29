@@ -7,7 +7,6 @@ import {
   add,
   DESK,
   isAbout,
-  middleOf,
   nameOf,
   onBoard,
   open,
@@ -37,10 +36,10 @@ for (const hand of ["mouse", "finger"] as const) {
     const before = await board.kept();
     if (isFinger) {
       await board.press(await board.spot("Home"));
-      await board.press(await middleOf(board, "Several"));
+      await board.tap(board.button("Several"));
       await board.press(await board.spot("Shop"));
       await board.press(await onBoard(board, [-270, 15]));
-      await board.press(await middleOf(board, "Done"));
+      await board.tap(board.button("Done"));
       await expect(board.button("Done")).toHaveCount(0);
     } else {
       await board.press(await nameOf(board, "Home"));

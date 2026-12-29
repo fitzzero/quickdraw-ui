@@ -44,11 +44,6 @@ export async function onBoard(board: Board, [x, y]: Point): Promise<Point> {
   const zoom = home.wide / 390;
   return [home.x + x * zoom, home.y + y * zoom];
 }
-/** The middle of a button of a bar, for a finger. */
-export async function middleOf(board: Board, name: string): Promise<Point> {
-  const { x = 0, y = 0, width = 0, height = 0 } = (await board.button(name).boundingBox()) ?? {};
-  return [x + width / 2, y + height / 2];
-}
 export async function withShift(board: Board, what: () => Promise<void>): Promise<void> {
   await board.page.keyboard.down("Shift");
   await what();
