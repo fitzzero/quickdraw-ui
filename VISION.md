@@ -69,7 +69,7 @@ In the order of the yearly State of CSS, HTML, JS and React surveys. No survey a
 - **Solid boxes and models are bodies of our own, with depth.** They stand in the same scene as everything else, and need no library.
 - **A drawing is typed code, and a function gives it its data.** No TSX.
 - **A screen is rebuilt from its state for each frame in which something changed.** What stayed the same is copied.
-- **[quickdraw-starter](https://github.com/fitzzero/quickdraw-chat) is the first app that uses it.**
+- **[quickdraw-starter](https://github.com/fitzzero/quickdraw-starter) is the first app that uses it.**
 - **npm gets JavaScript with types,** at each release. This repository stays TypeScript without a build.
 
 ## The road
