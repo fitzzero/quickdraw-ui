@@ -93,8 +93,8 @@ it("writes all that a pencil gets as numbers and colors", () => {
   };
   const dot = [[5, 5], [5, 5], { ink: 0x336699ff, thick: 0, glow: 12, shine: 0.8 }];
   const [ball, tube] = [
-    [[5, 5], [5, 5], { ink: 0x336699ff, thick: 9, deep: 1 }],
-    [way, { ...inks, thick: 9, deep: 0.6 }],
+    [[5, 5], [5, 5], { ink: 0x336699ff, thick: 9, deep: 1, glow: 12, covers: 1 }],
+    [way, { ...inks, thick: 9, deep: 0.6, glow: 12, shine: 0.8, covers: 0.5 }],
   ];
   type More = Readonly<Record<"dot" | "ball" | "tube", readonly unknown[]>>;
   const drawnWith = ({ beam, box, line, sheet, ...more }: Drawn & More) =>

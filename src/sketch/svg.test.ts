@@ -133,6 +133,63 @@ it("lets light fall off as it does in the engine, in steps that nobody sees", ()
   expect(seenAt(glow)).toBe(0);
 });
 
+it("lets a shadow hide what is below it, and light add to that", () => {
+  const adds = "plus-lighter";
+  const way = [
+    [0, 20],
+    [50, 20],
+    [100, 20],
+  ] as const;
+  const shade = { ink: 0x000000ff, thick: 0, glow: 14, shine: 0.8 };
+  const line = (covers: number): string => drawn((pen) => pen.line(way, { ...shade, covers }));
+  const dot = (covers: number): string =>
+    drawn((pen) => pen.beam([9, 9], [9, 9], { ...shade, covers }));
+  for (const draw of [line, dot]) {
+    // Between the two, it does a bit of both.
+    expect([0, 1, 0.5].map((covers) => count(draw(covers), adds))).toEqual([1, 0, 1]);
+    expect([0, 1, 0.5].map((covers) => count(draw(covers), "<svg"))).toEqual([1, 1, 2]);
+  }
+  const rings = [...line(1).matchAll(/stroke-width="(.+?)" stroke-opacity="(.+?)"/g)];
+  const seenAt = (far: number): number =>
+    1 -
+    rings.reduce(
+      (left, [, wide, seen]) => (Number(wide) / 2 > far ? left * (1 - Number(seen)) : left),
+      1,
+    );
+  for (let far = 0.5; far < 14; far += 0.5) {
+    // The shader makes this of all pieces together, wherever they meet.
+    const wanted = 1 - 0.2 ** ((1 - (far / 14) ** 2) ** 2.5);
+    expect(Math.abs(seenAt(far) - wanted), `${far}`).toBeLessThan(0.08);
+  }
+});
+
+it("lets a line shine less toward its ends, and one without an end the same everywhere", () => {
+  const glow = { ink: INK, thick: 0, glow: 10 };
+  const straight: readonly Point[] = [
+    [10, 20],
+    [40, 20],
+    [90, 20],
+  ];
+  const dashes = [
+    ...drawn((pen) => pen.line(straight, glow)).matchAll(
+      /stroke-width="([\d.]+)"[^>]*?dasharray="([\d.]+) 80" stroke-dashoffset="([\d.]+)"/g,
+    ),
+  ].map(([, wide, long, off]) => [wide, long, off].map(Number));
+  // The widest one goes from end to end, and each other one begins and ends as much earlier as it's thinner.
+  expect(dashes).toHaveLength(9);
+  for (const [wide = 0, long = 0, off = 0] of dashes) {
+    const early = 10 - wide / 2;
+    expect([long, off]).toEqual([80 - 2 * early, 160 - 3 * early]);
+  }
+  const around = [...straight, [90, 5], [10, 5], [10, 20]] as readonly Point[];
+  for (const html of [
+    drawn((pen) => pen.line(around, glow)),
+    drawn((pen) => pen.beam([10, 20], [90, 20], glow)),
+  ]) {
+    expect(html).not.toContain("dash");
+  }
+});
+
 it("leaves out a sheet that looks away, as the engine does", () => {
   const [left, right]: [Point, Point] = [
     [10, 5],

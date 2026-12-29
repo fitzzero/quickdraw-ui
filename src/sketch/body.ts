@@ -1,7 +1,8 @@
 // A body as a browser draws it, for whoever has no engine. Light falls on it as in the shader (src/engine/round.ts), and an SVG can
-// say that with gradients: one across each straight piece of a tube, and one around the brightest spot of a ball.
+// say that with gradients: one across each straight piece of a tube, and one around the brightest spot of a ball. What a line
+// throws around itself, light or a soft shadow, is that line again and again, each time a bit thinner.
 import { thinned } from "#engine/points";
-import { BRIGHT, DARK, FALLS, REACHES, SHINES, SPOT } from "#engine/round";
+import { BRIGHT, DARK, DARKEST, FALLS, REACHES, SHINES, SPOT } from "#engine/round";
 import type { Point } from "#engine/shape";
 import { mixColor, seenOf } from "#skin/mix";
 import type { Color } from "#skin/skin";
@@ -133,4 +134,42 @@ export function lightOn({ from, to, ink }: Piece, half: number, deep: number): G
     return litAt(ink, farOf([x * by - SPOT[0], y * by - SPOT[1]]), deep);
   });
   return ["linearGradient", { gradientUnits, ...ends }, across];
+}
+
+/** How much a soft shadow hides where only a part of it falls. Right below what throws it, that's `most`. */
+export const hides = (most: number, part: number): number =>
+  1 - (1 - Math.min(DARKEST, most)) ** part;
+/**
+ * All light and all shadow gets weaker further away. Here, that's one line on top of the other, each a bit thinner than the one
+ * before. What comes back is how wide each of them is, and how much one sees of it. The pieces of a line add up, so toward its
+ * ends it has less and less to shine with. That's why each of these ends a bit earlier than the one before, too.
+ */
+export function ringsOf(
+  run: readonly Point[],
+  { glow, isLine, isLight }: { readonly glow: number; isLine: boolean; isLight: boolean },
+  seenAt: (part: number) => number,
+): readonly Readonly<Record<string, string | number>>[] {
+  // Safari rounds each of them down once they cover something. With many, a shadow would get darker than it is.
+  const count = Math.max(6, isLight ? Math.min(24, Math.ceil(glow)) : Math.min(14, glow * 0.7) | 0);
+  const ways = run.slice(1).map((to, k) => wayOf({ from: run[k] ?? to, to }));
+  const long = ways.reduce((sum, way) => sum + farOf(way), 0);
+  // One that ends where it began has no end.
+  const isRing = farOf(ways.reduce(([x, y], [u, v]): Point => [x + u, y + v], [0, 0])) < SAME;
+  let seen = 0;
+  return Array.from({ length: count }, (_, k) => {
+    const far = 1 - (k + 0.5) / count;
+    const wanted = seenAt((1 - far ** 2) ** (isLine ? 2.5 : 2));
+    const own = (wanted - seen) / (1 - seen);
+    seen = wanted;
+    const early = isLine && !isRing ? (glow * k) / count : 0;
+    const left = long - 2 * early;
+    return {
+      "stroke-width": 2 * glow * (1 - k / count),
+      "stroke-opacity": left > 0 ? Math.round(own * 10_000) / 10_000 : 0,
+      ...(early > 0 && {
+        "stroke-dasharray": `${Math.max(1, left)} ${long}`,
+        "stroke-dashoffset": left + long - early,
+      }),
+    };
+  });
 }

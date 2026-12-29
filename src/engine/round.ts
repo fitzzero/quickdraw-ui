@@ -9,3 +9,6 @@ export const SPOT = [-0.36, -0.48] as const;
 export const [BRIGHT, FALLS, DARK] = [1.2, 0.5, 0.34];
 /** On top of that lies white: so much of it right there, and none so far around it. */
 export const [SHINES, REACHES] = [0.4, 0.6];
+
+/** How much of what is below a soft shadow hides at most. With all of it, no piece of one could end softly. */
+export const DARKEST = 0.99;

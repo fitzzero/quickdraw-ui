@@ -82,6 +82,27 @@ it("says beside how thick a beam or a line is how round that is, and never of it
   expect(odd.count).toBe(0);
 });
 
+it("says of a shadow how much it covers, beside how far it goes", () => {
+  const shapes = new Lights();
+  const shade = { ink: INK, thick: 0, glow: 9 };
+  for (const covers of [1, 0.5, 0, -2, 40]) {
+    shapes.beam([1, 2], [30, 40], { ...shade, covers });
+  }
+  expect(kindsOf(shapes)).toEqual([GLOW, GLOW, GLOW, GLOW, GLOW]);
+  expect([0, 1, 2, 3, 4].map((k) => halvesOf(shapes, k))).toEqual(
+    [255, 128, 0, 0, 255].map((covers) => [covers, 9 * 16]),
+  );
+  // Each piece of a line says so, and nothing of what throws the shadow does.
+  shapes.clear();
+  shapes.line(LINE.slice(0, 3), { ink: INK, thick: 2, glow: 9, covers: 1 });
+  expect(kindsOf(shapes)).toEqual([GLOW, GLOW, LINK, LINK, MORE]);
+  expect([0, 1, 2].map((k) => halvesOf(shapes, k))).toEqual([
+    [255, 9 * 16 + 0x8000],
+    [255, 9 * 16 + 0x8000],
+    [32, 0],
+  ]);
+});
+
 it("tells each piece of a line the points before and after it", () => {
   const shapes = new Lights(1);
   shapes.line(LINE, { ink: INK, thick: 2 });

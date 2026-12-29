@@ -7,7 +7,7 @@
 // they get thick. So a line is as sharp on something that leans as beside it. The math stays plain, because the same
 // lines have to work in Metal.
 import { NEAREST, TIE } from "#engine/places";
-import { BRIGHT, DARK, FALLS, REACHES, SHINES, SPOT } from "#engine/round";
+import { BRIGHT, DARK, DARKEST, FALLS, REACHES, SHINES, SPOT } from "#engine/round";
 import { GAPS, type Program } from "#engine/shader";
 import { GLOW, LINK, MORE, PARTS, SHAPE, SHEET } from "#engine/shape";
 
@@ -124,15 +124,15 @@ void main() {
       one = vec4(two.xy, one.zw);
       two = around;
     }
-    // Light covers nothing. It only adds to what is there.
+    // Light covers nothing, and only adds to what is there. A soft shadow does cover that.
     bool shines = what == ${GLOW}u;
     float glow = shines ? float(more.y & 0x7fffu) / 16.0 * scale : 0.0;
-    float covers = shines ? 0.0 : 1.0;
+    float covers = shines ? float(more.x) / 255.0 : 1.0;
     inside = light(fill, covers);
     rim = light(edge, covers);
     // How far it shines. Below zero, that's how round it is, because nothing is both.
     float other = shines ? glow : float(more.y) / -255.0;
-    sizes = vec4(float(more.x) / 16.0 * scale, other, scale, float(what));
+    sizes = vec4(shines ? 0.0 : float(more.x) / 16.0 * scale, other, scale, float(what));
     sizes.w += more.y > 0x7fffu ? ${GAPS}.0 : 0.0;
     vec2 way = unit(one.zw - one.xy);
     way = way == vec2(0.0) ? vec2(1.0, 0.0) : way;
@@ -300,6 +300,10 @@ void main() {
   } else {
     vec2 line = lineAt(at);
     color = mix(inside, rim, line.y);
+    if (sizes.y > 0.0 && color.a > 0.0) {
+      // The pieces of a shadow lie on each other where they meet. This way, that's as dark there as with one piece for all of them.
+      line.x = (1.0 - pow(1.0 - min(color.a, ${DARKEST}), line.x)) / color.a;
+    }
     color = (sizes.y < 0.0 ? rounded(color, at) : color) * line.x;
   }
   // What is dark has few steps from one color to the next, and one sees each of them. A bit of grain hides that.
