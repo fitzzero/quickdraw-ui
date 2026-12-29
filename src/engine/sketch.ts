@@ -222,3 +222,10 @@ export function sketchOf({ given }: Part, cell: Cell): Sketch | undefined {
   const isSketch = isFace(cell) && isObject(own) && typeof own["open"] === "function";
   return isSketch ? (own as unknown as Sketch) : undefined;
 }
+/** What a box is called in the object of `fill` that it stands in. */
+export const calledIn = ({ needed, box }: Cell): string => needed?.key ?? box.name;
+/** Whether one of these names belongs to a box of this page that code gives a place. */
+export const placesAny = ({ list, isThere }: Part, names: ReadonlySet<string>): boolean =>
+  list.cells.some(
+    (cell) => cell.box.placed && isThere[cell.at] === true && names.has(calledIn(cell)),
+  );

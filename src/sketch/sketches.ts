@@ -16,9 +16,10 @@ import {
   type Sketch,
   type Sketches,
   sketchOf,
+  placesAny,
 } from "#engine/sketch";
 import { Passage } from "#sketch/passage";
-import { rectAmong, seatAmong, Seats, sizeAmong, placesAny } from "#sketch/seats";
+import { rectAmong, seatAmong, Seats, sizeAmong } from "#sketch/seats";
 
 /** One of them, with what it looked like the last time. */
 interface Own {

@@ -180,7 +180,6 @@ What an app can import, and through which door. The door is what stands behind t
 /sketch     How             type
 /sketch     Kit             type
 /sketch     Live            type
-/sketch     mixColor        function
 /sketch     Pencil          type
 /sketch     Point           type
 /sketch     Points          type

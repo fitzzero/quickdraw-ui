@@ -5,7 +5,7 @@ import type { Part } from "#engine/given";
 import type { Id } from "#engine/list";
 import type { Cell, Cells } from "#engine/page";
 import type { Point, Rect } from "#engine/shape";
-import type { Host, Placing, Room, Seat } from "#engine/sketch";
+import { calledIn, type Host, type Placing, type Room, type Seat } from "#engine/sketch";
 
 /** All that one sketch says about that. */
 export class Seats {
@@ -30,13 +30,6 @@ const PART = { start: 0, middle: 0.5, end: 1, fill: 0.5 } as const;
 const keyOf = (name: string, id: Id | undefined): string =>
   id === undefined ? name : `${typeof id} ${id} ${name}`;
 
-/** What a box is called in the object of `fill` that it stands in. */
-const nameOf = ({ needed, box }: Cell): string => needed?.key ?? box.name;
-/** Whether one of these names belongs to a box of the page that code gives a place. */
-export const placesAny = ({ list, isThere }: Part, names: ReadonlySet<string>): boolean =>
-  list.cells.some(
-    (cell) => cell.box.placed && isThere[cell.at] === true && names.has(nameOf(cell)),
-  );
 /** Whether an object of `fill` stands in another one, or is that. */
 function isWithin({ scopes }: Cells, own: number, outer: number): boolean {
   let at = own;
@@ -57,7 +50,7 @@ export function seatAmong(
   const cell = list.cells[at] as Cell;
   for (const [by, seats] of drawers) {
     const { scope } = list.cells[by] as Cell;
-    const seat = isWithin(list, cell.scope, scope) ? seats.of(nameOf(cell), id) : undefined;
+    const seat = isWithin(list, cell.scope, scope) ? seats.of(calledIn(cell), id) : undefined;
     if (seat) {
       return { by, ...seat };
     }
@@ -75,7 +68,7 @@ function cellNamed(
   return cells.find(
     (one) =>
       (!isPlaced || one.box.placed) &&
-      nameOf(one) === name &&
+      calledIn(one) === name &&
       isWithin({ cells, ...list }, one.scope, scope),
   );
 }

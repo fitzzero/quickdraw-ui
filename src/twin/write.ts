@@ -2,12 +2,11 @@
 // and a server later. There's no script in it, and it needs none to look right.
 import type { Filled } from "#draw/fill";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
-import { AT_REST, type Sketch, sketchOf } from "#engine/sketch";
+import { AT_REST, placesAny, type Sketch, sketchOf } from "#engine/sketch";
 import type { Tree } from "#bones/tree";
 import { isLong } from "#engine/list";
 import { type Cell, type Page, prepare } from "#engine/page";
 import { inDark, type Skin } from "#skin/skin";
-import { placesAny } from "#sketch/seats";
 import { colors, hands, sizes } from "#twin/css";
 import {
   FIRST,
