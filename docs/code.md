@@ -128,7 +128,7 @@ All of it counts in pixels from the corner of its box, and nothing goes beyond t
 | `pen.line`  | One line through many points, without any joint. Where a point is `undefined`, it has a gap                                                   |
 | `pen.sheet` | All that lies between an upper and a lower edge, from the color `ink` to `until`. With `covers: 0`, it's light and only adds to what is there |
 
-A beam or a line that has a `glow` shines so many pixels far, and `shine` says how bright that is, from 0 to 1. This is a chart of the last hours. It hears where the mouse is, or a finger:
+A beam or a line that has a `glow` shines so many pixels far, and `shine` says how bright that is, from 0 to 1. [Round things and their shadows](#round-things-and-their-shadows) come from two more words. This is a chart of the last hours. It hears where the mouse is, or a finger:
 
 ```ts
 const rainOf = (hours: readonly number[], point: (hour: number | undefined) => void): Sketch => {
@@ -157,6 +157,45 @@ const rainOf = (hours: readonly number[], point: (hour: number | undefined) => v
 - **When the function fails,** its box stays empty, and the console says why. Everything else goes on.
 
 [`demo/meters`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/meters/sketches.ts) has all of this. For what changes over time, [there is a chart already](charts.md), and for things that stand in space, [a scene](scenes.md).
+
+### Round things and their shadows
+
+With `deep`, a beam and a line are tubes, and a dot is a ball. Light falls on them from the upper left. And with `covers: 1`, a `glow` is a soft shadow: it hides what is below it, where light only adds to that. This is a pin that sticks in a map:
+
+```ts
+import { faded, type Point, type Sketch, sketch } from "@fitzzero/quickdraw-ui/sketch";
+
+export const pin: Sketch = sketch(
+  "Here it is",
+  (pen, { wide, high, paper }) => {
+    const [foot, head]: [Point, Point] = [
+      [wide / 2, high - 8],
+      [wide / 2 - 6, 16],
+    ];
+    const shade = { ink: faded(paper.shadow ?? 0x000000ff, 0.4), thick: 0, covers: 1 };
+    pen.beam(foot, [foot[0] + 26, foot[1] - 14], { ...shade, glow: 8 });
+    pen.beam(foot, head, { ink: 0x9aa3b2ff, thick: 4, deep: 1 });
+    pen.beam(head, head, { ink: 0xd8472fff, thick: 24, deep: 1 });
+  },
+  { key: "pin" },
+);
+```
+
+- **`deep` goes from 0, which is flat, to 1.** Between the two, less light falls on it.
+- **A line of many points is one tube,** however it bends. Several beams make one as well, when each begins where the last one ended.
+- **A shadow is a shape of its own,** and you say where it lies. So draw it first, a bit to the right and down. Its `glow` counts from the middle of the line. For the shadow of something that is 24 `thick`, take about 20.
+- **`shine` says how much it hides** right below the thing. A bright page needs less of it than a dark one. `paper.shadow` is the color of all shadows in your look, if that has some.
+- **Whatever comes later lies on top.** For things that turn, sort them from the back to the front in each picture.
+
+### Beside a box, and on top of a page
+
+- **`rectOf("Card")` says where one sees a box right now,** counted from the corner of the sketch. It goes along with all that somebody scrolls, and a sketch that has asked is drawn anew then. So what you draw beside a box stays beside it.
+- **`rectOf("Card", id)` is the box with this name in the row of that item,** also in a list in the rows of another one. A long list only has the rows around what one sees, and for all others nothing comes back.
+- **A sketch can lie on a whole page:** `Trail: picture.over("Home")`. It knows the boxes of that page, too.
+- **Hands go through it to what is below:** a press, a tap and the wheel. With an `onPoint` it keeps them, and so do a chart, a scene and an image. A sketch that is meant to cover the page goes into a `column` on top: `Cover: column.over("Home")({ Trail: picture.rest })`. In there, it only knows the boxes of that column.
+- **One thing can go below one box and over the next.** One sketch lies `behind` the page and draws what the boxes hide, and one on top draws all the rest. Both ask `rectOf` for the same boxes, so they agree.
+
+[`demo/toys`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/toys/crawler.ts) has all of it: a dog of sticks and balls that turns, and a caterpillar that crawls around the cards while the page scrolls.
 
 ### Words in a sketch
 
@@ -195,7 +234,7 @@ const mapOf = (boats: readonly Boat[], open: (boat: Boat) => void): Filled =>
 - **A box that gets no place in a picture isn't there:** nobody sees it, and no key gets to it.
 - **A sketch knows the boxes beside it,** in the same page or the same row, and all that is in them.
 - **`sizeOf("Boat", id)` says how large one is.** So two names never have to lie on each other.
-- **`rectOf("Side")` says where any other box lies,** so a sketch behind a page can stay beside it.
+- **`rectOf("Side")` says where any other box lies,** so a sketch behind a page can [stay beside it](#beside-a-box-and-on-top-of-a-page).
 - **On paper, and before the script comes, they stand in their row.** Nobody can measure anything there. So that row has its room in the page. Whoever wants none for it lets it lie `.over` something. And a sketch behind the page that has such boxes isn't on paper at all, or each of them would lie on the wrong thing.
 
 ## Menus and dialogs

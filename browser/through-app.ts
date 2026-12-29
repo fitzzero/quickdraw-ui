@@ -11,6 +11,8 @@ const Page = drawing({
     List: column.high(200).scrolls({ Row: button.high(40).many }),
     Beside: button("Beside").wide(80),
     Top: picture.over("Home"),
+    // Whoever wants a sketch to cover the page puts it into a box that does.
+    Cover: column.over("Home")({ Inside: picture.rest }),
   }),
 });
 /** What can lie on top. */
@@ -38,6 +40,7 @@ const TOPS = {
   image: { says: "An image", src: SRC },
   letter: { says: "A letter", src: null },
   nothing: false,
+  cover: false,
 };
 const behind = sketch("", () => undefined, {
   onPoint: (at) => heard.push(at ? "behind" : "gone"),
@@ -62,6 +65,7 @@ play(
           Row: each(rows, (id) => ({ says: `Row ${id}`, onPress: press(`Row ${id}`) })),
           Beside: press("Beside"),
           Top: TOPS[top],
+          Cover: top === "cover" ? { Inside: draws("Inside") } : false,
         },
         { behind },
       );

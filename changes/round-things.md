@@ -1,0 +1,4 @@
+- **What code draws can be round, and throw a shadow.** With `deep: 1`, a beam or a line is a tube that light falls on, and a dot is a ball. With `covers: 1`, a `glow` hides what is below it, so it's a soft shadow on a bright page. An SVG draws the same, before the script and on paper.
+- **`rectOf` in a sketch says where one sees a box right now,** also when somebody has scrolled. Before, it left that out, and what stood beside a box slid away from it.
+- **`rectOf("Card", id)` finds the box in the row of an item,** also in a list in the rows of another one.
+- **A sketch can lie `.over` a page, and hands go through it:** a press, a tap and the wheel get to what is below, unless the sketch has an `onPoint`. It also knows the boxes of that page. An image on top goes on covering what is below. `demo/toys` has all of this: something small that crawls over one card and below the next one.

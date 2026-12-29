@@ -56,7 +56,7 @@ for (const isPlain of [false, true]) {
       page,
     }) => {
       const [x, y] = await middleOf(rowOf(page, 1));
-      for (const top of ["ears", "image", "letter"] as const) {
+      for (const top of ["ears", "image", "letter", "cover"] as const) {
         await put(page, top);
         await quiet(page);
         await page.mouse.move(x, y + 1);
