@@ -329,6 +329,16 @@ it("tells whoever writes a remark at once when the board is full, and not only o
   expect(remark(50, 9_000).wrong).toEqual([]);
 });
 
+it("keeps the board as it came first, also when somebody makes another slip in it", () => {
+  const first = { text: "Home: screen, shines\n", beside: {} };
+  const { original, ...start } = new Room({ n: 0, ...first }, () => 0).start();
+  expect(original).toEqual(first);
+  const again = { ...start, original: first, text: `${start.text}Shop: scren\n` };
+  const room = new Room(again, () => 0);
+  expect(room.wrong).toHaveLength(1);
+  expect(room.start().original).toEqual(first);
+});
+
 describe("a board that 2026.12.2 has stored", () => {
   const text = `Checkout → Paid: screen, 400 x 300
   Say “hi”: button "Say “hi” →"

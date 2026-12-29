@@ -93,7 +93,8 @@ export function readStored(start: Start): Read {
   const { text, beside } = start;
   const { tree, wrong: lines } = treeIn(start);
   const wrong = [...unknownBeside(beside).map((what) => ({ line: 0, what })), ...lines];
-  const original = wrong.length > 0 ? { text, beside } : start.original;
+  // The first one stays until somebody takes it out, also when somebody makes another slip meanwhile.
+  const original = start.original ?? (wrong.length > 0 ? { text, beside } : undefined);
   return { tree, wrong, ...(original && { original }) };
 }
 /** What a room stores of its drawing. */
