@@ -1,6 +1,6 @@
 // Looks after the sketches of a page: which box has which of them, and when each has to be drawn anew. All others are only
 // copied into the next picture, as the words around them are.
-import { type Part, rectOf as placeOf } from "#engine/given";
+import { type Part, rectOf } from "#engine/given";
 import { Lights } from "#engine/lights";
 import type { Id } from "#engine/list";
 import type { Cell } from "#engine/page";
@@ -20,8 +20,8 @@ import {
   placesAny,
 } from "#engine/sketch";
 import { Passage } from "#sketch/passage";
-import { seenIn } from "#sketch/rects";
-import { rectAmong, seatAmong, Seats, sizeAmong } from "#sketch/seats";
+import { rectAmong, sizeAmong } from "#sketch/rects";
+import { keyOf, seatAmong, Seats } from "#sketch/seats";
 
 /** One of them, with what it looked like the last time. */
 interface Own {
@@ -32,7 +32,7 @@ interface Own {
   /** Where it wants boxes of the drawing. */
   readonly seats: Seats;
   /** Which boxes around it it has asked for, and where they were then. */
-  readonly asked: Map<string, Rect | undefined>;
+  readonly asked: Map<string, Asked>;
   /** For whom it was drawn, and when. */
   room: Seen | undefined;
   /** Something has changed since then. */
@@ -43,6 +43,11 @@ interface Own {
   turn: number;
   /** What a browser shows of it, as long as that's still right. */
   written: Written | undefined;
+}
+interface Asked {
+  readonly name: string;
+  readonly id: Id | undefined;
+  readonly rect: Rect | undefined;
 }
 type Seen = Omit<SketchRoom, keyof typeof AT_REST>;
 interface Written {
@@ -64,17 +69,13 @@ const isSameRect = (one: Rect | undefined, other: Rect | undefined): boolean =>
     one?.y === other?.y &&
     one?.wide === other?.wide &&
     one?.high === other?.high);
-/** Nothing is scrolled. */
-const STILL: Stage = { scrolledTo: () => 0 };
-/** Nobody can measure anything. */
-const NOWHERE = (): Rect => ({ x: 0, y: 0, wide: 0, high: 0 });
 
 export class Desk implements Sketches {
   private readonly host: Host;
   private readonly all = new WeakMap<object, Map<number, Own>>();
   private behind: OwnSketch | undefined;
   private now: Moment | undefined;
-  private stage = STILL;
+  private stage: Stage | undefined;
   private turn = 0;
   /** Those that one sees right now, and when the first of them wants to be drawn again. */
   private readonly seen = new Set<Own>();
@@ -210,25 +211,23 @@ export class Desk implements Sketches {
 
   // --- a picture
 
-  begin(now?: Moment, stage = STILL): void {
+  begin(...[now, stage]: Parameters<Sketches["begin"]>): void {
     [this.now, this.stage, this.soon] = [now, stage, undefined];
     this.seen.clear();
     this.drawers.clear();
   }
-  /** Where one sees a box in this picture. */
-  private readonly seenAt = (part: Part, at: number): Rect => seenIn(part, at, this.stage);
   shapesIn(part: Part, at: number): Shapes | undefined {
     const sketch = this.sketchIn(part, part.list.cells[at] as Cell);
     if (!sketch || !this.now) {
       return undefined;
     }
     const own = this.ownOf(part, at, sketch);
-    const { wide, high } = placeOf(part, at);
+    const { wide, high } = rectOf(part, at);
     const room = { wide, high, ...this.now };
     const { room: last } = own;
     this.seen.add(own);
     const isLike =
-      last !== undefined && isSame(last, room) && !this.isElsewhere(own, part, at, this.seenAt);
+      last !== undefined && isSame(last, room) && !this.isElsewhere(own, part, at, this.stage);
     const isDue = !isLike || own.isOld || own.turn !== this.turn || isNext(own, room.time);
     // It has said how long it can wait. But with another size, it would stick out of its box, or leave a gap.
     if (isDue && (!isLike || room.time >= readyAt(own))) {
@@ -251,7 +250,7 @@ export class Desk implements Sketches {
     shapes.tag = at;
     let after: number | undefined;
     try {
-      after = live.draw(shapes, { ...room, ...this.among(own, part, at, this.seenAt) });
+      after = live.draw(shapes, { ...room, ...this.among(own, part, at, this.stage) });
     } catch (error) {
       // It costs its own box, but not the page.
       this.host.report(error);
@@ -264,37 +263,32 @@ export class Desk implements Sketches {
     own.written = undefined;
     own.next = after === undefined ? undefined : room.time + after;
   }
-  /** What it can ask about the page around it, and where it wants boxes of that. `rectIn` says where they lie. */
+  /** What it can ask about the page around it, and where it wants boxes of that. Without a `stage`, a browser draws all of them. */
   private among(
     { seats, asked }: Own,
     part: Part,
     at: number,
-    rectIn: NonNullable<Host["rectIn"]>,
+    stage?: Stage,
   ): Pick<SketchRoom, keyof typeof AT_REST> {
-    const find = rectAmong(part, at, (box) => rectIn(part, box));
-    const sizeOf = sizeAmong(this.host, part, at, rectIn);
+    const find = rectAmong(this.host, stage, part, at);
+    const sizeOf = sizeAmong(this.host, stage, part, at);
     return {
       place: (name, point, how) => seats.take(name, point, how),
       sizeOf: (name, id) => {
         seats.names.add(name);
         return sizeOf(name, id);
       },
-      rectOf: (name) => {
-        const rect = find(name);
-        asked.set(name, rect);
+      rectOf: (name, id) => {
+        const rect = find(name, id);
+        asked.set(keyOf(name, id), { name, id, rect });
         return rect;
       },
     };
   }
   /** Whether a box that it has asked for lies somewhere else by now. */
-  private isElsewhere(
-    { asked }: Own,
-    part: Part,
-    at: number,
-    rectIn: NonNullable<Host["rectIn"]>,
-  ): boolean {
-    const find = rectAmong(part, at, (box) => rectIn(part, box));
-    return [...asked].some(([name, rect]) => !isSameRect(rect, find(name)));
+  private isElsewhere({ asked }: Own, part: Part, at: number, stage?: Stage): boolean {
+    const find = rectAmong(this.host, stage, part, at);
+    return [...asked.values()].some(({ name, id, rect }) => !isSameRect(rect, find(name, id)));
   }
   seatOf(part: Part, at: number, id?: Id): Seat | null {
     return seatAmong(part, [at, id], this.drawers.get(part) ?? this.drawersIn(part));
@@ -331,11 +325,10 @@ export class Desk implements Sketches {
     }
     const own = this.ownOf(part, at, sketch);
     const { turn } = this;
-    const { rectIn = NOWHERE } = this.host;
     const isRight =
       own.written?.turn === turn &&
       own.written.isPlaced === isPlaced &&
-      !this.isElsewhere(own, part, at, rectIn);
+      !this.isElsewhere(own, part, at);
     if (!own.written || !isRight || !isSame(own.written.room, room)) {
       const html = this.stillOf(own, [part, at], room, isPlaced);
       own.written = { room, turn, isPlaced, html };
@@ -350,12 +343,12 @@ export class Desk implements Sketches {
     room: Seen,
     isPlaced: boolean,
   ): string | undefined {
-    const { rectIn = NOWHERE } = this.host;
     let html = "";
     own.seats.clear();
     own.asked.clear();
     try {
-      const boxes = rectIn === NOWHERE ? AT_REST : this.among(own, part, at, rectIn);
+      // Before there is a page, nobody can measure anything.
+      const boxes = this.host.rectIn ? this.among(own, part, at) : AT_REST;
       html = own.live.html({ ...room, ...boxes });
     } catch (error) {
       this.host.report(error);

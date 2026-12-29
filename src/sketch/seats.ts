@@ -4,8 +4,8 @@ import { sitsAt } from "#bones/place";
 import type { Part } from "#engine/given";
 import type { Id } from "#engine/list";
 import type { Cell, Cells } from "#engine/page";
-import type { Point, Rect } from "#engine/shape";
-import { calledIn, type Host, type Placing, type SketchRoom, type Seat } from "#engine/sketch";
+import type { Point } from "#engine/shape";
+import { calledIn, type Placing, type Seat } from "#engine/sketch";
 
 /** All that one sketch says about that. */
 export class Seats {
@@ -27,11 +27,11 @@ export class Seats {
 }
 /** So far to the right or down a point is in a box. */
 const PART = { start: 0, middle: 0.5, end: 1, fill: 0.5 } as const;
-const keyOf = (name: string, id: Id | undefined): string =>
+export const keyOf = (name: string, id: Id | undefined): string =>
   id === undefined ? name : `${typeof id} ${id} ${name}`;
 
 /** Whether an object of `fill` stands in another one, or is that. */
-function isWithin({ scopes }: Cells, own: number, outer: number): boolean {
+export function isWithin({ scopes }: Cells, own: number, outer: number): boolean {
   let at = own;
   while (at > outer) {
     at = scopes[at]?.up ?? -1;
@@ -56,52 +56,4 @@ export function seatAmong(
     }
   }
   return null;
-}
-/** The box with this name, for whoever draws in the box with the number `by`. */
-function cellNamed(
-  { cells, ...list }: Cells,
-  by: number,
-  name: string,
-  isPlaced: boolean,
-): Cell | undefined {
-  const { scope } = cells[by] as Cell;
-  return cells.find(
-    (one) =>
-      (!isPlaced || one.box.placed) &&
-      calledIn(one) === name &&
-      isWithin({ cells, ...list }, one.scope, scope),
-  );
-}
-/** Where a box lies, for whoever draws behind it, in the box with the number `by`. `rectIn` says where each of them is. */
-export function rectAmong(
-  { list, isThere }: Part,
-  by: number,
-  rectIn: (at: number) => Rect,
-): SketchRoom["rectOf"] {
-  return (name) => {
-    const cell = cellNamed(list, by, name, false);
-    if (!cell || !isThere[cell.at]) {
-      return undefined;
-    }
-    const [{ x, y, ...size }, own] = [rectIn(cell.at), rectIn(by)];
-    return { ...size, x: x - own.x, y: y - own.y };
-  };
-}
-/** How large a box with this name is, for whoever draws in the box with the number `by`. */
-export function sizeAmong(
-  host: Host,
-  part: Part,
-  by: number,
-  rectIn: NonNullable<Host["rectIn"]>,
-): SketchRoom["sizeOf"] {
-  const { list, isThere } = part;
-  return (name, id) => {
-    const cell = cellNamed(list, by, name, true);
-    const own = cell?.rows ? id !== undefined && host.rowWith(part, cell.at, id) : cell && part;
-    if (!cell || !own || !isThere[cell.at]) {
-      return undefined;
-    }
-    const { wide, high } = rectIn(own, cell.rows ? 0 : cell.at);
-    return { wide, high };
-  };
 }
