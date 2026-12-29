@@ -27,3 +27,6 @@ test-results/
 
 # What npm gets, as `bun run package` makes it
 /npm/
+
+# What Conveyor writes into each of its pods
+/.conveyor/
