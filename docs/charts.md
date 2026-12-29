@@ -98,7 +98,7 @@ A `view` is plain data. So it can stand in an address, or in what an app keeps:
 
 1. **Time goes to the right, and how much goes up.** One looks at it from the right: now is near, and the past lies further away.
 2. **Each lane has a color, and that follows it everywhere.** What is of one kind has shades of the same one. Days go one after the other from the first color of the look to its last.
-3. **A plane of light stands at one moment,** right where the mouse is, and cuts through all lanes. What stands in front of it covers it, and it covers what is behind it.
+3. **A plane of light stands at one moment,** right where the mouse is, and cuts through all lanes. What stands in front of it covers it, and it covers what is behind it. The value of a chosen lane stands beside it, on the side where the line of that lane goes down.
 4. **On the wall stands what all lanes add up to.** With `usual`, there's a pale band behind that. So one sees at once whether this night was busier than others.
 5. **Lines flow, and are still true.** Noise goes, and whatever stands out of its surroundings stays as it was measured, up as well as down: a single high value as much as an outage of five minutes. That's what is a tenth higher or lower than all around it, and further out than the values there go up and down anyway. The highest value of a lane and its lowest one are always among it. The closer one looks, the less a line flows, and from close up it goes through every value. What `reads` says was always measured. A line has at most 420 points, and a chart as many again for what stands out. When that's not enough, it takes what stands out furthest.
 6. **Where nobody has measured, there's a gap,** in the lane and in what stands on it, and never a line down to nothing.

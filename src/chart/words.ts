@@ -1,8 +1,9 @@
 // Where the words around a chart stand: the name of each lane at its end, the times below, the scale at the side, and at the
 // plane the moment and the value of the chosen lane. Nothing ever lies on anything else, and what is worth less gives way.
 import type { Place } from "#bones/tree";
-import { heightAt, type Scene, wallOf } from "#chart/draw";
+import { acrossAt, heightAt, type Scene, wallOf } from "#chart/draw";
 import { MOMENT, type Tick, VALUE } from "#chart/given";
+import type { Heights } from "#chart/side";
 import { type Around, type Size, topOf } from "#chart/stage";
 import type { Id } from "#engine/list";
 import type { Camera } from "#engine/places";
@@ -200,9 +201,64 @@ function levelsFor({ scene, camera, size, levels, sizeOf, edges }: Asked): reado
 }
 /** So far the moment stands above the plane. */
 const LIFT = 5;
+/** How far up a line goes between two places of the picture, also where none of its points is. */
+function topIn(line: readonly Point[], from: number, to: number): number {
+  let top = Number.POSITIVE_INFINITY;
+  for (let k = 1; k < line.length; k++) {
+    const before = line[k - 1] as Point;
+    const next = line[k] as Point;
+    if (next[0] >= from && before[0] <= to) {
+      const steep = (next[1] - before[1]) / Math.max(1e-6, next[0] - before[0]);
+      const start = before[1] + (Math.max(from, before[0]) - before[0]) * steep;
+      const end = before[1] + (Math.min(to, next[0]) - before[0]) * steep;
+      top = Math.min(top, start, end);
+    }
+  }
+  return top;
+}
+/** So far the value stands from the plane, and so far above the line of its lane. */
+const [ASIDE, OVER] = [14, 6];
+/**
+ * The value of a lane stands beside the plane, and never on its own line, which is the brightest thing there. Where that goes up on
+ * the right, the value stands on the left, and between two peaks above both of them. When it gets up to the moment, it stands beside
+ * that.
+ */
+function valueFor(
+  { scene, camera, size, edges, sizeOf }: Asked,
+  { top }: Heights,
+  [plane, y, z]: Spot,
+  { moment, names }: { readonly moment: Area; readonly names: readonly Area[] },
+): Label {
+  const { side, stage, much } = scene;
+  const across = acrossAt(side, stage);
+  const [x, line] = seenAt(camera, [plane, y, z]);
+  const own = sizeOf("mark", VALUE);
+  const seen = side.lines.moments.flatMap((at, k): readonly Point[] => {
+    const high = top[k];
+    return high === undefined ? [] : [seenAt(camera, [across(at), high, z])];
+  });
+  const standsAt = (from: "left" | "right", aside: number): Label => {
+    const [near, far] = from === "left" ? [aside, aside + own.wide] : [-aside - own.wide, -aside];
+    const above = Math.min(line, topIn(seen, x + near, x + far)) - OVER - own.high / 2;
+    const at: Point = [from === "left" ? x + near : x + far, Math.max(own.high / 2, above)];
+    return { id: VALUE, box: "mark", at, from, much };
+  };
+  const standsOn = (from: "left" | "right"): Label => {
+    const near = standsAt(from, ASIDE);
+    const past = from === "left" ? moment[2] - x : x - moment[0];
+    return touches(areaOf(near, own), moment) ? standsAt(from, past + ROOM) : near;
+  };
+  const [right, left] = [standsOn("left"), standsOn("right")];
+  const covers = areaOf(right, own);
+  const hasNone =
+    covers[2] > size.wide - edges.right || names.some((name) => touches(covers, name));
+  // On the right as long as it's nearly the same, or it would jump to and fro over some noise.
+  const isLower = left.at[0] >= own.wide && left.at[1] - right.at[1] > own.high;
+  return hasNone || isLower ? left : right;
+}
 /** What stands at the plane: the moment above it, and beside its line the value of the lane that somebody has chosen. */
-function readsFor(asked: Asked): readonly Label[] {
-  const { scene, camera, size, sizeOf, edges } = asked;
+function readsFor(asked: Asked, names: readonly Area[]): readonly Label[] {
+  const { scene, camera, size, sizeOf } = asked;
   const { plane, stage, pose, high, side, laid, chosen, much } = scene;
   if (plane === undefined) {
     return [];
@@ -225,18 +281,11 @@ function readsFor(asked: Asked): readonly Label[] {
   const [from, to] = side.lines.window;
   const now = from + (plane / stage.wide + 0.5) * (to - from);
   const y = heights && heightAt(side, heights, now);
-  if (y === undefined || chosen === undefined) {
+  if (!heights || y === undefined || chosen === undefined) {
     return [above];
   }
-  const [x, line] = seenAt(camera, [plane, y, chosen * stage.gap * pose.apart]);
-  const wide = sizeOf("mark", VALUE);
-  const isLeft = x + 14 + wide.wide > size.wide - edges.right;
-  const reads: Label = {
-    ...{ id: VALUE, box: "mark", from: isLeft ? "right" : "left", much },
-    at: [x + (isLeft ? -14 : 14), line - 6 - wide.high / 2],
-  };
-  const isOn = touches(areaOf(reads, wide), areaOf(above, own));
-  return [above, isOn ? { ...reads, at: [reads.at[0], above.at[1] + own.high + ROOM] } : reads];
+  const at: Spot = [plane, y, chosen * stage.gap * pose.apart];
+  return [above, valueFor(asked, heights, at, { moment: areaOf(above, own), names })];
 }
 
 /** To the left of whatever it would lie on. All names stand on the right. */
@@ -250,7 +299,7 @@ function besideAll(label: Label, size: Size, taken: readonly Area[]): Label {
 export function marksFor(asked: Asked, names: readonly Label[]): readonly Label[] {
   const areaIn = (label: Label): Area => areaOf(label, asked.sizeOf(label.box, label.id));
   const taken = names.filter(({ much }) => much > 0.3).map(areaIn);
-  const reads = readsFor(asked).map((label) =>
+  const reads = readsFor(asked, taken).map((label) =>
     besideAll(label, asked.sizeOf(label.box, label.id), taken),
   );
   const all = [...taken, ...reads.map(areaIn)];

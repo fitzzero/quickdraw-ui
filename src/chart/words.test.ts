@@ -2,13 +2,15 @@
 // names are.
 import { expect, it } from "vitest";
 import { compose, type Now } from "#chart/compose";
-import { type ChartOptions, MOMENT, VALUE } from "#chart/given";
+import { acrossAt, heightAt } from "#chart/draw";
+import { type ChartOptions, MOMENT, VALUE, windowOf } from "#chart/given";
 import { edgesFor, placeWords, shortened } from "#chart/room";
 import { Sides } from "#chart/side";
 import { spread } from "#chart/words";
 import type { Id } from "#engine/list";
 import type { Point } from "#engine/shape";
 import type { Placing, SketchRoom } from "#engine/sketch";
+import { seenAt } from "#scene/eye";
 import { bones } from "#skin/bones";
 
 /** The same numbers each time. */
@@ -38,6 +40,11 @@ const sizesWith =
   };
 const edgesIn = (now: About, letters: number): Now["edges"] =>
   edgesFor(now.given, now.view, { sizeOf: sizesWith(now, letters), wide: now.size.wide });
+const allOf = (now: About, letters: number): Now => ({
+  ...{ ...now, paper: bones.paper, into: undefined, fade: undefined },
+  window: windowOf(now.given, {}),
+  edges: edgesIn(now, letters),
+});
 /** All words of a chart, where they stand and how large they are. */
 function wordsOf(now: About, letters = 1): readonly Put[] {
   const sizeOf = sizesWith(now, letters);
@@ -48,13 +55,21 @@ function wordsOf(now: About, letters = 1): readonly Put[] {
     const top = y - high / 2;
     put.push({ name, id, left, top, right: left + wide, bottom: top + high, much });
   };
-  const all: Now = {
-    ...{ ...now, paper: bones.paper, into: undefined, fade: undefined },
-    ...{ window: [now.given.from, now.given.from + now.given.step * 288] },
-    edges: edgesIn(now, letters),
-  };
+  const all = allOf(now, letters);
   placeWords(compose(all, new Sides()), all, { sizeOf, place });
   return put.filter(({ much }) => much > 0.05);
+}
+/** Where one sees the line of a lane, at 2,000 places of it. */
+function lineOf(now: About, n: number): readonly Point[] {
+  const { scene, camera } = compose(allOf(now, 1), new Sides());
+  const { side, stage, pose, laid } = scene;
+  const [across, own] = [acrossAt(side, stage), laid.lanes[n] ?? { foot: [], top: [] }];
+  const [from, to] = side.lines.window;
+  return Array.from({ length: 2001 }, (_, k) => {
+    const moment = from + ((to - from) * k) / 2000;
+    const high = heightAt(side, own, moment) ?? 0;
+    return seenAt(camera, [across(moment), high, n * stage.gap * pose.apart]);
+  });
 }
 const LONG = "A name that nobody would ever give to anything";
 function givenWith(
@@ -180,6 +195,48 @@ it("says at the plane which moment that is, and what the chosen lane has there",
     expect(value).toBeDefined();
     expect(Math.abs((value?.left ?? 0) - 300)).toBeLessThan(220);
   }
+});
+
+/** Three lanes of peaks, some wide and some narrow. Together they get as high as there is room. */
+function peaksWith(dice: () => number, count: number): ChartOptions {
+  const all = Array.from({ length: 3 }, () => {
+    const [high, often, shift] = [2 + dice() * 6, 3 + dice() * 30, dice() * 9];
+    return Array.from(
+      { length: count },
+      (_, k) => high * Math.sin((k / count) * often + shift) ** 2,
+    );
+  });
+  const sums = all[0]?.map((_, k) => all.reduce((sum, of) => sum + (of[k] ?? 0), 0)) ?? [];
+  return {
+    ...{ says: "", most: Math.max(...sums), unit: "kW", from: 0, step: 300, depth: "each" },
+    lanes: all.map((of, id) => ({ id, name: `Lane ${id}`, of })),
+  };
+}
+it("never lays the value of a lane on its own line, however steep that is", () => {
+  const dice = diceWith(23);
+  const stands = { left: 0, right: 0, besideTheMoment: 0 };
+  for (let round = 0; round < 400; round++) {
+    const size = { wide: 500 + dice() * 800, high: 300 + dice() * 400 };
+    const chosen = round % 3;
+    const now: About = {
+      ...{ given: peaksWith(dice, round % 2 === 0 ? 289 : 12), size, view: { chosen } },
+      ...{ front: [0, 1, dice()][round % 4] ?? 0, lean: [dice() * 2 - 1, dice() * 2 - 1] },
+      hand: [(0.1 + dice() * 0.7) * size.wide, dice() * size.high],
+    };
+    const words = wordsOf(now);
+    expect(touching(words), `round ${round}`).toEqual([]);
+    const [value, moment] = [VALUE, MOMENT].map((own) => words.find(({ id }) => id === own));
+    if (!value || !moment) {
+      continue;
+    }
+    const line = lineOf(now, chosen).filter(([x]) => x > value.left && x < value.right);
+    expect(value.top, `round ${round}`).toBeGreaterThanOrEqual(-0.01);
+    expect(value.bottom, `round ${round}`).toBeLessThan(Math.min(...line.map(([, y]) => y)));
+    stands[value.left > moment.left ? "right" : "left"]++;
+    stands.besideTheMoment += Number(value.top < moment.bottom);
+  }
+  // All of it has been there, or this would say nothing.
+  expect(Math.min(...Object.values(stands))).toBeGreaterThan(0);
 });
 
 it("moves what stands below each other only as far as it has to", () => {
