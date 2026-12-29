@@ -130,12 +130,13 @@ export default dress(YourChats, {
   },
   many: { pad: [8, 12] },
   placed: {
-    ...{ pad: [0, 8], high: 22, wide: 0, round: 11, line: 0, fill: NONE },
+    // The name of a thing can lie on its roof, in the full color of that. So each has the color of the page behind it.
+    ...{ pad: [0, 8], high: 22, wide: 0, round: 11, line: 0, fill: 0x121321cc },
     ...{ glow: "none", shadow: "none", light: NONE, thick: 0 },
     words: { size: 13, weight: 500, line: 18 },
-    hover: { fill: 0x7aa2f724, ink: 0xffffffff, glow: "none" },
-    press: { fill: 0x7aa2f740, glow: "none" },
-    on: { fill: 0x7c4dff66, ink: 0xffffffff, glow: "none" },
+    hover: { fill: 0x21273fcc, ink: 0xffffffff, glow: "none" },
+    press: { fill: 0x2c3757cc, glow: "none" },
+    on: { fill: 0x3c2a7acc, ink: 0xffffffff, glow: "none" },
   },
   over: {
     pad: 24,

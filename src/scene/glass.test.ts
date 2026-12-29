@@ -3,7 +3,10 @@ import { readdirSync } from "node:fs";
 import { expect, it } from "vitest";
 import { airOf, colorsOf, roofOf } from "#scene/glass";
 import { apart, ENOUGH } from "#skin/apart";
+import { contrast, seen } from "#skin/fixture";
 import { bones, inDark, inLight, type Skin } from "#skin/index";
+import { mixColor, seenOf } from "#skin/mix";
+import { lookOf } from "#skin/skin";
 
 const GARDEN = await Promise.all(
   readdirSync("garden")
@@ -39,5 +42,26 @@ it.each(LOOKS)("shows how high something is by its roof alone, in %s", (_, paper
     expect(apart(all[4] ?? 0, ink).seen, kind).toBeLessThan(0.5);
     const [lit, pale] = [all[4] ?? 0, roofs(ink, 0.4)[4] ?? 0];
     expect(apart(paper.ground, pale).seen).toBeLessThan(apart(paper.ground, lit).seen);
+  }
+});
+
+const DRESSED = GARDEN.filter(({ paper }) => paper.things).flatMap((skin) => [
+  [`${skin.name} by day`, inLight(skin)] as const,
+  [`${skin.name} at night`, inDark(skin)] as const,
+]);
+it.each(DRESSED)("lets everybody read a name on any roof, in %s", (_, skin) => {
+  const { paper } = skin;
+  const { alarm, ground } = airOf(paper);
+  const { states } = lookOf(skin, seen({ kind: "button", many: true, placed: true }));
+  const { rest, on, hover = rest, press = rest } = states ?? {};
+  const colors = [...colorsOf(paper, Object.keys(paper.things ?? {})).values(), alarm];
+  const roofs = colors.flatMap((ink) =>
+    [0, 0.25, 0.5, 0.75, 1].map((high) => roofOf({ ground }, { ink, high, lit: 1 })),
+  );
+  for (const [name, state] of Object.entries({ rest, on, hover, press })) {
+    const { fill, ink } = state ?? { fill: 0, ink: 0 };
+    const own = typeof fill === "number" ? fill : fill.from;
+    const worst = roofs.map((roof) => contrast(ink, mixColor(roof, own | 0xff, seenOf(own) / 255)));
+    expect(Math.min(...worst), name).toBeGreaterThan(4.5);
   }
 });

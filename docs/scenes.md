@@ -67,11 +67,15 @@ import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
 import { bones, withoutNames } from "@fitzzero/quickdraw-ui/skin";
 
 const start = asLook(withoutNames(bones));
+const { placed, dark } = start;
 const clear = { fill: 0, edge: 0 };
 const look = dress(Harbour, {
   ...start,
   name: "Harbour",
   boxes: { Stage: clear, Words: clear, Air: clear },
+  // A name can lie on a roof in its full color. With the color of the page behind it, one can still read it there.
+  placed: { ...placed, fill: 0xfcfbf8cc },
+  ...(dark && { dark: { ...dark, placed: { fill: 0x121316cc } } }),
 });
 ```
 

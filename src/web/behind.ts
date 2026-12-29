@@ -88,7 +88,8 @@ export class Behind {
     for (let box: Element | null = target; box && box !== page; box = box.parentElement) {
       const { part, at = 0 } = twin.boxAt(box) ?? {};
       const cell = part?.list.cells[at];
-      if (box.matches(USED) || (part && cell && hasBox(part, cell))) {
+      // A word that code has placed belongs to what is drawn there, also when it has a fill.
+      if (box.matches(USED) || (part && cell && !cell.box.placed && hasBox(part, cell))) {
         return true;
       }
     }

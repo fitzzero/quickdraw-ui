@@ -131,6 +131,15 @@ test("a hand pulls it around, and new numbers leave it there", async ({ page }) 
   await page.keyboard.press("f");
   await rests(page);
   expect(await standOf(page)).toBeUndefined();
+  // The name of a plot lies on the floor, and its look gives it a fill. A hand gets through that, and can begin there as well.
+  const name = await page.getByText("Pier", { exact: true }).last().boundingBox();
+  const { x = 0, y = 0, width = 0, height = 0 } = name ?? {};
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 - 80, y + height / 2, { steps: 5 });
+  await page.mouse.up();
+  await rests(page);
+  expect(await standOf(page)).toBeDefined();
 });
 
 test("a finger presses what it's on, and pulls it around to the side", async ({
