@@ -59,8 +59,9 @@ export class Sketched {
 
   // --- what code gives
 
-  /** Code has given this to a box, or once more. Without anything, that box has no sketch any more. */
-  follow(part: Part, at: number, sketch: Sketch | undefined, box: HTMLElement): void {
+  /** Code has given something to this box, or once more. Says whether that's a sketch. */
+  follow(part: Part, cell: Cell, box: HTMLElement): boolean {
+    const [{ at }, sketch] = [cell, sketchOf(part, cell)];
     if (sketch) {
       const isOther = this.ownFor(sketch).follow(part, at, sketch);
       if (sketch.isUsed && !this.heard.has(box)) {
@@ -78,6 +79,7 @@ export class Sketched {
     if (sketch ?? this.own) {
       tellIn(box, sketch?.table?.(), () => this.own?.toldIn(part, at));
     }
+    return sketch !== undefined;
   }
   /** Somebody does something with the one in this box. */
   private tell(box: HTMLElement, heard: Heard): boolean {

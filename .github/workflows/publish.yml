@@ -78,6 +78,9 @@ jobs:
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # GitHub lets no branch but `main` into this one, and npm only believes a job that is in there. So no other branch can
+    # publish, whatever stands in this file over there. docs/releasing.md says how the two know about it.
+    environment: npm
     permissions:
       # With this, npm knows which workflow asks, and signs where the package comes from.
       id-token: write

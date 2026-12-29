@@ -22,7 +22,7 @@ const wire: Wire = {
 };
 ```
 
-[`demo/together/seat.ts`](../demo/together/seat.ts) is a whole one, for a server in the same window.
+[`demo/together/seat.ts`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/together/seat.ts) is a whole one, for a server in the same window.
 
 - **Coming back is the app's part, and sending again is the board's.** When a line breaks, `send` rejects. Once it's back, `follow` tells the whole board again, and the board sends the same stroke once more. The server's `Room` knows it by its `id`, so nothing is there twice. Whoever follows again while the line is up hears the whole board first as well, because the board does that once a stroke is missing.
 - **`line` says whether the line is up, and whether one may draw.** Without a line, one goes on drawing, and a sign says that it's kept. Whoever may only look has the hand, "Select" and "Try", and nothing to draw with, from that moment on.
@@ -35,7 +35,7 @@ const wire: Wire = {
 A `Room` holds one board, puts the strokes in order, and does them. It needs no browser, no network and no clock, so it runs wherever your server does:
 
 ```ts
-import { Room } from "@fitzzero/quickdraw-ui/board";
+import { type Answer, Room, type Sent, type Who } from "@fitzzero/quickdraw-ui/board";
 
 const room = new Room(kept);
 
@@ -50,7 +50,7 @@ function onStroke(sent: Sent, who: Who): Answer {
 ```
 
 - **Whoever comes gets `room.start()` first.** That's the whole board as plain data. Keep the same somewhere from time to time, and begin with it after a restart.
-- **`room.take` looks at each stroke before it does it.** What isn't one, it refuses. So nobody has to check what comes from outside.
+- **`room.take` looks at each stroke before it does it.** What isn't one, it refuses. So nobody has to check what comes from outside. For whoever wants to know it before that, `wrongSent(sent)` and `wrongHand(hand)` say what is wrong, or nothing.
 - **`room.hold(hand, who, page, Date.now())`** hears what a hand does. Then nobody can take away the box in which somebody types. `room.leave(page)` is for whoever has gone.
 - **The `Room` writes who has said something,** and no page can choose that.
 
@@ -69,4 +69,31 @@ An agent reads and writes a drawing as [short text](short-text.md), and never co
 - **`PAGE` and `BOARD_PAGE`** explain the language on two pages. An agent needs nothing else to draw.
 - **`forAgent(lies)`** is a whole board as text, with those pages before it.
 - **`change(tree, lines)`** does what an agent has written, line by line. It never throws. It says what it has done, what takes it back, and in which line something is wrong.
-- **`tellBoard(lies, lines, newId)`** also reads where pages stand: `line up "Start": Home, Shop`.
+- **`tellBoard(lies, lines, newId)`** also reads where pages stand: `line up "Start": Home, Shop`. All `others` of the lines are for `change`.
+- **`sayRows(rowsOf(lies))`** says how the pages stand, in the same words: `"Start": Home, Shop`.
+
+`lies` is how a board lies there right now. Only the app knows how large its pages are:
+
+```ts
+import { change, find } from "@fitzzero/quickdraw-ui/bones";
+import { forAgent, type Lies, tellBoard } from "@fitzzero/quickdraw-ui/board";
+
+const lies = (): Lies => ({
+  ...{ tree: room.tree, places: room.places, notes: room.notes },
+  // What says no size is as large as a phone here.
+  sizeOf: (page, tree) => {
+    const { wide = 390, high = 844 } = find(tree, page).box;
+    return { wide, high };
+  },
+});
+
+const toRead = (): string => forAgent(lies());
+function onLines(lines: string, who: Who): readonly string[] {
+  const { beside, others, wrong } = tellBoard(lies(), lines, () => crypto.randomUUID());
+  const drawn = change(room.tree, others);
+  const about = { id: crypto.randomUUID(), page: who.id, at: room.n };
+  const answer = onStroke({ ...about, changes: drawn.did.map(({ done }) => done), beside }, who);
+  const lost = [...wrong, ...drawn.wrong].map(({ line, what }) => `line ${line}: ${what}`);
+  return [...lost, ...answer.wrong];
+}
+```

@@ -1,8 +1,11 @@
 // What a box can be called: every notation has to be able to write it, and code to use it.
 import type { Box } from "#bones/tree";
 
-/** What `fill` calls a box's own values. They stand beside the names of the boxes inside it. */
-export const TAKEN = [
+/**
+ * What `fill` calls a box's own values. They stand beside the names of the boxes inside it. A new word there doesn't belong in
+ * this list: a stored board can have any other name, and typed code has no small ones.
+ */
+const TAKEN = [
   "is",
   "says",
   "to",
@@ -14,7 +17,13 @@ export const TAKEN = [
   "onToggle",
   "onClose",
 ] as const;
-export const IS_TAKEN = "this name is a word of fill, so start it with a capital letter";
+export const IS_SMALL =
+  "start this name with a capital letter, because small words are those of fill";
+export type Small =
+  | ("a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j" | "k" | "l" | "m")
+  | ("n" | "o" | "p" | "q" | "r" | "s" | "t" | "u" | "v" | "w" | "x" | "y" | "z");
+/** Whether it could be a word of `fill` one day. In typed code no name is. On a board, people write as they like. */
+export const isSmall = (name: string): boolean => /^[a-z]/.test(name);
 export const IS_A_NUMBER = "a number alone can't be a name, so put a word before it";
 export const HAS_A_MARK = "a name can't hold . : , / quotes or ->";
 
@@ -25,7 +34,7 @@ export function wrongName(name: string): string | undefined {
     return IS_A_NUMBER;
   }
   if (TAKEN.some((word) => word === name)) {
-    return IS_TAKEN;
+    return IS_SMALL;
   }
   // An object has some names already, such as toString. TypeScript 5.9 crashes on them.
   if (name in {}) {

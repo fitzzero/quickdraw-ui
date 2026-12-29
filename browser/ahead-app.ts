@@ -18,7 +18,7 @@ import {
 import type { Screen } from "@fitzzero/quickdraw-ui/engine";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { write } from "@fitzzero/quickdraw-ui/twin";
-import { type Place, play, type Playing } from "@fitzzero/quickdraw-ui/web";
+import { type PagePlace, play, type Playing } from "@fitzzero/quickdraw-ui/web";
 
 const Shop = drawing({
   Home: screen({
@@ -46,10 +46,10 @@ export interface App {
   /** What a build does. */
   readonly write: (more: Partial<State>) => void;
   /** And then its code comes. */
-  readonly play: (how: { readonly at?: Place | undefined; readonly isPlain?: boolean }) => void;
+  readonly play: (how: { readonly at?: PagePlace | undefined; readonly isPlain?: boolean }) => void;
   readonly set: (more: Partial<State>) => void;
   readonly now: () => State;
-  readonly place: () => Place;
+  readonly place: () => PagePlace;
   /** How often the state has begun. */
   begun: number;
 }

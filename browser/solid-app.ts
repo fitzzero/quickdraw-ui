@@ -19,7 +19,7 @@ import {
 import { asLook, dress as dressFlat } from "@fitzzero/quickdraw-ui/flesh";
 import { bones, type Skin } from "@fitzzero/quickdraw-ui/skin";
 import { dress } from "@fitzzero/quickdraw-ui/solid";
-import { type How, play } from "@fitzzero/quickdraw-ui/web";
+import { type ShowOptions, play } from "@fitzzero/quickdraw-ui/web";
 
 /** Rows of 60 with a gap of 20. In `Notes`, each card has a field for many lines, and a list that goes to the side. */
 export type Name = "Shop" | "Notes";
@@ -41,7 +41,7 @@ export interface State {
 }
 /** What the window has of it. */
 export interface App {
-  readonly set: (change: Partial<State>, how?: How) => void;
+  readonly set: (change: Partial<State>, how?: ShowOptions) => void;
   readonly state: () => State;
   readonly wear: (skin: keyof typeof SKINS) => void;
   readonly plain: (isPlain: boolean) => void;

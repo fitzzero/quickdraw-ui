@@ -156,7 +156,7 @@ const pointsOn = ({ x, y, wide, high }: Rect, size: number): readonly Point[] =>
 
 it("covers no words with a layer above or below them, from each side", () => {
   const surface = surfaceWith(LISTS, { One: [0, 0], Two: [430, 0], Three: [860, 0] });
-  look(surface, "all");
+  look(surface, "");
   [surface.view, surface.goal] = [surface.goal ?? surface.view, undefined];
   let count = 0;
   for (const turn of TURNS.slice(1)) {

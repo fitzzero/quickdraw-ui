@@ -1,7 +1,7 @@
 // Random screens, each from a number: rows, columns, every kind of box, sizes, `rest`, places,
 // states, lists, what scrolls, and what lies on top. They follow the rules of a drawing, so
 // anybody could draw them, even if nobody would.
-import type { Filled, Rows } from "@fitzzero/quickdraw-ui/draw";
+import type { Filled, Each } from "@fitzzero/quickdraw-ui/draw";
 import { type Needed, needs } from "#bones/needs";
 import { resolve } from "#bones/resolve";
 import {
@@ -277,7 +277,7 @@ export function withFaces({ drawing, screen, values }: Filled): Filled {
     if (needed.group !== "rows" || !value) {
       return into(needed, value);
     }
-    const { row, ...rows } = value as Rows<unknown>;
+    const { row, ...rows } = value as Each<unknown>;
     return { ...rows, row: (...all: Parameters<typeof row>) => into(needed, row(...all)) };
   };
   return { drawing, screen, values: given(needs(drawing, screen), values) };

@@ -1,6 +1,6 @@
 // Remembers how many boxes and letters each untouched subtree holds (`WeakMap`), so checking a
 // page's 2,000-box cap and a board's 500,000-letter cap costs only the spine of what changed.
-import type { Answer } from "#bones/change";
+import type { ChangedTree } from "#bones/change";
 import type { WrongLine } from "#bones/text";
 import type { Arrow, Box, Tree } from "#bones/tree";
 
@@ -109,7 +109,7 @@ export function wrongTreeSize(
   return undefined;
 }
 
-export function refusedAnswer(tree: Tree, wrong: readonly WrongLine[]): Answer {
+export function refusedAnswer(tree: Tree, wrong: readonly WrongLine[]): ChangedTree {
   return {
     tree,
     did: [],

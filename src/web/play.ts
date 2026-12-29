@@ -2,12 +2,12 @@
 // the same page below, and the HTML stays on top of it, see-through. Without a graphics card, or when
 // it goes away, the HTML is the page.
 import { Angles, lying } from "#web/angles";
-import { Arrival, PageSize, Paper, type Place } from "#web/arrive";
+import { Arrival, PageSize, Paper, type PagePlace } from "#web/arrive";
 import { Easel, type WebPainter } from "#web/easel";
 import { Faces } from "#web/faces";
 import { Hands, type Stage } from "#web/hands";
 import { type Now, Picture, type Touched } from "#web/picture";
-import type { Begin, Filled, How, Opened, Options, Skin } from "#web/playing";
+import type { Begin, Filled, Opened, PlayOptions, ShowOptions, Skin } from "#web/playing";
 import { Sheets } from "#web/sheets";
 import { type Follow, stay } from "#web/stay";
 import { type Change, type Spot, Twin } from "#web/twin";
@@ -21,7 +21,7 @@ const SAME: Follow = (path) => path;
 export class Player implements Stage {
   twin: Twin;
   private readonly root: HTMLElement;
-  private readonly options: Options;
+  private readonly options: PlayOptions;
   private skin: Skin;
   private readonly easel: Easel;
   private readonly sheets: Sheets;
@@ -59,7 +59,7 @@ export class Player implements Stage {
   private made = "";
   private asked = 0;
 
-  constructor(root: HTMLElement, start: Begin, options: Options) {
+  constructor(root: HTMLElement, start: Begin, options: PlayOptions) {
     [this.root, this.options, this.skin] = [root, options, options.skin];
     this.isPlain = options.isPlain ?? false;
     [this.sheets, this.size] = [new Sheets(root), new PageSize(root)];
@@ -93,7 +93,12 @@ export class Player implements Stage {
     this.listen();
     this.watcher.observe(root);
     // The browser shows the HTML first, so nobody waits for the engine to see words.
-    requestAnimationFrame(() => setTimeout(() => this.easel.start()));
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        this.faces.checks?.begin(this.twin.part, this.root);
+        this.easel.start();
+      }),
+    );
   }
 
   // --- the page
@@ -111,7 +116,7 @@ export class Player implements Stage {
     return twin;
   }
   /** `isAnew` says that its state begins anew. */
-  show(start: Begin, { to, at, skin = this.skin }: How, isAnew: boolean): void {
+  show(start: Begin, { to, at, skin = this.skin }: ShowOptions, isAnew: boolean): void {
     this.opened.close();
     this.opened = start(this.outdate);
     this.isOld = false;
@@ -130,7 +135,7 @@ export class Player implements Stage {
   private isHere({ screen }: Filled, to = SAME): boolean {
     return screen === to(this.page.screen);
   }
-  place(): Place {
+  place(): PagePlace {
     this.update();
     return this.atRest(() => this.arrival.placeOn(this.twin, this.page.drawing));
   }
@@ -166,7 +171,7 @@ export class Player implements Stage {
     }
   }
   /** `at` says that somebody comes to this page. Without it, only what it shows has changed, or its drawing. */
-  private follow(page: Filled, { to, at }: How = {}): void {
+  private follow(page: Filled, { to, at }: ShowOptions = {}): void {
     const { arrival, twin, page: last } = this;
     const [isSame, isHere] = [this.isOn(page), this.isHere(page, to)];
     this.hands.onward.look(isHere, at !== undefined);
@@ -387,7 +392,7 @@ export class Player implements Stage {
     const picture = this.pictureNow();
     // The mouse may be on something else by then, and that is one more picture.
     this.isDue = picture.draw(painter, this.now(at), () => this.hands.lookAgain()) || this.isDue;
-    this.options.checks?.picture(this.twin.part, picture.placeOf);
+    this.faces.checks?.picture(this.twin.part, picture.placeOf);
   }
   /** Whatever is on its way goes on, and then the mouse is on another row. Nothing gets stuck where it was. */
   private glide(time: number): void {

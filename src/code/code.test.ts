@@ -251,6 +251,24 @@ function makeGenerator(seed: number): () => Tree {
   };
 }
 
+/** Each name as a file has it. Two neighbors that would be the same one then aren't in any drawing in order. */
+const largeIn = (tree: Tree): readonly string[] =>
+  entries(tree).map(({ box: { name } }) =>
+    name === "row" ? "A row" : name.replace(/^[a-z]/, (letter) => letter.toUpperCase()),
+  );
+/** All that a drawing says but for the names. What points to a box has its number here, so it has to go along with that one. */
+function restOf(tree: Tree): unknown {
+  const all = entries(tree);
+  const at = new Map(all.map(({ path }, number) => [path, number]));
+  const to = (path = ""): number | undefined => at.get(path);
+  const boxes = all.map(({ parent, box: { name: _name, inside: _inside, ...facts } }) => ({
+    ...{ ...facts, over: to(facts.over), same: to(facts.same), into: to(parent?.path) },
+    near: facts.near?.map((one) => ({ ...one, to: to(one.to) })),
+  }));
+  const arrows = tree.arrows.map((one) => JSON.stringify([to(one.from), to(one.to), one.does]));
+  return { boxes, arrows: arrows.sort() };
+}
+
 it("reads and writes every drawing in drawings/ byte for byte, matching the running file", async () => {
   const folder = resolvePath("drawings");
   const files = readdirSync(folder)
@@ -325,7 +343,7 @@ it("keeps integer, prototype, and backslash-quote edge cases intact through code
 });
 
 it(
-  "takes 2,000 random drawings to code, through running code, and back without a difference",
+  "takes 2,000 random drawings to code, through running code, and back, and only small names are others",
   { timeout: 30_000 },
   () => {
     const nextTree = makeGenerator(1);
@@ -334,9 +352,13 @@ it(
       const code = writeCode(tree);
       const back = readCode(ts, code);
       expect(back.wrong, `drawing #${i}`).toEqual([]);
-      expect(equal(back.tree, tree), `readCode #${i}\n${code}`).toBe(true);
+      expect(restOf(back.tree), `readCode #${i}\n${code}`).toEqual(restOf(tree));
+      expect(
+        entries(back.tree).map(({ box: { name } }) => name),
+        `readCode #${i}\n${code}`,
+      ).toEqual(largeIn(tree));
       const ran = runDrawing(code);
-      expect(equal(ran, tree), `runDrawing #${i}\n${code}`).toBe(true);
+      expect(equal(ran, back.tree), `runDrawing #${i}\n${code}`).toBe(true);
     }
   },
 );
@@ -363,7 +385,7 @@ it("writes files that compile and need no more than the formatter", { timeout: 3
       const formatted = readFileSync(path, "utf8");
       const back = readCode(ts, formatted);
       expect(back.wrong, `formatted #${index}`).toEqual([]);
-      expect(equal(back.tree, trees[index] as Tree), `formatted tree #${index}`).toBe(true);
+      expect(restOf(back.tree), `formatted tree #${index}`).toEqual(restOf(trees[index] as Tree));
     }
 
     const program = ts.createProgram(paths, {
@@ -556,6 +578,13 @@ it("never throws on 750 spoiled or truncated files, and every mistake has a line
       }
     }
   }
+});
+
+it("says which TypeScript it needs, because the newest one has no parser for others", () => {
+  const newest = { version: "7.1.2" } as unknown as typeof ts;
+  expect(() => readCode(newest, "")).toThrow(
+    "readCode needs the parser of TypeScript 5 or 6, and 7.1.2 has none for JavaScript: npm install typescript@6",
+  );
 });
 
 it("keeps typescript out of the runtime code of src/code", () => {

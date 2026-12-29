@@ -65,3 +65,11 @@ it("publishes nothing twice", async () => {
 it("is red when npm has no answer, because nobody knows then", async () => {
   await expect(ask(503, { error: "Later" })).rejects.toThrow("npm can't say whether it has");
 });
+it("publishes only where the page lets nobody but `main` in, and npm hears the same name", () => {
+  const workflow = readFileSync(".github/workflows/publish.yml", "utf8");
+  const [, place] = /^ {4}environment: (\S+)$/m.exec(workflow) ?? [];
+  const page = readFileSync("docs/releasing.md", "utf8");
+  expect(page).toContain(`/environments/${place}/deployment-branch-policies -f name=main`);
+  expect(page).toMatch(new RegExp(`^\\| Environment name +\\| \`${place}\` `, "m"));
+  expect(page).toContain(`--file publish.yml --env ${place} `);
+});

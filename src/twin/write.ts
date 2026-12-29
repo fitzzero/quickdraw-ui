@@ -22,21 +22,43 @@ import {
 export interface Written {
   /** Its style sheets. A page shows nothing before it has them, so they come first. */
   readonly head: string;
+  /** The same sheets as data, for whoever writes their elements themselves. */
+  readonly sheets: readonly Sheet[];
   /** Its HTML. It goes into an element with the class `qd`, which has the size of the page. */
   readonly body: string;
+}
+
+/** A style sheet of a page. Its element says `data-qd`, and `data-colors` as well when it only has colors: so `play` finds it. */
+export interface Sheet {
+  readonly rules: string;
+  /** It only counts by day, or at night. Without this, always. */
+  readonly when?: "day" | "night";
+  /** It has nothing but colors, and is off while the engine draws. */
+  readonly isColors?: true;
 }
 
 export function write({ drawing, screen, values, behind }: Filled, skin: Skin): Written {
   const page = prepare(drawing, screen, skin);
   const part = newPart(page);
   take(part, values);
+  const sheets = sheetsOf(
+    page,
+    drawing,
+    (rules, when, isColors): Sheet => ({
+      ...{ rules, ...(when && { when }), ...(isColors && { isColors }) },
+    }),
+  );
   const stills: Stills = (one, cell) => {
     const isPage = one === part && cell.up < 0;
     const own = isPage ? behind : sketchOf(one, cell);
     const still = own ? stillOf(own, isPage ? WINDOW : cell.size, skin, isPage) : "";
     return own && isPage ? still + groupHtml(own) : still;
   };
-  return { head: sheetsOf(page, drawing), body: pageHtml(page, part, rowsWith(stills), stills) };
+  return {
+    head: sheets.map(({ rules, when, isColors }) => sheetHtml(rules, when, isColors)).join(""),
+    sheets,
+    body: pageHtml(page, part, rowsWith(stills), stills),
+  };
 }
 /** Nobody knows yet how large a box is that no drawing says a size of, or a window. So it's drawn for this, and stretches. */
 const [SIZE, WINDOW] = [100, [1280, 800]] as const;
@@ -64,20 +86,25 @@ function stillOf(
     })
     .join("");
 }
+type Make<T> = (rules: string, when?: Sheet["when"], isColors?: true) => T;
 /** The style sheets of a page: for the light, and for the dark when its skin knows about that. */
-export function sheetsOf(page: Page, drawing: Tree): string {
+export function sheetsOf<T>(page: Page, drawing: Tree, make: Make<T>): readonly T[] {
   const { screen, skin } = page;
-  if (!skin.dark) {
-    return sheet(sizes(page)) + sheet(hands(page)) + sheet(colors(page), COLORS);
-  }
-  const dark = prepare(drawing, screen, inDark(skin));
-  return [
-    sheet(sizes(page)),
-    sheet(`${hands(page)}\n.by-night{display:none}`, BY_DAY) +
-      sheet(`${hands(dark)}\n.by-day{display:none}`, BY_NIGHT),
-    sheet(colors(page), COLORS + BY_DAY) + sheet(colors(dark), COLORS + BY_NIGHT),
-  ].join("");
+  const night = skin.dark && prepare(drawing, screen, inDark(skin));
+  const both = (rulesOf: (side: Page) => string, isColors?: true): readonly T[] =>
+    night
+      ? [make(rulesOf(page), "day", isColors), make(rulesOf(night), "night", isColors)]
+      : [make(rulesOf(page), undefined, isColors)];
+  // Of what code draws, a page that a build wrote has one for each side.
+  const other = (side: Page): string =>
+    night ? `\n.by-${side === night ? "day" : "night"}{display:none}` : "";
+  return [make(sizes(page)), ...both((side) => hands(side) + other(side)), ...both(colors, true)];
 }
+/** One of them as HTML. */
+export const sheetHtml: Make<string> = (rules, when, isColors) => {
+  const media = `media="${when === "day" ? "not all and " : ""}(prefers-color-scheme:dark)"`;
+  return `<style data-qd${isColors ? " data-colors" : ""}${when ? ` ${media}` : ""}>\n${rules}\n</style>\n`;
+};
 const rowsWith = (stills: Stills): RowsOf => {
   const rowsHtml: RowsOf = (list, part) => rowsIn(list, part, rowsHtml, stills);
   return rowsHtml;
@@ -101,10 +128,3 @@ function rowsIn(list: Cell, part: Part, rowsHtml: RowsOf, stills: Stills): strin
     })
     .join("");
 }
-
-/** The player finds the sheets by their mark. Those for color are off while the engine draws. */
-const COLORS = " data-colors";
-const BY_DAY = ' media="not all and (prefers-color-scheme:dark)"';
-const BY_NIGHT = ' media="(prefers-color-scheme:dark)"';
-const sheet = (rules: string, about = ""): string =>
-  `<style data-qd${about}>\n${rules}\n</style>\n`;

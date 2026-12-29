@@ -1,13 +1,13 @@
 // Reads a drawing file. TypeScript's own parser takes it apart, and only our own words run:
 // whatever else stands in the file never does.
 import type * as TypeScript from "typescript";
+import { IS_SMALL, isSmall } from "#bones/names";
 import { inOrder } from "#bones/resolve";
 import type { ReadLines, WrongLine } from "#bones/text";
 import { type Arrow, type Box, PLACES, type Tree } from "#bones/tree";
 import { nearestOf } from "#bones/words";
 import * as words from "#draw/draw";
 
-const say = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 type Ts = typeof TypeScript;
 type Node = TypeScript.Node;
 type Expression = TypeScript.Expression;
@@ -129,12 +129,13 @@ class Reader {
 
   /** Runs a word on a chain. When it can't, the chain stays as it was. */
   private run(node: Node, from: Chain, act: () => unknown): Chain {
-    try {
-      return act() as Chain;
-    } catch (error) {
-      this.fail(node, say(error));
-      return from;
+    const next = act() as Chain;
+    const [why] = next[words.SAID].wrong;
+    if (why === undefined) {
+      return next;
     }
+    this.fail(node, why);
+    return from;
   }
 
   /** After its boxes, a box takes no more words. */
@@ -325,9 +326,13 @@ class Reader {
   }
 
   boxes(node: Expression): Record<string, Chain> {
-    return this.each(node, (value, property) =>
-      words.onLine(this.chain(value), this.line(property)),
-    );
+    return this.each(node, (value, property) => {
+      const { text: name } = property.name as TypeScript.Identifier;
+      if (isSmall(name)) {
+        this.fail(property, `${name}: ${IS_SMALL}`);
+      }
+      return words.onLine(this.chain(value), this.line(property));
+    });
   }
 
   /** What stands in `export default drawing({ ... })`. */
@@ -366,8 +371,14 @@ class Reader {
   }
 }
 
-/** `ts` is the caller's own TypeScript, so this package needs none. */
+/** `ts` is the caller's own TypeScript, 5 or 6, so this package needs none. */
 export function readCode(ts: Ts, code: string): ReadLines {
+  const { version, createSourceFile } = ts as Partial<Ts>;
+  if (!createSourceFile) {
+    throw new Error(
+      `readCode needs the parser of TypeScript 5 or 6, and ${version} has none for JavaScript: npm install typescript@6`,
+    );
+  }
   const reader = new Reader(ts, code);
   const { parseDiagnostics = [] } = reader.file as unknown as {
     parseDiagnostics?: readonly TypeScript.Diagnostic[];
@@ -388,7 +399,9 @@ export function readCode(ts: Ts, code: string): ReadLines {
   const lines = new Map<Box | Arrow, number>();
   const raw = treeWithLines(inside ? reader.boxes(inside) : {}, lines);
   const tree = inOrder(raw, ({ what, of }) => {
-    reader.wrong.push({ line: lines.get(of) ?? 1, what });
+    if (what !== IS_SMALL) {
+      reader.wrong.push({ line: lines.get(of) ?? 1, what });
+    }
   });
   return { tree, wrong: [...reader.wrong].sort((a, b) => a.line - b.line) };
 }

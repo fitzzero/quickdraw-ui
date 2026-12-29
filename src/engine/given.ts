@@ -1,6 +1,6 @@
 // What code gave to a list of boxes: to the page, or to one row. From that follows which boxes are
 // there right now, and what they say.
-import type { Field, Press, Rows } from "#draw/needs";
+import type { Each, Field, Press, Toggle } from "#draw/needs";
 import { type Cell, type Cells, isRolling, type Scope, wordsOf } from "#engine/page";
 import type { Rect } from "#engine/shape";
 import { isUsed, statesOf } from "#bones/tree";
@@ -104,6 +104,18 @@ export function givenTo({ cells, scopes }: Cells, values: unknown, at: number): 
   const object = objectOf(scopes, values, scope);
   return scopes[scope]?.cell === at ? object : needed && valueAt(object, needed.key);
 }
+/** Where code speaks about a box: an object of `fill`, and the name in there. A page and a row themselves stand in none. */
+export function placeIn(
+  { cells, scopes }: Cells,
+  values: unknown,
+  at: number,
+): readonly [object: unknown, name: string] {
+  const { scope = 0, needed } = cells[at] ?? {};
+  const { up = -1, key = "", cell } = scopes[scope] ?? {};
+  return cell === at
+    ? [up < 0 ? undefined : objectOf(scopes, values, up), key]
+    : [objectOf(scopes, values, scope), needed?.key ?? ""];
+}
 /** An object of `fill`, by the number of its scope. */
 function objectOf(scopes: readonly Scope[], values: unknown, scope: number): unknown {
   const { up = -1, key = "" } = scopes[scope] ?? {};
@@ -148,8 +160,8 @@ function saysOf({ box, needed }: Cell, given: unknown): string {
 }
 
 /** What `each` gave to a list. */
-export const rowsOf = ({ given }: Part, { at, rows }: Cell): Rows<unknown> | undefined =>
-  rows && isObject(given[at]) ? (given[at] as unknown as Rows<unknown>) : undefined;
+export const rowsOf = ({ given }: Part, { at, rows }: Cell): Each<unknown> | undefined =>
+  rows && isObject(given[at]) ? (given[at] as unknown as Each<unknown>) : undefined;
 
 /** What somebody can do with a box, and what it shows about that. `fill` asked for the right ones. */
 export interface Hands {
@@ -161,7 +173,7 @@ export interface Hands {
   readonly onEscape?: () => void;
   readonly onLeave?: () => void;
   readonly on?: boolean;
-  readonly onToggle?: (on: boolean) => void;
+  readonly onToggle?: Toggle["onToggle"];
   readonly onClose?: Press;
 }
 /** What code gave to a box, always as an object. Alone, a function is a press, and a text where a link leads. */
@@ -187,7 +199,7 @@ export function isOff({ box, needed }: Cell, given: unknown): boolean {
   // Alone, a text can also be the words that the drawing leaves out.
   const { onPress, to, onType, onToggle } =
     needed?.own[0] === "says" && !isObject(given) ? {} : handsOf(given);
-  const isByCode = onPress === null || onType === null;
+  const isByCode = [onPress, onType, onToggle].includes(null);
   return isByCode || (box.disabled === true && !(onPress ?? to ?? onType ?? onToggle));
 }
 /** Whether a switch is on, or a button or a link the one that somebody has chosen. Code counts more than the drawing. */

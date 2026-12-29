@@ -1,7 +1,9 @@
 // How long `Copy` takes to hear incoming strokes on a 4,750-box board with 20 waiting strokes, and
 // to send and confirm 200 waiting strokes on a 200-box board. Run by hand while nothing else runs:
 // node scripts/speed-board.ts
-import { Copy, Room, type Sent, type Stroke, type Who } from "#board/index";
+import { Copy } from "#board/copy";
+import { Room } from "#board/room";
+import type { Sent, Stroke, Who } from "#board/wire";
 import type { Change } from "#bones/act";
 import { writeText } from "#bones/text";
 import { type Box, entries, type Tree } from "#bones/tree";

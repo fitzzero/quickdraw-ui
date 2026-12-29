@@ -24,7 +24,6 @@ it("does nothing with a browser before somebody calls it, because a server loads
   const parts = await Promise.all([
     import("@fitzzero/quickdraw-ui/web"),
     import("@fitzzero/quickdraw-ui/web/board"),
-    import("@fitzzero/quickdraw-ui/web/letters"),
     import("@fitzzero/quickdraw-ui/web/try"),
     import("@fitzzero/quickdraw-ui/web/lab"),
     import("@fitzzero/quickdraw-ui/lab"),
@@ -90,6 +89,14 @@ it("loads nothing of a scene, while no code draws one", async () => {
   // It needs no chart, no browser and no board. So the same scene can stand in another player.
   expect(scene.filter((path) => /^src\/(chart|web|board)/.test(path))).toEqual([]);
   expect(page.filter((path) => /^src\/(web\/)?board/.test(path))).toEqual([]);
+});
+it("loads nothing of what watches a page, unless it watches", async () => {
+  const [plain, watching] = await Promise.all(
+    ["dinner", "chats"].map((name) => loadedBy(`demo/${name}/main.ts`)),
+  );
+  const OWN = ["src/engine/blank.ts", "src/engine/checks.ts", "src/web/checks.ts"];
+  expect(watching).toEqual(expect.arrayContaining(OWN));
+  expect(plain?.filter((path) => OWN.includes(path))).toEqual([]);
 });
 it("loads nothing for things with a thickness, while its look has none", async () => {
   const [flat, solid] = await Promise.all([

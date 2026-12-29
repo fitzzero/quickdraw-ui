@@ -85,6 +85,16 @@ export interface MovedStroke {
   readonly moved: Readonly<Record<string, string>>;
 }
 
+/** What the server says to a stroke. */
+export interface Answer {
+  /** Its place in the order of all. Without it, nothing of the stroke was done, and that's for good. */
+  readonly n?: number | undefined;
+  /** A name in it was taken. The page draws the box again, with the next free one. */
+  readonly isTaken?: true | undefined;
+  /** What couldn't be done, and why. It's for people and agents, and says it in other words one day. */
+  readonly wrong: readonly string[];
+}
+
 /** The whole board. It comes first, and again after every reconnect. */
 export interface Start {
   readonly n: number;
@@ -149,7 +159,7 @@ export interface Word {
   /** By the server's clock, in milliseconds since 1970. */
   readonly when: number;
 }
-/** What people and agents say to each other, beside the drawing. */
+/** What people and agents say to each other, beside the drawing. As in a `Wire`, whatever comes later is optional. */
 export interface Talk {
   /** All threads, at first and each time that one is new or has changed. The one with the newest word comes first. */
   threads(heard: (threads: readonly Thread[]) => void): () => void;
@@ -168,7 +178,7 @@ export interface Talk {
   change(thread: string, to: { readonly title?: string; readonly isDone?: boolean }): Promise<void>;
 }
 
-/** The board's only door to the outside. An app writes it once. */
+/** The board's only door to the outside. An app writes it once. So whatever comes in here later is optional. */
 export interface Wire {
   /** The name of this open page. Its strokes, its hand and its undo go by it. */
   readonly page: string;
@@ -178,11 +188,10 @@ export interface Wire {
    */
   follow(heard: (item: Start | Stroke) => void): () => void;
   /**
-   * What the server said. Without `n`, it's refused for good. It rejects when nobody knows whether the stroke
-   * has arrived. Then the whole board has to come once more through `follow`. After that the board sends the
-   * same stroke again, with the same `id`.
+   * What the server said. It rejects when nobody knows whether the stroke has arrived. Then the whole board has to
+   * come once more through `follow`. After that the board sends the same stroke again, with the same `id`.
    */
-  send(sent: Sent): Promise<{ n?: number; isTaken?: true; wrong: readonly string[] }>;
+  send(sent: Sent): Promise<Answer>;
   /** At most 20 a second. */
   hand(hand: Hand): void;
   /** Hears other hands, and `{ by, page }` with nothing else in it when a page has gone. */
@@ -201,6 +210,8 @@ export interface Alone extends Wire {
   readonly seat: (who: Who) => Wire;
   /** Its threads. An agent can ask something there. */
   readonly talks: TalkRoom;
+  /** The whole board right now, but for its threads, as plain data. Whoever keeps that hands it to `alone` the next time. */
+  readonly start: () => Start;
 }
 /** What everybody at a board without a server has together. */
 interface Table {
@@ -219,7 +230,7 @@ export function alone(start: string | Start = "", now: () => number = () => 0): 
   const talks = new TalkRoom(room, now);
   const table: Table = { room, talks, ears: new Set(), handEars: new Set() };
   const seat = (who: Who): Wire => wireOf(table, who);
-  return { ...seat(ME), seat, talks };
+  return { ...seat(ME), seat, talks, start: () => room.start() };
 }
 function wireOf({ room, talks, ears, handEars }: Table, who: Who): Wire {
   const page = `p${Math.random().toString(36).slice(2, 8)}`;

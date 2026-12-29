@@ -1,3 +1,2 @@
-export type { Place } from "#web/place";
-export { type How, type Options, play, type Playing } from "#web/start";
-export { createPlayer, type Player } from "#web/player";
+export type { PagePlace } from "#web/place";
+export { play, type Playing, type PlayOptions, type ShowOptions } from "#web/start";

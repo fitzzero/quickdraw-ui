@@ -103,7 +103,7 @@ A screen reader has all things as a list of buttons, plot by plot, with what `sa
 
 ## From one page to the next
 
-When both pages have something behind them, a scene or [a chart](charts.md), one flies from the first to the second. What stood there sinks into the floor, the camera goes over, and what comes rises out of the same floor. An app does nothing for that: it only [shows the next page](code.md#from-one-page-to-the-next-and-back).
+When both pages have something behind them, a scene or [a chart](charts.md), one flies from the first to the second. What stood there sinks into the floor, the camera goes over, and what comes rises out of the same floor. An app does nothing for that: it only [shows the next page](pages.md#from-one-page-to-the-next-and-back).
 
 - **Two scenes are the same one, seen from somewhere else.** So nothing sinks, and things that are on both pages stay where they are.
 - **The next page is there at once** for a press, for the keys and for a screen reader. One sees its boxes as soon as the first scene is nearly gone.
@@ -159,4 +159,4 @@ const more = scene({
 - **What `draw` draws lies below everything that stands there.** It says after how many milliseconds it wants to draw again: 0 for the next picture, and nothing when it can stay. While `isCalm` is true, let it stay.
 - **Nothing in a scene goes through anything else.** What stands in front is drawn last, and for two things that go through each other, there is no such order.
 
-[`demo/harbour`](../demo/harbour/things.ts) has all of this: a scene, a chart that one flies to, a day that one can play, and the same scene for a wall. It's at http://localhost:3061/harbour/ in [the lab of this repository](lab.md#the-lab-of-this-repository).
+[`demo/harbour`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/harbour/things.ts) has all of this: a scene, a chart that one flies to, a day that one can play, and the same scene for a wall. It's at http://localhost:3061/harbour/ in [the lab of this repository](lab.md#the-lab-of-this-repository).

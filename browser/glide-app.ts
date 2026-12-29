@@ -17,7 +17,7 @@ import {
 } from "@fitzzero/quickdraw-ui/draw";
 import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
 import { bones, type Skin } from "@fitzzero/quickdraw-ui/skin";
-import { type How, type Place, play } from "@fitzzero/quickdraw-ui/web";
+import { type ShowOptions, type PagePlace, play } from "@fitzzero/quickdraw-ui/web";
 
 /**
  * Rows of 50 with a gap of 10. In `List`, a menu stands at the button of a row, and in `Bag`, a switch comes after the last.
@@ -41,9 +41,9 @@ export interface State {
 }
 /** What the window has of it. */
 export interface App {
-  readonly set: (change: Partial<State>, how?: How) => void;
+  readonly set: (change: Partial<State>, how?: ShowOptions) => void;
   readonly wear: (skin: keyof typeof SKINS) => void;
-  readonly place: () => Place;
+  readonly place: () => PagePlace;
   readonly plain: (isPlain: boolean) => void;
   /** Where the browser has all rows right now. */
   readonly twin: () => Picture["twin"];

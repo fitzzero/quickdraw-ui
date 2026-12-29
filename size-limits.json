@@ -10,13 +10,13 @@
   "sketch": 13,
   "chart": 31,
   "scene": 28,
-  "checks": 3,
+  "checks": 4,
   "twin": 19,
+  "unstable": 37,
   "lab": 8,
-  "web": 72,
-  "web/board": 253,
-  "web/letters": 24,
-  "web/try": 82,
-  "web/lab": 107,
-  "all": 96
+  "web": 73,
+  "web/board": 255,
+  "web/try": 83,
+  "web/lab": 108,
+  "all": 97
 }

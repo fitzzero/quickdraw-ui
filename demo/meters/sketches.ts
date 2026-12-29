@@ -1,6 +1,6 @@
 // What this page draws by itself: how full a barrel is, the rain of a day, and a bit of light behind the page. It takes its
 // colors from the look, so it fits each of them.
-import type { Color, Paper } from "@fitzzero/quickdraw-ui/skin";
+import { type Color, isDark } from "@fitzzero/quickdraw-ui/skin";
 import { faded, type Point, type Sketch, sketch } from "@fitzzero/quickdraw-ui/sketch";
 
 const WATER = 0x3f8fd8ff;
@@ -51,7 +51,6 @@ export const chart = (
   );
 };
 
-const isDark = ({ ground }: Paper): boolean => (ground >>> 24) + ((ground >>> 16) & 255) < 256;
 /** Two soft lights far behind the page. Only a dark one shows them: on paper, nothing shines. */
 export const sky = (wet: number): Sketch =>
   sketch(

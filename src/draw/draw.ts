@@ -1,14 +1,7 @@
 // The words of a drawing as running code. Each one adds a fact and hands on a new chain.
 // words.ts has their types, and check.ts what the compiler refuses in a whole drawing.
-import {
-  canBeExample,
-  canBeOff,
-  canBeOn,
-  canHaveLines,
-  ONLY_FIELD,
-  resolve,
-  wrongSize,
-} from "#bones/resolve";
+import { IS_SMALL, isSmall } from "#bones/names";
+import { resolve, wrongSize, type Wrong } from "#bones/resolve";
 import {
   type Arrow,
   type Box,
@@ -21,18 +14,8 @@ import {
   type Tree,
 } from "#bones/tree";
 import type { Drawing, Right, Tops } from "#draw/check";
-import {
-  HOLDS_NOTHING,
-  NOTHING_OWN,
-  ONLY_SPOKEN,
-  ONLY_TURNED,
-  ONLY_USED,
-  SAY_WHICH,
-  SAYS_NOTHING,
-  TWIN,
-  WORDS_FIRST,
-} from "#draw/sentences";
-import type { Holder, Part, Plain, Says, SaysField, SaysTurned, Screen } from "#draw/words";
+import { HOLDS_NOTHING, SAY_WHICH, TWIN, WORDS_FIRST } from "#draw/sentences";
+import type { EmptyScreen, Holder, Part, Plain, Says, SaysField, SaysTurned } from "#draw/words";
 
 /** What a chain has said so far. */
 interface Said {
@@ -41,6 +24,8 @@ interface Said {
   readonly inside: Inside;
   /** Whether it can hold boxes. */
   readonly holds: boolean;
+  /** What doesn't go together in it. Nobody knows yet what the box is called, so `drawing` says it. */
+  readonly wrong: readonly string[];
   /** Where it stands in its file, when a tool reads it. */
   readonly line?: number;
 }
@@ -79,17 +64,15 @@ const WORDS = Object.create(null, {
   many: word((from) => add(from, { many: true })),
   scrolls: word((from) => add(from, { scrolls: true })),
   scrollsFromTheEnd: word((from) => add(from, { scrolls: "from the end" })),
-  example: word((from) => only(from, canBeExample, ONLY_SPOKEN, { example: true })),
-  on: word((from) => only(from, canBeOn, ONLY_TURNED, { on: true })),
-  disabled: word((from) => only(from, canBeOff, ONLY_USED, { disabled: true })),
+  example: word((from) => add(from, { example: true })),
+  on: word((from) => add(from, { on: true })),
+  disabled: word((from) => add(from, { disabled: true })),
   row: word((from) => hold(from, { row: true })),
   column: word((from) => hold(from, {})),
   wide: given((from, wide: number) => add(from, { wide })),
   high: given((from, high: number) => add(from, { high })),
-  lines: given((from, lines: number) => only(from, canHaveLines, ONLY_FIELD, { lines })),
-  linesUpTo: given((from, upTo: number) =>
-    only(from, canHaveLines, ONLY_FIELD, { lines: { upTo } }),
-  ),
+  lines: given((from, lines: number) => add(from, { lines })),
+  linesUpTo: given((from, upTo: number) => add(from, { lines: { upTo } })),
   thick: given((from, thick: number) => add(from, { thick })),
   over: given((from, over: string) => add(from, { over })),
   at: given((from, at: Place) => add(from, { at })),
@@ -102,10 +85,9 @@ const WORDS = Object.create(null, {
   turned: given((from, degrees: number, side: "left" | "right") => {
     // A minus would turn it to the other side, and nobody would notice.
     const why = wrongSize("turned", degrees);
-    if (why !== undefined) {
-      throw new Error(why);
-    }
-    return add(from, { turned: side === "left" ? degrees : -degrees });
+    return why === undefined
+      ? add(from, { turned: side === "left" ? degrees : -degrees })
+      : refused(from, why);
   }),
   placed: word((from) => add(from, { placed: true })),
   onlyIn: given((from, onlyIn: string) => withState(from, onlyIn)),
@@ -113,29 +95,35 @@ const WORDS = Object.create(null, {
     const said = from[SAID];
     return chain({ ...said, to: [...said.to, { to, does: does ?? "" }] });
   }),
-  states: given((from, states: Readonly<Record<string, Inside>>) => from(together(states))),
+  states: given((from, states: Readonly<Record<string, Inside>>) => {
+    const boxes = Object.entries(states).flatMap(([onlyIn, inside]) =>
+      Object.entries(inside).map(([name, one]) => [name, withState(one, onlyIn, true)] as const),
+    );
+    const names = boxes.map(([name]) => name);
+    const twin = names.find((name, at) => names.indexOf(name) !== at);
+    const next = from(Object.fromEntries(boxes));
+    // An object keeps only the last one, and nobody would notice.
+    return twin === undefined ? next : refused(next, `"${twin}" ${TWIN}`);
+  }),
 }) as object;
 
+/** Whatever else can't be, `resolve` knows. This is only for what one doesn't see in the facts any more. */
+const refused = (from: Chain, why: string): Chain => {
+  const said = from[SAID];
+  return chain({ ...said, wrong: [...said.wrong, why] });
+};
 function add(from: Chain, facts: Facts): Chain {
   const said = from[SAID];
   const twice = Object.keys(facts).find((fact) => fact in said.facts);
-  if (twice !== undefined) {
-    throw new Error(`"${twice}" is said twice`);
-  }
-  return chain({ ...said, facts: { ...said.facts, ...facts } });
-}
-/** A fact that only some boxes can have. */
-function only(from: Chain, isFor: (box: Facts) => boolean, why: string, facts: Facts): Chain {
-  if (!isFor(from[SAID].facts)) {
-    throw new Error(why);
-  }
-  return add(from, facts);
+  return twice === undefined
+    ? chain({ ...said, facts: { ...said.facts, ...facts } })
+    : refused(from, `"${twice}" is said twice`);
 }
 /** Makes a row or a column of a box. A screen is a column until it says `row`. */
 function hold(from: Chain, facts: Facts): Chain {
   const { holds, facts: before } = from[SAID];
   if (holds && before.kind !== "screen") {
-    throw new Error("a box is a row or a column, not both");
+    return refused(from, "a box is a row or a column, not both");
   }
   const { [SAID]: said } = add(from, facts);
   return chain({ ...said, holds: true });
@@ -147,41 +135,20 @@ function withState(from: Chain, state: string, isOuter = false): Chain {
   const onlyIn = packedStates(isOuter ? [state, ...before] : [...before, state]);
   return chain({ ...said, facts: { ...said.facts, ...(onlyIn !== undefined && { onlyIn }) } });
 }
-/** The boxes of all states, and each one knows its state. */
-function together(states: Readonly<Record<string, Inside>>): Inside {
-  const boxes = Object.entries(states).flatMap(([onlyIn, inside]) =>
-    Object.entries(inside).map(([name, box]) => [name, withState(box, onlyIn, true)] as const),
-  );
-  const names = boxes.map(([name]) => name);
-  const twin = names.find((name, at) => names.indexOf(name) !== at);
-  if (twin !== undefined) {
-    // An object would keep only the last one, and nobody would notice.
-    throw new Error(`"${twin}" ${TWIN}`);
+/** Why these words or boxes can't stand in the brackets, if they can't. A part used again and a plain box say so later. */
+function whyNot({ facts, holds }: Said, isWords: boolean, isStart: boolean): string | undefined {
+  const { kind, same } = facts;
+  if (isWords) {
+    return isStart || kind === undefined ? undefined : WORDS_FIRST;
   }
-  return Object.fromEntries(boxes);
-}
-/** Why these words or boxes can't stand in the brackets, if they can't. */
-function refuse(
-  { facts, holds }: Said,
-  what: string | Inside,
-  isStart: boolean,
-): string | undefined {
-  if (facts.same !== undefined) {
-    return NOTHING_OWN;
-  }
-  const isPlain = facts.kind === undefined;
-  if (typeof what !== "string") {
-    return holds ? undefined : isPlain ? HOLDS_NOTHING : SAY_WHICH;
-  }
-  return isPlain ? SAYS_NOTHING : isStart ? undefined : WORDS_FIRST;
+  return holds || same !== undefined ? undefined : kind === undefined ? HOLDS_NOTHING : SAY_WHICH;
 }
 function chain(said: Said, isStart = false): Chain {
   const next = (what: string | Inside): Chain => {
-    const why = refuse(said, what, isStart);
-    if (why !== undefined) {
-      throw new Error(why);
-    }
-    return typeof what === "string" ? add(self, { words: what }) : chain({ ...said, inside: what });
+    const isWords = typeof what === "string";
+    const after = isWords ? add(self, { words: what }) : chain({ ...said, inside: what });
+    const why = whyNot(said, isWords, isStart);
+    return why === undefined ? after : refused(after, why);
   };
   const self = Object.assign(next, { [SAID]: said });
   Object.setPrototypeOf(self, WORDS);
@@ -193,7 +160,7 @@ export const onLine = (from: Chain, line: number): Chain => chain({ ...from[SAID
 
 /** The types know more than a running chain does. This is the one place where the two meet. */
 const start = <T>(facts: Facts, holds = false): T =>
-  chain({ facts, to: [], inside: {}, holds }, true) as T;
+  chain({ facts, to: [], inside: {}, holds, wrong: [] }, true) as T;
 const kind = <const K extends Kind>(one: K): Says<K> => start({ kind: one });
 
 /** A plain box that holds nothing. */
@@ -203,7 +170,7 @@ export const row: Holder<"row"> = start({ row: true }, true);
 /** A box that holds others, from top to bottom. */
 export const column: Holder<"column"> = start({}, true);
 /** A page. What is inside goes from top to bottom, unless it says `row`. */
-export const screen: Screen = start({ kind: "screen" }, true);
+export const screen: EmptyScreen = start({ kind: "screen" }, true);
 
 /** A heading: `title("Your chats")`. Without words, code gives them. */
 export const title = kind("title");
@@ -241,21 +208,24 @@ export const same = <const A extends string>(part: A): Part<`same as ${A}`> =>
 
 /** A whole drawing, as the only thing in its file: `export default drawing({ ... })`. */
 export function drawing<const D extends Tops>(boxes: Right<D>): Drawing<D> {
-  const { tree, wrong } = resolve(treeOf(boxes as unknown as Inside));
-  if (wrong.length > 0) {
-    // The compiler can't see these. So here they are, all of them at once.
-    const list = wrong.map((one) => `  ${one.box}: ${one.what}`);
-    throw new Error(`Mistakes in this drawing:\n${list.join("\n")}`);
+  const refusals: Wrong[] = [];
+  const { tree, wrong } = resolve(treeOf(boxes as unknown as Inside, refusals));
+  // The compiler can't see most of these, and not everybody has one. So here they are, all of them at once.
+  const list = new Set([...refusals, ...wrong].map((one) => `  ${one.box}: ${one.what}`));
+  if (list.size > 0) {
+    throw new Error(`Mistakes in this drawing:\n${[...list].join("\n")}`);
   }
   return tree as Drawing<D>;
 }
-function treeOf(boxes: Inside): Tree {
+function treeOf(boxes: Inside, refusals: Wrong[]): Tree {
   const arrows: Arrow[] = [];
   const read = (inside: Inside, before: string): readonly Box[] =>
     Object.entries(inside).map(([name, one]) => {
-      const { facts, to, inside: own } = one[SAID];
+      const { facts, to, inside: own, wrong } = one[SAID];
       const path = before + name;
       arrows.push(...to.map((arrow) => ({ from: path, ...arrow })));
+      const all = isSmall(name) ? [IS_SMALL, ...wrong] : wrong;
+      refusals.push(...all.map((what) => ({ box: path, what })));
       return { name, ...facts, inside: read(own, `${path}.`) };
     });
   return { boxes: read(boxes, ""), arrows };

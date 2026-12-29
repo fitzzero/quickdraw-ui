@@ -306,7 +306,7 @@ it("has its place in the first view of a board, before anybody has worked them o
   for (const pane of [DESK, PHONE]) {
     surface.library = undefined;
     surface.pane = pane;
-    look(surface, "all");
+    look(surface, "");
     surface.view = surface.goal as View;
     surface.library = new Library(surface);
     const all = rest(surface).map(({ rect }) => rect as Rect);
@@ -374,7 +374,7 @@ it("rests while somebody walks through the drawing", () => {
   const surface = open();
   const count = rest(surface).length;
   expect(count).toBeGreaterThan(1);
-  look(surface, "all");
+  look(surface, "");
   const { goal } = surface;
   const nothing = {
     states: surface.states,
@@ -386,7 +386,7 @@ it("rests while somebody walks through the drawing", () => {
   surface.play(nothing);
   expect(rest(surface)).toEqual([]);
   // The whole board is only what is drawn there. All looks stand at the right of that.
-  look(surface, "all");
+  look(surface, "");
   expect(surface.goal?.x).toBeLessThan(goal?.x ?? 0);
   surface.play(undefined);
   expect(rest(surface).length).toBe(count);

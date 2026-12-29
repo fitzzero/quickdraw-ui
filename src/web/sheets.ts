@@ -3,7 +3,7 @@
 import type { Filled } from "#draw/fill";
 import { type Page, prepare } from "#engine/page";
 import { inDark, inLight, type Skin } from "#skin/skin";
-import { sheetsOf } from "#twin/write";
+import { sheetHtml, sheetsOf } from "#twin/write";
 
 export class Sheets {
   /** Whether it's dark around the page. The sheets hold both sides of a skin, and a browser takes the one or the other. */
@@ -28,7 +28,8 @@ export class Sheets {
     }
     const { home } = this;
     const made = document.createElement("template");
-    made.innerHTML = sheetsOf(prepare(drawing, screen, skin), drawing);
+    const page = prepare(drawing, screen, skin);
+    made.innerHTML = sheetsOf(page, drawing, sheetHtml).join("");
     (home instanceof Document ? home.head : home).append(made.content);
   }
   /** The same page puts on another skin. */

@@ -1,6 +1,7 @@
 import { bones } from "@fitzzero/quickdraw-ui/skin";
-import { sample, write } from "@fitzzero/quickdraw-ui/twin";
+import { write } from "@fitzzero/quickdraw-ui/twin";
 import { expect, it } from "vitest";
+import { sample } from "#twin/sample";
 import { DRAWINGS } from "../drawings";
 import { pagesOf } from "./pages";
 

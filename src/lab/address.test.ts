@@ -5,7 +5,7 @@ const USUAL = askedBy("");
 it.each<[address: string, asked: Partial<Asked>]>([
   ["#frame/Frame.Sidebar", { piece: "frame/Frame.Sidebar" }],
   [
-    "#frame/Frame.Sidebar?look=signed+out&on=phone&light=dark&skin=Quickdraw",
+    "#frame/Frame.Sidebar?state=signed+out&on=phone&light=dark&skin=Quickdraw",
     {
       ...{ piece: "frame/Frame.Sidebar", look: "signed out" },
       ...{ device: "phone", light: "dark", skin: "Quickdraw" },
@@ -17,7 +17,7 @@ it.each<[address: string, asked: Partial<Asked>]>([
   ],
   // Names can have everything in them that means something in an address.
   [
-    "#a%26b/C%2B%2B+%3F?look=50%25+%3D+half&skin=%23+1",
+    "#a%26b/C%2B%2B+%3F?state=50%25+%3D+half&skin=%23+1",
     { piece: "a&b/C++ ?", look: "50% = half", skin: "# 1" },
   ],
 ])("%s leads there and back", (address, asked) => {

@@ -1,26 +1,20 @@
 export type { Change, Did } from "#bones/act";
-export { find, insideOf, partOf, short } from "#bones/address";
-export type { Answer } from "#bones/change";
-export { change } from "#bones/lines";
+export { find, short } from "#bones/address";
+export type { ChangedTree } from "#bones/change";
 export type { Where } from "#bones/edit";
-export { type Needed, needs, type Own } from "#bones/needs";
+export { change } from "#bones/lines";
 export { PAGE } from "#bones/page";
-export { type Sits, sitsAt, type Way } from "#bones/place";
-export { type Read, resolve, type Wrong } from "#bones/resolve";
 export { type ReadLines, readText, writeText, type WrongLine } from "#bones/text";
 export {
   type Arrow,
   type Box,
-  type Entry,
   entries,
-  equal,
+  type Entry,
   type Facts,
   type Kind,
-  KINDS,
+  type Lines,
   type Near,
   type Place,
-  PLACES,
   type Side,
-  SIDES,
   type Tree,
 } from "#bones/tree";

@@ -35,11 +35,11 @@ With Shift you take several pages, sentences or boxes one after another, or you 
 - **A small sign at its corner says that a box shows a part.** A press on that leads there. At the left, the part says on how many pages it is, and each press shows the next one.
 - **A part is as large as on the first page that shows it,** until you pull its edge. Then all pages have that size, unless they say another one.
 
-**Beside each part stand all of its looks:** as usual, signed out, loading, failed. They are the same ones as in [the lab](lab.md), and nobody draws them. They follow from the part while your hand is still down, so whoever changes the menu sees at once what that does to somebody who is signed out.
+**Beside each part stand all of its states:** as usual, signed out, loading, failed. They are the same ones as in [the lab](lab.md), and nobody draws them. They follow from the part while your hand is still down, so whoever changes the menu sees at once what that does to somebody who is signed out.
 
 <img src="pictures/looks-of-a-part.webp" width="520" alt="The sidebar of a garden on a board. Beside it stand four smaller pictures of it: as usual, loading, failed, and signed out. That one has a ring around it, and the sidebar itself shows it: at its lower end stands &quot;Sign in&quot;." />
 
-- **A press on a look shows it in the part itself,** so you can draw in that state. That's only in your own window, as with every state.
+- **A press on one of them shows it in the part itself,** so you can draw in that state. That's only in your own window, as with every state.
 - **They never lie on anything, and nothing makes room for them.** With a page in the way, they go below the part. Where there is no room either, "9 looks" stands beside its name, and each press on that shows the next one.
 - **"Looks of the parts" behind the three dots at the lower left** turns them off, for you alone.
 

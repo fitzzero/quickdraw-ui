@@ -46,7 +46,7 @@ export default dress(Drawing, {
 });
 ```
 
-- **A color is `0xRRGGBBAA`,** and all sizes are pixels.
+- **A color is `0xRRGGBBAA`,** and all sizes are pixels. The compiler only knows that it's a number. So `0xffb454`, without the last two digits, is one as well: a green that one can see through.
 - **`kinds`** says how all buttons look, and **`boxes`** is for a single box, by its name.
 - **In the bones, a box in a box has a darker ground.** `depths: [0]` takes that away from all of them.
 - **A look can't ask for a state.** So what looks different in one is a box of its own, such as `Late: text("Water it today").onlyIn("late")`, and gets its own line in `boxes`.
@@ -108,6 +108,32 @@ export default dress(Drawing, {
 - **Of all others, it only has the colors that are other ones there:** `fill`, `edge`, `ink` and `light`, also inside of `hover`, `press`, `on` and `off`. So nothing moves when it gets dark. What `dark` doesn't name stays as it is by day.
 - **Without `dark`,** a page looks the same by day and by night.
 - **The page around it** gets its color from your HTML. In [the small app](../README.md#use-it-in-an-app), `light-dark(...)` says both.
+
+## One look for several drawings
+
+`dress` holds a look against one drawing, because `boxes` names what is in there. All the rest can be the same for each page of an app:
+
+```ts
+import { asLook, dress, type WholeLook } from "@fitzzero/quickdraw-ui/flesh";
+import { bones, inDark, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import Chats from "../chats/drawing";
+import Dinner from "./drawing";
+
+const start = asLook(withoutNames(inDark(bones)));
+const evening: WholeLook = {
+  ...start,
+  name: "Evening",
+  behind: { fill: { from: 0x3b2a4dff, to: 0x15101eff } },
+  paper: { ...start.paper, depths: [0] },
+};
+
+export const chats = dress(Chats, { ...evening, boxes: { Chat: { round: 16 } } });
+export const dinner = dress(Dinner, { ...evening, boxes: { Dish: { round: 16 } } });
+```
+
+- **The next page brings its look along:** `page.show(next, { skin: chats })`.
+- **When one drawing has all pages in it,** one `dress` is enough.
+- **For what several drawings share,** such as a bar, `boxes` can begin with the same lines: `boxes: { ...bar, Chat: { round: 16 } }`.
 
 ## Where a look says something
 
@@ -236,7 +262,7 @@ const colors: Partial<LookPaper> = {
 - **`sum`** is all of it together, and without it that's the color of the words.
 - **`alarm`** says that somebody should look. So nothing else has this color.
 
-A look without them gets shades of its ink. In a sketch, `inksFor(paper, ["crane", "crane", "boat"])` from `/skin` gives each of these a color, and `inOrder(paper, 7)` has seven of them for a week.
+A look without them gets shades of its ink. In a sketch, `inksFor(paper, ["crane", "crane", "boat"])` from `/skin` gives each of these a color, and `inOrder(paper, 7)` has seven of them for a week. Light only shines on a dark page, and `isDark(paper)` says whether it is one.
 
 **Nobody can judge such colors by eye.** Whoever sees all of them doesn't see what somebody with red-green color blindness has to tell apart. So `apart(one, other)`, also from `/skin`, calculates it: `seen` should be 15 at least, and `blind` 8. A test holds every look in `garden/` against that, with 3 to 1 against the page.
 

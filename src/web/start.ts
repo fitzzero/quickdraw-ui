@@ -1,9 +1,9 @@
 // The way into a page: a page of a drawing, or a screen with a state of its own, in an element of the app.
 import { open, type Screen } from "#engine/screen";
 import { Player } from "#web/play";
-import type { Begin, Filled, Options, Playing } from "#web/playing";
+import type { Begin, Filled, Playing, PlayOptions } from "#web/playing";
 
-export type { How, Options, Playing } from "#web/playing";
+export type { Playing, PlayOptions, ShowOptions } from "#web/playing";
 
 /**
  * Shows a page in this element, which has to have a size. A `Screen` has a state of its own, and the
@@ -14,7 +14,7 @@ export type { How, Options, Playing } from "#web/playing";
 export function play<S extends object>(
   root: HTMLElement,
   page: Filled | Screen<S>,
-  options: Options,
+  options: PlayOptions,
 ): Playing {
   const player = new Player(root, begin(page), options);
   return {

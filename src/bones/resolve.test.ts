@@ -68,7 +68,7 @@ const mistakes: readonly Mistake[] = [
     "a name that fill needs",
     [{ name: "value" }],
     "Home.value",
-    "this name is a word of fill, so start it with a capital letter",
+    "start this name with a capital letter, because small words are those of fill",
   ],
   [
     "a name that every object has",

@@ -3,13 +3,12 @@ import type { Filled } from "#draw/fill";
 import type { Checks } from "#engine/checks";
 import type { Opened, Screen } from "#engine/screen";
 import type { Skin } from "#skin/skin";
-import type { Place } from "#web/place";
-import type { Follow } from "#web/stay";
+import type { PagePlace } from "#web/place";
 
 export type { Filled } from "#draw/fill";
 export type { Opened } from "#engine/screen";
 export type { Skin } from "#skin/skin";
-export interface Options {
+export interface PlayOptions {
   readonly skin: Skin;
   /**
    * Where somebody was on this page before, as `place()` has said it. It begins there, as `show` does. But in a page that a
@@ -18,16 +17,16 @@ export interface Options {
    * That page can have a script of its own that scrolls a list even earlier. It then says at the element that scrolls how far
    * that was, `list.dataset.scrolled = list.scrollTop`, so nobody takes it for a hand.
    */
-  readonly at?: Place | undefined;
+  readonly at?: PagePlace | undefined;
   /** The browser draws the page, and the engine stays out of it. */
-  readonly isPlain?: boolean;
+  readonly isPlain?: boolean | undefined;
   /** Called when the engine takes over, and when it lets go. */
-  readonly onDrawn?: (isDrawn: boolean) => void;
+  readonly onDrawn?: ((isDrawn: boolean) => void) | undefined;
   /**
    * Nothing stands `turned`, whatever the look says. On a phone, on paper and for whoever wants less motion, that's so anyway.
    * `setFlat` changes it later.
    */
-  readonly isFlat?: boolean;
+  readonly isFlat?: boolean | undefined;
   /** Says what is wrong while somebody develops: `watch(console.warn)`. Leave it out of what you ship. */
   readonly checks?: Checks | undefined;
 }
@@ -41,9 +40,9 @@ export interface Playing {
    * It can also be the same page after somebody has changed the drawing. Then every box that is still there stays as it
    * is, with what somebody does with it right now. Only the rows of a list with more than 200 of them are made anew.
    */
-  readonly show: <S extends object>(page: Filled | Screen<S>, how?: How) => void;
+  readonly show: <S extends object>(page: Filled | Screen<S>, how?: ShowOptions) => void;
   /** Where somebody is on the page right now. An app keeps that with the address, such as in `history.state`. */
-  readonly place: () => Place;
+  readonly place: () => PagePlace;
   /** Lets the browser draw it, or the engine again. Nothing moves then. */
   readonly setPlain: (isPlain: boolean) => void;
   /**
@@ -65,7 +64,7 @@ export interface Playing {
 }
 
 /** How a page is shown. */
-export interface How {
+export interface ShowOptions {
   /**
    * Where somebody was on it before. It begins there, and whatever comes in the next two seconds is put right for that, as
    * long as they do nothing themselves.
@@ -75,9 +74,9 @@ export interface How {
    * something else now, such as the next chat. A screen with a state of its own begins anew, so there it goes without
    * saying. A list that opens at its end begins there.
    */
-  readonly at?: Place | "start" | undefined;
+  readonly at?: PagePlace | "start" | undefined;
   /** Another skin that comes with it, in the same picture. */
   readonly skin?: Skin | undefined;
   /** Where a box is that had another address before somebody changed the drawing. Then all of it stays as it is. */
-  readonly to?: Follow | undefined;
+  readonly to?: ((path: string) => string) | undefined;
 }

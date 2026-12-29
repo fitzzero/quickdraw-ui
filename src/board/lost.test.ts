@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { Copy, Room, type Sent, type Stroke, type Who } from "#board/index";
+import { Copy } from "#board/copy";
+import { Room } from "#board/room";
+import type { Sent, Stroke, Who } from "#board/wire";
 import type { Change } from "#bones/act";
 import { writeText } from "#bones/text";
 import { type Box, entries, equal, type Tree } from "#bones/tree";
