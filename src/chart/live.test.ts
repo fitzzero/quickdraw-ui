@@ -359,6 +359,23 @@ it("stands where code says, also when code doesn't want to hear of anything else
   expect(page.live.place?.()).toEqual({ at: 72_000 - 300, isFront: true, chosen: "lane-0" });
 });
 
+it("still hears its button and its names when a small one shows the same lanes", () => {
+  const views: View[] = [];
+  const large = givenOf(ONE, { view: {}, onView: (view) => views.push(view) });
+  const [own, tile] = [chart(large), chart({ ...large, isSmall: true })];
+  const page = new Page(large);
+  page.rest();
+  // The tile stands further down on the page. So it's opened after the large one, and drawn again with each change.
+  const small = tile.open(() => undefined);
+  small.take(chart({ ...large, isSmall: true }));
+  own.turn();
+  expect(views).toEqual([{ isFront: true }]);
+  own.names.shared?.press("lane-2");
+  expect(views.at(-1)).toMatchObject({ chosen: "lane-2" });
+  // Each of them has the same objects for the same moment, whichever is made first.
+  expect(chart(large).reads).toBe(own.reads);
+});
+
 it("is quick enough for every picture", () => {
   const lanes = lanesWith(4, diceWith(3)).map((lane, n) => ({
     ...lane,

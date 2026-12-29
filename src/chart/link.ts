@@ -44,11 +44,11 @@ export class Link {
 }
 /** By the lanes, because an app that keeps them has the same ones for each picture. */
 const LINKS = new WeakMap<readonly Lane[], Map<string, Link>>();
-export function linkFor({ lanes, words = {} }: Given): Link {
+export function linkFor({ lanes, words = {}, isSmall = false }: Given): Link {
   const all = LINKS.get(lanes) ?? new Map<string, Link>();
   LINKS.set(lanes, all);
-  // Two charts of the same lanes on one page have their words in boxes with other names.
-  const name = `${words.lane ?? ""} ${words.mark ?? ""}`;
+  // Two charts of the same lanes on one page have their words in boxes with other names. A small one has no words at all.
+  const name = isSmall ? "small" : `${words.lane ?? ""} ${words.mark ?? ""}`;
   const link = all.get(name) ?? new Link();
   all.set(name, link);
   return link;
