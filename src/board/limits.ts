@@ -3,7 +3,8 @@
 import { DEEPEST, entryAt } from "#bones/address";
 import type { Answer } from "#bones/change";
 import type { WrongLine } from "#bones/text";
-import type { Arrow, Box, Tree } from "#bones/tree";
+import { type Arrow, type Box, statesOf, type Tree } from "#bones/tree";
+import type { Note } from "#board/wire";
 
 export const MAX_PAGE_BOXES = 2_000;
 export const MAX_BOARD_LETTERS = 500_000;
@@ -19,6 +20,11 @@ interface BoxStats {
   readonly hasParts: boolean;
 }
 
+const lengthOf = (all: readonly string[]): number => all.reduce((sum, one) => sum + one.length, 0);
+/** All that a box says in letters: its name, its words, its states, and the addresses of others. */
+const lettersOf = ({ name, words = "", over = "", same = "", near = [], ...box }: Box): number =>
+  lengthOf([name, words, over, same, ...near.map(({ to }) => to), ...statesOf(box)]);
+
 const byBox = new WeakMap<Box, BoxStats>();
 const byArrows = new WeakMap<readonly Arrow[], number>();
 
@@ -28,7 +34,7 @@ function statsOf(box: Box): BoxStats {
     return hit;
   }
   let [boxes, deep, hasParts] = [1, 0, box.same !== undefined];
-  let letters = box.name.length + (box.words?.length ?? 0);
+  let letters = lettersOf(box);
   for (const kid of box.inside ?? []) {
     const sub = statsOf(kid);
     boxes += sub.boxes;
@@ -99,6 +105,33 @@ export function countBoardLetters(tree: Tree): number {
   return total;
 }
 
+/** What stands beside a drawing. */
+export interface BesideNow {
+  readonly places: ReadonlyMap<string, unknown>;
+  readonly notes: ReadonlyMap<string, Note>;
+}
+function countBesideLetters({ places, notes }: BesideNow): number {
+  let total = 0;
+  for (const path of places.keys()) {
+    total += path.length;
+  }
+  for (const { id, says, on = "", by = "", step } of notes.values()) {
+    total += id.length + (says?.length ?? 0) + on.length + by.length;
+    total += step ? lengthOf([...(step.shows ?? []), ...(step.looks ?? [])]) : 0;
+  }
+  return total;
+}
+/** Refuses a change with which a board has more letters than it can hold, with all that stands beside the drawing. */
+export function wrongLetters(
+  [before, was]: readonly [Tree, BesideNow],
+  [after, next]: readonly [Tree, BesideNow],
+): string | undefined {
+  const now = countBoardLetters(after) + countBesideLetters(next);
+  const isFuller = (): boolean => now > countBoardLetters(before) + countBesideLetters(was);
+  return now > MAX_BOARD_LETTERS && isFuller() ? FULL : undefined;
+}
+const FULL = "This board has 500,000 letters, and that's as many as a board can hold";
+
 /** Each page as it was before, by the name that it has now. */
 function priorPagesOf(
   before: Tree,
@@ -168,7 +201,7 @@ export function wrongTreeSize(
   }
   const afterLetters = countBoardLetters(after);
   if (afterLetters > MAX_BOARD_LETTERS && afterLetters > countBoardLetters(before)) {
-    return "This board has 500,000 letters, and that's as many as a board can hold";
+    return FULL;
   }
   const isFuller = (): boolean =>
     all > before.boxes.reduce((sum, top) => sum + shownBefore(top).boxes, 0);

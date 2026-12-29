@@ -182,7 +182,7 @@ export interface Talk {
   words(thread: string, heard: (words: readonly Word[]) => void): () => void;
   /**
    * With the id of a thread that isn't there yet, it begins one. `on` are the addresses of the boxes that it points
-   * at. Rejects when it hasn't arrived. The same `id` twice is one word.
+   * at. Rejects when it hasn't arrived, or isn't a word. The same `id` twice is one word.
    */
   say(word: {
     readonly id: string;

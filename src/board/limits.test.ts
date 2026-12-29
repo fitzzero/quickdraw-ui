@@ -1,18 +1,21 @@
 // How large a board can get. What it costs to show one is known before anybody does, so nobody's window stops at it.
 import { describe, expect, it } from "vitest";
 import type { Change } from "#bones/act";
-import type { Box } from "#bones/tree";
+import type { Box, Facts } from "#bones/tree";
 import { Copy } from "#board/copy";
 import { Room } from "#board/room";
 import { movedSaid } from "#board/room-follow";
 import { AWAY_TOO_LONG } from "#board/sync";
-import { alone, type Start } from "#board/wire";
+import { alone, type Beside, type Note, type Start } from "#board/wire";
 
 const ada = { id: "ada", name: "Ada" };
+/** As many letters as one remark can have. */
+const TEN = "x".repeat(10_000);
 const roomOf = (text = ""): Room => new Room({ n: 0, text, beside: {} }, () => 0);
 let count = 0;
-const take = (room: Room, ...changes: readonly Change[]) =>
-  room.take({ id: `s${count++}`, page: "a", at: room.n, changes }, ada);
+const send = (room: Room, changes: readonly Change[], beside: Beside = {}) =>
+  room.take({ id: `s${count++}`, page: "a", at: room.n, changes, beside }, ada);
+const take = (room: Room, ...changes: readonly Change[]) => send(room, changes);
 const add = (box: Box, into?: string): Change => ({ do: "add", box, ...(into && { into }) });
 const showing = (part: string, times: number): readonly Box[] =>
   Array.from({ length: times }, (_, k) => ({ name: `Show ${k}`, same: part }));
@@ -86,6 +89,47 @@ it("lets a page stay that is too large already, and get smaller, but never large
   expect(take(room, add({ name: "New" }, "One")).wrong[0]).toContain(TOO_MANY);
   expect(take(room, { do: "remove", box: "Two.Show 7" }).wrong).toEqual([]);
   expect(take(room, { do: "remove", box: "Older.Show 0" }).wrong).toEqual([]);
+});
+
+describe("the 500,000 letters of a board", () => {
+  const FULL = "This board has 500,000 letters, and that's as many as a board can hold";
+  const some = <T>(times: number, one: (k: number) => T): readonly T[] =>
+    Array.from({ length: times }, (_, k) => one(k));
+  /** Names of 120 letters each, and one box in the other. */
+  const names = some(10, (k) => `${k}${"n".repeat(119)}`);
+  const deepest = ["Home", ...names].join(".");
+  const deep = names.reduceRight<Box>((kid, name) => ({ name, inside: [kid] }), { name: "Last" });
+  const boxes = (facts: Facts): readonly Change[] => [
+    add({ name: "More", inside: some(25, (k) => ({ name: `Box ${k}`, ...facts })) }),
+  ];
+  const remarks = (times: number, note: Partial<Note>): Beside => ({
+    notes: some(times, (k) => ({ id: `more ${k}`, says: "", ...note })),
+  });
+
+  it.each<[string, readonly Change[], Beside?]>([
+    ["the addresses of other boxes", boxes({ near: [{ side: "below", to: deepest }] })],
+    ["states", boxes({ onlyIn: names })],
+    ["the words of remarks", [], remarks(3, { says: TEN })],
+    ["the boxes that remarks are about", [], remarks(25, { on: deepest })],
+    ["what a step shows", [], remarks(3, { step: { n: 1, shows: names.map(() => deepest) } })],
+    [
+      "the pages that lie somewhere",
+      [],
+      { places: Object.fromEntries(some(300, (k) => [`${k}${"n".repeat(100)}`, [k, 0]])) },
+    ],
+  ])("are also %s", (_, changes, beside) => {
+    const room = roomOf("Home: screen\n");
+    take(room, add(deep, "Home"));
+    // Alone, that isn't much.
+    expect(send(new Room(room.start(), () => 0), changes, beside).wrong).toEqual([]);
+    const fills = some(49, (k) => ({ id: `fills ${k}`, says: TEN }));
+    expect(send(room, [], { notes: fills }).wrong).toEqual([]);
+    expect(send(room, changes, beside)).toEqual({ wrong: [FULL] });
+    // Taking something away always works, and then there's room for it.
+    const gone = fills.slice(0, 4).map(({ id }) => ({ id, says: null }));
+    expect(send(room, [], { notes: gone }).wrong).toEqual([]);
+    expect(send(room, changes, beside).wrong).toEqual([]);
+  });
 });
 
 describe("a stroke that takes too long", () => {

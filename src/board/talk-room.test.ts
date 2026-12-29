@@ -122,6 +122,33 @@ it("keeps a pin at its box, whatever that is called, and says when it has gone",
   await undo(6);
   expect(pins()).toEqual(["Hoard.Dragon", "Hoard.Dragon.Scale", "Magic"]);
 });
+it("says what is wrong with a word that isn't one, and nobody hears it", async () => {
+  const { board, say, now, told } = open();
+  await say(board, "1", "a", "Hello");
+  const before = told();
+  const word = { id: "2", thread: "a", says: "Hello" };
+  const odd: readonly (readonly [unknown, string])[] = [
+    [null, "a word must be an object"],
+    [{ ...word, id: 7 }, "id must be a text of 1 to 120 letters"],
+    [{ ...word, thread: {} }, "thread must be a text of 1 to 120 letters"],
+    [{ id: "2", thread: "a" }, "says must be a text of at most 10000 letters"],
+    [{ ...word, says: "x".repeat(10_001) }, "says must be a text of at most 10000 letters"],
+    [{ ...word, on: "Hoard" }, "on must be a list of at most 50 addresses"],
+    [{ ...word, on: Array(51).fill("Hoard") }, "on must be a list of at most 50 addresses"],
+    [{ ...word, on: [7] }, "on must be an address"],
+  ];
+  for (const [one, why] of odd) {
+    await expect(board.talk?.say(one as typeof word)).rejects.toThrow(why);
+    expect(board.talks.say(CLAUDE, one as typeof word)).toBe(why);
+  }
+  for (const to of [null, { title: 7 }, { title: "x".repeat(121) }, { isDone: "yes" }]) {
+    await expect(board.talk?.change("a", to as object)).rejects.toThrow(/must be/);
+  }
+  expect([told(), now()[0]?.count, now()[0]?.title]).toEqual([before, 1, "Hello"]);
+  expect(board.talks.say(CLAUDE, word)).toBeUndefined();
+  expect(now()[0]?.count).toBe(2);
+});
+
 it("gets another name, and can be done", async () => {
   const { board, say, now } = open();
   await say(board, "1", "a", "Look");

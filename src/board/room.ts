@@ -22,7 +22,7 @@ import {
 } from "#board/beside";
 import { knownHand, wrongSent } from "#board/check";
 import { whyHeld } from "#board/held";
-import { wrongTreeSize } from "#board/limits";
+import { type BesideNow, wrongLetters, wrongTreeSize } from "#board/limits";
 import {
   followInRoom,
   keptOf,
@@ -210,13 +210,16 @@ export class Room {
     if (why.isTaken || (why.wrong.length > 0 && isAllOrNone(taken, sent, by))) {
       return this.refuse(sent, why);
     }
-    const tooBig = wrongTreeSize(before, answer.tree, answer.moved);
+    const beside = this.signed(taken.beside, sent, by, answer);
+    const next = this.besideAfter(answer.moved, beside, by);
+    const tooBig =
+      wrongTreeSize(before, answer.tree, answer.moved) ??
+      wrongLetters([before, this], [answer.tree, next]);
     if (tooBig !== undefined) {
       return this.refuse(sent, { wrong: [...why.wrong, tooBig] });
     }
-    const beside = this.signed(taken.beside, sent, by, answer);
     const besideBack = snapshotBeside(beside, this.places, this.notes, before);
-    const isOther = answer.tree !== before || this.hasBesideChange(beside, by);
+    const isOther = answer.tree !== before || next.isOther;
     if (!isOther && sent.undoes === undefined) {
       return this.refuse(sent, why);
     }
@@ -477,12 +480,17 @@ export class Room {
     return undefined;
   }
 
-  private hasBesideChange(beside: Beside | undefined, by: Who): boolean {
-    if (!beside) {
-      return false;
+  /** What would stand beside the drawing after a stroke, and whether the stroke itself changes something of it. */
+  private besideAfter(
+    moved: Moved,
+    beside: Beside | undefined,
+    by: Who,
+  ): BesideNow & { readonly isOther: boolean } {
+    if (!beside && moved.size === 0) {
+      return { places: this.places, notes: this.notes, isOther: false };
     }
-    const places = new Map(this.places);
-    const notes = new Map(this.notes);
-    return applyBeside(beside, places, notes, by);
+    const [places, notes] = [new Map(this.places), new Map(this.notes)];
+    moveBesideState(moved, places, notes);
+    return { places, notes, isOther: applyBeside(beside, places, notes, by) };
   }
 }

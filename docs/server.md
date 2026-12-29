@@ -57,7 +57,7 @@ function onHand(hand: Hand, who: Who, page: string): void {
 
 - **Whoever comes gets `room.start()` first.** That's the whole board as plain data. Keep the same somewhere from time to time, with all that is in it, and begin with it after a restart.
 - **`room.take` looks at each stroke before it does it.** What isn't one, it refuses. So nobody has to check what comes from outside.
-- **A board can get so large, and no larger:** 2,000 boxes on a page, 10,000 with all that its parts repeat, and 100,000 on all pages together. It has 500,000 letters at most. A stroke that goes beyond that is refused, and says why. Taking something away always works.
+- **A board can get so large, and no larger:** 2,000 boxes on a page, 10,000 with all that its parts repeat, and 100,000 on all pages together. It has 500,000 letters at most: all names, words, states and addresses in the drawing, and all remarks beside it. A stroke that goes beyond that is refused, and says why. Taking something away always works.
 - **A stroke that takes longer than a second is refused as a whole,** because nobody else gets an answer from your server meanwhile. `room.patience` is that time in milliseconds, so with many boards on one server, say less: `room.patience = 200`.
 - **`room.hold` hears what a hand does,** and gives back what the others may hear of it: nothing when it isn't one. As long as somebody types in a box, nobody can take that away. `room.leave(page)` is for whoever has gone, and a page that says nothing for four seconds lets go as well.
 - **The `Room` writes who has said something,** and no page can choose that. Only an agent's stroke can name somebody else, such as "Ada, in the chat". When it changes words that are there already, its own name stands above them.
@@ -92,6 +92,7 @@ function open(start: Start): Room | undefined {
 ## Threads
 
 - **A `TalkRoom` beside the `Room` does all of `talk` in memory.** `talks.seat(who)` is the `talk` for one of them, and `talks.follow()` belongs behind each stroke.
+- **`say` and `change` of a seat look at what comes, too.** They reject what isn't a word, or one with more than 10,000 letters or 50 boxes, and the error says why. `talks.say(agent, word)` is for what your own server says for an agent, and gives the reason back.
 - **Each thread points at boxes with pins of its own,** 1, 2, 3, and one sees those only while it's open. The server counts them, and lets them go along when a box gets another name or another place. It also says whose matter a thread is (`with`), so that only one agent answers.
 - **An agent asks something with a word that has `asks: true`.** The next word in that thread is the answer.
 - **A note at a box is what the drawing itself says,** for whoever builds it one day: `{ id, says: "Never works without a line", on: "Lesson.Save" }`. On the board it's a small folded corner, and a press reads it.
