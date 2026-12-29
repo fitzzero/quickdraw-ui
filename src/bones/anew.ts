@@ -1,5 +1,6 @@
 // Boxes and trees made anew. Only what is on the way to a change becomes a new object, and
 // everything else is shared. So whoever compares sees at once what has stayed.
+import { renewed } from "#bones/remembered";
 import type { Box, Tree } from "#bones/tree";
 
 /** The old list when the new one holds the same things. */
@@ -45,5 +46,6 @@ export function within(tree: Tree, into: string, anew: (list: Boxes) => Boxes): 
       : list.map((box) =>
           box.name === first ? withInside(box, go(box.inside ?? [], names)) : box,
         );
-  return { ...tree, boxes: go(tree.boxes, into === "" ? [] : into.split(".")) };
+  const boxes = go(tree.boxes, into === "" ? [] : into.split("."));
+  return { ...tree, boxes: renewed(boxes, tree.boxes) };
 }

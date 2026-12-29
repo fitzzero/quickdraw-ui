@@ -1,5 +1,6 @@
 // How long `Copy` takes to hear incoming strokes on a 4,750-box board with 20 waiting strokes, and
-// to send and confirm 200 waiting strokes on a 200-box board. Run by hand while nothing else runs:
+// to send and confirm 200 waiting strokes on a 200-box board. And how long `Room` takes for one stroke
+// with 500 changes on a page with 2,000 boxes. Run by hand while nothing else runs:
 // node scripts/speed-board.ts
 import { Copy } from "#board/copy";
 import { Room } from "#board/room";
@@ -126,6 +127,34 @@ function time200Drain(startText: string): { readonly copyMs: number; readonly to
   return { copyMs, totalMs: performance.now() - startAll };
 }
 
+/** The largest page there can be: all in one row, or in groups of ten. */
+function make2000Page(isInRow: boolean): Tree {
+  const item = (k: number): Box => ({ name: `Item${k}`, kind: "text", words: "Hello" });
+  const inside: readonly Box[] = isInRow
+    ? Array.from({ length: 1999 }, (_, k) => item(k))
+    : Array.from({ length: 199 }, (_g, g) => ({
+        name: `Group${g}`,
+        inside: Array.from({ length: 9 }, (_b, b) => item(b)),
+      }));
+  return { boxes: [{ name: "Home", kind: "screen", inside }], arrows: [] };
+}
+
+function time500Changes(tree: Tree): number {
+  const room = new Room({ n: 0, text: writeText(tree), beside: {} }, () => 0);
+  const paths = entries(tree).flatMap(({ path, box }) => (box.kind === "text" ? [path] : []));
+  const changes = Array.from({ length: 500 }, (_, k): Change => {
+    const box = paths[(k * 3) % paths.length] as string;
+    return { do: "set", box, facts: { wide: 100 + k } };
+  });
+  const start = performance.now();
+  const { wrong } = room.take({ id: "much", page: "p-ben", at: 0, changes }, BEN);
+  const time = performance.now() - start;
+  if (wrong.length > 0) {
+    throw new Error(wrong.join());
+  }
+  return time;
+}
+
 const board4750 = make4750Board();
 const otherPage = timeIncomingHear(board4750, 200, (k) => ({
   do: "set",
@@ -152,6 +181,11 @@ const drains = Array.from({ length: 25 }, () => time200Drain(text200));
 const copyDrains = drains.map((d) => d.copyMs);
 const totalDrains = drains.map((d) => d.totalMs);
 
+const [inRow, inGroups] = [true, false].map((isInRow) => {
+  const page = make2000Page(isInRow);
+  return Array.from({ length: 9 }, () => time500Changes(page));
+}) as [number[], number[]];
+
 console.log(`${entries(board4750).length} boxes on the board, 20 waiting strokes on Page1`);
 console.log(
   `another page: ${at(otherPage, 0.5)}, the slowest 5% ${at(otherPage, 0.95)}. The limit is 5 ms`,
@@ -169,3 +203,6 @@ console.log(
   `Copy work: ${at(copyDrains, 0.5)}, the slowest 5% ${at(copyDrains, 0.95)}. The limit is 500 ms`,
 );
 console.log(`Copy + Room.take: ${at(totalDrains, 0.5)}, the slowest 5% ${at(totalDrains, 0.95)}`);
+console.log(
+  `one stroke with 500 changes on a page with 2,000 boxes: ${at(inRow, 0.5)} when all are in one row, ${at(inGroups, 0.5)} in groups. A room takes ${new Room(undefined, () => 0).patience} ms at most`,
+);

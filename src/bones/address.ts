@@ -1,24 +1,7 @@
 // Addresses: how a name finds its box, and how short an address can be.
-import { remembered } from "#bones/remembered";
+import { type Around, onPage } from "#bones/on-page";
+import { afterFew } from "#bones/remembered";
 import { type Arrow, type Box, entriesOf, type Entry, type Tree } from "#bones/tree";
-
-/** A page and everything in it, by their addresses. A change costs its own page, and never the board. */
-const byPath = remembered(
-  (top): ReadonlyMap<string, Entry> => new Map(entriesOf(top).map((entry) => [entry.path, entry])),
-);
-/** By their names. Whoever has whole addresses never needs these. */
-const byName = remembered((top): ReadonlyMap<string, readonly Entry[]> => {
-  const all = new Map<string, Entry[]>();
-  for (const entry of entriesOf(top)) {
-    const others = all.get(entry.box.name);
-    if (others) {
-      others.push(entry);
-    } else {
-      all.set(entry.box.name, [entry]);
-    }
-  }
-  return all;
-});
 
 /** Whether the box at this path is that other one, or inside it. */
 export const isIn = (path: string, outer: string): boolean =>
@@ -48,44 +31,55 @@ export const DEEPEST = 100;
 export const wrongLevel = (level: number): string | undefined =>
   level < DEEPEST ? undefined : `a drawing is at most ${DEEPEST} levels deep`;
 
+/** The page that a whole address begins with. */
+function pageOf({ boxes }: Tree, path: string): Box | undefined {
+  const [first] = path.split(".", 1);
+  return boxes.find(({ name }) => name === first);
+}
 /** The box at exactly this address. A short one finds nothing here, so it can't find another box. */
 export function entryAt(tree: Tree, path: string): Entry | undefined {
-  const [first] = path.split(".", 1);
-  const top = tree.boxes.find(({ name }) => name === first);
-  return top && byPath(top).get(path);
+  const page = pageOf(tree, path);
+  return page && onPage(page).at(path);
 }
-
 /** The box at this address and everything in it, in order. */
 export function entriesIn(tree: Tree, path: string): readonly Entry[] {
-  const exact = entryAt(tree, path);
-  if (!exact?.box.inside) {
-    return exact ? [exact] : [];
-  }
-  const [first] = path.split(".", 1);
-  const top = tree.boxes.find(({ name }) => name === first);
-  return top ? entriesOf(top).filter((entry) => isIn(entry.path, path)) : [];
+  const page = pageOf(tree, path);
+  return page ? onPage(page).within(path) : [];
 }
 
-/** Whether these names stand in a path, one after another. It may have others in between. */
-function hasAll(path: string, names: readonly string[]): boolean {
-  if (names.length === 0) {
-    return true;
+/** The boxes of a page by their names. Whoever has whole addresses never needs these. */
+const byName = afterFew((page): ReadonlyMap<string, readonly Entry[]> => {
+  const all = new Map<string, Entry[]>();
+  for (const entry of entriesOf(page)) {
+    const others = all.get(entry.box.name);
+    if (others) {
+      others.push(entry);
+    } else {
+      all.set(entry.box.name, [entry]);
+    }
   }
-  let next = 0;
-  for (const name of path.split(".")) {
-    next += name === names[next] ? 1 : 0;
+  return all;
+});
+/** Whether something stands in boxes with these names, one in the other. There can be others in between. */
+function isUnder(home: Around | undefined, names: readonly string[]): boolean {
+  let left = names.length;
+  for (let one = home; one && left > 0; one = one.parent) {
+    left -= one.box.name === names[left - 1] ? 1 : 0;
   }
-  return next === names.length;
+  return left === 0;
 }
-
 /** The boxes an address fits, one after another, so that nobody has to look at more than needed. */
 export function* fits(tree: Tree, address: string): Generator<Entry> {
   const outer = address.split(".");
   const last = outer.pop() ?? "";
-  for (const top of tree.boxes) {
-    const all = byName(top);
+  for (const page of tree.boxes) {
+    const all = byName(page);
+    if (!all) {
+      yield* onPage(page).those(({ name }, home) => name === last && isUnder(home, outer));
+      continue;
+    }
     for (const entry of all.has(outer[0] ?? last) ? (all.get(last) ?? []) : []) {
-      if (hasAll(around(entry.path), outer)) {
+      if (isUnder(entry.parent, outer)) {
         yield entry;
       }
     }

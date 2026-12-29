@@ -1,6 +1,7 @@
 // How large a board can get. What it costs to show one is known before anybody does, so nobody's window stops at it.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Change } from "#bones/act";
+import { onPage } from "#bones/on-page";
 import type { Box, Facts } from "#bones/tree";
 import { Copy } from "#board/copy";
 import { Room } from "#board/room";
@@ -169,6 +170,43 @@ describe("a stroke that takes too long", () => {
     expect(take(room, ...many.slice(5, 11)).wrong).toEqual([
       expect.stringContaining("too much in one go"),
     ]);
+  });
+
+  it("isn't one with hundreds of changes on a large page, because nobody lists its boxes for each of them", () => {
+    const card = (k: number): string =>
+      `  Card ${k}: row\n    Name: text "Ada"\n    More: button "…"\n`;
+    const menu = "  Menu: 100 wide, over Home, below Card 1.More\n  Again: same as Card 1\n";
+    const room = roomOf(
+      `Home: screen\n${Array.from({ length: 650 }, (_, k) => card(k)).join("")}${menu}`,
+    );
+    const changes = Array.from({ length: 50 }, (_, k): readonly Change[] => [
+      { do: "set", box: `Home.Card ${k}.Name`, facts: { words: `Ada ${k}`, wide: 100 } },
+      { do: "set", box: k % 2 === 0 ? "Home.Menu" : "Home.Again", facts: { wide: 100 + k } },
+      {
+        do: "add",
+        into: `Home.Card ${k}`,
+        box: { name: "New", near: [{ side: "below", to: `Home.Card ${k}.More` }], over: "Home" },
+      },
+      { do: "rename", box: `Home.Card ${k}.More`, name: "Less" },
+      { do: "move", box: `Home.Card ${k}`, place: { after: "Home.Card 600" } },
+      {
+        do: "connect",
+        arrow: { from: `Home.Card ${k}`, to: `Home.Card ${k + 100}`, does: "opens" },
+      },
+      { do: "remove", box: `Home.Card ${k + 300}` },
+    ]).flat();
+    // Every page of a new board is listed once. From then on, only what has changed is another one.
+    expect(take(room, add({ name: "First" }, "Home")).wrong).toEqual([]);
+    const kind = Object.getPrototypeOf(onPage({ name: "Any" })) as { all: () => void };
+    const all = vi.spyOn(kind, "all");
+    for (const one of changes.slice(0, 7)) {
+      expect(take(room, one).wrong).toEqual([]);
+    }
+    expect(all).not.toHaveBeenCalled();
+    expect(take(room, ...changes.slice(7)).wrong).toEqual([]);
+    // Once at the end is fine: somebody looks at all that has changed, to say what the stroke keeps.
+    expect(all.mock.calls.length).toBeLessThan(3);
+    all.mockRestore();
   });
 
   it("is no matter where nobody else waits for an answer", async () => {

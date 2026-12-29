@@ -34,4 +34,4 @@ These scripts run by hand, while nothing else runs, and with `bun run dev` besid
 | `node scripts/speed-looks.mjs`    | What a picture of each look costs the graphics card                  |
 | `node scripts/speed-pictures.mjs` | A large board, while somebody zooms, pushes it and carries ten pages |
 | `node scripts/speed-land.ts`      | How long a board takes to find the place for a box                   |
-| `node scripts/speed-board.ts`     | How long a board takes to hear what others draw                      |
+| `node scripts/speed-board.ts`     | How long a board takes to hear what others draw, and a large stroke  |
