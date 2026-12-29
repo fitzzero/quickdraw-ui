@@ -79,12 +79,13 @@ it("has a piece of floor for whatever stands somewhere, also where nothing has r
 
 it("makes what is twice as much twice as high, or four times as much when an app wants to see what is small", () => {
   const heightOf = (high: number, grows?: "root" | "even"): number =>
-    tallOf({ says: "", things: [], most: 8, grows }, high) - 9;
-  expect(heightOf(8)).toBe(291);
-  expect(heightOf(8) / heightOf(4)).toBeCloseTo(2, 9);
+    tallOf({ says: "", things: [], most: 8, grows }, high);
+  expect(heightOf(8)).toBe(300);
+  expect([heightOf(8) / heightOf(4), heightOf(2) / heightOf(1)]).toEqual([2, 2]);
   expect(heightOf(3, "even")).toBe(heightOf(3));
   expect(heightOf(8, "root") / heightOf(2, "root")).toBeCloseTo(2, 9);
-  expect([heightOf(0), heightOf(-3), heightOf(800)]).toEqual([0, 0, 291]);
+  // What is almost nothing can still be seen.
+  expect([heightOf(0), heightOf(-3), heightOf(0.1), heightOf(800)]).toEqual([9, 9, 9, 300]);
 });
 
 it("knows where a point of a plot is", () => {

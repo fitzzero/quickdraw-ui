@@ -10,7 +10,7 @@ import type { Feet } from "#scene/order";
 export const [WIDE, DEEP, TALL] = [790, 480, 300];
 /** Between two plots, and between the edge of one and what stands on it: a part of how wide it is, up to so many. */
 const [GAP, EDGE, THIN] = [14, 5, 0.03];
-/** What is almost nothing still has some height. */
+/** What is almost nothing is still so high. All others are exactly as high as their number says. */
 const LEAST = 9;
 /** So many plots stand beside each other. When there are many more, they stand in rows. */
 const ROW = 6;
@@ -123,11 +123,10 @@ export const insideOf = ({ left, right, near, far }: Feet): Feet => {
 export const coversIn = ({ each }: Land): number => each * COVERS;
 export const tallOf = ({ most, grows = "even" }: SceneOptions, high: number): number => {
   const part = Math.max(0, Math.min(1, high / (most || 1)));
-  return LEAST + (TALL - LEAST) * (grows === "root" ? Math.sqrt(part) : part);
+  return Math.max(LEAST, TALL * (grows === "root" ? Math.sqrt(part) : part));
 };
 /** How high something is that stands so tall there, from 0 to 1. */
-export const highIn = (tall: number): number =>
-  Math.max(0, Math.min(1, (tall - LEAST) / (TALL - LEAST)));
+export const highIn = (tall: number): number => Math.max(0, Math.min(1, tall / TALL));
 const FLOOR: Feet = { left: -WIDE / 2, right: WIDE / 2, near: -DEEP / 2, far: DEEP / 2 };
 /** Where a point is in space that counts from 0 to 1 over a plot, or over the whole floor. */
 export function spotOn({ plots }: Land, [x, y, z]: Spot, id?: Id): Spot {
