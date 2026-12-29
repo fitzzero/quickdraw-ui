@@ -105,8 +105,7 @@ const BASE = [
   // What lies on top has all of the box below it, and is only where it sits.
   ".qd .o{position:absolute;z-index:3;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow:visible;display:flex;flex-direction:column;pointer-events:none}",
   ".qd>:not(canvas)>.o{padding-bottom:var(--qd-cover,0px)}",
-  ".qd .o>*{pointer-events:auto}",
-  ".qd dialog.o{pointer-events:auto}",
+  ".qd .o>:not([data-through]),.qd dialog.o{pointer-events:auto}",
   ".qd dialog.o:not([open]){display:none}",
   ".qd [role=switch]{position:relative}",
   // A menu at its button has its place in the box below by itself, because it has to find its button in there.

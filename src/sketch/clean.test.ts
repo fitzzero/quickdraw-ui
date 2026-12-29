@@ -92,16 +92,23 @@ it("writes all that a pencil gets as numbers and colors", () => {
     sheet: [way, below, { ...inks, covers: 0.5, edge: 0.4 }],
   };
   const dot = [[5, 5], [5, 5], { ink: 0x336699ff, thick: 0, glow: 12, shine: 0.8 }];
-  const drawnWith = ({ beam, box, line, sheet, again }: Drawn & { again: readonly unknown[] }) =>
+  const [ball, tube] = [
+    [[5, 5], [5, 5], { ink: 0x336699ff, thick: 9, deep: 1, glow: 12, covers: 1 }],
+    [way, { ...inks, thick: 9, deep: 0.6, glow: 12, shine: 0.8, covers: 0.5 }],
+  ];
+  type More = Readonly<Record<"dot" | "ball" | "tube", readonly unknown[]>>;
+  const drawnWith = ({ beam, box, line, sheet, ...more }: Drawn & More) =>
     sketch("", (pen) => {
       const own = pen as unknown as Record<keyof Pencil, (...what: readonly unknown[]) => void>;
       own.box(...box);
       own.beam(...beam);
       own.line(...line);
       own.sheet(...sheet);
-      own.beam(...again);
+      own.beam(...more.dot);
+      own.beam(...more.ball);
+      own.line(...more.tube);
     });
-  expect(expectClean({ ...all, again: dot }, drawnWith)).toBeGreaterThan(200);
+  expect(expectClean({ ...all, dot, ball, tube }, drawnWith)).toBeGreaterThan(300);
 });
 
 it("writes all numbers of a chart, and of a scene, as numbers", () => {

@@ -529,10 +529,14 @@ function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes
 }
 /**
  * Whether somebody uses what code draws there, or it hears of a finger. What they use by its own keys is no picture, and what
- * stands in it can be read.
+ * stands in it can be read. When it does neither and lies on top, every hand goes through it to what is below.
  */
 function sketchedIn(part: Part, cell: Cell, name: string): Attributes {
-  const { isUsed: isTaken = false, isPointed = false } = sketchOf(part, cell) ?? {};
-  const about = { "data-used": mark(isTaken), "data-pointed": mark(isPointed) };
+  const sketch = sketchOf(part, cell);
+  const { isUsed: isTaken = false, isPointed = false } = sketch ?? {};
+  const about = {
+    ...{ "data-used": mark(isTaken), "data-pointed": mark(isPointed) },
+    "data-through": mark(isLifted(cell) && sketch !== undefined && !isTaken && !isPointed),
+  };
   return isTaken ? { ...about, role: "group", tabindex: "0", "aria-label": name } : about;
 }

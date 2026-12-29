@@ -7,8 +7,9 @@
 // they get thick. So a line is as sharp on something that leans as beside it. The math stays plain, because the same
 // lines have to work in Metal.
 import { NEAREST, TIE } from "#engine/places";
+import { BRIGHT, DARK, DARKEST, FALLS, REACHES, SHINES, SPOT } from "#engine/round";
 import { GAPS, type Program } from "#engine/shader";
-import { LINK, MORE, PARTS, SHAPE, SHEET } from "#engine/shape";
+import { GLOW, LINK, MORE, PARTS, SHAPE, SHEET } from "#engine/shape";
 
 /** A sheet is drawn so many pixels of the screen beyond its edges, or they couldn't end softly. */
 const BEYOND = 4;
@@ -123,12 +124,15 @@ void main() {
       one = vec4(two.xy, one.zw);
       two = around;
     }
-    // Light covers nothing. It only adds to what is there.
-    float glow = float(more.y & 0x7fffu) / 16.0 * scale;
-    float covers = glow > 0.0 ? 0.0 : 1.0;
+    // Light covers nothing, and only adds to what is there. A soft shadow does cover that.
+    bool shines = what == ${GLOW}u;
+    float glow = shines ? float(more.y & 0x7fffu) / 16.0 * scale : 0.0;
+    float covers = shines ? float(more.x) / 255.0 : 1.0;
     inside = light(fill, covers);
     rim = light(edge, covers);
-    sizes = vec4(float(more.x) / 16.0 * scale, glow, scale, float(what));
+    // How far it shines. Below zero, that's how round it is, because nothing is both.
+    float other = shines ? glow : float(more.y) / -255.0;
+    sizes = vec4(shines ? 0.0 : float(more.x) / 16.0 * scale, other, scale, float(what));
     sizes.w += more.y > 0x7fffu ? ${GAPS}.0 : 0.0;
     vec2 way = unit(one.zw - one.xy);
     way = way == vec2(0.0) ? vec2(1.0, 0.0) : way;
@@ -241,6 +245,16 @@ vec3 sheetAt(vec2 at) {
   }
   return vec3(body.x * body.y, clamp(part, 0.0, 1.0), clamp(sizes.z + 0.5 + near, 0.0, 1.0));
 }`;
+const BODY = `/* Light falls on something round: along a tube, it's the same everywhere. src/engine/round.ts has the numbers. */
+vec4 rounded(vec4 ink, vec2 at) {
+  vec2 way = unit(one.zw - one.xy);
+  vec2 from = at - one.xy;
+  from = (from - way * dot(from, way)) * 2.0 / max(sizes.x, 1.0) - vec2(${SPOT.join(", ")});
+  float far = dot(from, from);
+  float shine = max(1.0 - far / ${REACHES ** 2}, 0.0);
+  vec3 lit = ink.rgb * mix(1.0, max(${BRIGHT} - ${FALLS} * far, ${DARK}), -sizes.y);
+  return vec4(min(lit - ink.a * ${SHINES} * sizes.y * shine * shine, ink.a), ink.a);
+}`;
 const FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 point;
@@ -264,6 +278,7 @@ float crossed(vec2 a, vec2 b) {
 }
 ${LINES}
 ${SHEETS}
+${BODY}
 float outside(vec2 at, vec4 area, float round) {
   vec2 reach = (area.zw - area.xy) * 0.5;
   float corner = min(round, min(reach.x, reach.y));
@@ -284,7 +299,12 @@ void main() {
     color *= sheet.x;
   } else {
     vec2 line = lineAt(at);
-    color = mix(inside, rim, line.y) * line.x;
+    color = mix(inside, rim, line.y);
+    if (sizes.y > 0.0 && color.a > 0.0) {
+      // The pieces of a shadow lie on each other where they meet. This way, that's as dark there as with one piece for all of them.
+      line.x = (1.0 - pow(1.0 - min(color.a, ${DARKEST}), line.x)) / color.a;
+    }
+    color = (sizes.y < 0.0 ? rounded(color, at) : color) * line.x;
   }
   // What is dark has few steps from one color to the next, and one sees each of them. A bit of grain hides that.
   float grain = fract(52.9829189 * fract(dot(at + one.xy * 7.0, vec2(0.06711056, 0.00583715))));

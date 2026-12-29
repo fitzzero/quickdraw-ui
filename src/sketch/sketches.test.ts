@@ -4,7 +4,7 @@ import { drawing, picture, screen } from "#draw/index";
 import { layPage } from "#engine/fixture";
 import type { Part } from "#engine/given";
 import type { Lights } from "#engine/lights";
-import { closed, type Live, type Moment, type OwnSketch } from "#engine/sketch";
+import { closed, type Live, type Moment, type OwnSketch, type Stage } from "#engine/sketch";
 import { bones } from "#skin/bones";
 import { type SketchOptions, KIT, sketch as sketchOf } from "#sketch/sketch";
 import { Desk } from "#sketch/sketches";
@@ -21,6 +21,8 @@ const moment = (time: number, more: Partial<Moment> = {}): Moment => ({
   ...{ time, isCalm: false, isFlat: false, paper: bones.paper },
   ...more,
 });
+/** Nothing is scrolled, and no list is there. */
+const STILL: Stage = { scrolledTo: () => 0, rowsOf: () => [] };
 interface Test {
   desk: Desk;
   part: Part;
@@ -36,7 +38,7 @@ function newPage(): Test {
   const { part } = layPage(Page, "Home", { wide: 300, high: 200 }, { values: {} });
   const desk = new Desk({
     page: () => part,
-    rowWith: () => undefined,
+    listAt: () => undefined,
     report: (error) => errors.push(error),
     refresh: () => drawn.push("again"),
   });
@@ -53,7 +55,7 @@ function newPage(): Test {
       ),
     see: (own, time, more) => {
       part.given[OWN] = own;
-      desk.begin(moment(time, more));
+      desk.begin(moment(time, more), STILL);
       desk.shapesIn(part, OWN);
       return desk.wait(time);
     },
@@ -248,7 +250,7 @@ it("draws one only once for each picture, however often somebody asks for it the
   });
   part.given[OWN] = own;
   for (const time of [0, 16, 32]) {
-    desk.begin(moment(time));
+    desk.begin(moment(time), STILL);
     desk.shapesIn(part, OWN);
     desk.shapesIn(part, OWN);
   }
@@ -322,13 +324,13 @@ it("keeps where somebody is in what lies behind the page, and brings them back t
   expect(desk.place()).toBeUndefined();
   desk.goTo({ around: 1 });
   desk.lie(own);
-  desk.begin(moment(0));
+  desk.begin(moment(0), STILL);
   desk.shapesIn(part, 0);
   expect(desk.place()).toEqual({ around: 5 });
   desk.goTo({ around: 2 });
   expect(went).toEqual([{ around: 2 }]);
   desk.lie(undefined);
-  desk.begin(moment(16));
+  desk.begin(moment(16), STILL);
   desk.shapesIn(part, 0);
   expect(desk.place()).toBeUndefined();
 });
@@ -342,7 +344,7 @@ it("gives boxes their places again when the engine is back, also after paper", (
   });
   part.given[OWN] = own;
   const seated = (time: number): boolean => {
-    desk.begin(moment(time));
+    desk.begin(moment(time), STILL);
     desk.shapesIn(part, OWN);
     return desk.seatOf(part, OTHER) !== null;
   };
@@ -361,7 +363,7 @@ it("says whether one sees something else behind the page", () => {
     make("sky", { key: 2 }),
   ] as [OwnSketch, OwnSketch, OwnSketch];
   expect([desk.lie(undefined), desk.lie(sand)]).toEqual([false, true]);
-  desk.begin(moment(0));
+  desk.begin(moment(0), STILL);
   desk.shapesIn(part, 0);
   expect([desk.lie(also), desk.lie(sky), desk.lie(undefined)]).toEqual([false, true, true]);
   // It was gone, so one sees it again.
@@ -386,7 +388,7 @@ it("lets only what one sees right now fly to the next one, and never what was th
   /** Says how much one sees of the page after each picture. */
   const see = (behind: OwnSketch | undefined, time: number): number => {
     desk.lie(behind);
-    desk.begin(moment(time));
+    desk.begin(moment(time), STILL);
     desk.shapesIn(part, 0);
     return desk.much();
   };
@@ -406,7 +408,7 @@ it("lets only what one sees right now fly to the next one, and never what was th
 it("knows the sketch of a row that is a picture itself, also while the first page is still being written", () => {
   const { part, make } = newPage();
   const desk = new Desk({
-    ...{ page: () => undefined, rowWith: () => undefined },
+    ...{ page: () => undefined, listAt: () => undefined },
     ...{ report: () => undefined, refresh: () => undefined },
   });
   desk.goTo({ around: 1 });

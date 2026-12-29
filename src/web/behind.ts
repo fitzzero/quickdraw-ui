@@ -39,8 +39,8 @@ export class Behind {
   /** Brings its element in line, on the page that there is now. */
   stand(): void {
     const { sketch } = this;
-    const { root, part, ...twin } = this.twin;
-    const home = twin.elementAt(part, 0);
+    const twin = this.page.twin();
+    const home = twin.elementAt(twin.part, 0);
     const known = home.querySelector<HTMLElement>(":scope>.qd-behind") ?? undefined;
     this.keepSideways(sketch?.isUsed === true || sketch?.isPointed === true);
     if (!sketch?.isUsed) {
@@ -62,7 +62,7 @@ export class Behind {
     }
     if (!this.isHeard) {
       this.isHeard = true;
-      this.listen(root);
+      this.listen(twin.root);
     }
   }
   /** A finger that goes to the side is for the scene, unless something else lies there. The page's element belongs to the app. */
@@ -75,11 +75,6 @@ export class Behind {
       style.touchAction = this.before;
       this.before = undefined;
     }
-  }
-  private get twin(): Pick<Twin, "root" | "part" | "elementAt" | "zoom"> {
-    const { page } = this;
-    const { root, part, zoom } = page.twin();
-    return { root, part, zoom, elementAt: (...at) => page.twin().elementAt(...at) };
   }
   private listen(root: HTMLElement): void {
     const isUsed = (): boolean => this.sketch?.isUsed === true;
@@ -109,7 +104,7 @@ export class Behind {
   }
   /** Where a hand is, from the corner of the page. */
   placeOf({ clientX, clientY }: Pick<MouseEvent, "clientX" | "clientY">): Point {
-    const { root, zoom } = this.twin;
+    const { root, zoom } = this.page.twin();
     const { left, top } = root.getBoundingClientRect();
     return [(clientX - left) / zoom, (clientY - top) / zoom];
   }
