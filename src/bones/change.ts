@@ -1,8 +1,8 @@
 // Small changes to a drawing, as data. The answer says what each one did, and has what takes it back. Lines from
 // somebody who writes are in `lines.ts`: a board never gets any, so it doesn't bring along what reads them.
 import { act, attempt, type Change, type Did, Refused, type Step } from "#bones/act";
-import { around, entriesIn, isIn, join } from "#bones/address";
 import type { WrongLine } from "#bones/text";
+import { Trail } from "#bones/trail";
 import { entriesOf, type Tree } from "#bones/tree";
 
 export interface ChangedTree {
@@ -37,77 +37,49 @@ type Turn = readonly [
 ];
 /** The same for whatever comes down to such changes. Each of them can also write into `wrong` by itself. */
 export function inTurn(tree: Tree, turns: readonly Turn[], wrong: WrongLine[] = []): ChangedTree {
-  const did: Did[] = [];
-  const trail = new Trail();
-  let now = tree;
-  for (const [line, doIt] of turns) {
-    const step = doIt(now);
-    if (step instanceof Refused) {
-      wrong.push({ line, what: step.message });
-    } else if (step) {
-      for (const one of "tree" in step ? [step] : step) {
-        const { says, done, back } = one;
-        did.push({ says, done, back });
-        trail.follow(now, one);
-        now = one.tree;
-      }
-    }
-  }
-  const count = now.boxes.reduce((sum, top) => sum + entriesOf(top).length, 0);
-  wrong.sort((a, b) => a.line - b.line);
-  return { tree: now, did, same: count - trail.touched.size, moved: trail.moved(), wrong };
+  const run = new Run(tree, wrong);
+  turns.forEach((turn) => run.go(turn));
+  return run.answer();
 }
-
-/** Knows where the boxes were before the first change. */
-class Trail {
-  /** The boxes that a change was about, by where they are now. */
-  readonly touched = new Set<string>();
-  /** Where a box was, by where it is now. A new one was nowhere. */
-  private readonly before = new Map<string, string | undefined>();
-  /** Where the boxes were that are gone, and among them those that went because they were empty. */
-  private readonly gone = new Set<string>();
-  private readonly empty = new Set<string>();
-
-  follow(tree: Tree, { from, to, tree: next, done }: Step): void {
-    if (next === tree) {
-      return;
-    }
-    const old = from === undefined ? [] : entriesIn(tree, from).map(({ path }) => path);
-    const were = old.map((path) => (this.before.has(path) ? this.before.get(path) : path));
-    const wereTouched = old.map((path) => this.touched.delete(path));
-    for (const path of old) {
-      this.before.delete(path);
-    }
-    // What is inside a box goes along in the same order.
-    const now = to === undefined ? [] : entriesIn(next, to).map(({ path }) => path);
-    for (const [k, path] of now.entries()) {
-      this.before.set(path, were[k]);
-      if (k === 0 || from === undefined || wereTouched[k]) {
-        this.touched.add(path);
-      }
-    }
-    const [was] = were;
-    if (done.do === "remove" && was !== undefined) {
-      (done.ifEmpty ? this.empty : this.gone).add(was);
-    }
+/** What was done, and which addresses are others by that. */
+interface Done extends Pick<Did, "done"> {
+  readonly moved: () => ChangedTree["moved"];
+}
+function movedBy(tree: Tree, step: Step): ChangedTree["moved"] {
+  const trail = new Trail();
+  trail.follow(tree, step);
+  return trail.moved();
+}
+/** Does one thing after another. So whoever has to know in between what came of the last one needn't do it twice. */
+export class Run {
+  tree: Tree;
+  private readonly did: Did[] = [];
+  private readonly trail = new Trail();
+  private readonly wrong: WrongLine[];
+  constructor(tree: Tree, wrong: WrongLine[] = []) {
+    [this.tree, this.wrong] = [tree, wrong];
   }
-  moved(): ReadonlyMap<string, string> {
-    const moved = new Map(
-      [...this.before].flatMap(([now, was]) =>
-        was === undefined || was === now ? [] : [[was, now] as const],
-      ),
-    );
-    for (const was of this.empty) {
-      let home = around(was);
-      while (this.empty.has(home)) {
-        home = around(home);
-      }
-      // Around a page, there is no box.
-      if (home !== "") {
-        moved.set(was, join(moved.get(home) ?? home, ""));
-        [...this.gone].filter((one) => isIn(one, was)).forEach((one) => moved.set(one, one));
-      }
+  /** Does the next one, and gives back what it did step by step: nothing when it can't be done. */
+  go([line, doIt]: Turn): readonly Done[] {
+    const step = doIt(this.tree);
+    if (step instanceof Refused) {
+      this.wrong.push({ line, what: step.message });
+      return [];
     }
-    return moved;
+    const steps = step && "tree" in step ? [step] : (step ?? []);
+    return steps.map((one) => {
+      const { tree, did, trail } = this;
+      const { says, done, back } = one;
+      did.push({ says, done, back });
+      trail.follow(tree, one);
+      this.tree = one.tree;
+      return { done, moved: () => movedBy(tree, one) };
+    });
+  }
+  answer(): ChangedTree {
+    const { tree, did, trail, wrong } = this;
+    const count = tree.boxes.reduce((sum, top) => sum + entriesOf(top).length, 0);
+    wrong.sort((a, b) => a.line - b.line);
+    return { tree, did, same: count - trail.touched.size, moved: trail.moved(), wrong };
   }
 }

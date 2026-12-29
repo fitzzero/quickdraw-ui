@@ -1,12 +1,12 @@
 // What one says to a page that runs, and what it says back.
 import type { Filled } from "#draw/fill";
 import type { Checks } from "#engine/checks";
-import type { Opened, Screen } from "#engine/screen";
+import type { Screen } from "#engine/screen";
 import type { Skin } from "#skin/skin";
 import type { PagePlace } from "#web/place";
 
 export type { Filled } from "#draw/fill";
-export type { Opened } from "#engine/screen";
+export type { Begin, Opened } from "#web/begin";
 export type { Skin } from "#skin/skin";
 export interface PlayOptions {
   readonly skin: Skin;
@@ -30,8 +30,6 @@ export interface PlayOptions {
   /** Says what is wrong while somebody develops: `watch(console.warn)`. Leave it out of what you ship. */
   readonly checks?: Checks | undefined;
 }
-/** Opens a screen. What it gets is called whenever the state has changed. */
-export type Begin = (onChange: () => void) => Opened;
 export interface Playing {
   /**
    * Shows the page with other values, or another page. When this comes back, the HTML is right: call it

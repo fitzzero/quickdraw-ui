@@ -1,0 +1,121 @@
+{
+  "start": {
+    "n": 0,
+    "text": "Chats page: screen, 1280 x 800, row\n  Sidebar: 280 wide\n    \"Home\": link\n    \"Chats\": link\n    User: button\n  Main: rest\n    Head: row\n      \"Your chats\": title, rest\n      \"New chat\": button\n    List: rest, scrolls\n      Chat row: 72 high, many, only in filled\n      Gray row: 72 high, many, only in loading\n      Hint: text \"You don't have any chats yet.\", only in empty\n\nChat page: screen, 1280 x 800, row\n  Sidebar: same as Chats page.Sidebar\n  Main: rest\n    Bar: 64 high, row\n      Path: link, rest\n      \"GitHub\": link\n    Messages: rest, scrolls\n      \"Load older\": button\n      Message: 480 wide, many\n        Name: text\n        Body: text\n      My message: 480 wide, many, right\n        Body: text\n      Not sent: 480 wide, right, only in refused\n        Reason: text\n        \"Retry\": button\n      Hint: text \"No messages yet. Start the conversation!\", middle, only in empty\n    Composer: row\n      Draft: field \"Type a message...\", rest\n      Send: button, 64 wide\n  Details: 300 wide\n    Title: title\n    Rename: button, only in moderator\n    Invite: field \"Enter username\", only in moderator\n    Members: rest, scrolls\n      Member: 56 high, row, many\n        Name: text, rest\n        Role: text\n        Remove: button, only in moderator\n    \"Delete chat\": button, only in admin\n  Confirm: 444 wide, over Chat page, middle\n    Question: title\n    Buttons: row, right\n      \"Cancel\": button\n      \"Delete\": button\n  Note: text \"Connection lost\", over Chat page, bottom, only in offline\n\nChat phone: screen, 390 x 844\n  Bar: 64 high, row\n    Menu: button\n    Path: link, rest\n    Info: button\n  Messages: same as Chat page.Messages, rest\n  Composer: same as Chat page.Composer\n  Drawer: same as Chats page.Sidebar, over Chat phone, left\n  Side: same as Chat page.Details, over Chat phone, right\n\nNew chat -> Chat page: goes there\nChat row -> Chat page: goes there\nRename -> Title: turns it into a field\nRemove -> Confirm: opens\nDelete chat -> Confirm: opens\nCancel -> Confirm: closes\nDelete -> Chats page: goes there\nMenu -> Drawer: opens\nInfo -> Side: opens\n",
+    "words": 1,
+    "beside": { "places": {}, "notes": [] },
+    "since": 0,
+    "moved": [],
+    "done": [],
+    "from": {},
+    "runs": [[0, "onrcyk"]]
+  },
+  "boxes": {
+    "Chats page": { "kind": "screen", "wide": 1280, "high": 800, "row": true },
+    "Chats page.Sidebar": { "wide": 280 },
+    "Chats page.Sidebar.Home": { "kind": "link", "words": "Home" },
+    "Chats page.Sidebar.Chats": { "kind": "link", "words": "Chats" },
+    "Chats page.Sidebar.User": { "kind": "button" },
+    "Chats page.Main": { "rest": true },
+    "Chats page.Main.Head": { "row": true },
+    "Chats page.Main.Head.Your chats": { "kind": "title", "rest": true, "words": "Your chats" },
+    "Chats page.Main.Head.New chat": { "kind": "button", "words": "New chat" },
+    "Chats page.Main.List": { "rest": true, "scrolls": true },
+    "Chats page.Main.List.Chat row": { "high": 72, "many": true, "onlyIn": "filled" },
+    "Chats page.Main.List.Gray row": { "high": 72, "many": true, "onlyIn": "loading" },
+    "Chats page.Main.List.Hint": {
+      "kind": "text",
+      "words": "You don't have any chats yet.",
+      "onlyIn": "empty"
+    },
+    "Chat page": { "kind": "screen", "wide": 1280, "high": 800, "row": true },
+    "Chat page.Sidebar": { "same": "Chats page.Sidebar" },
+    "Chat page.Main": { "rest": true },
+    "Chat page.Main.Bar": { "high": 64, "row": true },
+    "Chat page.Main.Bar.Path": { "kind": "link", "rest": true },
+    "Chat page.Main.Bar.GitHub": { "kind": "link", "words": "GitHub" },
+    "Chat page.Main.Messages": { "rest": true, "scrolls": true },
+    "Chat page.Main.Messages.Load older": { "kind": "button", "words": "Load older" },
+    "Chat page.Main.Messages.Message": { "wide": 480, "many": true },
+    "Chat page.Main.Messages.Message.Name": { "kind": "text" },
+    "Chat page.Main.Messages.Message.Body": { "kind": "text" },
+    "Chat page.Main.Messages.My message": { "wide": 480, "many": true, "at": "right" },
+    "Chat page.Main.Messages.My message.Body": { "kind": "text" },
+    "Chat page.Main.Messages.Not sent": { "wide": 480, "at": "right", "onlyIn": "refused" },
+    "Chat page.Main.Messages.Not sent.Reason": { "kind": "text" },
+    "Chat page.Main.Messages.Not sent.Retry": { "kind": "button", "words": "Retry" },
+    "Chat page.Main.Messages.Hint": {
+      "kind": "text",
+      "words": "No messages yet. Start the conversation!",
+      "at": "middle",
+      "onlyIn": "empty"
+    },
+    "Chat page.Main.Composer": { "row": true },
+    "Chat page.Main.Composer.Draft": {
+      "kind": "field",
+      "words": "Type a message...",
+      "rest": true
+    },
+    "Chat page.Main.Composer.Send": { "kind": "button", "wide": 64 },
+    "Chat page.Details": { "wide": 300 },
+    "Chat page.Details.Title": { "kind": "title" },
+    "Chat page.Details.Rename": { "kind": "button", "onlyIn": "moderator" },
+    "Chat page.Details.Invite": {
+      "kind": "field",
+      "words": "Enter username",
+      "onlyIn": "moderator"
+    },
+    "Chat page.Details.Members": { "rest": true, "scrolls": true },
+    "Chat page.Details.Members.Member": { "high": 56, "row": true, "many": true },
+    "Chat page.Details.Members.Member.Name": { "kind": "text", "rest": true },
+    "Chat page.Details.Members.Member.Role": { "kind": "text" },
+    "Chat page.Details.Members.Member.Remove": { "kind": "button", "onlyIn": "moderator" },
+    "Chat page.Details.Delete chat": {
+      "kind": "button",
+      "onlyIn": "admin",
+      "words": "Delete chat"
+    },
+    "Chat page.Confirm": { "wide": 444, "over": "Chat page", "at": "middle" },
+    "Chat page.Confirm.Question": { "kind": "title" },
+    "Chat page.Confirm.Buttons": { "row": true, "at": "right" },
+    "Chat page.Confirm.Buttons.Cancel": { "kind": "button", "words": "Cancel" },
+    "Chat page.Confirm.Buttons.Delete": { "kind": "button", "words": "Delete" },
+    "Chat page.Note": {
+      "kind": "text",
+      "words": "Connection lost",
+      "over": "Chat page",
+      "at": "bottom",
+      "onlyIn": "offline"
+    },
+    "Chat phone": { "kind": "screen", "wide": 390, "high": 844 },
+    "Chat phone.Bar": { "high": 64, "row": true },
+    "Chat phone.Bar.Menu": { "kind": "button" },
+    "Chat phone.Bar.Path": { "kind": "link", "rest": true },
+    "Chat phone.Bar.Info": { "kind": "button" },
+    "Chat phone.Messages": { "same": "Chat page.Main.Messages", "rest": true },
+    "Chat phone.Composer": { "same": "Chat page.Main.Composer" },
+    "Chat phone.Drawer": { "same": "Chats page.Sidebar", "over": "Chat phone", "at": "left" },
+    "Chat phone.Side": { "same": "Chat page.Details", "over": "Chat phone", "at": "right" }
+  },
+  "arrows": [
+    { "from": "Chats page.Main.Head.New chat", "to": "Chat page", "does": "goes there" },
+    { "from": "Chats page.Main.List.Chat row", "to": "Chat page", "does": "goes there" },
+    {
+      "from": "Chat page.Details.Rename",
+      "to": "Chat page.Details.Title",
+      "does": "turns it into a field"
+    },
+    {
+      "from": "Chat page.Details.Members.Member.Remove",
+      "to": "Chat page.Confirm",
+      "does": "opens"
+    },
+    { "from": "Chat page.Details.Delete chat", "to": "Chat page.Confirm", "does": "opens" },
+    { "from": "Chat page.Confirm.Buttons.Cancel", "to": "Chat page.Confirm", "does": "closes" },
+    { "from": "Chat page.Confirm.Buttons.Delete", "to": "Chats page", "does": "goes there" },
+    { "from": "Chat phone.Bar.Menu", "to": "Chat phone.Drawer", "does": "opens" },
+    { "from": "Chat phone.Bar.Info", "to": "Chat phone.Side", "does": "opens" }
+  ],
+  "pins": [],
+  "strokes": []
+}

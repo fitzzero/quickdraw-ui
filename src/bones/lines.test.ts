@@ -482,6 +482,34 @@ it("doesn't take a sentence for a change", () => {
   expect(answerTo("add Shop > Tip: text")).toEqual(['line 1: no box is called "Shop"']);
 });
 
+it("reads a word that every object of JavaScript knows as any other one", () => {
+  const { tree } = readText('Home: screen, 390 x 844\n  Save: button "Save"\n');
+  const lines = [
+    (word: string) => `${word} Save: button`,
+    (word: string) => word,
+    (word: string) => `set ${word}: 100 wide`,
+    (word: string) => `set Save: ${word}`,
+    (word: string) => `set Save: not ${word}`,
+    (word: string) => `set Save: ${word} 100`,
+    (word: string) => `add Home.New: text "New", only in ${word}`,
+    (word: string) => `move Save: after ${word}`,
+    (word: string) => `add Home.New: same as ${word}`,
+    (word: string) => `add ${word} -> Save: opens`,
+  ];
+  const says = (line: string): string => {
+    const { did, wrong, tree: after } = change(tree, line);
+    return JSON.stringify([did.map((one) => one.says), wrong, writeText(after)]);
+  };
+  for (const word of Object.getOwnPropertyNames(Object.prototype)) {
+    // Nobody knows this one, and it's as long.
+    const other = word.replaceAll(/[a-z]/gi, "q");
+    for (const line of lines) {
+      expect(says(line(word)).replaceAll(word, other), line(word)).toBe(says(line(other)));
+    }
+    expect(change(tree, `add Home.${word}: button`).wrong[0]?.what).toContain("JavaScript");
+  }
+});
+
 it("only guesses a name when there is one that's nearest", () => {
   const { tree } = readText("Safe\nSave\nCard\n  Icon\nPage\n  Icon");
   const { wrong } = change(tree, "remove Sane\nremove Cart\nremove Icom");

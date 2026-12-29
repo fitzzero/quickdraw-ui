@@ -20,7 +20,7 @@ function surfaceWith({ pages, words }: Placed, pane: Pane): Surface {
   const text = pages.map(({ name, wide, high }) => `${name}: screen, ${wide} x ${high}\n`);
   const places = Object.fromEntries(pages.map(({ name, x, y }) => [name, [x, y] as const]));
   const notes = words.map((one, k) => ({ ...one, id: `n${k}` }));
-  const room = new Room({ n: 0, text: text.join("\n"), beside: { places, notes } });
+  const room = new Room({ n: 0, text: text.join("\n"), beside: { places, notes } }, () => 0);
   const nothing = (): void => {};
   const surface = new Surface(
     {

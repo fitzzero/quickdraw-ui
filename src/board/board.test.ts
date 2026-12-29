@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Copy } from "#board/copy";
 import { Room } from "#board/room";
+import type { Newer } from "#board/stored";
+import { AWAY_TOO_LONG } from "#board/sync";
 import { alone, type Sent, type Start, type Stroke, type Who } from "#board/wire";
 import type { Change } from "#bones/act";
 import { writeText } from "#bones/text";
@@ -11,27 +13,26 @@ const BEN: Who = { id: "ben", name: "Ben" };
 const AGENT: Who = { id: "ada", name: "Helper", isAgent: true };
 
 /** Delivers a page's next queued stroke to `room` and broadcasts the result to `pages`. */
-function syncOne(page: Copy, who: Who, room: Room, pages: readonly Copy[], time?: number): void {
+function syncOne(page: Copy, who: Who, room: Room, pages: readonly Copy[]): void {
   const sent = page.next();
   if (!sent) {
     return;
   }
-  const { stroke, isTaken, wrong } = room.take(sent, who, time);
+  const { stroke, ...answer } = room.take(sent, who);
   if (stroke) {
     for (const target of pages) {
       target.hear(stroke);
     }
   }
-  page.ack(sent.id, {
-    ...(stroke && { n: stroke.n }),
-    ...(isTaken && { isTaken }),
-    wrong,
-  });
+  page.ack(sent.id, { n: stroke?.n, ...answer });
 }
 
 describe("two at once (section 5 table)", () => {
   it("1. I rename a box while you make it wider: both count, and yours follows my new name", () => {
-    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n  Box: 100 wide\n", beside: {} });
+    const room = new Room(
+      { n: 0, text: "Home: screen, 390 x 844\n  Box: 100 wide\n", beside: {} },
+      () => 0,
+    );
     const ada = new Copy("p-ada", room.start());
     const ben = new Copy("p-ben", room.start());
 
@@ -55,11 +56,14 @@ describe("two at once (section 5 table)", () => {
   });
 
   it("2. I carry a box away while you draw into it: your box goes along", () => {
-    const room = new Room({
-      n: 0,
-      text: "Home: screen, 390 x 844\n  Card\n  Footer\n",
-      beside: {},
-    });
+    const room = new Room(
+      {
+        n: 0,
+        text: "Home: screen, 390 x 844\n  Card\n  Footer\n",
+        beside: {},
+      },
+      () => 0,
+    );
     const ada = new Copy("p-ada", room.start());
     const ben = new Copy("p-ben", room.start());
 
@@ -84,7 +88,10 @@ describe("two at once (section 5 table)", () => {
   });
 
   it("3. we both rename a box or both give it a size: the later one counts, and both see the same", () => {
-    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n  Box: 100 wide\n", beside: {} });
+    const room = new Room(
+      { n: 0, text: "Home: screen, 390 x 844\n  Box: 100 wide\n", beside: {} },
+      () => 0,
+    );
     const ada = new Copy("p-ada", room.start());
     const ben = new Copy("p-ben", room.start());
 
@@ -111,7 +118,7 @@ describe("two at once (section 5 table)", () => {
   });
 
   it('4. we both draw a "Box" in the same place: one is "Box" and the other becomes "Box 2"', () => {
-    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} }, () => 0);
     const ada = new Copy("p-ada", room.start());
     const ben = new Copy("p-ben", room.start());
 
@@ -145,27 +152,32 @@ describe("two at once (section 5 table)", () => {
   });
 
   it('5. I delete what you are typing in or carrying: refused with "Ben is typing in Title right now", then works after', () => {
-    const room = new Room({
-      n: 0,
-      text: 'Home: screen, 390 x 844\n  Head\n    Title: title "Chats"\n',
-      beside: {},
-    });
+    let now = 1000;
+    const room = new Room(
+      {
+        n: 0,
+        text: 'Home: screen, 390 x 844\n  Head\n    Title: title "Chats"\n',
+        beside: {},
+      },
+      () => now,
+    );
     const ada = new Copy("p-ada", room.start());
     const ben = new Copy("p-ben", room.start());
 
-    room.hold({ box: "Home.Head.Title", does: "types" }, BEN, "p-ben", 1000);
+    room.hold({ box: "Home.Head.Title", does: "types" }, BEN, "p-ben");
 
     ada.make([{ do: "remove", box: "Home.Head.Title" }]);
     const tryDelete = ada.next() as Sent;
-    const refused = room.take(tryDelete, ADA, 2500);
+    now = 2500;
+    const refused = room.take(tryDelete, ADA);
     expect(refused.stroke).toBeUndefined();
     expect(refused.wrong).toEqual(["Ben is typing in Title right now"]);
     ada.ack(tryDelete.id, refused);
     expect(equal(ada.shown, room.tree)).toBe(true);
 
     // My own agent shares my user id ("ada") on another page, and is still blocked by my hold.
-    room.hold({ does: "looks" }, BEN, "p-ben", 2520);
-    room.hold({ box: "Home.Head.Title", does: "types" }, ADA, "p-ada", 2550);
+    room.hold({ does: "looks" }, BEN, "p-ben");
+    room.hold({ box: "Home.Head.Title", does: "types" }, ADA, "p-ada");
     const agentTry = room.take(
       {
         id: "agent:1",
@@ -174,40 +186,60 @@ describe("two at once (section 5 table)", () => {
         changes: [{ do: "remove", box: "Home.Head.Title" }],
       },
       AGENT,
-      2600,
     );
     expect(agentTry.stroke).toBeUndefined();
     expect(agentTry.wrong).toEqual(["Ada is typing in Title right now"]);
     room.leave("p-ada");
 
     // Deleting an ancestor of what Ben is carrying is also refused.
-    room.hold({ box: "Home.Head.Title", does: "carries" }, BEN, "p-ben", 2600);
+    room.hold({ box: "Home.Head.Title", does: "carries" }, BEN, "p-ben");
     ada.make([{ do: "remove", box: "Home.Head" }]);
     const tryParent = ada.next() as Sent;
-    const refusedParent = room.take(tryParent, ADA, 3000);
+    now = 3000;
+    const refusedParent = room.take(tryParent, ADA);
     expect(refusedParent.wrong).toEqual(["Ben is carrying Title right now"]);
     ada.ack(tryParent.id, refusedParent);
 
     // Once Ben's page leaves (or lets go, or after 4 seconds), deleting works.
     room.leave("p-ben");
     ada.make([{ do: "remove", box: "Home.Head.Title" }]);
-    syncOne(ada, ADA, room, [ada, ben], 3300);
+    syncOne(ada, ADA, room, [ada, ben]);
     expect(writeText(room.tree).trim()).toBe("Home: screen, 390 x 844\n  Head");
+  });
+
+  it("lets go of a box when a page says nothing any more, by the clock of the room", () => {
+    let now = 5000;
+    const text = 'Home: screen, 390 x 844\n  "Save": button\n';
+    const room = new Room({ n: 0, text, beside: {} }, () => now);
+    const remove = (id: string): readonly string[] => {
+      const changes = [{ do: "remove", box: "Home.Save" }] as const;
+      return room.take({ id, page: "p-ada", at: 0, changes }, ADA).wrong;
+    };
+    const types = { box: "Home.Save", does: "types" } as const;
+    room.hold(types, BEN, "p-ben");
+    now += 3999;
+    expect(remove("1")).toEqual(["Ben is typing in Save right now"]);
+    // Whoever holds it says so again and again.
+    room.hold(types, BEN, "p-ben");
+    now += 3999;
+    expect(remove("2")).toEqual(["Ben is typing in Save right now"]);
+    now += 1;
+    expect(remove("3")).toEqual([]);
   });
 
   it("says nothing about a box that only goes when it's empty, while somebody types in there", () => {
     const text = "Home: screen, 390 x 844\n  Row: row\n    Title\n  Empty\n";
-    const room = new Room({ n: 0, text, beside: {} });
+    const room = new Room({ n: 0, text, beside: {} }, () => 0);
     const take = (id: string, ...changes: readonly Change[]): readonly string[] =>
-      room.take({ id, page: "p-ada", at: room.n, changes }, ADA, 1500).wrong;
-    room.hold({ box: "Home.Row.Title", does: "types" }, BEN, "p-ben", 1000);
+      room.take({ id, page: "p-ada", at: room.n, changes }, ADA).wrong;
+    room.hold({ box: "Home.Row.Title", does: "types" }, BEN, "p-ben");
     expect(take("1", { do: "remove", box: "Home.Row", ifEmpty: true })).toEqual([]);
     // Together with another change, as when a box is carried out of a row.
     const set = { do: "set", box: "Home.Empty", facts: { high: 40 } } as const;
     expect(take("2", set, { do: "remove", box: "Home.Row", ifEmpty: true })).toEqual([]);
     expect(writeText(room.tree)).toBe(text.replace("Empty", "Empty: 40 high"));
     // An empty one would really go.
-    room.hold({ box: "Home.Empty", does: "types" }, BEN, "p-ben", 1000);
+    room.hold({ box: "Home.Empty", does: "types" }, BEN, "p-ben");
     expect(take("3", { do: "remove", box: "Home.Empty", ifEmpty: true })).toEqual([
       "Ben is typing in Empty right now",
     ]);
@@ -218,7 +250,7 @@ describe("two at once (section 5 table)", () => {
     const text = "Home: screen, 390 x 844\nShop: screen, 390 x 844\n";
     const at = [2000, 0] as const;
     for (const isHeard of [false, true]) {
-      const room = new Room({ n: 0, text, beside: {} });
+      const room = new Room({ n: 0, text, beside: {} }, () => 0);
       const [ada, ben] = [new Copy("p-ada", room.start()), new Copy("p-ben", room.start())];
       const arrive = (): void => {
         for (let sent = ada.next(); sent; sent = ada.next()) {
@@ -244,7 +276,7 @@ describe("two at once (section 5 table)", () => {
   });
 
   it("leaves a page where it is when somebody begins to need it while its owner takes it back", () => {
-    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} }, () => 0);
     const [ada, ben] = [new Copy("p-ada", room.start()), new Copy("p-ben", room.start())];
     const at = [2000, 0] as const;
     const shop = { name: "Shop", kind: "screen", inside: [{ name: "Head", high: 60 }] } as const;
@@ -270,9 +302,9 @@ describe("two at once (section 5 table)", () => {
       { do: "set", box: "Home.List", facts: { high: 400 } },
     ];
     const take = (by: Who): readonly [text: string, wrong: readonly string[]] => {
-      const room = new Room({ n: 0, text, beside: {} });
-      room.hold({ box: "Home.Title", does: "types" }, BEN, "p-ben", 1000);
-      const { wrong } = room.take({ id: "1", page: "p", at: 0, changes }, by, 1500);
+      const room = new Room({ n: 0, text, beside: {} }, () => 0);
+      room.hold({ box: "Home.Title", does: "types" }, BEN, "p-ben");
+      const { wrong } = room.take({ id: "1", page: "p", at: 0, changes }, by);
       return [writeText(room.tree), wrong];
     };
     const wrong = ["Ben is typing in Title right now"];
@@ -282,11 +314,14 @@ describe("two at once (section 5 table)", () => {
   });
 
   it("6. I delete what you changed a second ago: it goes, and my undo brings it back as you left it", () => {
-    const room = new Room({
-      n: 0,
-      text: "Home: screen, 390 x 844\n  Card: 100 wide\n  Target\n",
-      beside: {},
-    });
+    const room = new Room(
+      {
+        n: 0,
+        text: "Home: screen, 390 x 844\n  Card: 100 wide\n  Target\n",
+        beside: {},
+      },
+      () => 0,
+    );
     const ada = new Copy("p-ada", room.start());
     const ben = new Copy("p-ben", room.start());
 
@@ -312,7 +347,7 @@ describe("two at once (section 5 table)", () => {
 
 describe("lost-answer retry deduplication (a stroke never happens twice)", () => {
   it('recognizes a retried stroke by id among the last 400 and never draws "Save" and "Save 2"', () => {
-    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} }, () => 0);
     const ada = new Copy("p-ada", room.start());
     const ben = new Copy("p-ben", room.start());
 
@@ -352,7 +387,7 @@ describe("lost-answer retry deduplication (a stroke never happens twice)", () =>
   });
 
   it('numbers mine as "Save 2" after reconnect when my send was lost before reaching the server and Ben took "Save"', () => {
-    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} }, () => 0);
     const ada = new Copy("p-ada", room.start());
     const ben = new Copy("p-ben", room.start());
 
@@ -380,7 +415,10 @@ describe("lost-answer retry deduplication (a stroke never happens twice)", () =>
   });
 
   it("remembers the last 400 strokes and trims older ones", () => {
-    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n  Box: 10 wide\n", beside: {} });
+    const room = new Room(
+      { n: 0, text: "Home: screen, 390 x 844\n  Box: 10 wide\n", beside: {} },
+      () => 0,
+    );
     for (let k = 1; k <= 405; k++) {
       const res = room.take(
         {
@@ -413,7 +451,7 @@ describe("lost-answer retry deduplication (a stroke never happens twice)", () =>
 
 describe("per-page undo, beside remarks/places, and alone()", () => {
   it("undoes by page (never undoing my agent's boxes) and restores answered questions, places and redo", () => {
-    const room = new Room({ n: 0, text: "", beside: {} });
+    const room = new Room({ n: 0, text: "", beside: {} }, () => 0);
     const person = new Copy("page-person", room.start());
     const agent = new Copy("page-agent", room.start());
     const all = [person, agent];
@@ -475,7 +513,7 @@ describe("per-page undo, beside remarks/places, and alone()", () => {
   });
 
   it("carries places and remarks along on rename, and Room.undo works after a page reload", () => {
-    const room = new Room({ n: 0, text: "", beside: {} });
+    const room = new Room({ n: 0, text: "", beside: {} }, () => 0);
     const page = new Copy("tab-1", room.start());
 
     page.make([{ do: "add", box: { name: "Orders", kind: "screen", wide: 390, high: 844 } }], {
@@ -507,7 +545,7 @@ describe("per-page undo, beside remarks/places, and alone()", () => {
 
   it("runs a board without a server through alone()", async () => {
     const wire = alone("Home: screen, 390 x 844\n");
-    const heard: (Start | Stroke)[] = [];
+    const heard: (Start | Stroke | Newer)[] = [];
     const seenHands: string[] = [];
     const stopFollow = wire.follow((item) => {
       heard.push(item);
@@ -564,7 +602,7 @@ function deliver(room: Room, from: Copy, who: Who, all: readonly Copy[], sent = 
 describe("server-truth undo, unmerged hand movements, reconnects, and stale strokes", () => {
   it('undoes my numbered box ("Box 2") or rename ("Save 2") and never removes the other hand\'s "Box" or "Save"', () => {
     for (const wide of [undefined, 40]) {
-      const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+      const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} }, () => 0);
       const ada = new Copy("a", room.start());
       const ben = new Copy("b", room.start());
       ada.make([{ do: "add", into: "Home", box: { name: "Box" } }]);
@@ -583,7 +621,7 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
     }
 
     // Scene 3: my stroke still waits locally when Ada's "Box" arrives, then I undo.
-    const waitingRoom = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+    const waitingRoom = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} }, () => 0);
     const adaW = new Copy("a", waitingRoom.start());
     const benW = new Copy("b", waitingRoom.start());
     adaW.make([{ do: "add", into: "Home", box: { name: "Box" } }]);
@@ -597,11 +635,14 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
     expect(writeText(waitingRoom.tree).trim()).toBe("Home: screen, 390 x 844\n  Box");
 
     // Scene 4: both rename to "Save", mine becomes "Save 2", then I undo.
-    const renameRoom = new Room({
-      n: 0,
-      text: "Home: screen, 390 x 844\n  One\n  Two\n",
-      beside: {},
-    });
+    const renameRoom = new Room(
+      {
+        n: 0,
+        text: "Home: screen, 390 x 844\n  One\n  Two\n",
+        beside: {},
+      },
+      () => 0,
+    );
     const adaR = new Copy("a", renameRoom.start());
     const benR = new Copy("b", renameRoom.start());
     adaR.make([{ do: "rename", box: "Home.One", name: "Save" }]);
@@ -636,7 +677,7 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
 
   it("keeps each hand movement as its own stroke while one is on its way, and keeps a renamed box another hand filled", () => {
     // Scene 5: three strokes while the first is in flight -> one undo removes only "Three".
-    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} }, () => 0);
     const ada = new Copy("a", room.start());
     const ben = new Copy("b", room.start());
     ben.make([{ do: "add", into: "Home", box: { name: "One" } }]);
@@ -650,7 +691,7 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
     expect(writeText(ben.shown).trim()).toBe("Home: screen, 390 x 844\n  One\n  Two");
 
     // Scene 6: Ben adds Box and renames it to Shop, Ada draws Cart inside Shop, Ben undoes twice.
-    const shared = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+    const shared = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} }, () => 0);
     const adaS = new Copy("a", shared.start());
     const benS = new Copy("b", shared.start());
     benS.make([{ do: "add", into: "Home", box: { name: "Box" } }]);
@@ -668,11 +709,14 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
 
   it("follows missed renames via Start.moved on reconnect (waiting, in-flight, and undo) and drops waiting work past 400 strokes", () => {
     // Scene a + pre-disconnect undo: Ben swaps One -> Shop and Two -> One while I am offline.
-    const room = new Room({
-      n: 0,
-      text: "Home: screen, 390 x 844\n  One\n  Two\n",
-      beside: {},
-    });
+    const room = new Room(
+      {
+        n: 0,
+        text: "Home: screen, 390 x 844\n  One\n  Two\n",
+        beside: {},
+      },
+      () => 0,
+    );
     const me = new Copy("me", room.start());
     me.make([{ do: "set", box: "Home.One", facts: { high: 60 } }]);
     deliver(room, me, ADA, [me]);
@@ -707,11 +751,14 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
     expect(writeText(room.tree).trim()).toBe("Home: screen, 390 x 844\n  Shop\n  One");
 
     // Scene b: first offline stroke was already on its way when the connection dropped.
-    const inFlightRoom = new Room({
-      n: 0,
-      text: "Home: screen, 390 x 844\n  One\n  Two\n",
-      beside: {},
-    });
+    const inFlightRoom = new Room(
+      {
+        n: 0,
+        text: "Home: screen, 390 x 844\n  One\n  Two\n",
+        beside: {},
+      },
+      () => 0,
+    );
     const tab = new Copy("tab", inFlightRoom.start());
     tab.make([{ do: "set", box: "Home.One", facts: { wide: 100 } }]);
     tab.next();
@@ -731,7 +778,7 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
       "Home: screen, 390 x 844\n  Shop: 100 wide\n    Mine\n  One",
     );
 
-    // Away for more than 400 strokes: waiting strokes are left out rather than landing by guess.
+    // The server doesn't know any more what has happened since then. So they're left out rather than landing by guess.
     tab.make([{ do: "set", box: "Home.Shop", facts: { high: 200 } }]);
     for (let k = 0; k < 405; k++) {
       inFlightRoom.take(
@@ -745,12 +792,12 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
       );
     }
     const warning = tab.open(inFlightRoom.start());
-    expect(warning).toContain("400 strokes");
+    expect(warning).toBe(AWAY_TOO_LONG);
     expect(tab.mine).toEqual([]);
   });
 
   it("returns undefined from treeAt and refuses strokes older than the 400-stroke window", () => {
-    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n  A\n", beside: {} });
+    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n  A\n", beside: {} }, () => 0);
     room.take(
       { id: "r0", page: "ben", at: 0, changes: [{ do: "set", box: "Home.A", facts: { wide: 1 } }] },
       BEN,
@@ -815,11 +862,14 @@ const cloneStart = (room: Room): Start => JSON.parse(JSON.stringify(room.start()
 
 describe("server restarts, rollback detection, and Start size", () => {
   it("carries on across a JSON restart in the middle of a stroke without duplicates or lost waiting work", () => {
-    const room1 = new Room({
-      n: 0,
-      text: "Home: screen, 390 x 844\n  One\n  Two\n",
-      beside: {},
-    });
+    const room1 = new Room(
+      {
+        n: 0,
+        text: "Home: screen, 390 x 844\n  One\n  Two\n",
+        beside: {},
+      },
+      () => 0,
+    );
     const ada = new Copy("ada", cloneStart(room1));
     const ben = new Copy("ben", cloneStart(room1));
 
@@ -842,7 +892,7 @@ describe("server restarts, rollback detection, and Start size", () => {
     expect(room1.n).toBe(3);
 
     // Deploy: new Room boots solely from JSON-serialized room1.start().
-    const room2 = new Room(cloneStart(room1));
+    const room2 = new Room(cloneStart(room1), () => 0);
     expect(room2.treeAt(3)).toBeDefined();
     expect(room2.treeAt(2)).toBeUndefined();
     expect(room2.undo("ben")).toBeUndefined();
@@ -888,11 +938,14 @@ describe("server restarts, rollback detection, and Start size", () => {
   });
 
   it("notices a board that went back after a crash even when stroke numbers match or advance past", () => {
-    const room1 = new Room({
-      n: 0,
-      text: "Home: screen, 390 x 844\n  One\n  Two\n",
-      beside: {},
-    });
+    const room1 = new Room(
+      {
+        n: 0,
+        text: "Home: screen, 390 x 844\n  One\n  Two\n",
+        beside: {},
+      },
+      () => 0,
+    );
     const ada = new Copy("ada", cloneStart(room1));
     const cleo = new Copy("cleo", cloneStart(room1));
     const farWitness = new Copy("far", cloneStart(room1));
@@ -922,7 +975,7 @@ describe("server restarts, rollback detection, and Start size", () => {
     cleo.ack(cleoSent.id, { n: 5, wrong: [] });
 
     // CRASH: room2 boots from savedOnDisk (n = 2), and Ben draws two different strokes so room2.n === 4 === ada.n!
-    const room2 = new Room(savedOnDisk);
+    const room2 = new Room(savedOnDisk, () => 0);
     const ben = new Copy("ben", cloneStart(room2));
     ben.make([{ do: "rename", box: "Home.One", name: "Kept" }]);
     deliver(room2, ben, BEN, [ben]);
@@ -963,7 +1016,7 @@ describe("server restarts, rollback detection, and Start size", () => {
   });
 
   it("gives the same answer to a stroke that arrives twice, also when it was refused", () => {
-    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n  Text\n", beside: {} });
+    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n  Text\n", beside: {} }, () => 0);
     const add: Sent = {
       ...{ id: "ada:1", page: "ada", at: 0 },
       changes: [{ do: "add", into: "Home", box: { name: "Text" } }],
@@ -995,7 +1048,7 @@ describe("server restarts, rollback detection, and Start size", () => {
       const changes = [{ do: "add", into: "Home", box: { name } }] as const;
       room.take({ id: name, page: "p", at: room.n, changes }, ADA);
     };
-    const first = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+    const first = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} }, () => 0);
     draw(first, "One");
     const kept = first.start();
     draw(first, "Two");
@@ -1004,19 +1057,19 @@ describe("server restarts, rollback detection, and Start size", () => {
     expect(two).toBe(one);
     expect(one).toMatch(/\w/);
     // It crashed after the first stroke was kept. The second one is another drawing now, and so is its run.
-    const again = new Room(JSON.parse(JSON.stringify(kept)));
+    const again = new Room(JSON.parse(JSON.stringify(kept)), () => 0);
     expect(again.runAt(2)).toBeUndefined();
     draw(again, "Other");
     expect(again.runAt(1)).toBe(one);
     expect(again.runAt(2)).toMatch(/\w/);
     expect(again.runAt(2)).not.toBe(two);
     // After a restart that lost nothing, every stroke is still from the run it was from.
-    const last = new Room(JSON.parse(JSON.stringify(again.start())));
+    const last = new Room(JSON.parse(JSON.stringify(again.start())), () => 0);
     expect([last.runAt(1), last.runAt(2)]).toEqual([one, again.runAt(2)]);
   });
 
   it("keeps Start metadata beside text, places, and remarks under 2 KB after 400 ordinary strokes", () => {
-    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} }, () => 0);
     for (let k = 1; k <= 400; k++) {
       if (k <= 20) {
         room.take(

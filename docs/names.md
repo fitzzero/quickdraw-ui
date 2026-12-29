@@ -16,10 +16,13 @@ What an app can import, and through which door. The door is what stands behind t
 /board      forAgent        function
 /board      Hand            type
 /board      HistoryEntry    type
+/board      isNewer         function
 /board      Kept            type
 /board      Lies            type
 /board      Moved           type
 /board      MovedStroke     type
+/board      Newer           type
+/board      NewerBoard      class
 /board      Note            type
 /board      Notes           type
 /board      NoteStep        type

@@ -167,12 +167,13 @@ export class Field {
       }
     });
   }
-  /** Takes the words over, or leaves everything as it was. */
-  finish(isKept = true, isLeft = false): void {
+  /** Takes the words over, or leaves everything as it was. Nothing says so when the board can't take a sentence like that. */
+  finish(isKept = true, isLeft = false): boolean {
     const { typed, element, surface } = this;
     if (!typed) {
-      return;
+      return true;
     }
+    let isTaken = true;
     this.preview.clear(surface);
     [this.typed, this.placed] = [undefined, undefined];
     element.hidden = true;
@@ -182,15 +183,16 @@ export class Field {
     } else if (isKept && "isName" in typed) {
       writeIn(surface, typed.path, element.value.trim(), typed.isName);
     } else if (isKept && "note" in typed) {
-      say(surface, typed.note, element.value, typed.at);
+      isTaken = say(surface, typed.note, element.value, typed.at);
     } else if (isKept && "led" in typed) {
       tell(surface, typed.led, element.value, typed.isNew);
     } else if (isKept && "on" in typed) {
-      sayAt(surface, typed, element.value);
+      isTaken = sayAt(surface, typed, element.value);
     }
     this.onEnd(isLeft);
     surface.ears.refresh();
     surface.ears.wake();
+    return isTaken;
   }
   private key(event: KeyboardEvent): void {
     // The board has keys of its own, and these belong to the field.
@@ -200,7 +202,11 @@ export class Field {
     }
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      this.finish();
+      const { typed, element } = this;
+      if (!this.finish() && typed) {
+        // The board has just said why it can't take that. The words are still there, for whoever makes them shorter.
+        this.open(typed, element.value, element.placeholder);
+      }
     } else if (event.key === "Escape") {
       this.finish(false);
     }

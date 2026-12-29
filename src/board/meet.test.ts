@@ -22,7 +22,7 @@ class Table {
   private readonly room: Room;
 
   constructor(text: string) {
-    this.room = new Room({ n: 0, text: HEAD + text, beside: {} });
+    this.room = new Room({ n: 0, text: HEAD + text, beside: {} }, () => 0);
     this.mine = new Copy("mine", this.room.start());
     this.theirs = new Copy("theirs", this.room.start());
   }

@@ -1,12 +1,21 @@
 // Small changes as somebody writes them: one a line, with short addresses. Whatever is meant
 // without a doubt gets done. What nobody understands is left out, and the answer names it.
-import { act, attempt, type Change, type Did, inWhich, pick, Refused, type Step } from "#bones/act";
+import {
+  act,
+  attempt,
+  type Change,
+  type Did,
+  inWhich,
+  pick,
+  Refused,
+  type Step,
+  type Where,
+} from "#bones/act";
 import { around, entryAt, fits, isIn, join, nameIn, outerOf, seek, short } from "#bones/address";
 import { none, withAddresses, withFacts, withInside } from "#bones/anew";
 import { type ChangedTree, change as changeByData, inTurn } from "#bones/change";
-import type { Where } from "#bones/edit";
+import { withKnownNames } from "#bones/line-names";
 import {
-  ALIAS,
   arrowLine,
   canonicalVerb,
   IS_CHANGE,
@@ -16,7 +25,7 @@ import {
   swapBoxes,
   unlisted,
   type Verb,
-  VERBS,
+  verbIn,
 } from "#bones/line-verbs";
 import { boxInOrder, type Look } from "#bones/resolve";
 import {
@@ -58,7 +67,7 @@ import {
 
 export type { WrongLine } from "#bones/text";
 
-export { arrowLine, canonicalVerb, IS_CHANGE, splitMove, splitSwap, unlisted };
+export { arrowLine, canonicalVerb, IS_CHANGE, splitMove, splitSwap, unlisted, withKnownNames };
 /** What a line could look like that says too little. */
 const LIKE: Readonly<Record<Verb, string>> = {
   add: "add Toolbar.Save: button",
@@ -81,7 +90,7 @@ export function change(tree: Tree, changes: readonly Change[] | string): Changed
   const failAt: Fail = (line, what) => {
     wrong.push({ line, what });
   };
-  const turns = asksIn(changes).map(
+  const turns = asksIn(withKnownNames(tree, changes)).map(
     (ask) => [ask.line, (now: Tree) => answerTo(now, ask, failAt)] as const,
   );
   const answer = inTurn(tree, turns, wrong);
@@ -188,7 +197,7 @@ function actOnLines(tree: Tree, ask: Ask, failAt: Fail): Step | readonly Step[] 
   if (first === "swap") {
     return swapBoxes(tree, rest, look);
   }
-  const verb = VERBS.find((one) => one === first) ?? ALIAS[first];
+  const verb = verbIn(first);
   if (!verb) {
     refuseVerb(tree, first, said);
   }

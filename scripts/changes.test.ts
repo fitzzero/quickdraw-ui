@@ -17,11 +17,12 @@ const env = {
 let folder = "";
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "changes-"));
-  mkdirSync(join(folder, "changes"));
+  ["changes", "src/twin"].forEach((one) => mkdirSync(join(folder, one), { recursive: true }));
   git(["init", "--quiet", "--initial-branch=release/2026.12.2"]);
   write("CHANGELOG.md", OLD);
   write("changes/README.md", "What goes in here.\n");
   write("package.json", '{\n  "name": "ours",\n  "version": "0.3.0"\n}\n');
+  write("src/twin/made.ts", 'export const VERSION = "0.3.0";\nexport const MADE = "made";\n');
 });
 afterEach(() => rmSync(folder, { recursive: true }));
 
@@ -43,14 +44,17 @@ const run = (...args: readonly string[]): string =>
     ...{ cwd: folder, env, encoding: "utf8" },
     stdio: "pipe",
   });
-const log = (): string => readFileSync(join(folder, "CHANGELOG.md"), "utf8");
-/** Cuts a release out of one change with these lines. Gives its number, which stands in two places. */
+const read = (path: string): string => readFileSync(join(folder, path), "utf8");
+const log = (): string => read("CHANGELOG.md");
+/** Cuts a release out of one change with these lines. Gives its number, which stands in three places. */
 function cut(release: string, lines: string): string | undefined {
   write("changes/one.md", lines);
   run(release);
-  const [, number] =
-    /"version": "(.+)"/.exec(readFileSync(join(folder, "package.json"), "utf8")) ?? [];
+  const [, number] = /"version": "(.+)"/.exec(read("package.json")) ?? [];
   expect(log()).toContain(`## [${release}], version ${number}\n\n${lines}`);
+  expect(read("src/twin/made.ts")).toBe(
+    `export const VERSION = "${number}";\nexport const MADE = "made";\n`,
+  );
   return number;
 }
 

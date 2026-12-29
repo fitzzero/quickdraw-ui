@@ -2,6 +2,7 @@
 import { expect, it, vi } from "vitest";
 import { entryAt, isIn, short } from "#bones/address";
 import { type Change, change, type Where } from "#bones/index";
+import { saidAs } from "#bones/names";
 import { resolve } from "#bones/resolve";
 import { readText, sayArrow, sayBox, writeText } from "#bones/text";
 import {
@@ -27,11 +28,16 @@ const NAMES = [
   ...["not many", "same as", "3D model", "12 wide", "390 x 844", "A-B", "x>y", "`tick`", "it's"],
   ...["button", "into", "after Save", "🙂", "A  B", "- dash", "1) one", "to the top level"],
   ...["Save -", "back\\slash", "set", "日本"],
+  // What the short text would take for an arrow, or for quotes.
+  ...["Pay → done", "→", "a => b", "x –> y", "“Pay”", "The „new“ one", "‘one’ of", "“→”"],
 ];
 /** With so few, an address often fits several boxes. */
 const FEW = NAMES.slice(0, 4);
 const WORDS = ["Save", 'Say "hi"', "a, b: c", "x -> y", "a\nb", "\\", '"', "", "\t", "日本"];
-const DOES = ["", "opens", "goes there: now", "a -> b", 'says "hi", then stops', '"quoted"'];
+const DOES = [
+  ...["", "opens", "goes there: now", "a -> b", 'says "hi", then stops', '"quoted"'],
+  ...["says “hi”, „ho“ → stops", "‘one’"],
+];
 
 /** The same numbers for the same seed (mulberry32). */
 class Dice {
@@ -311,12 +317,12 @@ it("takes 2,000 runs of changes back, one by one", () => {
 
 /** A change as somebody would write it, with short addresses. Not every one fits into a line. */
 function lineOf(tree: Tree, one: Change): string | undefined {
-  const say: Shorten = (address, withScreen) => short(tree, address, withScreen);
+  const say: Shorten = (address, withScreen) => saidAs(short(tree, address, withScreen));
   switch (one.do) {
     case "add": {
       const { tree: after } = change(tree, [one]);
       const below = sayInside(one.box.inside, (address, withScreen) =>
-        short(after, address, withScreen),
+        saidAs(short(after, address, withScreen)),
       );
       // A mark at the start of a row belongs to a list, and to no name.
       const isMarked = below.some((row) => /^ +(?:[-`]|\d+\) )/.test(row));
@@ -333,7 +339,7 @@ function lineOf(tree: Tree, one: Change): string | undefined {
       return `move ${say(one.box)}: ${into}, ${beside(one.place, say)}`;
     }
     case "rename":
-      return `rename ${say(one.box)}: ${one.name}`;
+      return `rename ${say(one.box)}: ${saidAs(one.name)}`;
     case "remove":
       return `remove ${say(one.box)}`;
     default:
@@ -352,7 +358,7 @@ function sayNew({ into, box, place }: Extract<Change, { do: "add" }>, say: Short
     words === undefined || words === name ? others : { ...others, words },
     say,
   );
-  const start = `${into ? `${say(into)}.` : ""}${words === name ? `"${name}"` : name}`;
+  const start = `${into ? `${say(into)}.` : ""}${words === name ? `"${name}"` : saidAs(name)}`;
   return `${start}: ${facts === "" ? "" : `${facts}, `}${beside(place, say)}`;
 }
 it("does the same for a line as for its data", () => {

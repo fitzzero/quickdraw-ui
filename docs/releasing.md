@@ -21,7 +21,7 @@ A release has a name, 2026.12.3, and a number, 0.3.1. Both stand above its lines
 
 - **0.3.2 comes after 0.3.1,** and an app with `^0.3.1` takes that without asking.
 - **0.4.0 comes after it when a change [asks something of an app](../changes/README.md).** No app gets that by itself.
-- **For another number,** such as 1.0.0, change `version` in `package.json`. The next release takes that one, as long as it's higher.
+- **For another number,** such as 1.0.0, change `version` in `package.json` and `VERSION` in `src/twin/made.ts`. The next release takes that one, as long as it's higher.
 - **For the same name everywhere,** write a name there, 2026.12.3. From then on, the number of each release is its name. There is no way back, because for npm 2026 is always newer than 0.4.0. And `^2026.12.3` takes everything until the end of the year, also what asks something of an app.
 
 ## The first time

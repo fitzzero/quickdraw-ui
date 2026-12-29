@@ -1,5 +1,6 @@
 // The threads beside a drawing, as a server keeps them: who says what, what they point at, and in which order that
 // came. A board without a server has its talk here, and so do the demos and the tests.
+import { wrongThread, wrongWord } from "#board/check-word";
 import type { Room } from "#board/room";
 import { firstWords } from "#board/says";
 import type { Spot } from "#board/since";
@@ -60,14 +61,8 @@ export class TalkRoom {
           ears.delete(heard);
         };
       },
-      say: (word) => {
-        this.say(who, word);
-        return Promise.resolve();
-      },
-      change: (thread, to) => {
-        this.change(thread, to);
-        return Promise.resolve();
-      },
+      say: (word) => arrived(this.say(who, word)),
+      change: (thread, to) => arrived(this.change(thread, to)),
     };
   }
   /** The one with the newest word comes first. */
@@ -91,11 +86,16 @@ export class TalkRoom {
     return entryAt(this.room.tree, path) !== undefined;
   }
 
-  /** Somebody says something. Only an agent `asks`. */
-  say(by: Who, { id, thread, says, on = [], asks }: Sending & { readonly asks?: boolean }): void {
+  /** Somebody says something. Only an agent `asks`. When it isn't a word, nobody hears it, and this gives back why. */
+  say(by: Who, said: Sending & { readonly asks?: boolean }): string | undefined {
+    const why = wrongWord(said);
+    if (why !== undefined) {
+      return why;
+    }
+    const { id, thread, says, on = [], asks } = said;
     const kept = this.all.get(thread) ?? this.begin(thread, says, by);
     if (kept.words.some((word) => word.id === id)) {
-      return;
+      return undefined;
     }
     const pins = on.map((path) => this.pin(kept, path));
     const word: Word = {
@@ -110,6 +110,7 @@ export class TalkRoom {
     this.all.set(thread, kept);
     this.tell();
     [...(this.open.get(thread) ?? [])].forEach((heard) => heard([word]));
+    return undefined;
   }
   private begin(id: string, says: string, by: Who): Kept {
     const kept: Kept = {
@@ -128,13 +129,16 @@ export class TalkRoom {
     kept.pins = known ? kept.pins : [...kept.pins, { n, ...spot }];
     return n;
   }
-  change(thread: string, { title, isDone }: Parameters<Talk["change"]>[1]): void {
+  /** A thread gets another name, or is done. This gives back why not, as `say` does. */
+  change(thread: string, to: Parameters<Talk["change"]>[1]): string | undefined {
     const kept = this.all.get(thread);
-    if (kept) {
-      kept.title = title?.trim() || kept.title;
-      kept.isDone = isDone ?? kept.isDone;
+    const why = wrongThread(to);
+    if (kept && why === undefined) {
+      kept.title = to.title?.trim() || kept.title;
+      kept.isDone = to.isDone ?? kept.isDone;
       this.tell();
     }
+    return why;
   }
   /** An agent is here as long as its hand says something. */
   hold(hand: Hand, by: Who, page: string): void {
@@ -161,5 +165,7 @@ export class TalkRoom {
     [...this.ears].forEach((heard) => heard(threads));
   }
 }
+const arrived = (why: string | undefined): Promise<void> =>
+  why === undefined ? Promise.resolve() : Promise.reject(new Error(why));
 const whereAre = (threads: readonly Thread[]): string =>
   JSON.stringify(threads.map(({ pins }) => pins));

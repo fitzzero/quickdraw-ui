@@ -40,7 +40,7 @@ const people: readonly Who[] = [
 ];
 
 function table(steps = STEPS) {
-  const room = new Room({ n: 0, text: TEXT, beside: { notes: asNotes(steps) } });
+  const room = new Room({ n: 0, text: TEXT, beside: { notes: asNotes(steps) } }, () => 0);
   const [ada, ben] = people.map(({ id }) => new Copy(id, room.start())) as [Copy, Copy];
   const send = (copy: Copy, who: Who): void => {
     for (let sent = copy.next(); sent; sent = copy.next()) {
@@ -156,7 +156,7 @@ describe("steps", () => {
       "Home: screen\n  Top: same as Bar\nBar: 300 wide\n  Menu: button\n  Shut: only in shut";
     const looks = ["Home.Top.Menu", "Home.Top", "Home.Top.shut"];
     const steps = [{ id: "s1", n: 1, says: "A menu.", looks }];
-    const room = new Room({ n: 0, text, beside: { notes: asNotes(steps) } });
+    const room = new Room({ n: 0, text, beside: { notes: asNotes(steps) } }, () => 0);
     const ada = new Copy("ada", room.start());
     expect(momentAt(ada.shown, steps, 0).looks).toEqual(looks);
     ada.make([{ do: "remove", box: "Home.Top" }]);
@@ -171,7 +171,7 @@ describe("steps", () => {
   });
   it("are still there after a restart", () => {
     const { room, same } = table();
-    const again = new Room(JSON.parse(JSON.stringify(room.start())));
+    const again = new Room(JSON.parse(JSON.stringify(room.start())), () => 0);
     expect(stepsOf(again.notes.values())).toEqual(same());
   });
 });

@@ -19,6 +19,7 @@ import {
   type RowsOf,
   type Stills,
 } from "#twin/html";
+import { MADE, madeBy } from "#twin/made";
 
 export interface Written {
   /** Its style sheets. A page shows nothing before it has them, so they come first. */
@@ -38,7 +39,8 @@ export interface Sheet {
   readonly isColors?: true;
 }
 
-export function write({ drawing, screen, values, behind }: Filled, skin: Skin): Written {
+export function write(filled: Filled, skin: Skin): Written {
+  const { drawing, screen, values, behind } = filled;
   const page = prepare(drawing, screen, skin);
   const part = newPart(page);
   take(part, values);
@@ -57,10 +59,11 @@ export function write({ drawing, screen, values, behind }: Filled, skin: Skin): 
     const still = own ? stillOf(own, isPage ? part : cell, skin) : "";
     return own && isPage ? still + groupHtml(own) : still;
   };
+  const made = ` ${MADE}="${madeBy(filled)}"`;
   return {
     head: sheets.map(({ rules, when, isColors }) => sheetHtml(rules, when, isColors)).join(""),
     sheets,
-    body: pageHtml(page, part, rowsWith(stills), stills),
+    body: pageHtml(page, part, rowsWith(stills), stills).replace(/^<\w+/, (tag) => tag + made),
   };
 }
 /** Nobody knows yet how large a box is that no drawing says a size of, or a window. So it's drawn for this, and stretches. */

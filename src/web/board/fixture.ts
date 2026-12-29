@@ -10,7 +10,7 @@ export function surfaceWith(
   places: NonNullable<Beside["places"]> = {},
   notes: NonNullable<Beside["notes"]> = [],
 ): Surface {
-  const room = new Room({ n: 0, text, beside: { places, notes } });
+  const room = new Room({ n: 0, text, beside: { places, notes } }, () => 0);
   return surfaceOn({
     page: "mine",
     follow: (heard) => {

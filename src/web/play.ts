@@ -74,7 +74,7 @@ export class Player implements Stage {
     this.faces = new Faces(root, come, options.checks, this);
     root.classList.add("qd");
     this.opened = start(this.outdate);
-    this.page = this.opened.show();
+    this.page = this.sheets.begin(this.opened.show());
     this.twin = this.open(this.page);
     this.faces.sketched.stand(options.at);
     root.prepend(this.easel.canvas);
@@ -344,6 +344,8 @@ export class Player implements Stage {
   }
   /** `time` says that this is a frame of the screen, and when it began. */
   private frame(time?: number): void {
+    // This one has come. So whatever fails in here, the next change gets another one.
+    this.asked = time === undefined ? this.asked : 0;
     this.update();
     const { typed } = this.twin.fields;
     if (typed) {
@@ -550,6 +552,6 @@ export class Player implements Stage {
     this.picture = undefined;
     this.easel.close();
     this.faces.close();
-    this.sheets.color(true);
+    this.sheets.end(this.page);
   }
 }

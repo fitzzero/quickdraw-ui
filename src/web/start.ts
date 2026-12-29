@@ -1,7 +1,7 @@
 // The way into a page: a page of a drawing, or a screen with a state of its own, in an element of the app.
-import { open, type Screen } from "#engine/screen";
+import { begin, type Screen } from "#web/begin";
 import { Player } from "#web/play";
-import type { Begin, Filled, Playing, PlayOptions } from "#web/playing";
+import type { Filled, Playing, PlayOptions } from "#web/playing";
 
 export type { Playing, PlayOptions, ShowOptions } from "#web/playing";
 
@@ -28,8 +28,3 @@ export function play<S extends object>(
     close: () => player.close(),
   };
 }
-/** A page without a state of its own is a screen that always shows the same. */
-const begin =
-  <S extends object>(page: Filled | Screen<S>): Begin =>
-  (onChange) =>
-    "start" in page ? open(page, onChange) : { show: () => page, close: () => undefined };

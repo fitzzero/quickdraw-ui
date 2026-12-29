@@ -380,7 +380,7 @@ Phone: screen
   Side: same as Desk.Side
 `;
   const beside = { places: { Desk: [0, 0], Phone: [500, 0] } } as const;
-  const room = new Room({ n: 0, text, beside });
+  const room = new Room({ n: 0, text, beside }, () => 0);
   const [ada, ben] = ["Ada", "Ben"].map((name) => new Copy(name, room.start())) as [Copy, Copy];
   const box = { name: "Main", same: "Desk.Main" };
   ben.make([{ do: "add", into: "Phone", box }]);
@@ -472,7 +472,7 @@ it("lets two people delete the two boxes of a row in the same moment", () => {
     ["One", "Two"],
     ["Two", "One"],
   ]) {
-    const room = new Room({ n: 0, text, beside: {} });
+    const room = new Room({ n: 0, text, beside: {} }, () => 0);
     const [ada, ben] = ["Ada", "Ben"].map((name) => new Copy(name, room.start())) as [Copy, Copy];
     // With only one box left in it, the row goes, and the other box stands without it. That one is gone as well.
     ada.make(gone(ada.shown, `Home.Row.${first}`).changes);
@@ -523,7 +523,7 @@ class Seat {
     // A page can come before or after one that shows it, also in this list.
     const places = tree.boxes.map(({ name }, k) => [name, [k * 500, k]] as const).reverse();
     const beside = { places: Object.fromEntries(places) };
-    this.room = new Room({ n: 0, text: writeText(tree), beside });
+    this.room = new Room({ n: 0, text: writeText(tree), beside }, () => 0);
     this.copy = new Copy("Ada", this.room.start());
   }
   get now(): Laid {
@@ -591,7 +591,7 @@ Cart: screen, 390 x 844
   Main: same as Desk.Main
 `;
   const beside = { places: { Desk: [0, 0], Phone: [500, 0], Cart: [1000, 0] } } as const;
-  const room = new Room({ n: 0, text, beside });
+  const room = new Room({ n: 0, text, beside }, () => 0);
   const { changes } = away(room.tree, "Desk");
   const { stroke, wrong } = room.take(
     {
@@ -649,11 +649,14 @@ Help: screen, 390 x 844
 Shop: screen, 390 x 844
   Foot: same as Home.Foot
 `;
-  const multi = new Room({
-    n: 0,
-    text: three,
-    beside: { places: { Home: [0, 0], Cart: [500, 0], Help: [1000, 0], Shop: [1500, 0] } },
-  });
+  const multi = new Room(
+    {
+      n: 0,
+      text: three,
+      beside: { places: { Home: [0, 0], Cart: [500, 0], Help: [1000, 0], Shop: [1500, 0] } },
+    },
+    () => 0,
+  );
   multi.take(
     {
       id: "del-home",

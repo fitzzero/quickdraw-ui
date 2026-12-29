@@ -2,7 +2,7 @@
 // talking and for the board. A repository keeps a drawing as typed code.
 import { short, wrongLevel } from "#bones/address";
 import { withFacts } from "#bones/anew";
-import { HAS_A_MARK, wrongName } from "#bones/names";
+import { ARROW, HAS_A_MARK, nameSaid, saidAs, wrongName } from "#bones/names";
 import { inOrder, type Lost } from "#bones/resolve";
 import { type Arrow, type Box, entries, entriesOf, type Tree } from "#bones/tree";
 import {
@@ -25,18 +25,19 @@ export const writeText = (tree: Tree): string =>
   writeWith(tree, (address, withScreen) => short(tree, address, withScreen));
 /** The same with other addresses than the shortest ones. */
 export function writeWith(tree: Tree, shorten: Shorten): string {
+  const say: Shorten = (address, withScreen) => saidAs(shorten(address, withScreen));
   const lines = entries(tree).flatMap(({ box, path, parent }, k) => {
-    const line = "  ".repeat(path.split(".").length - 1) + sayBox(box, shorten);
+    const line = "  ".repeat(path.split(".").length - 1) + sayBox(box, say);
     return box.kind === "screen" && !parent && k > 0 ? ["", line] : [line];
   });
-  const arrows = tree.arrows.map((arrow) => sayArrow(arrow, shorten));
+  const arrows = tree.arrows.map((arrow) => sayArrow(arrow, say));
   return [...lines, ...(arrows.length > 0 ? ["", ...arrows] : []), ""].join("\n");
 }
 /** A box as its line says it. When its name is also what it says, it stands there once, in quotes. */
 export function sayBox({ name, inside: _inside, ...facts }: Box, shorten: Shorten): string {
   const { words, ...others } = facts;
   const about = sayFacts(words === name ? others : facts, shorten);
-  const said = words === name ? JSON.stringify(name) : name;
+  const said = words === name ? JSON.stringify(name) : saidAs(name);
   return about === "" ? said : `${said}: ${about}`;
 }
 /** An arrow as its line says it. */
@@ -87,10 +88,18 @@ export const rowsIn = (text: string): readonly Row[] =>
           {
             line: k + 1,
             indent: raw.slice(0, start).replaceAll("\t", "  ").length,
-            text: straightQuotes(said),
+            text: straight(said),
           },
         ];
   });
+
+/** With straight quotes, so nothing else here has to know others. But what an arrow does stays as somebody has said it. */
+function straight(said: string): string {
+  const line = straightQuotes(said);
+  const [ends] = head(line);
+  const at = said.search(/[:,]/);
+  return line === said || at === -1 || !readArrow(ends) ? line : ends + said.slice(at);
+}
 
 /** What some rows say. Nothing in it has been looked up yet. */
 export interface Drawn {
@@ -190,7 +199,7 @@ const QUOTED_NAME = /^"(?:[^"\\]|\\.)*"$/;
 /** A box with its name, which stands in quotes when it's also what the box says: `"Save": button`. */
 export function named(first: string, facts: Said): Box {
   const inQuotes = QUOTED_NAME.test(first) ? readFact(first)?.words : undefined;
-  const name = inQuotes ?? first;
+  const name = inQuotes ?? nameSaid(first);
   const hasMark = wrongName(name)?.startsWith(HAS_A_MARK) === true;
   // A box without a kind says nothing. Then somebody has put quotes around a name, unless those words can't be a name.
   const isSaid =
@@ -198,13 +207,12 @@ export function named(first: string, facts: Said): Box {
   return withFacts({ name }, isSaid ? { ...facts, words: name } : facts);
 }
 
-const ARROW_MARK = /->|=>|→|⟶|[–—]>/;
 /** Reads the line of an arrow. Nothing comes back when it's the line of a box. */
 export function readArrow(line: string): Arrow | undefined {
   const [ends, does] = head(line);
   // What stands in quotes is a name, also when it looks like an arrow.
   const masked = ends.replaceAll(/"(?:[^"\\]|\\.)*"/g, (name) => "x".repeat(name.length));
-  const found = ARROW_MARK.exec(masked);
+  const found = ARROW.exec(masked);
   if (!found) {
     return undefined;
   }
