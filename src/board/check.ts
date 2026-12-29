@@ -479,10 +479,14 @@ function checkHandInner(value: unknown): string | undefined {
 const isOfHand = (key: string): key is keyof Hand => Object.hasOwn(HAND_CHECKS, key);
 
 /**
- * What this version knows of a hand. A newer page can say more, and nobody here can check that, so nobody passes it on. A
- * hand with nothing in it means that a page has gone. So one of which nothing is known only looks.
+ * What this version knows of a hand, or nothing when it isn't one. A newer page can say more, and nobody here can check
+ * that, so nobody passes it on. A hand with nothing in it means that a page has gone. So one of which nothing is known only
+ * looks.
  */
-export function knownHand(hand: Hand): Hand {
+export function knownHand(hand: Hand): Hand | undefined {
+  if (wrongHand(hand) !== undefined) {
+    return undefined;
+  }
   const all = Object.keys(hand);
   const known = all.filter(isOfHand).filter((key) => key !== "does" || isKnownDoing(hand.does));
   return known.length === 0 && all.length > 0

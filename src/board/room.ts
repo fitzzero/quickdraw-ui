@@ -20,7 +20,7 @@ import {
   snapshotBeside,
   type UndoPlan,
 } from "#board/beside";
-import { knownHand, wrongHand, wrongSent } from "#board/check";
+import { knownHand, wrongSent } from "#board/check";
 import { whyHeld } from "#board/held";
 import { wrongTreeSize } from "#board/limits";
 import {
@@ -288,14 +288,11 @@ export class Room {
    * isn't a hand.
    */
   hold(hand: Hand, by: Who, page = by.id): Hand | undefined {
-    if (wrongHand(hand) !== undefined) {
-      return undefined;
-    }
     const known = knownHand(hand);
-    const { box, does } = known;
+    const { box, does } = known ?? {};
     if (box !== undefined && (does === "types" || does === "carries")) {
       this.busy.set(page, { by, page, box, does, until: this.now() + HOLD_MS });
-    } else {
+    } else if (known) {
       this.busy.delete(page);
     }
     return known;

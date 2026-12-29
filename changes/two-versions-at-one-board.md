@@ -2,7 +2,7 @@
 - **A page that is older than its board only looks at it,** also without a server, and a sign says to load the page again. What somebody has drawn until then still goes out. With `{ isNewer: true }` in the place of the board, a server says that it's the older one itself. Then all that was drawn waits for the newer one.
 - **`room.wrong` says what couldn't be read of a stored board,** with its line and the reason, for example after somebody has changed the text by hand. `room.start()` keeps the board as it came in `original`.
 - **`isGone` in the answer to a stroke says that a box isn't there any more.** Code never has to read a sentence for that. `Answer` and `Alone` are types that you can import now.
-- **What a server or a page doesn't know does no harm:** a field of a hand that only a newer page has is left out, and the rest counts. A page passes over what is neither a board nor a stroke, and `change` refuses a kind of change that it doesn't know, like any other mistake.
+- **What a server or a page doesn't know does no harm:** a field of a hand that only a newer page has is left out, and the rest counts. A page passes over what is neither a board nor a stroke nor a hand, and `change` refuses a kind of change that it doesn't know, like any other mistake.
 - **HTML that a build has written says which version did, and for which drawing.** When one of both is another one by now, `play` writes the page anew, with its style sheets.
 - **`docs/versions.md` says what you can rely on** from one version to the next.
 - **To change:** a `Room` gets its clock once, `new Room(kept, Date.now)` for `new Room(kept)`. `room.take(sent, who)` and `room.hold(hand, who, page)` take no time any more.
