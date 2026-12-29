@@ -1,6 +1,6 @@
 // What the engine draws of a page. It lays the page out by itself, makes shapes of it, and puts those that
 // can be seen into a frame. What stayed the same is copied.
-import type { Dresser, Change as Way, Hand, Shot } from "#engine/flesh";
+import type { Dresser, Change as Way, Hand, Shot, Wave } from "#engine/flesh";
 import { Composer, type Scene, type View } from "#engine/frame";
 import { layOut, layOutRow, layOutStanding } from "#engine/layout";
 import { type Drawn, drawPart, newDrawn } from "#engine/part";
@@ -243,9 +243,7 @@ export class Picture implements Scene {
       this.drawn = new WeakMap();
     }
     const page = this.viewOf(now);
-    const far = isWhole ? this.reach : Number(this.gliding.isInRows);
-    const more = page.clip.bottom * far;
-    const view = { ...page, isMoving: isWhole, more };
+
     this.own.dresser?.begin(now.time, isWhole, isCalm);
     this.seating.sketches?.begin({ time: now.time, isCalm, isFlat, paper: twin.page.skin.paper });
     const before = this.moving;
@@ -259,16 +257,16 @@ export class Picture implements Scene {
     for (let round = 0; round < MOST; round++) {
       if (round > 2 && isWhole && this.reach === 1) {
         this.reach = NEAR;
-        return this.compose(now, isWhole);
-      }
-      if (round > 2) {
+      } else if (round > 2) {
         pictures.grow();
       }
+      const far = isWhole ? this.reach : Number(this.gliding.isInRows);
       composer.clear();
       this.seating.begin();
       this.parts = [];
       this.oldest = Number.POSITIVE_INFINITY;
-      composer.add(twin.part, view, view.much !== undefined);
+      const view = { ...page, isMoving: isWhole, more: page.clip.bottom * far };
+      composer.add(twin.part, view, page.much !== undefined);
       if (this.oldest >= pictures.gone) {
         break;
       }
@@ -297,7 +295,7 @@ export class Picture implements Scene {
     return shot;
   }
   /** Keeps what one sees, so that the page can glide on from there. It still has the old skin on. */
-  leave(now: Now, painter: WebPainter): void {
+  leave(now: Now, painter: WebPainter, from?: Point): void {
     const { flesh } = this.twin.page.skin;
     if (flesh && this.isLaidOut) {
       const before = this.change;
@@ -306,8 +304,15 @@ export class Picture implements Scene {
       const oldest = Math.min(this.oldest, (seen && before?.oldest) ?? Number.POSITIVE_INFINITY);
       const { dresser } = this.own;
       const lists = new Map(shot.parts.map(({ part }) => [part, part.list]));
-      this.change = { way: flesh.newChange(seen ?? shot), before: dresser, oldest, lists };
+      // While a wave is on its way, the next look comes as one, too.
+      const wave = from ? this.waveFrom(from, now) : seen && before?.way.wave;
+      this.change = { way: flesh.newChange(seen ?? shot, wave), before: dresser, oldest, lists };
     }
+  }
+  /** On all pages of a window, a wave from the same place is equally quick. */
+  private waveFrom([x, y]: Point, { corner: [left, top] }: Now): Wave {
+    const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    return [x - left, y - top, far].map((one) => one * this.density) as unknown as Wave;
   }
   /** The page has put on another skin. Its letters stay in the store. */
   wear(): void {

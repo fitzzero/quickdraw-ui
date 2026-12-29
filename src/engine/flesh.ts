@@ -15,8 +15,8 @@ export interface Flesh {
   /** The style sheets, for the page that the browser draws. */
   readonly css: Css;
   readonly newDresser: (paper: Paper) => Dresser;
-  /** The way from what one sees to another skin. */
-  readonly newChange: (from: Shot) => Change;
+  /** The way from what one sees to another skin, for all of it at once, or as a wave. */
+  readonly newChange: (from: Shot, wave?: Wave) => Change;
 }
 export interface Css {
   /** What has to be said once, before all rules. */
@@ -129,9 +129,15 @@ export interface Shot {
     readonly home?: Spot | undefined;
   }[];
 }
+/**
+ * Where somebody has asked for another look, and how far the last corner of the window is from there. Both count in pixels of the
+ * screen, from the corner of the page.
+ */
+export type Wave = readonly [x: number, y: number, far: number];
 export interface Change {
   /** How far it is, from 0 to 1. */
   readonly part: number;
+  readonly wave: Wave | undefined;
   /** The shapes of what one saw, and where in there each line of words says which piece of the store it is. */
   readonly letters: readonly [list: Uint32Array, all: readonly number[]];
   /** What one sees at this time on the way to that picture. Nothing, once it's there. */

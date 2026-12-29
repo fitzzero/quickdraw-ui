@@ -76,8 +76,7 @@ void main() {
       box.zw = box.xy + floor(shape.zw * scale + 0.5);
     }
   }
-  vec2 edges = vec2(more.x, more.y & 0x7fffu) / 16.0 * scale;
-  sizes = vec4(edges, place.z, float(what) + (more.y > 0x7fffu ? ${GAPS}.0 : 0.0));
+  sizes = vec4(vec2(more) / 16.0 * scale, place.z, what);
   inside = light(fill);
   rim = light(edge);
   vec2 reach = vec2(1.0 - still);
@@ -104,33 +103,17 @@ export const AWAY = `float away(vec4 area, float round) {
   return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - corner;
 }`;
 
-/** A cross from corner to corner, as thick as the edge. */
+/** How much of a pixel the inside edge of a box covers. */
+export const COVERED = `    float covered = sizes.y > 0.0 ? clamp(0.5 + outside + sizes.y, 0.0, 1.0) : 0.0;`;
+/** A cross from corner to corner, as thick as the edge. `sort` is what kind of a box it is. */
 export const CROSS = `    if (sort == 2.0) {
       vec2 slope = vec2(size.y, size.x) / length(size);
       float down = abs(dot(here, vec2(slope.x, -slope.y)));
       float up = abs(dot(vec2(size.x - here.x, here.y), vec2(slope.x, -slope.y)));
       covered = max(covered, clamp(sizes.y * 0.5 + 0.5 - min(down, up), 0.0, 1.0));
     }`;
-/**
- * Colors a filled box, its inside edge, and an optional cross from corner to corner. `sizes.w` is its kind, and with
- * `GAPS` on top of that, the edge has gaps, but not at its corners. A soft one has all of its color so far inside of its
- * edge as its line says. Toward the edge it gets weaker, first quickly and then slowly.
- */
-export const BOX = `    float outside = away(box, sizes.x);
-    float sort = mod(sizes.w, ${GAPS}.0);
-    if (sort == 3.0) {
-      float far = pow(clamp(1.0 + outside / sizes.y, 0.0, 1.0), 0.625);
-      color = inside * (1.0 - pow(1.0 - inside.a, 1.0 - far)) / inside.a;
-    } else {
-    float covered = sizes.y > 0.0 ? clamp(0.5 + outside + sizes.y, 0.0, 1.0) : 0.0;
-    if (sizes.w > ${GAPS - 0.5}) {
-      float dot = max(1.0, sizes.y) * 2.0;
-      vec2 straight = step(vec2(sizes.x), min(here, size - here));
-      covered *= 1.0 - max(straight.x, straight.y) * step(dot, mod(here.x + here.y, dot * 2.0));
-    }
-${CROSS}
-    color = (rim * covered + inside * (1.0 - rim.a * covered)) * clamp(0.5 - outside, 0.0, 1.0);
-    }`;
+/** A filled box, with that much of its edge. */
+export const FILLED = `    color = (rim * covered + inside * (1.0 - rim.a * covered)) * clamp(0.5 - outside, 0.0, 1.0);`;
 
 /** Clips a pixel to the round corners of `seen`, and lets only so much of it be seen as its place says. */
 export const CLIP = `  if (sizes.z > 0.0) {
@@ -165,7 +148,7 @@ ${AWAY}`;
 
 /**
  * Colors a pixel by how much of it the shape covers. `away` is the distance to the edge of a box
- * with round corners, below zero inside of it.
+ * with round corners, below zero inside of it. A board has more kinds of boxes, in src/web/letters/shader.ts.
  */
 export const FRAGMENT = `${HEAD}
 void main() {
@@ -182,7 +165,11 @@ void main() {
       color = inside * (rim.a > 0.75 ? 1.0 - color.r : color.r);
     }
   } else {
-${BOX}
+    float outside = away(box, sizes.x);
+    float sort = sizes.w;
+${COVERED}
+${CROSS}
+${FILLED}
   }
 ${ROUNDED}
 ${CLIP}

@@ -57,6 +57,16 @@ function textNow(): number {
   return Number(asked.get("text") ?? Math.max(1, apple, browser));
 }
 
+type Place = readonly [x: number, y: number];
+/** With a key, it's the middle of the button that has the focus. */
+function placeOf({ detail, clientX, clientY, target }: MouseEvent): Place {
+  if (detail > 0 || !(target instanceof Element)) {
+    return [clientX, clientY];
+  }
+  const { x, y, width, height } = target.getBoundingClientRect();
+  return [x + width / 2, y + height / 2];
+}
+
 const hex = (color: number): string => `#${color.toString(16).padStart(8, "0")}`;
 
 const narrow = matchMedia("(max-width: 800px)");
@@ -79,25 +89,31 @@ async function start(root: HTMLElement, bar: HTMLElement): Promise<void> {
   const choices = looks.map(({ name }) => name);
   let on = looks[files.indexOf(first)] as Skin;
   const switchSkin = (): Skin => forSwitch(night.matches ? inDark(on) : inLight(on));
+  /** Where somebody has pressed the switch. The new look comes from there. */
+  let pressed: Place | undefined;
+  bar.addEventListener("click", (event) => (pressed = placeOf(event)), true);
   const switchNow = (): Filled =>
-    switchTo({ names: choices, at: choices.indexOf(on.name), wear: pick });
+    switchTo({
+      ...{ names: choices, at: choices.indexOf(on.name) },
+      wear: (at) => pick(at, pressed),
+    });
   /** What stands around both pages has the color that they end with. */
   const paint = (): void => {
     const { ground, shade } = switchSkin().paper;
     document.body.style.backgroundColor = hex(ground);
     document.body.style.setProperty("--shade", hex(shade));
   };
-  const dress = (look: Skin): void => {
+  const dress = (look: Skin, from?: Place): void => {
     on = look;
-    page.wear(on);
-    choice.wear(switchSkin());
+    page.wear(on, { from });
+    choice.wear(switchSkin(), { from });
     choice.show(switchNow());
     paint();
   };
-  const pick = (at: number): void => {
+  const pick = (at: number, from?: Place): void => {
     const next = looks[at];
     if (next && next !== on) {
-      dress(next);
+      dress(next, from);
       asked.set("look", files[at] ?? "");
       history.replaceState(null, "", `?${asked.toString()}${location.hash}`);
     }

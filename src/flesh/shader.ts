@@ -2,9 +2,9 @@
 // colors run, with a shadow or light around them, and what a page lies on. A box is one shape with all of that, so a
 // graphics card goes over each pixel once. A painter in software goes through the whole program for every pixel,
 // whatever it is. So this says each thing once, for all kinds.
-import { CLIP, CROSS, GAPS, HEAD, type Program, ROUNDED, vertexWith } from "#engine/shader";
+import { CLIP, CROSS, HEAD, type Program, ROUNDED, vertexWith } from "#engine/shader";
 import { ASIDE, MORE, PICTURE, SHAPE } from "#engine/shape";
-import { ENDS, FADED, FAR, FAR_REACH, GROUND, RICH, SHADE } from "#flesh/numbers";
+import { ENDS, FADED, FAR, FAR_REACH, GROUND, RICH, SHADE, WET } from "#flesh/numbers";
 
 /** From here on, a shape's numbers belong to the one behind it, which holds the rest of a box. */
 const NEXT = SHAPE * 4;
@@ -70,7 +70,7 @@ ${BLUR}`,
   if (what == ${MORE}u) {
     box = vec4(0.0);
     reach = vec2(0.0);
-  } else if (what == ${RICH}u || what == ${SHADE}u || what == ${GROUND}u) {
+  } else if (what == ${RICH}u || what == ${SHADE}u || what == ${GROUND}u || what == ${WET}u) {
     insideVia = light(fillVia);
     insideTo = light(fillTo);
     rimVia = edgeVia.abgr;
@@ -79,8 +79,12 @@ ${BLUR}`,
     ivec4 way = ivec4(from.x & 255u, from.x >> 8u, from.y & 255u, from.y >> 8u);
     piece = vec4(way - way / 128 * 256) / 64.0;
     vec3 far = vec3(falls, grows.x) / ${HALOS}.0 * scale;
-    if (what == ${GROUND}u) {
+    if (what == ${GROUND}u || what == ${WET}u) {
       soft = vec4(far.zy, scale, 0.0);
+      if (what == ${WET}u) {
+        rimVia = shape * scale;
+        box = seen;
+      }
     } else if (halo.a > 0.0) {
       float slow = min(sizes.x / max(far.z, 0.001), 1.0) - 1.0;
       prepare((box.zw - box.xy) * 0.5 + far.z, sizes.x + far.z * (1.0 + slow * slow * slow), far.y);
@@ -136,7 +140,7 @@ vec4 far(vec4 light, vec2 middle, vec2 here, vec2 size, vec4 below) {
 void main() {
   vec2 size = box.zw - box.xy;
   vec2 here = point - box.xy;
-  float sort = mod(sizes.w, ${GAPS}.0);
+  float sort = sizes.w;
   bool isWhole = sort == ${PICTURE}.0;
   bool isPicture = isWhole || sort == ${FADED}.0;
   float outside = away(box, isPicture ? 0.0 : sizes.x);
@@ -159,7 +163,8 @@ void main() {
   } else {
     vec2 at = here / size - 0.5;
     color = run(inside, insideVia, insideTo, 0.5 + dot(at, piece.xy));
-    if (sort == ${GROUND}.0) {
+    bool isGround = sort == ${GROUND}.0 || sort == ${WET}.0;
+    if (isGround) {
       if (sizes.y > 0.0) {
         color = far(rimTo, vec2(${FAR[1].join()}), here, size, far(rim, vec2(${FAR[0].join()}), here, size, color));
         float grain = fract(52.9829189 * fract(dot(point, vec2(0.06711056, 0.00583715))));
@@ -168,8 +173,11 @@ void main() {
       vec2 off = mod(here, soft.x) - soft.x * 0.5;
       vec4 spot = halo * clamp(0.5 + (soft.y - length(off)) / soft.z, 0.0, 1.0);
       color = spot + color * (1.0 - spot.a);
+      if (sort == ${WET}.0) {
+        color *= smoothstep(0.0, 1.0, (rimVia.z - distance(here, rimVia.xy)) / rimVia.w);
+      }
     }
-    float covered = sizes.y > 0.0 && sort != ${GROUND}.0 ? clamp(0.5 + outside + sizes.y, 0.0, 1.0) : 0.0;
+    float covered = sizes.y > 0.0 && !isGround ? clamp(0.5 + outside + sizes.y, 0.0, 1.0) : 0.0;
 ${CROSS}
     if (covered > 0.0) {
       vec4 line = run(rim, rimVia, rimTo, 0.5 + dot(at, piece.zw));

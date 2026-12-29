@@ -1,10 +1,10 @@
 // The shaders for whoever looks from the side. They have the text of those for the front, with a few pieces in place of
 // others. Everything is as on the flat board until the very end. Then a matrix takes it to where one sees it from there,
 // with its height above the board as the third number. So the front pays nothing for any of this.
-import { AWAY, BOX, GAPS } from "#engine/shader";
+import { AWAY, GAPS } from "#engine/shader";
 import { SOFT } from "#engine/shape";
 import { FINER } from "#web/letters/plan";
-import { BOARD_FRAGMENT, BOARD_VERTEX } from "#web/letters/shader";
+import { BOARD_FRAGMENT, BOARD_VERTEX, BOX } from "#web/letters/shader";
 
 /** One more kind of box, and only in here: the sides of a slab. */
 const SIDES = 5;

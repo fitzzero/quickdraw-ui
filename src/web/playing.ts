@@ -2,6 +2,7 @@
 import type { Filled } from "#draw/fill";
 import type { Checks } from "#engine/checks";
 import type { Screen } from "#engine/screen";
+import type { Point } from "#engine/shape";
 import type { Skin } from "#skin/skin";
 import type { PagePlace } from "#web/place";
 
@@ -47,7 +48,7 @@ export interface Playing {
    * Puts another skin on the page. It stays as it is, with all that somebody has typed, opened or scrolled. When both
    * skins are dressed and the engine draws, everything glides to where it belongs now.
    */
-  readonly wear: (skin: Skin) => void;
+  readonly wear: (skin: Skin, how?: { readonly from?: Point | undefined }) => void;
   /**
    * Draws all that code draws by itself once more, also what lies behind the page, and nothing else. That's for numbers that
    * flow in outside of any state. Whoever says `every` can call this as often as they like.

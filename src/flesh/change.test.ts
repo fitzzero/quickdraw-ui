@@ -126,10 +126,11 @@ function look({ shapes, places, parts }: Shot): readonly Seen[] {
     .map((shape) => {
       const at = shape * SHAPE;
       const [place = 0, , ink = 0] = shapes.words.subarray(at + 5, at + 8);
-      const home = index.homeOf(place & 0xffff);
+      const { part } = index.homeOf(place & 0xffff);
       const own = index.ownOf(shape);
       const isWords = own.words.includes(shape);
-      const name = `${parts.indexOf(home)} ${numberOf(shapes, shape)} ${isWords}`;
+      const nth = parts.findIndex((one) => one.part === part);
+      const name = `${nth} ${numberOf(shapes, shape)} ${isWords}`;
       const k = count.get(name) ?? 0;
       count.set(name, k + 1);
       const [x = 0, y = 0] = places.data.subarray((place & 0xffff) * PLACE);

@@ -3,8 +3,12 @@
 // Between light and dark, everything meets at gray. There, neither dark nor light words would be gone, but both on
 // top of each other would. So words change over at once, in the middle. And what only one of the two has is gone
 // before that, or comes after it.
-import type { Change, Shot } from "#engine/flesh";
+//
+// As a wave, each box begins a bit later the further away it is from where somebody has pressed. What a page lies on is one box,
+// so its new color comes as a circle that ends softly.
+import type { Change, Shot, Spot, Wave } from "#engine/flesh";
 import type { Part } from "#engine/given";
+import type { Cell } from "#engine/page";
 import { PLACE, Places } from "#engine/places";
 import { BEAM, CROSSED, type Point, type Rect, SHAPE, Shapes } from "#engine/shape";
 import { areAlike, putLight } from "#flesh/change-light";
@@ -18,21 +22,30 @@ import {
   isBox,
   kindOf,
   mix,
+  type Numbers,
   put,
   read,
   RICH,
+  WET,
 } from "#flesh/numbers";
 import { faded } from "#skin/mix";
 
 /** So long it takes, in milliseconds. */
 export const WAY = 300;
+/** As a wave, each box takes so long, and the last one begins so much later than the first. */
+const [EACH, LAG] = [480, 400];
 /** Slow at both ends. */
-const ease = (part: number): number => part * part * (3 - 2 * part);
+const ease = (at: number): number => {
+  const part = Math.min(1, Math.max(0, at));
+  return part * part * (3 - 2 * part);
+};
 /** How much one sees of what only the old picture has, and of what only the new one has. */
 const goes = (part: number): number => Math.max(0, 1 - part * 2);
 const comes = (part: number): number => goes(1 - part);
 /** Two lines that say the same are about as wide for their height. Others aren't pulled into one shape. */
 const ALIKE = 1.7;
+/** The numbers of a place that glide. Its size stays, and so do the rows of the table that belong to it. */
+const GLIDES = [0, 1, 2, 4, 5, 6, 7, 8];
 
 const rectBetween = (from: Rect, to: Rect, part: number): Rect => ({
   x: between(from.x, to.x, part),
@@ -41,15 +54,15 @@ const rectBetween = (from: Rect, to: Rect, part: number): Rect => ({
   high: between(from.high, to.high, part),
 });
 
+type Four = readonly [left: number, top: number, round: number, size: number];
 /** One box on its way. */
 interface Trip {
   readonly before: Own | undefined;
   readonly after: Own;
   readonly place: number;
-  /** Where it stood, where it's going to stand, and where it stands now. */
-  readonly start: Rect | undefined;
-  readonly goal: Rect | undefined;
-  readonly now: Rect | undefined;
+  /** How far it is by now from where it's going to stand, and from where it stood. All that is in it goes along. */
+  readonly by: Point;
+  readonly was: Point;
 }
 const shiftOf = (from: Rect | undefined, to: Rect | undefined): Point => [
   (to?.x ?? 0) - (from?.x ?? 0),
@@ -61,9 +74,6 @@ const moved = (one: Rect, [across, down]: Point): Rect => ({
   x: one.x + across,
   y: one.y + down,
 });
-/** Something that only goes along with its box. */
-const along = (one: Rect, from: Rect | undefined, to: Rect | undefined): Rect =>
-  moved(one, shiftOf(from, to));
 
 export class Way implements Change {
   private readonly from: Index;
@@ -72,10 +82,15 @@ export class Way implements Change {
   /** The boxes whose light glides, piece by piece, because both pictures have equally much of it. */
   private readonly glides = new Map<Own, boolean>();
   private start: number | undefined;
+  /** So many milliseconds have gone by. */
+  private passed = 0;
   part = 0;
+
+  readonly wave: Wave | undefined;
   readonly letters: Change["letters"];
   /** It keeps a copy: whoever drew that picture goes on with the same lists. */
-  constructor({ shapes, places, parts }: Shot) {
+  constructor({ shapes, places, parts }: Shot, wave?: Wave) {
+    this.wave = wave;
     const kept = { shapes: new Shapes(shapes.count), places: new Places(), parts: [...parts] };
     kept.shapes.copy(shapes, 0, shapes.count, 0);
     kept.places.data = places.data.slice();
@@ -86,8 +101,10 @@ export class Way implements Change {
 
   on(shot: Shot, time: number): Shot | undefined {
     this.start ??= time;
-    this.part = ease(Math.min(1, Math.max(0, (time - this.start) / WAY)));
-    if (this.part === 1) {
+    this.passed = time - this.start;
+    const all = ease(this.passed / (this.wave ? EACH + LAG : WAY));
+    this.part = all;
+    if (all === 1) {
       return undefined;
     }
     const to = new Index(shot);
@@ -95,22 +112,24 @@ export class Way implements Change {
     shapes.clear();
     places.clear();
     this.glides.clear();
-    const { data } = shot.places;
-    const cameras = new Set<number>();
     for (let place = 0; place < shot.places.count; place++) {
-      // The camera of a place comes behind it. Its numbers are no place, and a look has no other one.
-      if (cameras.has(place)) {
-        places.keep(shot.places, place);
-      } else {
-        cameras.add(data[place * PLACE + 11] ?? 0);
-        this.move(to, place);
-      }
+      places.keep(shot.places, place);
     }
+    let last: number | undefined;
     for (let shape = 0; shape < shot.shapes.count; shape++) {
       const kind = kindOf(shot.shapes, shape);
       if (!isBeside(kind)) {
-        const trip = this.tripOf(to, shape);
         shapes.tag = numberOf(shot.shapes, shape);
+        const place = placeOf(shot.shapes, shape);
+        if (this.wave) {
+          this.enter(to, shape, this.wave);
+        }
+        // The row of a camera belongs to no shape. So it stays as it is, and a look has no other one.
+        if (place !== last) {
+          this.move(to, place);
+        }
+        last = place;
+        const trip = this.tripOf(to, shape);
         if (isBox(kind)) {
           this.box(to, shape, trip);
         } else if (kind >= BEAM) {
@@ -120,90 +139,123 @@ export class Way implements Change {
         }
         if (to.isFirst(shape)) {
           this.leave(to, trip);
-          this.lose(to, shape);
+          this.lose(to, trip, shapes.tag);
         }
       }
     }
+    this.part = all;
     return { shapes, places, parts: shot.parts };
   }
-  /** A row of the table of places glides as well, such as what is scrolled. */
-  private move(to: Index, place: number): void {
-    const { part, first } = to.homeOf(place);
-    const rowIn = ({ data }: Places, at: number): Float32Array =>
-      data.subarray(at * PLACE, (at + 1) * PLACE);
-    const goal = rowIn(to.places, place);
-    const old = this.oldPlace(part, place - first);
-    const from = old === undefined ? goal : rowIn(this.from.places, old);
-    const all = [...goal].map((one, k) => between(from[k] ?? one, one, this.part));
-    const [x = 0, y = 0, round = 0, , left = 0, top = 0, right = 0, bottom = 0, much] = all;
-    const clip = { left, top, right, bottom, round };
-    // Every place has the same number here as in the new picture, also the one around it.
-    this.places.add(x, y, Math.abs(goal[3] ?? 1), clip, true, much, goal[10]);
-    this.places.data[place * PLACE + 11] = goal[11] ?? 0;
+  /** In a wave, it's the turn of this shape. The further away the middle of its box is, the later that begins. */
+  private enter(to: Index, shape: number, [x, y, far]: Wave): void {
+    const { part } = to.homeOf(placeOf(to.shapes, shape));
+    const at = numberOf(to.shapes, shape);
+    const own = to.find(part, at, false);
+    const box = this.under(to, part, at) ?? own?.words[0] ?? to.boxOf(own) ?? shape;
+    const one = to.rectOf(box);
+    const row = placeOf(to.shapes, box) * PLACE;
+    const [left, top, , size] = to.places.data.subarray(row) as unknown as Four;
+    const across = left - (one.x + one.wide / 2) * size - x;
+    const down = top - (one.y + one.high / 2) * size - y;
+    this.part = ease((this.passed - LAG * Math.min(1, Math.hypot(across, down) / far)) / EACH);
   }
-  /** The place that a part had in the picture before, by its number in that part. It can have had fewer of them. */
-  private oldPlace(part: Part, nth: number): number | undefined {
-    const at = (this.from.firstOf(part) ?? Number.NaN) + nth;
-    return this.from.isIn(part, at) ? at : undefined;
+  /** The box with a color that something lies on, or that it is. One can read all that is on it when both change together. */
+  private under(to: Index, part: Part, at: number): number | undefined {
+    const { up, look } = part.list.cells[at] as Cell;
+    const { home } = to.homeFor(part) as { home?: Spot };
+    const own = look.fill & 128 ? to.boxOf(to.find(part, at, false)) : undefined;
+    return own ?? (up < 0 ? home && this.under(to, home.part, home.at) : this.under(to, part, up));
+  }
+  /** A row of the table of places glides as well, such as what is scrolled. A part can have had fewer of them before. */
+  private move(to: Index, place: number): void {
+    const { from, places, wave } = this;
+    const { part, first } = to.homeOf(place);
+    const [at, old] = [place * PLACE, (from.homeFor(part)?.first ?? Number.NaN) + place - first];
+    const goal = to.places.data.subarray(at);
+    const was = from.isIn(part, old) ? from.places.data.subarray(old * PLACE) : goal;
+    const { data } = places;
+    for (const k of GLIDES) {
+      data[at + k] = between(was[k] as number, goal[k] as number, this.part);
+    }
+    if (wave && place > first && !to.isApart(place)) {
+      // Each box in there has a time of its own. So this is where it's going to be, and the boxes glide there from where one saw them.
+      data.set(goal.subarray(0, 2), at);
+      const size = -(goal[3] as number);
+      from.shifts[old] = [
+        ((was[0] as number) - (goal[0] as number)) / size,
+        ((was[1] as number) - (goal[1] as number)) / size,
+      ];
+    }
   }
   private tripOf(to: Index, shape: number): Trip {
     const place = placeOf(to.shapes, shape);
     const [after, isApart] = [to.ownOf(shape), to.isApart(place)];
     const { part } = to.homeOf(place);
     const before = this.from.find(part, numberOf(to.shapes, shape), isApart);
-    const [start, goal] = isApart ? [] : [before && this.from.anchorOf(before), to.anchorOf(after)];
+    const [start, goal] = isApart ? [] : [this.from.anchorOf(before), to.anchorOf(after)];
     const now = start && goal ? rectBetween(start, goal, this.part) : goal;
-    return { before, after, place, start, goal, now };
+    return { before, after, place, by: shiftOf(goal, now), was: shiftOf(start, now) };
   }
 
-  private box(to: Index, shape: number, trip: Trip): void {
-    const { before, place, goal, now } = trip;
+  private box(to: Index, shape: number, { before, place, by }: Trip): void {
     const { from, shapes, part } = this;
     const [own, numbers] = [to.rectOf(shape), read(to.shapes, shape)];
     const twin = before?.boxes[to.nthOf(shape)];
     if (twin === undefined) {
-      put(shapes, along(own, goal, now), place, fadedBox(numbers, comes(part)));
+      put(shapes, moved(own, by), place, fadedBox(numbers, comes(part)));
     } else {
       const rect = rectBetween(from.rectOf(twin), own, part);
       const isGround = kindOf(to.shapes, shape) === GROUND;
+      if (isGround && this.wave) {
+        this.flood(numbers, this.wave);
+        return;
+      }
       const mixed = mix(read(from.shapes, twin), numbers, part, true);
       put(shapes, rect, place, mixed, isGround ? GROUND : RICH);
       this.cross(rect, place, from.shapes, twin, goes(part));
       this.cross(rect, place, to.shapes, shape, comes(part));
     }
   }
+  /** What a page lies on takes on its new color where the wave is by now. All that was there before stays below that. */
+  private flood(now: Numbers, [x, y, far]: Wave): void {
+    const { shapes, from, passed } = this;
+    let end = 2;
+    while (kindOf(from.shapes, end) === WET) {
+      end += 2;
+    }
+    shapes.copy(from.shapes, 0, end, 0);
+    const by = -(this.places.data[3] as number);
+    const high = ((far / by) * EACH) / LAG;
+    put(shapes, { x: x / by, y: y / by, wide: (high * passed) / EACH, high }, 0, now, WET);
+  }
   /** Code draws nothing into this box any more. What it has drawn there goes all the same. */
-  private lose(to: Index, shape: number): void {
-    const [place, at] = [placeOf(to.shapes, shape), numberOf(to.shapes, shape)];
+  private lose(to: Index, { place }: Trip, at: number): void {
     const { part } = to.homeOf(place);
     const before = this.from.find(part, at, true);
     if (before && !to.find(part, at, true)) {
       const after = { boxes: [], words: [], lights: [] };
-      this.leave(to, { before, after, place, start: undefined, goal: undefined, now: undefined });
+      this.leave(to, { before, after, place, by: HERE, was: HERE });
     }
   }
   /** Right on top of a box, all that only the old picture has of it. */
   private leave(to: Index, trip: Trip): void {
-    const { before, after, start } = trip;
+    const { before, after, was } = trip;
     const { from, shapes, part } = this;
     if (!before) {
       return;
     }
-    for (const old of before.boxes.slice(after.boxes.length)) {
+    const lights = this.hasTwins(to, trip) ? [] : before.lights;
+    for (const old of [...before.boxes.slice(after.boxes.length), ...lights]) {
       const way = this.wayOf(to, old, trip);
-      if (way) {
+      if (way && kindOf(from.shapes, old) >= BEAM) {
+        putLight(shapes, [from.shapes, old], { ...way, seen: this.goes(part), part });
+      } else if (way) {
         const rect = moved(from.rectOf(old), way.by);
         put(shapes, rect, way.place, fadedBox(read(from.shapes, old), goes(part)));
       }
     }
-    for (const old of this.hasTwins(to, trip) ? [] : before.lights) {
-      const way = this.wayOf(to, old, trip);
-      if (way) {
-        putLight(shapes, [from.shapes, old], { ...way, seen: goes(part), part });
-      }
-    }
     for (const old of part < 0.5 || after.words.length === 0 ? before.words : []) {
-      this.word(from, old, { ...trip, goal: start, others: after }, to, goes(part));
+      this.word(from, old, { ...trip, by: was, others: after }, to, goes(part));
     }
   }
   /**
@@ -213,26 +265,30 @@ export class Way implements Change {
   private wayOf(
     to: Index,
     old: number,
-    { place, start, now }: Trip,
-  ): { readonly place: number; readonly by: Point } | undefined {
+    { place, was }: Trip,
+  ): Pick<Trip, "place" | "by"> | undefined {
     const { from } = this;
-    const was = placeOf(from.shapes, old);
-    if (!from.isApart(was)) {
-      return { place, by: shiftOf(start, now) };
+    const before = placeOf(from.shapes, old);
+    if (!from.isApart(before)) {
+      return { place, by: was };
     }
-    const { part, first } = from.homeOf(was);
-    const own = (to.firstOf(part) ?? 0) + was - first;
+    const { part, first } = from.homeOf(before);
+    const own = (to.homeFor(part)?.first ?? 0) + before - first;
     return to.isIn(part, own) ? { place: own, by: HERE } : undefined;
   }
   private light(to: Index, shape: number, trip: Trip): void {
-    const { before, place, goal, now } = trip;
+    const { before, place, by } = trip;
     const { shapes, part, from } = this;
     const twin = this.hasTwins(to, trip) ? before?.lights[to.nthOf(shape)] : undefined;
     const how =
       twin === undefined
-        ? { by: shiftOf(goal, now), seen: comes(part) }
+        ? { by, seen: this.goes(1 - part) }
         : { twin: [from.shapes, twin] as const };
     putLight(shapes, [to.shapes, shape], { place, part, ...how });
+  }
+  /** How much one sees of light that only one picture has. In a wave, it changes over at once, as words do. So there's never none. */
+  private goes(part: number): number {
+    return this.wave ? Number(part <= 0.5) : goes(part);
   }
   /** Whether each piece of light in this box is in the other picture as well. */
   private hasTwins(to: Index, { before, after }: Trip): boolean {
@@ -260,11 +316,10 @@ export class Way implements Change {
   private word(
     one: Index,
     shape: number,
-    trip: Pick<Trip, "place" | "goal" | "now"> & { readonly others: Own | undefined },
+    { place, by, others }: Pick<Trip, "place" | "by"> & { readonly others: Own | undefined },
     other: Index,
     seen: number,
   ): void {
-    const { place, goal, now, others } = trip;
     const own = one.rectOf(shape);
     const lines = one.ownOf(shape).words;
     const twin =
@@ -272,7 +327,7 @@ export class Way implements Change {
     const rect =
       twin === undefined ? undefined : this.meet(own, other.rectOf(twin), one === this.from);
     const isAlone = !others?.words.length;
-    const { x, y, wide, high } = rect ?? along(own, goal, now);
+    const { x, y, wide, high } = rect ?? moved(own, by);
     const at = shape * SHAPE;
     const [piece = 0, , size = 0, ink = 0, mask = 0] = one.shapes.words.subarray(
       at + 4,

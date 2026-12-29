@@ -30,7 +30,7 @@ import type {
 export const flesh: Flesh = {
   ...{ settle, program: PROGRAM, css: CSS },
   newDresser: (paper) => new Tailor(paper),
-  newChange: (from) => new Way(from),
+  newChange: (from, wave) => new Way(from, wave),
 };
 
 // --- what the compiler refuses
