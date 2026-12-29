@@ -11,6 +11,14 @@ export const unreached = (page: Page): Promise<readonly string[]> =>
     /** How much of it one sees once everything around it is scrolled there. */
     const seenOf = (one: Element): readonly [wide: number, high: number] => {
       one.scrollIntoView({ block: "nearest", inline: "nearest" });
+      for (let up = one.parentElement; up; up = up.parentElement) {
+        // Code can scroll what no hand can.
+        const { overflowX, overflowY } = getComputedStyle(up);
+        up.scrollTo(
+          overflowX === "hidden" ? 0 : up.scrollLeft,
+          overflowY === "hidden" ? 0 : up.scrollTop,
+        );
+      }
       const own = one.getBoundingClientRect();
       let [left, right] = [Math.max(0, own.left), Math.min(innerWidth, own.right)];
       let [top, bottom] = [Math.max(0, own.top), Math.min(innerHeight, own.bottom)];
