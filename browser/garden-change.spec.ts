@@ -10,11 +10,12 @@ import {
   expectSoon,
   goAside,
   goTo,
+  LOOSE,
   QUICK,
   setPlain,
   SIZES,
 } from "./looks";
-import { colorsAt, expectFaces } from "./pictures";
+import { colorsAt, expectFaces, expectSame } from "./pictures";
 import { PATIENT } from "./waits";
 
 // Both pictures are kept when they differ, and a trace would take longer than the test.
@@ -161,6 +162,32 @@ test("a look that somebody chooses comes as a wave, from the button that they ha
   expect((await brightAt())[1]).toBeLessThan(60);
   await page.clock.fastForward(600);
   await expect.poll(async () => Math.min(...(await brightAt())), PATIENT).toBeGreaterThan(190);
+});
+
+test("a panel that stands turned goes on from there when a second look comes in the middle of a wave", async ({
+  page,
+}, info) => {
+  await countPictures(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.clock.install();
+  await openGarden(page, "night");
+  await page.clock.runFor(500);
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  /** Lets the page paint its next picture. So no time has gone by since what one sees. */
+  const take = async (): Promise<Buffer> => {
+    const before = await pictures(page);
+    await expect(async () => {
+      await page.clock.runFor(1);
+      expect(await pictures(page)).toBeGreaterThan(before);
+    }).toPass({ intervals: [0] });
+    return page.locator("#app").screenshot();
+  };
+  // Neither of these two looks turns the sidebar. So it's on its way to lie flat, and both know that only from the first one.
+  await choose(page, "Office");
+  await page.clock.fastForward(200);
+  const html = await take();
+  await choose(page, "Bones");
+  await expectSame(page, info, { html, engine: await take() }, LOOSE);
 });
 
 test("whoever wants less motion gets another look at once", async ({ page }) => {
