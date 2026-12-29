@@ -1,6 +1,7 @@
 // How a chart stands on each of its ways: nothing may jump, wherever somebody turns around.
 import { expect, it } from "vitest";
-import { eased, poseAt, poseInto, TURN, Way } from "#chart/pose";
+import { poseAt, poseInto, TURN } from "#chart/pose";
+import { eased, Way } from "#sketch/way";
 
 const STEPS = 2000;
 const all = Array.from({ length: STEPS + 1 }, (_, k) => k / STEPS);

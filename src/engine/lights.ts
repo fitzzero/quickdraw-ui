@@ -27,10 +27,14 @@ export interface Sheet {
   readonly covers?: number;
   /** How much brighter its sides are, from 0 to 1. */
   readonly edge?: number;
+  /** One only sees it from its front: from there, its points go to the right, with the upper edge above the lower one. */
+  readonly hasBack?: boolean;
 }
 
 /** With this bit in how far it shines, light is a piece of a longer line of light, and adds up with the others. */
 const FLOWS = 0x8000;
+/** With this bit beside those that say where a sheet ends, it has a back, and one sees nothing of it from there. */
+const BACK = 4;
 /** So bright is light right beside what shines, unless somebody says something else. */
 const SHINE = 0.5;
 /** So far, in pixels of the page, the light of a line may be beside it. */
@@ -124,15 +128,16 @@ export class Lights extends Shapes {
    * the same corners, so nobody sees where they meet.
    */
   sheet(upper: readonly (Place | undefined)[], lower: typeof upper, sheet: Sheet): void {
-    const { ink, until = ink, covers = 1, edge = 0 } = sheet;
+    const { ink, until = ink, covers = 1, edge = 0, hasBack } = sheet;
     const isThere = (k: number): boolean => upper[k] !== undefined && lower[k] !== undefined;
+    const says = (hasBack ? BACK : 0) | (inBytes(covers) << 8);
     for (let k = 0; k < upper.length; k++) {
       const [above, below] = [upper[k], lower[k]];
       if (above && below) {
         const goesOn = isThere(k + 1);
         const ends = (isThere(k - 1) ? 0 : 1) | (goesOn && !isThere(k + 2) ? 2 : 0);
         const at = this.go(above, below, goesOn ? SHEET : MORE);
-        this.say(at, ink, until, pair(ends | (inBytes(covers) << 8), inBytes(edge)));
+        this.say(at, ink, until, pair(ends | says, inBytes(edge)));
       }
     }
   }

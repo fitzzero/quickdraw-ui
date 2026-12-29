@@ -8,7 +8,16 @@ import { eased, type Into, type Pose, poseAt, poseInto } from "#chart/pose";
 import { layOf, type Side, type Sides } from "#chart/side";
 import { type Edges, eyeOf, highOf, type Size, type Stage, stageFor } from "#chart/stage";
 import type { Point } from "#engine/shape";
-import { cameraOf, crossAt, type Eye, eyeBetween } from "#scene/eye";
+import {
+  cameraOf,
+  crossAt,
+  type Eye,
+  eyeBetween,
+  eyeFrom,
+  type Passing,
+  type Stance,
+  stanceOf,
+} from "#scene/eye";
 import type { Paper } from "#skin/skin";
 
 /** All that says what one sees right now. */
@@ -31,6 +40,8 @@ export interface Now {
     | undefined;
   /** One chart gets pale, and the next one comes. */
   readonly fade: { readonly from: Given; readonly at: number } | undefined;
+  /** All of it comes with a page, or goes. */
+  readonly passing?: Passing | undefined;
 }
 /** One picture of a chart. Only a pencil is missing. */
 export interface Composed {
@@ -73,12 +84,11 @@ function shownOf({ given, view, front, into, fade }: Now): Shown {
 /** What somebody has chosen is bright, and one still sees so much of all others. */
 const PALE = 0.3;
 
-const stageOf = ({ size, edges }: Now, given: Given): Stage =>
+const stageOf = ({ size, edges }: Pick<Now, "size" | "edges">, given: Given): Stage =>
   stageFor(size, edges, { count: given.lanes.length, isSum: isSum(given) });
-export function compose(now: Now, sides: Sides): Composed {
-  const { paper, front, lean, into, view } = now;
-  const { given, pose, much, chosen } = shownOf(now);
-  const stage = stageOf(now, given);
+/** From where one sees it. */
+function eyeIn(now: Now, stage: Stage): Eye {
+  const { front, lean, into, passing } = now;
   const eye = into
     ? eyeBetween(
         eyeOf(stageOf(now, into.outer), front, lean),
@@ -86,15 +96,27 @@ export function compose(now: Now, sides: Sides): Composed {
         eased(into.at),
       )
     : eyeOf(stage, front, lean);
+  return passing ? eyeFrom(eye, passing) : eye;
+}
+/** From where one sees a chart that rests, for whatever goes when it comes. */
+export const stanceFor = (now: Pick<Now, "given" | "size" | "edges" | "front">): Stance =>
+  stanceOf(eyeOf(stageOf(now, now.given), now.front));
+export function compose(now: Now, sides: Sides): Composed {
+  const { paper, front, into, view, passing } = now;
+  const shown = shownOf(now);
+  const { given, pose, chosen } = shown;
+  const seen = passing?.much ?? 1;
+  const stage = stageOf(now, given);
+  const eye = eyeIn(now, stage);
   const window = given === now.given ? now.window : windowOf(given, { window: now.window });
   const side = sides.sideFor(given, paper, window, pointsFor(stage));
-  const high = highOf(stage, front);
+  const high = highOf(stage, front) * seen;
   const was = into && given === into.inner ? laneIn(now, side, sides, stage) : undefined;
   const laid = layOf(side, pose, high, was && { row: was.row, much: was.like });
   const at = momentOf(now, given, { eye, stage, window });
   const across = acrossIn(window, stage);
   const scene: Composed["scene"] = {
-    ...{ stage, pose, side, laid, high, much, chosen, ...inksIn(paper) },
+    ...{ stage, pose, side, laid, high, much: shown.much * seen, chosen, ...inksIn(paper) },
     times: timesOf(given, view).map((tick) => across(tick.at)),
     levels: levelsOf(given).map((tick) => tick.at),
     plane: at === undefined ? undefined : across(at),

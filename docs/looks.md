@@ -254,7 +254,7 @@ const Right: OwnLook = { ...Left, turned: { left: 9 } };
 - **`right`, `left`, `up` and `down`** say where its front looks, and by how many degrees. From 1 to 20 is fine, also two of them together. With more, nobody would read what is on it.
 - **All that is on it goes along,** and what one sees is what one presses: rows that come toward the mouse, a list that scrolls, a field, and also a menu that lies `.over` something on the panel.
 - **From 4 degrees on, its words lie on it,** and are drawn finer for that. With less, they stand upright, as sharp as anywhere else.
-- **It lies flat where an angle would be in the way:** on a page that is narrower than 600 pixels, on paper, and for whoever wants less motion. Code can ask for the same with `isFlat: true` in what `play` gets, and with `page.setFlat(true)` later.
+- **It lies flat where an angle would be in the way:** on a page that is narrower than 600 pixels, on paper, and for whoever wants less motion. Code can ask for the same with `isFlat: true` in what `play` gets, and with `page.setFlat(true)` later. Charts and scenes show their front then, too.
 - **A whole page is always flat,** and so is what lies on top of one, such as a dialog.
 - **`dress` comes from `/solid`** for this word, too.
 

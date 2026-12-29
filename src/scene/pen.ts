@@ -1,4 +1,4 @@
-// Whoever draws a chart gives points in space, and one of these brings them onto the page.
+// Whoever draws a chart or a scene gives points in space, and one of these brings them onto the page.
 import type { Beam, Lights, Sheet } from "#engine/lights";
 import type { Camera } from "#engine/places";
 import type { Place } from "#engine/points";

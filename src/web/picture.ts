@@ -227,7 +227,10 @@ export class Picture implements Scene {
   private viewOf({ wide, high }: Now): View {
     const { scale } = this;
     const [right, bottom] = [Math.round(wide * scale), Math.round(high * scale)];
-    return { x: 0, y: 0, scale, clip: { left: 0, top: 0, right, bottom, round: 0 } };
+    const page = { x: 0, y: 0, scale, clip: { left: 0, top: 0, right, bottom, round: 0 } };
+    // While what lay behind the last page still goes, one doesn't see the boxes of this one yet.
+    const much = this.seating.sketches?.much() ?? 1;
+    return much < 1 ? { ...page, much } : page;
   }
   private compose(now: Now, isWhole: boolean): Shot {
     const { twin, composer, pictures } = this;
@@ -240,7 +243,7 @@ export class Picture implements Scene {
     const more = isWhole || this.gliding.isInRows ? page.clip.bottom : 0;
     const view = { ...page, isMoving: isWhole, more };
     this.own.dresser?.begin(now.time, isWhole, isCalm);
-    this.seating.sketches?.begin({ time: now.time, isCalm, paper: twin.page.skin.paper });
+    this.seating.sketches?.begin({ time: now.time, isCalm, isFlat, paper: twin.page.skin.paper });
     const before = this.moving;
     this.moving = new Set();
     // Whatever moved in the last picture isn't where it was. It may also be out of sight by now.
@@ -257,7 +260,7 @@ export class Picture implements Scene {
       this.seating.begin();
       this.parts = [];
       this.oldest = Number.POSITIVE_INFINITY;
-      composer.add(twin.part, view);
+      composer.add(twin.part, view, view.much !== undefined);
       if (this.oldest >= pictures.gone) {
         break;
       }

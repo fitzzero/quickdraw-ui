@@ -3,18 +3,20 @@
 // Otherwise it's an SVG in its box.
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
-import { hasBox } from "#engine/part";
 import type { Program } from "#engine/shader";
 import type { Point } from "#engine/shape";
 import { type Heard, type Moment, type Sketch, type Sketches, sketchOf } from "#engine/sketch";
-import { frameOf, isApart, tableHtml, TOLD } from "#twin/html";
-import { listenTo } from "#web/fingers";
-import { setAll } from "#web/rows";
+import { Behind } from "#web/behind";
+import { listenTo, listenToKeys } from "#web/fingers";
+import { dropFrames, type Told, writeFrames } from "#web/frames";
+import { goTo, listenToWords, tellIn, thingIn } from "#web/telling";
 import type { Change, Spot, Twin } from "#web/twin";
 
 /** The page that they are on. */
 export interface Host {
   readonly twin: Twin;
+  /** Brings the page in line with its state, if that has changed. */
+  readonly update: () => void;
   /** There has to be another picture, though no box looks different. */
   readonly refresh: () => void;
   /** From here on, the painter needs this as well. */
@@ -22,10 +24,6 @@ export interface Host {
 }
 /** A timer never rings right with a picture of the screen. So it rings a bit before that. */
 const SOON = 8;
-/** What stands in a box while the browser draws the page. */
-const FRAMES = ".qd-sketch";
-/** What somebody can use, and what lies over a whole page. */
-const USED = "button,a,input,textarea,dialog,[data-press]";
 
 export class Sketched {
   /** Whoever looks after them, once there is one. */
@@ -33,16 +31,22 @@ export class Sketched {
   private readonly host: Host;
   private program: Program | undefined;
   private isBehind = false;
+  private readonly behind: Behind;
   /** The one that the mouse is on. */
   private pointed: Spot | undefined;
-  /** Every element that code has given a place. Who brings them there says so. */
-  placed: Pick<ReadonlyMap<Element, unknown>, "has"> = new Map();
+  /** Every element that code has given a place, and what it was told for that. Who brings them there says so. */
+  placed: Told = new Map();
   private isWritten = false;
   /** The boxes whose fingers and keys go to a sketch. */
   private readonly heard = new WeakSet<HTMLElement>();
   private timer = 0;
   constructor(host: Host) {
     this.host = host;
+    this.behind = new Behind({
+      twin: () => host.twin,
+      hear: (heard) =>
+        this.say({ part: host.twin.part, at: 0 }, heard, (nth) => this.behind.go(nth)),
+    });
   }
 
   // --- what code gives
@@ -53,7 +57,10 @@ export class Sketched {
       const isOther = this.ownFor(sketch).follow(part, at, sketch);
       if (sketch.isUsed && !this.heard.has(box)) {
         this.heard.add(box);
-        listenTo(box, (heard) => this.tell(box, heard));
+        const hear = (heard: Heard): boolean => this.tell(box, heard);
+        listenTo(box, hear);
+        listenToKeys(box, hear);
+        listenToWords(box, hear);
       }
       if (isOther) {
         this.renew();
@@ -66,10 +73,19 @@ export class Sketched {
   }
   /** Somebody does something with the one in this box. */
   private tell(box: HTMLElement, heard: Heard): boolean {
-    const { part, at = 0 } = this.host.twin.boxAt(box) ?? {};
-    const isFor = part !== undefined && this.own?.hear(part, at, heard) === true;
+    const spot = this.host.twin.boxAt(box);
+    return spot !== undefined && this.say(spot, heard, (nth) => goTo(box, nth));
+  }
+  /** `go` brings the focus to one of its words. */
+  private say({ part, at }: Spot, heard: Heard, go: (nth: number | undefined) => void): boolean {
+    const isFor = this.own?.hear(part, at, heard) === true;
     if (isFor) {
+      // What a press has changed is on the page before the event is over.
+      this.host.update();
       this.renew();
+    }
+    if (isFor && heard.does === "key") {
+      go(this.own?.toldIn(part, at));
     }
     return isFor;
   }
@@ -83,6 +99,12 @@ export class Sketched {
         },
         report: (error) => reportError(error),
         refresh: () => this.renew(),
+        rectIn: (part, at) => {
+          const { twin } = this.host;
+          const { x, y, width, height } = twin.elementAt(part, at).getBoundingClientRect();
+          const [left, top, wide, high] = [x, y, width, height].map((size) => size / twin.zoom);
+          return { x: left ?? 0, y: top ?? 0, wide: wide ?? 0, high: high ?? 0 };
+        },
       });
       this.program = kit.program;
       this.host.light(this.program);
@@ -97,8 +119,28 @@ export class Sketched {
     }
     if (behind ?? this.own) {
       (behind ? this.ownFor(behind) : this.own)?.lie(behind);
+      this.behind.lie(behind);
+      if (change) {
+        this.stand();
+      }
       this.wake();
     }
+  }
+  /** The page is there, and what lies behind it gets its element in there. `at` says where somebody was on it before. */
+  stand(at?: { readonly behind?: unknown } | "start"): void {
+    if (this.own) {
+      this.behind.stand();
+      if (typeof at === "object" && at.behind !== undefined) {
+        this.own.goTo(at.behind);
+      }
+    }
+  }
+  /** Where the focus belongs in one of them: at the thing that somebody was at with the keys, or at all of it. */
+  entryIn({ part, at }: Spot): Element | undefined {
+    const { twin } = this.host;
+    const isBehind = part === twin.part && at === 0;
+    const box = isBehind ? this.behind.group : twin.elementAt(part, at);
+    return box && (thingIn(box, this.own?.toldIn(part, at)) ?? box);
   }
   /** All of them are drawn anew. */
   readonly redraw = (): void => {
@@ -136,46 +178,26 @@ export class Sketched {
 
   // --- in the HTML
 
-  /** The page is as it should be. `isDrawn` says that the engine draws it. */
-  show(isDrawn: boolean, time: number): void {
-    if (!this.own) {
+  /**
+   * The page is as it should be. `isDrawn` says that the engine draws it, `isFlat` that nothing shows any depth, and `isPaper` that
+   * it goes onto paper right now.
+   */
+  show(isDrawn: boolean, time: number, isFlat: boolean, isPaper = false): void {
+    const [{ twin }, { own }] = [this.host, this];
+    if (!own) {
       return;
     }
     if (!isDrawn) {
-      this.own.begin();
+      own.begin();
       // Nothing moves by itself here.
-      this.write({ paper: this.host.twin.page.skin.paper, time, isCalm: true });
+      const now: Moment = { paper: twin.page.skin.paper, time, isCalm: true, isFlat };
+      this.placed = writeFrames(twin, own, { now, isPlaced: !isPaper }, this.placed);
+      this.isWritten = true;
     } else if (this.isWritten) {
       this.isWritten = false;
-      for (const frame of this.host.twin.root.querySelectorAll(FRAMES)) {
-        frame.remove();
-      }
+      dropFrames(twin, this.placed);
     }
     this.wake();
-  }
-  private write(now: Moment): void {
-    const { twin } = this.host;
-    this.isWritten = true;
-    const left = new Set(twin.root.querySelectorAll(FRAMES));
-    const boxes = [twin.elementAt(twin.part, 0), ...twin.root.querySelectorAll("[data-picture]")];
-    // All of them are measured first, or the browser would lay out the page again for each one.
-    const all = boxes.map((box) => [box, box.getBoundingClientRect()] as const);
-    for (const [box, { width, height }] of all) {
-      const { part, at = 0 } = twin.boxAt(box) ?? {};
-      const size = { wide: width / twin.zoom, high: height / twin.zoom };
-      const html =
-        part && width * height > 0 ? this.own?.htmlIn(part, at, { ...size, ...now }) : undefined;
-      if (part && html !== undefined) {
-        const isBehind = at === 0 && part === twin.part;
-        left.delete(frameIn(box, html, isBehind));
-        if (isBehind && box instanceof HTMLElement) {
-          box.style.isolation = isApart(part, part.list.cells[0] as Cell) ? "isolate" : "";
-        }
-      }
-    }
-    for (const frame of left) {
-      frame.remove();
-    }
   }
 
   // --- hands
@@ -205,15 +227,28 @@ export class Sketched {
    * back to its place, and take the name away from below the mouse.
    */
   private stillIn({ target, clientX, clientY }: PointerEvent): readonly [Spot, Point] | undefined {
-    const { pointed, placed } = this;
+    const { twin } = this.host;
     for (let one = target instanceof Element ? target : null; one; one = one.parentElement) {
-      if (pointed && placed.has(one)) {
-        const { twin } = this.host;
-        const { left, top } = twin.elementAt(pointed.part, pointed.at).getBoundingClientRect();
-        return [pointed, [(clientX - left) / twin.zoom, (clientY - top) / twin.zoom]];
+      const home = one instanceof HTMLElement && this.placed.has(one) && this.homeOf(one);
+      if (home) {
+        const { left, top } = twin.elementAt(home.part, home.at).getBoundingClientRect();
+        return [home, [(clientX - left) / twin.zoom, (clientY - top) / twin.zoom]];
       }
     }
     return undefined;
+  }
+  /** Which sketch has given this one its place. */
+  private homeOf(placed: HTMLElement): Spot | undefined {
+    const { twin } = this.host;
+    const own = twin.boxAt(placed);
+    const list = own?.at === 0 ? twin.homeOf(own.part) : undefined;
+    const { part, at } = list ?? own ?? {};
+    if (!part || at === undefined) {
+      return undefined;
+    }
+    const id = list && own && twin.listAt(part, at)?.idOf(own.part);
+    const seat = this.own?.seatOf(part, at, id);
+    return seat ? { part, at: seat.by } : undefined;
   }
   /** On which of them that is, and where in it. */
   private under(event: PointerEvent): readonly [Spot, Point] | undefined {
@@ -231,62 +266,16 @@ export class Sketched {
       const [x = 0, y = 0] = [event.offsetX + target.clientLeft, event.offsetY + target.clientTop];
       return [{ part, at }, [x + (inside[0] ?? 0), y + (inside[1] ?? 0)]];
     }
-    if (!this.isBehind || this.isCovered(target)) {
+    if (!this.isBehind || this.behind.isCovered(target)) {
       return undefined;
     }
-    const { left, top } = twin.root.getBoundingClientRect();
-    const place = [(event.clientX - left) / twin.zoom, (event.clientY - top) / twin.zoom] as const;
-    return [{ part: twin.part, at: 0 }, place];
-  }
-  /** Whether something lies here between a hand and what is behind the page: a box that one sees, or that somebody can use. */
-  private isCovered(target: Element): boolean {
-    const { twin } = this.host;
-    const page = twin.elementAt(twin.part, 0);
-    for (let box: Element | null = target; box && box !== page; box = box.parentElement) {
-      const { part, at = 0 } = twin.boxAt(box) ?? {};
-      const cell = part?.list.cells[at];
-      if (box.matches(USED) || (part && cell && hasBox(part, cell))) {
-        return true;
-      }
-    }
-    return false;
+    return [{ part: twin.part, at: 0 }, this.behind.placeOf(event)];
   }
 
   close(): void {
     clearTimeout(this.timer);
-    this.show(false, performance.now());
+    this.show(false, performance.now(), true);
     clearTimeout(this.timer);
-  }
-}
-
-/** The frame in a box with this inside. It only changes when that does. */
-function frameIn(box: Element, html: string, isBehind: boolean): Element {
-  // In a page that a build wrote, there can be one already, and one more for the night.
-  const known = isBehind ? box.querySelector(`:scope>${FRAMES}`) : box.querySelector(FRAMES);
-  const frame = known ?? document.createElement("div");
-  setAll(frame, frameOf(isBehind));
-  if (!known) {
-    (isBehind ? box : insideOf(box)).append(frame);
-  }
-  if (known === null || written.get(frame) !== html) {
-    frame.innerHTML = html;
-    written.set(frame, html);
-  }
-  return frame;
-}
-/** Where a box shares the rest, what it shows stands one step further in. */
-const insideOf = (box: Element): Element => box.querySelector(":scope>.in") ?? box;
-/** What a browser gives back isn't what somebody wrote. */
-const written = new WeakMap<Element, string>();
-/** Brings the table in a box in line with this, or takes it away. */
-function tellIn(box: Element, table: string | undefined): void {
-  const known = box.querySelector(`.${TOLD.class}`);
-  if (table === undefined) {
-    known?.remove();
-  } else if (!known) {
-    insideOf(box).insertAdjacentHTML("beforeend", tableHtml(table));
-  } else if (written.get(known) !== table) {
-    known.innerHTML = table;
-    written.set(known, table);
+    this.behind.close();
   }
 }

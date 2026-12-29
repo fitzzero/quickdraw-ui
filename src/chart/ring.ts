@@ -1,6 +1,6 @@
 // The parts of a whole at one moment, as a ring that lies in space. The one that somebody has chosen rises out of it.
 import { brightOf, inksIn, SHINE } from "#chart/inks";
-import { penThrough, type SpacePen } from "#chart/pen";
+import { penThrough, type SpacePen } from "#scene/pen";
 import { flowing } from "#chart/flow";
 import { type Whole, wholeOf } from "#chart/whole";
 import type { Point, Spot } from "#engine/shape";

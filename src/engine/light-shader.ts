@@ -44,6 +44,9 @@ vec2 unit(vec2 way) {
   float far = length(way);
   return far > 0.0001 ? way / far : vec2(0.0);
 }
+float crossed(vec2 a, vec2 b) {
+  return a.x * b.y - a.y * b.x;
+}
 vec4 numbers(int row, int part) {
   return texelFetch(places, ivec2(part, row), 0);
 }
@@ -97,7 +100,12 @@ void main() {
   vec2 ends = side * 2.0 - 1.0;
   float scale = abs(place.w);
   if (what == ${SHEET}u) {
-    // Here stand the two corners on the left, the upper one first, and behind it both on the right.
+    // Here stand the two corners on the left, the upper one first, and behind it both on the right. From its back, they go
+    // around the other way.
+    float turn = crossed(two.xy - one.xy, one.zw - one.xy) + crossed(two.zw - two.xy, one.zw - two.xy);
+    if (turn <= 0.0 && (more.x & 4u) != 0u) {
+      return;
+    }
     float covers = float(more.x >> 8u) / 255.0;
     inside = light(fill, covers);
     rim = light(edge, covers);

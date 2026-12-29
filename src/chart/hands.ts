@@ -77,7 +77,7 @@ export class Hands {
     );
   }
   /** Says whether it was for the chart. */
-  hear(heard: Exclude<Heard, { does: "point" }>): boolean {
+  hear(heard: Exclude<Heard, { does: "point" | "told" }>): boolean {
     if (heard.does === "key") {
       return this.key(heard);
     }

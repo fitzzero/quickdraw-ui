@@ -41,10 +41,27 @@ export interface Host {
   readonly page: () => Part;
   /** The row of the item with this `id` in a list, by the number of that. */
   readonly rowWith: (part: Part, at: number, id: Id) => Part | undefined;
+  /** Where a box lies while the engine draws nothing, from the corner of the page. Whoever shows the page has to measure that. */
+  readonly rectIn?: (part: Part, at: number) => Rect;
   /** Hears what goes wrong in the code of an app. */
   readonly report: (error: unknown) => void;
   /** Asks for the next picture. */
   readonly refresh: () => void;
+}
+
+/** From where one sees something with depth. Everything that has any understands this, whatever its own space looks like. */
+export interface Stance {
+  /** Around to its right side, and from above, both in degrees. */
+  readonly turn: number;
+  readonly above: number;
+  /** Where its middle is, from the corner of the box, and how large a pixel of its space is there. */
+  readonly middle: Point;
+  readonly scale: number;
+}
+/** On the way from one page to the next, what lies behind the first one sinks, and what lies behind the second one rises. */
+export interface Passing extends Stance {
+  /** How much one sees of it, from 0 to 1. */
+  readonly much: number;
 }
 
 /** How a box of the drawing stands at a point. */
@@ -62,8 +79,12 @@ export interface Room extends Pick<Rect, "wide" | "high"> {
   readonly time: number;
   /** Somebody wants less motion. So whatever is on its way has arrived. */
   readonly isCalm: boolean;
+  /** Whatever has depth shows its front: on a phone, on paper, for whoever wants less motion, and when code asks for that. */
+  readonly isFlat: boolean;
   /** The colors of the look that belong to no box, such as that of words. */
   readonly paper: Paper;
+  /** It's about to go or to come with a whole page, and one sees it like this. */
+  readonly passing?: Passing | undefined;
   /**
    * Gives a box of the drawing that is `placed` its place, by its name there: `place("Name", [x, y], { id, from: "left" })`. It
    * counts from the corner of what code draws into. A box that gets no place in a picture isn't there.
@@ -71,6 +92,8 @@ export interface Room extends Pick<Rect, "wide" | "high"> {
   readonly place: (name: string, at: Point, how?: Placing) => void;
   /** How large such a box is. Nobody knows that where a browser draws the page, or for one that isn't there. */
   readonly sizeOf: (name: string, id?: Id) => Pick<Rect, "wide" | "high"> | undefined;
+  /** Where any box of the drawing lies, by its name there, for whatever stands behind it. It counts from the same corner. */
+  readonly rectOf: (name: string) => Rect | undefined;
 }
 /** Where code wants a box. */
 export interface Seat {
@@ -82,9 +105,10 @@ export interface Seat {
   readonly much: number;
 }
 /** What a sketch gets where nobody can bring a box anywhere. They stand where the layout has them. */
-export const AT_REST: Pick<Room, "place" | "sizeOf"> = {
+export const AT_REST: Pick<Room, "place" | "sizeOf" | "rectOf"> = {
   place: () => undefined,
   sizeOf: () => undefined,
+  rectOf: () => undefined,
 };
 /** What a hand does with a sketch. All places count from the corner of its box, in pixels of the page. */
 export type Heard =
@@ -99,7 +123,12 @@ export type Heard =
       readonly key: string;
       readonly isShift: boolean;
       readonly isAlt: boolean;
-    };
+    }
+  /**
+   * Somebody who can't see it uses what it tells them: the thing in its `table` that has this number as `data-told`. They are at
+   * it, and with `isPress` they press it.
+   */
+  | { readonly does: "told"; readonly nth: number; readonly isPress: boolean };
 /**
  * Only one that somebody can use hears this: a finger or the button of the mouse goes down, goes somewhere while it's down, and
  * goes up. With `"gone"`, something else has taken it along, such as a page that scrolls.
@@ -124,16 +153,28 @@ export interface Live {
   readonly keeps?: boolean;
   /** At least so many milliseconds lie between two of its pictures. */
   readonly every?: number | undefined;
-  /** The same as HTML, for whoever has no engine, and for paper. Nothing is on its way there. */
+  /** The same as HTML, for whoever has no engine, and for paper. Nothing is on its way there, and on paper nothing is placed. */
   readonly html: (room: Room) => string;
   /** Says whether it has done something with that. Then there's another picture, and nobody else hears of it. */
   readonly hear?: (heard: Heard) => boolean;
+  /** At which thing of its `table` somebody is with the keys. The focus goes there, so a screen reader says what it is. */
+  readonly told?: () => number | undefined;
+  /** From where one sees it once nothing is on its way. Between two things that say this, a page can fly. */
+  readonly stand?: (room: Room) => Stance | undefined;
+  /** Where somebody is in it, as plain data, when it's them who has gone there. With `goTo`, they are there again. */
+  readonly place?: () => unknown;
+  readonly goTo?: (place: unknown) => void;
 }
 
 /** Looks after all sketches of a page. Each is in a box of a part, and `at` is the number of that. */
 export interface Sketches {
   /** What lies behind the page from here on. It belongs to the box of the page itself. */
   readonly lie: (behind: Sketch | undefined) => void;
+  /** Where somebody is in that, for whoever keeps it with the page, and the way back there. */
+  readonly place: () => unknown;
+  readonly goTo: (place: unknown) => void;
+  /** How much one sees of the page before it. While the last one still goes, that's nothing. */
+  readonly much: () => number;
   /** What code draws into a box, or behind the page whose box this is. */
   readonly sketchIn: (part: Part, cell: Cell) => Sketch | undefined;
   /** Code has given this to a box, or once more. Says whether one sees that. */
@@ -142,8 +183,16 @@ export interface Sketches {
   readonly begin: (now?: Moment) => void;
   /** What one sees in a box in this picture. Only what has changed is drawn anew. */
   readonly shapesIn: (part: Part, at: number) => Shapes | undefined;
-  /** The same as HTML, for a box that has this size there. Nothing comes back for one that nobody draws into. */
-  readonly htmlIn: (part: Part, at: number, size: Size & Moment) => string | undefined;
+  /**
+   * The same as HTML, for a box that has this size there. Nothing comes back for one that nobody draws into. With `isPlaced`,
+   * whoever shows the page brings all boxes to their places after that, by `seatOf`.
+   */
+  readonly htmlIn: (
+    part: Part,
+    at: number,
+    size: Size & Moment,
+    isPlaced?: boolean,
+  ) => string | undefined;
   /** Where a box belongs that is `placed`, or the row of the item with this `id`. `null` says that it isn't there. */
   readonly seatOf: (part: Part, at: number, id?: Id) => Seat | null;
   /** All of them are drawn anew with the next picture. */
@@ -155,10 +204,12 @@ export interface Sketches {
   readonly wait: (now: number) => number | undefined;
   /** Says whether one of them has done something with that. */
   readonly hear: (part: Part, at: number, heard: Heard) => boolean;
+  /** At which of the things that it tells somebody is with the keys. */
+  readonly toldIn: (part: Part, at: number) => number | undefined;
 }
 type Size = Pick<Rect, "wide" | "high">;
 /** What all sketches in a picture have in common. */
-export type Moment = Pick<Room, "time" | "isCalm" | "paper">;
+export type Moment = Pick<Room, "time" | "isCalm" | "isFlat" | "paper">;
 
 /** What code draws into this box, if it does. */
 export function sketchOf({ given }: Part, cell: Cell): Sketch | undefined {

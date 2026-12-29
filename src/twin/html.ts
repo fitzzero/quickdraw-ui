@@ -7,7 +7,7 @@ import { faceOf, letterIn } from "#engine/face";
 import { isLong } from "#engine/list";
 import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf, typedIn } from "#engine/given";
 import { hasBox } from "#engine/part";
-import { sketchOf } from "#engine/sketch";
+import { type Sketch, sketchOf } from "#engine/sketch";
 import {
   type Cell,
   type Cells,
@@ -257,6 +257,13 @@ export const TOLD: Attributes = {
   style:
     "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap",
 };
+/** What somebody can use behind a page has an element there as well: for the keys, and with its words for a screen reader. */
+export const groupOf = (says: string): Attributes => ({
+  ...{ class: "qd-behind", role: "group", "aria-label": says, tabindex: "0", "data-used": "" },
+  style: "position:absolute;inset:0;pointer-events:none",
+});
+export const groupHtml = ({ says, table, ...sketch }: Sketch): string =>
+  sketch.isUsed ? `<div${written(groupOf(says))}>${tableHtml(table?.())}</div>` : "";
 export function imageHtml(part: Part, cell: Cell): string {
   const image = imageOf(part, cell);
   return image ? `<img${written(image)}>` : "";

@@ -30,6 +30,7 @@
     "./engine": "./src/engine/index.ts",
     "./sketch": "./src/sketch/index.ts",
     "./chart": "./src/chart/index.ts",
+    "./scene": "./src/scene/index.ts",
     "./checks": "./src/engine/checks.ts",
     "./twin": "./src/twin/index.ts",
     "./lab": "./src/lab/index.ts",

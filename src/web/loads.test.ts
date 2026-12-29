@@ -77,6 +77,20 @@ it("loads nothing of a chart, while no code draws one", async () => {
   const chart = await loadedBy("src/chart/index.ts");
   expect(chart.filter((path) => path.startsWith("src/web"))).toEqual([]);
 });
+it("loads nothing of a scene, while no code draws one", async () => {
+  // A chart looks at its lanes with the same eye, and needs nothing of what stands on a floor.
+  const isIt = (path: string): boolean => /^src\/scene\/(town|ground|living|order)/.test(path);
+  const [chart, scene, page] = await Promise.all([
+    loadedBy("demo/charts/main.ts"),
+    loadedBy("src/scene/index.ts"),
+    loadedBy("demo/harbour/main.ts"),
+  ]);
+  expect(chart.filter(isIt)).toEqual([]);
+  expect(scene).toEqual(expect.arrayContaining(["src/scene/town.ts", "src/scene/ground.ts"]));
+  // It needs no chart, no browser and no board. So the same scene can stand in another player.
+  expect(scene.filter((path) => /^src\/(chart|web|board)/.test(path))).toEqual([]);
+  expect(page.filter((path) => /^src\/(web\/)?board/.test(path))).toEqual([]);
+});
 it("loads nothing for things with a thickness, while its look has none", async () => {
   const [flat, solid] = await Promise.all([
     loadedBy("garden/office.ts"),

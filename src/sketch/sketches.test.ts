@@ -15,7 +15,7 @@ const Page = drawing({
 /** The numbers of both boxes. */
 const [OWN, OTHER] = [1, 2];
 const moment = (time: number, more: Partial<Moment> = {}): Moment => ({
-  ...{ time, isCalm: false, paper: bones.paper },
+  ...{ time, isCalm: false, isFlat: false, paper: bones.paper },
   ...more,
 });
 interface Test {
@@ -279,4 +279,74 @@ it("keeps the list of one that begins it by itself, and says whether a hand has 
   expect(desk.hear(part, OWN, { does: "key", key: "f", isShift: false, isAlt: false })).toBe(true);
   // Now there's another picture of it.
   expect(desk.wait(20)).toBe(0);
+});
+
+it("says where any other box lies, and draws again only when that is somewhere else", () => {
+  const { part, see } = newPage();
+  const found: unknown[] = [];
+  const beside = sketch(
+    "",
+    (_, { rectOf }) => {
+      found.push(rectOf("Other")?.y, rectOf("Nobody"));
+    },
+    { key: "beside" },
+  );
+  see(beside, 0);
+  const [first] = found;
+  // It counts from the corner of its own box. What isn't there has no place.
+  expect(found).toEqual([(part.y[OTHER] ?? 0) - (part.y[OWN] ?? 0), undefined]);
+  see(beside, 16);
+  expect(found).toHaveLength(2);
+  part.y[OTHER] = (part.y[OTHER] ?? 0) + 30;
+  see(beside, 32);
+  expect(found.slice(2)).toEqual([Number(first) + 30, undefined]);
+  // One that hasn't asked doesn't mind.
+  part.isThere[OTHER] = false;
+  see(beside, 48);
+  expect(found.slice(4)).toEqual([undefined, undefined]);
+});
+
+it("keeps where somebody is in what lies behind the page, and brings them back there", () => {
+  const { desk, part } = newPage();
+  const went: unknown[] = [];
+  const own: Sketch = {
+    ...{ says: "", kit: KIT, of: {} },
+    open: () => ({
+      ...{ take: () => false, draw: () => undefined, html: () => "" },
+      ...{ place: () => ({ around: 5 }), goTo: (place: unknown) => went.push(place) },
+    }),
+  };
+  expect(desk.place()).toBeUndefined();
+  desk.goTo({ around: 1 });
+  desk.lie(own);
+  desk.begin(moment(0));
+  desk.shapesIn(part, 0);
+  expect(desk.place()).toEqual({ around: 5 });
+  desk.goTo({ around: 2 });
+  expect(went).toEqual([{ around: 2 }]);
+  desk.lie(undefined);
+  desk.begin(moment(16));
+  desk.shapesIn(part, 0);
+  expect(desk.place()).toBeUndefined();
+});
+
+it("gives boxes their places again when the engine is back, also after paper", () => {
+  const { desk, part } = newPage();
+  let places = 0;
+  const own = sketch("", (_, { place }) => {
+    places += 1;
+    place("Other", [5, 6]);
+  });
+  part.given[OWN] = own;
+  const seated = (time: number): boolean => {
+    desk.begin(moment(time));
+    desk.shapesIn(part, OWN);
+    return desk.seatOf(part, OTHER) !== null;
+  };
+  expect([seated(0), seated(16), places]).toEqual([true, true, 1]);
+  const size = { wide: 100, high: 20, ...moment(32) };
+  // On paper, nobody brings a box anywhere.
+  desk.htmlIn(part, OWN, size, false);
+  expect(desk.seatOf(part, OTHER)).toBeNull();
+  expect(seated(48)).toBe(true);
 });

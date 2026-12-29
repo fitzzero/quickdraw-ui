@@ -61,6 +61,7 @@ A lane is `{ id, name, kind, of }`: `of` has one number for each step of time, a
 | `view`, `onView`           | Where somebody is: the moment they read, the lane they have chosen, whether it's turned to the front, and which part of the time they see. It's plain data, so it can stand in an address |
 | `path`, `onOpen`, `onBack` | [Going into a lane](#going-into-a-lane)                                                                                                                                                   |
 | `timeOf`, `amountOf`       | How a moment and a value are written. Without them, it's a time of day counted from midnight, and a number with its unit                                                                  |
+| `within`                   | [Behind a page](#behind-a-page): the box whose room it takes                                                                                                                              |
 | `words`                    | What the two boxes are called that have its words, when that isn't `Lane` and `Mark`                                                                                                      |
 
 What comes back is what [a picture of the drawing](code.md#what-code-draws-by-itself) takes, and beside it:
@@ -118,6 +119,20 @@ The lane comes to the front, and unfolds there into what it's made of: first its
 
 Any other change of `path` lets one chart go and the next one come. And each of these can turn around halfway.
 
+## Behind a page
+
+A chart that a whole page is about can lie behind it, and the page's panels stand around it. `within` names the box whose room it takes:
+
+```ts
+const behind = chart({
+  ...{ says: "Power of the last 24 hours", most: 32, unit: "kW", from: 0, step: 300, lanes },
+  within: "Stage",
+});
+const page = fill(Focus, "Focus", { Lane: behind.names, Mark: behind.marks }, { behind });
+```
+
+When the page before that has a chart or [a scene](scenes.md) behind it as well, one flies from there to here, and back again.
+
 ## The small forms
 
 | Form    | What it's for                          | What the depth means                    |
@@ -159,7 +174,8 @@ const tile = chart({
 ## What nobody has to do
 
 - **For whoever can't see it,** a chart is a table with a row for each lane and a column for each time. A screen reader goes through that.
-- **Before its script, on paper and without a graphics card,** it's the front as an SVG, and its words stand in their row. One can still press, point and type there.
+- **Before its script, on paper and without a graphics card,** it's the front as an SVG. One can still press, point and type there. On paper, and until the script comes, its words stand in their row.
+- **`page.setFlat(true)` turns every chart to its front,** with whatever a look has [turned](looks.md#panels-at-an-angle), and `false` brings back their depth.
 - **More than the most** goes on above the scale, up to a tenth. `reads` says the real number.
 - **Names never lie on each other.** Where lines end close together, a thin line leads to each name. A name is cut after 18 letters. When there's no room for all of them, the last ones aren't there, but the chosen one always is.
 - **The colors come from the look:** [Colors for charts](looks.md#colors-for-charts).

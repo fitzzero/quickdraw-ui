@@ -24,6 +24,18 @@ export interface View {
   /** Which part of the time one sees, in seconds. */
   readonly window?: readonly [from: number, to: number] | undefined;
 }
+/** Only what can be a view. Somebody can have kept it with an address long ago, and an address can say anything. */
+export function soundView(view: unknown): View {
+  const { at, chosen, isFront, window } = (view ?? {}) as Readonly<Record<string, unknown>>;
+  const [from, to] = Array.isArray(window) ? (window as readonly unknown[]) : [];
+  const isNumber = (one: unknown): one is number => typeof one === "number" && Number.isFinite(one);
+  return {
+    ...(isNumber(at) && { at }),
+    ...((typeof chosen === "string" || isNumber(chosen)) && { chosen }),
+    ...(typeof isFront === "boolean" && { isFront }),
+    ...(isNumber(from) && isNumber(to) && from < to && { window: [from, to] }),
+  };
+}
 export interface Given {
   /** What one sees there in a few words, for whoever can't see it. */
   readonly says: string;
@@ -64,6 +76,8 @@ export interface Given {
   readonly isSmall?: boolean;
   /** What the boxes of the drawing are called in which its words stand. */
   readonly words?: { readonly lane?: string; readonly mark?: string };
+  /** When it lies behind a page: the box whose room it takes there. */
+  readonly within?: string | undefined;
 }
 
 const [MINUTE, HOUR, DAY] = [60, 3600, 86_400];

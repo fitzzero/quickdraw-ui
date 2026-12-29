@@ -121,20 +121,30 @@ test("a box that stands by itself goes there with all that is on it", async ({ p
   });
 });
 
-test("they stand in their row while nobody draws, and as long as the browser draws the page", async ({
+test("they stand at the same places while the browser draws the page, and in their row on paper", async ({
   page,
 }) => {
   await open(page, true);
-  const tops = async (): Promise<ReadonlySet<number>> => {
+  const placesOf = async (): Promise<readonly (readonly [number, number])[]> => {
     const all = await page.getByRole("button", { name: /^Name/ }).all();
-    const boxes = await Promise.all(all.map((one) => one.boundingBox()));
-    return new Set(boxes.map((box) => Math.round(box?.y ?? 0)));
+    const boxes = await Promise.all(all.map(boxOf));
+    return boxes.map(({ x, y }) => [x, y] as const);
   };
-  expect((await tops()).size).toBe(1);
+  const plain = await placesOf();
+  expect(new Set(plain.map(([, y]) => Math.round(y))).size).toBeGreaterThan(20);
   await page.evaluate(() => (window as unknown as Shown).app.playing.setPlain(false));
   await expect(page.locator("canvas")).toBeVisible();
   await drawn(page);
-  expect((await tops()).size).toBeGreaterThan(20);
-  await page.evaluate(() => (window as unknown as Shown).app.playing.setPlain(true));
-  expect((await tops()).size).toBe(1);
+  const engine = await placesOf();
+  expect(engine).toHaveLength(plain.length);
+  for (const [k, [x, y]] of engine.entries()) {
+    const [left = 0, top = 0] = plain[k] ?? [];
+    expect(Math.hypot(x - left, y - top), `Name ${k}`).toBeLessThan(1);
+  }
+  // Nobody knows how large a page is on paper before it's printed.
+  await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
+  expect(new Set((await placesOf()).map(([, y]) => Math.round(y))).size).toBe(1);
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  await drawn(page);
+  expect(await placesOf()).toEqual(engine);
 });

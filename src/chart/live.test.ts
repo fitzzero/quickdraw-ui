@@ -17,6 +17,7 @@ class Page {
   time = 1000;
   isCalm = false;
   wide = 900;
+  high = 460;
   readonly shapes = new Lights();
   labels: Labels = new Map();
   given: Given;
@@ -27,11 +28,12 @@ class Page {
     this.live = chart(given).open(() => (this.wakes += 1));
   }
   private room(labels = new Map<string, { at: readonly [number, number]; much: number }>()): Room {
-    const { time, isCalm, wide } = this;
+    const { time, isCalm, wide, high } = this;
     const place: Room["place"] = (name, at, { id = "", much = 1 }: Placing = {}) =>
       labels.set(`${name} ${id}`, { at, much });
     return {
-      ...{ wide, high: 460, time, isCalm, paper: bones.paper },
+      ...{ wide, high, time, isCalm, isFlat: isCalm, paper: bones.paper },
+      rectOf: (name) => (name === "Stage" ? { x: 200, y: 60, wide: 500, high: 340 } : undefined),
       place,
       sizeOf: () => undefined,
     };
@@ -280,6 +282,53 @@ it("says which moment is below the mouse only when that is another one", () => {
   // What was measured has a time of its own, and it's always one of those.
   expect(all.every((at) => (at ?? 1) % 300 === 0)).toBe(true);
   expect(page.labels.has("Mark moment")).toBe(true);
+});
+
+it("takes only the room of one box when it lies behind a page, and hears a hand there", () => {
+  const page = new Page({ ...givenOf(ONE), within: "Stage", view: { isFront: true } });
+  page.rest();
+  const inside = [...page.labels.values()].map(({ at }) => at);
+  expect(inside.length).toBeGreaterThan(6);
+  for (const [x, y] of inside) {
+    expect(x).toBeGreaterThan(200);
+    expect(x).toBeLessThan(700);
+    expect(y).toBeGreaterThan(60);
+    expect(y).toBeLessThan(400);
+  }
+  // The same chart in a box as large as that one, and a hand at the same place of it.
+  const own = new Page({ ...givenOf(ONE), view: { isFront: true } });
+  own.wide = 500;
+  own.high = 340;
+  own.rest();
+  expect([...own.labels.keys()]).toEqual([...page.labels.keys()]);
+  const moments = [own, page].map((one, k) => {
+    const by = k * 200;
+    one.hear({ does: "point", at: [250 + by, 170 + k * 60] });
+    one.rest();
+    return [...one.labels].map(([name, { at }]) => [name, Math.round(at[0] - by)] as const);
+  });
+  expect(moments[1]).toEqual(moments[0]);
+});
+
+it("knows from where one sees it, and goes back to where somebody was", () => {
+  const page = new Page(givenOf(ONE));
+  page.rest();
+  expect(page.live.place?.()).toBeUndefined();
+  page.hear(key("ArrowUp"));
+  page.hear(key("f"));
+  page.rest();
+  const place = page.live.place?.();
+  expect(place).toMatchObject({ isFront: true });
+  const next = new Page(givenOf(ONE));
+  next.live.goTo?.(JSON.parse(JSON.stringify(place)));
+  next.rest();
+  expect(next.camera).toEqual(page.camera);
+  // What nobody understands is where everybody begins.
+  const [usual, lost] = [new Page(givenOf(ONE)), new Page(givenOf(ONE))];
+  lost.live.goTo?.("somewhere");
+  usual.rest();
+  lost.rest();
+  expect(lost.camera).toEqual(usual.camera);
 });
 
 it("is quick enough for every picture", () => {

@@ -76,6 +76,7 @@ export class Player implements Stage {
     this.opened = start(this.outdate);
     this.page = this.opened.show();
     this.twin = this.open(this.page);
+    this.faces.sketched.stand(options.at);
     root.prepend(this.easel.canvas);
     this.hands = new Hands(root, this, this.over.signal);
     this.hands.tops.settle(true);
@@ -83,7 +84,7 @@ export class Player implements Stage {
     this.arrive(false);
     this.hands.tops.stand();
     this.hands.catchUp(this.over.signal);
-    this.faces.sketched.show(false, performance.now());
+    this.faces.sketched.show(false, performance.now(), this.angles.isFlat);
     const turn = (): void => {
       this.hasCome = true;
       this.drawNow();
@@ -188,6 +189,7 @@ export class Player implements Stage {
     } else {
       this.write(page);
     }
+    this.faces.sketched.stand(at);
     if (this.hands.settle()) {
       this.ask();
     }
@@ -366,7 +368,7 @@ export class Player implements Stage {
       this.paint(painter, at);
     }
     this.turn(canDraw);
-    this.faces.sketched.show(canDraw, at);
+    this.faces.sketched.show(canDraw, at, this.angles.isFlat, this.paper.isNow);
     if (isWaiting || this.isDue) {
       this.ask();
     }

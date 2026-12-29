@@ -1,7 +1,7 @@
 // Draws a chart in space: the floor with its times, the wall with the scale, each lane from the back to the front, and the
 // plane of light between them. All of it is points in space, and whoever draws brings them onto the page.
 import { brightOf, type Inks, SHINE } from "#chart/inks";
-import type { SpacePen } from "#chart/pen";
+import type { SpacePen } from "#scene/pen";
 import type { Pose } from "#chart/pose";
 import type { Heights, Laid, Side } from "#chart/side";
 import { type Stage, topOf } from "#chart/stage";

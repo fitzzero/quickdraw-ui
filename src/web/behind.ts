@@ -1,0 +1,109 @@
+// What lies behind a page and can be used there. Nobody can press an element that lies below all others, so a hand gets to it through
+// the page: wherever no box lies in between. For the keys and for a screen reader, it has an element of its own.
+import { hasBox } from "#engine/part";
+import type { Point } from "#engine/shape";
+import type { Sketch } from "#engine/sketch";
+import { groupOf } from "#twin/html";
+import { listenTo, listenToKeys } from "#web/fingers";
+import { focusFirst } from "#web/focus";
+import { setAll } from "#web/rows";
+import { goTo, type Hear, listenToWords, tellIn } from "#web/telling";
+import type { Twin } from "#web/twin";
+
+export interface Page {
+  readonly twin: () => Twin;
+  readonly hear: Hear;
+}
+/** What somebody can use, and what lies over a whole page. */
+const USED = "button,a,input,textarea,dialog,[data-press],[data-picture]";
+export class Behind {
+  private readonly page: Page;
+  private readonly over = new AbortController();
+  private sketch: Sketch | undefined;
+  /** Its element, for the keys and for a screen reader. */
+  group: HTMLElement | undefined;
+  private isHeard = false;
+  constructor(page: Page) {
+    this.page = page;
+  }
+  /** What lies there from here on. When the page itself is another one, somebody calls `stand` after that. */
+  lie(sketch: Sketch | undefined): void {
+    this.sketch = sketch;
+  }
+  /** Brings its element in line, on the page that there is now. */
+  stand(): void {
+    const { sketch } = this;
+    const { root, part, ...twin } = this.twin;
+    const home = twin.elementAt(part, 0);
+    const known = home.querySelector<HTMLElement>(":scope>.qd-behind") ?? undefined;
+    // A finger that goes to the side is for the scene, unless something else lies there.
+    root.style.touchAction = sketch?.isUsed ? "pan-y pinch-zoom" : "";
+    if (!sketch?.isUsed) {
+      known?.remove();
+      this.group = undefined;
+      return;
+    }
+    const group = known ?? document.createElement("div");
+    setAll(group, groupOf(sketch.says));
+    if (!known) {
+      home.append(group);
+    }
+    tellIn(group, sketch.table?.());
+    if (this.group !== group) {
+      this.group = group;
+      listenToKeys(group, this.page.hear);
+      listenToWords(group, this.page.hear);
+    }
+    if (!this.isHeard) {
+      this.isHeard = true;
+      this.listen(root);
+    }
+  }
+  private get twin(): Pick<Twin, "root" | "part" | "elementAt" | "zoom"> {
+    const { page } = this;
+    const { root, part, zoom } = page.twin();
+    return { root, part, zoom, elementAt: (...at) => page.twin().elementAt(...at) };
+  }
+  private listen(root: HTMLElement): void {
+    const isUsed = (): boolean => this.sketch?.isUsed === true;
+    listenTo(root, (heard) => isUsed() && this.page.hear(heard), {
+      signal: this.over.signal,
+      isCovered: (target) => !isUsed() || !(target instanceof Element) || this.isCovered(target),
+      placeOf: (event) => this.placeOf(event),
+      begin: () => {
+        if (this.group) {
+          // From here on, the keys are for it as well. Nobody needs a ring for what they have just pressed.
+          focusFirst([this.group], false);
+        }
+      },
+    });
+  }
+  /** Whether something lies here between a hand and what is behind the page: a box that one sees, or that somebody can use. */
+  isCovered(target: Element): boolean {
+    const twin = this.page.twin();
+    const page = twin.elementAt(twin.part, 0);
+    for (let box: Element | null = target; box && box !== page; box = box.parentElement) {
+      const { part, at = 0 } = twin.boxAt(box) ?? {};
+      const cell = part?.list.cells[at];
+      if (box.matches(USED) || (part && cell && hasBox(part, cell))) {
+        return true;
+      }
+    }
+    return false;
+  }
+  /** Where a hand is, from the corner of the page. */
+  placeOf({ clientX, clientY }: Pick<MouseEvent, "clientX" | "clientY">): Point {
+    const { root, zoom } = this.twin;
+    const { left, top } = root.getBoundingClientRect();
+    return [(clientX - left) / zoom, (clientY - top) / zoom];
+  }
+  /** Whoever goes on with the keys has the focus on the thing that they are at. */
+  go(nth: number | undefined): void {
+    if (this.group) {
+      goTo(this.group, nth);
+    }
+  }
+  close(): void {
+    this.over.abort();
+  }
+}

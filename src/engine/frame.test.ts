@@ -201,6 +201,49 @@ it("draws the list with the highest row over all others in its box", () => {
   expect(order()).toBe("CDABEF");
 });
 
+it("shows all of its ground while a page still comes, and what lies behind it", () => {
+  const Home = drawing({ Home: screen({ Says: text("Hello").high(40) }) });
+  const skin: Skin = {
+    ...BARE,
+    kinds: { screen: { fill: 0x112233ff }, text: { fill: 0x445566ff } },
+  };
+  const home = layPage(Home, "Home", { wide: 300, high: 200 }, { skin, values: {} });
+  /** How much one sees of each shape, by its color. */
+  const seenIn = (much: number, isComing: boolean): Record<string, number> => {
+    const composer = new Composer({
+      rowsOf: home.rowsAt,
+      scrolledTo: () => 0,
+      drawnOf: (one) => {
+        const now = newDrawn();
+        const isSketched = (part: Part, { at }: { readonly at: number }): boolean =>
+          part === home.part && at === 0;
+        drawPart(one, skin.paper, { ...pen, isSketched }, now, -1);
+        return now;
+      },
+      sketchedIn: () => {
+        const own = new Shapes();
+        own.box({ x: 1, y: 2, wide: 3, high: 4 }, { place: 0, fill: 0x778899ff });
+        return own;
+      },
+    });
+    composer.add(home.part, view(1, { much }), isComing);
+    const { shapes, places } = composer;
+    return Object.fromEntries(
+      Array.from({ length: shapes.count }, (_, k) => {
+        const place = (shapes.words[k * SHAPE + 5] ?? 0) & 0xffff;
+        const fill = (shapes.words[k * SHAPE + 7] ?? 0).toString(16);
+        return [fill, places.data[place * PLACE + 8] ?? Number.NaN];
+      }),
+    );
+  };
+  const [ground, behind, words] = ["112233ff", "778899ff", "445566ff"];
+  const coming = seenIn(0.25, true);
+  expect([ground, behind, words].map((one) => coming[one])).toEqual([1, 1, 0.25]);
+  // A page that is about to go, as in a dialog that fades, goes with all of it.
+  const going = seenIn(0.25, false);
+  expect([ground, behind, words].map((one) => going[one])).toEqual([0.25, 0.25, 0.25]);
+});
+
 it("gives what code draws a place at the corner of its box, before those of the rows", () => {
   const Meters = drawing({
     Home: screen({

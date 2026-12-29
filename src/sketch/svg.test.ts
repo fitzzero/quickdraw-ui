@@ -104,6 +104,22 @@ it("lets light fall off as it does in the engine, in steps that nobody sees", ()
   expect(seenAt(glow)).toBe(0);
 });
 
+it("leaves out a sheet that looks away, as the engine does", () => {
+  const [left, right]: [Point, Point] = [
+    [10, 5],
+    [60, 9],
+  ];
+  const below = ([x, y]: Point): Point => [x, y + 20];
+  const sheet = (from: Point, to: Point, hasBack: boolean): string =>
+    drawn((pen) =>
+      pen.sheet([from, to], [below(from), below(to)], { ink: INK, until: 0, hasBack }),
+    );
+  // Its first point is on the left as one sees it from the front.
+  expect(sheet(left, right, true)).toContain("<path");
+  expect(sheet(right, left, true)).toBe("");
+  expect(sheet(right, left, false)).toContain("<path");
+});
+
 it("lets light only add to what is there, and glass cover it", () => {
   const [upper, lower]: Point[][] = [
     [

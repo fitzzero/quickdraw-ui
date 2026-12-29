@@ -3,6 +3,7 @@
 // and marked words belong to what one sees there. One that has no place isn't there for anybody: no key gets to it, and nobody
 // hears it.
 import type { Scene } from "#engine/frame";
+import type { Point } from "#engine/shape";
 import type { Sketches } from "#engine/sketch";
 import type { Twin } from "#web/twin";
 
@@ -18,6 +19,8 @@ export class Seating {
   private next = new Map<HTMLElement, string>();
   constructor(twin: Twin) {
     this.twin = twin;
+    // A browser may have drawn the page until now, and brought them to their places by itself.
+    this.told = twin.faces?.sketched.placed ?? this.told;
   }
   /** Another picture begins. */
   begin(): void {
@@ -31,9 +34,7 @@ export class Seating {
   readonly seatOf: Scene["seatOf"] = (part, at, row) =>
     this.sketches?.seatOf(part, at, row && this.twin.listAt(part, at)?.idOf(row));
   readonly sits: Scene["sits"] = (part, at, by) => {
-    const [x, y] = by?.map(short) ?? [];
-    const says = by ? (x === 0 && y === 0 ? "" : `${x}px ${y}px`) : GONE;
-    this.next.set(this.twin.elementAt(part, at), says);
+    this.next.set(this.twin.elementAt(part, at), toldOf(by));
   };
   /** All of them are where the picture has them. Says whether any has gone somewhere since the last one. */
   settle(): boolean {
@@ -71,7 +72,12 @@ export class Seating {
     return result;
   }
 }
-function tell({ style }: HTMLElement, says: string): void {
+/** What an element is told that belongs so far from where it is at rest. Without that, it isn't there. */
+export function toldOf(by: Point | undefined): string {
+  const [x, y] = by?.map(short) ?? [];
+  return by ? (x === 0 && y === 0 ? "" : `${x}px ${y}px`) : GONE;
+}
+export function tell({ style }: HTMLElement, says: string): void {
   style.translate = says === GONE ? "" : says;
   style.visibility = says === GONE ? "hidden" : "";
 }

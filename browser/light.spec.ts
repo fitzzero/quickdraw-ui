@@ -375,3 +375,55 @@ test("what stands in space is where our own numbers say, for every point of ever
     expect(off.filter((far) => far > 12).length / off.length).toBeLessThan(0.002);
   }
 });
+
+test("a sheet with a back is only there for whoever sees its front, from any side", async ({
+  page,
+}) => {
+  const roll = dice(4242);
+  const seen: string[] = [];
+  let fronts = 0;
+  for (let k = 0; k < 40; k++) {
+    const eye: Eye = {
+      ...{ turn: roll() * 360 - 180, above: roll() * 80, far: 700 + roll() * 600 },
+      ...{ at: [0, 40, 0], middle: [210, 150] },
+    };
+    const camera = cameraOf(eye);
+    // A wall that stands anywhere on the floor. Its first point is on the left for whoever sees its front.
+    const [x, z, u, w] = [0, 0, 0, 0].map(() => roll() * 200 - 100) as [
+      number,
+      number,
+      number,
+      number,
+    ];
+    const upper: readonly Spot[] = [
+      [x, 80, z],
+      [u, 80, w],
+    ];
+    const lower: readonly Spot[] = [
+      [x, 0, z],
+      [u, 0, w],
+    ];
+    // Around its corners, it goes to the right as one sees it. That's its front, wherever the eye stands.
+    const around = [...upper, ...[...lower].reverse()].map((spot) => inSpace(camera, spot));
+    const area = around.reduce((sum, [left, top], n) => {
+      const [right = 0, bottom = 0] = around[(n + 1) % 4] ?? [];
+      return sum + (left * bottom - right * top) / 2;
+    }, 0);
+    // So thin, nobody can say.
+    if (Math.abs(area) < 60) {
+      continue;
+    }
+    const isFront = area > 0;
+    fronts += isFront ? 1 : 0;
+    const how = { ink: WHITE, hasBack: true };
+    const { light } = await draw(page, [{ upper, lower, how }], { camera });
+    const isThere = light.some((one) => one > 100);
+    if (isThere !== isFront) {
+      seen.push(`${k}: ${isThere ? "there" : "gone"}, with ${area}`);
+    }
+  }
+  expect(seen).toEqual([]);
+  // Both of them came up.
+  expect(fronts).toBeGreaterThan(8);
+  expect(fronts).toBeLessThan(32);
+});

@@ -29,19 +29,44 @@ function middleOf(edge: readonly Point[]): Point {
   const [[x, y], [u, v]] = [edge[0] as Point, edge.at(-1) as Point];
   return [(x + u) / 2, (y + v) / 2];
 }
+/**
+ * Where a gradient begins and ends that goes from one edge to another. A browser draws it straight across that way, so it has to
+ * stand at a right angle to the edges, however slanted those are.
+ */
+function wayAcross(upper: readonly Point[], lower: readonly Point[]): readonly [Point, Point] {
+  const [from, to] = [middleOf(upper), middleOf(lower)];
+  const alongOf = (edge: readonly Point[]): Point => {
+    const [[x, y], [u, v]] = [edge[0] as Point, edge.at(-1) as Point];
+    const long = Math.hypot(u - x, v - y) || 1;
+    return [(u - x) / long, (v - y) / long];
+  };
+  const [[a, b], [c, d]] = [alongOf(upper), alongOf(lower)];
+  const [x, y] = [-(b + d), a + c];
+  const long = Math.hypot(x, y);
+  const far = long > 0.01 ? ((to[0] - from[0]) * x + (to[1] - from[1]) * y) / long ** 2 : 0;
+  return far === 0 ? [from, to] : [from, [from[0] + x * far, from[1] + y * far]];
+}
 const isSamePoint = ([x, y]: Point, [u, v]: Point): boolean => Math.hypot(u - x, v - y) < 0.001;
 
 /** So wide is a slice, and there are at most so many of them. */
 const [WIDE, SLICES] = [2, 160];
-/** With two edges that go the same way and are equally long, one gradient is right for all of it. */
+/** So much of their length two edges can be off from each other, and nobody sees that. */
+const ALIKE = 0.2;
+/** With two edges that go the same way and are about equally long, one gradient is right for all of it. */
 function slicesOf(upper: readonly Point[], lower: readonly Point[]): number {
   const [[x, y], [u, v]] = [upper[0] as Point, upper.at(-1) as Point];
   const [[a, b], [c, d]] = [lower[0] as Point, lower.at(-1) as Point];
-  if (upper.length === 2 && isSamePoint([u - x, v - y], [c - a, d - b])) {
+  const long = Math.max(Math.hypot(u - x, v - y), Math.hypot(c - a, d - b));
+  if (upper.length === 2 && Math.hypot(u - x - c + a, v - y - d + b) <= ALIKE * long) {
     return 1;
   }
-  const long = Math.max(Math.hypot(u - x, v - y), Math.hypot(c - a, d - b));
   return Math.max(1, Math.min(upper.length === 2 ? SLICES / 8 : SLICES, Math.ceil(long / WIDE)));
+}
+/** From its front, the corners of a sheet go around to the right. */
+function isFront([a, b]: Points, [d, c]: Points): boolean {
+  const around = (one: Point, middle: Point, other: Point): number =>
+    (middle[0] - one[0]) * (other[1] - one[1]) - (middle[1] - one[1]) * (other[0] - one[0]);
+  return a !== undefined && b && c && d ? around(a, b, d) + around(b, c, d) > 0 : false;
 }
 /** All points between two places on an edge, which can lie between two points as well. */
 function sliceOf(edge: readonly Point[], from: number, to: number): readonly Point[] {
@@ -127,8 +152,18 @@ export class SvgPencil implements Pencil {
     const fill = this.gradient("radialGradient", {}, stops);
     this.put("circle", { cx, cy, r: glow, fill }, "", true);
   }
-  sheet(upper: Points, lower: Points, { covers = 1, edge = 0, ...sheet }: Sheet): void {
-    const { ink, until = ink } = sheet;
+  sheet(upper: Points, lower: Points, sheet: Sheet): void {
+    const { ink, until = ink, covers = 1, edge = 0, hasBack } = sheet;
+    if (hasBack && upper.length > 2) {
+      // Each piece of it can look elsewhere.
+      for (let k = 1; k < upper.length; k++) {
+        this.sheet(upper.slice(k - 1, k + 1), lower.slice(k - 1, k + 1), { ...sheet, edge: 0 });
+      }
+      return;
+    }
+    if (hasBack && !isFront(upper, lower)) {
+      return;
+    }
     for (const [first, run] of runsOf(upper.map((point, k) => lower[k] && point))) {
       const below = lower.slice(first, first + run.length) as Point[];
       for (const [much, isLight] of [
@@ -168,7 +203,7 @@ export class SvgPencil implements Pencil {
     return Array.from({ length: count }, (_, k) => {
       const [from, to] = [(last * k) / count, (last * (k + 1)) / count];
       const [above, below] = [sliceOf(upper, from, to), sliceOf(lower, from, to)];
-      const own = [middleOf(above), middleOf(below)] as const;
+      const own = wayAcross(above, below);
       const fill = ink === until || isFree ? this.along(own, ink, until) : shared;
       // Neighbors end on the same line. With soft sides, one would see through there.
       const sides = count > 1 ? "crispEdges" : undefined;

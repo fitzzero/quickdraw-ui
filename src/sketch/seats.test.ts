@@ -56,7 +56,7 @@ function look(
     sits: (part, at, by) => sits.set(part.words[at] ?? "", by),
   };
   const composer = new Composer(scene);
-  desk.begin({ time: 0, isCalm: false, paper: BARE.paper });
+  desk.begin({ time: 0, isCalm: false, isFlat: false, paper: BARE.paper });
   const clip = { left: 0, top: 0, right: SIZE.wide, bottom: SIZE.high, round: 0 };
   composer.add(home.part, { x: 0, y: 0, scale: 1, clip, ...more });
   const placesOf = (part: Part): readonly (readonly number[])[] => {

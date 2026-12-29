@@ -153,7 +153,7 @@ describe("the code on a page", () => {
     "docs/charts.md": [
       "demo/charts",
       `import type { Chart, Lane as Row } from "@fitzzero/quickdraw-ui/chart";
-       import { button, drawing, each, fill, picture, screen, text } from "@fitzzero/quickdraw-ui/draw";
+       import { button, drawing, each, fill, picture, row, screen, text } from "@fitzzero/quickdraw-ui/draw";
        import type { Setter } from "@fitzzero/quickdraw-ui/engine";
        interface Now { readonly path: readonly string[]; readonly view: object }
        declare const [lanes, history]: readonly [readonly Row[], Chart];
@@ -166,6 +166,27 @@ describe("the code on a page", () => {
            History: picture.rest,
            Lane: button.many.placed,
            Mark: text.many.placed,
+         }),
+       });
+       const Focus = drawing({
+         Focus: screen({ Stage: row({ Lane: button.many.placed, Mark: text.many.placed }) }),
+       });`,
+    ],
+    "docs/scenes.md": [
+      "demo/harbour",
+      `import { button, drawing, fill, type Filled, screen, text } from "@fitzzero/quickdraw-ui/draw";
+       import type { Plot as Place, Tower } from "@fitzzero/quickdraw-ui/scene";
+       interface Work extends Pick<Tower, "id" | "name" | "kind" | "on"> {
+         readonly tons: number;
+         readonly power: number;
+       }
+       interface State { readonly work: readonly Work[]; readonly chosen: string | undefined }
+       declare const [plots, towers]: readonly [readonly Place[], readonly Tower[]];
+       const Harbour = drawing({
+         Overview: screen({
+           Front: button("Front"),
+           Thing: button.many.placed,
+           Plot: text.many.placed,
          }),
        });`,
     ],

@@ -5,8 +5,8 @@ import type { Given } from "#chart/given";
 import { Glide } from "#chart/glide";
 import type { Window } from "#chart/lines";
 import { isSameRow } from "#chart/own";
-import { eased, Way } from "#chart/pose";
 import type { Point } from "#engine/shape";
+import { eased, Way } from "#sketch/way";
 
 /** Where everything wants to be. */
 export interface Aim {

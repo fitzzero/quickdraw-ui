@@ -2,7 +2,7 @@
 // was made of does, and while somebody only looks around it, that's all of it.
 import type { Composed } from "#chart/compose";
 import { drawChart, type Scene } from "#chart/draw";
-import { penThrough, type SpacePen } from "#chart/pen";
+import { penThrough, type SpacePen } from "#scene/pen";
 import { drawSmall } from "#chart/small";
 import type { Lights } from "#engine/lights";
 import type { Room } from "#engine/sketch";
@@ -26,7 +26,8 @@ export class Made {
   private of: readonly unknown[] = [];
   draw(shapes: Lights, composed: Composed, lifts: Scene["lifts"]): void {
     const next = madeOf(composed, lifts);
-    if (next.length !== this.of.length || next.some((one, k) => one !== this.of[k])) {
+    const isSame = next.length === this.of.length && next.every((one, k) => one === this.of[k]);
+    if (!isSame || shapes.count === 0) {
       this.of = next;
       const { tag } = shapes;
       shapes.clear();
@@ -36,8 +37,12 @@ export class Made {
     shapes.camera = composed.camera;
   }
 }
-export function htmlOf(composed: Composed, room: Pick<Room, "wide" | "high">): string {
+export function htmlOf(
+  composed: Composed,
+  lifts: Scene["lifts"],
+  room: Pick<Room, "wide" | "high">,
+): string {
   const pen = new SvgPencil();
-  drawInto(penThrough(pen, composed.camera), composed, []);
+  drawInto(penThrough(pen, composed.camera), composed, lifts);
   return pen.html(room);
 }

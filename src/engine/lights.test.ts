@@ -136,6 +136,15 @@ it("lets neighbors in a sheet share their corners, and says where it ends", () =
   expect(kindsOf(parted)).toEqual([SHEET, MORE, MORE]);
 });
 
+it("says of a sheet that somebody only sees it from the front", () => {
+  const [lower, sheets] = [LINE.map(([x]): Point => [x, 50]), new Lights(1)];
+  sheets.sheet(LINE.slice(0, 2), lower.slice(0, 2), { ink: INK, hasBack: true });
+  sheets.sheet(LINE.slice(0, 2), lower.slice(0, 2), { ink: INK });
+  // That's one bit beside its ends, and everything else is the same.
+  expect(halvesOf(sheets, 0)[0]).toBe((halvesOf(sheets, 2)[0] ?? 0) | 4);
+  expect(halvesOf(sheets, 0)[1]).toBe(halvesOf(sheets, 2)[1]);
+});
+
 it("knows which shapes one program draws in one go", () => {
   const shapes = new Lights();
   const box = (): void => shapes.box({ x: 0, y: 0, wide: 9, high: 9 }, { place: 0, fill: INK });

@@ -301,7 +301,8 @@ test("without a graphics card it's an SVG from the front, and one can use it all
   await expect.poll(() => chart(page).locator(".qd-sketch").innerHTML()).not.toBe(before);
   await chart(page).focus();
   await page.keyboard.press("ArrowLeft");
-  await expectAt(page, { view: { at: 86_400, chosen: "Boats" } });
+  // A name stands at the end of its lane here as well. So the mouse was at the last moment, and this is the one before.
+  await expectAt(page, { view: { at: 86_400 - 300, chosen: "Boats" } });
   await page.keyboard.press("Enter");
   await expectAt(page, { path: ["Boats"] });
 });

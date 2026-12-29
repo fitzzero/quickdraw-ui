@@ -1,10 +1,10 @@
 // Where code wants boxes of the drawing, such as the name of a line at its end. The drawing says that they are `placed`, and
 // a sketch gives each of them a point, by its name there and the `id` of its item.
 import { sitsAt } from "#bones/place";
-import { type Part, rectOf } from "#engine/given";
+import type { Part } from "#engine/given";
 import type { Id } from "#engine/list";
 import type { Cell, Cells } from "#engine/page";
-import type { Point } from "#engine/shape";
+import type { Point, Rect } from "#engine/shape";
 import type { Host, Placing, Room, Seat } from "#engine/sketch";
 
 /** All that one sketch says about that. */
@@ -55,19 +55,51 @@ export function seatAmong(
   }
   return null;
 }
+/** The box with this name, for whoever draws in the box with the number `by`. */
+function cellNamed(
+  { cells, ...list }: Cells,
+  by: number,
+  name: string,
+  isPlaced: boolean,
+): Cell | undefined {
+  const { scope } = cells[by] as Cell;
+  return cells.find(
+    (one) =>
+      (!isPlaced || one.box.placed) &&
+      nameOf(one) === name &&
+      isWithin({ cells, ...list }, one.scope, scope),
+  );
+}
+/** Where a box lies, for whoever draws behind it, in the box with the number `by`. `rectIn` says where each of them is. */
+export function rectAmong(
+  { list, isThere }: Part,
+  by: number,
+  rectIn: (at: number) => Rect,
+): Room["rectOf"] {
+  return (name) => {
+    const cell = cellNamed(list, by, name, false);
+    if (!cell || !isThere[cell.at]) {
+      return undefined;
+    }
+    const [{ x, y, ...size }, own] = [rectIn(cell.at), rectIn(by)];
+    return { ...size, x: x - own.x, y: y - own.y };
+  };
+}
 /** How large a box with this name is, for whoever draws in the box with the number `by`. */
-export function sizeAmong(host: Host, part: Part, by: number): Room["sizeOf"] {
+export function sizeAmong(
+  host: Host,
+  part: Part,
+  by: number,
+  rectIn: NonNullable<Host["rectIn"]>,
+): Room["sizeOf"] {
   const { list, isThere } = part;
-  const { scope } = list.cells[by] as Cell;
   return (name, id) => {
-    const cell = list.cells.find(
-      (one) => one.box.placed && nameOf(one) === name && isWithin(list, one.scope, scope),
-    );
+    const cell = cellNamed(list, by, name, true);
     const own = cell?.rows ? id !== undefined && host.rowWith(part, cell.at, id) : cell && part;
     if (!cell || !own || !isThere[cell.at]) {
       return undefined;
     }
-    const { wide, high } = rectOf(own, cell.rows ? 0 : cell.at);
+    const { wide, high } = rectIn(own, cell.rows ? 0 : cell.at);
     return { wide, high };
   };
 }

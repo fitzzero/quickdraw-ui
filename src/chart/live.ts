@@ -1,12 +1,13 @@
 // A chart on a page, for as long as its box is there. It knows where somebody is, hears what they do, and says where that leads.
-import { type Given, type Lane, rangeOf, type View, windowOf } from "#chart/given";
+import { type Given, type Lane, rangeOf, soundView, type View, windowOf } from "#chart/given";
 import { Hands } from "#chart/hands";
 import { type Hand, linkFor } from "#chart/link";
 import { hasSameNumbers, isOwn, isSameRow, looksOther, type Own } from "#chart/own";
 import { Picture } from "#chart/picture";
 import { Ways } from "#chart/ways";
-import type { Point } from "#engine/shape";
-import type { Heard, Live, Room, Sketch } from "#engine/sketch";
+import type { Point, Rect } from "#engine/shape";
+import type { Heard, Live, Room, Sketch, Stance } from "#engine/sketch";
+import { areaIn, innerHeard, innerRoom, movedBy } from "#scene/within";
 
 /** On anything narrower, a chart begins at its front. */
 const NARROW = 600;
@@ -29,7 +30,9 @@ export class Living implements Live, Hand {
   private isFinger = false;
   /** What a hand has just chosen of the time. That is there at once. */
   private byHand: View["window"];
-  private room: Pick<Room, "wide" | "isCalm" | "time"> | undefined;
+  private room: Pick<Room, "wide" | "isFlat" | "time"> | undefined;
+  /** The part of its box that belongs to it, when it lies behind a page. */
+  private area: Rect | undefined;
 
   constructor(own: Own, wake: () => void) {
     [this.given, this.kept, this.wake] = [own.given, own.given.view ?? {}, wake];
@@ -59,9 +62,11 @@ export class Living implements Live, Hand {
   private get next(): View {
     return this.wanted ?? this.view;
   }
-  private isFrontIn({ isFront }: View): boolean {
-    const { isCalm = false, wide = NARROW } = this.room ?? {};
-    return this.given.isSmall === true || (isFront ?? (isCalm || wide < NARROW));
+  private isFrontIn(view: View): boolean {
+    return this.isFrontFor(view, this.room ?? { isFlat: false, wide: NARROW });
+  }
+  private isFrontFor({ isFront }: View, { isFlat, wide }: Pick<Room, "isFlat" | "wide">): boolean {
+    return this.given.isSmall === true || (isFront ?? (isFlat || wide < NARROW));
   }
   private change(view: View): void {
     this.byHand = view.window;
@@ -120,13 +125,18 @@ export class Living implements Live, Hand {
       this.hand = undefined;
     }
   }
-  hear(heard: Heard): boolean {
+  hear(told: Heard): boolean {
+    const heard = this.area ? innerHeard(told, this.area) : told;
     if (heard.does === "point") {
       this.hand = heard.at;
       if (!this.hands.isBusy) {
         this.read();
       }
       return true;
+    }
+    if (heard.does === "told") {
+      // It tells a table, and nobody can use one.
+      return false;
     }
     if (heard.does === "down") {
       this.isFinger = !heard.isMouse;
@@ -152,8 +162,14 @@ export class Living implements Live, Hand {
 
   // --- a picture
 
-  draw(shapes: Parameters<Live["draw"]>[0], room: Room): number | undefined {
+  /** The room that belongs to it, as if there were nothing else. When its box is gone with its page, it stays where it was. */
+  private inner(room: Room): readonly [area: Rect, room: Room] | undefined {
+    this.area = areaIn(room, this.given.within) ?? this.area;
+    return this.area && [this.area, innerRoom(room, this.area)];
+  }
+  draw(shapes: Parameters<Live["draw"]>[0], whole: Room): number | undefined {
     const { given, view, ways } = this;
+    const [area, room] = this.inner(whole) ?? [undefined, whole];
     const after = Math.min(LONG, Math.max(0, room.time - (this.room?.time ?? room.time)));
     this.room = room;
     const isMoving = ways.advance(after, {
@@ -162,6 +178,9 @@ export class Living implements Live, Hand {
       isCalm: room.isCalm,
     });
     this.picture.draw(shapes, { given, view, hand: this.hand, ...ways.now }, room);
+    if (area && shapes.camera) {
+      shapes.camera = movedBy(shapes.camera, area);
+    }
     if (isMoving && this.hand) {
       // What leans brings another moment below the hand. Code hears of that after this picture, and not in the middle of it.
       void Promise.resolve().then(() => this.read());
@@ -174,11 +193,46 @@ export class Living implements Live, Hand {
     const isStill = isCalm || isFinger || given.isSmall === true;
     return hand && !isStill ? [(hand[0] / wide) * 2 - 1, (hand[1] / high) * 2 - 1] : [0, 0];
   }
-  html(room: Room): string {
+  html(whole: Room): string {
     const { given, view, ways, picture } = this;
+    const [area, room] = this.inner(whole) ?? [];
+    if (!area || !room) {
+      // Nobody knows yet where its place on the page is. Anywhere else, it would only jump from there.
+      return "";
+    }
     this.room = room;
     // Whoever has seen it from the front goes on from there when the engine draws it.
     ways.begin();
-    return picture.html({ given, view }, room);
+    return picture.html({ given, view }, room, [area, whole]);
+  }
+
+  // --- from one page to the next
+
+  stand(whole: Room): Stance | undefined {
+    const { given, view, ways } = this;
+    const [area, room] = this.inner(whole) ?? [];
+    if (!area || !room) {
+      return undefined;
+    }
+    const front = this.room ? ways.now.front : Number(this.isFrontFor(view, room));
+    const { middle, ...stance } = this.picture.stance({ given, view, front }, room);
+    return { ...stance, middle: [middle[0] + area.x, middle[1] + area.y] };
+  }
+  /** Where somebody has gone in it, unless code keeps that by itself. */
+  place(): View | undefined {
+    const { kept } = this;
+    const isElsewhere = Object.values(kept).some((one) => one !== undefined);
+    return this.isKeeper && isElsewhere ? kept : undefined;
+  }
+  /** It remembers by itself where somebody is. */
+  private get isKeeper(): boolean {
+    const { onView, isSmall } = this.given;
+    return !onView && !isSmall;
+  }
+  goTo(place: unknown): void {
+    if (this.isKeeper) {
+      this.kept = soundView(place);
+      this.wake();
+    }
   }
 }

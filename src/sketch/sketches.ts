@@ -1,10 +1,10 @@
 // Looks after the sketches of a page: which box has which of them, and when each has to be drawn anew. All others are only
 // copied into the next picture, as the words around them are.
-import { type Part, rectOf } from "#engine/given";
+import { type Part, rectOf as placeOf } from "#engine/given";
 import { Lights } from "#engine/lights";
 import type { Id } from "#engine/list";
 import type { Cell } from "#engine/page";
-import type { Shapes } from "#engine/shape";
+import type { Rect, Shapes } from "#engine/shape";
 import {
   AT_REST,
   type Heard,
@@ -17,14 +17,19 @@ import {
   type Sketches,
   sketchOf,
 } from "#engine/sketch";
-import { seatAmong, Seats, sizeAmong } from "#sketch/seats";
+import { Passage } from "#sketch/passage";
+import { rectAmong, seatAmong, Seats, sizeAmong } from "#sketch/seats";
 
 /** One of them, with what it looked like the last time. */
 interface Own {
   live: Live;
+  /** On the way to that from what was there before. */
+  passage: Passage | undefined;
   readonly shapes: Lights;
   /** Where it wants boxes of the drawing. */
   readonly seats: Seats;
+  /** Which boxes around it it has asked for, and where they were then. */
+  readonly asked: Map<string, Rect | undefined>;
   /** For whom it was drawn, and when. */
   room: Seen | undefined;
   /** Something has changed since then. */
@@ -39,6 +44,7 @@ interface Own {
 type Seen = Omit<Room, keyof typeof AT_REST>;
 interface Written {
   readonly room: Seen;
+  readonly isPlaced: boolean;
   readonly turn: number;
   readonly html: string;
 }
@@ -46,7 +52,17 @@ const isSame = (one: Seen, other: Seen): boolean =>
   one.wide === other.wide &&
   one.high === other.high &&
   one.paper === other.paper &&
-  one.isCalm === other.isCalm;
+  one.isCalm === other.isCalm &&
+  one.isFlat === other.isFlat;
+
+const isSameRect = (one: Rect | undefined, other: Rect | undefined): boolean =>
+  one === other ||
+  (one?.x === other?.x &&
+    one?.y === other?.y &&
+    one?.wide === other?.wide &&
+    one?.high === other?.high);
+/** Nobody can measure anything. */
+const NOWHERE = (): Rect => ({ x: 0, y: 0, wide: 0, high: 0 });
 
 export class Desk implements Sketches {
   private readonly host: Host;
@@ -95,7 +111,8 @@ export class Desk implements Sketches {
       return known;
     }
     const own: Own = {
-      ...{ live: sketch.open(() => this.call(own)), shapes: new Lights(), seats: new Seats() },
+      ...{ live: sketch.open(() => this.call(own)), passage: undefined, shapes: new Lights() },
+      ...{ seats: new Seats(), asked: new Map() },
       ...{ room: undefined, isOld: true, next: undefined, turn: this.turn, written: undefined },
     };
     boxes.set(at, own);
@@ -117,13 +134,45 @@ export class Desk implements Sketches {
   private take(own: Own, sketch: Sketch): boolean {
     const isOther = own.live.take(sketch);
     if (isOther === undefined) {
-      own.live = sketch.open(() => this.call(own));
-      own.shapes.clear();
+      this.pass(own, sketch);
     }
     if (isOther !== false) {
       this.age(own);
     }
     return isOther !== false;
+  }
+  /** Another kind of sketch comes. Behind a page, one sees how it does that, when both have depth and somebody has seen the first. */
+  private pass(own: Own, sketch: Sketch): void {
+    const { passage, live } = own;
+    if (passage && passage.source.take(sketch) !== undefined) {
+      // Somebody goes back before they have arrived.
+      passage.turn();
+      own.live = passage.target;
+      return;
+    }
+    own.live = sketch.open(() => this.call(own));
+    const isSeen = this.behind === sketch && own.room !== undefined && !own.room.isCalm;
+    if (isSeen && live.stand && own.live.stand && !own.written) {
+      own.passage = new Passage(live, own.live);
+    } else {
+      own.passage = undefined;
+      own.shapes.clear();
+    }
+  }
+  /** What somebody does behind the page, and where they are in that. */
+  private get lying(): Own | undefined {
+    return this.behind && this.all.get(this)?.get(0);
+  }
+  place(): unknown {
+    return this.lying?.live.place?.();
+  }
+  goTo(place: unknown): void {
+    const { behind } = this;
+    const own = behind && this.ownOf(this.host.page(), 0, behind);
+    own?.live.goTo?.(place);
+  }
+  much(): number {
+    return this.lying?.passage?.much ?? 1;
   }
   hear(part: Part, at: number, heard: Heard): boolean {
     const own = this.known(part, at);
@@ -132,6 +181,9 @@ export class Desk implements Sketches {
       this.age(own);
     }
     return isOther;
+  }
+  toldIn(part: Part, at: number): number | undefined {
+    return this.known(part, at)?.live.told?.();
   }
   /** Something has changed, and one sees that with the next picture that it wants to have. */
   private age(own: Own): void {
@@ -161,14 +213,13 @@ export class Desk implements Sketches {
       return undefined;
     }
     const own = this.ownOf(part, at, sketch);
-    const { wide, high } = rectOf(part, at);
+    const { wide, high } = placeOf(part, at);
     const room = { wide, high, ...this.now };
-    const { room: last, next = Number.POSITIVE_INFINITY } = own;
+    const { room: last } = own;
     this.seen.add(own);
-    const isLike = last !== undefined && isSame(last, room);
-    // Somebody can ask for the same picture twice, and "as soon as you can" means the next one.
-    const isNext = room.time >= next && room.time > (last?.time ?? 0);
-    const isDue = !isLike || own.isOld || own.turn !== this.turn || isNext;
+    const isLike =
+      last !== undefined && isSame(last, room) && !this.isElsewhere(own, part, at, placeOf);
+    const isDue = !isLike || own.isOld || own.turn !== this.turn || isNext(own, room.time);
     // It has said how long it can wait. But with another size, it would stick out of its box, or leave a gap.
     if (isDue && (!isLike || room.time >= readyAt(own))) {
       this.draw(own, part, at, room);
@@ -179,25 +230,57 @@ export class Desk implements Sketches {
     return own.shapes;
   }
   private draw(own: Own, part: Part, at: number, room: Seen): void {
-    const { live, shapes, seats } = own;
-    if (!live.keeps) {
+    const { shapes, seats } = own;
+    const live = own.passage && !room.isCalm ? own.passage : own.live;
+    if (!own.live.keeps) {
       shapes.clear();
     }
     seats.clear();
+    own.asked.clear();
     // By this number, all of it goes along with its box.
     shapes.tag = at;
-    const place: Room["place"] = (name, point, how) => seats.take(name, point, how);
     let after: number | undefined;
     try {
-      after = live.draw(shapes, { ...room, place, sizeOf: sizeAmong(this.host, part, at) });
+      after = live.draw(shapes, { ...room, ...this.among(own, part, at, placeOf) });
     } catch (error) {
       // It costs its own box, but not the page.
       this.host.report(error);
       shapes.clear();
       seats.clear();
     }
+    own.passage = live === own.passage && !own.passage.isOver ? own.passage : undefined;
     [own.room, own.isOld, own.turn] = [room, false, this.turn];
+    // Its boxes are somewhere else now than where the browser has shown them.
+    own.written = undefined;
     own.next = after === undefined ? undefined : room.time + after;
+  }
+  /** What it can ask about the page around it, and where it wants boxes of that. `rectIn` says where they lie. */
+  private among(
+    { seats, asked }: Own,
+    part: Part,
+    at: number,
+    rectIn: NonNullable<Host["rectIn"]>,
+  ): Pick<Room, keyof typeof AT_REST> {
+    const find = rectAmong(part, at, (box) => rectIn(part, box));
+    return {
+      place: (name, point, how) => seats.take(name, point, how),
+      sizeOf: sizeAmong(this.host, part, at, rectIn),
+      rectOf: (name) => {
+        const rect = find(name);
+        asked.set(name, rect);
+        return rect;
+      },
+    };
+  }
+  /** Whether a box that it has asked for lies somewhere else by now. */
+  private isElsewhere(
+    { asked }: Own,
+    part: Part,
+    at: number,
+    rectIn: NonNullable<Host["rectIn"]>,
+  ): boolean {
+    const find = rectAmong(part, at, (box) => rectIn(part, box));
+    return [...asked].some(([name, rect]) => !isSameRect(rect, find(name)));
   }
   seatOf(part: Part, at: number, id?: Id): Seat | null {
     return seatAmong(part, [at, id], this.drawers.get(part) ?? this.drawersIn(part));
@@ -227,24 +310,38 @@ export class Desk implements Sketches {
 
   // --- the same for a browser
 
-  htmlIn(part: Part, at: number, room: Seen): string | undefined {
+  htmlIn(part: Part, at: number, room: Seen, isPlaced = false): string | undefined {
     const sketch = this.sketchIn(part, part.list.cells[at] as Cell);
     if (!sketch) {
       return undefined;
     }
     const own = this.ownOf(part, at, sketch);
     const { turn } = this;
-    if (own.written?.turn !== turn || !isSame(own.written.room, room)) {
+    const { rectIn = NOWHERE } = this.host;
+    const isRight =
+      own.written?.turn === turn &&
+      own.written.isPlaced === isPlaced &&
+      !this.isElsewhere(own, part, at, rectIn);
+    if (!own.written || !isRight || !isSame(own.written.room, room)) {
       let html = "";
+      own.seats.clear();
+      own.asked.clear();
       try {
-        html = own.live.html({ ...room, ...AT_REST });
+        const { rectOf, ...boxes } =
+          rectIn === NOWHERE ? AT_REST : this.among(own, part, at, rectIn);
+        html = own.live.html({ ...room, ...AT_REST, rectOf, ...(isPlaced && boxes) });
       } catch (error) {
         this.host.report(error);
       }
-      own.written = { room, turn, html };
+      own.written = { room, turn, isPlaced, html };
+      // Its boxes are where the browser shows them now, or nowhere. So the engine draws it anew once it's back.
+      own.room = undefined;
     }
     return own.written.html;
   }
 }
+/** Somebody can ask for the same picture twice, and "as soon as you can" means the next one. */
+const isNext = ({ room, next = Number.POSITIVE_INFINITY }: Own, time: number): boolean =>
+  time >= next && time > (room?.time ?? 0);
 /** When it can be drawn again at the earliest. */
 const readyAt = ({ live, room }: Own): number => (room?.time ?? 0) + (live.every ?? 0);

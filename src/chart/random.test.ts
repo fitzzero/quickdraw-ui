@@ -43,6 +43,7 @@ function drawn(given: Given, dice: () => number): number {
   let [time, count] = [0, 0];
   const room = (): Room => ({
     ...{ wide: 300 + dice() * 600, high: 160 + dice() * 300, time, isCalm: dice() < 0.2 },
+    ...{ isFlat: false, rectOf: () => undefined },
     paper: dice() < 0.5 ? night : bones.paper,
     place: (name, at, { much = 1 } = {}) => {
       if (![...at, much].every(Number.isFinite)) {

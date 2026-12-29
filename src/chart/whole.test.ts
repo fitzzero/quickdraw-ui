@@ -17,8 +17,8 @@ const paper: Paper = {
   things: { crane: 0x7f9fffff, boat: 0x25b5a5ff, rest: 0x767a90ff },
 };
 const roomWith = (more: Partial<Room> = {}): Room => ({
-  ...{ wide: 200, high: 8, time: 0, isCalm: false, paper },
-  ...{ place: () => undefined, sizeOf: () => undefined },
+  ...{ wide: 200, high: 8, time: 0, isCalm: false, isFlat: false, paper },
+  ...{ place: () => undefined, sizeOf: () => undefined, rectOf: () => undefined },
   ...more,
 });
 const parts = [

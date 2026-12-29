@@ -66,15 +66,18 @@ export class Composer {
     this.places.clear();
   }
 
-  /** Puts a page, or a row, on top of what is there already. */
-  add(part: Part, view: View): void {
+  /**
+   * Puts a page, or a row, on top of what is there already. With `isComing`, a page shows less of its boxes, but all of its ground
+   * and of what lies behind them.
+   */
+  add(part: Part, view: View, isComing = false): void {
     const { scene, shapes, places } = this;
     const { list } = part;
     const drawn = scene.drawnOf(part, view);
     const first = places.count;
     const views = this.place(part, view);
-    const sketches = this.sketched(part, drawn, views, first);
-    let from = 0;
+    const sketches = this.sketched(part, drawn, views, first, isComing);
+    let from = isComing ? this.ground(drawn, view) : 0;
     const lists = drawn.cuts.flatMap(({ at, isSketch }) =>
       isSketch ? [] : [[list.cells[at] as Cell, scene.rowsOf(part, at)] as const],
     );
@@ -99,6 +102,15 @@ export class Composer {
       }
     }
     shapes.copy(drawn.shapes, from, drawn.shapes.count, first);
+  }
+  /** The ground of a page has another place when one sees less of its boxes. Says where those begin. */
+  private ground({ cuts, shapes }: Drawn, { x, y, scale, clip, isMoving }: View): number {
+    const [cut] = cuts;
+    if (!cut?.isSketch || cut.at !== 0) {
+      return 0;
+    }
+    this.shapes.copy(shapes, 0, cut.before, this.places.add(x, y, scale, clip, isMoving));
+    return cut.before;
   }
   /** Where one sees a row that code gives a place. Nothing, when it has none, or when that is out of sight. */
   private seated(
@@ -127,11 +139,13 @@ export class Composer {
     { cuts }: Drawn,
     views: readonly View[],
     first: number,
+    isComing: boolean,
   ): ReadonlyMap<number, readonly [Shapes, place: number]> {
     const found = new Map<number, readonly [Shapes, number]>();
     for (const { at } of cuts.filter(({ isSketch }) => isSketch)) {
       const { place, look } = part.list.cells[at] as Cell;
-      const { isMoving, much, ...around } = views[place] as View;
+      const { isMoving, ...around } = views[place] as View;
+      const much = isComing && at === 0 ? 1 : around.much;
       const [left, top, seen] = windowOf(part, at, around);
       const { scale } = around;
       const [right, bottom] = [left + (part.w[at] ?? 0) * scale, top + (part.h[at] ?? 0) * scale];

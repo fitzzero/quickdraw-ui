@@ -3,6 +3,9 @@
 // one. Whoever wants to know where a point is seen, or which one lies below the mouse, asks here.
 import { type Camera, NEAREST } from "#engine/places";
 import type { Point, Spot } from "#engine/shape";
+import type { Stance } from "#engine/sketch";
+
+export type { Passing, Stance } from "#engine/sketch";
 
 /** x goes to the right, y goes up, and z away from whoever looks. */
 export interface Eye {
@@ -32,6 +35,17 @@ export const eyeBetween = (from: Eye, to: Eye, part: number): Eye => ({
   lens: mix(from.lens ?? LENS, to.lens ?? LENS, part),
 });
 
+/** What others have to know about it who look at something else. */
+export const stanceOf = ({ turn, above, middle, far, lens = LENS }: Eye): Stance => ({
+  ...{ turn, above, middle },
+  scale: lens / far,
+});
+/** The same eye, when it looks from there. */
+export const eyeFrom = (eye: Eye, { turn, above, middle, scale }: Stance): Eye => ({
+  ...{ ...eye, turn, above, middle },
+  lens: scale * eye.far,
+});
+
 /** The way of each direction in space, as this eye sees it: to the right, up, and away. */
 type Ways = readonly [right: Spot, up: Spot, away: Spot];
 function waysOf({ turn, above }: Pick<Eye, "turn" | "above">): Ways {
@@ -43,6 +57,8 @@ function waysOf({ turn, above }: Pick<Eye, "turn" | "above">): Ways {
     [-sinT * cosA, -sinA, cosT * cosA],
   ];
 }
+/** Which way in space is straight up on the page. */
+export const upOf = (eye: Pick<Eye, "turn" | "above">): Spot => waysOf(eye)[1];
 const along = ([x, y, z]: Spot, [u, v, w]: Spot): number => x * u + y * v + z * w;
 
 /** The twelve numbers of the engine. What lies as far away as the eye looks is as large as `lens / far` says. */

@@ -7,15 +7,16 @@
   "flesh": 15,
   "solid": 20,
   "engine": 20,
-  "sketch": 11,
-  "chart": 29,
+  "sketch": 13,
+  "chart": 31,
+  "scene": 28,
   "checks": 3,
   "twin": 19,
   "lab": 8,
-  "web": 70,
+  "web": 72,
   "web/board": 253,
   "web/letters": 24,
-  "web/try": 79,
-  "web/lab": 104,
-  "all": 92
+  "web/try": 82,
+  "web/lab": 107,
+  "all": 96
 }

@@ -60,9 +60,10 @@ function* cellsOf(
 /** Whether code can give a picture to one of its boxes. */
 const hasFaces = (page: Page): boolean => [...cellsOf(page)].some(([cell]) => isFace(cell));
 
+const sheetOf = (all: readonly (string | undefined)[]): string => all.filter(Boolean).join("\n");
 /** The rules for sizes and places. They always hold. */
 export const sizes = (page: Page): string =>
-  [
+  sheetOf([
     ...BASE,
     ...namesOf(page.skin),
     ...(hasFaces(page) ? FACES : []),
@@ -72,9 +73,7 @@ export const sizes = (page: Page): string =>
         (cell.stands ? standRules(`.b${cell.id}`, list, cell) : "") +
         nameRule(`.b${cell.id}`, cell, page.skin),
     ),
-  ]
-    .filter(Boolean)
-    .join("\n");
+  ]);
 
 const BASE = [
   // Its own layers: nothing on the page around it can come between them. And without `will-change`,
@@ -101,7 +100,7 @@ const BASE = [
   ".qd .s{flex:1 1 0%}",
   // Inside of what scrolls, a ring would be cut off at the sides.
   ".qd :focus-visible{outline:2px solid;outline-offset:2px}",
-  ".qd :is(.v,.w) :focus-visible,.qd :is(.v,.w):focus-visible{outline-offset:-2px}",
+  ".qd :is(.v,.w) :focus-visible,.qd :is(.v,.w):focus-visible,.qd-behind:focus-visible{outline-offset:-2px}",
   // It only gets the focus when nothing in it can.
   ".qd dialog.o:focus-visible{outline:none}",
   // What lies on top has all of the box below it, and is only where it sits.
@@ -340,7 +339,11 @@ function listRules(me: string, cell: Cell, around: readonly string[]): string {
       rule(me, [...outside, "display:flex", flow, `gap:${px(look.gap)}`]) +
       rule(`${me}>.r`, ["display:contents"]) +
       // Every row is a thing of its own, as the others are by `contain`.
-      rule(`${me}>.r>*`, ["isolation:isolate"])
+      rule(`${me}>.r>*`, ["isolation:isolate"]) +
+      // Code gives nobody a place on paper. There can be more of them than one line has room for.
+      (cell.box.placed
+        ? `@media print{${rule(me, ["flex:0 1 auto", "min-width:0", "flex-wrap:wrap"])}}`
+        : "")
     );
   }
   return (
@@ -493,16 +496,14 @@ function handsOf(cell: Cell): string {
 export function colors(page: Page): string {
   const { paper, flesh } = page.skin;
   const ground = flesh?.css.behind(paper) ?? `background:${css(paper.ground)}`;
-  return [
+  return sheetOf([
     flesh?.css.before,
     rule(".qd", [ground, `color:${css(paper.ink)}`, "text-shadow:none"]),
     rule(".qd ::placeholder", [`color:${css(paper.hint)}`]),
     rule(".qd dialog.o", [`background:${css(paper.shade)}`]),
     ...(hasFaces(page) ? SEEN : []),
     ...[...cellsOf(page)].map(([cell]) => (cell.rows ? "" : colorsOf(cell, page.skin))),
-  ]
-    .filter(Boolean)
-    .join("\n");
+  ]);
 }
 /** Where its picture is, one sees nothing of a box but its edge, its shadow and its light. */
 const SEEN = [

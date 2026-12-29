@@ -1,13 +1,14 @@
 // What one sees of a chart right now: put together, drawn, and with its words around it. Whoever wants to know what is below a
 // hand asks here, because only this knows where everything has been in the last picture.
-import { compose, type Composed, type Now } from "#chart/compose";
+import { compose, type Composed, type Now, stanceFor } from "#chart/compose";
 import { type Lane, windowOf } from "#chart/given";
 import { htmlOf, Made } from "#chart/made";
 import { edgesFor, placeWords } from "#chart/room";
 import { Sides } from "#chart/side";
 import { laneAt, momentAt } from "#chart/under";
-import type { Point } from "#engine/shape";
-import type { Live, Room } from "#engine/sketch";
+import type { Point, Rect } from "#engine/shape";
+import type { Live, Room, Stance } from "#engine/sketch";
+import { movedBy } from "#scene/within";
 
 /** Which chart, where somebody is in it, and all that is on its way there. */
 export type Asked = Pick<
@@ -18,9 +19,10 @@ export class Picture {
   private readonly sides = new Sides();
   private readonly made = new Made();
   private last: Composed | undefined;
-  private compose(asked: Asked, { wide, high, paper, ...asks }: Room): Now {
+  private compose(asked: Asked, { wide, high, paper, passing, ...asks }: Room): Now {
     const { given, view } = asked;
-    const now = { ...asked, size: { wide, high }, edges: edgesFor(given, view, asks), paper };
+    const edges = edgesFor(given, view, asks);
+    const now = { ...asked, size: { wide, high }, edges, paper, passing };
     this.last = compose(now, this.sides);
     return now;
   }
@@ -30,11 +32,26 @@ export class Picture {
       this.made.draw(shapes, this.last, placeWords(this.last, now, room));
     }
   }
-  /** The same from the front, with nothing on its way. */
-  html({ given, view }: Pick<Asked, "given" | "view">, room: Room): string {
+  /** From where one sees it when nothing is on its way. */
+  stance({ given, view, front }: Pick<Asked, "given" | "view" | "front">, room: Room): Stance {
+    const { wide, high } = room;
+    return stanceFor({ given, front, size: { wide, high }, edges: edgesFor(given, view, room) });
+  }
+  /**
+   * The same from the front, with nothing on its way. `around` is the whole box that it's drawn into, and `area` the part of that
+   * which belongs to it.
+   */
+  html(
+    { given, view }: Pick<Asked, "given" | "view">,
+    room: Room,
+    [area, around]: readonly [Rect, Pick<Rect, "wide" | "high">],
+  ): string {
     const still = { hand: undefined, into: undefined, fade: undefined, lean: [0, 0] } as const;
-    this.compose({ given, view, window: windowOf(given, view), front: 1, ...still }, room);
-    return this.last ? htmlOf(this.last, room) : "";
+    const asked = { given, view, window: windowOf(given, view), front: 1, ...still };
+    const now = this.compose(asked, room);
+    const { last } = this;
+    const camera = last && movedBy(last.camera, area);
+    return last && camera ? htmlOf({ ...last, camera }, placeWords(last, now, room), around) : "";
   }
   /** Which moment is at a point, in seconds. */
   momentAt(at: Point): number | undefined {

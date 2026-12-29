@@ -145,12 +145,12 @@ const rainOf = (hours: readonly number[], point: (hour: number | undefined) => v
 
 - **What a sketch says is for whoever can't see it.** With `""`, nobody hears of it. That's right when the same stands beside it in words.
 - **With a `key`, it's only drawn again when that is another one.** Without it, each new function draws anew. So in a list, give it one.
-- **Something can lie behind a whole page:** `fill(Drawing, "Chats", { ... }, { behind: sketch("", ...) })`. It lies above the ground, and below all boxes. There, `onPoint` only hears of a mouse that is on none of them.
+- **Something can lie behind a whole page:** `fill(Drawing, "Chats", { ... }, { behind: sketch("", ...) })`. It lies above the ground, and below all boxes. There, `onPoint` only hears of a mouse that is on none of them. [A chart](charts.md#behind-a-page) and [a scene](scenes.md) can lie there as well, and somebody uses them wherever no box lies in between.
 - **`page.redraw()` draws all sketches once more,** for a clock or for numbers that flow in. No box is worked out again for that, and `show` doesn't run. With `every: 33`, there are at most 30 pictures a second of that one, however often you ask.
 - **It's there before its script,** on paper, and without a graphics card. Then the same function writes an SVG.
 - **When the function fails,** its box stays empty, and the console says why. Everything else goes on.
 
-[`demo/meters`](../demo/meters/sketches.ts) has all of this. And for what changes over time, [there is a chart already](charts.md).
+[`demo/meters`](../demo/meters/sketches.ts) has all of this. For what changes over time, [there is a chart already](charts.md), and for things that stand in space, [a scene](scenes.md).
 
 ### Words in a sketch
 
@@ -189,7 +189,8 @@ const mapOf = (boats: readonly Boat[], open: (boat: Boat) => void): Filled =>
 - **A box that gets no place in a picture isn't there:** nobody sees it, and no key gets to it.
 - **A sketch knows the boxes beside it,** in the same page or the same row, and all that is in them.
 - **`sizeOf("Boat", id)` says how large one is.** So two names never have to lie on each other.
-- **Where the browser draws the page, and on paper, they stand in their row.** So that row has its room in the page. Whoever wants none for it lets it lie `.over` something.
+- **`rectOf("Side")` says where any other box lies,** so a sketch behind a page can stay beside it.
+- **On paper, and before the script comes, they stand in their row.** Nobody can measure anything there. So that row has its room in the page. Whoever wants none for it lets it lie `.over` something.
 
 ## Menus and dialogs
 
@@ -242,7 +243,8 @@ const headOf = ({ title, draft }: Named, set: Setter<Named>) => {
 `page.show(next)` puts another page into the place of this one.
 
 - **Whoever goes on begins at the start of the next page,** with the focus on its title. In a list that scrolls from the end, that's its last entry. What both pages have stays where it is, such as the list in a sidebar.
-- **Whoever goes back is where they were,** at the same row and with the same thing in focus, when the app keeps `page.place()` with the address. That's plain data. The rows can come up to two seconds later, and others can have come above them.
+- **Whoever goes back is where they were,** at the same row and with the same thing in focus, when the app keeps `page.place()` with the address. That's plain data. The rows can come up to two seconds later, and others can have come above them. From where they looked at [a scene](scenes.md) or a chart behind the page, it says as well.
+- **When both pages have a scene or a chart behind them, one flies** [from the first to the second](scenes.md#from-one-page-to-the-next).
 
 ```ts
 function go(address: string): void {
