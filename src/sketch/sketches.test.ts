@@ -350,3 +350,27 @@ it("gives boxes their places again when the engine is back, also after paper", (
   expect(desk.seatOf(part, OTHER)).toBeNull();
   expect(seated(48)).toBe(true);
 });
+
+it("says whether one sees something else behind the page", () => {
+  const { desk, part, make } = newPage();
+  const [sand, also, sky] = [
+    ...[make("sand", { key: 1 }), make("sand", { key: 1 })],
+    make("sky", { key: 2 }),
+  ] as [Sketch, Sketch, Sketch];
+  expect([desk.lie(undefined), desk.lie(sand)]).toEqual([false, true]);
+  desk.begin(moment(0));
+  desk.shapesIn(part, 0);
+  expect([desk.lie(also), desk.lie(sky), desk.lie(undefined)]).toEqual([false, true, true]);
+  // It was gone, so one sees it again.
+  expect([desk.lie(undefined), desk.lie(sky)]).toEqual([false, true]);
+});
+
+it("knows the sketch of a row that is a picture itself, also while the first page is still being written", () => {
+  const { part, make } = newPage();
+  const desk = new Desk({
+    ...{ page: () => undefined, rowWith: () => undefined },
+    ...{ report: () => undefined, refresh: () => undefined },
+  });
+  desk.goTo({ around: 1 });
+  expect([desk.lie(make("behind")), desk.follow(part, 0, make("row"))]).toEqual([true, false]);
+});

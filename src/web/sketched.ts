@@ -117,13 +117,16 @@ export class Sketched {
       this.isBehind = behind !== undefined;
       change?.parts.add(this.host.twin.part);
     }
-    if (behind ?? this.own) {
-      (behind ? this.ownFor(behind) : this.own)?.lie(behind);
+    const own = behind ? this.ownFor(behind) : this.own;
+    if (own) {
+      const isOther = own.lie(behind);
       this.behind.lie(behind);
       if (change) {
         this.stand();
       }
-      this.wake();
+      if (isOther) {
+        this.renew();
+      }
     }
   }
   /** The page is there, and what lies behind it gets its element in there. `at` says where somebody was on it before. */
@@ -144,8 +147,10 @@ export class Sketched {
   }
   /** All of them are drawn anew. */
   readonly redraw = (): void => {
-    this.own?.redraw();
-    this.wake();
+    if (this.own) {
+      this.own.redraw();
+      this.renew();
+    }
   };
   /** A new painter draws the page. */
   begin(light: Host["light"]): void {

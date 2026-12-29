@@ -81,13 +81,12 @@ export class Desk implements Sketches {
 
   // --- which box has which
 
-  lie(behind: Sketch | undefined): void {
+  lie(behind: Sketch | undefined): boolean {
+    const isOther = (behind === undefined) !== (this.behind === undefined);
     this.behind = behind;
+    // The page itself can be about to become another one. So nobody asks for that here.
     const own = this.all.get(this)?.get(0);
-    if (own && behind) {
-      // The page itself can be about to become another one. So nobody asks for that here.
-      this.take(own, behind);
-    }
+    return own && behind ? this.take(own, behind) || isOther : isOther;
   }
   sketchIn(part: Part, cell: Cell): Sketch | undefined {
     return this.isPage(part, cell.at) ? this.behind : sketchOf(part, cell);

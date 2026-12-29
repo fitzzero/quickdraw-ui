@@ -61,3 +61,27 @@ for (const isPlain of [false, true]) {
   });
 }
 
+test("where the browser draws the page, all of them change with it", async ({ page }) => {
+  await open(page, true);
+  expect(await svgIn(page, "Chart 1")).toEqual(["0 0 80 40", 40]);
+  await set(page, { level: 0.9 });
+  await expect(page.getByRole("img", { name: "Chart 1, 90 %" })).toBeVisible();
+  await drawn(page);
+  expect(await svgIn(page, "Chart 1")).toEqual(["0 0 80 40", 72]);
+  // Only what lies behind the page is another one.
+  await set(page, { behind: 0x9fd8c0ff });
+  await drawn(page);
+  expect((await seen(page)).at(-1)).toBe("#9fd8c0");
+  await set(page, { behind: undefined });
+  await drawn(page);
+  await expect(frames(page)).toHaveCount(ALL - 1);
+  // Nothing in the page has changed, and code asks for all of them once more.
+  await page.evaluate(() => {
+    const { app } = window as unknown as Shown;
+    app.tint.ink = 0x2aa87cff;
+    app.playing.redraw();
+  });
+  await drawn(page);
+  expect((await seen(page))[0]).toBe("#2aa87c");
+});
+

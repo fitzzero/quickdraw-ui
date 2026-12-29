@@ -168,8 +168,8 @@ export interface Live {
 
 /** Looks after all sketches of a page. Each is in a box of a part, and `at` is the number of that. */
 export interface Sketches {
-  /** What lies behind the page from here on. It belongs to the box of the page itself. */
-  readonly lie: (behind: Sketch | undefined) => void;
+  /** What lies behind the page from here on. It belongs to the box of the page itself. Says whether one sees something else. */
+  readonly lie: (behind: Sketch | undefined) => boolean;
   /** Where somebody is in that, for whoever keeps it with the page, and the way back there. */
   readonly place: () => unknown;
   readonly goTo: (place: unknown) => void;
