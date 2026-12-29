@@ -22,6 +22,7 @@
 - **Vite, webpack, Rollup and Next.js make two scripts by themselves.** esbuild does with `--splitting --format=esm`, and bun with `--splitting`. Those two put what both scripts share into a third one. So name that in the page, with a `modulepreload`, or it comes a trip later. Without any of this, all of it is one script, and the small app is 83 KB.
 - **`script-src 'self'` is enough** for a page with a strict policy.
 - **It's one more file.** Whoever lists the files of an app by hand, such as for a service worker, adds it there.
+- **The first script keeps the address that the bundler gave it.** With Vite and Rollup, the second one takes what both need from there. When a server adds something to that address, such as `?v=2`, a browser loads it as another file, and the app runs twice. That's so for every script that an app loads later.
 
 ### One trip less
 
@@ -48,7 +49,7 @@ export default { plugins: [ahead] };
 
 A build or a server that [writes the page itself](code.md#a-page-that-is-there-before-its-script) finds the name of that file in Vite's `manifest.json`, at the entry with the `name` "engine".
 
-**Measure it before you keep it.** On a slow phone with a slow line, the engine drew a quarter of a second earlier, but only from a host that sends first what is urgent. From any other, both scripts share the line, and the first press worked a tenth of a second later. On a usual line, it changed nothing: the phone was still busy with the first picture when the script came.
+**Measure it before you keep it.** On a slow phone with a slow line, the engine drew 0.2 seconds earlier, but only from a host that sends first what is urgent. From any other, both scripts share the line, and the first press worked 0.1 seconds later. On a usual line, it changed nothing: the phone was still busy with the first picture when the script came.
 
 ## What makes a page quick
 
