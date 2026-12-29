@@ -47,6 +47,9 @@ export interface Playing {
   /**
    * Puts another skin on the page. It stays as it is, with all that somebody has typed, opened or scrolled. When both
    * skins are dressed and the engine draws, everything glides to where it belongs now.
+   *
+   * With `from`, the new skin comes as a wave from there, such as from where somebody has pressed. That's a point in the window, as
+   * `clientX` and `clientY` of an event say it.
    */
   readonly wear: (skin: Skin, how?: { readonly from?: Point | undefined }) => void;
   /**
