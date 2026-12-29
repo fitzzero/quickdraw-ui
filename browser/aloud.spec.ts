@@ -119,6 +119,15 @@ test("nobody hears their own message, whenever it comes back, and by whatever id
   // Somebody else says the same.
   await add(page, line(8, "Good morning", "Ada"));
   expect(await heard(page)).toEqual(["Ada, Good morning"]);
+  // Two are on their way at the same time.
+  for (const words of ["One", "Two"]) {
+    await field.fill(words);
+    await field.press("Enter");
+    await expect(field).toHaveValue("");
+  }
+  await add(page, line(9, "One"));
+  await add(page, line(10, "Two"), line(11, "Three", "Ben"));
+  expect((await heard(page)).slice(1)).toEqual(["Ben, Three"]);
 });
 
 test("one hears a message that is still being written as a whole, and then what is added to it", async ({
@@ -137,6 +146,11 @@ test("one hears a message that is still being written as a whole, and then what 
   await writes("Low tide is at 13:20. So we");
   await writes("Low tide is at 13:20. So we go at noon.");
   expect((await heard(page)).slice(1)).toEqual(["So we go at noon."]);
+  // What stands there until the answer comes says something, too, and then the answer does.
+  await set(page, { lines: [...lines, line(4, "Thinking…", "Ada's agent")] });
+  expect((await heard(page)).slice(2)).toEqual(["Ada's agent, Thinking…"]);
+  await set(page, { lines: [...lines, line(4, "Bring a lamp.", "Ada's agent")] });
+  expect((await heard(page)).slice(3)).toEqual(["Bring a lamp."]);
 });
 
 test("one hears what comes in at the end of a long list, also far away from there", async ({

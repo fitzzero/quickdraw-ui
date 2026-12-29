@@ -14,7 +14,7 @@ import {
   text,
   title,
 } from "#draw/index";
-import { type ListAt, newsIn, notesIn, sentenceOf, wordsIn } from "#engine/aloud";
+import { addedTo, type ListAt, newsIn, notesIn, sentenceOf, wordsIn } from "#engine/aloud";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
 import { List } from "#engine/list";
 import { prepare } from "#engine/page";
@@ -61,6 +61,29 @@ it("puts words together so that one hears where each of them ends", () => {
   expect(sentenceOf([])).toBe("");
   expect(sentenceOf(["Ada", "Let's go!", "12:31"])).toBe("Ada, Let's go! 12:31");
   expect(sentenceOf([" Reconnecting… ", "Try again"])).toBe("Reconnecting… Try again");
+});
+
+it("knows what somebody has added to their words", () => {
+  expect(addedTo("", "Low tide")).toBe("Low tide");
+  expect(addedTo("", "👍")).toBe("👍");
+  expect(addedTo("", "?")).toBe("?");
+  expect(addedTo("Low tide", "Low tide is at 13:20.")).toBe(" is at 13:20.");
+  expect(addedTo("Low tide", "Low tide")).toBe("");
+  // It's another time, or another word. Nobody has written more.
+  expect(addedTo("now", "1 minute ago")).toBe("");
+  expect(addedTo("Low tide", "High tide")).toBe("");
+  // Something was still to come.
+  expect(addedTo("Thinking…", "Low tide is at 13:20.")).toBe("Low tide is at 13:20.");
+  expect(addedTo("Low tide…", "Low tide is at 13:20.")).toBe(" is at 13:20.");
+  expect(addedTo("Low tide...", "Low tide is at…")).toBe(" is at…");
+  // A sign that it's not there yet is nothing to hear.
+  for (const [before, now] of [
+    ["", "…"],
+    ["Low tide", "Low tide…"],
+    ["Low tide…", "Low tide"],
+  ] as const) {
+    expect(addedTo(before, now), now).toBe("");
+  }
 });
 
 it("knows a note from all else that lies on top", () => {

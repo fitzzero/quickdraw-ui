@@ -1,6 +1,7 @@
 // Whoever can't see a page hears what comes by itself: a note on top of it, and what others write in a chat. A screen reader
 // only says what comes into a place that it knows already. So each page has one from the beginning, and nobody sees it.
 import {
+  addedTo,
   besideOf,
   type Come,
   type ListAt,
@@ -20,6 +21,8 @@ const QUIET = 500;
 const STAYS = 7000;
 /** So many messages one hears at most, when a lot of them come at once. Those are the last ones. */
 const MOST = 10;
+/** And so many of one's own can be on their way to a server. */
+const AWAY = 5;
 
 /** Something that somebody else has written. */
 interface Message {
@@ -47,7 +50,7 @@ export class Aloud {
   private notes: readonly string[];
   private readonly known: Set<string>;
   private messages: readonly Message[] = [];
-  private sent: Sent | undefined;
+  private sent: readonly Sent[] = [];
   /** All that is still to say, as soon as it's quiet. */
   private waiting = "";
   private soon = 0;
@@ -73,7 +76,9 @@ export class Aloud {
   /** Somebody comes from this field and presses something. Nobody has to hear their own words when those come back. */
   press(field: FieldElement | undefined): void {
     const words = field?.value.trim();
-    this.sent = field && words ? { field, words } : this.sent;
+    if (field && words) {
+      this.sent = [...this.sent, { field, words }].slice(-AWAY);
+    }
   }
   /** The page has changed. `isOwn` says that all of it belongs to a press. */
   look(isOwn: boolean): void {
@@ -101,20 +106,20 @@ export class Aloud {
   }
   /** Whether somebody has written this themselves. It may only come once a server has it, and then once more by another id. */
   private isMine({ part, at, list, number }: Come): boolean {
-    const { sent, listAt } = this;
     const cell = part.list.cells[at];
-    if (!sent || !cell || sent.field.value.trim() === sent.words) {
-      return false;
+    const beside = cell ? besideOf(part, this.listAt, cell) : [];
+    const isThere = (id?: Id): boolean =>
+      id !== undefined && beside.some((one) => one.numberOf(id) >= 0);
+    const says = this.wordsOf(list, number).map(([, words]) => words.trim());
+    // What still stands in the field, nobody has sent.
+    const own = this.sent.find(
+      ({ field, words, id }) =>
+        says.includes(words) && field.value.trim() !== words && !isThere(id),
+    );
+    if (own) {
+      own.id = idOf(list.all[number] ?? number);
     }
-    const { id } = sent;
-    const isThere =
-      id !== undefined && besideOf(part, listAt, cell).some((one) => one.numberOf(id) >= 0);
-    const isIt =
-      !isThere && this.wordsOf(list, number).some(([, words]) => words.trim() === sent.words);
-    if (isIt) {
-      sent.id = idOf(list.all[number] ?? number);
-    }
-    return isIt;
+    return own !== undefined;
   }
 
   private wait(): void {
@@ -146,14 +151,13 @@ export class Aloud {
     const messages = this.messages.map((one) => sentenceOf(this.restOf(one)));
     return [...notes, ...messages].filter((words) => words !== "");
   }
-  /** What somebody has added to it since one has heard it. Whatever else is different there, such as its time, says nothing new. */
-  private restOf(message: Message): readonly string[] {
-    return this.nowIn(message).flatMap(([name, words]) => {
-      const before = message.said.get(name) ?? "";
-      return words !== before && words.startsWith(before) ? [words.slice(before.length)] : [];
-    });
+  /** What somebody has added to it since one has heard it. */
+  private restOf({ said, ...message }: Message): readonly string[] {
+    return this.nowIn(message).flatMap(
+      ([name, words]) => addedTo(said.get(name) ?? "", words) || [],
+    );
   }
-  private nowIn({ home: { part, at }, id }: Message): readonly Words[] {
+  private nowIn({ home: { part, at }, id }: Pick<Message, "home" | "id">): readonly Words[] {
     const list = this.twin.listAt(part, at);
     return list ? this.wordsOf(list, list.numberOf(id)) : [];
   }

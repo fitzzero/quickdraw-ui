@@ -61,6 +61,18 @@ export const sentenceOf = (all: Iterable<string>): string =>
       "",
     );
 
+/**
+ * What somebody has added to these words, for whoever has heard them already. With "…" at their end, something was still to
+ * come: what stands there now can also begin anew, as an answer does in the place of "Thinking…". Any other change, such as
+ * that of its time, says nothing new.
+ */
+export function addedTo(before: string, now: string): string {
+  const start = before.replace(/(…|\.{3})$/, "");
+  const isOpen = start !== before;
+  const added = now.startsWith(start) ? now.slice(start.length) : isOpen ? now : "";
+  return now === before || /^[\s.…]*$/.test(added) ? "" : added;
+}
+
 /** The notes on a page right now, each with all its words. Where a whole list lies on top, each of its rows is one. */
 export function* notesIn(part: Part, listAt: ListAt): Generator<string> {
   for (const cell of part.list.cells) {
