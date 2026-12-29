@@ -4,7 +4,7 @@ import type { Change } from "#bones/act";
 import type { Box } from "#bones/tree";
 import { Copy } from "#board/copy";
 import { Room } from "#board/room";
-import type { Start } from "#board/wire";
+import { alone, type Start } from "#board/wire";
 
 const ada = { id: "ada", name: "Ada" };
 const roomOf = (text = ""): Room => new Room({ n: 0, text, beside: {} }, () => 0);
@@ -84,4 +84,41 @@ it("lets a page stay that is too large already, and get smaller, but never large
   expect(take(room, add({ name: "New" }, "One")).wrong[0]).toContain(TOO_MANY);
   expect(take(room, { do: "remove", box: "Two.Show 7" }).wrong).toEqual([]);
   expect(take(room, { do: "remove", box: "Older.Show 0" }).wrong).toEqual([]);
+});
+
+describe("a stroke that takes too long", () => {
+  /** With each look at this clock, ten milliseconds have gone by. */
+  function slow(): { readonly now: () => number; readonly time: () => number } {
+    let time = 0;
+    return { now: () => (time += 10), time: () => time };
+  }
+  const start: Start = { n: 0, text: "Home: screen\n", beside: {} };
+  const many = Array.from({ length: 50 }, (_, k) => add({ name: `Box ${k}` }, "Home"));
+
+  it("is refused as a whole, and nobody waits for the rest of it", () => {
+    const { now, time } = slow();
+    const room = new Room(start, now);
+    room.patience = 100;
+    const before = room.tree;
+    const sent = { id: "much", page: "a", at: 0, changes: many };
+    // An agent's lines each are a thing of their own. But these belong together, too.
+    const answer = room.take(sent, { ...ada, isAgent: true });
+    expect(answer).toEqual({
+      wrong: ["That's too much in one go, so nothing of it is done. Do it in parts."],
+    });
+    expect([room.tree, room.n]).toEqual([before, 0]);
+    // It has stopped there, and doesn't begin again when the same stroke comes once more.
+    expect(time()).toBeLessThan(200);
+    const was = time();
+    expect(room.take(sent, ada, 0)).toBe(answer);
+    expect(time()).toBe(was);
+    expect(take(room, ...many.slice(0, 5)).wrong).toEqual([]);
+    expect(room.start().text).toContain("Box 4");
+  });
+
+  it("is no matter where nobody else waits for an answer", async () => {
+    const wire = alone(start, slow().now);
+    const { n } = await wire.send({ id: "much", page: wire.page, at: 0, changes: many });
+    expect(n).toBe(1);
+  });
 });

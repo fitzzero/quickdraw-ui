@@ -4,9 +4,9 @@ import { fit } from "#board/fit";
 import { besideAfter } from "#board/beside";
 import { type MapAddress, mapChange, mapNote, type Moved, now } from "#board/follow";
 import type { Beside, Note } from "#board/wire";
-import type { Change, Did } from "#bones/act";
+import { act, attempt, type Change, type Did } from "#bones/act";
 import { around, entryAt, isIn, join, nameIn } from "#bones/address";
-import { type Answer, change } from "#bones/change";
+import { type Answer, change, Run } from "#bones/change";
 import type { Box, Tree } from "#bones/tree";
 
 const GONE = "\0";
@@ -238,38 +238,14 @@ function singleRoomChange(
     : { wanted: [], held: [why], beside: undefined };
 }
 
-function stepRoomChange(
-  current: Tree,
-  mapped: Change | undefined,
-  needStepTree: boolean,
-  heldWhy: (box: string) => string | undefined,
-  wanted: Change[],
-  held: string[],
-  applied: AppliedStep[],
-): Tree {
-  if (!mapped) {
-    applied.push({});
-    return current;
-  }
-  const why = whyHeld(current, mapped, heldWhy);
-  if (why !== undefined) {
-    held.push(why);
-    applied.push({});
-    return current;
-  }
-  wanted.push(mapped);
-  if (!needStepTree) {
-    applied.push({});
-    return current;
-  }
-  const step = change(current, [mapped]);
-  const done = step.did[0]?.done;
-  const added = done?.do === "add" ? join(done.into ?? "", done.box.name) : undefined;
-  applied.push({
-    ...(added !== undefined && { added }),
-    ...(step.moved.size > 0 && { moved: step.moved }),
-  });
-  return step.tree;
+/** Does the next change of a stroke, and says what the others behind it have to know about that. */
+function goOn(run: Run, line: number, mapped: Change): AppliedStep {
+  const [step] = run.go([line, (current) => attempt(() => act(current, mapped))]);
+  const moved = step?.moved();
+  return {
+    ...(step?.done.do === "add" && { added: join(step.done.into ?? "", step.done.box.name) }),
+    ...(moved && moved.size > 0 && { moved }),
+  };
 }
 
 /** Transports and executes a stroke in `Room.take` across `missedMoves` and held-box refusals. */
@@ -279,11 +255,14 @@ export function takeRoomChanges(
   beside: Beside | undefined,
   missed: readonly Moved[],
   heldWhy: (box: string) => string | undefined,
+  isLate: () => boolean,
 ): {
   readonly answer: Answer;
   /** Who has a box in hand that this would take away. The answer comes without these changes. */
   readonly held: readonly string[];
   readonly beside: Beside | undefined;
+  /** It has taken too long. So nobody should use the rest, and the tree is still what it was. */
+  readonly isLate?: true;
 } {
   if (changes.length <= 1 && missed.length === 0 && !beside) {
     const { wanted, ...fast } = singleRoomChange(tree, changes[0], heldWhy);
@@ -291,18 +270,21 @@ export function takeRoomChanges(
   }
   const priors = changes.map(priorOfDone);
   const applied: AppliedStep[] = [];
-  const wanted: Change[] = [];
   const held: string[] = [];
   const asked: Change[] = [];
-  let current = tree;
+  const run = new Run(tree);
   for (const [index, raw] of changes.entries()) {
+    if (isLate()) {
+      return { answer: change(tree, []), held, beside: undefined, isLate: true };
+    }
     const map: MapAddress = (addr) => transportAt(index, addr, priors, missed, applied);
     const mapped = sanitizeMappedChange(mapChange(raw, map));
+    const why = mapped && whyHeld(run.tree, mapped, heldWhy);
     asked.push(...(mapped ? [mapped] : []));
-    const needStepTree = index + 1 < changes.length || beside !== undefined;
-    current = stepRoomChange(current, mapped, needStepTree, heldWhy, wanted, held, applied);
+    held.push(...(why === undefined ? [] : [why]));
+    applied.push(mapped && why === undefined ? goOn(run, asked.length - held.length, mapped) : {});
   }
-  const answer = change(tree, wanted);
+  const answer = run.answer();
   const nextBeside = beside && transportBesideAt(changes.length, beside, priors, missed, applied);
   return {
     ...{ answer, held },

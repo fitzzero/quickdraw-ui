@@ -245,6 +245,8 @@ export function alone(start: string | Start = "", now: () => number = () => 0): 
   const kept = typeof start === "string" ? { n: 0, text: start, beside: {} } : start;
   const newer = isNewer(kept) ? kept : undefined;
   const room = new Room(newer ? { ...newer, words: KNOWS } : kept, now);
+  // Nobody else waits for this one.
+  room.patience = Infinity;
   const talks = new TalkRoom(room, now);
   const table: Table = { room, newer, talks, ears: new Set(), handEars: new Set() };
   const seat = (who: Who): Wire => wireOf(table, who);

@@ -1,6 +1,6 @@
 // Where a box stands among its neighbors, and what goes along when it's somewhere else.
 import { around, entryAt, isIn, join, nameIn } from "#bones/address";
-import { keep, withAddresses, within } from "#bones/anew";
+import { keep, withAddresses, withInside, within } from "#bones/anew";
 import { pointsOf } from "#bones/resolve";
 import { type Box, entriesOf, type Entry, type Tree } from "#bones/tree";
 
@@ -90,9 +90,21 @@ export function follow(before: Tree, after: Tree, from: string, to: string): Tre
     return after;
   }
   const now = (path: string): string => (isIn(path, from) ? to + path.slice(from.length) : path);
-  const { boxes } = pointingInto(before, from).reduce(
-    (tree, { path }) => edit(tree, now(path), (box) => withAddresses(box, now)),
-    after,
+  // All of them at once. One after the other, each would copy the whole list that it stands in.
+  const all = new Set(pointingInto(before, from).map(({ path }) => now(path)));
+  const pages = new Set([...all].map((path) => path.split(".", 1)[0]));
+  const anew = (list: Boxes, into: string): Boxes =>
+    keep(
+      list.map((box) => {
+        const path = join(into, box.name);
+        const own = all.has(path) ? withAddresses(box, now) : box;
+        return own.inside ? withInside(own, anew(own.inside, path)) : own;
+      }),
+      list,
+    );
+  const boxes = keep(
+    after.boxes.map((top) => (pages.has(top.name) ? (anew([top], "")[0] ?? top) : top)),
+    after.boxes,
   );
   const arrows = before.arrows.map((arrow) =>
     isIn(arrow.from, from) || isIn(arrow.to, from)

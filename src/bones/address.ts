@@ -1,33 +1,37 @@
 // Addresses: how a name finds its box, and how short an address can be.
 import { type Arrow, type Box, entriesOf, type Entry, type Tree } from "#bones/tree";
 
-/** Where to look things up in a box at the top and everything in it. */
-interface Index {
-  readonly byPath: ReadonlyMap<string, Entry>;
-  readonly byName: ReadonlyMap<string, readonly Entry[]>;
-}
-const known = new WeakMap<Box, Index>();
+/** Where to look things up in a box at the top and everything in it. Each is made once, when somebody asks for it. */
+const pathIndex = new WeakMap<Box, ReadonlyMap<string, Entry>>();
+const nameIndex = new WeakMap<Box, ReadonlyMap<string, readonly Entry[]>>();
 
-/** Worked out once for each box at the top. So a change costs its own page, and never the board. */
-function indexOf(top: Box): Index {
-  const before = known.get(top);
+/** By their addresses. A change costs its own page, and never the board. */
+function byPath(top: Box): ReadonlyMap<string, Entry> {
+  const before = pathIndex.get(top);
   if (before) {
     return before;
   }
-  const byPath = new Map<string, Entry>();
-  const byName = new Map<string, Entry[]>();
+  const all = new Map(entriesOf(top).map((entry) => [entry.path, entry]));
+  pathIndex.set(top, all);
+  return all;
+}
+/** By their names. Whoever has whole addresses never needs these. */
+function byName(top: Box): ReadonlyMap<string, readonly Entry[]> {
+  const before = nameIndex.get(top);
+  if (before) {
+    return before;
+  }
+  const all = new Map<string, Entry[]>();
   for (const entry of entriesOf(top)) {
-    byPath.set(entry.path, entry);
-    const others = byName.get(entry.box.name);
+    const others = all.get(entry.box.name);
     if (others) {
       others.push(entry);
     } else {
-      byName.set(entry.box.name, [entry]);
+      all.set(entry.box.name, [entry]);
     }
   }
-  const index = { byPath, byName };
-  known.set(top, index);
-  return index;
+  nameIndex.set(top, all);
+  return all;
 }
 
 /** Whether the box at this path is that other one, or inside it. */
@@ -62,7 +66,7 @@ export const wrongLevel = (level: number): string | undefined =>
 export function entryAt(tree: Tree, path: string): Entry | undefined {
   const [first] = path.split(".", 1);
   const top = tree.boxes.find(({ name }) => name === first);
-  return top && indexOf(top).byPath.get(path);
+  return top && byPath(top).get(path);
 }
 
 /** The box at this address and everything in it, in order. */
@@ -93,8 +97,8 @@ export function* fits(tree: Tree, address: string): Generator<Entry> {
   const outer = address.split(".");
   const last = outer.pop() ?? "";
   for (const top of tree.boxes) {
-    const { byName } = indexOf(top);
-    for (const entry of byName.has(outer[0] ?? last) ? (byName.get(last) ?? []) : []) {
+    const all = byName(top);
+    for (const entry of all.has(outer[0] ?? last) ? (all.get(last) ?? []) : []) {
       if (hasAll(around(entry.path), outer)) {
         yield entry;
       }

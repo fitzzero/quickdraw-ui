@@ -65,16 +65,18 @@ export const KEEP_DONE = 48;
 const MAX_RUNS = 16;
 const HOLD_MS = 4000;
 const TAKEN = /is already there/;
+const TOO_LONG = "That's too much in one go, so nothing of it is done. Do it in parts.";
+type Taken = ReturnType<typeof takeRoomChanges>;
 /** What couldn't be done: in sentences for people and agents, and what a page has to know of that. */
-function whyNot(
-  held: readonly string[],
-  { wrong }: ReturnType<typeof takeRoomChanges>["answer"],
-): Omit<Answered, "stroke"> {
-  const all = [...held, ...wrong.map(({ what }) => what)];
+function whyNot({ held, answer: { wrong }, isLate }: Taken): Omit<Answered, "stroke"> {
+  const all = isLate ? [TOO_LONG] : [...held, ...wrong.map(({ what }) => what)];
   const isTaken = wrong.some(({ what }) => TAKEN.test(what));
   const isGone = !isTaken && all.length > 0 && all.every(isAboutGone);
   return { ...(isTaken && { isTaken }), ...(isGone && { isGone }), wrong: all };
 }
+/** What a hand does in one go belongs together. An agent's lines are each a thing of their own. */
+const isAllOrNone = ({ held, isLate }: Taken, { whole }: Sent, { isAgent }: Who): boolean =>
+  isLate === true || whole === true || (held.length > 0 && !isAgent);
 
 export function doneIdAt(start: Start, k: number): string | undefined {
   const list = start.done;
@@ -178,6 +180,11 @@ export class Room {
   /** The board as it came. All that counts of it here is what nobody could read. */
   private readonly came: Read;
   private readonly now: () => number;
+  /**
+   * So many milliseconds one stroke may take. After that it's refused, and nothing of it is done, because nobody else gets an
+   * answer from this server meanwhile. With many boards on it, say less.
+   */
+  patience = 1000;
 
   /**
    * Begins with a board as `start()` has said it. When a newer version has written that, it throws a `NewerBoard`. `clock`
@@ -186,7 +193,8 @@ export class Room {
   constructor(start: Start = { n: 0, text: "", beside: {} }, clock: () => number) {
     this.came = readStored(start);
     ({ tree: this.tree, wrong: this.wrong } = this.came);
-    this.now = clock;
+    // Code without types can still leave it out. Then it stands still.
+    this.now = clock ?? (() => 0);
     this.n = start.n;
     const minSince = Math.max(0, start.n - KEEP);
     this.sinceN =
@@ -213,17 +221,18 @@ export class Room {
     }
     const before = this.tree;
     const missed = this.missedMoves(sent.at, sent.page);
-    const { answer, held, ...taken } = takeRoomChanges(
+    const end = this.now() + this.patience;
+    const taken = takeRoomChanges(
       before,
       sent.changes,
       sent.beside,
       missed,
       (box) => this.heldWhy(box, sent.page, time),
+      () => this.now() > end,
     );
-    const why = whyNot(held, answer);
-    // What a hand does in one go belongs together. An agent's lines are each a thing of their own.
-    const isWhole = sent.whole || (held.length > 0 && !by.isAgent);
-    if (why.isTaken || (isWhole && why.wrong.length > 0)) {
+    const { answer } = taken;
+    const why = whyNot(taken);
+    if (why.isTaken || (why.wrong.length > 0 && isAllOrNone(taken, sent, by))) {
       return this.refuse(sent, why);
     }
     const tooBig = wrongTreeSize(before, answer.tree, answer.moved);
