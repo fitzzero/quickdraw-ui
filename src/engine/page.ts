@@ -533,6 +533,8 @@ const NOTHING = {
   fill: 0,
   edge: 0,
   crossed: false,
+  // Each of its rows stands at that angle by itself.
+  turned: undefined,
 };
 
 /** Whether what is inside of it can be longer than the box. */

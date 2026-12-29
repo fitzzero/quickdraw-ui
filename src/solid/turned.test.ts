@@ -75,6 +75,13 @@ it("stays where it is with its middle, and at rest with all of it", () => {
   expect(turnedPose(turnOf({})).map((one) => one + 0)).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 });
 
+it("turns each row of a list, and never the list as well", () => {
+  const { cells } = listOf(dress(Page, { ...LOOK, boxes: { Row: { turned: { left: 5 } } } }));
+  const list = cells.find(({ box }) => box.name === "Row");
+  expect(list?.look.turned).toBeUndefined();
+  expect(list?.rows?.cells[0]?.look.turned).toEqual({ left: 5 });
+});
+
 it("goes from the angle in one look to that in another, step by step", () => {
   const atPart = (before: Cells | undefined, list: Cells, part: number): readonly number[] =>
     turnedBetween(before, list, part).get(at) ?? [];
