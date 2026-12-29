@@ -196,6 +196,8 @@ export class Opened {
     }
     const { field, keyboard, editor } = hands;
     this.walking?.walk.check();
+    // It finds out whether one may draw. The editor and the bars ask for that, so it comes before both.
+    company?.check();
     const { element: about } = panel.bars.about;
     const wasHidden = about.hidden;
     surface.angle.stay(() => editor.refresh());
@@ -205,7 +207,6 @@ export class Opened {
       // It only gets to its box with the next picture.
       this.stage?.wake();
     }
-    company?.check();
     panel.question.look();
     const { sheets, sentences, strokes, act, canDraw } = surface;
     const isBusy = field.isOpen || act !== undefined || !strokes.hasCome;

@@ -100,3 +100,26 @@ test("a board goes on by itself when an older server gives way to the right one"
   await expect(ada.part("say")).toBeHidden();
   expect(ada.errors).toEqual([]);
 });
+
+test("the tools go and come back in the same moment as one may draw", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 760 });
+  const [ada] = await Board.together(page, PAGE);
+  const all = await ada.names("Tools");
+  expect(all.length).toBeGreaterThan(3);
+  /** What the server of the first window says next, and which tools there are right after that. */
+  const hear = async (what: "newer" | "board"): Promise<readonly string[]> => {
+    await page.evaluate((says) => {
+      const [{ ears, room }] = (window as unknown as Seats).seats as [Seats["seats"][0]];
+      const item = says === "newer" ? { isNewer: true } : room.start();
+      // Whoever hears it can leave, and another one comes.
+      [...ears].forEach((heard) => heard(item));
+    }, what);
+    return ada.names("Tools");
+  };
+  // Nothing else happens in between: no press, and no word from the line.
+  expect(await hear("newer")).toEqual(["Hand", "Select", "Try"]);
+  expect(await hear("board")).toEqual(all);
+  expect(await hear("newer")).toEqual(["Hand", "Select", "Try"]);
+  expect(await hear("board")).toEqual(all);
+  expect(ada.errors).toEqual([]);
+});
