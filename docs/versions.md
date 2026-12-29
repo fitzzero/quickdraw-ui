@@ -1,0 +1,15 @@
+# What you can rely on
+
+From 0.3 on, these things hold from one version to the next.
+
+1. **Later versions read what 0.3 or a later one has written:** a board as `room.start()` says it, and each drawing as [short text](short-text.md). Real versions have written some boards for that, and a test opens them with every change to this package. Those of 2026.12.1 and 2026.12.2 are among them.
+2. **An older version never writes over what it can't read.** A stored board says which words it can have in it. With more than it knows, a `Room` doesn't begin, and nothing gets stored: [Two versions at once](server.md#two-versions-at-once).
+3. **The server goes first, then its pages.** A new server understands older pages. An older server refuses what only a new page can say.
+4. **0.3.1 asks nothing of your app, and 0.4.0 may.** The [changelog](https://github.com/fitzzero/quickdraw-ui/blob/main/CHANGELOG.md) says what, in lines that begin with "To change". `^0.3.0` takes the first one, and never the second.
+5. **`Wire` and `Talk`, which an app writes itself, only get members that you can leave out.** So yours still compiles, and does what it did.
+
+And these can be different in any version:
+
+- **What comes from `/unstable`.** Whoever builds on that pins the version.
+- **How messages are worded,** also those in an answer to a stroke. They are for people and agents. Code reads fields such as `isTaken` and `isGone`.
+- **The HTML and the style sheets of a page.** Only the classes `qd` and `v` stay, and `data-scrolled`: [what they are for](code.md#a-page-that-is-there-before-its-script). A test finds the rest [as a screen reader does](code.md#tests).

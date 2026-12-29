@@ -32,27 +32,60 @@ const wire: Wire = {
 
 ## On the server: a `Room`
 
-A `Room` holds one board, puts the strokes in order, and does them. It needs no browser, no network and no clock, so it runs wherever your server does:
+A `Room` holds one board, puts the strokes in order, and does them. It needs no browser and no network, and you give it a clock. So it runs wherever your server does:
 
 ```ts
-import { Room } from "@fitzzero/quickdraw-ui/board";
+import { type Answer, type Hand, Room, type Sent, type Who } from "@fitzzero/quickdraw-ui/board";
 
-const room = new Room(kept);
+const room = new Room(kept, Date.now);
 
 function onStroke(sent: Sent, who: Who): Answer {
   const before = room.n;
-  const { stroke, isTaken, wrong } = room.take(sent, who, Date.now());
+  const { stroke, ...answer } = room.take(sent, who);
   if (stroke && stroke.n > before) {
     everybody.forEach((one) => one.tell("stroke", stroke));
   }
-  return { n: stroke?.n, isTaken, wrong };
+  return { n: stroke?.n, ...answer };
+}
+function onHand(hand: Hand, who: Who, page: string): void {
+  const known = room.hold(hand, who, page);
+  if (known) {
+    everybody.forEach((one) => one.tell("hand", { ...known, by: who, page }));
+  }
 }
 ```
 
-- **Whoever comes gets `room.start()` first.** That's the whole board as plain data. Keep the same somewhere from time to time, and begin with it after a restart.
+- **Whoever comes gets `room.start()` first.** That's the whole board as plain data. Keep the same somewhere from time to time, with all that is in it, and begin with it after a restart.
 - **`room.take` looks at each stroke before it does it.** What isn't one, it refuses. So nobody has to check what comes from outside.
-- **`room.hold(hand, who, page, Date.now())`** hears what a hand does. Then nobody can take away the box in which somebody types. `room.leave(page)` is for whoever has gone.
+- **`room.hold` hears what a hand does,** and gives back what the others may hear of it: nothing when it isn't one. As long as somebody types in a box, nobody can take that away. `room.leave(page)` is for whoever has gone, and a page that says nothing for four seconds lets go as well.
 - **The `Room` writes who has said something,** and no page can choose that.
+
+## Two versions at once
+
+While a new version of your server starts, the old one still runs. So one of them can open a board that the other has stored, with words in it that it doesn't know. A stored board says which words it can have, and with more than it knows, a `Room` doesn't begin:
+
+```ts
+import { NewerBoard } from "@fitzzero/quickdraw-ui/board";
+
+function open(start: Start): Room | undefined {
+  try {
+    const own = new Room(start, Date.now);
+    own.wrong.forEach(({ line, what }) => console.warn(`Line ${line} of a board: ${what}`));
+    return own;
+  } catch (error) {
+    if (!(error instanceof NewerBoard)) {
+      throw error;
+    }
+    everybody.forEach((one) => one.tell("stroke", { isNewer: true }));
+    return undefined;
+  }
+}
+```
+
+- **After a `NewerBoard`, leave that board alone:** store nothing, and take no more strokes. `{ isNewer: true }` goes to its pages in the place of the board. They say so, and keep what somebody has drawn until the newer server tells them the whole board.
+- **The same goes for a board that you have open** when a newer server has stored it meanwhile.
+- **The server goes first, then its pages.** A new server knows all that older pages say. A page that is older than its board only looks at it, and a sign says "Load this page again".
+- **`room.wrong` is what it couldn't read although the words are the right ones.** Mostly somebody has changed the text by hand. It isn't lost: `room.start()` has the board as it came in `original`, until somebody takes that out.
 
 ## Threads
 

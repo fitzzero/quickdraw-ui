@@ -162,15 +162,14 @@ describe("the code on a page", () => {
     ],
     "docs/server.md": [
       "demo/together",
-      `import type { Sent, Start, Stroke, Who } from "@fitzzero/quickdraw-ui/board";
-       type Answer = { n?: number; isTaken?: true; wrong: readonly string[] };
+      `import type { Start } from "@fitzzero/quickdraw-ui/board";
        declare const line: {
          on: <T>(what: string, heard: (item: T) => void) => () => void;
          ask: (what: string, item: unknown) => Promise<Answer>;
          tell: (what: string, item: unknown) => void;
        };
        declare const kept: Start | undefined;
-       declare const everybody: readonly { tell: (what: string, stroke: Stroke) => void }[];`,
+       declare const everybody: readonly { tell: (what: string, item: unknown) => void }[];`,
     ],
   };
   const IMPORT = /^import [^;]+;\n/gm;
