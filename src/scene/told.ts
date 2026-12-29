@@ -1,15 +1,19 @@
-// What a scene is for whoever can't see it: the same things as a list of buttons, plot by plot. Each has the number of its thing.
+// What a scene is for whoever can't see it: the same things as a list of buttons, plot by plot. Each says by a name for which thing
+// it stands, and that's made of its `id`. A number in the list would be another thing's as soon as one before it is gone.
+import type { Id } from "#engine/list";
 import type { Given, Thing } from "#scene/given";
 import { clean } from "#twin/html";
 
 export const saysOf = ({ says, name }: Thing): string => says ?? name;
+/** The number 5 and the text "5" are two things. */
+export const toldFor = (id: Id): string => JSON.stringify(id);
 export function toldOf({ things, plots = [], onPress }: Given): string {
   const homes = new Map(plots.map(({ id }) => [id, [] as string[]]));
   const others: string[] = [];
-  for (const [nth, thing] of things.entries()) {
+  for (const thing of things) {
     const says = saysOf(thing);
     if (says !== "") {
-      const about = `type="button" tabindex="-1" data-told="${nth}"${onPress ? "" : ' aria-disabled="true"'}`;
+      const about = `type="button" tabindex="-1" data-told="${clean(toldFor(thing.id))}"${onPress ? "" : ' aria-disabled="true"'}`;
       const home = thing.on === undefined ? undefined : homes.get(thing.on);
       (home ?? others).push(`<li><button ${about}>${clean(says)}</button></li>`);
     }
@@ -22,8 +26,6 @@ export function toldOf({ things, plots = [], onPress }: Given): string {
     plots.map(({ id, name }) => listOf(homes.get(id) ?? [], name)).join("") + listOf(others, "")
   );
 }
-/** Which of all things that is, and which number it has. */
-export const numberOf = ({ things }: Given, id: Thing["id"] | undefined): number | undefined => {
-  const nth = things.findIndex((thing) => thing.id === id);
-  return nth < 0 ? undefined : nth;
-};
+/** The thing with this name, as long as it's there. */
+export const thingTold = ({ things }: Given, name: string | undefined): Thing | undefined =>
+  name === undefined ? undefined : things.find(({ id }) => toldFor(id) === name);

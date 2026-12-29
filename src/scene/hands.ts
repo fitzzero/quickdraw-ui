@@ -4,6 +4,7 @@ import type { Id } from "#engine/list";
 import type { Point } from "#engine/shape";
 import type { Heard, Pressed } from "#engine/sketch";
 import type { Given } from "#scene/given";
+import { thingTold } from "#scene/told";
 
 /** What a scene is asked and told. */
 export interface Doing {
@@ -162,8 +163,16 @@ export class Hands {
     this.say();
     return true;
   }
-  private tell({ nth, isPress }: Extract<Heard, { does: "told" }>): boolean {
-    const { id } = this.scene.given.things[nth] ?? {};
+  private tell({ name, isPress }: Extract<Heard, { does: "told" }>): boolean {
+    const { id } = thingTold(this.scene.given, name) ?? {};
     return isPress ? this.press(id) : this.at(id);
+  }
+  /** Others stand there now. Nobody is at one that is gone, and no key presses that. */
+  lose(): void {
+    const { things } = this.scene.given;
+    const isGone = (own: Id | undefined): boolean => !things.some(({ id }) => id === own);
+    this.keyed = isGone(this.keyed) ? undefined : this.keyed;
+    this.below = isGone(this.below) ? undefined : this.below;
+    this.say();
   }
 }

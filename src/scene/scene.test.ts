@@ -4,7 +4,7 @@ import type { Id } from "#engine/list";
 import { HARBOUR } from "#scene/fixture";
 import type { Given, Tower } from "#scene/given";
 import { scene } from "#scene/scene";
-import { numberOf, toldOf } from "#scene/told";
+import { thingTold, toldFor, toldOf } from "#scene/told";
 
 it("gives the same rows for the same names, so none of them runs for nothing", () => {
   // An app makes all of it anew for each picture. A row only runs when its item is another object, or when somebody has chosen
@@ -70,17 +70,17 @@ it("tells somebody who can't see it the same things, plot by plot", () => {
     ],
   };
   const html = toldOf(given);
-  // Whatever stands on no plot comes last, and what has no name isn't there. Each has the number of its thing.
-  expect(html.match(/data-told="\d"/g)).toEqual([1, 3, 0].map((nth) => `data-told="${nth}"`));
+  // Whatever stands on no plot comes last, and what has no name isn't there. Each says for which thing it stands.
+  expect(html.match(/data-told="\d"/g)).toEqual([2, 4, 1].map((id) => `data-told="${id}"`));
   expect(html).toContain('aria-label="The &quot;old&quot; pier"');
   expect(html).toContain("Crane, 5 &lt;tons");
   expect(html).not.toContain("Nothing here");
   expect(html).not.toContain("aria-disabled");
-  expect([numberOf(given, 4), numberOf(given, 9), numberOf(given, undefined)]).toEqual([
-    3,
-    undefined,
-    undefined,
-  ]);
+  const [last] = [...given.things].reverse();
+  expect(thingTold(given, toldFor(last?.id ?? ""))).toBe(last);
+  // A number and a text are two things, also when they look the same.
+  expect(thingTold(given, toldFor(String(last?.id)))).toBeUndefined();
+  expect(thingTold(given, undefined)).toBeUndefined();
   const { onPress: _, ...quiet } = given;
   expect(toldOf(quiet).match(/aria-disabled/g)).toHaveLength(3);
 });

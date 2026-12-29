@@ -22,7 +22,10 @@ export interface Sketch {
   readonly isPointed?: boolean;
   /** How large it usually is. A page that a build writes is drawn for that, where no drawing says it, and stretches. */
   readonly usual?: readonly [wide: number, high: number];
-  /** The same as a table, written as HTML. It stands in the box for a screen reader, whoever draws the page. */
+  /**
+   * The same as a table, written as HTML. It stands in the box for a screen reader, whoever draws the page. A button in there says
+   * with `data-told` for which thing it stands. While that thing is there, so is its name, whatever else comes or goes.
+   */
   readonly table?: () => string;
   /** Makes one that lives on a page, for as long as its box does. It calls `wake` when it wants to be drawn anew by itself. */
   readonly open: (wake?: () => void) => Live;
@@ -127,10 +130,10 @@ export type Heard =
       readonly isAlt: boolean;
     }
   /**
-   * Somebody who can't see it uses what it tells them: the thing in its `table` that has this number as `data-told`. They are at
-   * it, and with `isPress` they press it.
+   * Somebody who can't see it uses what it tells them: the thing in its `table` that has this name as `data-told`. They are at it,
+   * and with `isPress` they press it. Without a name, they have left all of them.
    */
-  | { readonly does: "told"; readonly nth: number; readonly isPress: boolean };
+  | { readonly does: "told"; readonly name: string | undefined; readonly isPress: boolean };
 /**
  * Only one that somebody can use hears this: a finger or the button of the mouse goes down, goes somewhere while it's down, and
  * goes up. With `"gone"`, something else has taken it along, such as a page that scrolls.
@@ -160,7 +163,7 @@ export interface Live {
   /** Says whether it has done something with that. Then there's another picture, and nobody else hears of it. */
   readonly hear?: (heard: Heard) => boolean;
   /** At which thing of its `table` somebody is with the keys. The focus goes there, so a screen reader says what it is. */
-  readonly told?: () => number | undefined;
+  readonly told?: () => string | undefined;
   /** From where one sees it once nothing is on its way. Between two things that say this, a page can fly. */
   readonly stand?: (room: Room) => Stance | undefined;
   /** Where somebody is in it, as plain data, when it's them who has gone there. With `goTo`, they are there again. */
@@ -207,7 +210,7 @@ export interface Sketches {
   /** Says whether one of them has done something with that. */
   readonly hear: (part: Part, at: number, heard: Heard) => boolean;
   /** At which of the things that it tells somebody is with the keys. */
-  readonly toldIn: (part: Part, at: number) => number | undefined;
+  readonly toldIn: (part: Part, at: number) => string | undefined;
 }
 type Size = Pick<Rect, "wide" | "high">;
 /** What all sketches in a picture have in common. */

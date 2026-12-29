@@ -5,6 +5,7 @@ import type { Id } from "#engine/list";
 import { type Point, Shapes } from "#engine/shape";
 import { HARBOUR, Page } from "#scene/fixture";
 import type { Given } from "#scene/given";
+import { toldFor } from "#scene/told";
 
 const [FIRST] = HARBOUR.things;
 /** How many shapes were made anew since the last time that somebody asked. */
@@ -258,8 +259,7 @@ it("goes from thing to thing with the arrows, and turns with Shift", () => {
     expect(page.key(`Arrow${key}`)).toBe(true);
     page.pass(200);
     reached.add(pointed.at(-1) ?? "");
-    const nth = page.live.told?.() ?? -1;
-    expect(HARBOUR.things[nth]?.id).toBe(pointed.at(-1));
+    expect(page.live.told?.()).toBe(JSON.stringify(pointed.at(-1)));
   }
   expect(reached.size).toBeGreaterThanOrEqual(5);
   const last = pointed.at(-1);
@@ -284,12 +284,40 @@ it("can be used by its words, and they are the same as in the picture", () => {
     onPoint: (id) => pointed.push(id),
     onPress: (id) => pressed.push(id),
   }).pass(2500);
-  page.hear({ does: "told", nth: 4, isPress: false });
+  const name = toldFor("shed");
+  page.hear({ does: "told", name, isPress: false });
   page.pass(300);
   expect([pointed, [...page.names.keys()]]).toEqual([["shed"], ["shed"]]);
-  page.hear({ does: "told", nth: 4, isPress: true });
+  page.hear({ does: "told", name, isPress: true });
   expect(pressed).toEqual(["shed"]);
-  page.hear({ does: "told", nth: -1, isPress: false });
+  page.hear({ does: "told", name: undefined, isPress: false });
+  expect(pointed).toEqual(["shed", undefined]);
+});
+
+it("keeps somebody at the same thing while others come and go, and at none when theirs is gone", () => {
+  const [pointed, pressed]: [(Id | undefined)[], Id[]] = [[], []];
+  const page = new Page({
+    ...HARBOUR,
+    onPoint: (id) => pointed.push(id),
+    onPress: (id) => pressed.push(id),
+  }).pass(2500);
+  const name = toldFor("shed");
+  page.hear({ does: "told", name, isPress: false });
+  const [, ...others] = HARBOUR.things;
+  const come = { id: "kite", name: "Kite", on: "pier", floor: 1, high: 2 };
+  for (const things of [others, [come, ...others], [come, ...HARBOUR.things].reverse()]) {
+    page.give({ things });
+    page.pass(300);
+    expect([page.live.told?.(), page.key("Enter"), pressed.splice(0)]).toEqual([
+      name,
+      true,
+      ["shed"],
+    ]);
+  }
+  expect(pointed).toEqual(["shed"]);
+  page.give({ things: others.filter(({ id }) => id !== "shed") });
+  page.pass(300);
+  expect([page.live.told?.(), page.key("Enter"), pressed]).toEqual([undefined, false, []]);
   expect(pointed).toEqual(["shed", undefined]);
 });
 

@@ -13,6 +13,8 @@ import type { Twin } from "#web/twin";
 export interface Page {
   readonly twin: () => Twin;
   readonly hear: Hear;
+  /** At which of the things that it tells somebody is with the keys. */
+  readonly told: () => string | undefined;
 }
 /** What somebody can use, and what lies over a whole page. */
 const USED = "button,a,input,textarea,dialog,[data-press],[data-picture]";
@@ -48,7 +50,7 @@ export class Behind {
     if (!known) {
       home.append(group);
     }
-    tellIn(group, sketch.table?.());
+    tellIn(group, sketch.table?.(), this.page.told);
     if (this.group !== group) {
       this.group = group;
       listenToKeys(group, this.page.hear);
@@ -98,9 +100,9 @@ export class Behind {
     return [(clientX - left) / zoom, (clientY - top) / zoom];
   }
   /** Whoever goes on with the keys has the focus on the thing that they are at. */
-  go(nth: number | undefined): void {
+  go(name: string | undefined): void {
     if (this.group) {
-      goTo(this.group, nth);
+      goTo(this.group, name);
     }
   }
   close(): void {

@@ -52,7 +52,8 @@ export class Sketched {
     this.behind = new Behind({
       twin: () => host.twin,
       hear: (heard) =>
-        this.say({ part: host.twin.part, at: 0 }, heard, (nth) => this.behind.go(nth)),
+        this.say({ part: host.twin.part, at: 0 }, heard, (name) => this.behind.go(name)),
+      told: () => this.own?.toldIn(host.twin.part, 0),
     });
   }
 
@@ -75,16 +76,16 @@ export class Sketched {
       this.wake();
     }
     if (sketch ?? this.own) {
-      tellIn(box, sketch?.table?.());
+      tellIn(box, sketch?.table?.(), () => this.own?.toldIn(part, at));
     }
   }
   /** Somebody does something with the one in this box. */
   private tell(box: HTMLElement, heard: Heard): boolean {
     const spot = this.host.twin.boxAt(box);
-    return spot !== undefined && this.say(spot, heard, (nth) => goTo(box, nth));
+    return spot !== undefined && this.say(spot, heard, (name) => goTo(box, name));
   }
   /** `go` brings the focus to one of its words. */
-  private say({ part, at }: Spot, heard: Heard, go: (nth: number | undefined) => void): boolean {
+  private say({ part, at }: Spot, heard: Heard, go: (name: string | undefined) => void): boolean {
     const isFor = this.own?.hear(part, at, heard) === true;
     if (isFor) {
       // What a press has changed is on the page before the event is over.

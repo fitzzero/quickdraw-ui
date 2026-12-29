@@ -7,7 +7,7 @@ import type { Given, Stand } from "#scene/given";
 import { type Doing, Hands } from "#scene/hands";
 import { hasOtherThings, isOwn, looksOther, type Own } from "#scene/own";
 import { Shown } from "#scene/shown";
-import { numberOf } from "#scene/told";
+import { toldFor } from "#scene/told";
 import { areaIn } from "#scene/within";
 
 /** Whoever hasn't drawn for a while doesn't make up for that. */
@@ -51,6 +51,9 @@ export class Living implements Live, Doing {
     const isOther = hasOtherThings(before, next);
     this.given = next;
     this.isOld ||= isOther;
+    if (isOther) {
+      this.hands.lose();
+    }
     return isOther || looksOther(before, next);
   }
 
@@ -79,8 +82,9 @@ export class Living implements Live, Doing {
   hear(heard: Heard): boolean {
     return this.hands.hear(heard);
   }
-  told(): number | undefined {
-    return numberOf(this.given, this.hands.keyed);
+  told(): string | undefined {
+    const { keyed } = this.hands;
+    return keyed === undefined ? undefined : toldFor(keyed);
   }
 
   // --- a picture

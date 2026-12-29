@@ -3,43 +3,55 @@
 import type { Heard } from "#engine/sketch";
 import { tableHtml, TOLD } from "#twin/html";
 import { focusFirst } from "#web/focus";
+import { mend } from "#web/mend";
 
 /** Hears whether something was for a sketch. */
 export type Hear = (heard: Heard) => boolean;
-/** The number of the thing that a button in those words stands for. */
-function numberAt(target: EventTarget | null): number | undefined {
-  const thing = target instanceof Element ? target.closest<HTMLElement>("[data-told]") : null;
-  return thing ? Number(thing.dataset["told"]) : undefined;
-}
-const NOTHING = -1;
+/** The name of the thing that a button in those words stands for. */
+const nameAt = (target: EventTarget | null): string | undefined =>
+  target instanceof Element
+    ? target.closest<HTMLElement>("[data-told]")?.dataset["told"]
+    : undefined;
+/** While these words change, a browser can say that the focus has gone, and come again. Nobody has done that. */
+let isMending = false;
 export function listenToWords(box: HTMLElement, hear: Hear): void {
-  const tell = (nth: number | undefined, isPress: boolean): void => {
-    if (nth !== undefined) {
-      hear({ does: "told", nth, isPress });
+  const tell = (target: EventTarget | null, isPress: boolean): void => {
+    const name = nameAt(target);
+    if (name !== undefined && !isMending) {
+      hear({ does: "told", name, isPress });
     }
   };
-  box.addEventListener("click", ({ target }) => tell(numberAt(target), true));
-  box.addEventListener("focusin", ({ target }) => tell(numberAt(target), false));
+  box.addEventListener("click", ({ target }) => tell(target, true));
+  box.addEventListener("focusin", ({ target }) => tell(target, false));
   box.addEventListener("focusout", ({ target, relatedTarget }) => {
     const isAway = !(relatedTarget instanceof Node && box.contains(relatedTarget));
-    if (isAway && numberAt(target) !== undefined) {
-      tell(NOTHING, false);
+    if (isAway && nameAt(target) !== undefined && !isMending) {
+      hear({ does: "told", name: undefined, isPress: false });
     }
   });
 }
-/** What stands for the thing with this number in those words. */
-export const thingIn = (box: Element, nth: number | undefined): Element | null =>
-  nth === undefined ? null : box.querySelector(`[data-told="${nth}"]`);
-/** The keys have brought somebody to the thing with this number, or to none. Whoever has the focus in here goes along. */
-export function goTo(box: HTMLElement, nth: number | undefined): void {
-  const next = nth === undefined ? box : thingIn(box, nth);
+/** What stands for the thing with this name in those words. */
+export const thingIn = (box: Element, name: string | undefined): Element | undefined =>
+  name === undefined
+    ? undefined
+    : [...box.querySelectorAll("[data-told]")].find((one) => nameAt(one) === name);
+/** The keys have brought somebody to the thing with this name, or to none. Whoever has the focus in here goes along. */
+export function goTo(box: HTMLElement, name: string | undefined): void {
+  const next = name === undefined ? box : thingIn(box, name);
   if (next && !next.matches(":focus") && box.matches(":focus-within")) {
     focusFirst([next]);
   }
 }
 
-/** Brings those words in a box in line with this, or takes them away. */
-export function tellIn(box: Element, table: string | undefined): void {
+/**
+ * Brings those words in a box in line with this, or takes them away. `toldNow` says at which thing somebody is by now. When theirs is
+ * gone, that's none, and the focus waits at all of it.
+ */
+export function tellIn(
+  box: Element,
+  table: string | undefined,
+  toldNow: () => string | undefined,
+): void {
   const known = box.querySelector(`.${TOLD["class"]}`);
   if (table === undefined) {
     known?.remove();
@@ -50,21 +62,18 @@ export function tellIn(box: Element, table: string | undefined): void {
       written.set(now, table);
     }
   } else if (written.get(known) !== table) {
-    follow(known, table);
+    const isIn = known.matches(":focus-within");
+    isMending = true;
+    mend(known, table);
     written.set(known, table);
+    const now = isIn ? (thingIn(known, toldNow()) ?? box) : undefined;
+    if (now && !now.matches(":focus")) {
+      focusFirst([now]);
+    }
+    isMending = false;
   }
 }
 /** Where a box shares the rest, what it shows stands one step further in. */
 export const insideOf = (box: Element): Element => box.querySelector(":scope>.in") ?? box;
 /** What a browser gives back isn't what somebody wrote. */
 export const written = new WeakMap<Element, string>();
-/** Whoever has the focus in there keeps it: the thing with the same number is still there, with other words. */
-function follow(told: Element, table: string): void {
-  const focused = told.querySelector(":focus");
-  const nth = numberAt(focused);
-  told.innerHTML = table;
-  const next = thingIn(told, nth);
-  if (next) {
-    focusFirst([next]);
-  }
-}

@@ -181,7 +181,7 @@ export class Desk implements Sketches {
     }
     return isOther;
   }
-  toldIn(part: Part, at: number): number | undefined {
+  toldIn(part: Part, at: number): string | undefined {
     return this.known(part, at)?.live.told?.();
   }
   /** Something has changed, and one sees that with the next picture that it wants to have. */
