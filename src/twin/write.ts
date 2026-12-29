@@ -7,6 +7,7 @@ import { isLong } from "#engine/list";
 import { type Cell, type Page, prepare } from "#engine/page";
 import { inDark, larger, type Skin } from "#skin/skin";
 import { inLetters } from "#twin/ahead";
+import { contrast } from "#twin/contrast";
 import { colors, hands, sizes } from "#twin/css";
 import { FIRST, firstOf, pageHtml, rowHtml } from "#twin/html";
 
@@ -56,7 +57,7 @@ export function sheetsOf<T>(page: Page, drawing: Tree, make: Make<T>): readonly 
     night
       ? [make(rulesOf(page), "day", isColors), make(rulesOf(night), "night", isColors)]
       : [make(rulesOf(page), undefined, isColors)];
-  return [make(sizes(page)), ...both(hands), ...both(colors, true)];
+  return [make(`${sizes(page)}\n${contrast(page)}`), ...both(hands), ...both(colors, true)];
 }
 /** One of them as HTML. */
 export const sheetHtml: Make<string> = (rules, when, isColors) => {
