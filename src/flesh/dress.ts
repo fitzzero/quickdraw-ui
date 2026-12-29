@@ -15,6 +15,7 @@ import type {
   BoxLook,
   Color,
   DarkLook,
+  Far,
   Letters,
   Look,
   LookPaper,
@@ -118,10 +119,24 @@ export function dressBy(by: Flesh, drawing: Drawing, look: WholeLook): Skin {
   return {
     ...skin,
     dark: {
-      paper: paperOf(nightPaper, { fill: night.fill, ...(dots && { dots }) }),
+      paper: paperOf(nightPaper, { fill: night.fill, ...(dots && { dots }), ...farIn(night) }),
       ...each(both(byDay, byNight), split),
     },
   };
+}
+
+const farIn = ({ far }: Pick<Behind, "far">): Pick<Behind, "far"> => (far ? { far } : {});
+/**
+ * The same look with another light far behind the page, by day and at night, such as one for the time of day. With `page.wear`,
+ * an open page glides there.
+ */
+export function withFar(look: Skin, far: Far): Skin {
+  const lit = (paper: Paper): Paper => ({
+    ...paper,
+    behind: { ...(paper.behind ?? { fill: paper.ground }), far },
+  });
+  const { paper, dark } = look;
+  return { ...look, paper: lit(paper), ...(dark && { dark: { ...dark, paper: lit(dark.paper) } }) };
 }
 
 /** A skin with nothing but flat colors as a look, for whoever wants to begin with one. */

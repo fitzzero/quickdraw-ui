@@ -1,6 +1,7 @@
 // Opens code in a browser, as the lab does, but without a server. So a picture never shows what another one is about to
 // build, and several can be made at once.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { build, type Plugin } from "esbuild";
 import type { BrowserContext, Page } from "playwright";
 
@@ -46,6 +47,11 @@ export async function openCode(
   const files = [
     { end: "main.js", body: outputFiles[0]?.text ?? "", contentType: "text/javascript" },
     { end: "inter.woff2", body: FONT, contentType: "font/woff2" },
+    ...readdirSync(folder)
+      .filter((name) => name.endsWith(".svg"))
+      .map((name) => ({
+        ...{ end: name, body: readFileSync(join(folder, name)), contentType: "image/svg+xml" },
+      })),
   ];
   const itself = {
     body: html.replace('<meta charset="utf-8" />', `$&${FACE}`),

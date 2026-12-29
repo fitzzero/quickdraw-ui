@@ -51,10 +51,25 @@ export const numbersOf = (
   ...[...wayOf(fill), ...wayOf(edge)],
   ...[shadow.far, shadow.soft, glow.far, glow.soft, line, round, thick],
 ];
-export function groundOf({ fill, dots }: Behind): Numbers {
+/** The ground has no edge. So the two lights far behind it have the places of its colors, and it has lights when it has a line. */
+export function groundOf({ fill, dots, far }: Behind): Numbers {
   const { ink = 0, every = 1, size = 0 } = dots ?? {};
-  return [...stopsOf(fill), 0, 0, 0, 0, ink, ...wayOf(fill), 0, 0, 0, 0, every, size, 0, 0, 0];
+  const lights = far ? [far.from, 0, far.to] : [0, 0, 0];
+  const line = far ? 1 : 0;
+  return [
+    ...[...stopsOf(fill), ...lights, 0, ink, ...wayOf(fill)],
+    ...[0, 0, 0, 0, every, size, line, 0, 0],
+  ];
 }
+/** Where the middle of each light is, as a part of the page. */
+export const FAR = [
+  [0.36, 0.44],
+  [0.64, 0.5],
+] as const;
+/** So far each of them reaches, as a part of the way from its middle to the corner that is furthest from it. */
+export const FAR_REACH = 0.72;
+/** How much is left of a light at a part of that way. It ends as softly as it begins. */
+export const farAt = (part: number): number => (1 - part * part) ** 2;
 
 /** A blur has nothing left after one and a half times what CSS calls it. */
 export const ENDS = 1.5;

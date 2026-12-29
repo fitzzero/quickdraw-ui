@@ -114,8 +114,8 @@ export default dress(Drawing, {
 - **`name`** is what a switch between looks can call it.
 - **`words`** are the letters of the whole page: `font`, `size`, `weight`, and in `line` how high a line is. If you like, `track` for more room between two letters, and `caps: true` for capitals only. Nothing loads a font, so name some that devices have, and end with `sans-serif` or `serif`.
 - **`names`** are the letters for the names of the boxes. Without it, none shows its name.
-- **`behind`** is what the page lies on: a `fill`, and if you like `dots: { every: 32, size: 1, ink: 0x14281f40 }`. In `dark`, `dots` is only their color.
-- **`paper`** has the colors that belong to no box: `ink` for words, `hint` in an empty field, `ring` around what has the focus, `mark` over words that somebody marks, `shade` between a dialog and the page below it, `shadow` for all shadows, and `names` for the names of boxes. `depths` is the `fill` of boxes that say none themselves: the first color is for those right on the page, the next one for those inside of them. `depths: [0]` says that no box has one of its own.
+- **`behind`** is what the page lies on: a `fill`, and if you like `dots: { every: 32, size: 1, ink: 0x14281f40 }`. In `dark`, `dots` is only their color. With `far: { from: 0x5f8df52e, to: 0xb04cc824 }`, two soft lights stand far behind the page, one to the left and one to the right, as of a city at night.
+- **`paper`** has the colors that belong to no box: `ink` for words, `hint` in an empty field, `ring` around what has the focus, `mark` over words that somebody marks, `shade` between a dialog and the page below it, `shadow` for all shadows, and `names` for the names of boxes. `depths` is the `fill` of boxes that say none themselves: the first color is for those right on the page, the next one for those inside of them. `depths: [0]` says that no box has one of its own. And it has [the colors for charts](#colors-for-charts).
 - **`kinds`** says how each kind of box looks: `screen`, `row`, `column`, `title`, `text`, `picture`, `button`, `link`, `field`, `toggle`, and `box` for a plain one.
 - **`many`** is for one of many: each row of a list.
 - **`low`** is for what holds others inside of a low row, where there's little room.
@@ -215,6 +215,30 @@ export default dress(Drawing, {
 - **`dress` comes from `/solid` here.** A page in a look without these words loads none of that.
 - **The HTML has the sides as well.** So nothing jumps in when the engine takes over, and without a graphics card a page looks the same. There, nothing rises or leans, but a press goes in. On paper, all of it is flat.
 
+## Colors for charts
+
+What [code draws by itself](code.md#what-code-draws-by-itself) takes its colors from the look as well. They stand in `paper`, and `dark` has its own ones:
+
+```ts
+import type { LookPaper } from "@fitzzero/quickdraw-ui/flesh";
+
+const colors: Partial<LookPaper> = {
+  things: { crane: 0x679bfeff, boat: 0x10b4acff, rest: 0x7a7a8aff },
+  order: [0xb4eaf7ff, 0x6a489cff],
+  sum: 0xc9d2f7ff,
+  alarm: 0xfa9b58ff,
+};
+```
+
+- **`things`** has one for each kind of things that your app shows, by the name that you give it there. `rest` is for all others. Three or four are enough: what is of one kind gets shades of the same color.
+- **`order`** is for what comes one after the other, such as days: the first color and the last one, and if you like some between them. It's cut into as many even steps as there are days.
+- **`sum`** is all of it together, and without it that's the color of the words.
+- **`alarm`** says that somebody should look. So nothing else has this color.
+
+A look without them gets shades of its ink. In a sketch, `inksFor(paper, ["crane", "crane", "boat"])` from `/skin` gives each of these a color, and `inOrder(paper, 7)` has seven of them for a week.
+
+**Nobody can judge such colors by eye.** Whoever sees all of them doesn't see what somebody with red-green color blindness has to tell apart. So `apart(one, other)`, also from `/skin`, calculates it: `seen` should be 15 at least, and `blind` 8. A test holds every look in `garden/` against that, with 3 to 1 against the page.
+
 ## Panels at an angle
 
 A panel to the left and one to the right can look toward the middle, as if they stood around whoever sits in front of them. A look says so for a single box, in `boxes`:
@@ -238,3 +262,5 @@ const Right: OwnLook = { ...Left, turned: { left: 9 } };
 `page.wear(evening)` puts another skin on an open page. From one look to another, that takes 300 ms, and nothing jumps. What somebody has typed and opened stays, and so does the place they have scrolled to. Whoever wants less motion gets it at once.
 
 `page.show(next, { skin })` brings another look along with the next page, in the same picture.
+
+`withFar(evening, { from, to })` from `/flesh` is the same look with another light far behind the page, such as one for the time of day. With `page.wear`, an open page glides there.

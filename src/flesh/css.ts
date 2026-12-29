@@ -3,8 +3,8 @@
 import { isUsed } from "#bones/tree";
 import type { Css } from "#engine/flesh";
 import { canBePressed, type Cell, hasOffInk, isFace, isScroller } from "#engine/page";
-import { flatOf } from "#flesh/numbers";
-import { seenOf } from "#skin/mix";
+import { FAR, FAR_REACH, farAt, flatOf } from "#flesh/numbers";
+import { faded, seenOf } from "#skin/mix";
 import {
   type Color,
   type Full,
@@ -233,15 +233,26 @@ const edgeOf = (look: Made, state: Settled, isAnew = false): readonly string[] =
   ];
 };
 
+/** So many straight pieces are as good as the curve by which a light gets weaker. */
+const PIECES = 10;
+/** One of the two lights far behind the page. */
+function farRule(light: Color, [across, down]: readonly [number, number]): string {
+  const stops = Array.from({ length: PIECES + 1 }, (_, k) => {
+    const at = k / PIECES;
+    return `${css(faded(light, farAt(at)))} ${Math.round(at * FAR_REACH * 1000) / 10}%`;
+  });
+  return `radial-gradient(circle farthest-corner at ${across * 100}% ${down * 100}%,${stops.join()})`;
+}
 function behindRule({ behind, ground }: Paper): string {
-  const { fill, dots } = behind ?? { fill: ground };
+  const { fill, dots, far } = behind ?? { fill: ground };
   const [from, via, to] = stopsOf(fill);
   const run = isRun(fill) ? [`linear-gradient(to ${wayOf(fill)},${from},${via},${to})`] : [];
   // Each dot ends softly within one pixel, as in the shader.
   const dot = dots && [
     `radial-gradient(circle,${css(dots.ink)} ${dots.size - 0.5}px,transparent ${dots.size + 0.5}px) 0 0/${dots.every}px ${dots.every}px`,
   ];
-  const layers = [...(dot ?? []), ...run];
+  const lights = far ? [farRule(far.to, FAR[1]), farRule(far.from, FAR[0])] : [];
+  const layers = [...(dot ?? []), ...lights, ...run];
   return `background:${[...layers.slice(0, -1), [layers.at(-1), css(flatOf(fill))].filter(Boolean).join(" ")].join(",")}`;
 }
 

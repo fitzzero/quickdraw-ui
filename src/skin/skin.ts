@@ -115,6 +115,17 @@ export interface Paper {
   readonly names: Color;
   /** The fill of a box that has none of its own: how many boxes lie around it says which. */
   readonly depths: readonly Color[];
+  /**
+   * For whatever code draws: which color each kind of things has, by the name that an app gives it. `rest` is for all others.
+   * A test holds the looks in `garden/` against what everybody can tell apart (`src/skin/apart.ts`).
+   */
+  readonly things?: Readonly<Record<string, Color>>;
+  /** For what has an order, such as days: the first color, the last one, and any number between them. */
+  readonly order?: readonly Color[];
+  /** All of it together. Without it, that's the color of the words. */
+  readonly sum?: Color;
+  /** Somebody should look at this. Nothing else has this color. */
+  readonly alarm?: Color;
   /** The same as `ground`, and the color of all shadows, for a skin that is dressed. */
   readonly behind?: Behind;
   readonly shadow?: Color;
@@ -221,6 +232,15 @@ export interface Behind {
   readonly fill: Color | Run;
   /** One every so many pixels, and so large from its middle to its edge. */
   readonly dots?: { readonly every: number; readonly size: number; readonly ink: Color };
+  readonly far?: Far;
+}
+/**
+ * Two soft lights far behind the page, as of a city at night: one a bit to the left of its middle, and one a bit to the right.
+ * How much one sees of a color says how strong its light is.
+ */
+export interface Far {
+  readonly from: Color;
+  readonly to: Color;
 }
 /** The colors of a page that belong to no box. `behind` is the ground, and all shadows have one color. */
 export type LookPaper = Omit<Paper, "ground" | "board" | "behind" | "shadow"> & {
@@ -238,7 +258,7 @@ export interface WholeLook extends Looks<BoxLook> {
   readonly names?: Partial<Letters>;
   readonly dark?: Partial<Looks<DarkLook>> & {
     readonly paper: LookPaper;
-    readonly behind: { readonly fill: Color | Run; readonly dots?: Color };
+    readonly behind: { readonly fill: Color | Run; readonly dots?: Color; readonly far?: Far };
   };
 }
 

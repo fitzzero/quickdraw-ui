@@ -61,6 +61,9 @@ export default dress(YourChats, {
     mark: 0x7c4dff80,
     names: 0xaab4daff,
     depths: [NONE],
+    things: { words: 0x649efdff, photos: 0x8a5cecff, calls: 0x76daf5ff, rest: 0x787b95ff },
+    order: [0xb5ecffff, 0x6a3fd0ff],
+    alarm: 0xffc27dff,
   },
   kinds: {
     screen: { pad: 12, gap: 12 },

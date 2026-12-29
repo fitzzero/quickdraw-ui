@@ -2,13 +2,13 @@
 
 One page, many looks. The page is a drawing, [your-chats.ts](../drawings/your-chats.ts). A look is one file in this folder. It says how everything on the page looks, and it has no words for what is there. So every button stays where it's meant to be and goes on working, whatever a look says.
 
-Three are here: [bones](bones.ts), in the ink of the board, [office](office.ts), for every day, and [quickdraw](quickdraw.ts), dark glass and light.
+Four are here: [bones](bones.ts), in the ink of the board, [office](office.ts), for every day, [quickdraw](quickdraw.ts), dark glass and light, and [night](night.ts), a city after dark, with its sidebar at an angle.
 
 ## Add yours
 
 1. Write `garden/<name>.ts`. Every file here is a look, so nobody else has to hear about it.
 2. `bun run look <name>` says what is still wrong with it, and puts pictures of it into `test-results/looks`.
-3. `bun run dev` shows it at http://localhost:3061/garden/?look=<name>. The switch at the lower edge and the keys 1 to 4 change the look, and yours is number 4. `&text=1.5` is for larger words, and `&count=1000` for more chats.
+3. `bun run dev` shows it at http://localhost:3061/garden/?look=<name>. The switch at the lower edge and the keys 1 to 5 change the look, and yours is number 5. `&text=1.5` is for larger words, and `&count=1000` for more chats.
 
 This is a whole look, and nothing is wrong with it:
 

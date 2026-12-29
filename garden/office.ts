@@ -47,6 +47,9 @@ export default dress(YourChats, {
     mark: 0x2155c440,
     names: 0x545a66ff,
     depths: [NONE],
+    things: { words: 0x2155c4ff, photos: 0x951c5aff, calls: 0x4d6b20ff, rest: 0x7a8192ff },
+    order: [0xa9c4f5ff, 0x122e6bff],
+    alarm: 0xd2771eff,
   },
   kinds: {
     screen: { pad: 0, gap: 0 },
@@ -161,6 +164,9 @@ export default dress(YourChats, {
       mark: 0x5b8bf466,
       names: 0xb2b6bfff,
       depths: [NONE],
+      things: { words: 0x5b9ff4ff, photos: 0xd0425dff, calls: 0x79a832ff, rest: 0x747a8cff },
+      order: [0xc3d8ffff, 0x3c5da6ff],
+      alarm: 0xffb46eff,
     },
     kinds: {
       picture: { fill: 0x3a6fe0ff },
