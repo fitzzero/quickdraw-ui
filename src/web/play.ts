@@ -447,7 +447,9 @@ export class Player implements Stage {
       return;
     }
     [this.isDrawn, this.isOther] = [isDrawn, true];
-    if (!isDrawn) {
+    if (isDrawn) {
+      this.sheets.arrive();
+    } else {
       // Where the browser draws, nothing is ever on its way.
       this.picture?.rest();
     }
