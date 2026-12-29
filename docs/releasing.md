@@ -98,7 +98,7 @@ Then delete this last part of the page, and bring all of it into `dev`. Until th
 diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
 --- a/CONTRIBUTING.md
 +++ b/CONTRIBUTING.md
-@@ -16,3 +16,3 @@
+@@ -20,3 +20,3 @@
 
 -**Nobody publishes.** The package isn't on npm yet, and `"private": true` in `package.json` makes sure of it. [Releasing](docs/releasing.md) has what is ready for that.
 +**Nobody publishes by hand.** A release into `main` does that by itself, and `"private": true` in `package.json` makes sure that nobody sends out this repository instead of the package. [Releasing](docs/releasing.md) has all of it.
@@ -116,7 +116,7 @@ diff --git a/README.md b/README.md
 -npm install --allow-git=root github:fitzzero/quickdraw-ui
 +npm install @fitzzero/quickdraw-ui
  npx vite
-@@ -124,6 +124,6 @@ npx vite
+@@ -126,6 +126,6 @@ npx vite
  - **`bones` is the plain look,** by day and by night. It draws an edge around a box, but not around one that is [called `Row` or `Column`](docs/drawing.md#names-and-addresses). [Looks](docs/looks.md) says how to write one of your own.
 -- **npm 12** takes nothing from GitHub without `--allow-git=root`. pnpm and bun take the same address, and need no flag.
  - **With esbuild,** the second line is `npx esbuild main.ts --bundle --outdir=. --servedir=. --watch=forever`.
@@ -142,7 +142,7 @@ new file mode 100644
 diff --git a/docs/releasing.md b/docs/releasing.md
 --- a/docs/releasing.md
 +++ b/docs/releasing.md
-@@ -65,3 +65,3 @@ With npm 11.15 or newer, this line does the same: `npm trust github @fitzzero/qu
+@@ -75,3 +75,3 @@ With npm 11.15 or newer, this line does the same: `npm trust github @fitzzero/qu
 
 -**5. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. [What changes on that day](#what-changes-on-that-day) is ready, and is reason enough for a release.
 +**5. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. Any release will do.
@@ -150,7 +150,7 @@ diff --git a/docs/releasing.md b/docs/releasing.md
 diff --git a/scripts/docs.test.ts b/scripts/docs.test.ts
 --- a/scripts/docs.test.ts
 +++ b/scripts/docs.test.ts
-@@ -94,6 +94,2 @@ describe("links", () => {
+@@ -115,6 +115,2 @@ describe("links", () => {
 
 -it("what changes once the package is on npm still fits", () => {
 -  execFileSync("git", ["apply", "--check", "docs/releasing.md"]);
