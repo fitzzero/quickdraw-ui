@@ -1,5 +1,5 @@
-- **A page can hold things in space,** with the new part `/scene`: towers on a floor, each with a name, as wide and as high as two numbers say. They cover each other, keep their places while numbers come in, rise, sink and glide. One points at them, presses them and pulls all of it around, with the mouse, with keys and with fingers, and a screen reader has them as a list. `docs/scenes.md` has all of it.
+- **A page can hold things in space,** with the new part `/scene`: towers on a floor, each with a name, as wide and as high as two numbers say. The same number is as large on every plot, so one sees how much of each is free, and one that is too full says so. They cover each other, keep their places while numbers come in, rise, sink and glide. One points at them, presses them and pulls all of it around, with the mouse, with keys and with fingers, and a screen reader has them as a list. `docs/scenes.md` has all of it.
 - **One flies from one page to the next,** when both have a scene or a chart behind them. What stood there sinks, the camera goes over, and what comes rises. `page.place()` also says from where somebody looked at it, so the way back ends there, with the same thing in focus.
-- **What lies behind a page can be used,** wherever no box lies in between. A chart says with `within` whose room it takes there.
+- **A chart or a scene behind a page can be used,** wherever no box lies in between. `within` names the box whose room it takes there.
+- **`watch` also looks at charts and scenes:** it names numbers that are none, and boxes that cover what lies behind a page.
 - **`page.setFlat(true)` turns every chart and scene to its front,** and `false` brings back their depth.
-- **A sketch can ask where a box lies,** with `rectOf`.

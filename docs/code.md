@@ -189,7 +189,7 @@ const mapOf = (boats: readonly Boat[], open: (boat: Boat) => void): Filled =>
   });
 ```
 
-- **`place` brings a box to a point,** counted from the corner of the sketch. `from` says which point of the box lies there, and without it, that's its middle. Of a list, `id` says which row. `much` is how much one sees of it, from 0 to 1.
+- **`place` brings a box to a point,** counted from the corner of the sketch. `from` says which point of the box lies there, and without it, that's its middle. Of a list, `id` says which row. `much` is how much one sees of it, from 0 to 1, and `ink` gives the words of a `text` or a `button` another color than the look does.
 - **Everything on the box goes along,** and it works where one sees it. No box is laid out or drawn anew for that, so it can move in every picture.
 - **A box that gets no place in a picture isn't there:** nobody sees it, and no key gets to it.
 - **A sketch knows the boxes beside it,** in the same page or the same row, and all that is in them.

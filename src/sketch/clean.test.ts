@@ -1,13 +1,17 @@
 // What a sketch writes for a browser are its shapes, whatever somebody hands on in place of a number. Nothing of that gets into the
-// page as HTML.
+// page as HTML. The same goes for a chart and a scene, whose numbers mostly come from a server.
 import { expect, it } from "vitest";
-import { AT_REST, type SketchRoom, type OwnSketch } from "#engine/sketch";
+import { chart as chartOf } from "#chart/chart";
+import type { ChartOptions } from "#chart/given";
+import { AT_REST, type OwnSketch, type SketchRoom } from "#engine/sketch";
+import type { SceneOptions } from "#scene/given";
+import { scene as sceneOf } from "#scene/scene";
 import { bones } from "#skin/bones";
 import type { Pencil } from "#sketch/pencil";
 import { sketch as drawnBy } from "#sketch/sketch";
 import { inside } from "#sketch/fixture";
 
-const sketch = inside(drawnBy);
+const [sketch, chart, scene] = [inside(drawnBy), inside(chartOf), inside(sceneOf)];
 
 /** It would begin an element of its own, or an attribute, or end what it stands in. */
 const WORDS = ['"><b title="', "' x='1", "<i>", "url(#a)", "&quot;", "5", "0x10", ""];
@@ -98,4 +102,51 @@ it("writes all that a pencil gets as numbers and colors", () => {
       own.beam(...again);
     });
   expect(expectClean({ ...all, again: dot }, drawnWith)).toBeGreaterThan(200);
+});
+
+it("writes all numbers of a chart, and of a scene, as numbers", () => {
+  const numbers: ChartOptions = {
+    ...{ says: "Power", most: 40, unit: "kW", from: 0, step: 300 },
+    lanes: ["Cranes", "Boats"].map((name, n) => ({
+      ...{ id: name, name, of: Array.from({ length: 9 }, (_, k) => 3 + n + (k % 4)) },
+    })),
+    usual: [[1, 2, 3, 4, 5, 6, 7, 8, 9]],
+    view: { at: 900, window: [300, 2400] },
+  };
+  expect(expectClean(numbers, chart)).toBeGreaterThan(200);
+  const things: SceneOptions = {
+    ...{ says: "Harbour", most: 8, named: 2, stand: { around: 30, above: 40 } },
+    plots: [
+      { id: "pier", name: "Pier", size: 20 },
+      { id: "hall", name: "Hall", size: 9 },
+    ],
+    things: [
+      { id: "a", name: "Crane", on: "pier", floor: 3, high: 5 },
+      { id: "b", name: "Boat", on: "hall", floor: 2, high: 2, calls: true },
+      {
+        id: "c",
+        name: "Rope",
+        on: "pier",
+        thick: 2,
+        glow: 4,
+        through: [
+          [0, 0.5, 0.5],
+          [1, 0.5, 0.5],
+        ],
+      },
+      {
+        id: "d",
+        name: "Gate",
+        upper: [
+          [0, 0.4, 0],
+          [1, 0.4, 0],
+        ],
+        lower: [
+          [0, 0, 0],
+          [1, 0, 0],
+        ],
+      },
+    ],
+  };
+  expect(expectClean(things, scene)).toBeGreaterThan(200);
 });
