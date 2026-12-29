@@ -4,7 +4,6 @@ export { ink, type InkName, INKS } from "#skin/inks";
 export {
   type Color,
   type Colors,
-  type Full,
   type Ground,
   inDark,
   inLight,

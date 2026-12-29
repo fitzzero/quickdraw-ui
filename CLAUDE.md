@@ -19,6 +19,7 @@ bun run site           # the public page into site/: the same demos, as files. A
 bun run package        # what npm gets, into npm/, and a try of it in an empty app. A release sends that out, too
 
 bun run look office    # what is still wrong with a look in garden/, and pictures of it
+bun run names          # the list of all names that an app can import, into docs/names.md
 
 bun run browsers       # once: Chrome, Firefox and Safari's engine for the next one
 bun run test:browser   # the demo pages in all three. For less: -- --project "firefox*" -g "nothing moves"
@@ -87,5 +88,6 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **What an element says about its box stands in `saidOf`** (`src/twin/html.ts`), once for both: the page as text, and the page that runs.
 - **No CSS rule such as `* ~ *`.** With one, a browser looks at the whole page again for every new row.
 - **A new part** is a line under `exports` in `package.json`, and a budget in `size-limits.json`. Most have a folder of their own in `src`.
+- **Whatever an app can import is a promise.** So a part hands out only what an app needs, and our own code, the demos included, takes everything else from where it stands: `#engine/page`. [docs/names.md](docs/names.md) has every name, and a test is red when one comes, goes or gets another part. Whoever means it runs `bun run names`. What only the starter borrows from the inside of a board is in `/unstable`, and nothing else is.
 - **A test compares a photo once it's on the screen.** Firefox hands a canvas on with the next real picture of its screen, and a test that has stopped the clock of a page doesn't wait for one. So a photo comes from `photoOf` (`browser/pictures.ts`), also the one that others are compared with. With `"layout.frame_rate": 10` in `browser/playwright.config.ts`, Firefox shows for certain who has forgotten that.
 - **Several people build at once,** so a pull request leaves alone what all of them would touch. What changes for an app goes into a file of its own in `changes/`, never into `CHANGELOG.md`. And `size-limits.json` only changes when a budget is used up. How much larger a part got stands in the summary of the pull request's `check` job.

@@ -3,12 +3,12 @@
 // page to the browser, `?count=1000` is for more chats, and `?text=1.5` for larger words.
 import { watch } from "@fitzzero/quickdraw-ui/checks";
 import type { Filled } from "@fitzzero/quickdraw-ui/draw";
-import { prepare, type Screen } from "@fitzzero/quickdraw-ui/engine";
+import type { Screen } from "@fitzzero/quickdraw-ui/engine";
 import { bones as board, inDark, inLight, larger, type Skin } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
 import YourChats from "../../drawings/your-chats";
 import { contrastsIn, hideWords, showWords, type Words } from "./contrast";
-import { findRoom, type Names } from "./room";
+import { findRoom, type Names, namesOn } from "./room";
 import { chatsWith, startWith, type State } from "./screen";
 import { forSwitch, switchTo } from "./switch";
 
@@ -120,12 +120,8 @@ async function start(root: HTMLElement, bar: HTMLElement): Promise<void> {
       pick(Number(key) - 1);
     }
   });
-  const names = (): Names => {
-    const address = narrow.matches ? "Your chats phone" : "Your chats";
-    const { cells } = prepare(YourChats, address, on);
-    const all = cells.flatMap((cell) => cell.rows?.cells ?? [cell]);
-    return Object.fromEntries(all.map(({ id, box }) => [`b${id}`, box.name]));
-  };
+  const names = (): Names =>
+    namesOn(YourChats, narrow.matches ? "Your chats phone" : "Your chats", on);
   const hatch: Hatch = {
     setPlain: (isPlain) => [page, choice].forEach((one) => one.setPlain(isPlain)),
     dress: async (file, by) => {

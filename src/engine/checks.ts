@@ -19,7 +19,7 @@ export interface Checks {
   readonly noPicture: (part: Part, at: number, why: NoPicture) => void;
 }
 /** Its box is too large for one. Or the server of the picture doesn't let a page draw it. */
-export type NoPicture = "large" | "closed";
+type NoPicture = "large" | "closed";
 /** What a list showed the last time. */
 interface Seen {
   readonly values: ReadonlyMap<Part, unknown>;
@@ -142,7 +142,7 @@ function freshOf(list: List, row: Part): unknown {
  * Whether two values of `fill` show the same. Functions aren't compared: a new one is fine, because a
  * press always takes the newest.
  */
-export function isSame(one: unknown, other: unknown): boolean {
+function isSame(one: unknown, other: unknown): boolean {
   if (Object.is(one, other) || (typeof one === "function" && typeof other === "function")) {
     return true;
   }

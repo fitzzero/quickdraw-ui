@@ -1,11 +1,11 @@
 // A page that somebody tries, without a board around it, while its drawing changes. Tests do that by hand, through `tried` in
 // the console. On its own it shows a small shop.
 import { change, readText } from "@fitzzero/quickdraw-ui/bones";
-import { now } from "@fitzzero/quickdraw-ui/board";
 import { watch } from "@fitzzero/quickdraw-ui/checks";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
 import { type Try, type Tried, tryPage } from "@fitzzero/quickdraw-ui/web/try";
+import { now } from "#board/follow";
 import { Trial } from "#twin/trial";
 import { redraw } from "./redrawn";
 

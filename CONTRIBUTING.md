@@ -12,6 +12,8 @@
 
 **The pages:** what an app needs to know for your change goes onto its page in [docs](docs), and not into the README. Each fact stands in one place. A test compiles every example, and `bun run pictures` makes the pictures and the film anew.
 
+**Names:** whatever an app can import is a promise, and stands in [docs/names.md](docs/names.md). A test is red when a name comes or goes. When that's what you want, run `bun run names`.
+
 **Sizes:** each part has a budget in `size-limits.json`, with room. Touch it only when it's used up, and say why in the pull request. The summary of the `check` job says how much larger or smaller each part got.
 
 **Nobody publishes.** The package isn't on npm yet, and `"private": true` in `package.json` makes sure of it. [Releasing](docs/releasing.md) has what is ready for that.
@@ -38,6 +40,7 @@
 | `src/web/board` | A board in the browser: hands, keys and a bar, and what one sees while something is drawn.   |
 | `src/web/try`   | A drawn page that fills the window and works, although no code is behind it.                 |
 | `src/web/lab`   | The lab in the browser: a list, some switches and the looks. All but the looks is a drawing. |
+| `src/unstable`  | What only the starter borrows from the inside of a board. No app can rely on it.             |
 | `demo`          | [The lab](docs/lab.md#the-lab-of-this-repository), a board, small apps, and test pages.      |
 | `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                       |
 | `scripts`       | Sizes, speed, pictures, checks, the log, the public page, and the package for npm.           |

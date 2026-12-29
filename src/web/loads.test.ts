@@ -24,7 +24,6 @@ it("does nothing with a browser before somebody calls it, because a server loads
   const parts = await Promise.all([
     import("@fitzzero/quickdraw-ui/web"),
     import("@fitzzero/quickdraw-ui/web/board"),
-    import("@fitzzero/quickdraw-ui/web/letters"),
     import("@fitzzero/quickdraw-ui/web/try"),
     import("@fitzzero/quickdraw-ui/web/lab"),
     import("@fitzzero/quickdraw-ui/lab"),

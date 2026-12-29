@@ -1,4 +1,4 @@
-import { createPlayer } from "@fitzzero/quickdraw-ui/web";
+import { createPlayer } from "#web/player";
 
 const canvas = document.querySelector("canvas");
 if (canvas === null) {
