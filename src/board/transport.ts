@@ -117,6 +117,11 @@ export function transportAt(
 
 const isGone = (address: string | undefined): boolean =>
   address !== undefined && address.includes(GONE);
+/**
+ * Whether a sentence says that a box isn't there any more. A server asks that about its own sentences, for `isGone`. A page
+ * asks it about those of a server that doesn't say `isGone` yet, and that goes with the next version.
+ */
+export const isAboutGone = (what: string): boolean => /no box is called/.test(what);
 
 function cleanBoxPointers(box: Box): Box {
   const over = isGone(box.over) ? undefined : box.over;

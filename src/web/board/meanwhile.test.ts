@@ -37,7 +37,7 @@ class Two {
   private count = 0;
 
   constructor(text: string) {
-    this.room = new Room({ n: 0, text, beside: { places: { Page: [100, 50] } } });
+    this.room = new Room({ n: 0, text, beside: { places: { Page: [100, 50] } } }, () => 0);
     const wire: Wire = {
       page: "mine",
       follow: (heard) => {

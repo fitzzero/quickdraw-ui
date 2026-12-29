@@ -91,8 +91,14 @@ export function attempt<T>(doIt: () => T): T | Refused {
 }
 
 /** Does one change, or throws a `Refused`. Nothing comes back when `ifEmpty` leaves nothing to do. */
-export const act = (tree: Tree, change: Change): Step | undefined =>
-  DOES[change.do](tree, change as never);
+export function act(tree: Tree, change: Change): Step | undefined {
+  if (!isKnown(change)) {
+    throw new Refused(`unknown change "${change.do}"`);
+  }
+  return DOES[change.do](tree, change as never);
+}
+/** Whether this version can do such a change at all. A newer one can send others. */
+export const isKnown = ({ do: verb }: Pick<Change, "do">): boolean => Object.hasOwn(DOES, verb);
 
 function add(tree: Tree, { into = "", box: given, place }: Of<"add">): Step {
   checkLevels(given, levelIn(into));

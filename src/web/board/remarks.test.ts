@@ -27,7 +27,7 @@ const ASKED: Note = {
 class Table {
   readonly said: string[] = [];
   readonly strokes: Stroke[] = [];
-  readonly room = new Room({ n: 0, text: PAGE, beside: {} });
+  readonly room = new Room({ n: 0, text: PAGE, beside: {} }, () => 0);
   readonly surface: Surface;
   private heard: (item: Start | Stroke) => void = () => {};
 

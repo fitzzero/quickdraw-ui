@@ -135,7 +135,7 @@ function makeBoard(text = "", beside: Beside = {}, heights: Record<string, numbe
       ),
     };
   }
-  const room = new Room({ n: 0, text, beside: startBeside });
+  const room = new Room({ n: 0, text, beside: startBeside }, () => 0);
   const copy = new Copy("p1");
   copy.open(room.start());
   let seq = 0;

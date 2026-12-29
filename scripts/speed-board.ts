@@ -49,7 +49,7 @@ function timeIncomingHear(
   count: number,
   buildChange: (k: number) => Change,
 ): readonly number[] {
-  const room = new Room({ n: 0, text: writeText(tree), beside: {} });
+  const room = new Room({ n: 0, text: writeText(tree), beside: {} }, Date.now);
   const ada = new Copy("p-ada", room.start());
   queue20Waiting(ada);
   const strokes: Stroke[] = [];
@@ -105,7 +105,7 @@ function queue200Waiting(ada: Copy): void {
 }
 
 function time200Drain(startText: string): { readonly copyMs: number; readonly totalMs: number } {
-  const room = new Room({ n: 0, text: startText, beside: {} });
+  const room = new Room({ n: 0, text: startText, beside: {} }, Date.now);
   const ada = new Copy("p-ada", room.start());
   queue200Waiting(ada);
   let copyMs = 0;

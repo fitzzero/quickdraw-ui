@@ -20,15 +20,15 @@ import {
   snapshotBeside,
   type UndoPlan,
 } from "#board/beside";
-import { wrongHand, wrongSent } from "#board/check";
+import { knownHand, wrongHand, wrongSent } from "#board/check";
 import { whyHeld } from "#board/held";
 import { wrongTreeSize } from "#board/limits";
 import { followInRoom, keptOf, type Tree } from "#board/room-follow";
 import { signed } from "#board/signed";
+import { type Read, readStored, stored } from "#board/stored";
 import { doneOf, type Moved, now, type Spot } from "#board/stroke";
-import { serverAddedPathsOf, takeRoomChanges } from "#board/transport";
-import type { Beside, Hand, MovedStroke, Sent, Start, Stroke, Who } from "#board/wire";
-import { readText, writeText } from "#bones/text";
+import { isAboutGone, serverAddedPathsOf, takeRoomChanges } from "#board/transport";
+import type { Answer, Beside, Hand, MovedStroke, Sent, Start, Stroke, Who } from "#board/wire";
 
 export interface Kept {
   readonly stroke: Stroke;
@@ -52,14 +52,12 @@ interface Held {
   readonly page: string;
   box: string;
   readonly does: "types" | "carries";
-  readonly until?: number;
+  readonly until: number;
 }
 
-/** What came of a stroke. Without a `stroke`, nothing of it was done. */
-interface Answered {
+/** What came of a stroke. Without a `stroke`, nothing of it was done. A server hands on all of the rest. */
+interface Answered extends Omit<Answer, "n"> {
   readonly stroke?: Stroke;
-  readonly isTaken?: true;
-  readonly wrong: readonly string[];
 }
 
 export const KEEP = 400;
@@ -67,6 +65,16 @@ export const KEEP_DONE = 48;
 const MAX_RUNS = 16;
 const HOLD_MS = 4000;
 const TAKEN = /is already there/;
+/** What couldn't be done: in sentences for people and agents, and what a page has to know of that. */
+function whyNot(
+  held: readonly string[],
+  { wrong }: ReturnType<typeof takeRoomChanges>["answer"],
+): Omit<Answered, "stroke"> {
+  const all = [...held, ...wrong.map(({ what }) => what)];
+  const isTaken = wrong.some(({ what }) => TAKEN.test(what));
+  const isGone = !isTaken && all.length > 0 && all.every(isAboutGone);
+  return { ...(isTaken && { isTaken }), ...(isGone && { isGone }), wrong: all };
+}
 
 export function doneIdAt(start: Start, k: number): string | undefined {
   const list = start.done;
@@ -151,6 +159,11 @@ function loadPriorDone(start: Start, sinceN: number): Map<string, number> {
 export class Room {
   tree: Tree;
   n: number;
+  /**
+   * What it couldn't read of the board that it began with, although no newer version has written it. Mostly somebody has
+   * changed the text by hand. What stands beside the drawing has no lines, so that's line 0.
+   */
+  readonly wrong: Read["wrong"];
   readonly places = new Map<string, readonly [number, number]>();
   readonly notes = new Map<string, ActiveNote>();
   private sinceN: number;
@@ -162,9 +175,18 @@ export class Room {
   private readonly passed = new Set<string>();
   /** What this run has refused, by the number of the stroke. */
   private readonly refusals = new Map<string, Answered>();
+  /** The board as it came. All that counts of it here is what nobody could read. */
+  private readonly came: Read;
+  private readonly now: () => number;
 
-  constructor(start: Start = { n: 0, text: "", beside: {} }) {
-    this.tree = readText(start.text).tree;
+  /**
+   * Begins with a board as `start()` has said it. When a newer version has written that, it throws a `NewerBoard`. `clock`
+   * says milliseconds, as `Date.now` does: nobody holds a box for long when their page says nothing any more.
+   */
+  constructor(start: Start = { n: 0, text: "", beside: {} }, clock: () => number) {
+    this.came = readStored(start);
+    ({ tree: this.tree, wrong: this.wrong } = this.came);
+    this.now = clock;
     this.n = start.n;
     const minSince = Math.max(0, start.n - KEEP);
     this.sinceN =
@@ -175,19 +197,15 @@ export class Room {
     applyBeside(start.beside, this.places, this.notes);
   }
 
-  take(sent: Sent, by: Who, time?: number): Answered {
+  /** Does a stroke, or says why not. `time` goes with the next version: the room has a clock of its own. */
+  take(sent: Sent, by: Who, time = this.now()): Answered {
     const bad = wrongSent(sent);
     if (bad !== undefined) {
       return { wrong: [bad] };
     }
-    const already = this.findAlready(sent, by);
-    if (already) {
-      return { stroke: already, wrong: [] };
-    }
-    // The same stroke can arrive twice. Whoever was told no has perhaps drawn it anew by now.
-    const refused = this.refusals.get(sent.id);
-    if (refused) {
-      return refused;
+    const said = this.saidTo(sent, by);
+    if (said) {
+      return said;
     }
     const lost = this.whyLost(sent.at);
     if (lost !== undefined) {
@@ -202,26 +220,29 @@ export class Room {
       missed,
       (box) => this.heldWhy(box, sent.page, time),
     );
-    const wrong = [...held, ...answer.wrong.map(({ what }) => what)];
-    if (answer.wrong.some(({ what }) => TAKEN.test(what))) {
-      return this.refuse(sent, { isTaken: true, wrong });
-    }
+    const why = whyNot(held, answer);
     // What a hand does in one go belongs together. An agent's lines are each a thing of their own.
     const isWhole = sent.whole || (held.length > 0 && !by.isAgent);
-    if (isWhole && wrong.length > 0) {
-      return this.refuse(sent, { wrong });
+    if (why.isTaken || (isWhole && why.wrong.length > 0)) {
+      return this.refuse(sent, why);
     }
     const tooBig = wrongTreeSize(before, answer.tree, answer.moved);
     if (tooBig !== undefined) {
-      return this.refuse(sent, { wrong: [...wrong, tooBig] });
+      return this.refuse(sent, { wrong: [...why.wrong, tooBig] });
     }
     const beside = by.isAgent ? taken.beside : this.signed(taken.beside, sent, answer);
     const besideBack = snapshotBeside(beside, this.places, this.notes, before);
     const isOther = answer.tree !== before || this.hasBesideChange(beside, by);
     if (!isOther && sent.undoes === undefined) {
-      return this.refuse(sent, { wrong });
+      return this.refuse(sent, why);
     }
-    return { stroke: this.commit(sent, by, before, answer, beside, besideBack), wrong };
+    return { stroke: this.commit(sent, by, before, answer, beside, besideBack), ...why };
+  }
+
+  /** The same stroke can arrive twice. Whoever was told no has perhaps drawn it anew by now. */
+  private saidTo(sent: Sent, by: Who): Answered | undefined {
+    const stroke = this.findAlready(sent, by);
+    return stroke ? { stroke, wrong: [] } : this.refusals.get(sent.id);
   }
 
   /** What a person's page says beside the drawing, with nobody's name but their own. */
@@ -278,21 +299,22 @@ export class Room {
     return why;
   }
 
-  hold(hand: Hand, by: Who, page = by.id, time?: number): void {
+  /**
+   * Hears what a hand does, and gives back what the others may hear of it: all that this version knows, or nothing when it
+   * isn't a hand. `time` goes with the next version: the room has a clock of its own.
+   */
+  hold(hand: Hand, by: Who, page = by.id, time = this.now()): Hand | undefined {
     if (wrongHand(hand) !== undefined) {
-      return;
+      return undefined;
     }
-    if (hand.box === undefined || (hand.does !== "types" && hand.does !== "carries")) {
+    const known = knownHand(hand);
+    const { box, does } = known;
+    if (box !== undefined && (does === "types" || does === "carries")) {
+      this.busy.set(page, { by, page, box, does, until: time + HOLD_MS });
+    } else {
       this.busy.delete(page);
-      return;
     }
-    this.busy.set(page, {
-      by,
-      page,
-      box: hand.box,
-      does: hand.does,
-      ...(time !== undefined && { until: time + HOLD_MS }),
-    });
+    return known;
   }
 
   /** Releases anything this page held when it leaves the board. */
@@ -335,6 +357,7 @@ export class Room {
     };
   }
 
+  /** The whole board as plain data, for whoever comes, and to keep. */
   start(): Start {
     const moved: MovedStroke[] = [
       ...this.priorMoved.map((one) => ({
@@ -351,7 +374,7 @@ export class Room {
     );
     return {
       n: this.n,
-      text: writeText(this.tree),
+      ...stored(this.tree, this.came),
       beside: this.beside(),
       since: this.sinceN,
       moved,
@@ -469,9 +492,9 @@ export class Room {
     }
   }
 
-  private heldWhy(path: string, senderPage: string, time?: number): string | undefined {
+  private heldWhy(path: string, senderPage: string, time: number): string | undefined {
     for (const [heldPage, one] of this.busy) {
-      if (one.until !== undefined && time !== undefined && one.until <= time) {
+      if (one.until <= time) {
         this.busy.delete(heldPage);
         continue;
       }

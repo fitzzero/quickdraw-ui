@@ -166,7 +166,7 @@ it("exports firstWords and pin following, and never takes a new same-named box f
   ]);
 
   // Direct Room.follow tracks a pin across rename, delete, imposter, and undo (even when numbered).
-  const room = new Room({ n: 0, text: TEXT, beside: {} });
+  const room = new Room({ n: 0, text: TEXT, beside: {} }, () => 0);
   const who: Who = { id: "ada", name: "Ada" };
   room.take({ id: "rm", page: "p1", at: 0, changes: [{ do: "remove", box: "Hoard.Dragon" }] }, who);
   room.take(
@@ -208,7 +208,7 @@ it("brings a pin back and finds its box for an earlier undo when a stroke moved 
 Magic: screen, 390 x 844
   Head
 `;
-  const room = new Room({ n: 0, text: start, beside: {} });
+  const room = new Room({ n: 0, text: start, beside: {} }, () => 0);
   const adaWho: Who = { id: "ada", name: "Ada" };
   const ada = new Copy("p-ada", room.start());
   const ben = new Copy("p-ben", room.start());

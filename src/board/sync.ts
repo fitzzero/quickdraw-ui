@@ -3,6 +3,7 @@ export { sameAsShownHead, tryFastForeignHear } from "#board/fast";
 export { coveredSinceOf, doneIdAt, KEEP, runOf } from "#board/room";
 export {
   type AppliedStep,
+  isAboutGone,
   type PriorStep,
   replayPendingUnit,
   type TrackedChange,
@@ -22,6 +23,7 @@ import { mapChange } from "#board/follow";
 import { doneOf, type Moved, now } from "#board/stroke";
 import {
   type AppliedStep,
+  isAboutGone,
   type PriorStep,
   priorOfDone,
   replayPendingUnit,
@@ -30,7 +32,7 @@ import {
   trackedOfDid,
   transportAt,
 } from "#board/transport";
-import type { Beside, Sent, Start } from "#board/wire";
+import type { Answer, Beside, Sent, Start } from "#board/wire";
 import type { Change, Did } from "#bones/act";
 import { nameIn } from "#bones/address";
 import { readText } from "#bones/text";
@@ -41,6 +43,7 @@ export const AWAY_TOO_LONG =
   "This page was away for more than 400 strokes, so its waiting changes were left out.";
 export const WENT_BACK =
   "The board went back to an earlier state, so this page's waiting changes were left out.";
+export const LOAD_AGAIN = "A newer version has drawn this board. Load this page again.";
 
 export const readStartTree = (start: Start): Tree => readText(start.text).tree;
 
@@ -61,14 +64,11 @@ export const lostBoxSentence = (names: readonly string[]): string | undefined =>
     ? undefined
     : `"${names[0]}" was deleted by someone else, so what you drew in it was left out.`;
 
-/** Whether a sentence says that a box isn't there any more. It gives a whole address, so it's for agents. */
-export const isAboutGone = (what: string): boolean => /no box is called/.test(what);
-
 export function missingAddNotice(
-  wrong: readonly string[],
+  { isGone, wrong }: Answer,
   tracked: readonly TrackedChange[] | undefined,
 ): string | undefined {
-  if (!wrong.some(isAboutGone)) {
+  if (!isGone && !wrong.some(isAboutGone)) {
     return undefined;
   }
   const missing = tracked?.find((t) => t.change.do === "add" && Boolean(t.change.into));

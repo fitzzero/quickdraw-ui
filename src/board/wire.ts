@@ -2,6 +2,7 @@
 // clock, so a test, a server, a web page and iOS all speak the same words.
 import type { Span } from "#board/rect";
 import { Room } from "#board/room";
+import type { Newer } from "#board/stored";
 import { TalkRoom } from "#board/talk-room";
 import type { Change } from "#bones/act";
 
@@ -85,11 +86,33 @@ export interface MovedStroke {
   readonly moved: Readonly<Record<string, string>>;
 }
 
+/** What the server says to a stroke. */
+export interface Answer {
+  /** Its place in the order of all. Without it, nothing of the stroke was done, and that's for good. */
+  readonly n?: number | undefined;
+  /** A name in it was taken. The page draws the box again, with the next free one. */
+  readonly isTaken?: true | undefined;
+  /** All that's wrong is that a box isn't there any more. One sees that, so nobody has to read it. */
+  readonly isGone?: true | undefined;
+  /** What couldn't be done, and why. It's for people and agents, and says it in other words one day. */
+  readonly wrong: readonly string[];
+}
+
 /** The whole board. It comes first, and again after every reconnect. */
 export interface Start {
   readonly n: number;
   readonly text: string;
   readonly beside: Beside;
+  /**
+   * Which words the board can have in it, as a number. An older version that knows fewer leaves it alone. Without one, the
+   * board is older than this number, or somebody has written the text.
+   */
+  readonly words?: number;
+  /**
+   * The board as it came when a `Room` couldn't read all of it. That isn't in `text` any more, so it stays here until
+   * somebody has looked at it and leaves this out.
+   */
+  readonly original?: Pick<Start, "text" | "beside">;
   /** The stroke from which every rename and move is still in `moved`. */
   readonly since?: number;
   readonly moved?: readonly MovedStroke[];
@@ -175,14 +198,15 @@ export interface Wire {
   /**
    * The whole board first, and again each time the line is back. Whoever follows again while the line is up hears the
    * whole board first as well, and the board does that once a stroke is missing. After that every stroke, in order.
+   * `{ isNewer: true }` comes in the place of the board when the server is too old for it. What is none of these three,
+   * a page passes over.
    */
-  follow(heard: (item: Start | Stroke) => void): () => void;
+  follow(heard: (item: Start | Stroke | Newer) => void): () => void;
   /**
-   * What the server said. Without `n`, it's refused for good. It rejects when nobody knows whether the stroke
-   * has arrived. Then the whole board has to come once more through `follow`. After that the board sends the
-   * same stroke again, with the same `id`.
+   * What the server said. It rejects when nobody knows whether the stroke has arrived. Then the whole board has to
+   * come once more through `follow`. After that the board sends the same stroke again, with the same `id`.
    */
-  send(sent: Sent): Promise<{ n?: number; isTaken?: true; wrong: readonly string[] }>;
+  send(sent: Sent): Promise<Answer>;
   /** At most 20 a second. */
   hand(hand: Hand): void;
   /** Hears other hands, and `{ by, page }` with nothing else in it when a page has gone. */
@@ -212,10 +236,11 @@ interface Table {
 /**
  * A board without a server, for the lab and for tests. It begins with a text, or with what somebody has kept
  * of another one: whoever follows it hears all of it first. `now` is a clock for what people say to each other, in
- * milliseconds since 1970.
+ * milliseconds since 1970. When a newer version has written what was kept, it throws a `NewerBoard`, as a `Room` does.
  */
 export function alone(start: string | Start = "", now: () => number = () => 0): Alone {
-  const room = new Room(typeof start === "string" ? { n: 0, text: start, beside: {} } : start);
+  const kept = typeof start === "string" ? { n: 0, text: start, beside: {} } : start;
+  const room = new Room(kept, now);
   const talks = new TalkRoom(room, now);
   const table: Table = { room, talks, ears: new Set(), handEars: new Set() };
   const seat = (who: Who): Wire => wireOf(table, who);
@@ -235,25 +260,20 @@ function wireOf({ room, talks, ears, handEars }: Table, who: Who): Wire {
     },
     send(sent) {
       const before = room.n;
-      const { stroke, isTaken, wrong } = room.take(sent, who);
+      const { stroke, ...answer } = room.take(sent, who);
       if (stroke && stroke.n > before) {
         for (const ear of [...ears]) {
           ear(stroke);
         }
         talks.follow();
       }
-      return Promise.resolve({
-        ...(stroke && { n: stroke.n }),
-        ...(isTaken && { isTaken }),
-        wrong,
-      });
+      return Promise.resolve({ n: stroke?.n, ...answer });
     },
     hand(current) {
-      room.hold(current, who, page);
-      talks.hold(current, who, page);
-      const shown = { ...current, by: who, page };
-      for (const ear of [...handEars]) {
-        ear(shown);
+      const known = room.hold(current, who, page);
+      if (known) {
+        talks.hold(known, who, page);
+        [...handEars].forEach((ear) => ear({ ...known, by: who, page }));
       }
     },
     hands(heard) {

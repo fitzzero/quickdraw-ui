@@ -43,10 +43,13 @@ export {
   type TakenBack,
 } from "#board/stroke";
 export type { States } from "#board/states";
+export { type Newer, NewerBoard } from "#board/stored";
 export { TalkRoom } from "#board/talk-room";
 export { type Step, stepsOf } from "#board/walk";
 export {
+  type Alone,
   alone,
+  type Answer,
   type Beside,
   type Hand,
   type MovedStroke,

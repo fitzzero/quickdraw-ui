@@ -166,7 +166,10 @@ function simStop(rng: Rng, sim: SimRound): void {
     (sim.down[k] as DownMsg[]).length = 0;
     sim.isGone[k] = true;
   }
-  sim.room = new Room(JSON.parse(JSON.stringify(sim.room.start())) as ReturnType<Room["start"]>);
+  sim.room = new Room(
+    JSON.parse(JSON.stringify(sim.room.start())) as ReturnType<Room["start"]>,
+    () => 0,
+  );
 }
 
 function runSimStep(rng: Rng, sim: SimRound, stopsAndDrops: boolean): void {
@@ -201,11 +204,14 @@ function runSimStep(rng: Rng, sim: SimRound, stopsAndDrops: boolean): void {
 }
 
 function runOneNeverLostRound(rng: Rng, startMarks: number, stopsAndDrops: boolean): number {
-  const room = new Room({
-    n: 0,
-    text: "Home: screen, 390 x 844, 1 thick\n  Head: 2 thick\n  List: 3 thick\n",
-    beside: {},
-  });
+  const room = new Room(
+    {
+      n: 0,
+      text: "Home: screen, 390 x 844, 1 thick\n  Head: 2 thick\n  List: 3 thick\n",
+      beside: {},
+    },
+    () => 0,
+  );
   const sim: SimRound = {
     room,
     pages: WHO.map((who) => new Copy(who.id, room.start())),
@@ -256,11 +262,14 @@ function runNeverLostSimulation(seed: number, rounds: number, stopsAndDrops: boo
 
 describe("what I draw is never lost", () => {
   it("carries waiting addresses back through prior own strokes, through foreign moves, and forward again", () => {
-    const room = new Room({
-      n: 0,
-      text: "Home: screen, 390 x 844\n  Head\n  List\n",
-      beside: {},
-    });
+    const room = new Room(
+      {
+        n: 0,
+        text: "Home: screen, 390 x 844\n  Head\n  List\n",
+        beside: {},
+      },
+      () => 0,
+    );
     const ada = new Copy("p-ada", room.start());
     const ben = new Copy("p-ben", room.start());
 
@@ -295,11 +304,14 @@ describe("what I draw is never lost", () => {
   });
 
   it("carries addresses across several changes within one stroke on both Copy and Room.take", () => {
-    const room = new Room({
-      n: 0,
-      text: "Home: screen, 390 x 844\n  Head\n  List\n",
-      beside: {},
-    });
+    const room = new Room(
+      {
+        n: 0,
+        text: "Home: screen, 390 x 844\n  Head\n  List\n",
+        beside: {},
+      },
+      () => 0,
+    );
     const benRes = room.take(
       {
         id: "ben:1",
@@ -330,26 +342,29 @@ describe("what I draw is never lost", () => {
   });
 
   it("rolls later waiting strokes back when an earlier move is refused, and tells in one sentence when a parent was deleted", () => {
-    const room = new Room({
-      n: 0,
-      text: "Home: screen, 390 x 844\n  Card\n  Footer\n",
-      beside: {},
-    });
+    const room = new Room(
+      {
+        n: 0,
+        text: "Home: screen, 390 x 844\n  Card\n  Footer\n",
+        beside: {},
+      },
+      () => 0,
+    );
     const ada = new Copy("p-ada", room.start());
 
-    room.hold({ box: "Home.Card", does: "carries" }, BEN, "p-ben", 1000);
+    room.hold({ box: "Home.Card", does: "carries" }, BEN, "p-ben");
     ada.make([{ do: "move", box: "Home.Card", into: "Home.Footer" }]);
     ada.make([
       { do: "add", into: "Home.Footer.Card", box: { name: "Save", kind: "button", words: "Save" } },
     ]);
 
     const firstSent = ada.next() as Sent;
-    const refusedMove = room.take(firstSent, ADA, 1200);
+    const refusedMove = room.take(firstSent, ADA);
     expect(refusedMove.stroke).toBeUndefined();
     ada.ack(firstSent.id, refusedMove);
 
     const secondSent = ada.next() as Sent;
-    const saved = room.take(secondSent, ADA, 1300);
+    const saved = room.take(secondSent, ADA);
     expect(saved.wrong).toEqual([]);
     ada.hear(saved.stroke as Stroke);
     ada.ack(secondSent.id, { n: saved.stroke?.n, wrong: [] });
@@ -375,11 +390,14 @@ describe("what I draw is never lost", () => {
   });
 
   it("preserves waiting boxes without a false rollback notice when two servers merge and renumber strokes", () => {
-    const baseRoom = new Room({
-      n: 0,
-      text: "Home: screen, 390 x 844\n  One\n  Two\n",
-      beside: {},
-    });
+    const baseRoom = new Room(
+      {
+        n: 0,
+        text: "Home: screen, 390 x 844\n  One\n  Two\n",
+        beside: {},
+      },
+      () => 0,
+    );
     baseRoom.take(
       {
         id: "init:1",
@@ -394,8 +412,8 @@ describe("what I draw is never lost", () => {
     >;
 
     // Old server A and new server B both boot from sharedSnapshot (n = 1).
-    const serverA = new Room(sharedSnapshot);
-    const serverB = new Room(sharedSnapshot);
+    const serverA = new Room(sharedSnapshot, () => 0);
+    const serverB = new Room(sharedSnapshot, () => 0);
     const ada = new Copy("p-ada", serverA.start());
 
     // On old server A: Cleo renames Home.Two -> Home.Archive (n = 2), Ada adds Badge into Archive (n = 3).
@@ -485,7 +503,7 @@ describe("what I draw is never lost", () => {
     // 1 + 19 * (1 + 9) + 9 = 200 boxes.
     expect(entries(startTree).length).toBe(200);
 
-    const room = new Room({ n: 0, text: writeText(startTree), beside: {} });
+    const room = new Room({ n: 0, text: writeText(startTree), beside: {} }, () => 0);
     const ada = new Copy("p-ada", room.start());
 
     for (let i = 0; i < 200; i++) {
@@ -534,7 +552,7 @@ describe("what I draw is never lost", () => {
     const startTree: Tree = { boxes: pages, arrows: [] };
     expect(entries(startTree).length).toBe(4_750);
 
-    const room = new Room({ n: 0, text: writeText(startTree), beside: {} });
+    const room = new Room({ n: 0, text: writeText(startTree), beside: {} }, () => 0);
     const ada = new Copy("p-ada", room.start());
 
     for (let i = 0; i < 4; i++) {

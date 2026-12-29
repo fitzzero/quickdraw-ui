@@ -1,5 +1,5 @@
 // Checks every stroke and hand that comes in from outside before a room touches it. Knows every
-// kind, place, side and fact from `#bones`, refuses unknown fields, caps sizes, and never throws.
+// kind, place, side and fact from `#bones`, refuses unknown fields of a stroke, caps sizes, and never throws.
 import {
   checkAddress,
   checkBoxName,
@@ -457,10 +457,7 @@ const HAND_CHECKS: {
 } = {
   at: (v) => checkPoint("hand.at", v),
   box: (v) => checkAddress("hand.box", v),
-  does: (v) =>
-    typeof v === "string" && Object.hasOwn(HAND_DOES, v)
-      ? undefined
-      : `unknown hand action "${String(v)}"`,
+  does: (v) => (typeof v === "string" ? undefined : "hand.does must be a word"),
   draft: checkDraft,
   lines: (v) =>
     checkList(v, MAX_LINES, `lines must be a list of at most ${MAX_LINES} lines`, checkSpan),
@@ -471,17 +468,35 @@ function checkHandInner(value: unknown): string | undefined {
   if (!isPlainObject(value)) {
     return "hand must be an object";
   }
-  for (const key of Object.keys(value)) {
-    if (!Object.hasOwn(HAND_CHECKS, key)) {
-      return `hand: unknown field "${key}"`;
-    }
-    const why = HAND_CHECKS[key as keyof Hand](value[key]);
+  for (const key of Object.keys(value).filter(isOfHand)) {
+    const why = HAND_CHECKS[key](value[key]);
     if (why !== undefined) {
       return why;
     }
   }
   return undefined;
 }
+const isOfHand = (key: string): key is keyof Hand => Object.hasOwn(HAND_CHECKS, key);
+
+/**
+ * What this version knows of a hand. A newer page can say more, and nobody here can check that, so nobody passes it on. A
+ * hand with nothing in it means that a page has gone. So one of which nothing is known only looks.
+ */
+export function knownHand(hand: Hand): Hand {
+  const all = Object.keys(hand);
+  const known = all.filter(isOfHand).filter((key) => key !== "does" || isKnownDoing(hand.does));
+  return known.length === 0 && all.length > 0
+    ? { does: "looks" }
+    : Object.fromEntries(known.map((key) => [key, hand[key]]));
+}
+const isKnownDoing = (does = ""): boolean => Object.hasOwn(HAND_DOES, does);
+
+/** What stands beside a stored drawing and would get lost, because this version doesn't know it. */
+export const unknownBeside = ({ notes = [], ...others }: Beside): readonly string[] =>
+  [
+    unknownKey(others, BESIDE_KEYS, "beside"),
+    ...notes.map((note) => unknownKey({ ...note }, NOTE_KEYS, `note ${JSON.stringify(note.id)}`)),
+  ].filter((why) => why !== undefined);
 
 /** Says what is wrong with an incoming stroke, or nothing. Never throws. */
 export function wrongSent(value: unknown): string | undefined {
@@ -506,7 +521,10 @@ export function wrongMake(
   }
 }
 
-/** Says what is wrong with an incoming hand, or nothing. `{}` means the page has gone. Never throws. */
+/**
+ * Says what is wrong with an incoming hand, or nothing. `{}` means the page has gone. What only a newer version knows isn't
+ * wrong. Never throws.
+ */
 export function wrongHand(value: unknown): string | undefined {
   try {
     return checkHandInner(value);

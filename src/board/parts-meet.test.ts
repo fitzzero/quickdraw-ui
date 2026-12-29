@@ -21,7 +21,7 @@ Shop: screen
 class Table {
   readonly mine: Copy;
   readonly theirs: Copy;
-  private readonly room = new Room({ n: 0, text: TEXT, beside: {} });
+  private readonly room = new Room({ n: 0, text: TEXT, beside: {} }, () => 0);
   constructor() {
     this.mine = new Copy("mine", this.room.start());
     this.theirs = new Copy("theirs", this.room.start());

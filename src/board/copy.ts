@@ -18,6 +18,7 @@ import {
 import { wrongMake } from "#board/check";
 import { fit } from "#board/fit";
 import { refusedAnswer, wrongTreeSize } from "#board/limits";
+import { isNewer } from "#board/stored";
 import { followBeside, type Moved, now } from "#board/stroke";
 import {
   type AppliedStep,
@@ -30,6 +31,7 @@ import {
   EMPTY_TREE,
   KEEP,
   keepPending,
+  LOAD_AGAIN,
   lostBoxSentence,
   makePendingEntry,
   missingAddNotice,
@@ -48,7 +50,7 @@ import {
   tryFastForeignHear,
   WENT_BACK,
 } from "#board/sync";
-import type { Beside, Sent, Start, Stroke } from "#board/wire";
+import type { Beside, Sent, Start, Stroke, Answer as Reply } from "#board/wire";
 import type { Change } from "#bones/act";
 import { type Answer, change } from "#bones/change";
 
@@ -68,6 +70,11 @@ export class Copy {
   /** What this page sees right now, with its own waiting strokes on top. */
   shown: Tree = EMPTY_TREE;
   n = 0;
+  /**
+   * A newer version has written the board, and this page can't read all of it. So nobody draws here any more, or takes
+   * anything back: a box would lose what this page doesn't know of it. What was drawn before that still goes out.
+   */
+  isOld = false;
   /** Waiting strokes of this page. Only the first one may be on its way. */
   mine: Pending[] = [];
   /** How many waiting strokes have had to be done again on top of a new board state. */
@@ -119,6 +126,7 @@ export class Copy {
     const rolledBack =
       wasOpened && didBoardGoBack(start, oldN, this.lastId, this.runAtN, this.mine);
     this.opened = true;
+    this.isOld = isNewer(start);
     this.sure = readStartTree(start);
     this.n = start.n;
     this.lastId = doneIdAt(start, start.n);
@@ -158,7 +166,7 @@ export class Copy {
   /** Performs one local stroke at once and queues it as its own unit for the server. */
   make(changes: readonly Change[], beside?: Beside, options: MakeOptions = {}): Answer {
     const before = this.shown;
-    const bad = wrongMake(changes, beside, options.undoes);
+    const bad = this.isOld ? LOAD_AGAIN : wrongMake(changes, beside, options.undoes);
     if (bad !== undefined) {
       this.lastGave = new Map();
       return refusedAnswer(before, [{ line: 1, what: bad }]);
@@ -253,17 +261,14 @@ export class Copy {
   }
 
   /** Handles the answer to `send(sent)`, including a retried stroke already in `sure`. */
-  ack(
-    id: string,
-    reply: { readonly n?: number; readonly isTaken?: true; readonly wrong: readonly string[] },
-  ): string | undefined {
+  ack(id: string, reply: Reply): string | undefined {
     this.came = isStill;
     if (reply.isTaken) {
       return this.refused(id, true);
     }
     if (reply.n === undefined) {
       const target = this.mine.find((one) => one.id === id);
-      const fallback = missingAddNotice(reply.wrong, target?.tracked);
+      const fallback = missingAddNotice(reply, target?.tracked);
       return this.refused(id, false) ?? fallback;
     }
     if (reply.n <= this.n) {
@@ -325,17 +330,22 @@ export class Copy {
 
   /** Whether there is something that this page could take back, or do again. */
   canUndo(isRedo = false): boolean {
-    return pickUndoIndex(this.timeline(), this.page, this.passed, this.retired, isRedo) >= 0;
+    return this.nextUndo(isRedo) >= 0;
+  }
+  /** The place in the timeline of what comes next then, or -1. */
+  private nextUndo(isRedo: boolean): number {
+    const { page, passed, retired } = this;
+    return this.isOld ? -1 : pickUndoIndex(this.timeline(), page, passed, retired, isRedo);
   }
 
   /** Takes back this page's last stroke (or redoes the last undo), passing over no-ops. */
   undo(isRedo = false): Undone {
     for (;;) {
-      const timeline = this.timeline();
-      const at = pickUndoIndex(timeline, this.page, this.passed, this.retired, isRedo);
+      const at = this.nextUndo(isRedo);
       if (at === -1) {
         return { did: false, stays: [] };
       }
+      const timeline = this.timeline();
       const target = timeline[at] as HistoryEntry;
       const plan = planUndo(this.shown, this.places, this.notes, timeline, at);
       if (plan.changes.length === 0 && !plan.beside) {
@@ -413,8 +423,7 @@ export class Copy {
     this.retired.clear();
     this.ownKinds.clear();
     this.mine = [];
-    this.inFlight = undefined;
-    this.acknowledged = false;
+    [this.inFlight, this.acknowledged] = [undefined, false];
   }
 
   private syncShownToSure(): void {
@@ -428,10 +437,7 @@ export class Copy {
       return undefined;
     }
     const [removed] = this.mine.splice(idx, 1);
-    if (this.inFlight?.id === id) {
-      this.inFlight = undefined;
-      this.acknowledged = false;
-    }
+    this.clearInFlight(id);
     this.mine = this.mine.filter((one) => one.confirmedN === undefined || one.confirmedN > this.n);
     return removed;
   }

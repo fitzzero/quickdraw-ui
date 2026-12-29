@@ -155,7 +155,7 @@ async function goOn(room: Room, way: Way): Promise<void> {
   }
 }
 const add = (name: string): readonly Change[] => [{ do: "add", into: "Home", box: { name } }];
-const begin = (): Room => new Room({ n: 0, text: BEGIN, beside: {} });
+const begin = (): Room => new Room({ n: 0, text: BEGIN, beside: {} }, () => 0);
 
 it("sends nothing while nobody knows whether the last one arrived, and then the same one again", async () => {
   const room = begin();
@@ -213,11 +213,14 @@ it("says who holds what somebody wants to take away, and gives it back", async (
 });
 
 it("brings a held box back once when its deletion is undone before refusal", async () => {
-  const room = new Room({
-    n: 0,
-    text: BEGIN,
-    beside: { notes: [{ id: "r1", says: "Keep this", on: "Home.Head", by: "Ben" }] },
-  });
+  const room = new Room(
+    {
+      n: 0,
+      text: BEGIN,
+      beside: { notes: [{ id: "r1", says: "Keep this", on: "Home.Head", by: "Ben" }] },
+    },
+    () => 0,
+  );
   const { way, page, said } = await oneAt(room);
   room.hold({ box: "Home.Head", does: "types" }, { id: "b", name: "Ben" }, "page Ben");
   page.make([{ do: "remove", box: "Home.Head" }], { notes: [{ id: "r1", says: null }] });

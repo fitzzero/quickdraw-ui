@@ -22,7 +22,7 @@ export class Table {
 
   /** `settled` hears it when a page shows something else, and where each box is then. */
   constructor(dice: Dice, start: Start, settled: (page: Strokes, to: Follow) => void = () => {}) {
-    [this.dice, this.room] = [dice, new Room(start)];
+    [this.dice, this.room] = [dice, new Room(start, () => 0)];
     this.pages = this.ways.map((way) => {
       const page: Strokes = new Strokes(way, {
         say: () => {},
@@ -66,7 +66,7 @@ export class Table {
   }
   /** The server starts again with all that it has kept. */
   restart(): void {
-    this.room = new Room(clone(this.room.start()));
+    this.room = new Room(clone(this.room.start()), () => 0);
     for (const way of this.ways) {
       way.cut(true);
     }

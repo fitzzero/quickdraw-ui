@@ -21,7 +21,7 @@ const BOARD = {
 
 /** A board with Ada's page, which hears every stroke as others hear it. */
 class Round {
-  readonly room = new Room(BOARD);
+  readonly room = new Room(BOARD, () => 0);
   readonly page = new Copy("p-ada", BOARD);
   private count = 0;
 

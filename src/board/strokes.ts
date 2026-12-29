@@ -1,11 +1,13 @@
 // What this open page does to the drawing, stroke by stroke, and what comes back from others. Its own strokes
 // show at once. The wire gets one after another. When the line breaks on the way, the same stroke goes again
 // once the whole board has come again, and the server knows it by its number. So it's never there twice.
-import type { Change } from "#bones/act";
+import { type Change, isKnown } from "#bones/act";
+import { wrongMake } from "#board/check";
 import { Copy } from "#board/copy";
 import { type Moved, now } from "#board/follow";
-import { isAboutGone } from "#board/sync";
-import type { Beside, Sent, Start, Stroke, Wire } from "#board/wire";
+import { isNewer, type Newer } from "#board/stored";
+import { isAboutGone, LOAD_AGAIN } from "#board/sync";
+import type { Answer, Beside, Sent, Start, Stroke, Wire } from "#board/wire";
 
 /** Where a box is now, by where it was a moment ago. */
 export type Follow = (path: string) => string;
@@ -16,7 +18,6 @@ export interface Shown {
   /** Somebody has to read this. */
   readonly say: (what: string) => void;
 }
-type Reply = Awaited<ReturnType<Wire["send"]>>;
 const NOBODY: Moved = new Map();
 
 export class Strokes {
@@ -46,10 +47,15 @@ export class Strokes {
   get isWaiting(): boolean {
     return this.hasCome && !this.isOpen;
   }
+  /** A newer version has written the board. So this page, or its server, can't read all of it and leaves it alone. */
+  get isOld(): boolean {
+    return this.copy.isOld;
+  }
 
   /** Begins to listen. */
   open(): void {
     this.leave = this.wire.follow((item) => this.hear(item));
+    this.goIfDone();
   }
   /**
    * Nobody looks at the board any more. But it goes on until all that was drawn has arrived, because whoever
@@ -59,7 +65,7 @@ export class Strokes {
     this.isOver = true;
     this.show((path) => path);
   }
-  private hear(item: Start | Stroke): void {
+  private hear(item: Start | Stroke | Newer): void {
     const { copy } = this;
     if ("text" in item) {
       this.isHealing = false;
@@ -67,24 +73,36 @@ export class Strokes {
       // Whatever was on its way has either come along with the board, or it goes again.
       [this.hasCome, this.isOpen, this.isSending] = [true, true, false];
       this.turn += 1;
-    } else if (this.isHealing) {
+    } else if (isNewer(item)) {
+      // The server is too old for the board. What waits here goes to the next one, which comes with the whole board.
+      copy.isOld = true;
+      [this.isOpen, this.isSending] = [false, false];
+      this.turn += 1;
+      this.settleOwn();
       return;
-    } else if (!this.hasCome || item.n > copy.n + 1) {
+    } else if (!("changes" in item) || this.isHealing) {
+      return;
+    } else if (!this.hasCome || item.n > copy.n + 1 || !this.canRepeat(item)) {
       [this.isHealing, this.isOpen, this.isSending] = [true, false, false];
       this.turn += 1;
       this.leave?.();
       this.open();
-      if (this.isOver && copy.mine.length === 0) {
-        this.leave?.();
-      }
       return;
     } else {
       this.say(copy.hear(item));
     }
     this.settle();
-    if (!("text" in item) && item.page !== this.wire.page && !this.isOver) {
+    if ("changes" in item && item.page !== this.wire.page && !this.isOver) {
       this.drew?.(item);
     }
+  }
+  /**
+   * Whether this version can do what somebody else has done. A page that is too old for its board looks closer, so nothing
+   * gets into its drawing that it doesn't know.
+   */
+  private canRepeat({ changes, beside }: Stroke): boolean {
+    const isRead = !this.copy.isOld || wrongMake(changes, beside) === undefined;
+    return changes.every(isKnown) && isRead;
   }
   /**
    * Does something that can be taken back. Says whether all of it could be done. With `whole`, it's all or
@@ -109,7 +127,8 @@ export class Strokes {
     if (stays.length > 0) {
       this.say(`Stays, because somebody has worked on it since: ${stays.join(", ")}`);
     } else if (!did) {
-      this.say(isRedo ? "There is nothing to do again." : "There is nothing to take back.");
+      const nothing = isRedo ? "There is nothing to do again." : "There is nothing to take back.";
+      this.say(this.isOld ? LOAD_AGAIN : nothing);
     }
     this.settleOwn(moved);
   }
@@ -128,10 +147,16 @@ export class Strokes {
   private show(to: Follow): void {
     if (!this.isOver) {
       this.shown.settle(to);
-    } else if (this.copy.mine.length === 0) {
+    }
+    this.goIfDone();
+    void this.send();
+  }
+  /** Whoever doesn't look at the board any more, or is too old for it, only waits until all that was drawn has arrived. */
+  private goIfDone(): void {
+    const isLast = this.isOver || (this.isOld && this.isOpen);
+    if (isLast && this.copy.mine.length === 0) {
       this.leave?.();
     }
-    void this.send();
   }
   /** Sends what waits, one stroke at a time. */
   private async send(): Promise<void> {
@@ -143,7 +168,7 @@ export class Strokes {
     this.isSending = true;
     this.turn += 1;
     const { turn } = this;
-    let reply: Reply | undefined;
+    let reply: Answer | undefined;
     try {
       reply = await wire.send(sent);
     } catch {
@@ -160,10 +185,11 @@ export class Strokes {
       this.settleOwn();
     }
   }
-  private answer({ id }: Sent, reply: Reply): void {
+  private answer({ id }: Sent, reply: Answer): void {
     const why = this.copy.ack(id, reply);
     // Nobody has to hear that a name was taken: the box gets the next one. And one sees when a box is gone.
-    const other = reply.isTaken ? undefined : reply.wrong.find((what) => !isAboutGone(what));
+    const isSeen = reply.isTaken || reply.isGone;
+    const other = isSeen ? undefined : reply.wrong.find((what) => !isAboutGone(what));
     this.say(why ?? other);
     this.settle();
   }
