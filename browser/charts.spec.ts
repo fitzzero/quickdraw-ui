@@ -17,9 +17,8 @@ async function open(page: Page, state: Partial<State> = {}, isPlain = false): Pr
   await countIn(page);
   await runApp(page, "charts-app.ts", [SIZE.width, SIZE.height], isPlain);
   await set(page, state);
-  if (!isPlain) {
-    await rests(page);
-  }
+  // The page shows what is set with its next frame.
+  await (isPlain ? drawn(page) : rests(page));
 }
 const set = (page: Page, state: Partial<State>): Promise<void> =>
   page.evaluate((next) => (window as unknown as Shown).app.set(() => next), state);
