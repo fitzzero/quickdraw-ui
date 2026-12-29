@@ -1,6 +1,6 @@
 // The middle of the lab: all looks of a part side by side, or one of them alone. That one works, as a page does that somebody
 // tries on a board.
-import { stateNow } from "#board/states";
+import { statesNow } from "#board/states";
 import { addressOf, type Asked } from "#lab/address";
 import { filledFor } from "#lab/filled";
 import { type Look, wordsOf } from "#lab/looks";
@@ -46,7 +46,7 @@ export class Shown {
     const { tree, name } = alone;
     this.tried = tryPage(this.alone, {
       ...{ tree, page: name, open, skin, isFilled: fields === "filled" },
-      stateOf: (path) => stateNow(tree, states, path),
+      stateOf: (path) => statesNow(tree, states, path),
       leastOf: (page) => (page === name ? size : undefined),
     });
   }

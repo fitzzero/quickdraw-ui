@@ -202,7 +202,9 @@ export class Panel {
     this.corner.after(die.element);
     return die;
   }
-  paint(paint: Pick<Paint, "tint" | "isDark">): void {
+  paint(paint: Pick<Paint, "tint" | "isDark" | "scheme">): void {
+    // Also for what lies over the board, such as a page that somebody tries.
+    this.host.style.colorScheme = paint.scheme ?? "";
     writeTint(this.board, paint.tint);
     this.die?.paint(paint);
   }

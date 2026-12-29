@@ -1,4 +1,5 @@
 // The window of a page that somebody tries: a shadow root of its own, with the room for the page and what stands around it.
+import { isDark } from "#skin/shades";
 import { inDark, inLight, type Skin } from "#skin/skin";
 import { css } from "#twin/color";
 import { tintOf, writeTint } from "#web/board/tint";
@@ -34,8 +35,10 @@ export class Shell {
   paint(skin: Skin): void {
     this.skin = skin;
     const { host, night } = this;
-    const now = night.matches ? inDark(skin) : inLight(skin);
-    writeTint(host, tintOf(now, night.matches));
+    // A skin with one side stays in that one, whatever the device says.
+    const isNight = skin.dark ? night.matches : isDark(skin.paper);
+    const now = isNight ? inDark(skin) : inLight(skin);
+    writeTint(host, tintOf(now, isNight));
     host.style.setProperty("--paper", css(now.paper.ground));
   }
 }

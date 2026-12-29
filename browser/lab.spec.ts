@@ -40,12 +40,12 @@ test("all parts and pages stand at the left, and all looks of one of them side b
   // Whoever comes without an address gets the first one, and an address for it.
   await isAt(page, "#chats/Chats");
   await expect(looks(page)).toHaveText(["as usual", "empty", "Ask"]);
-  const here = page.getByRole("navigation").getByRole("link", { name: "Chats, 3 looks" });
+  const here = page.getByRole("navigation").getByRole("link", { name: "Chats, 3 states" });
   await expect(here).toHaveAttribute("aria-current", "page");
   await expect(look(page, "empty").getByText("No chats yet.")).toBeVisible();
   await expect(look(page, "as usual").getByText("No chats yet.")).toBeHidden();
   await expect(look(page, "Ask").getByRole("dialog")).toBeVisible();
-  await link(page, "Your chats, 5 looks").click();
+  await link(page, "Your chats, 5 states").click();
   await isAt(page, CHATS);
   await expect(title(page)).toHaveText("Your chats");
   await expect(looks(page)).toHaveCount(5);
@@ -77,7 +77,7 @@ test("a press on a look opens it alone, and it works there", async ({ page }) =>
   await expect(link(page, "Ask")).toBeFocused();
   await page.goBack();
   await expect(dialog).toBeVisible();
-  await link(page, "All 3 looks").click();
+  await link(page, "All 3 states").click();
   await expect(looks(page)).toHaveCount(3);
 });
 
@@ -154,7 +154,7 @@ test("one finds a part by its name, and Enter leads there", async ({ page }) => 
   await open(page);
   const find = page.getByRole("textbox", { name: "Find a part or a page" });
   await find.fill("plan");
-  await expect(page.getByRole("link", { name: /looks?$/ })).toHaveCount(1);
+  await expect(page.getByRole("link", { name: /states?$/ })).toHaveCount(1);
   await page.keyboard.press("Enter");
   await isAt(page, "#menus/Plans");
   await expect(looks(page)).toHaveText(["as usual", "Order", "Plan menu", "New plan"]);
@@ -162,7 +162,7 @@ test("one finds a part by its name, and Enter leads there", async ({ page }) => 
   await expect(page.getByText("Nothing here is called that.")).toBeVisible();
   // By the drawing that it comes from, too.
   await find.fill("one-chat");
-  await expect(link(page, "Messages, 3 looks")).toBeVisible();
+  await expect(link(page, "Messages, 3 states")).toBeVisible();
 });
 
 test("a part says on how many pages it is, and leads there", async ({ page }) => {
@@ -178,16 +178,20 @@ test("nobody gets lost behind an old address, or behind one that somebody has ty
 }) => {
   await open(page, "#chats/Gone?state=long+ago&on=watch");
   await expect(title(page)).toHaveText("Nothing here is called that");
-  await link(page, "Chats, 3 looks").click();
+  await link(page, "Chats, 3 states").click();
   await expect(looks(page)).toHaveCount(3);
   // A look that isn't there any more: one sees all the others, and nothing says that it's alone.
   await open(page, "#chats/Chats?state=long+ago");
   await expect(looks(page)).toHaveCount(3);
-  await expect(page.getByText("All 3 looks")).toBeHidden();
+  await expect(page.getByText("All 3 states")).toBeHidden();
   // The name alone says enough.
   await open(page, "#Messages");
-  await expect(link(page, "Messages, 3 looks")).toHaveAttribute("aria-current", "page");
+  await expect(link(page, "Messages, 3 states")).toHaveAttribute("aria-current", "page");
   await expect(looks(page)).toHaveCount(3);
+  // What is only there for a phone has no entry of its own. Its name leads to the same page, on a phone.
+  await open(page, "#your-chats/Your+chats+phone?light=dark");
+  await isAt(page, "#your-chats/Your+chats?on=phone&light=dark");
+  await expect(title(page)).toHaveText("Your chats");
 });
 
 test.describe("a part of each shape", () => {
@@ -321,7 +325,7 @@ test.describe("on a phone", () => {
     await expect(plans).toBeHidden();
     await link(page, "New plan").tap();
     await expect(page.getByRole("button", { name: /^Create/ })).toBeVisible();
-    await link(page, "All 4 looks").tap();
+    await link(page, "All 4 states").tap();
     await expect(looks(page)).toHaveCount(4);
   });
 
@@ -369,14 +373,14 @@ test("an app of 30 pages with 90 parts is there at once, because it only makes t
   );
   expect(seen).toBeGreaterThan(0);
   expect(laid).toBe(1 + seen);
-  await expect(page.getByRole("link", { name: /looks?$/ })).toHaveCount(120);
+  await expect(page.getByRole("link", { name: /states?$/ })).toHaveCount(120);
   const made = (): Promise<number> => page.locator("figure main").count();
   await expect(looks(page)).toHaveCount(24);
   expect(await made()).toBeLessThan(18);
   await page.locator(".shelf").evaluate((shelf) => shelf.scrollTo(0, shelf.scrollHeight));
   await expect(page.locator("figure").last().locator("main, [role=group]").first()).toBeVisible();
   // As many pages as this don't fit into the window, so they scroll.
-  await link(page, "Part 0, 2 looks").click();
+  await link(page, "Part 0, 2 states").click();
   await page.getByRole("button", { name: "On 30 pages" }).click();
   const last = link(page, "Page 29");
   await expect(last).not.toBeInViewport();

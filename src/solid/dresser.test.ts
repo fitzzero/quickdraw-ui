@@ -31,6 +31,7 @@ const skin = dress(Page, {
       ...{ fill: WHITE, thick: 5, shadow: { far: 2, soft: 10, strong: 1 } },
       hover: { fill: GRAY, rises: 4, leans: 3, ms: 100 },
       press: { rises: -3, leans: 8 },
+      off: { rises: -2 },
     },
     toggle: { fill: WHITE, edge: GRAY, thick: 3, hover: { rises: 1 }, press: { rises: -2 } },
     picture: { fill: WHITE, thick: 4, press: { rises: -6 } },
@@ -163,6 +164,39 @@ it("moves nothing for whoever wants less motion, but a press goes in, and at onc
   expect(see(2000)).toEqual([-3, 2]);
   carpenter.touch([spot], undefined);
   expect(see(2001)).toEqual([0, 5]);
+});
+
+it("lets what nobody can use lie lower, and brings it up as soon as one can", () => {
+  const [{ part, find }, carpenter] = [newPage(), new Carpenter(skin.paper)];
+  const { at } = find("Save");
+  const see = (time: number, isCalm = false): readonly [up: number, side: number | undefined] => {
+    const { all, raised } = draw(carpenter, part, at, { time, isCalm });
+    expect(turnOf(raised)).toBe(0);
+    return [upBy(raised), all[THICK]];
+  };
+  const turn = (isOn: boolean): void => {
+    part.given[at] = isOn ? nothing : null;
+  };
+  // So it is from the beginning, and nothing moves for that.
+  turn(false);
+  expect(see(0)).toEqual([-2, 3]);
+  expect(carpenter.isMoving(part)).toBe(false);
+  // A mouse that rests on it is no hand, and it leans to none.
+  carpenter.touch([{ part, at }], undefined);
+  expect(see(500)).toEqual([-2, 3]);
+  expect(carpenter.isLeaning()).toBe(false);
+  carpenter.touch([], undefined);
+  // It takes as long as back from a press.
+  turn(true);
+  expect(see(1000)).toEqual([-2, 3]);
+  expect(see(1050)).toEqual([-0.5, 4.5]);
+  expect(see(1100)).toEqual([0, 5]);
+  expect(draw(carpenter, part, at, { time: 1200 }).raised).toBeUndefined();
+  // And whoever wants less motion sees it there at once, both ways.
+  turn(false);
+  expect(see(2000, true)).toEqual([-2, 3]);
+  turn(true);
+  expect(see(3000, true)).toEqual([0, 5]);
 });
 
 it("shows the side of a box below its picture, and nothing else of that box", () => {

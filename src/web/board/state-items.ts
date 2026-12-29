@@ -2,7 +2,7 @@
 // them is in here, so that whoever shows them only has to ask for them.
 import { canHold } from "#board/home";
 import { cellAt, numberOf, statesAt } from "#board/lay";
-import { alwaysThere, type Given, newState, turnsTo } from "#board/states";
+import { alwaysThere, type Given, hasState, newState, turnsTo } from "#board/states";
 import { entryAt } from "#bones/address";
 import type { Cell } from "#engine/page";
 import type { Item } from "#web/board/bar";
@@ -30,7 +30,7 @@ export function statesOfPicked(surface: Surface, field: Pick<Field, "ask">): Ite
   });
   const states = (given?.states ?? []).map((says): Item => {
     const press = (): void => surface.choose(picked, given && turnsTo(given, says));
-    return { ...itemFor(says, `state ${says}`, press), isOn: says === given?.is };
+    return { ...itemFor(says, `state ${says}`, press), isOn: hasState(given ?? {}, says) };
   });
   const news = itemFor("New state", "new state", () =>
     field.ask(picked, "New state", (path, words) => addState(surface, path, words)),

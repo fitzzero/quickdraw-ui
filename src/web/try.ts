@@ -21,8 +21,8 @@ export interface TryOptions {
   /** The addresses of what is open at first, for whoever knows that better. */
   readonly open?: readonly string[] | undefined;
   readonly skin: Skin;
-  /** The state that a box shows, by its address, until somebody chooses another one here. */
-  readonly stateOf?: ((path: string) => string | undefined) | undefined;
+  /** The state that a box shows, by its address, or all that hold there at once, until somebody chooses another one here. */
+  readonly stateOf?: ((path: string) => string | readonly string[] | undefined) | undefined;
   /** Fields hold their own words at first, and pictures show one. Without this, they are empty. */
   readonly isFilled?: boolean | undefined;
   /** How large a page is at least. A part that says nothing about that is as large as on the first page that shows it. */

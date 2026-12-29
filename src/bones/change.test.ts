@@ -143,6 +143,16 @@ it("refuses a kind of change that it doesn't know like any other mistake, and do
   const odd = verbs.map((one) => ({ do: one, box: "Chats.Head" }) as unknown as Change);
   const answer = change(chats, [...odd, { do: "remove", box: "Chats.List.Hint" }]);
   expect(wrongOf(answer)).toEqual(verbs.map((one, k) => `line ${k + 1}: unknown change "${one}"`));
+  // An agent can write anything into that list. The others are done all the same.
+  const rename: Change = { do: "rename", box: "Phone", name: "Pocket" };
+  const written = [null, undefined, 7, "x", {}, rename] as unknown as readonly Change[];
+  const next = change(chats, written);
+  expect(wrongOf(next)).toEqual(
+    ["null", ...Array(4).fill("undefined")].map(
+      (one, k) => `line ${k + 1}: unknown change "${one}"`,
+    ),
+  );
+  expect(saysOf(next)).toEqual(["Phone is now called Pocket"]);
   expect(saysOf(answer)).toEqual(["Hint is gone"]);
 });
 

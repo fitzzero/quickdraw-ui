@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
+  globSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -128,6 +129,23 @@ describe("the small app", () => {
     const lines = [drawing, main, html, start].join("").trimEnd().split("\n");
     expect(start).toContain("npx vite");
     expect(lines.length).toBeLessThanOrEqual(60);
+  });
+});
+
+describe("a page that a board fills", () => {
+  const RULE = "overscroll-behavior: none;";
+
+  it("says that a pull to the side never leaves it", () => {
+    expect(read("docs/board.md")).toContain(`html { ${RULE} }`);
+    const boards = globSync("demo/**/main.ts").filter((path) => read(path).includes("openBoard("));
+    expect(boards.length).toBeGreaterThan(1);
+    // Two of them stand side by side in frames, and the things in the garden lean toward a hand.
+    const all = [...boards.map((path) => dirname(path)), "demo/together", "demo/garden"];
+    const ofHtml = /^ *html(?:,\s*body)? \{([^}]*)\}/m;
+    const without = all.filter(
+      (path) => !ofHtml.exec(read(join(path, "index.html")))?.[1]?.includes(RULE),
+    );
+    expect(without).toEqual([]);
   });
 });
 

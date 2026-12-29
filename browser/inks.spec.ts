@@ -18,6 +18,11 @@ const css = (color = 0): string => `#${(color >>> 8).toString(16).padStart(6, "0
 const partsOf = (color: string): readonly number[] =>
   [1, 3, 5].map((from) => Number.parseInt(color.slice(from, from + 2), 16));
 const sideOf = ({ day, night }: Ink, isDark = false): Ink["day"] => (isDark ? night : day);
+const rgb = (color: number): string =>
+  `rgb(${[24, 16, 8].map((by) => (color >>> by) & 255).join(", ")})`;
+/** The color of the dot for an ink, as the menu shows it. */
+const dotColor = (page: Page, name: InkName): Promise<string> =>
+  dot(page, name).evaluate((one) => getComputedStyle(one, "::before").backgroundColor);
 /** The colors of these spots of the window, as somebody sees them. */
 const seenAt = async (page: Page, ...at: readonly (readonly [number, number])[]) =>
   colorsAt(
@@ -183,18 +188,61 @@ test("with keys one gets to each of them, and at night they have the colors of t
   await expect(dot(page, "amber")).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(board.button("Copy for an agent")).toBeVisible();
-  const own = (name: InkName): Promise<string> =>
-    dot(page, name).evaluate((one) => getComputedStyle(one, "::before").backgroundColor);
-  const rgb = (color: number): string =>
-    `rgb(${[24, 16, 8].map((by) => (color >>> by) & 255).join(", ")})`;
   for (const side of ["day", "night"] as const) {
     await page.emulateMedia({ colorScheme: side === "night" ? "dark" : "light" });
     for (const name of names) {
-      await expect.poll(() => own(name)).toBe(rgb(ink(name)[side].board.hand));
+      await expect.poll(() => dotColor(page, name)).toBe(rgb(ink(name)[side].board.hand));
     }
   }
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();
+  expect(board.errors).toEqual([]);
+});
+
+test("an app with a switch says in which light one sees the board, whatever the device does", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await Board.with(page, PAGE);
+  await page.goto("/board/index.html?light=night");
+  const board = Board.on(page);
+  await board.rest();
+  await board.button("Menu").click();
+  const turn = (light?: "day" | "night"): Promise<void> =>
+    page.evaluate((to) => {
+      const own = window as unknown as { board: { setLight: (light?: "day" | "night") => void } };
+      own.board.setLight(to);
+    }, light);
+  /** The board itself, its bars with what is in them, and what a browser draws by itself. */
+  const expectSide = async (side: "day" | "night", scheme: string): Promise<void> => {
+    const { board: around, depths } = ink("bone")[side];
+    await expect.poll(async () => (await seenAt(page, [60, 200]))[0]).toBe(css(around.fill));
+    expect(await dotColor(page, "violet")).toBe(rgb(ink("violet")[side].board.hand));
+    const [raised, own] = await board.part("tools").evaluate((bar) => {
+      const { colorScheme } = getComputedStyle(bar);
+      return [getComputedStyle(bar).getPropertyValue("--raised"), colorScheme];
+    });
+    expect(raised).toBe(`${css(depths[side === "night" ? 1 : 0])}ff`);
+    expect(own).toBe(scheme);
+  };
+  await expectSide("night", "dark");
+  // Somebody turns the switch while the board is open, and the menu stays open.
+  await turn("day");
+  await expectSide("day", "light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await quiet(page);
+  await expectSide("day", "light");
+  await turn("night");
+  await expectSide("night", "dark");
+  // And without one, it goes with the device again.
+  await turn();
+  await expectSide("night", "normal");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expectSide("day", "normal");
+  // Once the board is gone, nothing comes of it.
+  await page.evaluate(() => (window as unknown as { board: { close: () => void } }).board.close());
+  await turn("night");
+  await expect(page.locator("#board > *")).toHaveCount(0);
   expect(board.errors).toEqual([]);
 });
 

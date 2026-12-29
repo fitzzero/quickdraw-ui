@@ -1,7 +1,7 @@
 // One press makes a part out of a box, and one more lets the same box on other pages show it, too.
 import { showThere } from "#board/alike";
 import { numberOf, rectOf } from "#board/lay";
-import { canLiftSome, elsewhereOf, liftAll, saysElsewhere } from "#board/lift-all";
+import { canLiftSome, elsewhereOf, liftAll, saysElsewhere, saysStays } from "#board/lift-all";
 import { besideParts, notesIn } from "#board/parts-row";
 import { stepsThatStay } from "#board/walk";
 import { newNote } from "#web/board/changes";
@@ -16,7 +16,11 @@ import { saysUses, visitNext } from "#web/board/uses";
  */
 export function makeParts(surface: Surface): void {
   const { copy, names, ears } = surface;
-  const { changes, made, moved } = liftAll(copy.shown, names);
+  const { changes, made, moved, stays } = liftAll(copy.shown, names);
+  const [first] = stays;
+  if (first !== undefined) {
+    ears.say(saysStays(first));
+  }
   if (changes.length === 0) {
     return;
   }

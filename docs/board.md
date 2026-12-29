@@ -12,6 +12,8 @@ const board = openBoard(element, { wire: alone(), skin: bones });
 
 `alone()` is a board without a server, for one person. It can begin with a drawing as text, or with [what you have kept of a board](#keep-it-without-a-server). For more people, the app writes a `Wire`: [A server for boards](server.md).
 
+**A page that a board fills needs one line of its own:** `html { overscroll-behavior: none; }`. Without it, a finger that pulls a bar to the side goes back in the history, in Chrome on a touch screen, and the board is gone. That's a matter of the page, so the board can't say it by itself.
+
 **A page can be older than its board,** for example in a tab that has been open since yesterday. Then one can only look at the board, and a sign asks to load the page again. Whoever keeps it meanwhile keeps all of it as it was, also what this page doesn't know. The app has nothing to do for that, with or without a server.
 
 What people can do there is on a page of its own: [Drawing by hand](by-hand.md). An app has nothing to do for any of it. It only has to know that trying a page adds one entry to the browser's history, so the back button of a phone leads back to the board and not out of the app.
@@ -37,6 +39,7 @@ What people say in threads isn't in there. For that, and for a second person, [i
 
 - **`ink: ink("violet")` says what all of it is drawn in,** also one's own hand. `ink` and the list `INKS` come from `/skin`. Without one, the bones are in `bone`: off-black on off-white, and the other way round at night. The drawing stays as it is, and everybody sees it in an ink of their own. Only other people and agents have colors, and nobody gets one that looks like one's own ink.
 - **With `onInk`, people choose their ink in the board's menu,** and the app hears each time that it's another one, so that it can keep its `name`. Without `onInk` there is nothing to choose, because it would be gone the next time.
+- **`light: "night"` says in which light one sees it,** or `"day"`, for an app that has a switch for that. Without it, the board goes with the device. What a browser draws by itself there goes along, such as a scrollbar, and so does a page that somebody tries. Only paper always has the colors of the day.
 - **`corners: { start, end }` puts an element of the app into each upper corner,** such as its menu with the name of the board, and a button to share it. They stand there with the board's own things, and lie over nothing. That's inside of the board's shadow root: their buttons and links look like those of the board, words in a `span` end with dots where there is no room, and no style sheet of the app reaches them. Because they share that shadow root, an unprefixed class name of the app can meet one of the board's own rules, so ids or a prefix spare one that.
 - **`cover: { top: 60 }`** says how much of the upper edge the app itself lies over. Nothing of the board hides behind that.
 - **In a frame of another site,** the board's buttons for copy and paste need `allow="clipboard-read; clipboard-write"`.
@@ -80,6 +83,7 @@ const board = openBoard(element, {
 - **`board.where("Home.Save")`** says where one sees it right now, in pixels of the element.
 - **`board.walk(3)`** goes to the third step, and `board.walk()` back to the board.
 - **`board.setInk(ink)`** draws all of it in another ink, while the board is open.
+- **`board.setLight("day")`** does the same with the light, and `board.setLight()` lets the board go with the device again.
 - **`board.close()`** ends it.
 
 ## A drawn page without a board
@@ -94,4 +98,4 @@ const { tree } = readText(text);
 const page = tryPage(element, { tree, page: "Shop", skin: bones, onLeave: () => page.close() });
 ```
 
-`page.show(tree)` is for a drawing that has changed, and `page.at()` says which page one is on by now. `leastOf: (name) => ({ wide: 616, high: 400 })` says how large a page is at least. That's for a part, which often says nothing about it itself.
+`page.show(tree)` is for a drawing that has changed, and `page.at()` says which page one is on by now. `leastOf: (name) => ({ wide: 616, high: 400 })` says how large a page is at least. That's for a part, which often says nothing about it itself. With `inDark(bones)` from `/skin`, or `inLight(bones)`, a page stays in that light, whatever the device does.

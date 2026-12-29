@@ -5,6 +5,7 @@ import { isOff, isOn, type Part } from "#engine/given";
 import { type Cell, isScroller } from "#engine/page";
 import type { Rect, Shapes } from "#engine/shape";
 import {
+  canGlide,
   canSee,
   GROUND,
   groundOf,
@@ -164,7 +165,7 @@ export class Tailor implements Dresser {
   private glide(part: Part, { at, look }: Cell, to: Settled): readonly [Numbers, Color] {
     const { states } = look;
     const goal = this.numbersFor(to, look);
-    if (!states || (!states.hover && !states.press)) {
+    if (!states || !canGlide(states)) {
       return [goal, to.ink];
     }
     const known = this.before.get(at);

@@ -154,6 +154,7 @@ What an app can import, and through which door. The door is what stands behind t
 /flesh      Far             type
 /flesh      Halo            type
 /flesh      LookPaper       type
+/flesh      OffLook         type
 /flesh      OwnLook         type
 /flesh      Run             type
 /flesh      StateLook       type

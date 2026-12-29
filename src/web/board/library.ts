@@ -158,7 +158,7 @@ export class Library {
       ? []
       : at > 0
         ? [`${all[at]?.look.says}, ${count}`, count]
-        : [`${all.length} looks`];
+        : [`${all.length} states`];
   }
   /** The one after that. A press on those words shows it. */
   next({ name }: Pick<Sheet, "name">): Picture | undefined {

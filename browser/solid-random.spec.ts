@@ -30,7 +30,8 @@ function randomFrom(seed: number): () => number {
   };
 }
 const START: State = {
-  ...{ page: "Shop", things: NAMES, later: [], isNaming: false, isAsking: false, menu: null },
+  ...{ page: "Shop", things: NAMES, later: [], isNaming: false, isShut: false },
+  ...{ isAsking: false, menu: null },
   ...{ note: "one\ntwo", photo: null },
 };
 
@@ -48,8 +49,12 @@ class Walk {
   constructor(page: Page, seed: number) {
     [this.page, this.random] = [page, randomFrom(seed)];
   }
+  /** The engine draws a look in which things have a thickness. */
+  get isSolid(): boolean {
+    return !this.isFlat && !this.isPlain;
+  }
   get canRise(): boolean {
-    return !this.isFlat && !this.isPlain && !this.isCalm;
+    return this.isSolid && !this.isCalm;
   }
   private pick<T>(all: readonly T[]): T {
     return all[Math.floor(this.random() * all.length)] as T;
@@ -153,6 +158,7 @@ class Walk {
     const { move, press, rows, scroll, look, plain, calm, key } = this;
     const others = [
       () => this.set({ isAsking: !this.state.isAsking }),
+      () => this.set({ isShut: !this.state.isShut }),
       () => this.set({ page: this.state.page === "Shop" ? "Notes" : "Shop" }),
       () => this.set({ menu: this.state.menu === null ? this.pick(this.state.things) : null }),
     ];
@@ -189,7 +195,7 @@ for (const seed of [11, 12, 13]) {
       }
       const runs = await quiet(page);
       const way = `after ${says.slice(-6).join(", then ")} (step ${step})`;
-      const asked = [...walk.mouse, walk.canRise] as const;
+      const asked = [...walk.mouse, walk.canRise, walk.isSolid] as const;
       const astray = await page.evaluate(
         (all) => (window as unknown as Hatch).app.astray(...all),
         asked,

@@ -1,9 +1,9 @@
 // A drawing that somebody tries, although no code is behind it: on which page they are, what is open there, what they have
 // typed and turned, and what a press does. None of that is in the drawing, and nothing here changes one. It knows no
 // browser, so every player can use it.
-import { entriesIn, entryAt, find, isIn, join, writtenAt } from "#bones/address";
+import { entriesIn, entryAt, find, insideOf, isIn, join, whole, writtenAt } from "#bones/address";
 import type { Needed } from "#bones/needs";
-import { type Box, type Entry, isSame, type Tree } from "#bones/tree";
+import { type Box, type Entry, isSame, statesOf, statesWith, type Tree } from "#bones/tree";
 import type { Drawing } from "#draw/check";
 import type { Filled } from "#draw/fill";
 import {
@@ -27,8 +27,8 @@ export interface Begin {
   readonly page: string;
   /** The addresses of what is open then, for whoever knows that better. */
   readonly open?: readonly string[] | undefined;
-  /** The state that a box shows until somebody chooses another one here. */
-  readonly stateOf?: ((path: string) => string | undefined) | undefined;
+  /** The state that a box shows, or all that hold there at once, until somebody chooses another one here. */
+  readonly stateOf?: ((path: string) => string | readonly string[] | undefined) | undefined;
   /** Something looks different now. */
   readonly onChange: () => void;
   /** An arrow leads to where a drawing alone can't go. Somebody has to read that. */
@@ -97,10 +97,7 @@ export class Trial {
       rows: (list) => this.rowsIn(list),
       // A row can show something else now, although its item is still the same one.
       shared: {},
-      inState: ({ entry }) => {
-        const [is, isChosen] = this.stateOf(entry.path);
-        return is === undefined ? (isChosen ? [] : undefined) : [is];
-      },
+      inState: ({ entry }) => this.statesAt(entry.path),
     });
     return { drawing: drawn as Drawing, screen: at, values };
   }
@@ -109,11 +106,18 @@ export class Trial {
     const open = choices(drawn, at).filter(({ path, states }) => !states && tops.includes(path));
     return Object.fromEntries(open.map(({ key }) => [key, true]));
   }
-  /** The state that a box shows, and whether somebody has chosen that here. */
-  private stateOf(path: string): readonly [is: string | undefined, isChosen: boolean] {
+  /** The states that hold in a box, once somebody has said so. Without any words about that, it shows its first one. */
+  private statesAt(path: string): readonly string[] | undefined {
     const { drawn, states, how } = this;
     const at = writtenAt(drawn, path);
-    return states.has(at) ? [states.get(at), true] : [how.stateOf?.(at), false];
+    const isChosen = states.has(at);
+    const is = isChosen ? (states.get(at) ?? []) : (how.stateOf?.(at) ?? []);
+    const all = typeof is === "string" ? statesWith(this.insideOf(at), is) : is;
+    return all.length > 0 || isChosen ? all : undefined;
+  }
+  private insideOf(path: string): readonly Box[] {
+    const { drawn } = this;
+    return insideOf(drawn, find(drawn, path).box).map((one) => whole(drawn, one));
   }
   private rowsIn({ entry }: Needed): number {
     let one = entry.parent;
@@ -250,16 +254,17 @@ export class Trial {
     return [...states, ...(onTop.length > 0 ? [{ name: "On top", all: onTop }] : [])];
   }
   private statesOf({ name, path, states = [], isAlwaysInOne = false }: Choice): Looks {
-    const [now] = this.stateOf(path);
-    const is = now ?? (isAlwaysInOne ? states[0] : undefined);
+    const inside = this.insideOf(path);
+    const first = inside.map(statesOf).find((all) => all.length > 0);
+    const now = this.statesAt(path) ?? (isAlwaysInOne ? first : undefined) ?? [];
     const show = (state: string | undefined): void => {
       this.states.set(writtenAt(this.drawn, path), state);
       this.how.onChange();
     };
     const all = states.map((says): Look => {
-      const isOn = says === is;
       // Where something is always there, one can also see that alone.
-      return { says, isOn, choose: () => show(isOn && !isAlwaysInOne ? undefined : says) };
+      const isAgain = !isAlwaysInOne && isSame(statesWith(inside, says), now);
+      return { says, isOn: now.includes(says), choose: () => show(isAgain ? undefined : says) };
     });
     return { name, all };
   }

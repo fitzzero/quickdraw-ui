@@ -86,18 +86,22 @@ export type Mouse = readonly [x: number, y: number];
 export interface Hand {
   /** When it's gone, a thing goes back from where it leans. */
   readonly mouse: Mouse | undefined;
-  /** How much one sees of all that, from 0 to 1. */
+  /** How much of all that there is, from 0 to 1. On the way to a look in which nothing stands out, that's nothing. */
   readonly much: number;
   /** Another picture comes after this one by itself. */
   readonly isMoving: boolean;
   /** Nothing stands turned: on a phone, for whoever wants less motion, or because code says so. */
   readonly isFlat?: boolean;
-  /** On the way from another look: how far that is, from 0 to 1, whether it's a wave, and what the boxes of a part were in it. */
+  /**
+   * On the way from another look: how far that is, from 0 to 1, whether it's a wave, what the boxes of a part were in it, and how
+   * far each of them had come in the last picture of it. From there they go on.
+   */
   readonly way?:
     | {
         readonly part: number;
         readonly wave?: Wave | undefined;
         readonly listOf: (part: Part) => Cells | undefined;
+        readonly cameOf?: (part: Part) => ReadonlyMap<number, Come> | undefined;
       }
     | undefined;
 }
@@ -111,8 +115,11 @@ export interface Stance {
   readonly there: Pose;
   readonly back: Pose;
 }
+/** How far a box has come, in pixels of the page, and by how many degrees it leans at most. */
+export type Come = readonly [rises: number, leans: number];
 /** A box that has come toward the hand. */
 export interface Raised extends Spot {
+  readonly come: Come;
   readonly now: Stance;
   /**
    * The same for its element, while nobody sees that. For a browser, each step of an element is more work than all of the

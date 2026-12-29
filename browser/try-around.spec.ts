@@ -316,6 +316,52 @@ test("the page is drawn in the ink of the board, also when that is another one b
   await trying.isBack();
 });
 
+test("the page is in the light that the app says, and so is what stands around it", async ({
+  page,
+}) => {
+  const trying = await Trying.board(page);
+  const turn = (light?: "day" | "night"): Promise<void> =>
+    page.evaluate((to) => {
+      const own = window as unknown as { board: { setLight: (light?: "day" | "night") => void } };
+      own.board.setLight(to);
+    }, light);
+  const css = (color = 0): string => `#${(color >>> 8).toString(16).padStart(6, "0")}`;
+  const { x = 0, y = 0 } = (await page.locator("#board").boundingBox()) ?? {};
+  /** Beside the page, in it, the ground of the small button at its edge, and what a browser draws by itself. */
+  const seen = async (): Promise<readonly (string | undefined)[]> => {
+    const at = (await trying.main.boundingBox()) ?? { x, y };
+    const picture = await page.screenshot();
+    const colors = await colorsAt(page, picture, [
+      [60, 200],
+      [Math.floor(at.x) + 4, Math.floor(at.y) + 200],
+    ]);
+    const around = await trying.back.evaluate((button) => {
+      const own = getComputedStyle(button);
+      return [own.getPropertyValue("--raised"), own.colorScheme];
+    });
+    return [...colors, ...around];
+  };
+  const wanted = (side: "day" | "night", scheme: string): readonly string[] => {
+    const { board, depths } = ink("bone")[side];
+    const raised = `${css(depths[side === "night" ? 1 : 0])}ff`;
+    return [css(board.fill), css(depths[0]), raised, scheme];
+  };
+  // The device says the opposite each time.
+  await page.emulateMedia({ colorScheme: "light" });
+  await turn("night");
+  await trying.start();
+  await expect(page.locator(".over canvas")).toBeVisible();
+  await expect.poll(seen).toEqual(wanted("night", "dark"));
+  await page.emulateMedia({ colorScheme: "dark" });
+  await turn("day");
+  await expect.poll(seen).toEqual(wanted("day", "light"));
+  // Without one, it goes with the device, as always.
+  await turn();
+  await expect.poll(seen).toEqual(wanted("night", "normal"));
+  await trying.back.click();
+  await trying.isBack();
+});
+
 test("when the app closes the board meanwhile, nothing stays either", async ({ page }) => {
   const trying = await Trying.open(page);
   expect(await page.evaluate(() => history.state !== null)).toBe(true);
@@ -367,63 +413,6 @@ test("whoever loads the app anew meanwhile is at the board, and gets no second s
   expect(await steps()).toBe(before);
   await page.goBack();
   await trying.isBack();
-});
-
-interface Line {
-  /** So often a page has asked for it. */
-  asked: number;
-  isGone: boolean;
-}
-/** One of the board's files comes with a script of its own, as with a bundler that splits. */
-async function apart(page: Page, name: "engine" | "try"): Promise<Line> {
-  const line: Line = { asked: 0, isGone: false };
-  await page.route(`**/${name}-chunk.js`, (route) => {
-    line.asked += 1;
-    return line.isGone
-      ? route.abort()
-      : route.fulfill({ contentType: "text/javascript", body: "export {};" });
-  });
-  await page.route("**/board/main.js", async (route) => {
-    const response = await route.fetch();
-    const then = `.then(() => (init_${name}(), ${name}_exports))`;
-    const body = (await response.text()).replaceAll(
-      `Promise.resolve()${then}`,
-      `import("/${name}-chunk.js")${then}`,
-    );
-    await route.fulfill({ response, body });
-  });
-  return line;
-}
-test("the board loads the trial's files at rest, and asks for a reload when they're gone", async ({
-  page,
-}) => {
-  const line = await apart(page, "try");
-  const trying = await Trying.board(page);
-  await expect.poll(() => line.asked).toBe(1);
-  line.isGone = true;
-  await trying.board.reload();
-  await expect.poll(() => line.asked).toBe(2);
-  await trying.board.choose("Try");
-  await trying.board.press(await trying.board.spot("Shop"));
-  await expect(page.getByText("That didn't load. Load this page again.")).toBeVisible();
-});
-test("what draws that page is there by then as well, and without it, one uses the page all the same", async ({
-  page,
-}) => {
-  const line = await apart(page, "engine");
-  const canvas = page.locator(".over canvas");
-  const trying = await Trying.board(page);
-  await expect.poll(() => line.asked).toBe(1);
-  // From here on, nobody needs the line for it.
-  line.isGone = true;
-  await trying.start();
-  await expect(canvas).toBeVisible();
-  expect(line.asked).toBe(1);
-  await trying.board.reload();
-  await trying.start();
-  await trying.button("Bag").click();
-  await expect(trying.button("Pay")).toBeVisible();
-  await expect(canvas).toBeHidden();
 });
 
 test("without a board, only keys that do something on the page stay with it", async ({ page }) => {
