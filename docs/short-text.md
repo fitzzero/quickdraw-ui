@@ -106,7 +106,7 @@ console.log(lost.map(({ path }) => short(tree, path)));
 - **A `tree` is plain data that nobody changes.** `boxes` are those at the top, each with its `name`, its facts, and what is `inside`. `arrows` each go `from` one box `to` another, by whole addresses. `change` gives back a new one.
 - **`entries(tree)`** has every box with its whole address, its `path`, in the order in which they are written.
 - **`find(tree, "Home.Save")`** is the box that this address means. It throws when there is none, and when it could be two.
-- **`short(tree, path)`** is the shortest address that still means that box, for whoever reads it. When there is no such box, `path` comes back as it is.
+- **`short(tree, path)`** is the shortest address that still means that box, for whoever reads it. It never throws. When there is no such box, it's one that means no other either.
 
 ## From a board into a file
 

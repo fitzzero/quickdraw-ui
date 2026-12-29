@@ -130,13 +130,10 @@ export function find(tree: Tree, address: string): Entry {
 }
 
 /**
- * The shortest address that still means the box at this path. A part used again also names its screen. When there is no such box,
- * the path comes back as it is.
+ * The shortest address that still means the box at this path. A part used again also names its screen. A path can also lead to no
+ * box of the drawing, because what is in such a part stands only once in there. Then it's the shortest one that means no other box.
  */
 export function short(tree: Tree, path: string, withScreen = false): string {
-  if (!entryAt(tree, path)) {
-    return path;
-  }
   const names = path.split(".");
   const last = names.pop() ?? path;
   const longer = names.map((name) => `${name}.${last}`);
