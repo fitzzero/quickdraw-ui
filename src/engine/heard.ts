@@ -20,8 +20,8 @@ export const isToldInside = ({ list, isThere, words }: Part, { at, end }: Cell):
     .some((one) => isThere[one.at] && (one.rows ? hasWords(one.rows) : isSpoken(words[one.at])));
 
 /**
- * Whether nobody hears of a box: of a sign that stands there alone, of a face right beside its name, and of small boxes that
- * only show how much there is of something. What somebody can use is never one of them.
+ * Whether nobody hears of a box: of a sign in the drawing that stands there alone, of a face right beside its name, and of
+ * small boxes that only show how much there is of something. What somebody can use is never one of them.
  */
 export function isMute(part: Part, cell: Cell): boolean {
   const { at, box, holds, rows } = cell;
@@ -32,11 +32,11 @@ export function isMute(part: Part, cell: Cell): boolean {
     return false;
   }
   const words = part.words[at] ?? "";
-  return isPicture(box.kind)
-    ? words.trim() === ""
-      ? isInNamed(part, cell)
-      : isBesideName(part, cell, words.trim())
-    : words.trim() !== "" && !isSpoken(words);
+  if (isPicture(box.kind)) {
+    return words.trim() === "" ? isInNamed(part, cell) : isBesideName(part, cell, words.trim());
+  }
+  // One that code gives is what somebody has written, such as a message that is nothing but 👍.
+  return words.trim() !== "" && words === box.words && !isSpoken(words);
 }
 const canPress = (given: unknown): boolean => typeof handsOf(given).onPress === "function";
 /** Whether a row can have anything to say. */

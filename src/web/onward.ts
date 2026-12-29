@@ -85,8 +85,9 @@ export class Onward {
   private resting: Element | undefined;
   /** With which step somebody has pressed something last. */
   private readonly turns = new WeakMap<Element, number>();
-  /** The field that somebody comes from, and the button that they have pressed last. */
-  private from: FieldElement | undefined;
+  /** The field that somebody comes from. */
+  from: FieldElement | undefined;
+  /** The button that they have pressed last. */
   private button: Element | undefined;
 
   constructor(

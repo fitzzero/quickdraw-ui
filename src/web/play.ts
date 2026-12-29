@@ -253,7 +253,8 @@ export class Player implements Stage {
   }
   /** Another page in the place of this one. */
   private write(page: Filled): void {
-    this.root.replaceChildren(this.canvas, this.sheets.letters.probe);
+    const { twin } = this;
+    twin.elementAt(twin.part, 0).remove();
     this.takeOver(page);
   }
   /** The same page in another drawing. */

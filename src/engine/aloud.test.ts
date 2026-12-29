@@ -1,0 +1,274 @@
+import { expect, it } from "vitest";
+import {
+  box,
+  button,
+  column,
+  type Drawing,
+  drawing,
+  each,
+  field,
+  link,
+  picture,
+  row,
+  screen,
+  text,
+  title,
+} from "#draw/index";
+import { type ListAt, newsIn, notesIn, sentenceOf, wordsIn } from "#engine/aloud";
+import { newPart, type Part, rowsOf, take } from "#engine/given";
+import { List } from "#engine/list";
+import { prepare } from "#engine/page";
+import { bones } from "#skin/bones";
+
+const nothing = (): void => undefined;
+/** A page that runs, but only as far as anybody hears it. `show` changes it and gives back all that is new in its chats. */
+function run(drawn: unknown): {
+  readonly show: (values: object) => readonly string[];
+  readonly notes: () => readonly string[];
+} {
+  const { list: whole, lists } = {
+    list: newPart(prepare(drawn as Drawing, "Home", bones)),
+    lists: new Map<Part, Map<number, List>>(),
+  };
+  const listAt: ListAt = (part, at) => lists.get(part)?.get(at);
+  const fill = (part: Part, values: unknown): void => {
+    take(part, values);
+    const own = lists.get(part) ?? new Map<number, List>();
+    lists.set(part, own);
+    for (const cell of part.list.cells) {
+      if (cell.rows) {
+        const list = own.get(cell.at) ?? new List(cell.rows, cell.pitch);
+        own.set(cell.at, list);
+        for (const one of list.give(part.isThere[cell.at] ? rowsOf(part, cell) : undefined)) {
+          fill(one, list.valuesOf(one));
+        }
+      }
+    }
+  };
+  return {
+    show: (values) => {
+      fill(whole, values);
+      return [...newsIn(whole, listAt)].map(({ list, number }) => {
+        const one = list.rowAt(number);
+        return sentenceOf([...(one ? wordsIn(one, listAt) : [])].map(([, words]) => words));
+      });
+    },
+    notes: () => [...notesIn(whole, listAt)],
+  };
+}
+
+it("puts words together so that one hears where each of them ends", () => {
+  expect(sentenceOf([])).toBe("");
+  expect(sentenceOf(["Ada", "Let's go!", "12:31"])).toBe("Ada, Let's go! 12:31");
+  expect(sentenceOf([" Reconnecting… ", "Try again"])).toBe("Reconnecting… Try again");
+});
+
+it("knows a note from all else that lies on top", () => {
+  const Page = drawing({
+    Home: screen({
+      Main: column.rest({ Heading: title("Home"), Code: text("ABC").rest }),
+      Toast: row.over("Home").at("bottom")({
+        Icon: text("✓"),
+        Says: text,
+        Undo: button("Undo").onlyIn("undo"),
+        Close: button("✕"),
+      }),
+      Offline: text("Reconnecting…").over("Home").at("top").onlyIn("offline"),
+      Copied: text("Copied").over("Main").below("Code").onlyIn("copied"),
+      Badge: text.over("Main").at("top right"),
+      News: button.row.over("Home").at("top").onlyIn("news")({ Face: picture, From: text }),
+      New: button("New chat").over("Main").at("bottom right"),
+      Menu: column.over("Home").at("top right")({
+        Profile: link("Profile"),
+        Out: button("Sign out"),
+      }),
+      Find: column.over("Home").at("top left")({
+        Hint: text("Find somebody"),
+        Name: field("Name"),
+      }),
+      Sure: column.over("Home").at("middle")({ Ask: title("Sure?"), Yes: button("Yes") }),
+      Pick: column.over("Home").at("bottom left")({
+        How: text("Which one?"),
+        ...{ One: button("One"), Two: button("Two"), Three: button("Three") },
+      }),
+      Chat: column.over("Home").at("bottom right")({
+        Topic: title("Chat"),
+        Lines: column.high(100).scrollsFromTheEnd({ Line: text.many }),
+      }),
+    }),
+  });
+  const { show, notes } = run(Page);
+  const none = {
+    ...{ Toast: null, Badge: null, Menu: null, Find: null, Sure: null, Pick: null, Chat: null },
+  };
+  const press = { onPress: nothing };
+  Object.assign(none, {
+    New: press,
+    News: {
+      ...{ onPress: nothing, says: "Open" },
+      Face: { src: undefined, letter: "E", says: "Ella" },
+      From: "New message from Ella",
+    },
+  });
+  show({ is: null, ...none });
+  expect(notes()).toEqual([]);
+  show({
+    is: ["offline", "copied", "news"],
+    ...none,
+    Toast: { is: "undo", Says: "Message deleted", Undo: press, Close: press },
+    Badge: "3",
+  });
+  // A sign is only to look at, and so is a number alone. And of what one can press, one hears what has words.
+  // The last one is a button as a whole.
+  expect(notes()).toEqual([
+    ...["Copied", "Message deleted, Undo", "Reconnecting…"],
+    "Ella, New message from Ella",
+  ]);
+  show({
+    is: null,
+    ...{ Toast: null, Badge: null },
+    Menu: { Profile: "/", Out: press },
+    Find: { Name: { value: "", onType: nothing } },
+    Sure: { Yes: press },
+    Pick: { One: press, Two: press, Three: press },
+    Chat: { Line: each(["Hello"], (says) => says) },
+  });
+  expect(notes()).toEqual([]);
+});
+
+it("takes each row for a note where a whole list lies on top, unless one can press them", () => {
+  const Page = drawing({
+    Home: screen({
+      Main: box.rest,
+      Toast: row.many.over("Home").at("bottom")({ Says: text, Close: button("✕") }),
+      Place: text.many.over("Home").at("top"),
+    }),
+  });
+  const { show, notes } = run(Page);
+  const toasts = (...all: readonly string[]): object =>
+    each(all, (says) => ({ Says: says, Close: nothing }));
+  show({ Toast: toasts("Saved", "Sent"), Place: each([], () => "") });
+  expect(notes()).toEqual(["Saved", "Sent"]);
+  show({
+    Toast: toasts(),
+    Place: each(["Harbour", "Library"], (says) => ({ says, onPress: nothing })),
+  });
+  expect(notes()).toEqual([]);
+});
+
+const Chat = drawing({
+  Home: screen({
+    Lines: column.rest.scrollsFromTheEnd({
+      Line: column.many({
+        Head: row.onlyIn("theirs")({ Face: picture, Name: text }),
+        Says: text,
+        Like: button("Like"),
+      }),
+      Coming: column.many({ Says: text }),
+    }),
+    Others: column.high(100).scrolls({ Other: text.many }),
+  }),
+});
+const lines = (...all: readonly (readonly [id: number, says: string, who?: string])[]): object =>
+  each(
+    all.map(([id, says, who]) => ({ id, says, who })),
+    ({ says, who }) => ({
+      is: who === undefined ? null : "theirs",
+      Face: { src: undefined, letter: "A", says: who ?? "" },
+      Name: who ?? "",
+      Says: says,
+      Like: nothing,
+    }),
+  );
+const chat = (line: object, coming: object = lines(), other: readonly string[] = []): object => ({
+  Line: line,
+  Coming: coming,
+  Other: each(other, (says) => says),
+});
+
+it("hears what comes in at the end of a chat, and nothing that has been there before it", () => {
+  const { show } = run(Chat);
+  // The page is loaded, and then come its messages.
+  expect(show(chat(lines()))).toEqual([]);
+  expect(show(chat(lines([5, "Hi", "Ada"], [6, "Hello"])))).toEqual([]);
+  // Whoever has written it says so in words, and the picture beside them says the same. Nobody hears of each button.
+  expect(show(chat(lines([5, "Hi", "Ada"], [6, "Hello"], [7, "Coming?", "Ben"])))).toEqual([
+    "Ben, Coming?",
+  ]);
+  // The same once more says nothing new.
+  expect(show(chat(lines([5, "Hi", "Ada"], [6, "Hello"], [7, "Coming?", "Ben"])))).toEqual([]);
+  // Older ones come in above. One that has been on its way for long is new all the same.
+  expect(
+    show(
+      chat(
+        lines(
+          ...([
+            [3, "Old", "Ada"],
+            [4, "Older", "Ada"],
+            [5, "Hi", "Ada"],
+            [6, "Hello"],
+            [8, "Yes!", "Cleo"],
+            [7, "Coming?", "Ben"],
+            [9, "👍", "Ada"],
+          ] as const),
+        ),
+      ),
+    ),
+  ).toEqual(["Cleo, Yes!", "Ada, 👍"]);
+  // Another chat.
+  expect(show(chat(lines([21, "Lunch?", "Dan"], [22, "Sure", "Ella"])))).toEqual([]);
+  // And one that is empty, until somebody writes the first message.
+  expect(show(chat(lines()))).toEqual([]);
+  expect(show(chat(lines([30, "First!", "Dan"])))).toEqual(["Dan, First!"]);
+});
+
+it("knows a message that has only changed its list, and leaves out a list that opens at its top", () => {
+  const { show } = run(Chat);
+  show(chat(lines([1, "Hi", "Ada"]), lines([2, "On my way"])));
+  expect(show(chat(lines([1, "Hi", "Ada"], [2, "On my way"], [3, "Good", "Ben"])))).toEqual([
+    "Ben, Good",
+  ]);
+  show(chat(lines([1, "Hi", "Ada"]), lines(), ["One", "Two"]));
+  expect(show(chat(lines([1, "Hi", "Ada"]), lines(), ["One", "Two", "Three"]))).toEqual([]);
+});
+
+it("hears a message in the list of its day", () => {
+  const Days = drawing({
+    Home: screen({
+      Days: column.rest.scrollsFromTheEnd({
+        Day: column.many({ When: text, Line: column.many({ Says: text }) }),
+      }),
+    }),
+  });
+  const { show } = run(Days);
+  const days = (
+    ...all: readonly (readonly [day: string, ...says: readonly string[]])[]
+  ): object => ({
+    Day: each(
+      all.map(([id, ...says]) => ({ id, says })),
+      ({ id, says }) => ({ When: id, Line: each(says, (one) => ({ Says: one })) }),
+    ),
+  });
+  show(days(["Monday", "One"], ["Tuesday", "Two", "Three"]));
+  expect(show(days(["Monday", "One"], ["Tuesday", "Two", "Three", "Four"]))).toEqual(["Four"]);
+  expect(
+    show(days(["Monday", "One"], ["Tuesday", "Two", "Three", "Four"], ["Wednesday", "Five"])),
+  ).toEqual(["Wednesday, Five"]);
+});
+
+it("knows the words of a row that nobody has made yet", () => {
+  const Long = drawing({
+    Home: screen({
+      Lines: column.rest.scrollsFromTheEnd({ Line: row.many.high(40)({ Says: text }) }),
+    }),
+  });
+  const { show } = run(Long);
+  const many = (count: number): object => ({
+    Line: each(
+      Array.from({ length: count }, (_, id) => id),
+      (id) => ({ Says: `Line ${id}` }),
+    ),
+  });
+  show(many(500));
+  expect(show(many(501))).toEqual(["Line 500"]);
+});

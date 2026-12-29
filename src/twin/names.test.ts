@@ -174,9 +174,9 @@ it("says nothing of small boxes that only show how much there is of something", 
   expect(page()).toMatchObject({
     "Full, all": 'div role="list" aria-label="Full" aria-hidden="true"',
     "Left, all": 'div role="list" aria-label="Left" aria-hidden="true"',
-    // Here, words can come at any moment.
+    // Here, words can come at any moment. And this one, code has given: it can also be all that somebody has written.
     "Star, all": 'div role="list" aria-label="Star"',
-    Sign: 'span aria-hidden="true"',
+    Sign: "span",
   });
   // Whatever somebody can press, they have to hear.
   expect(page(nothing)).toMatchObject({

@@ -1,0 +1,204 @@
+// Whoever can't see a page hears what comes by itself: a note such as "Message sent", and what others write in a chat. An app
+// writes nothing for that.
+import { expect, type Locator, type Page, test } from "playwright/test";
+import type { App, Line, State } from "./aloud-app";
+import { runApp } from "./run-app";
+import { button, draft, messages, openTalk, write } from "./talk";
+
+type Shown = Window & { app: App };
+const set = (page: Page, change: Partial<State>): Promise<void> =>
+  page.evaluate((to) => (window as unknown as Shown).app.set(to), change);
+const said = (page: Page): Promise<readonly string[]> =>
+  page.evaluate(() => (window as unknown as Shown).app.said);
+/** The place that a screen reader listens to. Nobody sees it. */
+const place = (page: Page): Locator => page.getByRole("log");
+/** It says what comes as soon as it has been quiet for so long. */
+const QUIET = 600;
+
+/** Time only goes by when a test says so. So it knows for certain what somebody has heard by then. */
+async function open(page: Page, before: Partial<State> = {}): Promise<void> {
+  page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
+  await page.clock.install();
+  await runApp(page, "aloud-app.ts", [390, 600], true);
+  await set(page, before);
+  await page.evaluate(() => (window as unknown as Shown).app.play(true));
+  await page.clock.pauseAt(Date.now() + 60_000);
+}
+/** What one has heard once it has been quiet again. */
+async function heard(page: Page): Promise<readonly string[]> {
+  await page.clock.runFor(QUIET);
+  return await said(page);
+}
+const line = (id: Line["id"], says: string, name = ""): Line => ({ id, name, says });
+async function add(page: Page, ...lines: readonly Line[]): Promise<void> {
+  const { lines: before } = await page.evaluate(() => (window as unknown as Shown).app.state());
+  await set(page, { lines: [...before, ...lines] });
+}
+
+test("a note that comes by itself is said once", async ({ page }) => {
+  await open(page);
+  // The place for it is there before anything comes. A screen reader hears nothing of one that has only come now.
+  await expect(place(page)).toHaveCount(1);
+  await expect(place(page)).toHaveAttribute("aria-live", "polite");
+  await expect(place(page)).toBeEmpty();
+  await set(page, { note: "Message sent" });
+  expect(await heard(page)).toEqual(["Message sent, Undo"]);
+  // Nothing about it is new.
+  await set(page, { isOffline: false });
+  await add(page, line(3, "Fine."));
+  expect(await heard(page)).toEqual(["Message sent, Undo", "Fine."]);
+  // It says something else, without going away before.
+  await set(page, { note: "Message deleted" });
+  expect(await heard(page)).toHaveLength(3);
+  // It goes, and comes again.
+  await set(page, { note: null });
+  expect(await heard(page)).toHaveLength(3);
+  await set(page, { note: "Message deleted" });
+  expect((await heard(page)).slice(2)).toEqual(["Message deleted, Undo", "Message deleted, Undo"]);
+  // Nobody finds an old one on the page.
+  await expect(place(page)).toHaveText(/Message deleted/);
+  await page.clock.runFor(10_000);
+  await expect(place(page)).toBeEmpty();
+});
+
+test("nobody hears a note that is gone at once, or that only counts on", async ({ page }) => {
+  await open(page);
+  await set(page, { isOffline: true });
+  await page.clock.runFor(100);
+  await set(page, { isOffline: false });
+  expect(await heard(page)).toEqual([]);
+  for (const left of [9, 8, 7]) {
+    await set(page, { note: `Trying again in ${left} s` });
+    expect(await heard(page)).toEqual(["Trying again in 9 s, Undo"]);
+  }
+});
+
+test("a note that was there already says nothing, also on the next page", async ({ page }) => {
+  await open(page, { isOffline: true });
+  expect(await heard(page)).toEqual([]);
+  await set(page, { on: "Tides" });
+  await expect(page.locator("h1")).toHaveText("Tides");
+  expect(await heard(page)).toEqual([]);
+  // But one that comes along with a page is new.
+  await set(page, { on: "Chat", note: "Saved" });
+  expect(await heard(page)).toEqual(["Saved, Undo"]);
+  await expect(place(page)).toHaveCount(1);
+  await page.evaluate(() => (window as unknown as Shown).app.close());
+  await expect(place(page)).toHaveCount(0);
+});
+
+test("one hears what others write, and only what is new", async ({ page }) => {
+  await open(page);
+  await add(page, line(3, "Me too!", "Ben"));
+  expect(await heard(page)).toEqual(["Ben, Me too!"]);
+  // Older ones come in above, and somebody writes at the same moment.
+  const { lines } = await page.evaluate(() => (window as unknown as Shown).app.state());
+  const older = [line(-1, "Hi", "Ada"), line(0, "Hello", "Ben")];
+  await set(page, { lines: [...older, ...lines, line(4, "👍", "Cleo")] });
+  expect((await heard(page)).slice(1)).toEqual(["Cleo, 👍"]);
+  // Another chat has been loaded.
+  await set(page, { lines: [line(21, "Lunch?", "Dan"), line(22, "Sure.", "Ella")] });
+  expect(await heard(page)).toHaveLength(2);
+});
+
+test("nobody hears their own message, whenever it comes back, and by whatever id", async ({
+  page,
+}) => {
+  await open(page);
+  const field = page.getByRole("textbox", { name: "Write a message" });
+  await field.fill("Good morning");
+  await field.press("Enter");
+  await expect(field).toHaveValue("");
+  // The server has it only now.
+  await page.clock.runFor(2000);
+  await add(page, line("mine", "Good morning"));
+  expect(await heard(page)).toEqual([]);
+  const { lines } = await page.evaluate(() => (window as unknown as Shown).app.state());
+  await set(page, { lines: lines.map((one) => (one.id === "mine" ? { ...one, id: 7 } : one)) });
+  expect(await heard(page)).toEqual([]);
+  // Somebody else says the same.
+  await add(page, line(8, "Good morning", "Ada"));
+  expect(await heard(page)).toEqual(["Ada, Good morning"]);
+});
+
+test("one hears a message that is still being written as a whole, and then what is added to it", async ({
+  page,
+}) => {
+  await open(page);
+  const { lines } = await page.evaluate(() => (window as unknown as Shown).app.state());
+  const writes = async (says: string): Promise<void> => {
+    await set(page, { lines: [...lines, line(3, says, "Ada's agent")] });
+    await page.clock.runFor(200);
+  };
+  for (const says of ["", "Low", "Low tide is", "Low tide is at 13:20."]) {
+    await writes(says);
+  }
+  expect(await heard(page)).toEqual(["Ada's agent, Low tide is at 13:20."]);
+  await writes("Low tide is at 13:20. So we");
+  await writes("Low tide is at 13:20. So we go at noon.");
+  expect((await heard(page)).slice(1)).toEqual(["So we go at noon."]);
+});
+
+test("one hears what comes in at the end of a long list, also far away from there", async ({
+  page,
+}) => {
+  const lines = Array.from({ length: 1000 }, (_, id) => line(id, `Ship ${id}`));
+  await open(page, { on: "Log", lines });
+  const ships = page.getByRole("group", { name: "Ships" });
+  await expect(ships.getByText("Ship 999", { exact: true })).toBeVisible();
+  await ships.evaluate((view) => {
+    view.scrollTop = -20_000;
+  });
+  // The last ones go once a browser has said that somebody has scrolled.
+  await page.clock.runFor(1000);
+  await expect(ships.getByText("Ship 999", { exact: true })).toHaveCount(0);
+  // Rows that only come into sight are nothing new.
+  expect(await heard(page)).toEqual([]);
+  await add(page, line(1000, "A lantern ship"));
+  expect(await heard(page)).toEqual(["A lantern ship"]);
+  await expect(ships.getByText("A lantern ship")).toHaveCount(0);
+});
+
+test("in the chat of the demo, one hears the others and not oneself", async ({ page }) => {
+  await openTalk(page);
+  await page.evaluate(() => {
+    const all: string[] = [];
+    Object.assign(window, { app: { said: all } });
+    const watcher = new MutationObserver((changes) => {
+      for (const { addedNodes } of changes) {
+        all.push(...[...addedNodes].map(({ textContent }) => textContent ?? ""));
+      }
+    });
+    watcher.observe(document.querySelector("[role=log]") as Element, { childList: true });
+  });
+  await write(page, "The boat is here.", "Ben");
+  await expect.poll(() => said(page)).toEqual(["Ben, The boat is here."]);
+  await draft(page).fill("On my way");
+  await draft(page).press("Enter");
+  // It goes from one list to another once the server has it.
+  await expect(messages(page).getByRole("listitem").last()).toHaveText(/On my way\s*Sent$/);
+  await button(page, "Older messages").click();
+  await expect(messages(page).getByRole("listitem")).toHaveCount(112);
+  await write(page, "Bring the lamps.", "Cleo");
+  await expect.poll(() => said(page)).toEqual(["Ben, The boat is here.", "Cleo, Bring the lamps."]);
+});
+
+test("a browser tells a screen reader of that place", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chrome says what it tells one");
+  await open(page);
+  await set(page, { note: "Message sent" });
+  await heard(page);
+  const client = await page.context().newCDPSession(page);
+  const { nodes } = await client.send("Accessibility.getFullAXTree");
+  const log = nodes.find(({ role }) => role?.value === "log");
+  const about = Object.fromEntries(
+    (log?.properties ?? []).map(({ name, value }) => [name, value.value]),
+  );
+  expect(about).toMatchObject({ live: "polite", relevant: "additions" });
+  const wordsOf = (id: string): readonly unknown[] => {
+    const node = nodes.find(({ nodeId }) => nodeId === id);
+    const own = node?.role?.value === "StaticText" ? [node.name?.value] : [];
+    return [...own, ...(node?.childIds ?? []).flatMap(wordsOf)];
+  };
+  expect(wordsOf(log?.nodeId ?? "")).toEqual(["Message sent, Undo"]);
+});

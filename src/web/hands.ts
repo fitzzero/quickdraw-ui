@@ -87,7 +87,7 @@ export class Hands {
   constructor(root: HTMLElement, stage: Stage, signal: AbortSignal) {
     this.root = root;
     this.stage = stage;
-    this.own = new Own(() => stage.update(), signal);
+    this.own = new Own(root, stage, signal);
     this.turning = new Turning(signal);
     this.tops = new Tops(root, stage, signal);
     this.onward = new Onward(root, stage, this.tops, this.own, signal);
@@ -187,6 +187,7 @@ export class Hands {
   settle(): boolean {
     this.tops.settle();
     const isWaiting = this.stage.twin.settle(this.own.isNow);
+    this.own.settle();
     this.onward.settle();
     return isWaiting;
   }
@@ -215,7 +216,7 @@ export class Hands {
     const given = this.givenTo(element);
     if (given) {
       this.onward.press(element);
-      this.own.press(() => press(given));
+      this.own.press(() => press(given), this.onward.from);
     }
   }
 

@@ -5,7 +5,7 @@
 // A long list has only the rows around those that one sees. There, all are equally high. So a row stands
 // at its number times that, and nobody needs the others for it.
 import type { Each, Item } from "#draw/needs";
-import { newPart, type Part } from "#engine/given";
+import { newPart, type Part, take } from "#engine/given";
 import type { Cell, Cells } from "#engine/page";
 
 /**
@@ -85,6 +85,35 @@ export class List {
   /** Whether the last change of the page has taken the item with this id out of here. It can stand in another list now. */
   hasLost(id: Id): boolean {
     return this.isFresh && this.numberOf(id) < 0 && this.old.some((item) => idOf(item) === id);
+  }
+
+  /**
+   * The numbers of those that have come with the last change of the page, behind one that was there before. Whatever stands
+   * before all of them is older. Without any of them, it's another list, or it has only been loaded now. But a single one can
+   * also be the first that somebody writes.
+   */
+  get news(): readonly number[] {
+    const { all, old, isFresh } = this;
+    if (!isFresh || (old.length === 0 && all.length !== 1)) {
+      return [];
+    }
+    const known = new Set(old.map(idOf));
+    const isKnown = (item: Item): boolean => known.has(idOf(item));
+    const first = all.findIndex(isKnown);
+    return first < 0 && old.length > 0
+      ? []
+      : all.flatMap((item, number) => (number > first && !isKnown(item) ? [number] : []));
+  }
+  /** The row with this number, or where that doesn't exist, another one that nobody ever sees. It only says the same. */
+  rowAt(number: number): Part | undefined {
+    const row = this.there.get(number);
+    if (row || !(number in this.all)) {
+      return row;
+    }
+    const { row: show, shared } = this.given;
+    const unseen = newPart(this.cells);
+    take(unseen, show(this.all[number] as never, shared as never));
+    return unseen;
   }
 
   /** Takes what `each` gave. Says which rows have to run: new ones, and those that show something else. */
