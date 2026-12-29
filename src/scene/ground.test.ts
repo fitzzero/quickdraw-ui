@@ -138,6 +138,30 @@ it("has room for everything up to the last bit, however different it is, and non
   }
 });
 
+it("moves nobody while numbers go up and down, also on a floor that is full or too full", () => {
+  const roll = dice(61);
+  for (const taken of [0.6, 0.9, 1, 1.3, 2]) {
+    const ground = new Ground(FLOOR, AHEAD);
+    const some = Array.from({ length: 15 }, () => 0.3 + roll() ** 2 * 5);
+    const by = (taken * FLOOR.holds) / some.reduce((sum, one) => sum + one, 0);
+    const base = some.map((size, id) => ({ id, size: size * by }));
+    const first = ground.arrange(base);
+    let moved = 0;
+    for (let update = 0; update < 200; update++) {
+      const now = ground.arrange(
+        base.map(({ id, size }) => ({ id, size: size * (0.93 + roll() * 0.14) })),
+      );
+      expect(meet(now)).toEqual([]);
+      const isElsewhere = [...now].some(([id, feet]) => {
+        const [[x, z], [u, v]] = [middleOf(feet), middleOf(first.get(id) as Feet)];
+        return Math.hypot(x - u, z - v) > 1;
+      });
+      moved += isElsewhere ? 1 : 0;
+    }
+    expect(moved, `${taken}`).toBe(0);
+  }
+});
+
 it("goes from a full floor to a too full one without a jump, and covers more and more of it", () => {
   const ground = new Ground(FLOOR, AHEAD);
   const all = [9, 8, 7, 7, 6, 5, 5, 4, 4, 3, 3, 2, 1].map((size, id) => ({ id, size }));
@@ -151,8 +175,8 @@ it("goes from a full floor to a too full one without a jump, and covers more and
     expect(part - last).toBeLessThan(last === 0 ? 1 : 0.011);
     last = part;
   }
-  expect(last).toBeGreaterThan(0.9);
-  expect(last).toBeLessThan(0.95);
+  expect(last).toBeGreaterThan(0.85);
+  expect(last).toBeLessThan(0.9);
 });
 
 it("remembers for a while where something was, and gives that away when there is no other room", () => {

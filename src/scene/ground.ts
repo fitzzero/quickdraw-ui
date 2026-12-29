@@ -27,7 +27,12 @@ const CELLS = [64, 144, 324, 900, 2500];
 /** So much of its cells something covers, and the rest is the alley around it. It has room to grow up to the second part. */
 export const [COVERS, MOST] = [0.8, 0.96];
 /** However much too full a floor is, that's how much of it is covered at most. So there's always some room between two of them. */
-const CLOSE = 0.94;
+const CLOSE = 0.88;
+/**
+ * Where nothing is as large as its number says anyway, something can need so much more than has room at its place, and stays there a
+ * bit too small. Otherwise all of them would go elsewhere with every second number.
+ */
+const CRAMPED = 1.1;
 /** So much more than its cells hold something can need when it comes, or it would take one more for nearly nothing. */
 const ROUND = 1.1;
 /** What needs a lot less than it has gets a smaller place. */
@@ -193,7 +198,8 @@ export class Ground {
     const last = this.places.get(id);
     if (last) {
       const has = last.wide * last.deep;
-      if (covers <= has * cw * cd * MOST && cells >= Math.floor(has * LESS)) {
+      const most = has * cw * cd * MOST * (this.tight < 1 ? CRAMPED : 1);
+      if (covers <= most && cells >= Math.floor(has * LESS)) {
         return true;
       }
     }
@@ -285,7 +291,8 @@ function tightFor({ wide, deep, holds, each }: Floor, things: readonly Takes[]):
   if (taken <= holds) {
     return 1;
   }
-  const [own, most] = [holds * each, CLOSE * wide * deep];
+  const own = holds * each;
+  const most = Math.max(CLOSE * wide * deep, own * 1.02);
   const covers = most - (most - own) * (holds / taken);
   return Math.min(1, covers / (taken * each));
 }
