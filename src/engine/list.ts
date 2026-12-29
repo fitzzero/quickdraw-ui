@@ -4,7 +4,7 @@
 //
 // A long list has only the rows around those that one sees. There, all are equally high. So a row stands
 // at its number times that, and nobody needs the others for it.
-import type { Item, Rows } from "#draw/needs";
+import type { Each, Item } from "#draw/needs";
 import { newPart, type Part } from "#engine/given";
 import type { Cell, Cells } from "#engine/page";
 
@@ -20,8 +20,9 @@ export const isLong = ({ pitch = 0 }: Pick<Cell, "pitch">, count: number): boole
 const SLACK = 16;
 
 export type Id = string | number;
-export const idOf = (item: Item): Id => (typeof item === "object" ? item.id : item);
-const NOTHING: Rows<unknown> = { items: undefined, row: () => undefined, shared: undefined };
+/** In data from a server, an item can be `null`. That one has no id, and may cost its own row, but not the page. */
+export const idOf = (item: Item | null): Id => (typeof item === "object" ? (item?.id as Id) : item);
+const NOTHING: Each<unknown> = { items: undefined, row: () => undefined, shared: undefined };
 
 export class List {
   /** The boxes of one row. */

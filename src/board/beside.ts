@@ -2,8 +2,9 @@
 // both use it).
 import { arrange } from "#board/arrange";
 import { MAX_PLACES } from "#board/check";
+import { followNote, mapNote, type Moved, now, onlyThere } from "#board/follow";
 import { nowSince, type StepSince } from "#board/since";
-import { type Moved, now, takeBack } from "#board/stroke";
+import { takeBack } from "#board/stroke";
 import type { Beside, Note, Who } from "#board/wire";
 import type { Change, Did } from "#bones/act";
 import { around, entryAt, isIn } from "#bones/address";
@@ -175,6 +176,7 @@ export function normalizeNote(note: Note, by?: Who): ActiveNote | undefined {
     ...(note.at !== undefined && { at: [note.at[0] || 0, note.at[1] || 0] as const }),
     ...(author !== undefined && { by: author }),
     ...(note.asks && { asks: true }),
+    ...(note.step && { step: note.step }),
   };
 }
 
@@ -250,14 +252,33 @@ export function moveBesideState(
   for (const [path, place] of nextPlaces) {
     places.set(path, place);
   }
+  const there = onlyThere(moved);
   for (const [id, note] of notes) {
-    if (note.on !== undefined) {
-      const to = now(note.on, moved);
-      if (to !== note.on) {
-        notes.set(id, { ...note, on: to });
-      }
+    const next = followNote(note, there);
+    if (next !== note) {
+      notes.set(id, next);
     }
   }
+}
+
+/** What stands beside a drawing. */
+export interface Maps {
+  readonly places: ReadonlyMap<string, readonly [number, number]>;
+  readonly notes: ReadonlyMap<string, ActiveNote>;
+}
+/** The same after a stroke, in maps of its own, and whether the stroke itself changes something of it. */
+export function besideThen(
+  { places: were, notes: had }: Maps,
+  moved: Moved,
+  beside: Beside | undefined,
+  by?: Who,
+): Maps & { readonly isOther: boolean } {
+  if (!beside && moved.size === 0) {
+    return { places: were, notes: had, isOther: false };
+  }
+  const [places, notes] = [new Map(were), new Map(had)];
+  moveBesideState(moved, places, notes);
+  return { places, notes, isOther: applyBeside(beside, places, notes, by) };
 }
 
 function undoPlaces(
@@ -297,7 +318,7 @@ function restoredNote(
   here: (path: string) => string,
   current: ActiveNote | undefined,
 ): Note | undefined {
-  const restored: Note = prev.on === undefined ? prev : { ...prev, on: here(prev.on) };
+  const restored = mapNote(prev, here);
   const canStand =
     restored.says === null || restored.on === undefined || Boolean(entryAt(afterTree, restored.on));
   return canStand && !isSame(current, normalizeNote(restored)) ? restored : undefined;
@@ -421,6 +442,8 @@ export interface Undone {
   readonly stays: readonly string[];
   /** Boxes that have other addresses after it. */
   readonly moved?: Moved;
+  /** Why it can't be taken back right now. */
+  readonly why?: string | undefined;
 }
 
 /** Shared undo calculation over one ordered stroke timeline (`Room` and `Copy` both use it). */
@@ -462,7 +485,8 @@ function ownActiveIndices(
 ): readonly number[] {
   const gone = new Set<string>(passed);
   for (const one of timeline) {
-    if (one.undoes !== undefined) {
+    // A page only takes back what is its own.
+    if (one.undoes !== undefined && one.page === page) {
       gone.add(one.undoes);
     }
   }

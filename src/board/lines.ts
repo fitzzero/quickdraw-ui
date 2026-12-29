@@ -34,21 +34,24 @@ import {
   widenRowArrows,
   WORD_X,
 } from "#board/settle";
-import { splitBoardLines, splitColonFree, splitQuotedClause, unquote } from "#board/split-lines";
+import {
+  splitBoardLines,
+  splitColonFree,
+  splitQuotedClause,
+  unquote,
+  withNames,
+} from "#board/split-lines";
 import type { Beside } from "#board/wire";
-import { change } from "#bones/lines";
+import { change, type WrongLine } from "#bones/lines";
 import { type Box, isForPages, type Tree } from "#bones/tree";
 import { bare, head, split } from "#bones/words";
 
-export interface Wrong {
-  readonly line: number;
-  readonly what: string;
-}
+export { withNames };
 
 export interface ToldBoard {
   readonly beside: Beside;
   readonly did: readonly string[];
-  readonly wrong: readonly Wrong[];
+  readonly wrong: readonly WrongLine[];
   readonly others: string;
 }
 
@@ -63,7 +66,7 @@ interface Ctx extends NoteBook {
 
 /** Takes the lines about the board. The others go on to `change`, and keep their numbers. */
 export function tellBoard(lies: Lies, lines: string, newId: () => string): ToldBoard {
-  const [tasks, others] = splitBoardLines(lies, lines);
+  const [tasks, others] = splitBoardLines(lies, withNames(lies, lines));
   const pre = others === "" ? undefined : change(lies.tree, others);
   const [hadOn, liveOn, goneIds] = seedOnNotes(
     lies.notes,
@@ -79,7 +82,7 @@ export function tellBoard(lies: Lies, lines: string, newId: () => string): ToldB
     return { beside: goneNotesBeside(goneIds), did: [], wrong: [], others };
   }
   const failedLines = new Set(pre?.wrong.map((w) => w.line));
-  const [did, wrong]: [string[], Wrong[]] = [[], []];
+  const [did, wrong]: [string[], WrongLine[]] = [[], []];
   for (const [line, said] of tasks) {
     const res = runLine(ctx, said);
     if (typeof res === "string") {
@@ -273,17 +276,20 @@ function updateSpotWords(ctx: Ctx, spot: Spot, nextSays: string): void {
   }
 }
 
+/** A name can have some of its signs in quotes, such as `"→" Paid`. So only a quote without another one is open. */
+const isOpen = (said: string): boolean => said.split('"').length % 2 === 0;
+
 function runPut(ctx: Ctx, rest: string): readonly [string] | string {
   const pair = rest.includes(":") ? parseHeadPair(rest) : splitColonFree(rest);
   if (!pair || pair[0] === "") {
     return "write `set Help: below Sign in`";
   }
   const [subj, clause] = pair;
-  if (subj.startsWith('"')) {
-    const q = unquote(subj);
-    if (q === undefined) {
-      return "missing closing quote";
-    }
+  const q = unquote(subj);
+  if (q === undefined && isOpen(subj)) {
+    return "missing closing quote";
+  }
+  if (q !== undefined) {
     const w = findWord(ctx.spots, q);
     if (w) {
       return placeHeadingOrSpot(ctx, clause, w);
@@ -443,11 +449,11 @@ function readTarget(ctx: Ctx, clause: string): readonly [Axis, Spot, string] | s
   if (raw === "") {
     return `missing what it stands ${axis[2]}`;
   }
-  if (raw.startsWith('"')) {
-    const q = unquote(raw);
-    if (q === undefined) {
-      return "missing closing quote";
-    }
+  const q = unquote(raw);
+  if (q === undefined && isOpen(raw)) {
+    return "missing closing quote";
+  }
+  if (q !== undefined) {
     const w = findWord(ctx.spots, q);
     return w ? [axis, w, JSON.stringify(w.note?.says ?? q)] : missWord(ctx, q);
   }

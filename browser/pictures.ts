@@ -9,17 +9,24 @@ import {
 } from "playwright/test";
 
 /**
- * A photo of a page whose clock stands still, with all that has been drawn by now. Firefox only hands a canvas on with the next
- * picture of its real screen, and nobody waits for that one here: `requestAnimationFrame` belongs to the clock that the test has
- * stopped. So without this, a quick step now and then shows the picture before. The time of an animation goes on all the same.
+ * The browser has shown two more pictures on its real screen, and has said by then whatever it only says with those: that
+ * something is scrolled, or has another size. `requestAnimationFrame` belongs to the clock that a test has stopped, but the
+ * time of an animation goes on all the same.
  */
-export async function photoOf(page: Page, how?: PageScreenshotOptions): Promise<Buffer> {
-  await page.evaluate(async () => {
+export const onScreen = (page: Page): Promise<void> =>
+  page.evaluate(async () => {
     // It ends with one picture of the screen, and only the one after that comes when everything is handed on.
     for (let left = 2; left > 0; left--) {
       await document.body.animate([], 1).finished;
     }
   });
+/**
+ * A photo of a page whose clock stands still, with all that has been drawn by now. Firefox only hands a canvas on with the next
+ * picture of its real screen, and nobody waits for that one here. So without this, a quick step now and then shows the picture
+ * before.
+ */
+export async function photoOf(page: Page, how?: PageScreenshotOptions): Promise<Buffer> {
+  await onScreen(page);
   return page.screenshot(how);
 }
 
@@ -54,6 +61,11 @@ interface Loosely {
   readonly allow?: number;
   readonly plain?: number;
   readonly sides?: readonly Side[];
+  /**
+   * Where a browser stretches letters that it has already, as on a panel at an angle. That makes them paler, and by how much depends on
+   * the font. So there it's enough when a color is the same on average, over a pixel and those around it.
+   */
+  readonly stretched?: readonly Side[];
 }
 
 /**
@@ -65,11 +77,11 @@ export async function expectSame(
   page: Page,
   info: TestInfo,
   pictures: { readonly html: Buffer; readonly engine: Buffer },
-  { reach = 1, close = CLOSE, allow = 0, plain = 4, sides = [] }: Loosely = {},
+  { reach = 1, close = CLOSE, allow = 0, plain = 4, sides = [], stretched = [] }: Loosely = {},
 ): Promise<void> {
   const html = await read(page, pictures.html);
   const engine = await read(page, pictures.engine);
-  const asked = { html, engine, reach, close, plain, sides, bands: BANDS };
+  const asked = { html, engine, reach, close, plain, sides, stretched, bands: BANDS };
   const { pixels, total, first } = await page.evaluate(findMoved, asked);
   const limit = Math.floor(total * allow);
   if (pixels > limit) {
@@ -155,6 +167,7 @@ function findMoved({
   close,
   plain,
   sides,
+  stretched,
   bands,
 }: {
   html: ImageData;
@@ -163,23 +176,30 @@ function findMoved({
   close: number;
   plain: number;
   sides: readonly Side[];
+  stretched: readonly Side[];
   bands: number;
 }): Moved {
   const { width, height } = one;
-  /** The darkest and the lightest of a color around a pixel. */
-  const around = ({ data }: ImageData, x: number, y: number, color: number): [number, number] => {
-    let [least, most] = [255, 0];
+  /** The darkest and the lightest of a color around a pixel, and the average. */
+  const around = (
+    { data }: ImageData,
+    x: number,
+    y: number,
+    color: number,
+  ): readonly [least: number, most: number, average: number] => {
+    let [least, most, sum, count] = [255, 0, 0, 0];
     for (let down = Math.max(0, y - reach); down <= Math.min(height - 1, y + reach); down++) {
       for (let right = Math.max(0, x - reach); right <= Math.min(width - 1, x + reach); right++) {
         const near = data[(down * width + right) * 4 + color] ?? 0;
         [least, most] = [Math.min(least, near), Math.max(most, near)];
+        [sum, count] = [sum + near, count + 1];
       }
     }
-    return [least, most];
+    return [least, most, sum / count];
   };
-  const isSide = (x: number, y: number): boolean => {
+  const isIn = (all: readonly Side[], x: number, y: number): boolean => {
     const [right, down] = [x / devicePixelRatio, y / devicePixelRatio];
-    return sides.some(
+    return all.some(
       (side) =>
         right >= side.left - 1 && right <= side.right && down >= side.top && down <= side.bottom,
     );
@@ -188,13 +208,14 @@ function findMoved({
   const isSame = (x: number, y: number, color: number): boolean => {
     const at = (y * width + x) * 4 + color;
     const [a = 0, b = 0] = [one.data[at], other.data[at]];
-    if (Math.abs(a - b) <= plain || (Math.abs(a - b) <= bands && isSide(x, y))) {
+    if (Math.abs(a - b) <= plain || (Math.abs(a - b) <= bands && isIn(sides, x, y))) {
       return true;
     }
-    const [[leastA, mostA], [leastB, mostB]] = [
-      around(one, x, y, color),
-      around(other, x, y, color),
-    ];
+    const [leastA, mostA, averageA] = around(one, x, y, color);
+    const [leastB, mostB, averageB] = around(other, x, y, color);
+    if (Math.abs(averageA - averageB) <= close && isIn(stretched, x, y)) {
+      return true;
+    }
     // In the middle of a plain color, nothing is soft.
     const isPlain = mostA - leastA <= 2 && mostB - leastB <= 2;
     const isNear =
@@ -207,9 +228,14 @@ function findMoved({
       found.push(`${x},${y}`);
     }
   };
+  // Nearly all of them are the same number in both, and then nothing is left to look at. With three pixels for each one of the
+  // page, that's nine million in a picture.
+  const [here, there] = [new Uint32Array(one.data.buffer), new Uint32Array(other.data.buffer)];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      look(x, y);
+      if (here[y * width + x] !== there[y * width + x]) {
+        look(x, y);
+      }
     }
   }
   return { pixels: found.length, total: width * height, first: found.slice(0, 8) };

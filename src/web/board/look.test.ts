@@ -20,7 +20,7 @@ function surfaceWith({ pages, words }: Placed, pane: Pane): Surface {
   const text = pages.map(({ name, wide, high }) => `${name}: screen, ${wide} x ${high}\n`);
   const places = Object.fromEntries(pages.map(({ name, x, y }) => [name, [x, y] as const]));
   const notes = words.map((one, k) => ({ ...one, id: `n${k}` }));
-  const room = new Room({ n: 0, text: text.join("\n"), beside: { places, notes } });
+  const room = new Room({ n: 0, text: text.join("\n"), beside: { places, notes } }, () => 0);
   const nothing = (): void => {};
   const surface = new Surface(
     {
@@ -69,7 +69,7 @@ it("shows the whole board as near as it fits, with headings that one can read", 
     const board = placed(anyBoard(dice));
     for (const pane of [DESK, PHONE]) {
       const surface = surfaceWith(board, pane);
-      look(surface, "all");
+      look(surface, "");
       const { goal } = surface;
       if (!goal) {
         expect(board.pages.length + board.words.length).toBe(0);
@@ -100,7 +100,7 @@ it("goes no further away for a remark that is longer than a phone is wide", () =
   const says = "Ask first whether somebody who isn't signed in may see any of these";
   const zoomWith = (words: Placed["words"]): number => {
     const surface = surfaceWith({ pages, words }, PHONE);
-    look(surface, "all");
+    look(surface, "");
     return surface.goal?.zoom ?? 0;
   };
   expect(zoomWith([{ says, at: [0, -120] }])).toBeCloseTo(zoomWith([]), 2);
@@ -118,7 +118,7 @@ it("keeps the whole board clear of the die when the pages fit beside or above it
   }));
   const surface = surfaceWith({ pages, words: [] }, pane);
   surface.die = () => die;
-  look(surface, "all");
+  look(surface, "");
   const goal = surface.goal as View;
   for (const sheet of surface.sheets.all) {
     expect(common(rectOnPane(goal, pane, rectOn(sheet)), die)).toBe(0);
@@ -155,7 +155,7 @@ it("begins with everything, as long as one can tell the pages apart", () => {
     [rows(2), PHONE],
   ] as const) {
     const surface = first(board, pane);
-    look(surface, "all");
+    look(surface, "");
     expect(surface.view).toEqual(surface.goal);
   }
 });

@@ -4,6 +4,7 @@ import { expect, type Locator, type Page, test } from "playwright/test";
 import { menu } from "./menus";
 import type { App, State } from "./menus-app";
 import { runApp } from "./run-app";
+import { enter } from "./waits";
 
 type Desk = Window & { readonly app: App };
 const set = (page: Page, change: Partial<State>): Promise<void> =>
@@ -27,7 +28,7 @@ function always(name: string, use: (page: Page) => Promise<void>): void {
 }
 /** Opens the menu from the keyboard. */
 async function open(page: Page): Promise<void> {
-  await more(page).press("Enter");
+  await enter(more(page));
   await expect(field(page, "First")).toBeFocused();
 }
 

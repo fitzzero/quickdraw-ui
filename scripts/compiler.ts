@@ -17,11 +17,21 @@ export class Compiler {
   /** What stands in that file. */
   code = "";
   private version = 0;
-  /** The shared files know no browser, and neither does what it reads. A page of an app takes `tsconfig.json`. */
-  constructor(file: string, settings = "tsconfig.shared.json") {
+  /**
+   * The shared files know no browser, and neither does what it reads. A page of an app takes `tsconfig.json`. `beside` are other
+   * files that are only here, by their paths.
+   */
+  constructor(
+    file: string,
+    settings = "tsconfig.shared.json",
+    beside: Readonly<Record<string, string>> = {},
+  ) {
     this.file = resolve(file);
+    const others = new Map(Object.entries(beside).map(([path, code]) => [resolve(path), code]));
+    // A file with the same path can really be there, and all compilers share what they have read.
+    const own = `only here ${++texts}`;
     const read = (name: string): string | undefined =>
-      name === this.file ? this.code : ts.sys.readFile(name);
+      name === this.file ? this.code : (others.get(name) ?? ts.sys.readFile(name));
     const { config } = ts.readConfigFile(settings, (name) => ts.sys.readFile(name)) as {
       config: unknown;
     };
@@ -33,11 +43,12 @@ export class Compiler {
         noUnusedParameters: false,
       }),
       getScriptFileNames: () => [this.file],
-      getScriptVersion: (name) => (name === this.file ? String(this.version) : "0"),
+      getScriptVersion: (name) =>
+        name === this.file ? String(this.version) : others.has(name) ? own : "0",
       getScriptSnapshot: (name) => ts.ScriptSnapshot.fromString(read(name) ?? ""),
       getCurrentDirectory: () => resolve("."),
       getDefaultLibFileName: ts.getDefaultLibFilePath,
-      fileExists: (name) => name === this.file || ts.sys.fileExists(name),
+      fileExists: (name) => name === this.file || others.has(name) || ts.sys.fileExists(name),
       readFile: read,
     };
     this.editor = ts.createLanguageService(host, KNOWN);

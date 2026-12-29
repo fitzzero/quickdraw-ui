@@ -22,7 +22,7 @@ Pay: screen, 200 x 300
 const PLACES = { Home: [0, 0], Cart: [260, 90], Pay: [490, 420] } as const;
 /** All three pages in sight. Says how many pixels of the window one of the board is. */
 async function allOf(board: Board): Promise<number> {
-  await board.look("all");
+  await board.look("");
   return (await board.where("Home")).wide / 200;
 }
 /** Takes a page by its name, and brings it to this place of the board, or so far beside it in the window. */
@@ -194,7 +194,7 @@ test.describe("with all of its motion", () => {
     const board = await Board.with(page, text, { Home: [0, 0], Cart: [480, 0] });
     await page.clock.pauseAt(new Date("2026-01-01T11:00:00"));
     board.pass = (milliseconds) => page.clock.runFor(milliseconds);
-    await board.look("all");
+    await board.look("");
     await board.pass(2000);
     const all = async (): Promise<readonly number[]> => {
       const rects = names.map((name) => `Home.${name}`).concat("Cart.Total");
@@ -244,7 +244,7 @@ test("whoever watches sees the same lines, in that person's color", async ({ pag
   await page.setViewportSize({ width: 1600, height: 760 });
   const [ada, ben] = await Board.together(page, PAGES);
   for (const board of [ada, ben]) {
-    await board.look("all");
+    await board.look("");
   }
   const { x, y, wide } = await ben.where("Home");
   const between: Point = [x + wide + 14, y];

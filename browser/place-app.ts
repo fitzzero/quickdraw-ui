@@ -20,7 +20,7 @@ import {
 import type { Screen } from "@fitzzero/quickdraw-ui/engine";
 import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
-import { type How, type Place, play } from "@fitzzero/quickdraw-ui/web";
+import { type ShowOptions, type PagePlace, play } from "@fitzzero/quickdraw-ui/web";
 
 export interface Chat {
   readonly id: string;
@@ -43,7 +43,7 @@ export interface Going {
 export interface App {
   /** Goes to a page, there and back. */
   readonly go: (page: Name, how: Going) => void;
-  readonly place: () => Place;
+  readonly place: () => PagePlace;
   /** The chats that the lists have. Without any, they're on their way, and there are gray lines. */
   readonly set: (chats: readonly Chat[] | undefined) => void;
   /** Goes on to a page as the README says it, so that the browser can go back. */
@@ -196,7 +196,7 @@ const app: App = {
   go: (name, { at, chats: others = chats, skin }) => {
     [shown, chats] = [name, others];
     seen.length = 0;
-    playing.show(pageOf(name), { at: at as How["at"], skin: skin && SKINS[skin] });
+    playing.show(pageOf(name), { at: at as ShowOptions["at"], skin: skin && SKINS[skin] });
   },
   place: () => playing.place(),
   set: (all) => {

@@ -4,6 +4,7 @@ import { readText } from "#bones/text";
 import type { TriedLab } from "../demo/tried/main";
 import { appInRows } from "./app";
 import { WINDOWS } from "./trying";
+import { enter, nothingFor, quiet } from "./waits";
 
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: WINDOWS.phone });
 
@@ -270,8 +271,7 @@ test("after a push with a finger, a key still presses that button", async ({
   await touch("touchMove", { x: x + 17, y: y - 80 });
   await touch("touchEnd");
   expect((await back.boundingBox())?.y).toBe(y - 100);
-  await back.focus();
-  await page.keyboard.press("Enter");
+  await enter(back);
   await expect(page.getByRole("main")).toHaveCount(0);
 });
 
@@ -297,9 +297,9 @@ test("while nothing happens on the page, nothing runs", async ({ page }) => {
   await expect(page.locator(".frame canvas")).toBeVisible();
   const asked = (): Promise<number> =>
     page.evaluate(() => (window as unknown as { asked: () => number }).asked());
-  await page.waitForTimeout(400);
+  await quiet(page);
   const before = await asked();
-  await page.waitForTimeout(600);
+  await nothingFor(page, 600);
   expect(await asked()).toBe(before);
 });
 

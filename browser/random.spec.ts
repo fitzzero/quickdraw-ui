@@ -44,7 +44,7 @@ for (const { hand, run } of all) {
     const isChrome = browserName === "chromium";
     test.skip(hand === "finger" && !isChrome, "Only Chrome lets a test do that");
     test.skip(run >= ELSEWHERE && !isChrome, "That's enough for the others");
-    test.setTimeout(150_000);
+    test.slow();
     const size = hand === "mouse" ? { width: 900, height: 660 } : { width: 390, height: 780 };
     await page.setViewportSize(size);
     const text = startOf(hand, run);
@@ -94,8 +94,7 @@ async function expectWhatIsSaid(board: Board, info: TestInfo): Promise<void> {
   const { page } = board;
   const picture = async (): Promise<Buffer> => {
     // Letters get new pictures a moment after the last step of zooming.
-    await page.waitForTimeout(250);
-    await board.rest();
+    await board.quiet();
     // A remark is open for a moment, and after that it's only a dot. Both see that one.
     return page.screenshot({
       style: ".bar, .say, .tip, .hint, .bubble, .line { visibility: hidden }",
@@ -129,7 +128,7 @@ async function expectWhatIsSaid(board: Board, info: TestInfo): Promise<void> {
   const engine = await look();
   await board.reload();
   // With so many pages that one couldn't tell them apart, a board begins with the first of them.
-  await board.look("all");
+  await board.look("");
   await expectSame(page, info, { html: await look(), engine });
   expect((await board.kept()).text).toBe(text);
 }

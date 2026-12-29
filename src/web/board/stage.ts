@@ -6,12 +6,10 @@ import { mark, markAside } from "#web/board/marks";
 import { type Paint, READABLE } from "#web/board/paint";
 import { Painting } from "#web/board/painting";
 import { onPaper } from "#web/board/print";
-import type { Surface } from "#web/board/surface";
+import { PACE, type Surface } from "#web/board/surface";
 import { onDensity } from "#web/density";
 import { type BoardPainter, newBoardPainter } from "#web/letters/painter";
 
-/** In so many milliseconds, the view or a page does two thirds of its way. */
-const PACE = 70;
 /** So long after the last step somebody still zooms. */
 const REST = 140;
 /** So long somebody waits at most for the board to come back. */
@@ -21,6 +19,11 @@ const GONE_AFTER = 1000;
 /** So many times it asks for a place on another canvas, and before each time it waits so much longer. */
 const [TRIES, PAUSE] = [5, 250];
 
+/** The walk through the drawing, in each picture: before anything moves, and after that. */
+interface Walks {
+  readonly step: (passed: number) => boolean;
+  readonly look: () => void;
+}
 export class Stage {
   /** The one that it draws on, and the first one, which hands press. Mostly they are the same. */
   private canvas: HTMLCanvasElement;
@@ -30,6 +33,7 @@ export class Stage {
   private readonly others: Company["others"];
   private readonly voices: Company["voices"];
   private readonly die: { readonly place: () => void };
+  private readonly walk: Walks | undefined;
   /** Called before each picture. */
   private readonly before: () => void;
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -63,6 +67,7 @@ export class Stage {
       readonly field: Field;
       readonly company: Company;
       readonly die: { readonly place: () => void };
+      readonly walk?: Walks;
       readonly signal: AbortSignal;
       readonly onGone?: (isGone: boolean) => void;
     },
@@ -75,12 +80,8 @@ export class Stage {
       parts.company.others,
       parts.company.voices,
     ];
-    [this.paint, this.die, this.signal, this.onGone] = [
-      paint,
-      parts.die,
-      parts.signal,
-      parts.onGone,
-    ];
+    [this.paint, this.signal, this.onGone] = [paint, parts.signal, parts.onGone];
+    [this.die, this.walk] = [parts.die, parts.walk];
     this.painting = new Painting(paint);
     this.painter = this.newPainter();
     onDensity(() => this.wake(), parts.signal);
@@ -278,13 +279,15 @@ export class Stage {
     this.asked = 0;
     const passed = this.pass(time);
     this.before();
-    const { surface, painter, canvas, paint } = this;
-    const { pane } = surface;
+    const { surface, painter } = this;
     const moves = [
-      ...[this.moveView(passed), this.glide(passed), this.others.step(passed)],
+      // What opens with a step does so in this picture already.
+      ...[this.walk?.step(passed), this.moveView(passed), this.glide(passed)],
+      this.others.step(passed),
       ...[surface.angle.step(passed), this.shine(passed)],
       surface.library?.step(passed),
     ];
+    this.walk?.look();
     if (surface.view.zoom !== this.zoom) {
       this.zoom = surface.view.zoom;
       this.restsAt = time + REST;
@@ -294,10 +297,7 @@ export class Stage {
     this.field.place();
     this.others.place();
     this.die.place();
-    const [wide, high] = [pane.wide, pane.high].map((size) => Math.round(size * paint.density));
-    if (wide && high && (canvas.width !== wide || canvas.height !== high)) {
-      [canvas.width, canvas.height] = [wide, high];
-    }
+    this.fit();
     const isZooming = time < this.restsAt && this.hasDrawn;
     if (painter?.isReady()) {
       this.draw(painter, isZooming);
@@ -309,6 +309,15 @@ export class Stage {
       this.wake();
     } else if (painter) {
       this.warm(painter);
+    }
+  }
+  /** The canvas has as many pixels as the window. */
+  private fit(): void {
+    const { canvas, paint, surface } = this;
+    const { pane } = surface;
+    const [wide, high] = [pane.wide, pane.high].map((size) => Math.round(size * paint.density));
+    if (wide && high && (canvas.width !== wide || canvas.height !== high)) {
+      [canvas.width, canvas.height] = [wide, high];
     }
   }
   private draw(painter: BoardPainter, isZooming: boolean): void {
@@ -349,30 +358,25 @@ export class Stage {
   /** The view goes to where it should be. Says whether it's still on its way. */
   private moveView(passed: number): boolean {
     const { surface } = this;
-    const { goal, view } = surface;
-    if (!goal) {
-      return false;
+    const { goal, playing } = surface;
+    const isMoving = surface.move(passed);
+    if (goal && playing && passed === Number.POSITIVE_INFINITY) {
+      // A step that is there at once is one picture. On the board, the bars and the mouse still need the ones after it.
+      this.zoom = surface.view.zoom;
     }
-    const share = shareOf(passed);
-    const next: Surface["view"] = {
-      x: view.x + (goal.x - view.x) * share,
-      y: view.y + (goal.y - view.y) * share,
-      zoom: view.zoom * (goal.zoom / view.zoom) ** share,
-    };
-    const away = Math.hypot(goal.x - next.x, goal.y - next.y) * goal.zoom;
-    const isThere = away < 0.4 && Math.abs(goal.zoom / next.zoom - 1) < 0.001;
-    surface.view = isThere ? goal : next;
-    surface.goal = isThere ? undefined : goal;
-    return !isThere;
+    return isMoving;
   }
   /** Boxes go to where they belong. While a hand is down, that's where they would be after it. */
   private glide(passed: number): boolean {
-    const { sheets, act, showing } = this.surface;
+    const { sheets, act, showing, playing } = this.surface;
+    // As with the view: only a step of a walk is one picture. On the board, the bar of what is selected goes to its box with
+    // the picture after this one. Without that, it would lie over the box, and nobody could take it.
+    const isAtOnce = playing !== undefined && passed === Number.POSITIVE_INFINITY;
     let isMoving = false;
     for (const sheet of sheets.all) {
       const ghost = showing?.ghosts.find(({ page }) => page === sheet.name);
       sheet.glide.follow(ghost?.laid ?? sheet.laid, ghost);
-      isMoving = sheet.glide.step(passed) || isMoving;
+      isMoving = (sheet.glide.step(passed) && !isAtOnce) || isMoving;
       isMoving = (!act && goTo(sheet, passed)) || isMoving;
     }
     this.surface.isMoving = isMoving || act !== undefined;

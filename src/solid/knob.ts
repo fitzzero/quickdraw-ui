@@ -1,5 +1,5 @@
 // The knob of a switch as a thing of its own. The engine and a browser draw it from this.
-import { mixColor } from "#flesh/numbers";
+import { mixColor } from "#skin/mix";
 import type { Color, Settled } from "#skin/skin";
 
 const [WHITE, BLACK, SHADE] = [0xffffffff, 0x000000ff, 0x00000099];

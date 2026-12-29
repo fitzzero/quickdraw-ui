@@ -1,6 +1,7 @@
 // What things that lean cost, in counts, because those are the same on every machine.
 import { expect, test } from "playwright/test";
 import { costs, countIn, layoutsOf, NOTHING, PICTURE, rests } from "./counts";
+import { nothingFor } from "./waits";
 
 test.beforeEach(({ page }) => countIn(page));
 
@@ -21,7 +22,7 @@ test("where things lean toward the mouse, its moves are one picture for each fra
   await rests(page);
   // It's up, and the mouse rests on it.
   await expect(row).toHaveAttribute("style", /matrix3d/);
-  await costs(page, () => page.waitForTimeout(500), NOTHING);
+  await costs(page, () => nothingFor(page, 500), NOTHING);
   const layouts = await layoutsOf(page, browserName);
   const before = await layouts();
   await costs(page, () => page.mouse.move(x + 310, y + 42), PICTURE);
@@ -65,7 +66,7 @@ test("once a press has gone in or come up, nothing runs", async ({ page }) => {
   await rests(page);
   await page.mouse.down();
   await rests(page);
-  await costs(page, () => page.waitForTimeout(300), NOTHING);
+  await costs(page, () => nothingFor(page, 300), NOTHING);
   // Whoever wants less motion gets both in one picture each.
   await page.mouse.up();
   await page.keyboard.press("Escape");

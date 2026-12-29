@@ -30,7 +30,7 @@ interface Seat {
   readonly inbox: Stroke[];
 }
 class Crowd {
-  readonly room = new Room(BOARD);
+  readonly room = new Room(BOARD, () => 0);
   private readonly seats = HONEST.map(
     (who): Seat => ({ who, copy: new Copy(`p-${who.id}`, BOARD), inbox: [] }),
   );

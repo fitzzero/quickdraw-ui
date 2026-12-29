@@ -48,13 +48,18 @@ const NAMES = [
 ];
 const COLLIDING = ["Box", "Text", "Row"];
 
+/** Code gives some rows a place. That's one throw for both, so every round is still the one that it was. */
+const rowOrNot = (thrown: number): Facts => ({
+  ...(thrown < 0.15 && { row: true }),
+  ...(thrown < 0.05 && { placed: true }),
+});
 function randomFacts(d: Dice): Facts {
   return {
     ...(d.chance(0.3) && { wide: d.upTo(400) }),
     ...(d.chance(0.3) && { high: d.upTo(400) }),
     ...(d.chance(0.2) && { rest: true }),
     ...(d.chance(0.2) && { at: d.pick(PLACES) }),
-    ...(d.chance(0.15) && { row: true }),
+    ...rowOrNot(d.next()),
     ...(d.chance(0.1) && { many: true }),
   };
 }
@@ -242,7 +247,7 @@ type DownMessage =
 
 function runOneRound(d: Dice, fewNames: boolean, withRestarts: boolean, stats: Stats): void {
   const startTree = randomTree(d, 4);
-  let room = new Room({ n: 0, text: writeText(startTree), beside: {} });
+  let room = new Room({ n: 0, text: writeText(startTree), beside: {} }, () => 0);
   const pages = PEOPLE.map((who) => new Copy(who.id, room.start()));
   const up: { readonly who: Who; readonly sent: Sent }[][] = pages.map(() => []);
   const down: DownMessage[][] = pages.map(() => []);
@@ -340,7 +345,7 @@ function runOneRound(d: Dice, fewNames: boolean, withRestarts: boolean, stats: S
   };
   const restartServer = (): void => {
     const saved = JSON.parse(JSON.stringify(room.start())) as Start;
-    room = new Room(saved);
+    room = new Room(saved, () => 0);
     stats.restarts++;
     if (d.chance(0.25)) {
       return;
@@ -351,7 +356,7 @@ function runOneRound(d: Dice, fewNames: boolean, withRestarts: boolean, stats: S
         up[k] = [];
       }
       const notice = page.open(JSON.parse(JSON.stringify(room.start())) as Start);
-      expect(notice ?? "").not.toMatch(/went back|400 strokes/);
+      expect(notice ?? "").not.toMatch(/went back|Too much has changed/);
       const retry = page.retry();
       if (retry) {
         up[k]?.push({ who: PEOPLE[k] as Who, sent: retry });
@@ -434,6 +439,8 @@ describe("three pages with random delays", () => {
     for (const [seed, fewNames] of [
       [3, false],
       [4, true],
+      // Here, somebody wants a name that a held box keeps.
+      [23, false],
     ] as const) {
       const stats = runDelayedRounds(seed, RESTART_ROUNDS, fewNames, true);
       expect(stats.restarts).toBeGreaterThan(RESTART_ROUNDS * 2);
@@ -587,11 +594,14 @@ function runOwnerRounds(
   const violations = new Map<string, number>();
 
   for (let round = 0; round < rounds; round++) {
-    const room = new Room({
-      n: 0,
-      text: "Home: screen, 390 x 844, 1 thick\n  Head: 2 thick\n  List: 3 thick\n",
-      beside: {},
-    });
+    const room = new Room(
+      {
+        n: 0,
+        text: "Home: screen, 390 x 844, 1 thick\n  Head: 2 thick\n  List: 3 thick\n",
+        beside: {},
+      },
+      () => 0,
+    );
     const pages = PEOPLE.map((who) => new Copy(who.id, room.start()));
     const up: Sent[][] = [[], [], []];
     const down: (

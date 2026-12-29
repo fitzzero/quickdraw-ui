@@ -1,14 +1,14 @@
 // An open board: the surface with what it shows, and everything that listens to somebody.
-import { lookFirst } from "#web/board/commands";
 import { Company } from "#web/board/company";
 import { fill, place } from "#web/board/fill";
 import { HandsOn } from "#web/board/hands-on";
-import type { Options } from "#web/board/open";
+import type { BoardOptions } from "#web/board/open";
 import { Inks, measureOf, newPaint, type Paint } from "#web/board/paint";
 import { Panel } from "#web/board/panel";
 import { Stage } from "#web/board/stage";
 import { Surface } from "#web/board/surface";
 import { Trying } from "#web/board/trying";
+import { Walking } from "#web/board/walking";
 
 /** What an empty board says to whoever may draw, and to whoever may only look. */
 const [BEGIN, NOTHING] = ["Choose the page, and pull one here.", "Nothing here yet."];
@@ -17,7 +17,7 @@ const GONE =
 
 export class Opened {
   readonly surface: Surface;
-  private readonly options: Options;
+  private readonly options: BoardOptions;
   private readonly over = new AbortController();
   private readonly night = matchMedia("(prefers-color-scheme: dark)");
   private readonly panel: Panel;
@@ -25,13 +25,14 @@ export class Opened {
   private readonly hands: HandsOn;
   private readonly company: Company;
   private readonly trying: Trying;
+  readonly walking: Walking;
   private readonly watcher = new ResizeObserver(() => this.resize());
   private readonly inks: Inks;
   private paint: Paint;
   /** What was on the board when it was opened has come into sight. */
   private hasLooked = false;
 
-  constructor(root: HTMLElement, options: Options) {
+  constructor(root: HTMLElement, options: BoardOptions) {
     const { signal } = this.over;
     this.options = options;
     // The mouse can still be on its way when the board closes.
@@ -49,7 +50,9 @@ export class Opened {
         this.hands.field.follow(to);
         this.company?.follow(to);
         this.trying?.follow(to);
+        this.walking?.walk.follow(to);
       },
+      turnStep: (by) => this.walking.walk.turn(by),
       tryPage: (path) => void this.trying.open(path),
       say: (what) => this.panel?.say(what),
       hush: () => this.panel?.hush(),
@@ -65,7 +68,10 @@ export class Opened {
     surface.asked = () => panel.question.paths;
     const measure = (): ReturnType<typeof measureOf> => measureOf(this.paint, surface.view.zoom);
     this.hands = new HandsOn(surface, panel, { measure, onRoom: () => this.resize() }, signal);
-    const { field } = this.hands;
+    const { field, keyboard } = this.hands;
+    const walks = { surface, panel, options, rest: () => this.rest(), onRoom: () => this.resize() };
+    this.walking = new Walking(walks, signal);
+    keyboard.walks = (event) => this.walking.key(event);
     this.company = new Company(options.wire, { surface, field, panel }, signal, {
       onLevel: () => this.hands.stop(),
       onRoom: () => this.resize(),
@@ -82,14 +88,12 @@ export class Opened {
       company: this.company,
       signal,
       die,
+      walk: this.walking.walk,
       onGone: (isGone: boolean) => panel.keep(isGone ? GONE : ""),
     };
     this.stage = new Stage(panel.canvas, surface, parts, this.paint, () => this.before());
-    const { stage, company } = this;
-    const finish = (): void => {
-      panel.bars.close();
-      company.others.films.finish();
-    };
+    const { stage } = this;
+    const finish = (): void => this.finish();
     const skin = (): Paint["both"] => this.paint.both;
     const cover = options.cover?.top;
     this.trying = new Trying({ surface, panel, stage, finish, skin, cover }, signal);
@@ -109,10 +113,26 @@ export class Opened {
   private newPaint(gauge: HTMLElement): Paint {
     return newPaint(this.options.skin, this.night.matches, gauge, this.inks.shown);
   }
-  setInk(ink: NonNullable<Options["ink"]>): void {
+  setInk(ink: NonNullable<BoardOptions["ink"]>): void {
     if (!this.over.signal.aborted) {
       this.inks.set(ink);
     }
+  }
+
+  /** Whatever still moves on the board is where it belongs. */
+  private finish(): void {
+    this.panel.bars.close();
+    this.company.others.films.finish();
+  }
+  /** Whatever somebody does here is done, before all of the board is about something else. */
+  private rest(): void {
+    const { field, hand } = this.hands;
+    // Whoever begins something else while they type means what they have typed.
+    field.finish();
+    hand.cancel();
+    this.company.following.stop();
+    this.company.following.people.close();
+    this.finish();
   }
 
   /** Right before a picture. */
@@ -123,8 +143,7 @@ export class Opened {
       // Whoever types or draws does that from the front. Whoever only selects can do so from each side.
       surface.angle.goToFront();
     }
-    // Whoever follows somebody sees what those do, from the first page on.
-    this.hasLooked ||= company.following.whom !== undefined || lookFirst(surface);
+    this.hasLooked ||= this.walking.begin(company.following.whom !== undefined);
     hands.step();
     company.step();
     place(panel.bars, surface);
@@ -166,6 +185,7 @@ export class Opened {
     if (!this.hasLooked && surface.sheets.all.length === 0) {
       surface.begin();
     }
+    this.walking.walk.check();
     this.stage.wake();
   }
   /** What is HTML says what is selected now, and which tool is chosen. */
@@ -175,6 +195,7 @@ export class Opened {
       return;
     }
     const { field, keyboard, editor } = hands;
+    this.walking?.walk.check();
     const { element: about } = panel.bars.about;
     const wasHidden = about.hidden;
     surface.angle.stay(() => editor.refresh());

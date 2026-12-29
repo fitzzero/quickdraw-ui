@@ -2,4 +2,4 @@
 // doesn't bring them along.
 import type { Color } from "#skin/skin";
 
-export const css = (color: Color): string => `#${color.toString(16).padStart(8, "0")}`;
+export const css = (color: Color): string => `#${(color >>> 0).toString(16).padStart(8, "0")}`;

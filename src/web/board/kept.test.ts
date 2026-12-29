@@ -70,7 +70,7 @@ function expectAllIn(surface: Surface): void {
 
 it("keeps the whole board in sight from each side, and ends exactly where it began", () => {
   const surface = surfaceWith(TEXT, PLACES);
-  look(surface, "all");
+  look(surface, "");
   rest(surface);
   const { view } = surface;
   for (const turn of [LEFT, RIGHT, TABLE, LEFT, TABLE]) {
@@ -87,7 +87,7 @@ it("keeps the whole board in sight from each side, and ends exactly where it beg
 
 it("does so with each picture of a turn, and for a hand that pulls", () => {
   const surface = surfaceWith(TEXT, PLACES);
-  look(surface, "all");
+  look(surface, "");
   rest(surface);
   const { view } = surface;
   surface.turnTo(LEFT);
@@ -104,7 +104,7 @@ it("does so with each picture of a turn, and for a hand that pulls", () => {
 
 it("swings from one side to the other without coming nearer in between", () => {
   const surface = surfaceWith(TEXT, PLACES);
-  look(surface, "all");
+  look(surface, "");
   surface.turnTo(LEFT);
   rest(surface);
   const { zoom } = surface.view;
@@ -166,14 +166,14 @@ it("keeps clear of the bar what was clear of it, and in the window what was only
 
 it("shows the whole board from the side as if somebody had looked at it from the front first", () => {
   const [one, two] = [surfaceWith(TEXT, PLACES), surfaceWith(TEXT, PLACES)];
-  look(one, "all");
+  look(one, "");
   rest(one);
   one.turnTo(LEFT);
   rest(one);
   two.view = { x: 5000, y: 200, zoom: 0.3 };
   two.turnTo(LEFT);
   rest(two);
-  look(two, "all");
+  look(two, "");
   rest(two);
   expect(two.view.zoom).toBeCloseTo(one.view.zoom, 6);
   expect(two.view.x).toBeCloseTo(one.view.x, 3);
@@ -182,7 +182,7 @@ it("shows the whole board from the side as if somebody had looked at it from the
 
 it("begins anew once somebody has pushed the board, and gets no smaller with each round", () => {
   const surface = surfaceWith(TEXT, PLACES);
-  look(surface, "all");
+  look(surface, "");
   rest(surface);
   const { zoom } = surface.view;
   for (let round = 0; round < 6; round++) {
@@ -203,7 +203,7 @@ it("begins anew once somebody has pushed the board, and gets no smaller with eac
 
 it("takes it for no move of one's own when the editor opens, and the view makes room for that", () => {
   const surface = surfaceWith(TEXT, PLACES);
-  look(surface, "all");
+  look(surface, "");
   rest(surface);
   const { view, pane } = surface;
   const open = { ...pane, left: 290 };
@@ -240,7 +240,7 @@ it("takes it for no move of one's own when the editor opens, and the view makes 
 it("flies on when somebody turns the board while the view is on its way", () => {
   const surface = surfaceWith(TEXT, PLACES);
   surface.view = { x: 3000, y: 200, zoom: 0.5 };
-  look(surface, "all");
+  look(surface, "");
   surface.turnTo(LEFT);
   rest(surface);
   expect(surface.goal).toBeUndefined();
@@ -248,7 +248,7 @@ it("flies on when somebody turns the board while the view is on its way", () => 
   surface.turnTo(FRONT);
   rest(surface);
   const other = surfaceWith(TEXT, PLACES);
-  look(other, "all");
+  look(other, "");
   rest(other);
   expect(surface.view).toEqual(other.view);
 });

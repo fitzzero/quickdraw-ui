@@ -573,6 +573,9 @@ describe("the text for an agent", () => {
     expect(text).toContain(`"Too small": at Save, by Ada\n"We start here"\n`);
     expect(text).toContain("add Save -> Confirm: opens");
     expect(text).toContain("line up");
+    // What a step of a walk says stands nowhere on the board.
+    const step = { id: "s", says: "Here it begins.", step: { n: 1, looks: ["Shop"] } };
+    expect(forAgent(on(SHOP, { notes: [...notes, step] }))).toBe(text);
   });
 
   it("says when there is nothing yet", () => {

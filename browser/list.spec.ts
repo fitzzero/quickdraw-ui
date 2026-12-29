@@ -3,12 +3,13 @@
 import { expect, type Locator, type Page, test } from "playwright/test";
 import { column, drawing, row as line, screen, text } from "#draw/index";
 import { write } from "#twin/write";
-import type { Playing } from "#web/play";
+import type { Playing } from "#web/playing";
 import { look } from "../demo/chats/look";
 import { chatsWith } from "../demo/chats/screen";
 import type { Setter, State } from "../demo/team/main";
 import { drawnBy, flip, openPage } from "./pages";
 import { expectSame, photoOf } from "./pictures";
+import { PATIENT } from "./waits";
 
 type Hatch = Window & { set: Setter<State>; playing: Playing };
 type Person = State["groups"][number]["people"][number];
@@ -16,8 +17,6 @@ type Person = State["groups"][number]["people"][number];
 const list = (page: Page): Locator => page.locator(".v");
 const rows = (page: Page): Locator => page.locator(".r");
 const focused = (page: Page): Locator => page.locator(":focus");
-/** Rows come a few at a time, and a busy machine can take a while for all of them. */
-const PATIENT = { timeout: 20_000 };
 const complete = (page: Page): Promise<void> => expect(rows(page)).toHaveCount(200, PATIENT);
 const button = (page: Page, name: string): Locator =>
   page.getByRole("button", { name, exact: true });

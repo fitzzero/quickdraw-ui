@@ -1,5 +1,6 @@
 // The words of the short text: what each one means, and how a box is said with them. What reads
 // and what writes stand here together, and a test sends every word there and back.
+import { saidAs } from "#bones/names";
 import {
   type Facts,
   isSame,
@@ -34,7 +35,7 @@ const beside = (side: Side): readonly (readonly [says: string, means: Means])[] 
 /** These three are said as a number and their own name. */
 const SIZES = ["wide", "high", "thick"] as const;
 /** These are there or not. */
-const FLAGS = ["row", "rest", "many", "scrolls", "on", "disabled"] as const;
+const FLAGS = ["row", "rest", "many", "scrolls", "on", "disabled", "placed"] as const;
 /** One of them can be there in another way as well. */
 export const FROM_THE_END = "scrolls from the end";
 /** Every word but the kinds and the places. # is a number, @ the name of a state or an address. */
@@ -124,16 +125,16 @@ export function readFact(text: string): Said | undefined {
   return undefined;
 }
 
-const OTHER_FACTS: Readonly<Record<string, "wide" | "high" | "scrolls">> = {
-  tall: "high",
-  height: "high",
-  width: "wide",
+const OTHER_FACTS: ReadonlyMap<string, "wide" | "high" | "scrolls"> = new Map([
+  ["tall", "high"],
+  ["height", "high"],
+  ["width", "wide"],
   // Whichever way it does that.
-  scrolls: "scrolls",
-};
+  ["scrolls", "scrolls"],
+]);
 /** What a box says with this word, for somebody who leaves the value out: "not wide", "not behind". */
 export function saidWith(word: string, box: Facts): Said | undefined {
-  const mapped = OTHER_FACTS[word];
+  const mapped = OTHER_FACTS.get(word);
   if (mapped) {
     return { [mapped]: box[mapped] };
   }
@@ -179,7 +180,7 @@ const SAYS: readonly Say[] = [
     turned === undefined ? "" : `turned ${Math.abs(turned)} ${turned > 0 ? "left" : "right"}`,
   ({ onlyIn }) =>
     statesOf({ onlyIn })
-      .map((one) => `only in ${one}`)
+      .map((one) => `only in ${saidAs(one)}`)
       .join(", "),
 ];
 /** What a line says about its box behind the name. */
@@ -187,6 +188,7 @@ export const sayFacts = (box: Said, short: Shorten): string =>
   SAYS.map((say) => say(box, short))
     .filter((said) => said !== "")
     .join(", ");
+const asItIs: Shorten = (address) => address;
 /** What is different now: "120 wide (was 90 wide), rest, no longer many". */
 export function sayNews(before: Facts, after: Facts, short: Shorten): string {
   const [news, gone]: [string[], string[]] = [[], []];
@@ -195,6 +197,10 @@ export function sayNews(before: Facts, after: Facts, short: Shorten): string {
     say === saySize && !(hasBoth(before) && hasBoth(after)) ? [sayWide, sayHigh] : [say],
   );
   for (const say of all) {
+    // To make an address short, somebody looks through the whole page. Mostly it's still the same one, and then nobody has to.
+    if (say(before, asItIs) === say(after, asItIs)) {
+      continue;
+    }
     const [was, is] = [say(before, short), say(after, short)];
     if (was !== is && is === "") {
       gone.push(was);
@@ -294,8 +300,11 @@ function nearest(text: string): string | undefined {
 }
 /** The one of these that somebody meant with a slip or two. Nothing, when two are equally near. */
 export function nearestOf(word: string, all: readonly string[]): string | undefined {
-  // Something longer is no word with a slip in it.
-  let far = word.length > 40 ? 0 : Math.max(1, Math.floor(word.length / 3)) + 1;
+  if (word.length > 40) {
+    // That's no word with a slip in it, and to count them would take long.
+    return undefined;
+  }
+  let far = Math.max(1, Math.floor(word.length / 3)) + 1;
   let best: string | undefined;
   for (const one of all) {
     // A slip can be at one end, but hardly ever at both. And this is quick, which counting isn't.
@@ -352,15 +361,42 @@ export function head(text: string): readonly [name: string, about: string] {
   return [text.trim(), ""];
 }
 
-const CURLY =
-  /"(?:[^"\\]|\\.)*"|“([^”]*)”|„([^“”]*)[”“]|(?<![\p{L}\p{N}])‘([^‘]*?)’(?![\p{L}\p{N}])/gu;
+/** Something in quotes from here on, or a mark that opens it. */
+const OPENS = /"(?:[^"\\]|\\.)*"|[“„]|(?<![\p{L}\p{N}])‘([^‘]*?)’(?![\p{L}\p{N}])/gu;
 /** Turns outer curly quotes on a line into straight quotes, keeping every quote inside of words as written. */
-export const straightQuotes = (line: string): string =>
-  /[“”„‘’]/.test(line)
-    ? line.replaceAll(CURLY, (all, a?: string, b?: string, c?: string) => {
-        const inner = a ?? b ?? c;
-        return inner === undefined
-          ? all
-          : `"${inner.replaceAll(/\\.|"/g, (m) => (m === '"' ? String.raw`\"` : m))}"`;
-      })
-    : line;
+export function straightQuotes(line: string): string {
+  if (!/[“”„‘’]/.test(line)) {
+    return line;
+  }
+  const ends = new Map([
+    ["“", nextOf(line, "”")],
+    ["„", nextOf(line, "”“")],
+  ]);
+  const all = new RegExp(OPENS);
+  let [said, at] = ["", 0];
+  for (let one = all.exec(line); one; one = all.exec(line)) {
+    const [mark, single] = one;
+    const end = ends.get(mark)?.(all.lastIndex);
+    const inner = end === undefined ? single : line.slice(all.lastIndex, end);
+    all.lastIndex = end === undefined ? all.lastIndex : end + 1;
+    said += line.slice(at, one.index) + (inner === undefined ? mark : inStraight(inner));
+    at = all.lastIndex;
+  }
+  return said + line.slice(at);
+}
+const inStraight = (words: string): string =>
+  `"${words.replaceAll(/\\.|"/g, (one) => (one === '"' ? String.raw`\"` : one))}"`;
+/**
+ * Where the next of these marks stands from a place on, which never goes back. It only looks at each letter once. So a line
+ * with many quotes that never end is read as quickly as any other.
+ */
+function nextOf(line: string, marks: string): (from: number) => number | undefined {
+  let at = 0;
+  return (from) => {
+    at = Math.max(at, from);
+    while (at < line.length && !marks.includes(line.charAt(at))) {
+      at += 1;
+    }
+    return at < line.length ? at : undefined;
+  };
+}

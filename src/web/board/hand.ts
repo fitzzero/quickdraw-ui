@@ -166,6 +166,8 @@ export class Hand {
   }
   private begin(act: Act | undefined): void {
     const { surface, canvas } = this;
+    // Whatever moves the view by hand ends its flight.
+    surface.goal = act?.isLooking ? undefined : surface.goal;
     this.clicks.offer.forget();
     [surface.act, surface.plan, surface.hand] = [act, undefined, undefined];
     [surface.hovered, surface.turning, surface.sign] = [undefined, undefined, undefined];
@@ -186,15 +188,19 @@ export class Hand {
     if (fingers.size === 1 && this.clicks.isTooMany(at, event.timeStamp)) {
       return;
     }
-    surface.goal = undefined;
+    if (!surface.playing) {
+      // Whoever walks through the drawing goes on meanwhile, without a stop in between. There, only a pull takes the view.
+      surface.goal = undefined;
+    }
     if (!surface.tools.isLooking) {
       // Whoever makes something is at the front with that, also when they are quicker than the board.
       surface.angle.arrive();
     }
     if (fingers.size > 1) {
       this.cancel();
+      surface.goal = undefined;
       this.zoom.start([...fingers.values()]);
-    } else if (event.button > 0) {
+    } else if (event.button > 0 && !surface.playing) {
       // Another button of the mouse pushes the board, whatever tool it is.
       this.cancel();
       this.begin(push(surface, at));
@@ -214,7 +220,7 @@ export class Hand {
   /** The hand asks what one can do there. That was all of it, and one can let go now. */
   private menu(press: Press): void {
     const { surface, desk } = this;
-    if (!surface.act) {
+    if (!surface.act && !surface.playing) {
       [this.press, surface.isHeld] = [undefined, false];
       desk.menu(press);
     }
@@ -341,7 +347,7 @@ export class Hand {
       this.step();
       this.begin(undefined);
       act.end();
-    } else if (press) {
+    } else if (press && !(surface.playing && event.button > 0)) {
       const half = this.clicks.click(press, event.timeStamp, () => this.pathAt(press));
       if (half) {
         this.begin(half);

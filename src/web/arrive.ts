@@ -5,14 +5,14 @@ import type { Tree } from "#bones/tree";
 import { focusedIn, focusFirst, isField, lend } from "#web/focus";
 import { hasBox, type Name, spotOf } from "#web/names";
 import type { PageSize } from "#web/page-size";
-import { type Place, placeOn, soundPlace, type View } from "#web/place";
+import { type PagePlace, placeOn, soundPlace, type View } from "#web/place";
 import { type Looking, Rest } from "#web/rest";
 import { pull, scrollersIn } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
 export { PageSize } from "#web/page-size";
 export { Paper } from "#web/paper";
-export type { Place } from "#web/place";
+export type { PagePlace } from "#web/place";
 /** The page that they come from, as it still stands there. */
 export interface From {
   readonly twin: Twin;
@@ -37,7 +37,7 @@ export class Arrival {
   private readonly root: HTMLElement;
   private readonly size: PageSize;
   /** Where somebody is on their way to, as long as something of that can still come. */
-  private place: Place | undefined;
+  private place: PagePlace | undefined;
   /** The page has just begun, and its title gets the focus, unless something else has it. */
   private needsTitle = false;
   /** Whether there was a ring around what had the focus before, as for whoever uses the keyboard. */
@@ -53,7 +53,7 @@ export class Arrival {
    * Somebody comes to another page, to where they were on it, or to its start. When neither is said, the page has only
    * changed its shape, as for a narrow window. Then the focus stays, too.
    */
-  begin(at: Place | "start" | undefined, { twin, tree, isSame }: From): void {
+  begin(at: PagePlace | "start" | undefined, { twin, tree, isSame }: From): void {
     const { root } = this;
     const [here, focused] = [this.placeOn(twin, tree), focusedIn(root)];
     this.end();
@@ -71,7 +71,7 @@ export class Arrival {
    * The app begins, and somebody was on its page before. A build may have written that page, and then they can have done
    * something there before this code came. In that case, they stay where they are.
    */
-  start(at: Place | undefined, twin: Twin, tree: Tree): void {
+  start(at: PagePlace | undefined, twin: Twin, tree: Tree): void {
     const place = soundPlace(at);
     const isUsed = twin.isTaken && hasBeenUsed(place, twin, tree);
     if (at && !isUsed) {
@@ -124,7 +124,7 @@ export class Arrival {
     return isHand;
   }
   /** Where somebody is. Whoever is still on their way is where they go. */
-  placeOn(twin: Twin, tree: Tree): Place {
+  placeOn(twin: Twin, tree: Tree): PagePlace {
     return { ...placeOn(twin, tree), ...this.place };
   }
 
@@ -146,7 +146,7 @@ export class Arrival {
     const focused = focusedIn(root) ?? document.body;
     // Whoever is elsewhere in the document stays there.
     if (focused === document.body || root.contains(focused)) {
-      if (focus && this.focus(elementOf(twin, tree, focus))) {
+      if (focus && this.focus(entriesOf(twin, tree, focus))) {
         // That has arrived, and from now on it can go elsewhere.
         focus = undefined;
       } else if (needsTitle && !focused.closest("input,textarea,dialog")) {
@@ -162,9 +162,7 @@ export class Arrival {
     return true;
   }
   /** Says whether it has the focus after that. */
-  private focus(element: Element | undefined): boolean {
-    // What scrolls takes it one step inside of its box, and so do some fields.
-    const all = element ? [element, element.firstElementChild ?? element] : [];
+  private focus(all: readonly Element[]): boolean {
     const hasIt = (): boolean => all.some((one) => one.matches(":focus"));
     if (!hasIt()) {
       focusFirst(all);
@@ -202,7 +200,7 @@ export class Arrival {
  * The same page is about something else now. A list is still the same one when a row that one saw is still in it. All
  * others begin at their start.
  */
-const sameLists = ({ views }: Place): readonly View[] =>
+const sameLists = ({ views }: PagePlace): readonly View[] =>
   views.map(({ box, sees }) => ({
     ...{ box, by: 0 },
     sees: sees.filter(([name]) => name.length > box.length),
@@ -213,7 +211,7 @@ const titlesIn = (root: HTMLElement): readonly HTMLElement[] =>
     (one) => isSeen(one) && one.textContent?.trim(),
   );
 /** Whether somebody has scrolled, pressed or typed on a page before its code came. */
-function hasBeenUsed({ views }: Place, twin: Twin, tree: Tree): boolean {
+function hasBeenUsed({ views }: PagePlace, twin: Twin, tree: Tree): boolean {
   const { root } = twin;
   if (root.contains(focusedIn(root)) || navigator.userActivation?.hasBeenActive === true) {
     return true;
@@ -229,6 +227,16 @@ function hasBeenUsed({ views }: Place, twin: Twin, tree: Tree): boolean {
 function elementOf(twin: Twin, tree: Tree, name: Name): HTMLElement | undefined {
   const { part, at } = spotOf(twin, tree, name) ?? {};
   return part && at !== undefined ? twin.elementAt(part, at) : undefined;
+}
+/** What can have the focus in the box that is called like that. The first of these that takes it gets it. */
+function entriesOf(twin: Twin, tree: Tree, name: Name): readonly Element[] {
+  const [spot, element] = [spotOf(twin, tree, name), elementOf(twin, tree, name)];
+  if (!spot || !element) {
+    return [];
+  }
+  // What scrolls takes it one step inside of its box, and so do some fields. In a scene, it can be one of the things.
+  const told = twin.faces?.sketched.entryIn(spot);
+  return [...(told ? [told] : []), element, element.firstElementChild ?? element];
 }
 
 function scrollTo(views: readonly View[], twin: Twin, tree: Tree): void {

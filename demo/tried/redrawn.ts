@@ -5,16 +5,15 @@ import {
   change,
   entries,
   type Facts,
-  SIDES,
   type Tree,
   type Where,
 } from "@fitzzero/quickdraw-ui/bones";
-import { now } from "@fitzzero/quickdraw-ui/board";
-import type { Filled } from "@fitzzero/quickdraw-ui/draw";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
-import { join, nameIn } from "#bones/address";
+import { now } from "#board/follow";
 import { Dice } from "#board/robot";
+import { join, nameIn } from "#bones/address";
+import { SIDES } from "#bones/tree";
 import { prepare } from "#engine/page";
 import { Trial } from "#twin/trial";
 import { randomMenu, randomTree, withFaces } from "../same/random";
@@ -180,7 +179,7 @@ export function redraw(seed: number, steps: number): Redrawn {
   // Every other drawing has a menu that stands at one of its boxes.
   let [tree, stayed] = [(seed % 2 === 0 ? randomMenu : randomTree)(seed, true), 0];
   const trial = new Trial({ tree, page: PAGE, onChange: nothing, onSay: nothing });
-  const filled = (): Filled => withFaces(trial.filled());
+  const filled = () => withFaces(trial.filled());
   const playing = play(open.page, filled(), { skin: bones, isPlain: true });
   for (let k = 0; k < steps; k++) {
     // Something else is open, or in another state.

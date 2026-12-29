@@ -1,8 +1,8 @@
 // How one stroke's addresses, places, and remarks follow boxes that somebody else has renamed or
 // moved meanwhile.
-import type { Beside } from "#board/wire";
+import type { Beside, Note } from "#board/wire";
 import type { Change, Did } from "#bones/act";
-import { around, join, nameIn } from "#bones/address";
+import { around, arrowNow, join, nameIn } from "#bones/address";
 import type { Where } from "#bones/edit";
 import type { Box } from "#bones/tree";
 
@@ -15,11 +15,11 @@ export const backOf = ({ did }: { readonly did: readonly Did[] }): Change[] =>
   [...did].reverse().flatMap(({ back }) => back);
 
 /** Where an address points after others have renamed or moved boxes. The longest part counts. */
-export function now(address: string, moved: Moved): string {
-  if (moved.size === 0) {
-    return address;
-  }
-  let path = address;
+export const now = (address: string, moved: Moved): string =>
+  moved.size === 0 ? address : nowBy(address, address, moved);
+/** The same by this part of the address, or by what is around it. */
+function nowBy(address: string, part: string, moved: Moved): string {
+  let path = part;
   while (path !== "") {
     const to = moved.get(path);
     if (to !== undefined) {
@@ -35,6 +35,24 @@ export function now(address: string, moved: Moved): string {
     path = dot === -1 ? "" : path.slice(0, dot);
   }
   return address;
+}
+
+/**
+ * The same for whoever is on the board already. An empty box that is gone had nobody in it. A step can name something that one
+ * only sees in there, because it shows a part, and that keeps its address, too.
+ */
+export const onlyThere = (moved: Moved): Moved =>
+  new Map([...moved].filter(([, to]) => nameIn(to) !== ""));
+
+/**
+ * The same boxes in fewer lines. What only went along with the box around it needs none, because `now` finds it by that one.
+ * So a page is one line when it gets another name, whatever is in it.
+ */
+export function topmost(moved: Moved): Moved {
+  const both = [moved, onlyThere(moved)];
+  return new Map(
+    [...moved].filter(([was, to]) => both.some((map) => nowBy(was, around(was), map) !== to)),
+  );
 }
 
 /** A box with every address anew that it, or something in it, points to. */
@@ -103,6 +121,26 @@ export function follow(one: Change, moved: Moved): Change {
   return moved.size === 0 ? one : mapChange(one, (address) => now(address, moved));
 }
 
+/** A sentence, a remark or a step with every address anew that it has. The same object when none of them is another one. */
+export function mapNote<N extends Note>(note: N, map: MapAddress): N {
+  const { on, step } = note;
+  const all = (names: readonly string[] | undefined): readonly string[] | undefined =>
+    names?.some((one) => arrowNow(one, map) !== one)
+      ? names.map((one) => arrowNow(one, map))
+      : names;
+  const [there, shows, looks] = [on && map(on), all(step?.shows), all(step?.looks)];
+  return there === on && shows === step?.shows && looks === step?.looks
+    ? note
+    : {
+        ...note,
+        ...(there !== undefined && { on: there }),
+        ...(step && { step: { ...step, ...(shows && { shows }), ...(looks && { looks }) } }),
+      };
+}
+/** The same after others have renamed or moved the boxes that it's about. */
+export const followNote = <N extends Note>(note: N, moved: Moved): N =>
+  mapNote(note, (address) => now(address, moved));
+
 /** Places and remarks after boxes or pages have moved or got another name. */
 export function followBeside(beside: Beside, moved: Moved): Beside {
   if (moved.size === 0) {
@@ -113,8 +151,6 @@ export function followBeside(beside: Beside, moved: Moved): Beside {
     Object.fromEntries(
       Object.entries(beside.places).map(([path, place]) => [now(path, moved), place]),
     );
-  const notes = beside.notes?.map((note) =>
-    note.on === undefined ? note : { ...note, on: now(note.on, moved) },
-  );
+  const notes = beside.notes?.map((note) => followNote(note, moved));
   return { ...(places && { places }), ...(notes && { notes }) };
 }

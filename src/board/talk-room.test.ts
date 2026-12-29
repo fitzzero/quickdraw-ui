@@ -2,7 +2,6 @@
 import { expect, it } from "vitest";
 import type { Change } from "#bones/act";
 import { Copy } from "#board/copy";
-import * as boardExports from "#board/index";
 import { Room } from "#board/room";
 import { writeText } from "#bones/text";
 import { alone, type Sent, type Thread, type Who, type Wire, type Word } from "#board/wire";
@@ -122,6 +121,33 @@ it("keeps a pin at its box, whatever that is called, and says when it has gone",
   await undo(6);
   expect(pins()).toEqual(["Hoard.Dragon", "Hoard.Dragon.Scale", "Magic"]);
 });
+it("says what is wrong with a word that isn't one, and nobody hears it", async () => {
+  const { board, say, now, told } = open();
+  await say(board, "1", "a", "Hello");
+  const before = told();
+  const word = { id: "2", thread: "a", says: "Hello" };
+  const odd: readonly (readonly [unknown, string])[] = [
+    [null, "a word must be an object"],
+    [{ ...word, id: 7 }, "id must be a text of 1 to 120 letters"],
+    [{ ...word, thread: {} }, "thread must be a text of 1 to 120 letters"],
+    [{ id: "2", thread: "a" }, "says must be a text of at most 10000 letters"],
+    [{ ...word, says: "x".repeat(10_001) }, "says must be a text of at most 10000 letters"],
+    [{ ...word, on: "Hoard" }, "on must be a list of at most 50 addresses"],
+    [{ ...word, on: Array(51).fill("Hoard") }, "on must be a list of at most 50 addresses"],
+    [{ ...word, on: [7] }, "on must be an address"],
+  ];
+  for (const [one, why] of odd) {
+    await expect(board.talk?.say(one as typeof word)).rejects.toThrow(why);
+    expect(board.talks.say(CLAUDE, one as typeof word)).toBe(why);
+  }
+  for (const to of [null, { title: 7 }, { title: "x".repeat(121) }, { isDone: "yes" }]) {
+    await expect(board.talk?.change("a", to as object)).rejects.toThrow(/must be/);
+  }
+  expect([told(), now()[0]?.count, now()[0]?.title]).toEqual([before, 1, "Hello"]);
+  expect(board.talks.say(CLAUDE, word)).toBeUndefined();
+  expect(now()[0]?.count).toBe(2);
+});
+
 it("gets another name, and can be done", async () => {
   const { board, say, now } = open();
   await say(board, "1", "a", "Look");
@@ -138,12 +164,8 @@ it("gets another name, and can be done", async () => {
   expect(now()[0]).not.toHaveProperty("isDone");
 });
 
-it("exports firstWords and pin following, and never takes a new same-named box for a deleted pin", async () => {
+it("never takes a new box with the same name for the one that a pin has lost", async () => {
   const { board, draw, undo, say, now } = open();
-  expect(typeof (boardExports as Record<string, unknown>)["firstWords"]).toBe("function");
-  expect(typeof (boardExports as Record<string, unknown>)["followStep"]).toBe("function");
-  expect(typeof (boardExports as Record<string, unknown>)["nowSince"]).toBe("function");
-
   await say(board, "1", "a", "Look", "Hoard.Dragon", "Hoard.Dragon.Scale", "Magic");
   await draw({ do: "remove", box: "Hoard.Dragon" });
   expect(now()[0]?.pins).toEqual([{ n: 1 }, { n: 2 }, { n: 3, on: "Magic" }]);
@@ -166,7 +188,7 @@ it("exports firstWords and pin following, and never takes a new same-named box f
   ]);
 
   // Direct Room.follow tracks a pin across rename, delete, imposter, and undo (even when numbered).
-  const room = new Room({ n: 0, text: TEXT, beside: {} });
+  const room = new Room({ n: 0, text: TEXT, beside: {} }, () => 0);
   const who: Who = { id: "ada", name: "Ada" };
   room.take({ id: "rm", page: "p1", at: 0, changes: [{ do: "remove", box: "Hoard.Dragon" }] }, who);
   room.take(
@@ -208,7 +230,7 @@ it("brings a pin back and finds its box for an earlier undo when a stroke moved 
 Magic: screen, 390 x 844
   Head
 `;
-  const room = new Room({ n: 0, text: start, beside: {} });
+  const room = new Room({ n: 0, text: start, beside: {} }, () => 0);
   const adaWho: Who = { id: "ada", name: "Ada" };
   const ada = new Copy("p-ada", room.start());
   const ben = new Copy("p-ben", room.start());

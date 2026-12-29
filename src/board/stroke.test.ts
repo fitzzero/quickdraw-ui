@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fit, freeName } from "#board/fit";
+import { now, onlyThere, topmost } from "#board/follow";
 import { backOf, doneOf, follow, takeBack } from "#board/stroke";
 import type { Change } from "#bones/act";
 import { join } from "#bones/address";
@@ -54,6 +55,7 @@ function randomFacts(d: Dice): Facts {
     ...(d.chance(0.2) && { at: d.pick(PLACES) }),
     ...(d.chance(0.15) && { row: true }),
     ...(d.chance(0.1) && { many: true }),
+    ...(d.chance(0.06) && { placed: true }),
     ...(d.chance(0.08) && { scrolls: true }),
   };
 }
@@ -190,6 +192,47 @@ const sortedBoxes = (boxes: readonly Box[]): Box[] =>
   [...boxes]
     .sort((a, b) => (a.name < b.name ? -1 : 1))
     .map((box) => (box.inside ? { ...box, inside: sortedBoxes(box.inside) } : box));
+
+/** Everything in a box goes somewhere else, or goes. Then the box itself goes, because it's empty. */
+function emptied(d: Dice, current: Tree): readonly Change[] {
+  const all = entries(current).filter(({ box, parent }) => parent && (box.inside ?? []).length > 0);
+  if (all.length === 0) {
+    return [];
+  }
+  const { box, path, parent } = d.pick(all);
+  const kids = (box.inside ?? []).map(({ name }): Change => {
+    const kid = join(path, name);
+    return d.chance(0.6)
+      ? { do: "move", box: kid, into: parent?.path ?? "" }
+      : { do: "remove", box: kid };
+  });
+  return [...kids, { do: "remove", box: path, ifEmpty: true }];
+}
+
+it("finds every address by the topmost box that has moved", () => {
+  const d = dice(6);
+  let [lines, fewer] = [0, 0];
+  for (let k = 0; k < STROKE_COUNT; k++) {
+    const start = randomTree(d, 4);
+    let cursor = start;
+    const list = Array.from({ length: d.upTo(4) }, () => {
+      const next = d.chance(0.3) ? emptied(d, cursor) : [randomChange(d, cursor)];
+      cursor = change(cursor, next).tree;
+      return next;
+    });
+    const { moved } = change(start, list.flat());
+    const top = topmost(moved);
+    [lines, fewer] = [lines + moved.size, fewer + top.size];
+    for (const { path } of entries(start)) {
+      // The box itself, what comes into it, and what was in there under a name that nobody knows any more.
+      for (const address of [path, join(path, ""), join(path, "Gone.Part")]) {
+        expect(now(address, top)).toBe(now(address, moved));
+        expect(now(address, onlyThere(top))).toBe(now(address, onlyThere(moved)));
+      }
+    }
+  }
+  expect(fewer).toBeLessThan(lines / 1.5);
+}, 60_000);
 
 describe("strokes there and back", () => {
   it("takes random multi-change strokes there and back to the exact same tree", () => {

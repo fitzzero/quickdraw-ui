@@ -4,7 +4,15 @@
 import type { ActiveNote } from "#board/beside";
 import type { Lies, Notes } from "#board/rows";
 import { SIDE_LEAD, SIDE_WORDS } from "#board/settle";
-import { arrowLine, type Ask, asksIn, canonicalVerb, splitMove } from "#bones/lines";
+import {
+  arrowLine,
+  type Ask,
+  asksIn,
+  canonicalVerb,
+  splitMove,
+  withKnownNames,
+} from "#bones/lines";
+import { nameSaid } from "#bones/names";
 import { readArrow, rowsIn } from "#bones/text";
 import { entries } from "#bones/tree";
 import { seek } from "#bones/address";
@@ -18,7 +26,7 @@ const BOARD_SIDE = new RegExp(
 );
 const COLON_FREE_QUOTED = /^("(?:[^"\\]|\\.)*")\s+(.+)$/;
 const COLON_FREE_PLAIN = new RegExp(
-  `^(.+?)\\s+((?:to the\\s+(?:right|left)\\s+of|\\d+(?:\\.\\d+)? ?px\\s+(?:${SIDE_WORDS})|${SIDE_WORDS})(?:\\s+.*)?)$`,
+  `^(.+?)(?<=\\S)\\s+((?:to the\\s+(?:right|left)\\s+of|\\d+(?:\\.\\d+)? ?px\\s+(?:${SIDE_WORDS})|${SIDE_WORDS})(?:\\s+.*)?)$`,
   "i",
 );
 const TOP_LEVEL = /^(?:(?:into|in|to|at|on) )?(?:the )?top level$/i;
@@ -28,9 +36,23 @@ export const firstLine = (says: string): string => says.split("\n", 1)[0] ?? say
 export const unquote = (s: string): string | undefined =>
   s.startsWith('"') && s.endsWith('"') && s.length >= 2 ? readFact(s)?.words : undefined;
 
+/** Whether a line is about a page whose name begins with quotes, but only has its signs in them: `remove "→" Paid`. */
+function isAboutSigned(said: string): boolean {
+  const [subject] = head(/^(?:remove|delete|rename)\s+(".*)$/i.exec(said)?.[1] ?? "");
+  return unquote(subject) === undefined && nameSaid(subject) !== subject;
+}
+
 export function noteList(notes: Notes): readonly ActiveNote[] {
   return Array.isArray(notes) ? notes : [...(notes as ReadonlyMap<string, ActiveNote>).values()];
 }
+
+/** The same lines, with quotes in the names that they begin with. What somebody has said on the board is no name. */
+export const withNames = ({ tree, notes }: Lies, lines: string): string =>
+  withKnownNames(
+    tree,
+    lines,
+    noteList(notes).map(({ says }) => firstLine(says)),
+  );
 
 export function splitQuotedClause(body: string): readonly [string, string] | undefined {
   const qm = COLON_FREE_QUOTED.exec(body);
@@ -76,7 +98,8 @@ export function splitBoardLines(lies: Lies, lines: string): readonly [readonly T
   );
   const notes = new Set<string>();
   for (const n of noteList(lies.notes)) {
-    rememberNote(notes, n.says);
+    // What a step says stands nowhere on the board, so nobody can put it anywhere.
+    rememberNote(notes, n.step ? undefined : n.says);
   }
   const state: SplitState = [out, tasks, top, inner, notes];
   const isKnown = (name: string): boolean => typeof seek(lies.tree, bare(name)) === "object";
@@ -84,7 +107,9 @@ export function splitBoardLines(lies: Lies, lines: string): readonly [readonly T
     const arrow = arrowLine(ask.said, isKnown);
     if (arrow !== undefined) {
       out[ask.line - 1] = arrow;
-    } else if (!readArrow(ask.said) && !takeDirectBoardLine(ask, state)) {
+    } else if (readArrow(ask.said)) {
+      continue;
+    } else if (isAboutSigned(ask.said) || !takeDirectBoardLine(ask, state)) {
       takeSideFromChange(ask, state);
     }
   }

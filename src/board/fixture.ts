@@ -3,6 +3,8 @@ import { readText } from "#bones/text";
 import type { Tree } from "#bones/tree";
 import { type Laid, layPage, type Means } from "#board/lay";
 import { newRuler, type Widths } from "#board/letters";
+import type { Step } from "#board/walk";
+import type { Note } from "#board/wire";
 import { bones } from "#skin/bones";
 
 /** From the space to ~, in thousandths of the size of the font. */
@@ -31,3 +33,6 @@ export function pageOf(text: string): Laid {
   return layFirst(tree);
 }
 export const layFirst = (tree: Tree): Laid => layPage(tree, tree.boxes[0]?.name ?? "", MEANS);
+/** These steps as a board keeps them. */
+export const asNotes = (steps: readonly Step[]): readonly Note[] =>
+  steps.map(({ id, says, ...step }) => ({ id, says, step }));

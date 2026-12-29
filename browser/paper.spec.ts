@@ -1,11 +1,12 @@
 // Moving an open window to a sharper screen, and printing a page or a board onto paper.
 import { inflateSync } from "node:zlib";
 import { expect, type Page, test } from "playwright/test";
-import { Board, quiet } from "./board";
+import { Board } from "./board";
 import { openPage } from "./pages";
 import { expectSame } from "./pictures";
 import { runApp } from "./run-app";
 import { expectEnd, openTalk, rewrite, SAYS } from "./talk";
+import { quiet } from "./waits";
 
 const PHONE = { width: 390, height: 844 };
 const DESK = { width: 900, height: 620 };

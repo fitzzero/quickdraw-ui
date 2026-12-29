@@ -106,7 +106,7 @@ function givenOn(tree: Tree, page: Page, states: States): (Given | undefined)[] 
   return given;
 }
 /** Whether a box is a part used again, or stands in one. */
-const isAgain = (page: Page, at: number): boolean =>
+export const isAgain = (page: Page, at: number): boolean =>
   at >= 0 && (cellAt(page, at).box.same !== undefined || isAgain(page, cellAt(page, at).within));
 
 /** Nobody could draw in a box that is only as high as its padding. */

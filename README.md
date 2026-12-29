@@ -16,8 +16,10 @@
 In your browser, with nothing to install:
 
 - **[A board](https://fitzzero.github.io/quickdraw-ui/board/)** to draw on. Choose the page, pull one, and put boxes in it. What you draw stays in your browser.
-- **[The garden](https://fitzzero.github.io/quickdraw-ui/garden/)** is one page in three looks.
-- **[The lab](https://fitzzero.github.io/quickdraw-ui/)** has every part and page that is drawn here, in all its looks.
+- **[The garden](https://fitzzero.github.io/quickdraw-ui/garden/)** is one page in four looks.
+- **[The lab](https://fitzzero.github.io/quickdraw-ui/)** has every part and page that is drawn here, in all its states.
+
+<img src="docs/pictures/night.webp" width="830" alt="The page of the garden in the look called Night: dark glass before the light of a city far away. The panel at the left stands at an angle, and one chat has come toward the mouse." />
 
 To change something in this repository, you need [Node](https://nodejs.org) 24 or later, and [bun](https://bun.sh).
 
@@ -29,8 +31,8 @@ bun run dev
 ```
 
 - http://localhost:3061/board/ is an empty board. Choose the page, pull one, and put boxes in it. With "Try", it works like an app. [Drawing by hand](docs/by-hand.md) has all of it.
-- http://localhost:3061/garden/ is one page in three looks. The keys 1, 2 and 3 change them.
-- http://localhost:3061 is the lab: every part and page that is drawn here, in all its looks. [Your app can have one](docs/lab.md), too.
+- http://localhost:3061/garden/ is one page in four looks. The keys 1 to 4 change them.
+- http://localhost:3061 is the lab: every part and page that is drawn here, in all its states. [Your app can have one](docs/lab.md), too.
 - http://localhost:3061/dinner/ is the small app below. [Some more pages](docs/lab.md#the-lab-of-this-repository) are beside it.
 
 ## Use it in an app
@@ -120,17 +122,22 @@ npm install --allow-git=root github:fitzzero/quickdraw-ui
 npx vite
 ```
 
-- **Change a word in `drawing.ts`,** and the compiler says what `main.ts` has to give now: in your editor, or with `npx -p typescript tsc --noEmit main.ts`. [The words of a drawing](docs/drawing.md) and [code for it](docs/code.md) have everything that can stand in the two.
+- **In a folder that lies in another project,** `npm init -y` comes first. Otherwise npm takes the package into that one.
+- **The package has several doors,** and none is called `@fitzzero/quickdraw-ui` alone. Most apps need these four: `/draw` for the drawing and for what its boxes hold, `/engine` for the types of a page with a state, `/skin` for the plain look, and `/web` to run it. [Every name](docs/names.md) says where the others come from.
+- **Change a word in `drawing.ts`,** and the compiler says what `main.ts` has to give now: in your editor, or with `npx -p typescript tsc --noEmit main.ts`. Once your folder has a `tsconfig.json`, leave the name of the file away there. [The words of a drawing](docs/drawing.md) and [code for it](docs/code.md) have everything that can stand in the two.
 - **`bones` is the plain look,** by day and by night. It draws an edge around a box, but not around one that is [called `Row` or `Column`](docs/drawing.md#names-and-addresses). [Looks](docs/looks.md) says how to write one of your own.
 - **npm 12** takes nothing from GitHub without `--allow-git=root`. pnpm and bun take the same address, and need no flag.
 - **With esbuild,** the second line is `npx esbuild main.ts --bundle --outdir=. --servedir=. --watch=forever`.
 - **In a `tsconfig.json`,** TypeScript 6 and 7 need nothing but `"strict": true`. 5.9 also wants `"module": "esnext"`, `"moduleResolution": "bundler"` and `"target": "es2022"`. If you set `lib`, it has to hold `"ES2022"`, `"DOM"` and `"DOM.Iterable"`.
-- **Pin it** with the full commit: `github:fitzzero/quickdraw-ui#<commit>`. [CHANGELOG.md](CHANGELOG.md) says what each release changes.
+- **Pin it** with the full commit: `github:fitzzero/quickdraw-ui#<commit>`. [CHANGELOG.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CHANGELOG.md) says what each release changes.
 
 ## What it can't do yet
 
 - **There is no player for iOS.** Today it runs in browsers.
 - **There is no table.**
+- **A field knows no password,** opens no number keys on a phone, and the browser fills nothing in.
+- **Nothing that appears is read out to whoever can't see the page.** [An app says it by itself](docs/accessibility.md#what-you-say-yourself).
+- **A page goes from left to right,** also in a language that goes the other way.
 - **A picture from code is at most 256 pixels large.** In a larger box, one only sees its letter.
 - **Words that have no room go on in the next line.** None of them ends with "…".
 - **A page is empty until its script has come,** unless [a build writes it before](docs/code.md#a-page-that-is-there-before-its-script).
@@ -140,11 +147,20 @@ npx vite
 These pages come along with the package, without their pictures, in `node_modules/@fitzzero/quickdraw-ui/docs`. So whoever builds your app always has the ones that fit it.
 
 - [The words of a drawing](docs/drawing.md): boxes, sizes, places, lists, states and menus.
-- [Code for it](docs/code.md): what each box gets, live data, pictures, and the way back to a page.
-- [Looks](docs/looks.md): the bones, their inks, and a look of your own.
-- [A lab for your app](docs/lab.md): every part and page of it, in all its looks, and nobody writes a list of them.
+- [Code for it](docs/code.md): what each box gets, a page with a state, lists, fields, pictures, menus, and tests.
+- [Several pages](docs/pages.md): an address for each, the way there and back, and what all of them share.
+- [Data from a server](docs/data.md): a list that is on its way, one that can't come, and "Try again".
+- [Several languages](docs/languages.md): one drawing, and the words of each language in code.
+- [Whoever can't see the page](docs/accessibility.md): what comes by itself, which names one hears, and what an app has to say.
+- [Charts](docs/charts.md): one for everything that changes over time, and how to read it.
+- [Scenes](docs/scenes.md): things that stand in space, as large as your numbers say, and how one flies from page to page.
+- [Looks](docs/looks.md): the bones, their inks, a look of your own, and one for all pages.
+- [A lab for your app](docs/lab.md): every part and page of it, in all its states, and nobody writes a list of them.
 - [Drawing by hand](docs/by-hand.md): what one can do on a board, with all its tools.
-- [A board in an app](docs/board.md), and [a server for boards](docs/server.md) with people and agents at them.
+- [A board in an app](docs/board.md), also one that is kept without a server, and [a server for boards](docs/server.md) with people and agents at them.
+- [A drawing as short text](docs/short-text.md): the way from a board into a file, and a drawing as data.
 - [Speed](docs/speed.md): what an app downloads, long lists, and how to measure.
+- [What you can rely on](docs/versions.md): what stays the same in the next version, and two versions at once.
+- [Every name](docs/names.md) that an app can import, and where it comes from.
 - [A whole app that runs on it](https://github.com/fitzzero/quickdraw-chat/tree/dev/apps/web-experimental): several pages, two looks, live data and a router.
-- [VISION.md](VISION.md): the idea, and the road ahead. [CONTRIBUTING.md](CONTRIBUTING.md): the folders, and how a change gets in. The license is [MIT](LICENSE).
+- [VISION.md](https://github.com/fitzzero/quickdraw-ui/blob/main/VISION.md): the idea, and the road ahead. [CONTRIBUTING.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CONTRIBUTING.md): the folders, and how a change gets in. [Releasing](https://github.com/fitzzero/quickdraw-ui/blob/main/docs/releasing.md): how a release goes. The license is [MIT](LICENSE).

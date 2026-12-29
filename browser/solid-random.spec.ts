@@ -172,7 +172,7 @@ class Walk {
 
 for (const seed of [11, 12, 13]) {
   test(`${STEPS} things happen, and nothing stays up or trembles: ${seed}`, async ({ page }) => {
-    test.setTimeout(150_000);
+    test.slow();
     await open(page, START);
     const before = await see(page);
     const walk = new Walk(page, seed);

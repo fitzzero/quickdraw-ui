@@ -21,6 +21,8 @@ export class Keyboard {
   private readonly field: Field;
   private readonly hand: Hand;
   private readonly panel: Panel;
+  /** While somebody walks through the drawing, all keys are for that. Says whether this was one, or nothing when nobody does. */
+  walks: ((event: KeyboardEvent) => boolean | undefined) | undefined;
   private isPushing = false;
   /** Where the view was, once it had to go up. */
   private before: View | undefined;
@@ -60,7 +62,7 @@ export class Keyboard {
   }
   /** Says whether it was one of the board's. */
   private key(event: KeyboardEvent): boolean {
-    const isOwn = this.keyOfAny(event.key) || this.keyOfBoard(event);
+    const isOwn = this.walks?.(event) ?? (this.keyOfAny(event.key) || this.keyOfBoard(event));
     if (isOwn) {
       event.preventDefault();
     }

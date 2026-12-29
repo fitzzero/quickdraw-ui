@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  knownHand,
   MAX_CHANGES,
   MAX_COORD,
   MAX_DOES,
   MAX_LINES,
   MAX_NAME,
+  MAX_NAMED,
   MAX_NOTES,
   MAX_PLACES,
   MAX_STROKE_BOXES,
@@ -12,15 +14,10 @@ import {
   wrongHand,
   wrongSent,
 } from "#board/check";
-import {
-  Copy,
-  MAX_BOARD_LETTERS,
-  MAX_PAGE_BOXES,
-  Room,
-  type Sent,
-  type Stroke,
-  type Who,
-} from "#board/index";
+import { Copy } from "#board/copy";
+import { MAX_BOARD_LETTERS, MAX_PAGE_BOXES } from "#board/limits";
+import { Room } from "#board/room";
+import type { Hand, Sent, Stroke, Who } from "#board/wire";
 import type { Change } from "#bones/act";
 import type { Where } from "#bones/edit";
 import { MAX_SIZE } from "#bones/resolve";
@@ -105,7 +102,6 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
       /re/,
       circularSent,
       booby,
-      getterBomb,
       symbolSmuggled,
       { id: "s1", page: "p1", at: 0, changes: sparseChanges },
     ];
@@ -114,6 +110,10 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
       expect(typeof wrongSent(bad)).toBe("string");
       expect(typeof wrongHand(bad)).toBe("string");
     }
+    expect(typeof wrongSent(getterBomb)).toBe("string");
+    // Nothing in there is of a hand, so nobody reads it.
+    expect(wrongHand(getterBomb)).toBeUndefined();
+    expect(knownHand(getterBomb)).toEqual({ does: "looks" });
   });
 
   it("refuses unknown keys and prototype keys everywhere so nothing uninvited travels to others", () => {
@@ -164,8 +164,33 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
     for (const bad of unknownPlaces) {
       expect(wrongSent(bad)).toBeDefined();
     }
-    expect(wrongHand({ at: [10, 20], extra: 1 })).toBeDefined();
-    expect(wrongHand(JSON.parse('{"__proto__":{}}'))).toBeDefined();
+  });
+
+  it("drops what it doesn't know of a hand, and the rest of it counts", () => {
+    const room = new Room({ n: 0, text: "Home\n  Title\n", beside: {} }, () => 0);
+    const remove = (id: string): readonly string[] =>
+      room.take({ ...baseSent([{ do: "remove", box: "Home.Title" }]), id, page: "p-ben" }, ADA)
+        .wrong;
+    const hold = (hand: object): Hand | undefined => room.hold(hand, ADA, "p-ada");
+    // A newer page says more than this version knows. It still holds the box.
+    const newer = { at: [10, 20], box: "Home.Title", does: "types", mood: "good", tool: { n: 1 } };
+    expect(wrongHand(newer)).toBeUndefined();
+    expect(hold(newer)).toEqual({ at: [10, 20], box: "Home.Title", does: "types" });
+    expect(remove("s1")).toEqual(["Ada is typing in Title right now"]);
+    // What isn't a hand at all still changes nothing.
+    for (const bad of [{ does: 5 }, { at: [10], does: "looks" }, { box: "" }, [], null]) {
+      expect(wrongHand(bad)).toBeDefined();
+      expect(hold(bad as object)).toBeUndefined();
+    }
+    expect(remove("s2")).toEqual(["Ada is typing in Title right now"]);
+    // Whoever does something new doesn't type any more.
+    expect(hold({ box: "Home.Title", does: "paints" })).toEqual({ box: "Home.Title" });
+    // And a hand of which nothing is known is still there. With nothing in it, its page would have gone.
+    expect(hold({ mood: "good" })).toEqual({ does: "looks" });
+    expect(hold({ does: "paints" })).toEqual({ does: "looks" });
+    expect(hold(JSON.parse('{"__proto__":{"does":"types"}}') as object)).toEqual({ does: "looks" });
+    expect(hold({})).toEqual({});
+    expect(remove("s3")).toEqual([]);
   });
 
   it("knows a stroke that is all or nothing, and does none of it when a part can't be done", () => {
@@ -176,7 +201,7 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
       { do: "remove", box: "Home.Nobody" },
     ] as const;
     for (const whole of [true, undefined]) {
-      const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+      const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} }, () => 0);
       const sent = { id: "s1", page: "p1", at: 0, changes, ...(whole && { whole }) };
       const { stroke, wrong } = room.take(sent, { id: "ada", name: "Ada" });
       expect(wrong).toEqual(['no box is called "Home.Nobody"']);
@@ -212,6 +237,7 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
       baseSent([{ do: "add", box: { name: "x\\", kind: "button", words: "x\\" } }]),
       baseSent([{ do: "rename", box: "Home", name: "x\\" }]),
       baseSent([{ do: "set", box: "Home", facts: { onlyIn: "bad\u2028state" } }]),
+      baseSent([{ do: "set", box: "Home.Save", facts: { onlyIn: ["empty", "full", "empty"] } }]),
       baseSent([{ do: "connect", arrow: { from: "A", to: "B", does: "bad\u2028arrow" } }]),
       baseSent([{ do: "set", box: "Home", facts: { wide: 1e21 } }]),
       baseSent([{ do: "set", box: "Home", facts: { high: MAX_SIZE + 1 } }]),
@@ -266,7 +292,7 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
       }),
     ];
 
-    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} }, () => 0);
     for (const bad of crooked) {
       expect(wrongSent(bad)).toBeDefined();
       const res = room.take(bad as Sent, ADA);
@@ -353,6 +379,39 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
     expect(wrongSent(baseSent([], { beside: { notes: hugeNotes } }))).toBeDefined();
   });
 
+  it("takes a step with addresses, and refuses one that is something else, too", () => {
+    const step = (is: unknown, note: object = {}): string | undefined =>
+      wrongSent(
+        baseSent([], { beside: { notes: [{ id: "s", says: "Hi", step: is, ...note }] } as never }),
+      );
+    for (const one of [
+      { n: 1 },
+      { n: -0.5, shows: [], looks: [""] },
+      { n: 2, shows: ["Home", "Home.List.empty", "Home.Save -> Done"], looks: ["Home.List"] },
+    ]) {
+      expect(step(one), JSON.stringify(one)).toBeUndefined();
+    }
+    for (const one of [
+      ...["one", null, [], {}, { n: "1" }, { n: Number.NaN }, { n: 1, view: [0, 0] }],
+      ...[
+        { n: 1, shows: "Home" },
+        { n: 1, shows: [1] },
+        { n: 1, shows: [""] },
+      ],
+      ...[
+        { n: 1, shows: ["A -> B -> C"] },
+        { n: 1, shows: ["Home -> "] },
+        { n: 1, looks: ["A -> B"] },
+      ],
+      { n: 1, looks: Array.from({ length: MAX_NAMED + 1 }, () => "Home") },
+    ]) {
+      expect(step(one), JSON.stringify(one)).toBeDefined();
+    }
+    // It has no place on the board.
+    expect(step({ n: 1 }, { on: "Home" })).toMatch(/at no box/);
+    expect(step({ n: 1 }, { at: [0, 0] })).toMatch(/at no place/);
+  });
+
   it("accepts every valid kind, place, side, and an empty Hand {} as page departure", () => {
     for (const kind of KINDS) {
       const facts: Facts =
@@ -407,34 +466,31 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
     ].map((one, k) => (k === 0 ? one : [one]))) {
       expect(wrongHand({ lines }), JSON.stringify(lines)).toBeDefined();
     }
-    expect(wrongHand({ does: "flies" })).toBeDefined();
     expect(wrongHand({ draft: [0, 0, -5, 10] })).toBeDefined();
     expect(wrongHand({ at: [10] })).toBeDefined();
 
-    const room = new Room({ n: 0, text: "Home\n  Title\n", beside: {} });
-    room.hold({ box: "Home.Title", does: "types" }, ADA, "p-ada", 1000);
-    room.hold({ does: "flies" } as never, ADA, "p-ada", 1100);
+    const room = new Room({ n: 0, text: "Home\n  Title\n", beside: {} }, () => 0);
+    room.hold({ box: "Home.Title", does: "types" }, ADA, "p-ada");
+    room.hold({ at: [10] } as never, ADA, "p-ada");
     // Invalid hand was ignored; empty hand `{}` releases the hold cleanly.
     expect(
       room.take(
         { id: "s1", page: "p-ben", at: 0, changes: [{ do: "remove", box: "Home.Title" }] },
         { id: "ben", name: "Ben" },
-        1200,
       ).wrong,
     ).toEqual(["Ada is typing in Title right now"]);
 
-    room.hold({}, ADA, "p-ada", 1300);
+    room.hold({}, ADA, "p-ada");
     expect(
       room.take(
         { id: "s2", page: "p-ben", at: 0, changes: [{ do: "remove", box: "Home.Title" }] },
         { id: "ben", name: "Ben" },
-        1400,
       ).stroke?.n,
     ).toBe(1);
   });
 
   it("caps each page at 2,000 boxes and the board at 500,000 letters across strokes, while always allowing removals", () => {
-    const room = new Room({ n: 0, text: "Home: screen\nShop: screen\n", beside: {} });
+    const room = new Room({ n: 0, text: "Home: screen\nShop: screen\n", beside: {} }, () => 0);
     const copy = new Copy("p-ada", room.start());
 
     // Fill Home to exactly 2,000 boxes (Home + 4 groups * (1 + 498) + 3 = 2,000) across 4 strokes.
@@ -498,7 +554,7 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
       "Over: screen",
       ...Array.from({ length: 2_005 }, (_, i) => `  K${i + 1}`),
     ].join("\n");
-    const fullRoom = new Room({ n: 0, text: `${overText}\n`, beside: {} });
+    const fullRoom = new Room({ n: 0, text: `${overText}\n`, beside: {} }, () => 0);
     expect(
       fullRoom.take(
         {
@@ -519,7 +575,7 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
 
     // Whole-board 500,000-letter cap (names, words, and arrows) in both Copy.make and Room.take.
     expect(MAX_BOARD_LETTERS).toBe(500_000);
-    const wordRoom = new Room({ n: 0, text: "Docs: screen\n", beside: {} });
+    const wordRoom = new Room({ n: 0, text: "Docs: screen\n", beside: {} }, () => 0);
     const wordCopy = new Copy("p-ada", wordRoom.start());
     const chunk = "w".repeat(MAX_WORDS);
     const fiftyBoxes: Change[] = Array.from({ length: 49 }, (_, i) => ({
@@ -654,6 +710,7 @@ function randomFactsCandidate(
     [0.15, () => ({ row: rng.pick(flags) })],
     [0.15, () => ({ rest: rng.pick(flags) })],
     [0.15, () => ({ many: rng.pick(flags) })],
+    [0.1, () => ({ placed: rng.pick(flags) })],
     [0.15, () => ({ scrolls: rng.pick([...flags, "from the end"]) })],
     [0.25, () => ({ wide: rng.pick(sizes) })],
     [0.25, () => ({ high: rng.pick(sizes) })],
@@ -819,11 +876,14 @@ describe("fuzz invariant: whatever wrongSent lets through survives new Room(room
     let rejected = 0;
 
     for (let round = 0; round < 40; round++) {
-      const room = new Room({
-        n: 0,
-        text: 'Home: screen, 390 x 844\n  Head: row, 56 high\n    "Chats": title\nShop: screen\n',
-        beside: {},
-      });
+      const room = new Room(
+        {
+          n: 0,
+          text: 'Home: screen, 390 x 844\n  Head: row, 56 high\n    "Chats": title\nShop: screen\n',
+          beside: {},
+        },
+        () => 0,
+      );
 
       for (let step = 0; step < 50; step++) {
         const paths = ["Home", ...entries(room.tree).map(({ path }) => path)];
@@ -851,7 +911,7 @@ describe("fuzz invariant: whatever wrongSent lets through survives new Room(room
 
         const wireStart = JSON.parse(JSON.stringify(room.start())) as ReturnType<Room["start"]>;
         expect(readText(wireStart.text).wrong).toEqual([]);
-        const restarted = new Room(wireStart);
+        const restarted = new Room(wireStart, () => 0);
         expect(isSame(restarted.tree.boxes, room.tree.boxes)).toBe(true);
         expect(equal(restarted.tree, room.tree)).toBe(true);
         expect(restarted.beside()).toEqual(room.beside());

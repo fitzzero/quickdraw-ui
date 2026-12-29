@@ -25,7 +25,7 @@ export function seedOnNotes(
   const liveOn: ActiveNote[] = [];
   const goneIds: string[] = [];
   for (const raw of noteList(notes)) {
-    if (raw.at !== undefined) {
+    if (raw.at !== undefined || raw.step) {
       continue;
     }
     const next = raw.on !== undefined && mv ? { ...raw, on: now(raw.on, mv) } : raw;

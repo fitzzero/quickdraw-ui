@@ -1,6 +1,6 @@
 # Code for a drawing
 
-[The drawing](drawing.md) says what is on a page. Code says what its boxes hold right now, and what a press does. [The small app](../README.md#use-it-in-an-app) has all of that once. The examples here are about the chat page of [the lab](lab.md): its [drawing](../demo/chats/drawing.ts), and its [whole code](../demo/chats/screen.ts).
+[The drawing](drawing.md) says what is on a page. Code says what its boxes hold right now, and what a press does. [The small app](../README.md#use-it-in-an-app) has all of that once. The examples here are about the chat page of [the lab](lab.md): its [drawing](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/chats/drawing.ts), and its [whole code](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/chats/screen.ts).
 
 ## What each box gets
 
@@ -13,8 +13,8 @@
 | `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                        |
 | `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                |
 | `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`: [Fields](#fields)                                          |
-| `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`                                                                                 |
-| `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures)                                                    |
+| `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`. With `onToggle: null`, nobody can turn it right now                            |
+| `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures). Or [a sketch](#what-code-draws-by-itself)         |
 | `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                      |
 | A box in which others are only there in a state        | That state: `"empty"`, or several: `["online", "late"]`. For any other it's `null`. Beside other values it's called `is` |
 | Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose`. If it needs nothing, `true`      |
@@ -55,22 +55,27 @@ const chats: Screen<State> = {
 ```
 
 - **`show` is called again whenever the state has changed.** The page then changes where something is different, and nowhere else. `show` itself changes nothing and loads nothing: that's for a press, and for `follow`.
+- **When `show` fails, the page goes on with what it has shown last.** The error goes where all errors of a page go, and the next state is shown again. An item that a list can't show costs only its own row.
 - **`set` takes a function.** That one gets what is true at that moment, also when an answer comes late, and gives back only what is new. It runs once for each press.
 - **`follow` is for whatever comes by itself:** a server, a timer that notices a new day, or another tab.
 - **To keep something over a reload,** write it in the function that `set` gets, for instance into `localStorage`, and read it in `start`.
 - **`Fill<typeof Drawing, "Chat">`** is what one box needs, by its address. So a row, a dialog or a part can be a function of its own.
+- **`Screen` comes from `/engine`.** A browser has a `Screen` as well, so without the import the compiler says `Type 'Screen' is not generic`.
 
 `play(element, chats, { skin })` from `/web` shows it in an element, which needs a size. In a document or in a shadow root, there can be one page. What it gives back has `close()`, and more that stands below.
 
 **An app that keeps its state somewhere else** hands over a page and no screen: `const page = play(element, fill(...), { skin })`, and then `page.show(fill(...))` for every change.
+
+[Data from a server](data.md) has a list that is on its way, or can't come, and [Several pages](pages.md) all that it takes to go from one page to the next.
 
 ## Lists
 
 - **An item is known by its `id`.** So a row stays the same one when it moves, with its focus. A text or a number is its own `id`.
 - **A row runs again only when its item is another one,** or the third value of `each`, which all rows share. So an item gets replaced, never changed: `{ ...chat, name }`.
 - **Whatever a row shows comes from its item, or from that third value.** For today's date, it's `each(plants, (plant, today) => ({ ... }), today)`. `set` is always the same one, so a row may also take it from around itself. When all rows need several things, put them into an object, and hand on the same one as long as nothing in it has changed.
+- **Whoever can't see the page** hears what the list is called. That's the name of its box, or what you say: `{ ...each(chats, ChatRow, set), says: "Your chats" }`.
 - **A row glides to its new place** when its list changes, and those that make room for it do so as well. One that comes fades in, and one that goes fades out. An app has nothing to do for that, because it's the `id` of an item that says which row is which. A row that goes from one list and comes in another one with the same change is still the same row when both lists stand directly in the same box. What one sees is what one presses, also on the way. And only what moves on the screen glides: older messages that come in above a chat move nobody, also when the one below them no longer has to say who wrote it. Whoever wants less motion gets everything at once. A look says how many milliseconds it takes: `many: { moves: 260 }` is for all lists, and `0` is at once. [`moves`](looks.md#what-it-says-about-a-box) can also be for the rows of a single one.
-- **In a list that [scrolls from the end](drawing.md#lists-states-and-what-scrolls),** what one sends oneself comes into sight wherever one was, as long as it's in the state when the press is over. So show it at once, and let the server confirm it later. Until then it can stand in a list of its own, right after all others, and nobody sees it go over from there. For that it keeps its `id`, so the app gives it one, and not only the server. [`demo/talk`](../demo/talk/screen.ts) does it like that.
+- **In a list that [scrolls from the end](drawing.md#lists-states-and-what-scrolls),** what one sends oneself comes into sight wherever one was, as long as it's in the state when the press is over. So show it at once, and let the server confirm it later. Until then it can stand in a list of its own, right after all others, and nobody sees it go over from there. For that it keeps its `id`, so the app gives it one, and not only the server. [`demo/talk`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/talk/screen.ts) does it like that.
 - **A list of more than 200 rows** wants a height for them: [Speed](speed.md#long-lists).
 
 ## Fields
@@ -91,8 +96,107 @@ const face = { src: person.photo, says: person.name };
 - **Until it has come, and with `src: null`, the first letter of `says` stands there.** So nobody ever sees a hole, and nothing moves when it comes.
 - **`says` is also what a screen reader says.** With `""`, the picture is only there for the eye. Beside a name, write `letter: person.name` in its place: one sees the letter, and nobody hears the name twice.
 - **A logo that one sees through** gets `letter: ""` as well. Otherwise its letter shows behind it in the HTML of a build, until the page runs.
-- **A server on another address** has to allow that a page draws its pictures: `Access-Control-Allow-Origin`.
+- **A server on another address** has to allow that a page draws its pictures: `Access-Control-Allow-Origin`. It also hears who looks at your page, and when. So a picture whose address comes from somebody else is better loaded by your own server, and shown from there.
 - **How large it can be** is one of the things that [it can't do yet](../README.md#what-it-cant-do-yet).
+
+## What code draws by itself
+
+A meter in each row, a small chart in a tile: the drawing says where it goes, as for any picture, such as `Level: picture.wide(120).high(10)`. Code gives it a sketch, and that's a function which gets a pencil.
+
+```ts
+import { faded, type Point, type Sketch, sketch } from "@fitzzero/quickdraw-ui/sketch";
+
+const meter = (part: number): Sketch =>
+  sketch(
+    `${Math.round(part * 100)} % full`,
+    (pen, { wide, high, paper }) => {
+      const [y, thick] = [high / 2, high];
+      const end = y + (wide - high) * part;
+      pen.beam([y, y], [wide - y, y], { ink: faded(paper.ink, 0.14), thick });
+      pen.beam([y, y], [end, y], { ink: 0x3f8fd8ff, thick });
+    },
+    { key: part },
+  );
+```
+
+All of it counts in pixels from the corner of its box, and nothing goes beyond that. It scrolls and glides with its row, and lies below a dialog, because it's in the same picture as everything else. A pencil has four words, and what comes later lies on what was there:
+
+| Word        | What it draws                                                                                                                                 |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pen.box`   | A flat box with a `fill`. With `edge` and `line` it has an edge inside, and with `round`, round corners                                       |
+| `pen.beam`  | From one point to another, as `thick` as you say. With the same point twice, it's a dot. `until` is its color at the other end                |
+| `pen.line`  | One line through many points, without any joint. Where a point is `undefined`, it has a gap                                                   |
+| `pen.sheet` | All that lies between an upper and a lower edge, from the color `ink` to `until`. With `covers: 0`, it's light and only adds to what is there |
+
+A beam or a line that has a `glow` shines so many pixels far, and `shine` says how bright that is, from 0 to 1. This is a chart of the last hours. It hears where the mouse is, or a finger:
+
+```ts
+const rainOf = (hours: readonly number[], point: (hour: number | undefined) => void): Sketch => {
+  let apart = 1;
+  return sketch(
+    `Rain of the last ${hours.length} hours`,
+    (pen, { wide, high }) => {
+      apart = wide / (hours.length - 1);
+      const most = Math.max(...hours);
+      const upper = hours.map((much, k): Point => [k * apart, high - (high - 4) * (much / most)]);
+      const lower = upper.map(([x]): Point => [x, high]);
+      pen.sheet(upper, lower, { ink: 0x3f8fd873, until: 0x3f8fd80d });
+      pen.line(upper, { ink: 0x3f8fd8ff, thick: 2 });
+    },
+    { onPoint: (at) => point(at && Math.round(at[0] / apart)) },
+  );
+};
+```
+
+- **What a sketch says is for whoever can't see it.** With `""`, nobody hears of it. That's right when the same stands beside it in words.
+- **With a `key`, it's only drawn again when that is another one.** Without it, each new function draws anew. So in a list, give it one.
+- **Something can lie behind a whole page:** `fill(Drawing, "Chats", { ... }, { behind: sketch("", ...) })`. It lies above the ground, and below all boxes. There, `onPoint` only hears of a mouse that is on none of them. [A chart](charts.md#behind-a-page) and [a scene](scenes.md) can lie there as well, and somebody uses them wherever no box lies in between.
+- **`page.redraw()` draws all sketches once more,** for a clock or for numbers that flow in. No box is worked out again for that, and `show` doesn't run. With `every: 33`, there are at most 30 pictures a second of that one, however often you ask.
+- **A finger is there for as long as it's down.** One that goes to the side is for the sketch, and up and down it scrolls the page. When it goes beyond the edge, `onPoint` gets the nearest place that is still inside.
+- **It's there before its script,** on paper, and without a graphics card. Then the same function writes an SVG.
+- **When the function fails,** its box stays empty, and the console says why. Everything else goes on.
+
+[`demo/meters`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/meters/sketches.ts) has all of this. For what changes over time, [there is a chart already](charts.md), and for things that stand in space, [a scene](scenes.md).
+
+### Words in a sketch
+
+A pencil has no words, because a name in a chart is a box like any other: somebody can read it, press it, mark it and reach it with Tab. So it stands in the drawing, where it's [`placed`](drawing.md#where-it-stands), and the sketch says where it belongs:
+
+```ts
+import { button, drawing, picture, row, screen } from "@fitzzero/quickdraw-ui/draw";
+
+const Harbour = drawing({
+  Map: screen({ Sea: picture.rest, Boats: row({ Boat: button.many.placed }) }),
+});
+interface Boat {
+  readonly id: number;
+  readonly name: string;
+  /** From 0 to 1. */
+  readonly across: number;
+  readonly down: number;
+}
+const seaWith = (boats: readonly Boat[]): Sketch =>
+  sketch("Where all boats are", (pen, { wide, high, place }) => {
+    for (const { id, across, down } of boats) {
+      const [x, y] = [wide * across, high * down];
+      pen.beam([x, y], [x, y], { ink: 0x3f8fd8ff, thick: 8 });
+      place("Boat", [x + 10, y], { id, from: "left" });
+    }
+  });
+const mapOf = (boats: readonly Boat[], open: (boat: Boat) => void): Filled =>
+  fill(Harbour, "Map", {
+    Sea: seaWith(boats),
+    Boat: each(boats, (boat) => ({ says: boat.name, onPress: () => open(boat) })),
+  });
+```
+
+- **`place` brings a box to a point,** counted from the corner of the sketch. `from` says which point of the box lies there, and without it, that's its middle. Of a list, `id` says which row. `much` is how much one sees of it, from 0 to 1, and `ink` gives the words of a `text` or a `button` another color than the look does.
+- **Everything on the box goes along,** and it works where one sees it. No box is laid out or drawn anew for that, so it can move in every picture.
+- **A box that gets no place in a picture isn't there:** nobody sees it, and no key gets to it.
+- **A sketch knows the boxes beside it,** in the same page or the same row, and all that is in them.
+- **`sizeOf("Boat", id)` says how large one is.** So two names never have to lie on each other.
+- **`rectOf("Side")` says where any other box lies,** so a sketch behind a page can stay beside it.
+- **On paper, and before the script comes, they stand in their row.** Nobody can measure anything there. So that row has its room in the page. Whoever wants none for it lets it lie `.over` something. And a sketch behind the page that has such boxes isn't on paper at all, or each of them would lie on the wrong thing.
 
 ## Menus and dialogs
 
@@ -103,7 +207,7 @@ const turn = (): void => set(({ open }) => ({ open: open === id ? null : id }));
 ```
 
 - **Give it an `onClose`,** and the page does the rest. A menu finds room for itself, closes with Escape and with a press beside it, and the arrow keys go through it. A dialog keeps the focus and gives it back. A screen reader hears at the button whether its menu is open.
-- **One menu is enough for all rows of a list.** It opens at the row that somebody has pressed, and `show` fills it for that one. [`demo/menus`](../demo/menus/screen.ts) has three kinds of them.
+- **One menu is enough for all rows of a list.** It opens at the row that somebody has pressed, and `show` fills it for that one. [`demo/menus`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/menus/screen.ts) has three kinds of them.
 
 ## Where the focus goes
 
@@ -132,44 +236,13 @@ const headOf = ({ title, draft }: Named, set: Setter<Named>) => {
 };
 ```
 
-[`demo/members`](../demo/members/screen.ts) is a page with such a title, and with a list of names that work the same.
+[`demo/members`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/members/screen.ts) is a page with such a title, and with a list of names that work the same.
 
 - **The focus goes where one goes on,** and no app writes a line for that. Whoever presses "Edit" can type: the field has the focus, all of its words are marked, and a phone opens its keys. After Enter, the focus is on "Edit" again. It's the same whenever something goes with a press: the first field that has come in its place gets the focus, or without one the first thing that one can use.
 - **It can also come a moment later,** when the app asks its server first: for two seconds at most, or until somebody presses, types or scrolls. But an iPhone only opens its keys for a field that is there when the press is over. So show it at once.
 - **What others change takes the focus from nobody.** When the box goes that has it, it waits at the nearest one that is still there. No key does anything by mistake there, and Tab goes on from there.
 - **Whoever has sent a message writes the next one:** when a press empties the field that somebody has come from, they go on in there, and with a finger they never leave it, so a phone keeps its keys open.
 - **A button that is off can't have the focus,** in any browser. So while "Save" is off because the server has the words, the focus waits right beside it. When the button is on again within two seconds, as after an error, it has the focus again.
-
-## From one page to the next, and back
-
-`page.show(next)` puts another page into the place of this one.
-
-- **Whoever goes on begins at the start of the next page,** with the focus on its title. In a list that scrolls from the end, that's its last entry. What both pages have stays where it is, such as the list in a sidebar.
-- **Whoever goes back is where they were,** at the same row and with the same thing in focus, when the app keeps `page.place()` with the address. That's plain data. The rows can come up to two seconds later, and others can have come above them.
-
-```ts
-function go(address: string): void {
-  history.replaceState(page.place(), "");
-  history.pushState(null, "", address);
-  page.show(pageAt(location.pathname), { at: "start" });
-}
-addEventListener("popstate", ({ state }) => {
-  page.show(pageAt(location.pathname), { at: state ?? "start" });
-});
-element.addEventListener("click", (event) => {
-  const { target, button, ctrlKey, metaKey, shiftKey, altKey } = event;
-  const link = target instanceof Element ? target.closest("a") : null;
-  const isPlain = button === 0 && !(ctrlKey || metaKey || shiftKey || altKey);
-  if (link?.href && isPlain && !link.hasAttribute("download") && link.origin === location.origin) {
-    event.preventDefault();
-    go(link.href);
-  }
-});
-```
-
-- **The engine leaves a link to the browser,** so one that nobody takes loads the whole page anew. An app that has several pages takes the press itself, as the last lines do. `element` is the one that `play` got, also in a shadow root.
-- **The address keeps all of the link,** also what stands behind `?` and `#`. `pageAt` only gets the path here. An app that shows something else for another `?` hands on `location.search` as well, in both places.
-- **Only a plain press is yours,** and so is Enter. With Ctrl, Shift or the middle button, somebody wants the page in another tab or window. That, a download and a link to another origin are the browser's.
 
 ## While you develop
 
@@ -179,7 +252,14 @@ import { watch } from "@fitzzero/quickdraw-ui/checks";
 play(element, chats, { skin: bones, checks: watch(console.warn) });
 ```
 
-The page then says what is wrong with it: rows that run for nothing, a button without words, a menu that nobody can close, a picture that one doesn't see, and a style sheet that reaches in. Leave it out of what you ship.
+The page then says what is wrong with it, and what to do. Each thing comes once, with the name of its box:
+
+- **Why it stays blank:** a number where text belongs, a value that code forgets or a server leaves out, an array without `each`, an element without a height, or a second page in the same document.
+- **Why nobody can use something:** a field without `onType`, a button without words, a menu that nobody can close.
+- **What costs too much, or looks wrong:** rows that run for nothing, a picture that one doesn't see, a style sheet that reaches in, or a box that covers a [chart](charts.md) or a [scene](scenes.md) behind the page.
+- **Which numbers are none:** a lane of a chart or a thing in a scene with `NaN`, or a lane that goes below 0.
+
+It says nothing while data is on its way: `each` takes `undefined` for its items until then. Leave `watch` out of what you ship. Without it, no app loads any of this.
 
 ## In an app with style sheets of its own
 
@@ -205,8 +285,10 @@ const html = `<head>${head}</head><body><div id="app" class="qd">${body}</div></
 
 It has to be what `show` says for the first state, in the same skin. `write` needs no browser, and there is no script in what it writes.
 
+- **`sheets` are the same style sheets as `head`, but as data,** for whoever writes their elements themselves, for instance with another `media`. Each has its `rules`, and says with `when` whether it's only for the day or the night. Its element needs `data-qd`, and `data-colors` as well where `isColors` is true. By that, `play` finds it.
 - **Whatever one sees stays.** A picture that the browser has loaded already is there until the engine draws it itself.
 - **So does what somebody has typed.** Code hears of it with `onType` as soon as it's there.
+- **It can be older than the script,** when a server or a browser has kept it. It says which version of this package has written it, and for which drawing. When one of both is another one by now, `play` writes the page anew.
 - **After a reload, the page begins where somebody was:** `play(element, chats, { skin: bones, at: history.state })`, with what `page.place()` has said before. Whoever has scrolled, pressed or typed before the script came stays where they are.
 
 A few lines in the HTML can scroll a list there even earlier. They have to say how far they did, or it looks like a hand:
@@ -229,3 +311,5 @@ const { body } = write(
 );
 expect(body).toContain("Ada");
 ```
+
+`open(chats, onChange)` from `/engine` runs a whole screen without any page: `show()` gives back what it shows right now, `onChange` hears when that is something else, and `close()` ends it.

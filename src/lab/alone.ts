@@ -15,7 +15,7 @@ export interface Alone {
   readonly path: string;
 }
 /** What a box says about its place on a page. By itself, it has none. */
-const PLACE = ["at", "rest", "many", "turned", "onlyIn", "over", "near"] as const;
+const PLACE = ["at", "rest", "many", "turned", "placed", "onlyIn", "over", "near"] as const;
 export const UNSAID = Object.fromEntries(PLACE.map((fact) => [fact, undefined])) as Facts;
 
 const known = new WeakMap<Tree, Map<string, Alone>>();

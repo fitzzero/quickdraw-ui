@@ -17,7 +17,7 @@ export default drawing({
     Sidebar: column.wide(280)({
       Brand: row({
         Logo: picture.wide(32).high(32),
-        quickdraw: title("quickdraw").rest,
+        Quickdraw: title("quickdraw").rest,
       }),
       Places: column.rest.scrolls({
         Home: link("Home"),

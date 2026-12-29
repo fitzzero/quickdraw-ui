@@ -6,10 +6,11 @@ import { isIn } from "#bones/address";
 /** Whether a note says who it's from, or that it's a question. */
 const isSigned = ({ by, asks }: Note): boolean => by !== undefined || asks !== undefined;
 /** The same words there, with the name above these ones. Without one, they get the name of whoever sends them. */
-const signedAs = ({ id, says, on, at }: Note, { by, asks }: Partial<Note> = {}): Note => ({
+const signedAs = ({ id, says, on, at, step }: Note, { by, asks }: Partial<Note> = {}): Note => ({
   ...{ id, says },
   ...(on !== undefined && { on }),
   ...(at !== undefined && { at }),
+  ...(step && { step }),
   ...(by !== undefined && { by }),
   ...(asks && { asks }),
 });
@@ -53,6 +54,20 @@ export function signed(notes: readonly Note[], undoing: Undoing): readonly Note[
   });
 }
 
+/**
+ * What an agent may send. It can say on purpose for whom it speaks, with another name than the one that stands there. But
+ * whoever changes words has said the new ones, so the old name doesn't stay above them.
+ */
+export const owned = (
+  notes: readonly Note[],
+  there: ReadonlyMap<string, ActiveNote>,
+): readonly Note[] =>
+  notes.map((note) => {
+    const known = there.get(note.id);
+    const isOther = known?.says !== note.says && known?.by === note.by;
+    return isOther ? signedAs(note, note.asks && { asks: note.asks }) : note;
+  });
+
 /** What comes back. When somebody has changed the words since then, or has taken them away, that counts. */
 function remembered({ id, on = "" }: Note, undoing: Undoing): Note | undefined {
   const { timeline, undone, back, added } = undoing;
@@ -73,7 +88,7 @@ function isAsLeft(id: string, { timeline, undone, there }: Undoing): boolean {
   if (!undone || !changes(undone, id)) {
     return false;
   }
-  const isOver = timeline.some(({ undoes }) => undoes === undone.id);
+  const isOver = timeline.some(({ undoes, page }) => undoes === undone.id && page === undone.page);
   return !isOver && noteIn(undone.beside, id)?.says === (there.get(id)?.says ?? null);
 }
 /** Whether a stroke has changed these words, and not only their place. */

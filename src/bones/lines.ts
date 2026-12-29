@@ -1,12 +1,21 @@
 // Small changes as somebody writes them: one a line, with short addresses. Whatever is meant
 // without a doubt gets done. What nobody understands is left out, and the answer names it.
-import { act, attempt, type Change, type Did, inWhich, pick, Refused, type Step } from "#bones/act";
+import {
+  act,
+  attempt,
+  type Change,
+  type Did,
+  inWhich,
+  pick,
+  Refused,
+  type Step,
+  type Where,
+} from "#bones/act";
 import { around, entryAt, fits, isIn, join, nameIn, outerOf, seek, short } from "#bones/address";
 import { none, withAddresses, withFacts, withInside } from "#bones/anew";
-import { type Answer, change as changeByData, inTurn } from "#bones/change";
-import type { Where } from "#bones/edit";
+import { type ChangedTree, change as changeByData, inTurn } from "#bones/change";
+import { withKnownNames } from "#bones/line-names";
 import {
-  ALIAS,
   arrowLine,
   canonicalVerb,
   IS_CHANGE,
@@ -16,7 +25,7 @@ import {
   swapBoxes,
   unlisted,
   type Verb,
-  VERBS,
+  verbIn,
 } from "#bones/line-verbs";
 import { boxInOrder, type Look } from "#bones/resolve";
 import {
@@ -56,7 +65,9 @@ import {
   unknown,
 } from "#bones/words";
 
-export { arrowLine, canonicalVerb, IS_CHANGE, splitMove, splitSwap, unlisted };
+export type { WrongLine } from "#bones/text";
+
+export { arrowLine, canonicalVerb, IS_CHANGE, splitMove, splitSwap, unlisted, withKnownNames };
 /** What a line could look like that says too little. */
 const LIKE: Readonly<Record<Verb, string>> = {
   add: "add Toolbar.Save: button",
@@ -71,7 +82,7 @@ const LIKE: Readonly<Record<Verb, string>> = {
  * changes nothing, and the others are done all the same. Lines may name a box by a short address, but data has
  * to name it exactly.
  */
-export function change(tree: Tree, changes: readonly Change[] | string): Answer {
+export function change(tree: Tree, changes: readonly Change[] | string): ChangedTree {
   if (typeof changes !== "string") {
     return changeByData(tree, changes);
   }
@@ -79,7 +90,7 @@ export function change(tree: Tree, changes: readonly Change[] | string): Answer 
   const failAt: Fail = (line, what) => {
     wrong.push({ line, what });
   };
-  const turns = asksIn(changes).map(
+  const turns = asksIn(withKnownNames(tree, changes)).map(
     (ask) => [ask.line, (now: Tree) => answerTo(now, ask, failAt)] as const,
   );
   const answer = inTurn(tree, turns, wrong);
@@ -89,7 +100,7 @@ export function change(tree: Tree, changes: readonly Change[] | string): Answer 
  * Whoever takes a box out of its page makes a part, and mostly the page shall go on showing it. Without another line, there
  * is a hole.
  */
-function sayHole({ tree, moved }: Answer, { says, done, back }: Did): Partial<Did> {
+function sayHole({ tree, moved }: ChangedTree, { says, done, back }: Did): Partial<Did> {
   const [old] = back;
   if (done.do !== "move" || done.into !== "" || old?.do !== "move" || old.into === "") {
     return {};
@@ -106,7 +117,7 @@ function sayHole({ tree, moved }: Answer, { says, done, back }: Did): Partial<Di
     box.over === undefined ? (isAfter ? `, after ${nameIn(place.after)}` : ", first") : "";
   return { says: `${says}. Its old place shows it with: add ${was}: same as ${part}${where}` };
 }
-const now = (moved: Answer["moved"], path: string): string => moved.get(path) ?? path;
+const now = (moved: ChangedTree["moved"], path: string): string => moved.get(path) ?? path;
 
 /** A line that asks for something, and the rows below an "add": the boxes in the new one. */
 export interface Ask {
@@ -186,7 +197,7 @@ function actOnLines(tree: Tree, ask: Ask, failAt: Fail): Step | readonly Step[] 
   if (first === "swap") {
     return swapBoxes(tree, rest, look);
   }
-  const verb = VERBS.find((one) => one === first) ?? ALIAS[first];
+  const verb = verbIn(first);
   if (!verb) {
     refuseVerb(tree, first, said);
   }

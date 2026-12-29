@@ -1,6 +1,6 @@
 // Everybody else at this board, each in a color of their own.
 import type { Follow } from "#board/strokes";
-import { keyOf } from "#board/whereabouts";
+import { keyOf, knownHand } from "#board/whereabouts";
 import type { Hand, Stroke, Who, Wire } from "#board/wire";
 import type { Color } from "#skin/skin";
 import { type Around, Films } from "#web/board/film";
@@ -57,8 +57,10 @@ export class Others {
     this.element.className = "others";
     this.element.setAttribute("aria-hidden", "true");
     this.leave = wire.hands(({ by, page, ...hand }) => {
-      if (page !== wire.page) {
-        this.hear(by, page, hand);
+      // A server can be another version, or not look at hands at all. What isn't one would end every picture from here on.
+      const known = knownHand(hand);
+      if (page !== wire.page && known) {
+        this.hear(by, page, known);
       }
     });
   }

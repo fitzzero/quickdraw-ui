@@ -306,7 +306,7 @@ it("has its place in the first view of a board, before anybody has worked them o
   for (const pane of [DESK, PHONE]) {
     surface.library = undefined;
     surface.pane = pane;
-    look(surface, "all");
+    look(surface, "");
     surface.view = surface.goal as View;
     surface.library = new Library(surface);
     const all = rest(surface).map(({ rect }) => rect as Rect);
@@ -368,4 +368,26 @@ it("never lies on anything, on 300 boards", () => {
     crowded += pages.filter(({ name }) => surface.library?.wordsFor({ name }).length).length;
   }
   expect(Math.min(count, crowded * 20)).toBeGreaterThan(1000);
+});
+
+it("rests while somebody walks through the drawing", () => {
+  const surface = open();
+  const count = rest(surface).length;
+  expect(count).toBeGreaterThan(1);
+  look(surface, "");
+  const { goal } = surface;
+  const nothing = {
+    states: surface.states,
+    over: undefined,
+    looks: [""],
+    news: [],
+    later: new Set<string>(),
+  };
+  surface.play(nothing);
+  expect(rest(surface)).toEqual([]);
+  // The whole board is only what is drawn there. All looks stand at the right of that.
+  look(surface, "");
+  expect(surface.goal?.x).toBeLessThan(goal?.x ?? 0);
+  surface.play(undefined);
+  expect(rest(surface).length).toBe(count);
 });

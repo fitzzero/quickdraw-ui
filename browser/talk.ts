@@ -1,7 +1,7 @@
 // What a test does on the page of a chat, and what it finds there.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Setter } from "#engine/screen";
-import type { Playing } from "#web/play";
+import type { Playing } from "#web/playing";
 import type { Message, State } from "../demo/talk/screen";
 import { expectSame } from "./pictures";
 
@@ -109,16 +109,20 @@ export const scrollThere = (view: Locator, to: number): Promise<void> =>
       });
     }
   }, to);
-/** The same, and then the page is at rest, and has taken a look at what one sees. */
-export async function scrollAndRest(view: Locator, to: number): Promise<void> {
-  await scrollThere(view, to);
+/** Whatever the page has heard of is over, and it has taken a look at what one sees. */
+export async function atRest(page: Page): Promise<void> {
   // By its own clock, because it counts with that one.
-  await view.evaluate(async () => {
+  await page.evaluate(async () => {
     await new Promise((then) => {
       setTimeout(then, 250);
     });
   });
-  await drawn(view.page());
+  await drawn(page);
+}
+/** Scrolls this there, and then the page is at rest. */
+export async function scrollAndRest(view: Locator, to: number): Promise<void> {
+  await scrollThere(view, to);
+  await atRest(view.page());
 }
 /** Scrolls so far up from the end, as after a real thumb. */
 export const scrollUp = (page: Page, by: number): Promise<void> =>

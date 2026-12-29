@@ -1,6 +1,7 @@
 // Shapes of one's own on a canvas, without a drawing, and a running page whose words come later.
 import { build } from "esbuild";
-import { expect, test } from "playwright/test";
+import { expect, type Page, test } from "playwright/test";
+import type { Harness } from "../demo/letters/main";
 import { colorsAt } from "./pictures";
 
 test("draws a box with round corners, and the page shines through around it", async ({ page }) => {
@@ -30,12 +31,12 @@ test("a screen reader hears the new words when a nameless control gets some, and
       resolveDir: process.cwd(),
       loader: "ts",
       contents: `
-        import { button, drawing, field, fill, link, screen, toggle } from "@fitzzero/quickdraw-ui/draw";
+        import { button, drawing, each, field, fill, link, screen, text, toggle } from "@fitzzero/quickdraw-ui/draw";
         import { bones } from "@fitzzero/quickdraw-ui/skin";
         import { play } from "@fitzzero/quickdraw-ui/web";
 
         const Controls = drawing({
-          Controls: screen({ Copy: button, Path: link, Mute: toggle, Draft: field }),
+          Controls: screen({ Copy: button, Path: link, Mute: toggle, Draft: field, Dish: text.many }),
         });
         const nothing = (): void => undefined;
         play(
@@ -51,6 +52,7 @@ test("a screen reader hears the new words when a nameless control gets some, and
                 Path: { to: "#here", says: isNamed ? "Home" : "" },
                 Mute: { on: true, onToggle: nothing, says: isNamed ? "Muted" : "" },
                 Draft: { value: "", onType: nothing, says: isNamed ? "Write here" : "" },
+                Dish: { ...each(["Soup"], (name) => name), says: isNamed ? "What to eat" : undefined },
               }),
           },
           { skin: bones },
@@ -68,6 +70,8 @@ test("a screen reader hears the new words when a nameless control gets some, and
       - link "Path"
       - switch "Mute" [checked]
       - textbox "Draft"
+      - list "Dish":
+        - listitem: Soup
   `;
   await expect(root).toMatchAriaSnapshot(bare);
   await page.getByRole("button", { name: "Copy" }).click();
@@ -77,6 +81,8 @@ test("a screen reader hears the new words when a nameless control gets some, and
       - link "Home"
       - switch "Muted" [checked]
       - textbox "Write here"
+      - list "What to eat":
+        - listitem: Soup
   `);
   for (const locator of [
     page.getByRole("button", { name: "Copied" }),
@@ -93,10 +99,9 @@ test("a screen reader hears the new words when a nameless control gets some, and
   await expect(root).toMatchAriaSnapshot(bare);
 });
 
-test("play tries again on a fresh canvas when the browser refuses WebGL2 at first", async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
+/** As Firefox does now and then on a busy machine: the first canvas that asks for WebGL2 never gets it. */
+const refuseFirst = (page: Page): Promise<unknown> =>
+  page.addInitScript(() => {
     const { getContext } = HTMLCanvasElement.prototype;
     const refused = new WeakSet<HTMLCanvasElement>();
     let first = true;
@@ -113,9 +118,25 @@ test("play tries again on a fresh canvas when the browser refuses WebGL2 at firs
       return Reflect.apply(getContext, this, [type, ...how]);
     } as typeof getContext;
   });
+
+test("play tries again on a fresh canvas when the browser refuses WebGL2 at first", async ({
+  page,
+}) => {
+  await refuseFirst(page);
   await page.goto("/team/index.html");
   await expect(page.getByText("Cleo", { exact: true })).toBeVisible();
   await expect(page.locator("canvas")).toBeVisible();
+});
+
+test("and so does the page whose letters other tests compare", async ({ page }) => {
+  await refuseFirst(page);
+  for (const how of ["", "&pictures"]) {
+    await page.goto(`/letters/index.html?quiet&page=latin&z=1${how}`);
+    await page.waitForFunction(() => {
+      const { __letters: letters } = window as unknown as { readonly __letters?: Harness };
+      return (letters?.state.readyAt ?? 0) > 0;
+    });
+  }
 });
 
 test("a page that the browser takes over before the engine is ready keeps its colors", async ({

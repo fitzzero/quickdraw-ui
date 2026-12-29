@@ -39,6 +39,8 @@ export class Panel {
   private die: Die | undefined;
   /** What lies the highest of all that nobody types in. */
   private below: HTMLElement = this.hint;
+  /** What stands at the lower edge while somebody walks through the drawing. All bars are away then. */
+  private caption: HTMLElement | undefined;
   /** What stands there for as long as it's true, once the rest has been read. */
   private lasting = "";
   /** The same, but one can answer it with a press. */
@@ -108,8 +110,11 @@ export class Panel {
    * stands there keeps clear of both. In a narrow window, `tools` is how much of that the tools take at the lower end.
    */
   get covered(): { readonly top: number; readonly bottom: number; readonly tools: number } {
-    const { board, bars, room } = this;
+    const { board, bars, room, caption } = this;
     const { clientHeight } = board;
+    if (caption) {
+      return { top: room.offsetTop, bottom: clientHeight - caption.offsetTop, tools: 0 };
+    }
     const [tools, foot, about] = [bars.tools.element, bars.foot.element, bars.about.element];
     // There, one of these two comes in the place of the other one.
     const bottom = clientHeight - (foot.hidden ? about : foot).offsetTop;
@@ -169,6 +174,11 @@ export class Panel {
   /** Somebody can press this. Only what the board says lies above it. */
   addAbove(element: HTMLElement): void {
     this.board.insertBefore(element, this.saying);
+  }
+  /** From now on, only this stands around the board. Without it, all bars are back. */
+  clear(caption?: HTMLElement): void {
+    this.caption = caption;
+    this.board.classList.toggle("walks", caption !== undefined);
   }
   /** This lies over all of the board from now on, and nobody gets to what is below. */
   lay(element: HTMLElement): void {

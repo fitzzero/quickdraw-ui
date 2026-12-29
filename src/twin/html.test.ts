@@ -8,6 +8,7 @@ import {
   fill,
   type Filled,
   link,
+  picture,
   row,
   same,
   screen,
@@ -15,6 +16,7 @@ import {
   title,
   toggle,
 } from "#draw/index";
+import { chart } from "#chart/chart";
 import { newPart, take } from "#engine/given";
 import { type Cell, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
@@ -31,6 +33,9 @@ const Controls = drawing({
 });
 
 const nothing = (): void => undefined;
+/** The page as text. Who has made it is a matter of its own: see made.test.ts. */
+const bodyOf = (page: Filled): string =>
+  write(page, bones).body.replace(/^(<\w+) data-made="[^"]+"/, "$1");
 const filled = (isNamed: boolean): Filled =>
   fill(Controls, "Controls", {
     Copy: { onPress: nothing, says: isNamed ? "Copied" : "" },
@@ -89,7 +94,7 @@ it("drops the old aria-label when words come from code, and brings it back witho
   });
 
   // The page as text stays the same to the letter: `undefined` writes nothing.
-  expect(write(filled(true), bones).body).toBe(
+  expect(bodyOf(filled(true))).toBe(
     '<main class="b0">' +
       '<button class="b1" type="button">Copied</button>' +
       '<a class="b2" href="/">Home</a>' +
@@ -97,7 +102,7 @@ it("drops the old aria-label when words come from code, and brings it back witho
       '<input class="b4" size="1" autocomplete="off" placeholder="Write here" aria-label="Write here">' +
       "</main>",
   );
-  expect(write(filled(false), bones).body).toBe(
+  expect(bodyOf(filled(false))).toBe(
     '<main class="b0">' +
       '<button class="b1" type="button" aria-label="Copy"></button>' +
       '<a class="b2" href="/" aria-label="Path"></a>' +
@@ -117,13 +122,12 @@ it("writes a field for many lines with its lines, and all that others say about 
     }),
   });
   const typed = (value: string) => ({ value, onType: nothing });
-  const { body } = write(
+  const body = bodyOf(
     fill(Notes, "Notes", {
       Six: typed("\n\nA <b>\r\nand\ra C"),
       Say: { ...typed("Hi"), onEnter: nothing },
       ...{ One: typed("On\ne"), Two: typed("") },
     }),
-    bones,
   );
   expect(body).toBe(
     '<main class="b0">' +
@@ -154,7 +158,7 @@ it("lets a field keep the focus while code has turned it off", () => {
     });
   };
   const saysOff = 'enterkeyhint="go" readonly aria-disabled="true"';
-  expect(write(talk(null), bones).body).toBe(
+  expect(bodyOf(talk(null))).toBe(
     '<main class="b0">' +
       `<input class="b1" size="1" autocomplete="off" value="Ada" placeholder="Your name" aria-label="Your name" ${saysOff}>` +
       `<div class="b2"><textarea class="in" rows="1" placeholder="Say something" aria-label="Say something" ${saysOff}>Hi\nBen</textarea></div>` +
@@ -163,7 +167,7 @@ it("lets a field keep the focus while code has turned it off", () => {
       `<input class="b6" size="1" autocomplete="off" placeholder="Dead" aria-label="Dead" ${saysOff}>` +
       "</main>",
   );
-  expect(write(talk(nothing), bones).body).not.toMatch(/readonly|disabled/);
+  expect(bodyOf(talk(nothing))).not.toMatch(/readonly|disabled/);
   // An open page hears of all three each time, so none of them stays behind.
   const page = prepare(Talk, "Talk", bones);
   const part = newPart(page);
@@ -205,28 +209,25 @@ it("gives <main> to the first box called Main outside of what lies on top, and b
     }),
   });
 
-  const deskReady = write(
-    fill(App, "Desk", { Home: "/", Page: "ready", Dialog: null }),
-    bones,
-  ).body;
+  const deskReady = bodyOf(fill(App, "Desk", { Home: "/", Page: "ready", Dialog: null }));
   expect(deskReady.startsWith('<div class="b0">')).toBe(true);
   expect(deskReady.match(/<main\b/g)).toEqual(["<main"]);
   expect(deskReady).toContain(
     '<main class="b6" data-edge="Main"><h1 class="b7">High scores</h1></main>',
   );
 
-  const deskAway = write(fill(App, "Desk", { Home: "/", Page: null, Dialog: null }), bones).body;
+  const deskAway = bodyOf(fill(App, "Desk", { Home: "/", Page: null, Dialog: null }));
   expect(deskAway.startsWith('<div class="b0">')).toBe(true);
   expect(deskAway).toContain('<main class="b6" data-edge="Main" hidden>');
 
-  const phone = write(fill(App, "Phone", { Menu: nothing, is: "ready" }), bones).body;
+  const phone = bodyOf(fill(App, "Phone", { Menu: nothing, is: "ready" }));
   expect(phone.startsWith('<div class="b0">')).toBe(true);
   expect(phone.match(/<main\b/g)).toEqual(["<main"]);
   expect(phone).toContain(
     '<main class="b3" data-edge="Main"><h1 class="b4">High scores</h1></main>',
   );
 
-  const modalOnly = write(fill(App, "ModalOnly", { Main: nothing, Dialog: null }), bones).body;
+  const modalOnly = bodyOf(fill(App, "ModalOnly", { Main: nothing, Dialog: null }));
   expect(modalOnly.startsWith('<main class="b0">')).toBe(true);
   expect(modalOnly.match(/<main\b/g)).toEqual(["<main"]);
 });
@@ -274,10 +275,9 @@ it("gives <header>, <footer> and <nav> by the same rule, with Header and Footer 
     }),
   });
 
-  const desk = write(
+  const desk = bodyOf(
     fill(App, "Desk", { Home: "/", Scores: "/scores", Help: "/help", Page: "bar", Dialog: null }),
-    bones,
-  ).body;
+  );
   expect(desk.match(/<(main|header|footer|nav)\b/g)).toEqual([
     "<nav",
     "<header",
@@ -287,16 +287,12 @@ it("gives <header>, <footer> and <nav> by the same rule, with Header and Footer 
   expect(desk).toContain('<header class="b9" data-edge="Header">');
   expect(desk).toContain('<footer class="b20" data-edge="Footer">');
 
-  const hiddenBar = write(
+  const hiddenBar = bodyOf(
     fill(App, "Desk", { Home: "/", Scores: "/scores", Help: "/help", Page: null, Dialog: null }),
-    bones,
-  ).body;
+  );
   expect(hiddenBar).toContain('<header class="b9" data-edge="Header" hidden>');
 
-  const insideNav = write(
-    fill(App, "InsideNav", { Footer: nothing, Nav: "/", Tab: "/tab" }),
-    bones,
-  ).body;
+  const insideNav = bodyOf(fill(App, "InsideNav", { Footer: nothing, Nav: "/", Tab: "/tab" }));
   expect(insideNav.match(/<(main|header|footer|nav)\b/g)).toEqual([
     "<main",
     "<nav",
@@ -305,14 +301,40 @@ it("gives <header>, <footer> and <nav> by the same rule, with Header and Footer 
   ]);
 
   // Without a box called Main, the whole screen is <main>, so Header and Footer inside it stay plain divs.
-  const noMain = write(fill(App, "NoMain", { Go: "/" }), bones).body;
+  const noMain = bodyOf(fill(App, "NoMain", { Go: "/" }));
   expect(noMain.startsWith('<main class="b0">')).toBe(true);
   expect(noMain.match(/<(main|header|footer|nav)\b/g)).toEqual(["<main", "<nav"]);
 });
 
 it("writes no name onto the edge of a part that is all of the page, because the page ends there", () => {
   const Parts = drawing({ Card: column({ Side: column({ Who: text("Ada") }) }) });
-  const { body } = write(fill(Parts, "Card", {}), bones);
+  const body = bodyOf(fill(Parts, "Card", {}));
   expect(body).toContain('data-edge="Side"');
   expect(body).not.toContain("Card");
+});
+
+it("lets somebody use a chart by keys, and writes it as a table for whoever can't see it", () => {
+  const Charts = drawing({ Charts: screen({ Large: picture, Small: picture }) });
+  const given = { says: "Power & light", most: 9, from: 0, step: 3600 };
+  const lanes = [{ id: 1, name: "<Cranes>", of: [1, 2, 3] }];
+  const { body: html } = write(
+    fill(Charts, "Charts", {
+      Large: chart({ ...given, lanes }),
+      Small: chart({ ...given, lanes, isSmall: true }),
+    }),
+    bones,
+  );
+  const [, large = "", small = ""] = html.split(/(?=<div class="b[12])/);
+  expect(large).toContain('role="group"');
+  expect(large).toContain('tabindex="0"');
+  expect(large).toContain('aria-label="Power &amp; light"');
+  expect(large).toContain("<caption>Power &amp; light</caption>");
+  expect(large).toContain('<th scope="row">&lt;Cranes&gt;</th>');
+  // Nobody can do anything with a small one. It's a picture with a table.
+  expect(small).toContain('role="img"');
+  expect(small).not.toContain("tabindex");
+  expect(small).toContain("<table>");
+  // Nobody knows yet how large they're going to be. So they're drawn for what is usual, and stretch.
+  expect(large).toContain('viewBox="0 0 820 440"');
+  expect(small).toContain('viewBox="0 0 180 60"');
 });

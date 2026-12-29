@@ -108,8 +108,8 @@ export class Library {
   }
   /** Which there are. Says whether something on the board has changed that has to do with that, or with their places. */
   private find(): boolean {
-    const { sheets, sentences, showsLooks } = this.surface;
-    const now: unknown[] = [showsLooks, sentences.all];
+    const { sheets, sentences, hasLooks } = this.surface;
+    const now: unknown[] = [hasLooks, sentences.all];
     for (const { laid, place, glide } of sheets.all) {
       const { w, h } = glide.goal.part;
       now.push(laid.part, place[0], place[1], w[0], h[0]);
@@ -118,7 +118,7 @@ export class Library {
       return false;
     }
     this.was = now;
-    const parts = showsLooks ? sheets.all.filter(({ box }) => isForPages(box)) : [];
+    const parts = hasLooks ? sheets.all.filter(({ box }) => isForPages(box)) : [];
     // A part that gets another name is still on its way from where it was.
     const before = new Map([...this.shelves.values()].map((one) => [one.sheet.glide, one]));
     this.shelves = new Map(

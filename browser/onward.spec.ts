@@ -21,6 +21,7 @@ import {
   slow,
   WINDOW,
 } from "./onward";
+import { enter, focus, nothingFor, wheel } from "./waits";
 
 type Hatch = Window & { set: Setter<Members> };
 type Desk = Window & { readonly app: App };
@@ -167,8 +168,7 @@ always("nobody is called back who has gone on in the meantime", async (page) => 
     "uses a key": () => page.keyboard.press("Shift"),
     "turns the wheel": async () => {
       await page.mouse.move(200, 400);
-      await page.mouse.wheel(0, 30);
-      await page.waitForTimeout(100);
+      await wheel(page, 0, 30);
     },
   };
   for (const [what, go] of Object.entries(goes)) {
@@ -285,7 +285,7 @@ always(
       const people = [..."ABCDEFGH"].map((id) => ({ id }));
       await set(page, { closesLast, people });
       await HANDS["the keyboard"](button(page, "More", "A"));
-      await button(page, "Add one").press("Enter");
+      await enter(button(page, "Add one"));
       await expectNow(page, { on: "Name", marked: "Zoe" });
       await expect(field(page, "Name")).toBeInViewport({ ratio: 1 });
     }
@@ -296,7 +296,7 @@ always(
     });
     await expect(field(page, "Name")).toHaveCount(0);
     await HANDS["the keyboard"](button(page, "More", "P0"));
-    await button(page, "Turn around").press("Enter");
+    await enter(button(page, "Turn around"));
     await expect(field(page, "Name").first()).toBeVisible();
     await expectNow(page, { on: "More", row: "P0" });
   },
@@ -305,11 +305,11 @@ always(
 always("a dialog that asks first goes back to the list, and not nowhere", async (page) => {
   const askFor = async (name: string): Promise<void> => {
     await HANDS["the keyboard"](button(page, "More", name));
-    await button(page, "Ask first").press("Enter");
+    await enter(button(page, "Ask first"));
     await expectNow(page, { on: "Why" });
   };
   await askFor("Cleo");
-  await button(page, "No").press("Enter");
+  await enter(button(page, "No"));
   await expectNow(page, { on: "More", row: "Cleo", hasRing: true });
   // The row goes with the dialog, or a moment later.
   for (const [after, name, next] of [
@@ -318,7 +318,7 @@ always("a dialog that asks first goes back to the list, and not nowhere", async 
   ] as const) {
     await slow(page, after);
     await askFor(name);
-    await button(page, "Yes").press("Enter");
+    await enter(button(page, "Yes"));
     await pass(page, after);
     await expect(rowOf(page, name)).toHaveCount(0);
     await expectNow(page, { on: "More", row: next, hasRing: true });
@@ -354,7 +354,7 @@ always("without anything to go on with, it waits right there", async (page) => {
     expect(await words()).toBe("Night walk");
     // It stays there when others change something. Some browsers only look with their next picture.
     await set(page, { thanks: true, people: [{ id: "Ada" }] });
-    await page.waitForTimeout(100);
+    await nothingFor(page, 100);
     expect(await words()).toBe("Night walk");
     await set(page, { thanks: false, news: true });
   }
@@ -383,7 +383,7 @@ always("another page keeps it at its beginning while the rest of it comes in", a
   await set(page, { step: 1 });
   await expectNow(page, { on: "a box" });
   await set(page, { draft: "me@example.com" });
-  await page.waitForTimeout(100);
+  await nothingFor(page, 100);
   await expectNow(page, { on: "a box" });
 });
 
@@ -392,7 +392,7 @@ always("a menu stays with whoever is in it, wherever others have put its row", a
   await expectNow(page, { on: "Rename" });
   const others = [..."ABCDEFGH"].map((id) => ({ id }));
   await set(page, { people: [...others, { id: "Cleo" }] });
-  await page.waitForTimeout(100);
+  await nothingFor(page, 100);
   await expect(rowOf(page, "Cleo").locator(":scope>*")).not.toBeInViewport();
   await expectNow(page, { on: "Rename" });
   await page.keyboard.press("Enter");
@@ -458,7 +458,7 @@ test("a row that gets it on its way glides on, and nothing scrolls for that", as
   const topOf = async (name: string): Promise<number> =>
     (await rowOf(page, name).locator(":scope>*").boundingBox())?.y ?? Number.NaN;
   const [start, end] = [await topOf("Dan"), await topOf("Cleo")];
-  await button(page, "Remove", "Cleo").press("Enter");
+  await enter(button(page, "Remove", "Cleo"));
   await expectNow(page, { on: "Remove", row: "Dan" });
   const tops = [start];
   for (let time = 0; time < 3; time++) {
@@ -481,14 +481,14 @@ test("whoever goes on in a field costs one picture, and so does the way back", a
   await expect(page.locator("canvas")).toBeVisible();
   // With the keyboard, because a button that the mouse holds down is a picture as well.
   const press = (key: string) => (): Promise<void> => page.keyboard.press(key);
-  await page.getByRole("button", { name: "Rename" }).nth(2).focus();
+  await focus(page.getByRole("button", { name: "Rename" }).nth(2));
   await rests(page);
   await costs(page, press("Enter"), PICTURE);
   await expect(page.getByRole("textbox", { name: "Name" })).toBeFocused();
   await costs(page, press("Escape"), PICTURE);
   await expect(page.getByRole("button", { name: "Rename" }).nth(2)).toBeFocused();
   // Its row goes, and the next one has the focus.
-  await page.getByRole("button", { name: "Remove" }).nth(2).focus();
+  await focus(page.getByRole("button", { name: "Remove" }).nth(2));
   await rests(page);
   await costs(page, press("Enter"), PICTURE);
   await expect(page.getByRole("button", { name: "Remove" }).nth(2)).toBeFocused();
@@ -496,7 +496,7 @@ test("whoever goes on in a field costs one picture, and so does the way back", a
 
 test("a key that somebody holds down has pressed once", async ({ page }) => {
   await openMembers(page);
-  await button(page, "Rename", "Ada").focus();
+  await focus(button(page, "Rename", "Ada"));
   for (let time = 0; time < 4; time++) {
     await page.keyboard.down("Enter");
   }

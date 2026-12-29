@@ -9,6 +9,7 @@ import {
   fill,
   type Filled,
   link,
+  picture,
   row,
   screen,
   text,
@@ -16,6 +17,7 @@ import {
   toggle,
 } from "@fitzzero/quickdraw-ui/draw";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
+import { sketch } from "@fitzzero/quickdraw-ui/sketch";
 import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 
 export interface Person {
@@ -58,6 +60,8 @@ export interface State {
   /** So many lines of a talk are there. Earlier ones come in above, and nobody can ask for more until they are there. */
   readonly lines: number;
   readonly isAsking: boolean;
+  /** With a map, three places on it have a button, and code gives those a place that are in here. All others wait for one. */
+  readonly spots: readonly string[] | null;
 }
 /** What the window has of it. */
 export interface App {
@@ -137,6 +141,10 @@ const Desk = drawing({
       Earlier: button("Earlier"),
       Line: row.many({ Said: text("Hello").example }),
     }),
+    Map: row.high(64).onlyIn("mapped")({
+      Land: picture.rest,
+      Spots: row({ Spot: button.many.placed }),
+    }),
     Things: column.rest.scrolls({
       Thing: row.many({ Count: field("Count").rest, Less: button("Less") }),
     }),
@@ -167,7 +175,7 @@ let state: State = {
   },
   people: "Ada Ben Cleo Dan Ella Finn Gia Hugo".split(" ").map((id) => ({ id })),
   ...{ canStop: false, closesLast: false, listens: true, isOff: false },
-  ...{ lines: 0, isAsking: false },
+  ...{ lines: 0, isAsking: false, spots: null },
 };
 export const app: App = { set, after: 0, answers: [], heard: [], moveIn };
 function set(change: Partial<State>): void {
@@ -215,14 +223,26 @@ const withOneMore = ({ people }: State): Partial<State> => {
 const sent = ({ things, say }: State): Partial<State> => ({ things: [...things, say], say: "" });
 const linesOf = (count: number): readonly { readonly id: number }[] =>
   Array.from({ length: count }, (_, at) => ({ id: count - at }));
+const SPOTS = ["North", "South", "West"];
+const mapOf = (spots: readonly string[]) => ({
+  Land: sketch(
+    "A map",
+    (_, { place }) =>
+      spots.forEach((name) => place("Spot", [60 + SPOTS.indexOf(name) * 110, 32], { id: name })),
+    { key: spots.join() },
+  ),
+  Spot: each(SPOTS, (name) => ({ says: name, onPress: hear(`Spot ${name}`) })),
+});
 const earlier = (): void => {
   set({ isAsking: true });
   ask("Earlier", ({ lines }) => ({ lines: lines + 9, isAsking: false }))();
 };
-const shopWith = ({ things, isWriting, draft, say, isSending, lines, isAsking }: State): Filled =>
+const shopWith = ({ things, isWriting, draft, say, isSending, spots, ...now }: State): Filled =>
   fill(Desk, "Shop", {
-    Earlier: isAsking ? null : earlier,
-    Line: each(linesOf(lines), ({ id }) => ({ Said: `Line ${id}` })),
+    is: spots ? "mapped" : null,
+    ...mapOf(spots ?? []),
+    Earlier: now.isAsking ? null : earlier,
+    Line: each(linesOf(now.lines), ({ id }) => ({ Said: `Line ${id}` })),
     Say: { value: say, onType: (words) => set({ say: words }), onEnter: ask("Enter", sent) },
     Send: say === "" || isSending ? null : ask("Send", sent),
     Talk: say === "" ? null : "typed",

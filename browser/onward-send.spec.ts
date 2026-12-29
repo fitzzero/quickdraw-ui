@@ -13,6 +13,7 @@ import {
   slow,
   WINDOW,
 } from "./onward";
+import { nothingFor } from "./waits";
 
 test.use({ viewport: WINDOW, hasTouch: true });
 
@@ -36,7 +37,7 @@ const SENDS = {
 async function expectNext(page: Page): Promise<void> {
   await expect(field(page, "One more")).toHaveValue("");
   await expectNow(page, { on: "One more", isField: true });
-  await page.waitForTimeout(100);
+  await nothingFor(page, 100);
   await expectNow(page, { on: "One more", isField: true });
 }
 
@@ -75,7 +76,7 @@ always("nobody else is called back to a field that is empty by now", async (page
   await button(page, "Less").first().click();
   await button(page, "Send").click();
   await expect(field(page, "One more")).toHaveValue("");
-  await page.waitForTimeout(100);
+  await nothingFor(page, 100);
   await expectNow(page, { on: "a box", hasRing: false });
   // The answer comes when they do something else already.
   await slow(page, Infinity);
@@ -142,7 +143,7 @@ always(
     await SENDS["the keyboard"](page);
     await set(page, { isSending: true });
     await expect(button(page, "Send")).toBeDisabled();
-    await page.waitForTimeout(100);
+    await nothingFor(page, 100);
     await expectNow(page, { on: "a box", hasRing: false });
     await set(page, { isSending: false });
     await expectNow(page, { on: "Send", hasRing: true });

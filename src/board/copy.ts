@@ -4,7 +4,6 @@
 import {
   type ActiveNote,
   applyBeside,
-  besideAfter,
   copyBesideMaps,
   type HistoryEntry,
   makeHistoryEntry,
@@ -13,12 +12,12 @@ import {
   planUndo,
   snapshotBeside,
   type Undone,
-  withUnplaced,
 } from "#board/beside";
 import { wrongMake } from "#board/check";
-import { fit } from "#board/fit";
-import { refusedAnswer, wrongTreeSize } from "#board/limits";
-import { followBeside, type Moved, now } from "#board/stroke";
+import { refusedAnswer } from "#board/limits";
+import { type MakeOptions, makingOf } from "#board/making";
+import { isNewer, shownOf, whyOld } from "#board/stored";
+import { type Moved, now } from "#board/stroke";
 import {
   type AppliedStep,
   applyReplayedPending,
@@ -28,6 +27,8 @@ import {
   doneIdAt,
   droppedOfMine,
   EMPTY_TREE,
+  idFor,
+  isStillTaken,
   KEEP,
   keepPending,
   lostBoxSentence,
@@ -39,26 +40,26 @@ import {
   pushDroppedPriors,
   readStartTree,
   rememberIds,
+  renumbered,
   replayPendingUnit,
   runOf,
   sameAsShownHead,
   seedFromConfirmed,
   sentOf,
+  startFor,
   transportAt,
   tryFastForeignHear,
   WENT_BACK,
 } from "#board/sync";
-import type { Beside, Sent, Start, Stroke } from "#board/wire";
+import type { Answer, Beside, Sent, Start, Stroke } from "#board/wire";
 import type { Change } from "#bones/act";
-import { type Answer, change } from "#bones/change";
+import { type ChangedTree, change } from "#bones/change";
 
-type Tree = Answer["tree"];
-
-type MakeOptions = Pick<Pending, "undoes" | "kind" | "whole" | "seen"> & {
-  readonly isExact?: boolean;
-};
+type Tree = ChangedTree["tree"];
 
 const isStill = (path: string): string => path;
+/** So often a stroke goes out with other names. A page that is out there never asks a server the same without end. */
+const MOST_TRIES = 100;
 
 /** A page's local view of a shared board. */
 export class Copy {
@@ -68,6 +69,11 @@ export class Copy {
   /** What this page sees right now, with its own waiting strokes on top. */
   shown: Tree = EMPTY_TREE;
   n = 0;
+  /**
+   * A newer version has written the board, and this page can't read all of it. So nobody draws here any more, or takes
+   * anything back: a box would lose what this page doesn't know of it. What was drawn before that still goes out.
+   */
+  isOld = false;
   /** Waiting strokes of this page. Only the first one may be on its way. */
   mine: Pending[] = [];
   /** How many waiting strokes have had to be done again on top of a new board state. */
@@ -112,13 +118,15 @@ export class Copy {
    * Loads or reloads the board from a `Start` snapshot. Follows missed moves within the kept
    * window, and leaves waiting strokes out with a warning if away > 400 strokes or rolled back.
    */
-  open(start: Start): string | undefined {
+  open(said: Start): string | undefined {
     this.came = isStill;
+    const start = startFor(this.page, shownOf(said));
     const wasOpened = this.opened;
     const oldN = this.n;
     const rolledBack =
       wasOpened && didBoardGoBack(start, oldN, this.lastId, this.runAtN, this.mine);
     this.opened = true;
+    this.isOld = isNewer(start);
     this.sure = readStartTree(start);
     this.n = start.n;
     this.lastId = doneIdAt(start, start.n);
@@ -156,34 +164,20 @@ export class Copy {
   }
 
   /** Performs one local stroke at once and queues it as its own unit for the server. */
-  make(changes: readonly Change[], beside?: Beside, options: MakeOptions = {}): Answer {
-    const before = this.shown;
-    const bad = wrongMake(changes, beside, options.undoes);
-    if (bad !== undefined) {
-      this.lastGave = new Map();
-      return refusedAnswer(before, [{ line: 1, what: bad }]);
-    }
-    const gave = new Map<string, string>();
-    const fitted = options.isExact ? { changes, wrong: [] } : fit(before, changes, gave);
-    const done = change(before, fitted.changes);
-    const answer = { ...done, wrong: [...fitted.wrong, ...done.wrong] };
-    const tooBig = wrongTreeSize(before, answer.tree, answer.moved);
-    if (tooBig !== undefined || (options.whole && answer.wrong.length > 0)) {
-      this.lastGave = new Map();
-      const more = tooBig === undefined ? [] : [{ line: 1, what: tooBig }];
-      return refusedAnswer(before, [...answer.wrong, ...more]);
-    }
-    this.lastGave = gave;
-    const filled = options.isExact
-      ? beside
-      : withUnplaced(before, this.places, beside, options.seen);
-    const nextBeside = filled && besideAfter(followBeside(filled, gave), changes, answer.tree);
-    const besideBack = snapshotBeside(nextBeside, this.places, this.notes, before, options.seen);
-    this.shown = answer.tree;
-    moveBesideState(answer.moved, this.places, this.notes);
-    const changedBeside = applyBeside(nextBeside, this.places, this.notes);
-    if (answer.tree !== before || changedBeside || options.undoes !== undefined) {
-      this.enqueueOwn(answer, nextBeside, besideBack, options);
+  make(changes: readonly Change[], beside?: Beside, options: MakeOptions = {}): ChangedTree {
+    const bad = whyOld(this) ?? wrongMake(changes, beside, options.undoes);
+    const { answer, made } =
+      bad === undefined
+        ? makingOf(this, changes, beside, options)
+        : { answer: refusedAnswer(this.shown, [{ line: 1, what: bad }]) };
+    this.lastGave = made?.gave ?? new Map();
+    if (made) {
+      this.shown = answer.tree;
+      moveBesideState(answer.moved, this.places, this.notes);
+      applyBeside(made.beside, this.places, this.notes);
+      if (made.isOther || options.undoes !== undefined) {
+        this.enqueueOwn(answer, made.beside, made.besideBack, options);
+      }
     }
     return answer;
   }
@@ -235,15 +229,18 @@ export class Copy {
     if (answer.moved.size > 0) {
       this.movedSince.push(answer.moved);
     }
-    const patched = tryFastForeignHear(
-      oldSure,
-      this.sure,
-      answer.moved,
-      stroke,
-      this.mine,
-      this.alreadyInSure,
-      this.shown,
-    );
+    // On a page that is too old for its board, one doesn't see all that waits. So nothing there takes the short way.
+    const patched = this.isOld
+      ? undefined
+      : tryFastForeignHear(
+          oldSure,
+          this.sure,
+          answer.moved,
+          stroke,
+          this.mine,
+          this.alreadyInSure,
+          this.shown,
+        );
     if (patched) {
       this.shown = patched;
       this.came = (path) => now(path, answer.moved);
@@ -253,26 +250,22 @@ export class Copy {
   }
 
   /** Handles the answer to `send(sent)`, including a retried stroke already in `sure`. */
-  ack(
-    id: string,
-    reply: { readonly n?: number; readonly isTaken?: true; readonly wrong: readonly string[] },
-  ): string | undefined {
+  ack(id: string, reply: Answer): string | undefined {
     this.came = isStill;
-    if (reply.isTaken) {
+    const target = this.mine.find((one) => one.id === id);
+    if (reply.isTaken && (target?.tries ?? 0) < MOST_TRIES) {
       return this.refused(id, true);
     }
     if (reply.n === undefined) {
-      const target = this.mine.find((one) => one.id === id);
-      const fallback = missingAddNotice(reply.wrong, target?.tracked);
-      return this.refused(id, false) ?? fallback;
+      const [why] = reply.isTaken ? reply.wrong : [missingAddNotice(reply, target?.tracked)];
+      return this.refused(id, false) ?? why;
     }
     if (reply.n <= this.n) {
       const popped = this.popMineById(id);
       return popped ? this.reconcile([], [], []) : undefined;
     }
-    const found = this.mine.find((one) => one.id === id);
-    if (found) {
-      found.confirmedN = reply.n;
+    if (target) {
+      target.confirmedN = reply.n;
     }
     if (this.inFlight?.id === id) {
       this.acknowledged = true;
@@ -282,11 +275,8 @@ export class Copy {
 
   /** Nothing of this stroke was done. When a name was taken, it goes again with the next free name. */
   refused(id: string, isTaken: boolean): string | undefined {
-    const sentAt = this.inFlight?.id === id ? this.inFlight.at : undefined;
     if (isTaken) {
-      this.clearInFlight(id);
-      this.requeueTaken(id, sentAt);
-      return this.reconcile([], [], []);
+      return this.taken(id);
     }
     const dropped = droppedOfMine(this.mine, id);
     if (this.inFlight && dropped.has(this.inFlight.id)) {
@@ -306,10 +296,13 @@ export class Copy {
     }
   }
 
-  private requeueTaken(id: string, sentAt: number | undefined): void {
+  /** The same stroke goes out once more, with other names. */
+  private taken(id: string): string | undefined {
     const found = this.mine.find((one) => one.id === id);
+    const sent = this.inFlight?.id === id ? this.inFlight : undefined;
+    this.clearInFlight(id);
     if (!found) {
-      return;
+      return this.reconcile([], [], []);
     }
     const nextId = `${this.page}:${this.session}:${++this.count}`;
     const kind = this.ownKinds.get(id);
@@ -317,25 +310,36 @@ export class Copy {
       this.ownKinds.delete(id);
       this.ownKinds.set(nextId, kind);
     }
-    found.id = nextId;
-    if (sentAt !== undefined && this.n <= sentAt) {
-      this.waitAfterTaken = sentAt;
+    [found.id, found.tries] = [nextId, (found.tries ?? 0) + 1];
+    const why = this.reconcile([], [], []);
+    if (this.isOld && isStillTaken(found, sent)) {
+      found.tracked = renumbered(found.tracked, this.sure);
+      return this.reconcile([], [], []);
     }
+    if (!this.isOld && sent && this.n <= sent.at) {
+      this.waitAfterTaken = sent.at;
+    }
+    return why;
   }
 
   /** Whether there is something that this page could take back, or do again. */
   canUndo(isRedo = false): boolean {
-    return pickUndoIndex(this.timeline(), this.page, this.passed, this.retired, isRedo) >= 0;
+    return this.nextUndo(isRedo) >= 0;
+  }
+  /** The place in the timeline of what comes next then, or -1. */
+  private nextUndo(isRedo: boolean): number {
+    const { page, passed, retired } = this;
+    return this.isOld ? -1 : pickUndoIndex(this.timeline(), page, passed, retired, isRedo);
   }
 
   /** Takes back this page's last stroke (or redoes the last undo), passing over no-ops. */
   undo(isRedo = false): Undone {
     for (;;) {
-      const timeline = this.timeline();
-      const at = pickUndoIndex(timeline, this.page, this.passed, this.retired, isRedo);
+      const at = this.nextUndo(isRedo);
       if (at === -1) {
         return { did: false, stays: [] };
       }
+      const timeline = this.timeline();
       const target = timeline[at] as HistoryEntry;
       const plan = planUndo(this.shown, this.places, this.notes, timeline, at);
       if (plan.changes.length === 0 && !plan.beside) {
@@ -347,34 +351,32 @@ export class Copy {
       }
       const kind: "undo" | "redo" = isRedo ? "redo" : "undo";
       const { undoes, stays } = plan;
-      const { moved } = this.make(plan.changes, plan.beside, { undoes, isExact: true, kind });
-      return { did: true, stays, ...(moved.size > 0 && { moved }) };
+      const options = { undoes, isExact: true, kind };
+      const { did, wrong, moved } = this.make(plan.changes, plan.beside, options);
+      const why = did.length === 0 ? wrong[0]?.what : undefined;
+      return { did: why === undefined, stays, why, ...(moved.size > 0 && { moved }) };
     }
   }
 
-  private applyConfirmedToSure(stroke: Stroke, answer: Answer): void {
-    const seen = this.mine.find((one) => one.id === stroke.id)?.seen;
-    const besideBack = snapshotBeside(
-      stroke.beside,
-      this.surePlaces,
-      this.sureNotes,
-      this.sure,
-      seen,
-    );
+  private applyConfirmedToSure(stroke: Stroke, answer: ChangedTree): void {
+    const { surePlaces: places, sureNotes: notes } = this;
+    const id = idFor(this.page, stroke);
+    const seen = this.mine.find((one) => one.id === id)?.seen;
+    const besideBack = snapshotBeside(stroke.beside, places, notes, this.sure, seen);
     this.sure = answer.tree;
     this.n = stroke.n;
-    this.lastId = stroke.id;
-    rememberIds(this.alreadyInSure, [stroke.id]);
+    this.lastId = id;
+    rememberIds(this.alreadyInSure, [id]);
     if (this.liveRun !== undefined) {
       this.runAtN = this.liveRun;
     }
-    moveBesideState(answer.moved, this.surePlaces, this.sureNotes);
-    applyBeside(stroke.beside, this.surePlaces, this.sureNotes, stroke.by);
-    const kind = this.ownKinds.get(stroke.id);
-    this.ownKinds.delete(stroke.id);
+    moveBesideState(answer.moved, places, notes);
+    applyBeside(stroke.beside, places, notes, stroke.by);
+    const kind = this.ownKinds.get(id);
+    this.ownKinds.delete(id);
     this.pushConfirmed(
       makeHistoryEntry(
-        stroke.id,
+        id,
         stroke.page,
         answer.did,
         answer.moved,
@@ -386,8 +388,8 @@ export class Copy {
     );
   }
 
-  private hearOwnConfirmed(stroke: Stroke, answer: Answer): string | undefined {
-    if (sameAsShownHead(this.mine[0], stroke)) {
+  private hearOwnConfirmed(stroke: Stroke, answer: ChangedTree): string | undefined {
+    if (!this.isOld && sameAsShownHead(this.mine[0], stroke)) {
       const beforeCount = this.mine.length;
       this.popMineById(stroke.id);
       if (this.mine.length === 0) {
@@ -413,8 +415,7 @@ export class Copy {
     this.retired.clear();
     this.ownKinds.clear();
     this.mine = [];
-    this.inFlight = undefined;
-    this.acknowledged = false;
+    [this.inFlight, this.acknowledged] = [undefined, false];
   }
 
   private syncShownToSure(): void {
@@ -428,10 +429,7 @@ export class Copy {
       return undefined;
     }
     const [removed] = this.mine.splice(idx, 1);
-    if (this.inFlight?.id === id) {
-      this.inFlight = undefined;
-      this.acknowledged = false;
-    }
+    this.clearInFlight(id);
     this.mine = this.mine.filter((one) => one.confirmedN === undefined || one.confirmedN > this.n);
     return removed;
   }
@@ -445,7 +443,7 @@ export class Copy {
   }
 
   private enqueueOwn(
-    answer: Answer,
+    answer: ChangedTree,
     beside: Beside | undefined,
     besideBack: Beside | undefined,
     { isExact: _isExact, ...options }: MakeOptions,
@@ -525,6 +523,7 @@ export class Copy {
         external,
         sureStepsCount,
         lostContainers,
+        this.isOld,
       );
       tree = applyReplayedPending(
         this.page,

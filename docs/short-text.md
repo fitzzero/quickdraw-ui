@@ -2,26 +2,26 @@
 
 One drawing, two notations. [Typed code](drawing.md) is what a repository keeps, because the compiler refuses a wrong word. The short text is for the board and for talking: one line a box, and any agent reads it at first sight. Both say the same fourteen things and nothing else: no conditions, no loops, no expressions.
 
-`readText` and `writeText` from `/bones` go from one to the other, and nothing gets lost on the way there and back.
+`readText` and `writeText` from `/bones` read and write the short text, and `readCode` and `writeCode` from `/code` do the same with a file of typed code. All four mean the same drawing, so nothing gets lost [on the way from a board into a file](#from-a-board-into-a-file), and back.
 
 ## The fourteen
 
-|                        | The short text                                                 | Typed code                                                                                    |
-| ---------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| 1 box                  | `Name: fact, fact`                                             | `Name: box.fact.fact`                                                                         |
-| 2 inside               | indented below it. In an address a dot says so: `Home.Sidebar` | in the brackets of the box around it: `column({ … })`                                         |
-| 3 screen               | `Home: screen, 1280 x 800`                                     | `Home: screen.wide(1280).high(800)({ … })`                                                    |
-| 4 side by side         | `row`. Without it, from top to bottom                          | `row({ … })` or `column({ … })`, also `service.column({ … })`. Only a screen may leave it out |
-| 5 kind                 | `Save: button`, `Mute: switch, on`, `Send: button, disabled`   | `Save: button`, `Mute: toggle.on`, `Send: button.disabled`                                    |
-| 6 words                | `Save: button "Save changes"`, `Who: text "Ada", example`      | `Save: button("Save changes")`, `Who: text("Ada").example`                                    |
-| 7 size                 | `280 wide`, `64 high`, `12 thick`, `rest`, `up to 5 lines`     | `.wide(280)`, `.high(64)`, `.thick(12)`, `.rest`, `.linesUpTo(5)`                             |
-| 8 many                 | `many`                                                         | `.many`                                                                                       |
-| 9 state                | `only in empty`                                                | `.onlyIn("empty")`, or `.states({ empty: { … } })` when all inside have one                   |
-| 10 scrolls             | `scrolls`, `scrolls from the end`                              | `.scrolls`, `.scrollsFromTheEnd`                                                              |
-| 11 over                | `over Home`                                                    | `.over("Home")`                                                                               |
-| 12 place               | `top middle`, `400 behind Home`, `turned 30 left`, `below Me`  | `.at("top middle")`, `.behind("Home", 400)`, `.turned(30, "left")`, `.below("Me")`            |
-| 13 the same part again | `same as Home.Sidebar`                                         | `same("Home.Sidebar")`                                                                        |
-| 14 arrow               | at the end: `Save -> Confirm: opens`                           | at the box it starts from: `.to("Confirm", "opens")`                                          |
+|                        | The short text                                                          | Typed code                                                                                    |
+| ---------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 1 box                  | `Name: fact, fact`                                                      | `Name: box.fact.fact`                                                                         |
+| 2 inside               | indented below it. In an address a dot says so: `Home.Sidebar`          | in the brackets of the box around it: `column({ … })`                                         |
+| 3 screen               | `Home: screen, 1280 x 800`                                              | `Home: screen.wide(1280).high(800)({ … })`                                                    |
+| 4 side by side         | `row`. Without it, from top to bottom                                   | `row({ … })` or `column({ … })`, also `service.column({ … })`. Only a screen may leave it out |
+| 5 kind                 | `Save: button`, `Mute: switch, on`, `Send: button, disabled`            | `Save: button`, `Mute: toggle.on`, `Send: button.disabled`                                    |
+| 6 words                | `Save: button "Save changes"`, `Who: text "Ada", example`               | `Save: button("Save changes")`, `Who: text("Ada").example`                                    |
+| 7 size                 | `280 wide`, `64 high`, `12 thick`, `rest`, `up to 5 lines`              | `.wide(280)`, `.high(64)`, `.thick(12)`, `.rest`, `.linesUpTo(5)`                             |
+| 8 many                 | `many`                                                                  | `.many`                                                                                       |
+| 9 state                | `only in empty`                                                         | `.onlyIn("empty")`, or `.states({ empty: { … } })` when all inside have one                   |
+| 10 scrolls             | `scrolls`, `scrolls from the end`                                       | `.scrolls`, `.scrollsFromTheEnd`                                                              |
+| 11 over                | `over Home`                                                             | `.over("Home")`                                                                               |
+| 12 place               | `top middle`, `400 behind Home`, `turned 30 left`, `below Me`, `placed` | `.at("top middle")`, `.behind("Home", 400)`, `.turned(30, "left")`, `.below("Me")`, `.placed` |
+| 13 the same part again | `same as Home.Sidebar`                                                  | `same("Home.Sidebar")`                                                                        |
+| 14 arrow               | at the end: `Save -> Confirm: opens`                                    | at the box it starts from: `.to("Confirm", "opens")`                                          |
 
 The names of two kinds are others in typed code: a switch is a `toggle` there, because `switch` is taken, and a 3D model is a `model`, because a name can't start with a number. [The words of a drawing](drawing.md) says what each word means.
 
@@ -58,6 +58,7 @@ One line is one box.
              right of Home, left of Home, above Home, below Home.
              A menu opens at its button: Menu: over Home, below More, right. Then their right edges are in line.
              That can be a button in a part that Home shows, too: below Bar.More
+             placed: only code knows where, such as the name of a line in a chart. Until then it isn't there
 13 same as   same as Home.Sidebar: the same part once more. A box at the top that is no screen is a part for all pages
 14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
 A name has no . : , or quotes in it and is used once among neighbors. Where it fits two boxes, use the address.
@@ -88,4 +89,43 @@ add Save -> Confirm: closes                       if it's there already, it says
 
 **They're read kindly.** `box` for a plain box, a comma in place of the first colon, `64px high`, `at bottom`, quotes around a name and a list with numbers all do no harm. What nobody understands is left out, and the answer names it: ``line 3: I don't know `red`, so it's left out``. An address that fits no box, or two, is never guessed.
 
+**A name can hold an arrow or curly quotes,** and it comes back as somebody has written it. So that nobody takes those for anything else, the text has them in quotes: `Checkout "→" Paid: screen`. A line that changes such a box does without them, so an agent can say the name as it reads it in a sentence: `remove Checkout → Paid`. Between two boxes called `Checkout` and `Paid`, that's still an arrow.
+
 **`change(tree, lines)` from `/bones` does them,** and says for each one what it did and what takes it back. It never throws. A board sends the same changes as data.
+
+## A drawing as data
+
+`readText` gives you a `tree`, and what `drawing({ ... })` gives you is one as well. This finds all buttons that lead nowhere:
+
+```ts
+import { entries, readText, short } from "@fitzzero/quickdraw-ui/bones";
+
+const { tree } = readText(text);
+const isLeading = new Set(tree.arrows.map(({ from }) => from));
+const lost = entries(tree).filter(({ box, path }) => box.kind === "button" && !isLeading.has(path));
+console.log(lost.map(({ path }) => short(tree, path)));
+```
+
+- **A `tree` is plain data that nobody changes.** `boxes` are those at the top, each with its `name`, its facts, and what is `inside`. `arrows` each go `from` one box `to` another, by whole addresses. `change` gives back a new one.
+- **`entries(tree)`** has every box with its whole address, its `path`, in the order in which they are written.
+- **`find(tree, "Home.Save")`** is the box that this address means. It throws when there is none, and when it could be two.
+- **`short(tree, path)`** is the shortest address that still means that box, for whoever reads it. It never throws. When there is no such box, it's one that means no other either.
+
+## From a board into a file
+
+Whatever people and agents have drawn becomes the `drawing.ts` of an app, and the app runs just that:
+
+```ts
+import { readText } from "@fitzzero/quickdraw-ui/bones";
+import { writeCode } from "@fitzzero/quickdraw-ui/code";
+
+const { tree, wrong } = readText(text);
+wrong.forEach(({ line, what }) => console.warn(`line ${line}: ${what}`));
+writeFileSync("drawing.ts", writeCode(tree));
+```
+
+- **`text` is the board as text,** such as `start().text` of [a `Room`](server.md#on-the-server-a-room). Ctrl+C on a board copies its pages as such a text, too.
+- **`wrong` says what couldn't be read,** and in which line. That isn't in the drawing then, so look at it first.
+- **A small name gets a capital letter:** `save` on the board is `Save` in the file, where small words are those of `fill`. Arrows, places and parts go along. For whatever else names a box, `addressInCode(tree, "Home.save")` from `/code` says how it's called there: for the steps of a walk, a note, or a look.
+- **For a package that isn't called ours,** such as a copy of it, there's `writeCode(tree, { from: "./draw" })`.
+- **Back again,** `readCode(ts, code)` reads such a file, with `import ts from "typescript"`. That has to be TypeScript 5 or 6, because 7 lets nobody else use its parser. It gives a `tree` and `wrong` as well, and never runs anything in the file. `writeText(tree)` is a board again.

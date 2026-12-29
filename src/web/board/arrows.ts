@@ -5,6 +5,7 @@ import { isAcross } from "#board/lanes";
 import { rectOf } from "#board/lay";
 import { longIn, type Path, piecesOf, route } from "#board/route";
 import { sideBySide } from "#board/side-by-side";
+import { ALL } from "#board/walk";
 import { around, arrowName } from "#bones/address";
 import { type Arrow, isSame } from "#bones/tree";
 import { isAwaited, seenOn, seenRect, type Sheet } from "#web/board/sheets";
@@ -72,19 +73,28 @@ function alwaysOn(surface: Surface): (arrow: Arrow) => boolean {
  * what belongs to a back end, what is selected, and what somebody else has just drawn.
  */
 export function sharesOn(surface: Surface): (arrow: Arrow) => number {
-  const { sheets, led, names, below, view } = surface;
-  const some = [...new Set((names.length > 0 ? names : [below]).map((one) => one?.split(".")[0]))];
+  const { sheets, led, names, below, view, playing } = surface;
+  const own = playing?.looks ?? (names.length > 0 ? names : [below]);
+  const some = [...new Set(own.map((one) => one?.split(".")[0]))];
+  // As on paper, whoever looks at the whole board in a walk sees how all of it hangs together.
+  const showsAll = surface.showsAll || playing?.looks.includes(ALL) === true;
   const found = some.flatMap((name) => surface.sheetNamed(name) ?? []);
   const middle = surface.sheetAt([view.x, view.y], Number.POSITIVE_INFINITY);
   const looked = found.length > 0 ? found : [...(middle ? [middle] : [])];
   const isAlways = alwaysOn(surface);
   return (arrow) => {
     const { name, pages } = factsOf(arrow);
+    if (playing?.later.has(name)) {
+      return 0;
+    }
+    if (playing?.news.includes(name)) {
+      // That's what this step is about, also from afar.
+      return 1;
+    }
     const isNear =
-      (surface.showsAll && pages[0] !== pages[1]) ||
-      view.zoom > (pages[0] === pages[1] ? WITHIN : BETWEEN);
+      (showsAll && pages[0] !== pages[1]) || view.zoom > (pages[0] === pages[1] ? WITHIN : BETWEEN);
     const isHere = (): boolean =>
-      surface.showsAll ||
+      showsAll ||
       sheets.all.length <= FEW ||
       looked.some(({ name: page }) => pages.includes(page)) ||
       isAlways(arrow);

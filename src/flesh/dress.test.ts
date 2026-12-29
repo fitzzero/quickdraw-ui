@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { button, column, drawing, row, same, screen, text, toggle } from "#draw/index";
 import { type Cell, prepare } from "#engine/page";
-import { asLook, dress } from "#flesh/dress";
+import { asLook, dress, withFar } from "#flesh/dress";
 import { bones } from "#skin/bones";
 import { type Full, inDark, inLight, type Off, type Skin, type WholeLook } from "#skin/skin";
 import Settings from "../../drawings/settings";
@@ -101,4 +101,24 @@ it("is the same by day and by night when a look says nothing about the dark", ()
 
 it("fits any other drawing, too: only the boxes that it names are from its own", () => {
   expect(find(allOf(inLight(Office)), "Save").states?.hover).toBeDefined();
+});
+
+it("has two lights far behind the page, of which each side has its own, and others can take their place", () => {
+  const [day, night] = [
+    { from: 0x11223344, to: 0x55667788 },
+    { from: 0x01020304, to: 0x05060708 },
+  ] as const;
+  const look = dress(Page, {
+    ...{ ...PLAIN, kinds: {}, behind: { fill: 0x111111ff, far: day } },
+    dark: { paper: PLAIN.paper, behind: { fill: 0x000001ff, far: night } },
+  });
+  expect([look.paper.behind?.far, look.dark?.paper.behind?.far]).toEqual([day, night]);
+  const dusk = { from: 0xf08fb040, to: 0x7f9cff40 };
+  const other = withFar(look, dusk);
+  expect([other.paper.behind, other.dark?.paper.behind]).toEqual([
+    { fill: 0x111111ff, far: dusk },
+    { fill: 0x000001ff, far: dusk },
+  ]);
+  // All else is as it was, so nothing has to be laid out anew.
+  expect({ ...other, paper: look.paper, dark: look.dark }).toEqual(look);
 });

@@ -1,9 +1,10 @@
 // What a page can do that the chat page doesn't need: lists in a list, a button in a row that can be
 // pressed itself, a menu, a toggle, and a field that takes nothing but digits.
 import { expect, type Locator, type Page, test } from "playwright/test";
-import type { Playing } from "#web/play";
+import type { Playing } from "#web/playing";
 import type { Setter, State } from "../demo/team/main";
 import { expectSame } from "./pictures";
+import { enter, nothingFor } from "./waits";
 
 /** What the page hands out for tests. */
 interface Hatch {
@@ -37,17 +38,14 @@ test("a press belongs to the innermost thing, and knows what is true by now", as
   await remove(page, "Cleo").click();
   await says(page, "Without Cleo 7");
   expect(await list(page)).toEqual(["AdaRemove", "BenRemove", "DanRemove", "EllaRemove"]);
-  await row(page, "Ella").focus();
-  await page.keyboard.press("Enter");
+  await enter(row(page, "Ella"));
   await says(page, "Hello Ella 7");
 });
 
 test("the focus goes on to the next row when its own is gone", async ({ page }) => {
-  await remove(page, "Ada").focus();
-  await page.keyboard.press("Enter");
+  await enter(remove(page, "Ada"));
   await expect(remove(page, "Ben")).toBeFocused();
-  await remove(page, "Cleo").focus();
-  await page.keyboard.press("Enter");
+  await enter(remove(page, "Cleo"));
   // It was the last one, so the one before it gets the focus.
   await expect(remove(page, "Ben")).toBeFocused();
   await page.keyboard.press("Enter");
@@ -124,7 +122,7 @@ test("a word that is put together stays, although the field takes nothing of it"
   await code(page).click();
   const keys = await context.newCDPSession(page);
   await keys.send("Input.imeSetComposition", { text: "いち", selectionStart: 2, selectionEnd: 2 });
-  await page.waitForTimeout(100);
+  await nothingFor(page, 100);
   await expect(code(page)).toHaveValue("いち");
   // Now somebody picks what was meant.
   await keys.send("Input.insertText", { text: "1" });
@@ -162,7 +160,7 @@ test("a dialog on top of another one gives the focus back to that", async ({ pag
     page.getByRole("dialog", { name: "Fine print" }),
   ];
   const open = async (): Promise<void> => {
-    await button(page, "Rules").press("Enter");
+    await enter(button(page, "Rules"));
     await expect(button(page, "More")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(button(page, "Agree")).toBeFocused();
@@ -197,7 +195,7 @@ test("a toast leaves the page as it is, and one can press it over a dialog", asy
   await row(page, "Ella").click({ position: { x: 20, y: 20 } });
   await says(page, "Hello Ella ");
   // It's written after the dialog, so it lies over it. A press on it isn't one beside the dialog.
-  await button(page, "Rules").press("Enter");
+  await enter(button(page, "Rules"));
   await expect(button(page, "More")).toBeFocused();
   await button(page, "Undo").click();
   await expect(button(page, "Undo")).toBeHidden();

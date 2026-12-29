@@ -70,6 +70,9 @@ export class Clicks {
       case "make":
         put(press, surface, desk);
         break;
+      case "walk":
+        surface.ears.turnStep?.(1);
+        break;
       case "say":
         desk.sayAt(target?.path);
         desk.made();

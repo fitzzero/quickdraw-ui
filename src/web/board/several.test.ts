@@ -57,7 +57,7 @@ const [ME, BEN] = ["me", "Ben"].map((name) => ({ id: name, name })) as [Who, Who
 /** My board, and somebody else at the same one. */
 class Two {
   readonly surface: Surface;
-  readonly room = new Room({ n: 0, text: TEXT, beside: { places: PLACES, notes: NOTES } });
+  readonly room = new Room({ n: 0, text: TEXT, beside: { places: PLACES, notes: NOTES } }, () => 0);
   readonly said: string[] = [];
   private heard: (item: Start | Stroke) => void = () => {};
   private count = 0;

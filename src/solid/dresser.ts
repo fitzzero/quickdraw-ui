@@ -91,9 +91,9 @@ export class Carpenter extends Tailor {
       (this.stateOf(part, part.list.cells[at] as Cell)?.leans ?? 0) > 0;
     return !this.isCalm && this.hovered.some(goes);
   }
-  raise(shot: Shot, { mouse = this.mouse, much, isMoving }: Hand): readonly Raised[] {
+  raise(shot: Shot, { mouse = this.mouse, isMoving, ...hand }: Hand): readonly Raised[] {
     this.mouse = mouse;
-    const raised = raise(shot, { comeOf: (part) => this.come.get(part), mouse, much });
+    const raised = raise(shot, { ...hand, comeOf: (part) => this.come.get(part), mouse });
     this.raised = inSteps(raised, this.raised, isMoving);
     return this.raised;
   }

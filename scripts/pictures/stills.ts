@@ -48,7 +48,7 @@ const show = (page: Filled, skin: Skin, wide: number, high: number): HTMLElement
 `;
 /** A drawing of a page in docs/, in the bones, once for each of these moments. */
 const drawn = (name: string, moments: readonly object[]): string => `${SHOW}
-import { sample } from "@fitzzero/quickdraw-ui/twin";
+import { sample } from "#twin/sample";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import Drawing from "below:docs/drawing.md#${name}";
 const [{ name, wide, high }] = Drawing.boxes;
@@ -130,10 +130,12 @@ export async function still(
   save(await page.locator("body").screenshot({ omitBackground: true }), name, folder);
   await context.close();
 }
-function save(picture: Buffer, name: string, folder: string): void {
+/** What is dark all over needs more than 90, or one sees each piece of 16 pixels in it. */
+export function save(picture: Buffer, name: string, folder: string, quality = 90): void {
   const file = join(tmpdir(), `${name}-${process.pid}.png`);
   writeFileSync(file, picture);
-  ffmpeg(["-i", file, "-c:v", "libwebp", "-quality", "90", join(folder, `${name}.webp`)]);
+  const how = ["-c:v", "libwebp", "-quality", `${quality}`];
+  ffmpeg(["-i", file, ...how, join(folder, `${name}.webp`)]);
   rmSync(file);
 }
 
@@ -222,6 +224,45 @@ export async function partStill(browser: Browser, folder: string): Promise<void>
   const clip = { x: x - 30, y: y - 44, width: 280 + 34 + 130 * 2 + 18 + 60, height: 600 + 74 };
   const style = ".bar, .tip, .corner, .die { visibility: hidden !important }";
   save(await page.screenshot({ clip, style }), "looks-of-a-part", folder);
+  await context.close();
+}
+
+/** One step of the walk that the lab has: where a message goes. */
+export async function walkStill(browser: Browser, folder: string): Promise<void> {
+  const context = await browser.newContext({
+    ...{ viewport: { width: 1120, height: 600 }, deviceScaleFactor: 1.5, colorScheme: "light" },
+    reducedMotion: "reduce",
+  });
+  const page = await openCode(context, {
+    html: readFileSync("demo/board/index.html", "utf8"),
+    code: `history.replaceState(null, "", "?walk&step=6");\n${readFileSync("demo/board/main.ts", "utf8")}`,
+    folder: "demo/board",
+  });
+  await page.getByText("6 of 9", { exact: true }).waitFor();
+  await page.waitForTimeout(600);
+  save(await page.screenshot(), "walk", folder);
+  await context.close();
+}
+
+/** The page of the garden in the look called Night. One chat has come toward the mouse. */
+export async function nightStill(browser: Browser, folder: string): Promise<void> {
+  const context = await browser.newContext({
+    ...{ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5, colorScheme: "dark" },
+  });
+  const page = await openCode(context, {
+    html: readFileSync("demo/garden/index.html", "utf8"),
+    code: `history.replaceState(null, "", "?look=night");\n${readFileSync("demo/garden/main.ts", "utf8")}`,
+    folder: "demo/garden",
+  });
+  await page.locator("canvas").first().waitFor();
+  const {
+    x = 0,
+    y = 0,
+    width = 0,
+  } = (await page.getByRole("button", { name: /^Harbour picnic 3 members/ }).boundingBox()) ?? {};
+  await page.mouse.move(x + width * 0.8, y + 50);
+  await page.waitForTimeout(800);
+  save(await page.screenshot(), "night", folder, 97);
   await context.close();
 }
 

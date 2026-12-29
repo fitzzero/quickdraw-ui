@@ -75,6 +75,8 @@ export interface Looks<L> {
   readonly kinds: Partial<Readonly<Record<Sort, L>>>;
   /** One of many. */
   readonly many?: L;
+  /** A word that code gives a place, such as the name of a line in a chart. */
+  readonly placed?: L;
   /** What holds others inside of a low row, such as one that is 72 high. There's little room. */
   readonly low?: L;
   /** What is inside of something that lies over something else. */
@@ -115,6 +117,17 @@ export interface Paper {
   readonly names: Color;
   /** The fill of a box that has none of its own: how many boxes lie around it says which. */
   readonly depths: readonly Color[];
+  /**
+   * For whatever code draws: which color each kind of things has, by the name that an app gives it. `rest` is for all others.
+   * A test holds the looks in `garden/` against what everybody can tell apart (`src/skin/apart.ts`).
+   */
+  readonly things?: Readonly<Record<string, Color>>;
+  /** For what has an order, such as days: the first color, the last one, and any number between them. */
+  readonly order?: readonly Color[];
+  /** All of it together. Without it, that's the color of the words. */
+  readonly sum?: Color;
+  /** Somebody should look at this. Nothing else has this color. */
+  readonly alarm?: Color;
   /** The same as `ground`, and the color of all shadows, for a skin that is dressed. */
   readonly behind?: Behind;
   readonly shadow?: Color;
@@ -190,6 +203,23 @@ export interface BoxLook extends Omit<Look, keyof Colors | "more">, More {
   /** So many pixels one sees of its side, below its lower edge. */
   readonly thick?: number;
 }
+/** By so many degrees something can stand turned. With more, nobody reads what is on it. */
+export type Degrees =
+  | (1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10)
+  | (11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20);
+/** A box that stands at an angle: its front looks so many degrees to your left or right, and up or down. */
+export type Turned = Readonly<Partial<Record<"left" | "right" | "up" | "down", Degrees>>>;
+/** On a page that is narrower than this, everything lies flat. That's a phone. */
+export const NARROW = 600;
+/** From so many degrees on, the words on something have to lie on it. Below that, they stay as sharp as at rest. */
+export const STEEP = 4;
+export const isSteep = ({ turned = {} }: { readonly turned?: Turned | undefined }): boolean =>
+  Object.values(turned).some((degrees) => degrees >= STEEP);
+/** What a look can only say about a single box, by its address. */
+export interface OwnLook extends BoxLook {
+  /** Everything on it goes along. On a phone, on paper, and for whoever wants less motion, it lies flat. */
+  readonly turned?: Turned;
+}
 /** The same in the dark, where nothing but colors is another one. */
 export interface DarkLook extends DarkState {
   readonly hover?: DarkState;
@@ -204,6 +234,15 @@ export interface Behind {
   readonly fill: Color | Run;
   /** One every so many pixels, and so large from its middle to its edge. */
   readonly dots?: { readonly every: number; readonly size: number; readonly ink: Color };
+  readonly far?: Far;
+}
+/**
+ * Two soft lights far behind the page, as of a city at night: one a bit to the left of its middle, and one a bit to the right.
+ * How much one sees of a color says how strong its light is.
+ */
+export interface Far {
+  readonly from: Color;
+  readonly to: Color;
 }
 /** The colors of a page that belong to no box. `behind` is the ground, and all shadows have one color. */
 export type LookPaper = Omit<Paper, "ground" | "board" | "behind" | "shadow"> & {
@@ -211,6 +250,8 @@ export type LookPaper = Omit<Paper, "ground" | "board" | "behind" | "shadow"> & 
 };
 /** A whole look: one file, and nothing in it says what is there. */
 export interface WholeLook extends Looks<BoxLook> {
+  /** A single box, by its address. */
+  readonly boxes?: Readonly<Record<string, OwnLook>>;
   readonly name: string;
   readonly paper: LookPaper;
   readonly behind: Behind;
@@ -219,7 +260,7 @@ export interface WholeLook extends Looks<BoxLook> {
   readonly names?: Partial<Letters>;
   readonly dark?: Partial<Looks<DarkLook>> & {
     readonly paper: LookPaper;
-    readonly behind: { readonly fill: Color | Run; readonly dots?: Color };
+    readonly behind: { readonly fill: Color | Run; readonly dots?: Color; readonly far?: Far };
   };
 }
 
@@ -251,6 +292,8 @@ export interface Full {
   readonly reach?: number;
   /** So much one sees of its side. */
   readonly thick?: number;
+  /** By so many degrees it stands turned. */
+  readonly turned?: Turned | undefined;
 }
 /** A halo with its color. How much of that one sees says how strong it is. */
 export interface Shine {
@@ -323,6 +366,7 @@ function looksOf(skin: Skin, seen: Seen): readonly Look[] {
   return [
     ...looksOfKind(skin, seen),
     box.many && skin.many,
+    box.placed && !holds && skin.placed,
     isInLow && holds && skin.low,
     isBare && { pad: 0, line: 0, fill: 0 },
     isInOver && !isPressed && skin.inOver,
@@ -361,8 +405,9 @@ function sortOf({ paper }: Skin, { box, holds, isBare, depth, isInLow, isInOver 
     bit(box.over !== undefined, 8) +
     bit(isInLow, 16) +
     bit(isInOver, 32) +
-    bit(isBare, 64);
-  return marks + 128 * Math.min(depth, paper.depths.length);
+    bit(isBare, 64) +
+    bit(box.placed, 128);
+  return marks + 256 * Math.min(depth, paper.depths.length);
 }
 const bit = (is: boolean | undefined, value: number): number => (is ? value : 0);
 function newLook(skin: Skin, seen: Seen): Full {
@@ -404,12 +449,21 @@ function dye(
 export type Side = NonNullable<Skin["dark"]>;
 /** A skin with these colors. All of its sizes stay, and all colors that these say nothing about. */
 export function dyed(skin: Omit<Skin, "paper" | "dark">, side: Side, isAnew = false): Skin {
-  const { kinds, boxes, many = {}, low = {}, inOver = {}, over = {}, ...others } = skin;
+  const {
+    kinds,
+    boxes,
+    many = {},
+    placed = {},
+    low = {},
+    inOver = {},
+    over = {},
+    ...others
+  } = skin;
   const { paper, kinds: ownKinds, boxes: ownBoxes, ...layers } = side;
   return {
     ...others,
     paper,
-    ...dye({ many, low, inOver, over }, { ...layers }, isAnew),
+    ...dye({ many, placed, low, inOver, over }, { ...layers }, isAnew),
     kinds: dye(kinds, ownKinds, isAnew),
     // Whoever lays out a page looks for the addresses of all boxes when there are any of these.
     ...((boxes ?? ownBoxes) && { boxes: dye(boxes, ownBoxes) }),
@@ -443,10 +497,11 @@ export function larger(skin: Skin, by: number): Skin {
       Object.entries(looks).flatMap(([name, look]) => (look ? [[name, own(look)]] : [])),
     );
   const own = (look: Look): Look => (look.words ? { ...look, words: grow(look.words) } : look);
-  const { words, names, kinds, boxes, many = {}, low = {}, inOver = {}, over = {} } = skin;
+  const { words, names, kinds, boxes, ...others } = skin;
+  const { many = {}, placed = {}, low = {}, inOver = {}, over = {} } = others;
   return {
     ...{ ...skin, words: grow(words), larger: (skin.larger ?? 1) * by },
     ...(names && { names: grow({ ...words, ...names }) }),
-    ...{ kinds: all(kinds), boxes: all(boxes), ...all({ many, low, inOver, over }) },
+    ...{ kinds: all(kinds), boxes: all(boxes), ...all({ many, placed, low, inOver, over }) },
   };
 }

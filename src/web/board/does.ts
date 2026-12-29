@@ -1,9 +1,9 @@
 // What a pull does with the chosen tool, and what the mouse looks like before that.
 import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
-import { endAt } from "#web/board/aim";
+import { endAt, FINGER } from "#web/board/aim";
 import { pullOut } from "#web/board/make";
-import { Pan } from "#web/board/pan";
+import { Pan, Swipe } from "#web/board/pan";
 import type { Desk, Find, Press } from "#web/board/press";
 import { cursorOf } from "#web/board/stretch";
 import type { Surface } from "#web/board/surface";
@@ -28,6 +28,8 @@ export function pulled(
     case "push":
     case "try":
       return push(surface, at);
+    case "walk":
+      return press.reach === FINGER ? new Swipe(surface, at) : push(surface, at);
     case "select":
       return (
         takeSeveral(press, surface, desk) ??
@@ -71,6 +73,7 @@ export function cursorFor(press: Press, { canDraw, camera }: Surface): string {
     case "select":
       return cursorToTake(press, canDraw && !camera);
     case "say":
+    case "walk":
       return "pointer";
     default:
       return tool.thing === "text" ? "text" : "crosshair";

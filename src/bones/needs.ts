@@ -36,21 +36,27 @@ export interface Needed {
 }
 
 const known = new WeakMap<Tree, Map<string, Needed>>();
+/** So many boxes are looked at, as on a page that is laid out. More are only there when a part shows a part, again and again. */
+const MOST = 20_000;
+/** How many of them are left. */
+interface Room {
+  left: number;
+}
 
 /** What code gives to a screen, a row or a part, by its address. Worked out once a tree. */
 export function needs(tree: Tree, address: string): Needed {
   const entry = find(tree, address);
   const before = known.get(tree) ?? new Map<string, Needed>();
   known.set(tree, before);
-  const found = before.get(entry.path) ?? inObject(tree, entry, false);
+  const found = before.get(entry.path) ?? inObject(tree, entry, false, { left: MOST });
   before.set(entry.path, found);
   return found;
 }
 
 /** What a box needs together with everything inside it. */
-function inObject(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
+function inObject(tree: Tree, entry: Entry, isMaybe: boolean, room: Room): Needed {
   const part = parts(tree, entry).at(-1) ?? entry;
-  const inside = named(shared(tree, part, false).filter(isNeeded), part);
+  const inside = named(shared(tree, part, false, room).filter(isNeeded), part);
   const needed = { ...alone(tree, entry, isMaybe), inside };
   const { group, box } = needed;
   const isMine =
@@ -75,14 +81,18 @@ function named(found: readonly Needed[], { path }: Entry): readonly Needed[] {
   return all.filter((one) => !isPictures(one) || count(others, one.key) === 0);
 }
 /** What the boxes inside another one put into the object around them, however deep they are. */
-function shared(tree: Tree, { box, path }: Entry, isMaybe: boolean): readonly Needed[] {
+function shared(tree: Tree, { box, path }: Entry, isMaybe: boolean, room: Room): readonly Needed[] {
   return (box.inside ?? []).flatMap((kid) => {
+    if (room.left <= 0) {
+      return [];
+    }
+    room.left -= 1;
     const entry = find(tree, `${path}.${kid.name}`);
     const all = whole(tree, kid);
     const maybe = isMaybe || all.onlyIn !== undefined;
     return groupOf(all) === undefined
-      ? [alone(tree, entry, maybe), ...shared(tree, entry, maybe)]
-      : [inObject(tree, entry, maybe)];
+      ? [alone(tree, entry, maybe), ...shared(tree, entry, maybe, room)]
+      : [inObject(tree, entry, maybe, room)];
   });
 }
 /** What a box needs without the boxes inside it. */

@@ -170,3 +170,26 @@ it("says about a switch what its track, its knob and its words look like, in eac
   expect(all(":where(:disabled)")[2]).toContain("background:#777777");
   expect(rules.join("")).toMatch(/::before,\.b\d+::after\{transition:inherit\}/);
 });
+
+it("draws the two lights far behind a page over its ground, and below its dots", () => {
+  const behind = {
+    fill: 0x11111aff,
+    dots: { every: 32, size: 1, ink: 0xffffffff },
+    far: { from: 0x5f8df540, to: 0xb04cc820 },
+  };
+  const page = prepare(Page, "Home", dress(Page, { ...BARE, behind }));
+  const [, all = ""] = /background:(radial-gradient[^}]*)\}/.exec(colors(page)) ?? [];
+  const [dots = "", right = "", left = ""] = all.split(/,(?=radial-gradient)/);
+  expect(dots).toContain("0 0/32px 32px");
+  // As strong as they are in their middle, and with nothing left where they end.
+  expect(left).toMatch(
+    /^radial-gradient\(circle farthest-corner at 36% 44%,#5f8df540 0%,.*#5f8df500 72%\)/,
+  );
+  expect(right).toMatch(
+    /^radial-gradient\(circle farthest-corner at 64% 50%,#b04cc820 0%,.*#b04cc800 72%\)/,
+  );
+  expect(all).toMatch(/72%\) #11111aff\b/);
+  expect(
+    colors(prepare(Page, "Home", dress(Page, { ...BARE, behind: { fill: 0xff } }))),
+  ).not.toContain("farthest");
+});

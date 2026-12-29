@@ -1,34 +1,7 @@
 // Addresses: how a name finds its box, and how short an address can be.
+import { type Around, onPage } from "#bones/on-page";
+import { afterFew } from "#bones/remembered";
 import { type Arrow, type Box, entriesOf, type Entry, type Tree } from "#bones/tree";
-
-/** Where to look things up in a box at the top and everything in it. */
-interface Index {
-  readonly byPath: ReadonlyMap<string, Entry>;
-  readonly byName: ReadonlyMap<string, readonly Entry[]>;
-}
-const known = new WeakMap<Box, Index>();
-
-/** Worked out once for each box at the top. So a change costs its own page, and never the board. */
-function indexOf(top: Box): Index {
-  const before = known.get(top);
-  if (before) {
-    return before;
-  }
-  const byPath = new Map<string, Entry>();
-  const byName = new Map<string, Entry[]>();
-  for (const entry of entriesOf(top)) {
-    byPath.set(entry.path, entry);
-    const others = byName.get(entry.box.name);
-    if (others) {
-      others.push(entry);
-    } else {
-      byName.set(entry.box.name, [entry]);
-    }
-  }
-  const index = { byPath, byName };
-  known.set(top, index);
-  return index;
-}
 
 /** Whether the box at this path is that other one, or inside it. */
 export const isIn = (path: string, outer: string): boolean =>
@@ -53,49 +26,60 @@ export const arrowNow = (name: string, to: (path: string) => string): string =>
     .join(" -> ");
 
 /** Nobody draws this deep. But somebody can write it, and then nothing shall break. */
-const DEEPEST = 100;
+export const DEEPEST = 100;
 /** Why a box can't be on this level, if it can't. One at the top is on level 0. */
 export const wrongLevel = (level: number): string | undefined =>
   level < DEEPEST ? undefined : `a drawing is at most ${DEEPEST} levels deep`;
 
+/** The page that a whole address begins with. */
+function pageOf({ boxes }: Tree, path: string): Box | undefined {
+  const [first] = path.split(".", 1);
+  return boxes.find(({ name }) => name === first);
+}
 /** The box at exactly this address. A short one finds nothing here, so it can't find another box. */
 export function entryAt(tree: Tree, path: string): Entry | undefined {
-  const [first] = path.split(".", 1);
-  const top = tree.boxes.find(({ name }) => name === first);
-  return top && indexOf(top).byPath.get(path);
+  const page = pageOf(tree, path);
+  return page && onPage(page).at(path);
 }
-
 /** The box at this address and everything in it, in order. */
 export function entriesIn(tree: Tree, path: string): readonly Entry[] {
-  const exact = entryAt(tree, path);
-  if (!exact?.box.inside) {
-    return exact ? [exact] : [];
-  }
-  const [first] = path.split(".", 1);
-  const top = tree.boxes.find(({ name }) => name === first);
-  return top ? entriesOf(top).filter((entry) => isIn(entry.path, path)) : [];
+  const page = pageOf(tree, path);
+  return page ? onPage(page).within(path) : [];
 }
 
-/** Whether these names stand in a path, one after another. It may have others in between. */
-function hasAll(path: string, names: readonly string[]): boolean {
-  if (names.length === 0) {
-    return true;
+/** The boxes of a page by their names. Whoever has whole addresses never needs these. */
+const byName = afterFew((page): ReadonlyMap<string, readonly Entry[]> => {
+  const all = new Map<string, Entry[]>();
+  for (const entry of entriesOf(page)) {
+    const others = all.get(entry.box.name);
+    if (others) {
+      others.push(entry);
+    } else {
+      all.set(entry.box.name, [entry]);
+    }
   }
-  let next = 0;
-  for (const name of path.split(".")) {
-    next += name === names[next] ? 1 : 0;
+  return all;
+});
+/** Whether something stands in boxes with these names, one in the other. There can be others in between. */
+function isUnder(home: Around | undefined, names: readonly string[]): boolean {
+  let left = names.length;
+  for (let one = home; one && left > 0; one = one.parent) {
+    left -= one.box.name === names[left - 1] ? 1 : 0;
   }
-  return next === names.length;
+  return left === 0;
 }
-
 /** The boxes an address fits, one after another, so that nobody has to look at more than needed. */
 export function* fits(tree: Tree, address: string): Generator<Entry> {
   const outer = address.split(".");
   const last = outer.pop() ?? "";
-  for (const top of tree.boxes) {
-    const { byName } = indexOf(top);
-    for (const entry of byName.has(outer[0] ?? last) ? (byName.get(last) ?? []) : []) {
-      if (hasAll(around(entry.path), outer)) {
+  for (const page of tree.boxes) {
+    const all = byName(page);
+    if (!all) {
+      yield* onPage(page).those(({ name }, home) => name === last && isUnder(home, outer));
+      continue;
+    }
+    for (const entry of all.has(outer[0] ?? last) ? (all.get(last) ?? []) : []) {
+      if (isUnder(entry.parent, outer)) {
         yield entry;
       }
     }
@@ -129,7 +113,10 @@ export function find(tree: Tree, address: string): Entry {
   return found;
 }
 
-/** The shortest address that still means the box at this path. A part used again also names its screen. */
+/**
+ * The shortest address that still means the box at this path. A part used again also names its screen. A path can also lead to no
+ * box of the drawing, because what is in such a part stands only once in there. Then it's the shortest one that means no other box.
+ */
 export function short(tree: Tree, path: string, withScreen = false): string {
   const names = path.split(".");
   const last = names.pop() ?? path;
@@ -147,16 +134,26 @@ function isFor(tree: Tree, address: string, path: string): boolean {
   return true;
 }
 
+/** The box, and each part that it repeats. The last one repeats none. */
+function repeatedBy(tree: Tree, box: Box): readonly Box[] {
+  const all = [box];
+  for (const { same } of all) {
+    if (same !== undefined) {
+      all.push(find(tree, same).box);
+    }
+  }
+  return all;
+}
 /** The part that a box repeats, or the box itself when it repeats none. */
 export const partOf = (tree: Tree, box: Box): Box =>
-  box.same === undefined ? box : partOf(tree, find(tree, box.same).box);
+  box.same === undefined ? box : (repeatedBy(tree, box).at(-1) ?? box);
 
 /**
  * A box with all that is said about the part that it repeats, which can repeat another one. What it says itself counts
  * more. So it's there in the same state, it lies on top where that does, and there are many of it where there are of that.
  */
 export const whole = (tree: Tree, box: Box): Box =>
-  box.same === undefined ? box : { ...whole(tree, find(tree, box.same).box), ...box };
+  box.same === undefined ? box : Object.assign({}, ...[...repeatedBy(tree, box)].reverse());
 
 /** What is inside a box, or inside the part it repeats. */
 export const insideOf = (tree: Tree, box: Box): readonly Box[] => partOf(tree, box).inside ?? [];
@@ -195,4 +192,21 @@ export function writtenIn(tree: Tree, seen: string): string | undefined {
     path = join(box ? partAt(tree, path, box) : path, name);
   }
   return entryAt(tree, path) ? path : undefined;
+}
+
+/** Whether a box is like that, or something in it. It looks into each part once, however often that is repeated. */
+export function hasIn(tree: Tree, box: Box, isIt: (box: Box) => boolean): boolean {
+  const seen = new Set<Box>();
+  const look = (one: Box): boolean => {
+    if (isIt(whole(tree, one))) {
+      return true;
+    }
+    const part = partOf(tree, one);
+    if (seen.has(part)) {
+      return false;
+    }
+    seen.add(part);
+    return (part.inside ?? []).some(look);
+  };
+  return look(box);
 }

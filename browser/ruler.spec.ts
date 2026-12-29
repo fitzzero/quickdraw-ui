@@ -1,13 +1,14 @@
 // A board has no HTML that it could ask how big words are, so it asks a canvas. Every line has to end
 // where it ends on the page.
 import { expect, test } from "playwright/test";
+import { PATIENT } from "./waits";
 
 const SCREENS = 700;
 
 test("lines end at the same letter on a board and on a page", async ({ page, browserName }) => {
   await page.goto(`/same/index.html?screens=${SCREENS}&menus=0`);
   const result = page.locator("#result[data-broken]");
-  await expect(result).toBeAttached({ timeout: 50_000 });
+  await expect(result).toBeAttached(PATIENT);
   const [texts = 0, wide] = await Promise.all(
     ["texts", "wide"].map(async (name) => Number(await result.getAttribute(`data-${name}`))),
   );

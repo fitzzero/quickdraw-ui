@@ -21,15 +21,6 @@ export async function loadedFrom(src: string): Promise<Loaded | undefined> {
   const [wide, high] = [image.naturalWidth, image.naturalHeight];
   return wide > 0 && high > 0 ? { image, wide, high, by: await wrongBy(image) } : undefined;
 }
-/** Whether it comes to somebody who only wants to show it. */
-export function isThere(src: string): Promise<boolean> {
-  const image = new Image();
-  image.src = src;
-  return image.decode().then(
-    () => true,
-    () => false,
-  );
-}
 
 /**
  * An SVG that doesn't say how large it is counts as 300 wide. Firefox says so too, with the right height for that. But then

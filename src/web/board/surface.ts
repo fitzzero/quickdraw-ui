@@ -57,6 +57,8 @@ export interface Ears {
   readonly turnPages?: () => void;
   /** Opens or closes the editor, or goes into the name of what is selected. */
   readonly edit?: (what: "turn" | "name") => void;
+  /** One step on in the walk through the drawing, one back, or to the one where somebody is or was last. */
+  readonly turnStep?: (by: -1 | 0 | 1) => void;
   /** Somebody wants to try the page at this address, or hasn't said which one. */
   readonly tryPage?: (path: string | undefined) => void;
 }
@@ -82,12 +84,35 @@ export interface Talking {
   /** A press on a box, or beside all of them. Says whether it was for the word that somebody writes. */
   readonly point: (on: string | undefined) => boolean;
 }
+/** What the board has to know about the step that one is at: a `Moment`. */
+export interface Playing {
+  readonly states: States;
+  readonly over: string | undefined;
+  /** What the view looks at. "" is the whole board. */
+  readonly looks: readonly string[];
+  /** What this step brings, and all that comes with a later one: boxes and arrows, by address and by name. */
+  readonly news: readonly string[];
+  readonly later: ReadonlySet<string>;
+}
+/** Where the view is after so many milliseconds, and how fast. At the end, it's `to` itself. */
+interface Flying {
+  readonly to: View;
+  readonly at: (time: number) => View;
+  readonly speedAt: (time: number) => number;
+}
+/** In so many milliseconds, the view or a page does two thirds of its way. */
+export const PACE = 70;
 /** One of those, in the color of whoever it was, and how much one sees of that, from 0 to 1. */
 export interface News extends Turned {
   readonly color: number;
   readonly share: number;
 }
 const SAME: Follow = (path) => path;
+/** What somebody has just done: a step back, or a hand takes what is selected somewhere else right now. */
+interface How {
+  readonly isUndone?: boolean;
+  readonly isTaken?: boolean;
+}
 export class Surface {
   readonly strokes: Strokes;
   readonly sheets = new Sheets();
@@ -96,6 +121,9 @@ export class Surface {
   view: View = { x: 0, y: 0, zoom: 1 };
   /** Where the view is on its way to. */
   goal: View | undefined;
+  /** How it gets there when somebody has to be able to follow it, and so many milliseconds of that are over. */
+  private flight: Flying | undefined;
+  private flown = 0;
   /** The same while it flies there, along with somebody. Then the flight moves it, picture by picture. */
   ahead: View | undefined;
   /** A hand or the wheel has just moved the view, and it hasn't rested yet. */
@@ -139,8 +167,10 @@ export class Surface {
   last: Drawn | undefined;
   /** The other places for a box that somebody has just drawn. */
   choice: Choice | undefined;
-  /** Whether one may draw here, or only look. */
-  canDraw = true;
+  /** Whether this person may draw here, or only look. */
+  mayDraw = true;
+  /** The step that one is at in the walk through the drawing. Without one, one is on the board. */
+  playing: Playing | undefined;
   /** An app can have none. */
   talk: Talking | undefined;
   /** How everything looks right now, and how wide words are. */
@@ -196,13 +226,21 @@ export class Surface {
   get showing(): Act | undefined {
     return this.act ?? this.plan;
   }
+  /** Whether the looks of the parts stand beside them right now. A walk only shows what its steps are about. */
+  get hasLooks(): boolean {
+    return this.showsLooks && !this.playing;
+  }
+  /** Whether somebody can draw right now. Whoever walks through the drawing doesn't change it meanwhile. */
+  get canDraw(): boolean {
+    return this.mayDraw && !this.playing;
+  }
   /** A hand takes what is there: a box, an edge of what is selected, or the dot beside it. */
   get canTake(): boolean {
     return this.canDraw && this.tools.now.does === "select";
   }
   /** Somebody may draw here from now on, or only look. */
   let(canDraw: boolean): void {
-    this.canDraw = canDraw;
+    this.mayDraw = canDraw;
     this.tools.let(canDraw);
   }
   /** Another tool. What the last one would have done here is over. Whoever makes something does that from the front. */
@@ -286,9 +324,29 @@ export class Surface {
   lose(path: string): void {
     this.ears.say(`"${nameIn(path)}" was deleted by someone else.`);
   }
-  private show(to: Follow = SAME, { isUndone = false, isTaken = false } = {}): void {
+  private show(to: Follow = SAME, how: How = {}): void {
     const { shown, places, notes } = this.copy;
-    const { sheets, sentences, picked } = this;
+    const { sheets, sentences } = this;
+    // A step says itself what one sees. So everybody sees the same there, whatever they have looked at before.
+    const { over, states } = this.playing ?? this.looked(to, how);
+    if (over !== this.looks.over || states !== this.states) {
+      this.looks = { ...this.looks, over, states };
+    }
+    sheets.follow(shown, this.looks, to);
+    sentences.follow(notes.values(), this.looks);
+    const found = sentences.arrangeWith(sheets.sizes, places);
+    sheets.put(found);
+    sentences.put(found, sheets.all.map(rectOn));
+    this.ears.refresh();
+    this.ears.wake();
+  }
+  /** Which states one looks at on the board, and what lies on top there. What one doesn't see isn't selected any more. */
+  private looked(
+    to: Follow,
+    { isUndone = false, isTaken = false }: How,
+  ): Pick<Playing, "states" | "over"> {
+    const { shown } = this.copy;
+    const { picked } = this;
     const before = followed(this.states, to);
     // One always sees what is selected, also when somebody else has put that into another state. And what lies on top of a
     // page shows only while it, or something in it, is selected.
@@ -301,16 +359,15 @@ export class Surface {
     this.hold(names.filter((name) => !visited.includes(name)));
     // Whatever a hand carries can still become the first box in a state.
     const states = this.act || isTaken ? now : tidied(shown, now, { picked, isUndone });
-    if (over !== this.looks.over || states !== this.states) {
-      this.looks = { ...this.looks, over, states };
+    return { over, states };
+  }
+  /** One is at this step now. Or on the board again, and looks at these states there. */
+  play(playing: Playing | undefined, states = this.states): void {
+    this.playing = playing;
+    if (states !== this.states) {
+      this.looks = { ...this.looks, states };
     }
-    sheets.follow(shown, this.looks, to);
-    sentences.follow(notes.values(), this.looks);
-    const found = sentences.arrangeWith(sheets.sizes, places);
-    sheets.put(found);
-    sentences.put(found, sheets.all.map(rectOn));
-    this.ears.refresh();
-    this.ears.wake();
+    this.show();
   }
 
   // --- what is selected
@@ -459,10 +516,28 @@ export class Surface {
 
   // --- the view
 
-  goTo(view: View): void {
-    this.isPushed = false;
-    this.goal = view;
+  /** It glides there. With a flight, it goes so that somebody can follow it. */
+  goTo(view: View, flight?: Flying): void {
+    [this.isPushed, this.goal, this.flight, this.flown] = [false, view, flight, 0];
     this.ears.wake();
+  }
+  /** How fast it flies right now. The next flight goes on like that. */
+  get speed(): number {
+    const { flight, goal, flown } = this;
+    return flight && flight.to === goal ? flight.speedAt(flown) : 0;
+  }
+  /** So many milliseconds later, the view is nearer to where it should be. Says whether it's still on its way. */
+  move(passed: number): boolean {
+    const { goal, flight, view } = this;
+    if (!goal) {
+      return false;
+    }
+    this.flown += passed;
+    // Whoever turns the board meanwhile gives it another goal.
+    const isFlying = flight?.to === goal;
+    const next = isFlying ? flight.at(this.flown) : glided(view, goal, passed);
+    [this.view, this.goal] = [next, next === goal ? undefined : goal];
+    return next !== goal;
   }
   /** Moves the view right away, as a hand or the wheel does. */
   push(view: View): void {
@@ -507,6 +582,20 @@ export class Surface {
   begin(): void {
     this.view = firstView(this.pane);
   }
+}
+/** Nobody would see the rest of the way. */
+export const isNear = (view: View, goal: View): boolean =>
+  Math.hypot(goal.x - view.x, goal.y - view.y) * goal.zoom < 0.4 &&
+  Math.abs(goal.zoom / view.zoom - 1) < 0.001;
+/** Nearer to its goal after so many milliseconds, and in the end it's the goal itself. */
+function glided(view: View, goal: View, passed: number): View {
+  const share = 1 - Math.exp(-passed / PACE);
+  const next: View = {
+    x: view.x + (goal.x - view.x) * share,
+    y: view.y + (goal.y - view.y) * share,
+    zoom: view.zoom * (goal.zoom / view.zoom) ** share,
+  };
+  return isNear(next, goal) ? goal : next;
 }
 const QUIET: Ears = {
   wake: () => undefined,

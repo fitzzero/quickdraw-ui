@@ -221,8 +221,9 @@ export class Moves {
    */
   private glide(change: Change, pushed: Map<Part, Pushed>): void {
     const { now, stood, by, hasJumped } = change;
-    const { list } = now;
-    const takes = list.cells.cells[0]?.look.moves ?? 0;
+    const { list, cell } = now;
+    // Where code puts them, they're at once.
+    const takes = cell.box.placed ? 0 : (list.cells.cells[0]?.look.moves ?? 0);
     const trips = new Map<Part, Trip>();
     if (takes > 0) {
       for (const [row, { isSeen }] of stood) {

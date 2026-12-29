@@ -1,5 +1,5 @@
 // The same with real hands: a wheel, and a finger that is still down when something comes in.
-import { type CDPSession, expect, type Page, test } from "playwright/test";
+import { type CDPSession, expect, test } from "playwright/test";
 import {
   always,
   drawn,
@@ -11,39 +11,26 @@ import {
   seenIn,
   write,
 } from "./talk";
+import { stops, wheel } from "./waits";
 
 test.use({ viewport: { width: 390, height: 844 } });
 test.beforeEach(({ page }) => {
   page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
 });
-/** Waits until nothing moves any more. The page counts that in its own pictures, however slowly those come. */
-async function rests(page: Page): Promise<number> {
-  await messages(page).evaluate(async (view) => {
-    let last = view.scrollTop;
-    // Whoever has just turned a wheel hasn't moved anything yet. So it also has to rest for a while.
-    let since = performance.now();
-    for (let still = 0; still < 10 || performance.now() - since < 300; still++) {
-      await new Promise((then) => {
-        requestAnimationFrame(() => setTimeout(then));
-      });
-      if (view.scrollTop !== last) {
-        [last, still, since] = [view.scrollTop, 0, performance.now()];
-      }
-    }
-  });
-  return fromEnd(page);
-}
 
 always("whoever reads with a wheel stays there, until they are at the end again", async (page) => {
   await messages(page).hover();
   for (let k = 0; k < 4; k++) {
-    await page.mouse.wheel(0, -300);
+    await wheel(page, 0, -300);
   }
-  expect(await rests(page)).toBeGreaterThan(900);
+  // Safari glides there, and on a busy machine it only begins a while after it has heard of the wheel.
+  await expect.poll(() => fromEnd(page)).toBeGreaterThan(900);
+  await stops(messages(page));
   await keeps(page, () => write(page, "One more"));
   await keeps(page, () => write(page, "And another one"));
-  await page.mouse.wheel(0, 30_000);
-  expect(await rests(page)).toBeCloseTo(0, 0);
+  await wheel(page, 0, 30_000);
+  await expect.poll(() => fromEnd(page)).toBeCloseTo(0, 0);
+  await stops(messages(page));
   await write(page, "Hello");
   await expectEnd(page, "Hello");
 });
@@ -76,7 +63,7 @@ test.describe("with a finger", () => {
       expect(Math.abs(now - y - (k - 2) * step), `after ${k} steps`).toBeLessThan(2);
     }
     await touch(hand, "End");
-    await rests(page);
+    await stops(messages(page));
     await keeps(page, () => write(page, "One more"));
   });
 });

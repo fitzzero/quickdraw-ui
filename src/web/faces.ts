@@ -6,16 +6,18 @@ import { faceOf, isTooLarge } from "#engine/face";
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import { imageHtml, imageOf, namesOf } from "#twin/html";
-import { isThere, type Loaded, loadedFrom } from "#web/loaded";
+import { type Loaded, loadedFrom } from "#web/loaded";
 import { setAll } from "#web/rows";
+import { type Host, Sketched } from "#web/sketched";
 import type { Twin } from "#web/twin";
+import type { WebWatcher } from "#web/watcher";
 
 /** What is known about an address. Without anything else, its picture is on its way. */
 interface Known {
   loaded?: Loaded;
   isLost?: boolean;
   /** It would be there, if only its server let a page draw it. */
-  isClosed?: boolean;
+  isClosed?: boolean | undefined;
 }
 /** So many pixels are kept: a thousand faces that are 256 wide and high. */
 const MOST = 1000 * 256 * 256;
@@ -26,7 +28,9 @@ const WAITING = "[data-picture=coming],[data-picture=shown]";
 
 export class Faces {
   /** Whoever wants to know why one of them doesn't come. */
-  readonly checks: Checks | undefined;
+  readonly checks: WebWatcher | undefined;
+  /** What code draws by itself, in place of a picture. */
+  readonly sketched: Sketched;
   private readonly root: HTMLElement;
   private readonly onCome: () => void;
   private readonly known = new Map<string, Known>();
@@ -47,8 +51,9 @@ export class Faces {
   });
 
   /** `onCome` hears that a box can show something else now than before. Then somebody has to `look`. */
-  constructor(root: HTMLElement, onCome: () => void, checks: Checks | undefined) {
-    [this.root, this.onCome, this.checks] = [root, onCome, checks];
+  constructor(root: HTMLElement, onCome: () => void, checks: Checks | undefined, host: Host) {
+    [this.root, this.onCome, this.checks] = [root, onCome, checks as WebWatcher | undefined];
+    this.sketched = new Sketched(host);
   }
 
   // --- by their address
@@ -71,7 +76,7 @@ export class Faces {
       this.makeRoom();
     } else {
       known.isLost = true;
-      known.isClosed = this.checks !== undefined && (await isThere(src));
+      known.isClosed = await this.checks?.isThere(src);
     }
     // One that the browser shows meanwhile gives way to its letter when we can't have it.
     const isNews = loaded !== undefined || known.isClosed === true || this.isShown(src);
@@ -144,7 +149,9 @@ export class Faces {
     const box = twin.elementAt(part, at);
     const { src } = faceOf(part, cell) ?? {};
     if (src === undefined) {
-      return setAll(box, { "data-picture": undefined });
+      // What code draws by itself is there at once.
+      const isDrawn = this.sketched.follow(part, cell, box);
+      return setAll(box, { "data-picture": isDrawn ? "there" : undefined });
     }
     const { loaded, isClosed, isLost } = this.knownAt(box, src);
     const isLarge = this.isLargeAt(box, cell);
@@ -222,6 +229,7 @@ export class Faces {
   /** From here on, the browser shows each of them by itself, once it's there. */
   close(): void {
     this.isOver = true;
+    this.sketched.close();
     this.watcher.disconnect();
     this.known.clear();
     for (const box of this.root.querySelectorAll(WAITING)) {

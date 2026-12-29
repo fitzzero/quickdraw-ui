@@ -4,7 +4,7 @@
 // where nothing runs, it finds a place by itself (src/twin/beside.ts).
 import type { Sits, Way } from "#bones/place";
 import type { Part } from "#engine/given";
-import type { Cell, Stand } from "#engine/page";
+import { type Cell, scrollerOf, type Stand } from "#engine/page";
 
 /** As close as this it comes to the edge of what it lies on. Only a box that is closer takes it along. */
 export const EDGE = 8;
@@ -157,11 +157,8 @@ function spansOf({ x, y, w, h }: Part, at: number): Moving {
 }
 /** What a box is in that scrolls, from the inside out. */
 function* scrollersOf({ list }: Part, at: number): Generator<Cell> {
-  const { cells, scrollers } = list;
-  let { place } = cells[at] as Cell;
-  while (place > 0) {
-    const scroller = cells[scrollers[place - 1] ?? 0] as Cell;
-    yield scroller;
-    ({ place } = scroller);
+  const { place } = list.cells[at] as Cell;
+  for (let one = scrollerOf(list, place); one; one = scrollerOf(list, one.place)) {
+    yield one;
   }
 }

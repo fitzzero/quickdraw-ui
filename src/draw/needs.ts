@@ -2,6 +2,7 @@
 // and a test holds the two together.
 import type { Drawing } from "#draw/check";
 import type { Drawn } from "#draw/words";
+import type { Sketch } from "#engine/sketch";
 
 /** What happens on a press. `null` says that nothing can be pressed now. */
 export type Press = (() => void) | null;
@@ -35,7 +36,8 @@ export interface Field {
 }
 export interface Toggle {
   readonly on: boolean;
-  readonly onToggle: (on: boolean) => void;
+  /** `null` says that nobody can turn it now. */
+  readonly onToggle: ((on: boolean) => void) | null;
   readonly says?: string;
 }
 interface Shows {
@@ -60,13 +62,17 @@ interface Lettered extends Shows {
 }
 /** What a picture of the drawing shows, such as somebody's face. Without this, it stays the cross that somebody drew. */
 export type Picture = Lettered | Said;
+/** Or something that code draws there by itself. */
+type PictureOrSketch = Picture | Sketch;
 /** An item is known by its `id`. A text or a number is its own. */
 export type Item = string | number | { readonly id: string | number };
-/** A row for each item. The engine makes it again when its item or `shared` is another one. */
-export interface Rows<V> {
+/** What `each` gives: a row for each item. The engine makes it again when its item or `shared` is another one. */
+export interface Each<V> {
   readonly items: readonly Item[] | undefined;
   readonly row: (item: never, shared: never) => V;
   readonly shared: unknown;
+  /** What the list is called for whoever can't see it: `{ ...each(dishes, DishRow), says: "Dishes" }`. Else it's called like its box. */
+  readonly says?: string | undefined;
 }
 
 type Text<T> = T extends string ? T : never;
@@ -112,8 +118,8 @@ type Alone<K, F> = K extends keyof Used
 /** What a picture can show, beside all that it needs. */
 type Shown<K, F, More = Nothing> = K extends "picture"
   ? keyof (Pressed<F> & More) extends never
-    ? Picture
-    : Flat<Pressed<F> & Picture & More>
+    ? PictureOrSketch
+    : Flat<Pressed<F> & PictureOrSketch & More>
   : never;
 
 /** The states that the boxes inside know. It's a property, or a message would show the helper's name. */
@@ -178,7 +184,7 @@ type Maybe<F, M> = Has<F, `only in ${string}`> extends true ? undefined : M;
 /** Rows, what lies on top and a part used again get an object of their own. */
 type Need<D, K, F, In, P extends string, M> =
   Has<F, "many"> extends true
-    ? [P, Rows<Row<D, K, F, In>> | M]
+    ? [P, Each<Row<D, K, F, In>> | M]
     : Has<F, `over ${string}`> extends true
       ? OnTop<Asks<D, K, F, In>, Together<D, K, F, In, Closing>, F, P, M>
       : K extends "picture"

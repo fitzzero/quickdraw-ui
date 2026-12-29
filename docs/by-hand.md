@@ -35,11 +35,11 @@ With Shift you take several pages, sentences or boxes one after another, or you 
 - **A small sign at its corner says that a box shows a part.** A press on that leads there. At the left, the part says on how many pages it is, and each press shows the next one.
 - **A part is as large as on the first page that shows it,** until you pull its edge. Then all pages have that size, unless they say another one.
 
-**Beside each part stand all of its looks:** as usual, signed out, loading, failed. They are the same ones as in [the lab](lab.md), and nobody draws them. They follow from the part while your hand is still down, so whoever changes the menu sees at once what that does to somebody who is signed out.
+**Beside each part stand all of its states:** as usual, signed out, loading, failed. They are the same ones as in [the lab](lab.md), and nobody draws them. They follow from the part while your hand is still down, so whoever changes the menu sees at once what that does to somebody who is signed out.
 
 <img src="pictures/looks-of-a-part.webp" width="520" alt="The sidebar of a garden on a board. Beside it stand four smaller pictures of it: as usual, loading, failed, and signed out. That one has a ring around it, and the sidebar itself shows it: at its lower end stands &quot;Sign in&quot;." />
 
-- **A press on a look shows it in the part itself,** so you can draw in that state. That's only in your own window, as with every state.
+- **A press on one of them shows it in the part itself,** so you can draw in that state. That's only in your own window, as with every state.
 - **They never lie on anything, and nothing makes room for them.** With a page in the way, they go below the part. Where there is no room either, "9 looks" stands beside its name, and each press on that shows the next one.
 - **"Looks of the parts" behind the three dots at the lower left** turns them off, for you alone.
 
@@ -50,6 +50,19 @@ An arrow has a tool of its own (`A`), and also comes out of the dot beside a sel
 ## Try it
 
 With "Try" (`G`), a press on a page makes it fill the window, and it works like an app: a button follows its arrow, a field can be typed in, a switch turns, and a list scrolls. Whatever others draw meanwhile is there at once, and nothing that you do there changes the drawing. The small button at the right edge leads back to the board, and so do Escape and the back button of a phone.
+
+## Walk through it
+
+Some boards have steps, like a talk: a few words for each, and what they are about. Today an app writes them [beside the drawing](board.md#steps-to-walk-through). Then there is a button at the lower left, "Walk through it". All bars go away, the words stand at the lower edge, and what comes later isn't there yet.
+
+<img src="pictures/walk.webp" width="830" alt="The sixth of nine steps on a board. One sees a server with a door and a database, and the place for a third box is still empty. Below that stand the words of the step, &quot;The server writes it down first. Only then anybody else hears of it.&quot;, with a button to go back, &quot;6 of 9&quot;, and one to go on." />
+
+- **A click goes on,** and so do →, Space, Enter and a clicker for talks. ← goes back, and Escape or the cross ends it. With a finger, a tap goes on and a swipe goes both ways.
+- **The view flies to what the step is about.** Whoever presses three times flies once. With less motion in the settings of your computer or phone, it's simply there.
+- **Look around whenever you like,** with a pull, the wheel or two fingers. "3 of 9" becomes "Back to step 3" then, and the next step goes on from there.
+- **Afterwards everything is as it was:** the tool that you had, the states that you looked at, and the threads. The button goes on at the step where you were.
+
+Nobody can draw while they walk. But whatever others draw meanwhile is there at once, and the steps go along with it.
 
 ## Look around
 

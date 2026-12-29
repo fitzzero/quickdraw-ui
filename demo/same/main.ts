@@ -2,8 +2,8 @@
 // lay out random screens. Then for the eye: every drawing as a page that blinks between the two.
 import { type Drawing, each, fill, type Fill, type Filled } from "@fitzzero/quickdraw-ui/draw";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
-import { type Picked, sample } from "@fitzzero/quickdraw-ui/twin";
 import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
+import { type Picked, sample } from "#twin/sample";
 import Chats from "../chats/drawing";
 import { DRAWINGS } from "../drawings";
 import { pagesOf } from "./pages";

@@ -11,7 +11,7 @@ import { tiedAsSeen } from "#board/ties";
 import { Work } from "#board/work";
 
 /** What a box says about its place on the page. That stays there, and all else goes into the part. */
-const PLACE = ["at", "rest", "many", "turned", "onlyIn", "over", "near"] as const;
+const PLACE = ["at", "rest", "many", "turned", "placed", "onlyIn", "over", "near"] as const;
 /** The last two are about other boxes. */
 const [OWN, TIES] = [PLACE.slice(0, -2), PLACE.slice(-2)];
 type Fact = (typeof PLACE)[number];

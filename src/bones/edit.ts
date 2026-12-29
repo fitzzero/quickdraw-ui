@@ -1,8 +1,10 @@
 // Where a box stands among its neighbors, and what goes along when it's somewhere else.
 import { around, entryAt, isIn, join, nameIn } from "#bones/address";
-import { keep, withAddresses, within } from "#bones/anew";
+import { keep, withAddresses, withInside, within } from "#bones/anew";
+import { onPage } from "#bones/on-page";
+import { afterFew, renewed } from "#bones/remembered";
 import { pointsOf } from "#bones/resolve";
-import { type Box, entriesOf, type Entry, type Tree } from "#bones/tree";
+import type { Box, Entry, Tree } from "#bones/tree";
 
 type Boxes = readonly Box[];
 
@@ -11,10 +13,12 @@ export const listIn = (tree: Tree, into: string): Boxes =>
   into === "" ? tree.boxes : (entryAt(tree, into)?.box.inside ?? []);
 
 /** The tree with something else in the place of one box. */
-export const edit = (tree: Tree, path: string, anew: (box: Box) => Box): Tree =>
-  within(tree, around(path), (list) =>
-    list.map((box) => (box.name === nameIn(path) ? anew(box) : box)),
+export function edit(tree: Tree, path: string, anew: (box: Box) => Box): Tree {
+  const own = nameIn(path);
+  return within(tree, around(path), (list) =>
+    list.map((box) => (box.name === own ? anew(box) : box)),
   );
+}
 
 /** Where a box goes among its neighbors. A neighbor that's gone means "last". */
 export type Where = "first" | "last" | { readonly after: string } | { readonly before: string };
@@ -41,47 +45,22 @@ function placeFor(list: Boxes, into: string, box: Box, place: Where): number {
 }
 /** The exact place of a box: behind which one it stands. */
 export function placeOf(tree: Tree, path: string): "first" | { readonly after: string } {
-  const into = around(path);
+  const [into, own] = [around(path), nameIn(path)];
   const list = listIn(tree, into);
-  const before = list[list.findIndex(({ name }) => name === nameIn(path)) - 1];
+  const before = list[list.findIndex(({ name }) => name === own) - 1];
   return before ? { after: join(into, before.name) } : "first";
 }
 
-const known = new WeakMap<Box, ReadonlyMap<Entry, readonly string[]>>();
-/** The boxes on one page that lie over, stand beside or repeat others, with the addresses of those. */
-function pointingOn(top: Box): ReadonlyMap<Entry, readonly string[]> {
-  const before = known.get(top);
-  if (before) {
-    return before;
-  }
-  const pointing = new Map<Entry, readonly string[]>();
-  for (const entry of entriesOf(top)) {
-    const { over, same, near } = entry.box;
-    if (over !== undefined || same !== undefined || near !== undefined) {
-      const to = pointsOf(entry.box).map((one) => one.to);
-      if (to.length > 0) {
-        pointing.set(entry, to);
-      }
-    }
-  }
-  known.set(top, pointing);
-  return pointing;
-}
+const isPointing = ({ over, same, near }: Box): boolean => (over ?? same ?? near) !== undefined;
+/** The boxes of a page that lie over, stand beside or repeat others. */
+const pointingOn = afterFew((page): readonly Entry[] => [...onPage(page).those(isPointing)]);
 /** The boxes that lie over, stand beside or repeat the one at this address, or one inside it. */
 export function pointingInto(tree: Tree, path: string): readonly Entry[] {
-  const found: Entry[] = [];
-  for (const top of tree.boxes) {
-    const pointing = pointingOn(top);
-    if (pointing.size === 0) {
-      continue;
-    }
-    for (const [entry, to] of pointing) {
-      if (to.some((address) => isIn(address, path))) {
-        found.push(entry);
-      }
-    }
-  }
-  return found;
+  const isIt = (box: Box): boolean =>
+    isPointing(box) && pointsOf(box).some(({ to }) => isIn(to, path));
+  return tree.boxes.flatMap(
+    (page) => pointingOn(page)?.filter(({ box }) => isIt(box)) ?? [...onPage(page).those(isIt)],
+  );
 }
 
 /** Once a box is somewhere else, everything that pointed to it or into it points there. */
@@ -90,14 +69,26 @@ export function follow(before: Tree, after: Tree, from: string, to: string): Tre
     return after;
   }
   const now = (path: string): string => (isIn(path, from) ? to + path.slice(from.length) : path);
-  const { boxes } = pointingInto(before, from).reduce(
-    (tree, { path }) => edit(tree, now(path), (box) => withAddresses(box, now)),
-    after,
+  // All of them at once. One after the other, each would copy the whole list that it stands in.
+  const all = new Set(pointingInto(before, from).map(({ path }) => now(path)));
+  const pages = new Set([...all].map((path) => path.split(".", 1)[0]));
+  const anew = (list: Boxes, into: string): Boxes =>
+    keep(
+      list.map((box) => {
+        const path = join(into, box.name);
+        const own = all.has(path) ? withAddresses(box, now) : box;
+        return own.inside ? withInside(own, anew(own.inside, path)) : own;
+      }),
+      list,
+    );
+  const boxes = keep(
+    after.boxes.map((top) => (pages.has(top.name) ? (anew([top], "")[0] ?? top) : top)),
+    after.boxes,
   );
   const arrows = before.arrows.map((arrow) =>
     isIn(arrow.from, from) || isIn(arrow.to, from)
       ? { ...arrow, from: now(arrow.from), to: now(arrow.to) }
       : arrow,
   );
-  return { boxes, arrows: keep(arrows, before.arrows) };
+  return { boxes: renewed(boxes, after.boxes), arrows: keep(arrows, before.arrows) };
 }

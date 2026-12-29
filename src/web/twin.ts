@@ -17,7 +17,16 @@ import {
   isLifted,
   type Page,
 } from "#engine/page";
-import { labelOf, levelsOf, namesOf, pageHtml, placeOf, rowHtml, saidOf } from "#twin/html";
+import {
+  labelOf,
+  levelsOf,
+  listNameOf,
+  namesOf,
+  pageHtml,
+  placeOf,
+  rowHtml,
+  saidOf,
+} from "#twin/html";
 import type { Faces } from "#web/faces";
 import { Fields } from "#web/fields";
 import { focusedIn, focusFirst, GONE, isMarked, moveBefore } from "#web/focus";
@@ -28,6 +37,7 @@ import { Sight } from "#web/still";
 const PRINT_MOST = 2000;
 
 export type { Spot } from "#engine/flesh";
+export type { Part } from "#engine/given";
 /** What is different on a page now, and has to be drawn. */
 export interface Change {
   readonly parts: Set<Part>;
@@ -501,6 +511,7 @@ export class Twin {
     const list = this.listAt(part, at) as List;
     const { rows, isLong } = list;
     const old = this.give(part, cell, change);
+    setAll(this.elementAt(part, at), listNameOf(part, cell));
     if (list.hasNewEnd) {
       this.came.add(this.elementAt(part, at));
     }

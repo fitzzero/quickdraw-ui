@@ -3,6 +3,8 @@ import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
 import type { Surface } from "#web/board/surface";
 
+export { Swipe } from "#web/board/swipe";
+
 export class Pan implements Act {
   readonly isLooking = true;
   readonly cursor = "grabbing";
