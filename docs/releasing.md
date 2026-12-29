@@ -51,25 +51,36 @@ It's `./npm`, and never `npm` alone: that is the name of another package. Then t
 git tag v0.3.0 && git push origin v0.3.0
 ```
 
-**3. Let the workflow publish from now on.** On npmjs.com, open the package, then "Settings", and under "Trusted Publisher" choose "GitHub Actions":
+**3. Let only `main` publish.** The job that publishes runs in an environment on GitHub, `npm`. These two commands make it, and let no other branch in. So nobody gets to npm from a branch of theirs, whatever they write into the workflow there:
+
+```bash
+echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' |
+  gh api -X PUT repos/fitzzero/quickdraw-ui/environments/npm --input -
+gh api -X POST repos/fitzzero/quickdraw-ui/environments/npm/deployment-branch-policies -f name=main -f type=branch
+```
+
+It comes before the next step, because nobody can change the form there later. And without it, GitHub makes the environment by itself, open for all branches.
+
+**4. Let the workflow publish from now on.** On npmjs.com, open the package, then "Settings", and under "Trusted Publisher" choose "GitHub Actions":
 
 | Field                | What goes in                                                       |
 | -------------------- | ------------------------------------------------------------------ |
 | Organization or user | `fitzzero`                                                         |
 | Repository           | `quickdraw-ui`                                                     |
 | Workflow filename    | `publish.yml`                                                      |
-| Environment name     | Nothing                                                            |
+| Environment name     | `npm`                                                              |
 | Allowed actions      | Also `npm publish`. By itself, npm only allows `npm stage publish` |
 
-With npm 11.15 or newer, this line does the same: `npm trust github @fitzzero/quickdraw-ui --repo fitzzero/quickdraw-ui --file publish.yml --allow-publish`.
+With npm 11.15 or newer, this line does the same: `npm trust github @fitzzero/quickdraw-ui --repo fitzzero/quickdraw-ui --file publish.yml --env npm --allow-publish`.
 
-**4. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. [What changes on that day](#what-changes-on-that-day) is ready, and is reason enough for a release.
+**5. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. [What changes on that day](#what-changes-on-that-day) is ready, and is reason enough for a release.
 
-**5. Lock the other door,** once "Publish" has sent that one out. In the same settings, under "Publishing access", choose "Require two-factor authentication and disallow tokens".
+**6. Lock the other door,** once "Publish" has sent that one out. In the same settings, under "Publishing access", choose "Require two-factor authentication and disallow tokens".
 
 ## When "Publish" is red
 
 - **npm wants a login (`ENEEDAUTH`), or finds nothing (404):** it doesn't know the workflow. One field of the form is wrong, `npm publish` isn't allowed, or its two days are over. One can't change a form, so delete it and fill in a new one. Then press "Re-run failed jobs".
+- **GitHub says that `main` isn't allowed to deploy to `npm`:** the second command of step 3 is missing.
 - **npm can't be asked:** press "Re-run all jobs". Nothing goes out twice, because npm takes each number only once.
 - **It's green, but says that the package isn't on npm, right after the first time:** npm needs some minutes to show a new package.
 
@@ -133,8 +144,8 @@ diff --git a/docs/releasing.md b/docs/releasing.md
 +++ b/docs/releasing.md
 @@ -65,3 +65,3 @@ With npm 11.15 or newer, this line does the same: `npm trust github @fitzzero/qu
 
--**4. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. [What changes on that day](#what-changes-on-that-day) is ready, and is reason enough for a release.
-+**4. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. Any release will do.
+-**5. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. [What changes on that day](#what-changes-on-that-day) is ready, and is reason enough for a release.
++**5. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. Any release will do.
 
 diff --git a/scripts/docs.test.ts b/scripts/docs.test.ts
 --- a/scripts/docs.test.ts
