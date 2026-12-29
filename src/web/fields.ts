@@ -2,7 +2,8 @@
 import { type Part, typedIn } from "#engine/given";
 import { highWith } from "#engine/lines";
 import type { Cell } from "#engine/page";
-import type { Full } from "#skin/skin";
+import type { Full, Letters } from "#skin/skin";
+import { lying } from "#web/angles";
 import type { FieldElement } from "#web/focus";
 import type { Spot, Twin } from "#web/twin";
 
@@ -94,9 +95,10 @@ export class Fields {
     this.lines.set(field, lines);
     return lines;
   }
-  /** Gives all of them their height, where a browser can't do that by itself. */
+  /** Gives all of them their height, where a browser can't do that by itself, and each hint letters that fit. */
   fit(): void {
     const { twin } = this;
+    this.fitHints();
     for (const field of canGrow() ? [] : twin.root.querySelectorAll("textarea")) {
       const { part, at = 0 } = twin.boxAt(field.parentElement) ?? {};
       const cell = part?.list.cells[at];
@@ -105,6 +107,57 @@ export class Fields {
       }
     }
   }
+  /** So many times as large as its field has them, the letters of its hint are. */
+  hintBy(field: FieldElement): number {
+    return Number(field.style.getPropertyValue(HINT) || 1);
+  }
+  /**
+   * The hint of a field for one line can't go on in the next one. So where somebody has larger letters and it has no room any
+   * more, its own get smaller again, but never smaller than in the drawing. The painter reads that from the element, too.
+   */
+  private fitHints(): void {
+    const { root, page } = this.twin;
+    const { larger = 1 } = page.skin;
+    const all = larger > 1 ? [...root.querySelectorAll<FieldElement>("input,textarea")] : [];
+    if (all.length === 0) {
+      return;
+    }
+    // First of all of them, or a browser would lay out the page once more for each.
+    const fits = lying(this.twin, () =>
+      all.map((field) => Math.max(this.fitOf(field), 1 / larger)),
+    );
+    for (const [k, field] of all.entries()) {
+      const by = fits[k] ?? 1;
+      const now = by < 1 ? `${Math.floor(by * 100) / 100}` : "";
+      if (field.style.getPropertyValue(HINT) !== now) {
+        field.style.setProperty(HINT, now);
+      }
+    }
+  }
+  /** So many times would its hint fit into the line. One that is several lines high from the beginning has room for more. */
+  private fitOf(field: FieldElement): number {
+    const { twin } = this;
+    const { part, at = 0 } = twin.boxAt(field) ?? twin.boxAt(field.parentElement) ?? {};
+    const cell = part?.list.cells[at];
+    const wide = field.getBoundingClientRect().width / twin.zoom;
+    if (!cell || wide === 0 || (cell.rolls !== undefined && cell.upTo === undefined)) {
+      return 1;
+    }
+    const { padX, words } = cell.look;
+    return (wide - padX * 2) / wideOf(field.placeholder, words);
+  }
+}
+/** So large are the letters of a hint, compared with those of its field. The style sheet asks for the same. */
+const HINT = "--hint";
+let pen: CanvasRenderingContext2D | null = null;
+/** How wide a line of these words is, as a browser measures it. */
+function wideOf(words: string, { font, size, weight, track = 0, caps }: Letters): number {
+  pen ??= document.createElement("canvas").getContext("2d");
+  if (!pen) {
+    return 0;
+  }
+  pen.font = `${weight} ${size}px ${font}`;
+  return pen.measureText(caps ? words.toUpperCase() : words).width + track * words.length;
 }
 /** What a field should show. */
 const valueOf = ({ list, given }: Part, at: number): string =>

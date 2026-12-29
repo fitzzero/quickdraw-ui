@@ -30,6 +30,8 @@ export const BEAM = 10;
 export const SHEET = 11;
 /** A piece of a line, which knows the points before and after it. */
 export const LINK = 12;
+/** All that shines around something from point to point. */
+export const GLOW = 13;
 /** Corners and edges are kept in sixteenths of a pixel. */
 export const PARTS = 16;
 /**

@@ -3,7 +3,7 @@
 // it goes away, the HTML is the page.
 import { Angles, lying } from "#web/angles";
 import { Arrival, PageSize, Paper, type PagePlace } from "#web/arrive";
-import { Easel, type WebPainter } from "#web/easel";
+import { Easel, Foreign, type WebPainter } from "#web/easel";
 import { Faces } from "#web/faces";
 import { Hands, type Stage } from "#web/hands";
 import { type Now, Picture, type Touched } from "#web/picture";
@@ -53,6 +53,8 @@ export class Player implements Stage {
   private isPlain: boolean;
   private isDrawn = false;
   readonly faces: Faces;
+  /** Somebody else has written into the page, and only the browser can draw that. */
+  private readonly foreign: Foreign;
   /** A picture that code gives has come, and the page doesn't show it yet. */
   private hasCome = false;
   /** For which density, and for which zoom, the picture is made. */
@@ -62,7 +64,9 @@ export class Player implements Stage {
   constructor(root: HTMLElement, start: Begin, options: PlayOptions) {
     [this.root, this.options, this.skin] = [root, options, options.skin];
     this.isPlain = options.isPlain ?? false;
-    [this.sheets, this.size] = [new Sheets(root), new PageSize(root)];
+    // Somebody can want other letters at any moment. Every box keeps its element then.
+    this.sheets = new Sheets(root, () => this.isOn(this.page) || this.follow(this.page));
+    this.size = new PageSize(root);
     this.arrival = new Arrival(root, this.size);
     this.easel = this.newEasel();
     this.angles = new Angles(options.isFlat ?? false, this.calm);
@@ -85,6 +89,10 @@ export class Player implements Stage {
     this.hands.tops.stand();
     this.hands.catchUp(this.over.signal);
     this.faces.sketched.show(false, performance.now(), this.angles.isFlat);
+    this.foreign = new Foreign(root, this, () => {
+      this.faces.checks?.others(this.twin.part);
+      this.frame();
+    });
     const turn = (): void => {
       this.hasCome = true;
       this.drawNow();
@@ -128,8 +136,10 @@ export class Player implements Stage {
     const isNext = !this.isHere(page, to) || (isAnew && !to);
     this.follow(page, { to, at: at ?? (isNext ? "start" : undefined) });
   }
+  /** Whether this page is there already, in letters as large as somebody wants them. */
   private isOn({ drawing, screen }: Filled): boolean {
-    return drawing === this.page.drawing && screen === this.page.screen;
+    const { page, sheets } = this;
+    return drawing === page.drawing && screen === page.screen && sheets.isInSize;
   }
   /** The same page, also when it's one of another drawing. */
   private isHere({ screen }: Filled, to = SAME): boolean {
@@ -260,12 +270,15 @@ export class Player implements Stage {
   }
   /** Another page in the place of this one. */
   private write(page: Filled): void {
-    this.root.replaceChildren(this.easel.canvas);
+    const { twin } = this;
+    twin.elementAt(twin.part, 0).remove();
     this.takeOver(page);
   }
   /** The same page in another drawing. */
   private redraw(page: Filled, to = SAME): void {
-    const settle = stay(this.twin, this.sheets.pageIn(page, this.skin), page.values, to);
+    const { sheets, skin } = this;
+    const next = sheets.pageIn(page, skin, sheets.letters.by);
+    const settle = stay(this.twin, next, page.values, to);
     this.takeOver(page);
     settle(this.twin);
     this.hands.look();
@@ -276,6 +289,7 @@ export class Player implements Stage {
     this.picture?.close();
     this.picture = undefined;
     this.twin = this.open(page);
+    this.twin.isForeign = this.foreign.isHere;
     // Its boxes are others, and a browser says anew what the mouse is on.
     this.touched = NOBODY;
     this.sheets.color(!this.isDrawn);
@@ -285,7 +299,7 @@ export class Player implements Stage {
 
   private newEasel(): Easel {
     const model = {
-      isPlain: () => this.isPlain,
+      isPlain: () => this.isPlain || this.foreign.isHere,
       program: () => this.skin.flesh?.program,
       begin: () => this.faces.sketched.begin(this.light),
       frame: () => this.frame(),
@@ -324,11 +338,12 @@ export class Player implements Stage {
   }
   /**
    * Draws with the next frame of the screen. When the browser does that, rows may be missing all the same, or a menu has to
-   * go along with its button.
+   * go along with its button, and what code draws with the boxes around it.
    */
   private draw(isOther = true): void {
     [this.isDue, this.isOther] = [true, this.isOther || isOther];
-    if (this.isDrawn || this.twin.isLong || this.hands.tops.isStanding) {
+    const { faces, twin, hands } = this;
+    if (this.isDrawn || twin.isLong || hands.tops.isStanding || faces.sketched.own) {
       this.ask();
     }
   }
@@ -425,7 +440,8 @@ export class Player implements Stage {
   /** Whether the engine can draw the page right now, and nobody wants the browser to do it. */
   private get canDraw(): boolean {
     const isAsked = !this.isPlain && !this.paper.isNow && !this.forced.matches;
-    const isReady = isAsked && this.size.isSeen && this.easel.painter?.isReady() === true;
+    const isShown = isAsked && !this.foreign.isHere && this.size.isSeen;
+    const isReady = isShown && this.easel.painter?.isReady() === true;
     // What the browser shows already stays until the engine shows it, too.
     return isReady && (this.isDrawn || !this.faces.isAhead);
   }
@@ -465,6 +481,12 @@ export class Player implements Stage {
   wear(skin: Skin, { from }: Parameters<Playing["wear"]>[1] = {}): void {
     this.update();
     const { twin, sheets, picture, page, arrival } = this;
+    if (!sheets.keeps(twin.page, skin)) {
+      sheets.drop();
+      this.use(skin);
+      this.follow(page);
+      return;
+    }
     const { painter } = this.easel;
     // Two looks know the same way when one can glide into the other, also if only one of them has things that lean.
     const isKin = skin.flesh?.newChange === this.skin.flesh?.newChange;
@@ -548,6 +570,8 @@ export class Player implements Stage {
     this.over.abort();
     this.hands.tops.end();
     this.watcher.disconnect();
+    this.foreign.close();
+    this.sheets.letters.close();
     cancelAnimationFrame(this.asked);
     this.picture?.close();
     this.picture = undefined;

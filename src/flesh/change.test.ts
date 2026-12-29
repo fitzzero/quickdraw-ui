@@ -333,6 +333,33 @@ it("lets each piece of a line glide when both pictures have it", () => {
   expect(middle.map(({ ink }) => ink)).toEqual([0x808080ff, 0x808080ff, 0x808080ff]);
 });
 
+it("lets a line get round, or flat again, while it glides", () => {
+  const page = newPage();
+  const bodyIn =
+    (thick: number, deep: number): Lit =>
+    (shapes) => {
+      const own = new Lights();
+      own.tag = page.find("Head").at;
+      own.beam([0, 0], [40, 0], { ink: INK, thick, deep });
+      shapes.copy(own, 0, own.count, 0);
+    };
+  for (const [from, to] of [
+    [bodyIn(8, 0), bodyIn(16, 1)],
+    [bodyIn(16, 1), bodyIn(8, 0)],
+  ] as const) {
+    const way = new Way(shoot(page, PAPER_SKIN, from));
+    const goal = shoot(page, GLASS, to);
+    way.on(goal, 0);
+    const { shapes } = way.on(goal, WAY / 2) as Shot;
+    const own = Array.from({ length: shapes.count }, (_, k) => k).find(
+      (k) => kindOf(shapes, k) === BEAM,
+    );
+    const sizes = shapes.words[(own ?? 0) * SHAPE + 6] ?? 0;
+    // Half of the way, it's as thick as in the middle of both, and half as round.
+    expect([(sizes & 0xffff) / 16, Math.round((sizes >>> 16) / 2.55)]).toEqual([12, 50]);
+  }
+});
+
 it("is done with the light that only one picture has before that of the other comes", () => {
   const page = newPage();
   const [few, many] = [2, 5].map((count) =>

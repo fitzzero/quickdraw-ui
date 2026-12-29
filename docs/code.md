@@ -22,6 +22,8 @@
 | `same("Chats.List")`                                   | An object with all that this part needs                                                                                  |
 | Anything with `.disabled`                              | Nothing                                                                                                                  |
 
+**A sign says little to whoever can't see it.** So a button, a link or a switch that only shows one is called like its box: `"Open menu": button("☰")`. Where the same sign stands in each row of a list, code says whose it is: `More: { onPress: open, called: "Options for Passport" }`. [Which name one hears](accessibility.md#which-name-one-hears) has the rest.
+
 **All boxes of a page stand in one object, however deep they lie,** each by its name: `{ Title: ..., New: ... }`, and not `{ Head: { Title: ... } }`. Only the rows of a list, what lies on top, and a part used again have an object of their own. When two boxes have the same name, it's their address on the page: `"Head.New"`.
 
 ## A page with a state
@@ -94,7 +96,7 @@ const face = { src: person.photo, says: person.name };
 
 - **The picture fills its box,** cut to the round corners of that. With `fit: "whole"` one sees all of it.
 - **Until it has come, and with `src: null`, the first letter of `says` stands there.** So nobody ever sees a hole, and nothing moves when it comes.
-- **`says` is also what a screen reader says.** With `""`, the picture is only there for the eye. Beside a name, write `letter: person.name` in its place: one sees the letter, and nobody hears the name twice.
+- **`says` is also what a screen reader says.** With `""`, the picture is only there for the eye. Right beside a text with the same name, nobody hears that twice.
 - **A logo that one sees through** gets `letter: ""` as well. Otherwise its letter shows behind it in the HTML of a build, until the page runs.
 - **A server on another address** has to allow that a page draws its pictures: `Access-Control-Allow-Origin`. It also hears who looks at your page, and when. So a picture whose address comes from somebody else is better loaded by your own server, and shown from there.
 - **How large it can be** is one of the things that [it can't do yet](../README.md#what-it-cant-do-yet).
@@ -128,7 +130,7 @@ All of it counts in pixels from the corner of its box, and nothing goes beyond t
 | `pen.line`  | One line through many points, without any joint. Where a point is `undefined`, it has a gap                                                   |
 | `pen.sheet` | All that lies between an upper and a lower edge, from the color `ink` to `until`. With `covers: 0`, it's light and only adds to what is there |
 
-A beam or a line that has a `glow` shines so many pixels far, and `shine` says how bright that is, from 0 to 1. This is a chart of the last hours. It hears where the mouse is, or a finger:
+A beam or a line that has a `glow` shines so many pixels far, and `shine` says how bright that is, from 0 to 1. [Round things and their shadows](#round-things-and-their-shadows) come from two more words. This is a chart of the last hours. It hears where the mouse is, or a finger:
 
 ```ts
 const rainOf = (hours: readonly number[], point: (hour: number | undefined) => void): Sketch => {
@@ -157,6 +159,45 @@ const rainOf = (hours: readonly number[], point: (hour: number | undefined) => v
 - **When the function fails,** its box stays empty, and the console says why. Everything else goes on.
 
 [`demo/meters`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/meters/sketches.ts) has all of this. For what changes over time, [there is a chart already](charts.md), and for things that stand in space, [a scene](scenes.md).
+
+### Round things and their shadows
+
+With `deep`, a beam and a line are tubes, and a dot is a ball. Light falls on them from the upper left. And with `covers: 1`, a `glow` is a soft shadow: it hides what is below it, where light only adds to that. This is a pin that sticks in a map:
+
+```ts
+import { faded, type Point, type Sketch, sketch } from "@fitzzero/quickdraw-ui/sketch";
+
+export const pin: Sketch = sketch(
+  "Here it is",
+  (pen, { wide, high, paper }) => {
+    const [foot, head]: [Point, Point] = [
+      [wide / 2, high - 8],
+      [wide / 2 - 6, 16],
+    ];
+    const shade = { ink: faded(paper.shadow ?? 0x000000ff, 0.4), thick: 0, covers: 1 };
+    pen.beam(foot, [foot[0] + 26, foot[1] - 14], { ...shade, glow: 8 });
+    pen.beam(foot, head, { ink: 0x9aa3b2ff, thick: 4, deep: 1 });
+    pen.beam(head, head, { ink: 0xd8472fff, thick: 24, deep: 1 });
+  },
+  { key: "pin" },
+);
+```
+
+- **`deep` goes from 0, which is flat, to 1.** Between the two, less light falls on it.
+- **A line of many points is one tube,** however it bends. Several beams make one as well, when each begins where the last one ended.
+- **A shadow is a shape of its own,** and you say where it lies. So draw it first, a bit to the right and down. Its `glow` counts from the middle of the line. For the shadow of something that is 24 `thick`, take about 20.
+- **`shine` says how much it hides** right below the thing. A bright page needs less of it than a dark one. `paper.shadow` is the color of all shadows in your look, if that has some.
+- **Whatever comes later lies on top.** For things that turn, sort them from the back to the front in each picture.
+
+### Beside a box, and on top of a page
+
+- **`rectOf("Card")` says where one sees a box right now,** counted from the corner of the sketch. It goes along with all that somebody scrolls, and a sketch that has asked is drawn anew then. So what you draw beside a box stays beside it.
+- **`rectOf("Card", id)` is the box with this name in the row of that item,** also in a list in the rows of another one. A long list only has the rows around what one sees, and for all others nothing comes back.
+- **A sketch can lie on a whole page:** `Trail: picture.over("Home")`. It knows the boxes of that page, too.
+- **Hands go through it to what is below:** a press, a tap and the wheel. With an `onPoint` it keeps them, and so do a chart, a scene and an image. A sketch that is meant to cover the page goes into a `column` on top: `Cover: column.over("Home")({ Trail: picture.rest })`. In there, it only knows the boxes of that column.
+- **One thing can go below one box and over the next.** One sketch lies `behind` the page and draws what the boxes hide, and one on top draws all the rest. Both ask `rectOf` for the same boxes, so they agree.
+
+[`demo/toys`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/toys/crawler.ts) has all of it: a dog of sticks and balls that turns, and a caterpillar that crawls around the cards while the page scrolls.
 
 ### Words in a sketch
 
@@ -195,7 +236,7 @@ const mapOf = (boats: readonly Boat[], open: (boat: Boat) => void): Filled =>
 - **A box that gets no place in a picture isn't there:** nobody sees it, and no key gets to it.
 - **A sketch knows the boxes beside it,** in the same page or the same row, and all that is in them.
 - **`sizeOf("Boat", id)` says how large one is.** So two names never have to lie on each other.
-- **`rectOf("Side")` says where any other box lies,** so a sketch behind a page can stay beside it.
+- **`rectOf("Side")` says where any other box lies,** so a sketch behind a page can [stay beside it](#beside-a-box-and-on-top-of-a-page).
 - **On paper, and before the script comes, they stand in their row.** Nobody can measure anything there. So that row has its room in the page. Whoever wants none for it lets it lie `.over` something. And a sketch behind the page that has such boxes isn't on paper at all, or each of them would lie on the wrong thing.
 
 ## Menus and dialogs
@@ -206,6 +247,7 @@ What lies on top is there as long as code gives it something, and gone with `nul
 const turn = (): void => set(({ open }) => ({ open: open === id ? null : id }));
 ```
 
+- **A note such as "Saved" is read out** to whoever can't see it, [once and by itself](accessibility.md#what-comes-by-itself).
 - **Give it an `onClose`,** and the page does the rest. A menu finds room for itself, closes with Escape and with a press beside it, and the arrow keys go through it. A dialog keeps the focus and gives it back. A screen reader hears at the button whether its menu is open.
 - **One menu is enough for all rows of a list.** It opens at the row that somebody has pressed, and `show` fills it for that one. [`demo/menus`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/menus/screen.ts) has three kinds of them.
 
@@ -255,7 +297,7 @@ play(element, chats, { skin: bones, checks: watch(console.warn) });
 The page then says what is wrong with it, and what to do. Each thing comes once, with the name of its box:
 
 - **Why it stays blank:** a number where text belongs, a value that code forgets or a server leaves out, an array without `each`, an element without a height, or a second page in the same document.
-- **Why nobody can use something:** a field without `onType`, a button without words, a menu that nobody can close.
+- **Why nobody can use something:** a field without `onType`, a button without words or one of which somebody only hears "Button 2", a menu that nobody can close.
 - **What costs too much, or looks wrong:** rows that run for nothing, a picture that one doesn't see, a style sheet that reaches in, or a box that covers a [chart](charts.md) or a [scene](scenes.md) behind the page.
 - **Which numbers are none:** a lane of a chart or a thing in a scene with `NaN`, or a lane that goes below 0.
 
@@ -287,6 +329,7 @@ It has to be what `show` says for the first state, in the same skin. `write` nee
 
 - **`sheets` are the same style sheets as `head`, but as data,** for whoever writes their elements themselves, for instance with another `media`. Each has its `rules`, and says with `when` whether it's only for the day or the night. Its element needs `data-qd`, and `data-colors` as well where `isColors` is true. By that, `play` finds it.
 - **Whatever one sees stays.** A picture that the browser has loaded already is there until the engine draws it itself.
+- **Its letters are as large as somebody has set them,** and one can have it translated, also before the script comes.
 - **So does what somebody has typed.** Code hears of it with `onType` as soon as it's there.
 - **It can be older than the script,** when a server or a browser has kept it. It says which version of this package has written it, and for which drawing. When one of both is another one by now, `play` writes the page anew.
 - **After a reload, the page begins where somebody was:** `play(element, chats, { skin: bones, at: history.state })`, with what `page.place()` has said before. Whoever has scrolled, pressed or typed before the script came stays where they are.
@@ -302,7 +345,7 @@ list.dataset.scrolled = list.scrollTop;
 
 ## Tests
 
-In a browser, a test finds what is on a page as a screen reader does: a button is a `button`, and a row of a list is a `listitem`. But a screen knows no browser. So a test can also call the functions of the state by themselves, and read a page as text:
+In a browser, a test finds what is on a page as a screen reader does: a button is a `button`, a row of a list is a `listitem`, and a button that shows only ☰ is [called like its box](accessibility.md#which-name-one-hears). But a screen knows no browser. So a test can also call the functions of the state by themselves, and read a page as text:
 
 ```ts
 const { body } = write(

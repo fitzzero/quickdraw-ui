@@ -30,12 +30,9 @@ export function writeFrames(
   // another size than the one that a box has.
   const all = lying(twin, () => boxes.map((box) => [box, box.getBoundingClientRect()] as const));
   for (const [box, { width, height }] of all) {
-    const spot = twin.boxAt(box);
+    const spot = width * height > 0 ? twin.boxAt(box) : undefined;
     const size = { wide: width / twin.zoom, high: height / twin.zoom };
-    const html =
-      spot && width * height > 0
-        ? sketches.htmlIn(spot.part, spot.at, { ...size, ...now }, isPlaced)
-        : undefined;
+    const html = spot && sketches.htmlIn(spot.part, spot.at, { ...size, ...now }, isPlaced);
     if (spot && html !== undefined) {
       parts.add(spot.part);
       left.delete(frameFor(twin, spot, html, size.high));
@@ -74,7 +71,7 @@ function frameFor(twin: Twin, { part, at }: Spot, html: string, high: number): E
   if (!known) {
     (isBehind ? box : insideOf(box)).append(frame);
   }
-  if (known === null || written.get(frame) !== html) {
+  if (written.get(frame) !== html) {
     frame.innerHTML = html;
     written.set(frame, html);
   }

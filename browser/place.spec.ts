@@ -23,7 +23,7 @@ import {
 } from "./place";
 import type { Chat } from "./place-app";
 import { atRest, drawn, scrollAndRest } from "./talk";
-import { nothingFor, stretch, wheel } from "./waits";
+import { focus, nothingFor, stretch, wheel } from "./waits";
 
 type Counted = { pictures: number };
 const MORE =
@@ -275,7 +275,8 @@ always("the same page stays as it is, until it's about something else", async (p
   await scrollTo(shelves(page), 700);
   await scrollTo(list(page), 4321);
   const own = more(page, "Chat 75");
-  await own.focus();
+  // It's further down, and Safari only scrolls there with one of its next pictures.
+  await focus(own);
   const top = await topOf(page);
   await set(page, [{ id: "Chat 900" }, ...CHATS]);
   expect(await topOf(page)).toEqual(top);

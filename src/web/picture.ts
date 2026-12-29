@@ -36,7 +36,6 @@ interface Changing {
   /** What the boxes of each part were in that skin. */
   readonly lists: ReadonlyMap<Part, Part["list"]>;
 }
-const NO_WAY: Partial<Changing> = {};
 /** What a part looks like, and how far from a whole pixel it began when it was drawn. */
 interface Kept extends Drawn {
   across: number;
@@ -192,7 +191,8 @@ export class Picture implements Scene {
    * which only one does that, it comes or goes as well.
    */
   private raise(shot: Shot, own: Hand, change: Changing | undefined): void {
-    const [{ dresser }, { before, raiser, lists, way }] = [this.own, change ?? NO_WAY];
+    const { dresser } = this.own;
+    const { before, raiser, lists, way }: Partial<Changing> = change ?? {};
     const { part = 1, wave } = way ?? {};
     const hand = { ...own, way: lists && { part, wave, listOf: (one: Part) => lists.get(one) } };
     const raised = dresser?.raise
@@ -246,7 +246,8 @@ export class Picture implements Scene {
     const page = this.viewOf(now);
 
     this.own.dresser?.begin(now.time, isWhole, isCalm);
-    this.seating.sketches?.begin({ time: now.time, isCalm, isFlat, paper: twin.page.skin.paper });
+    const moment = { time: now.time, isCalm, isFlat, paper: twin.page.skin.paper };
+    this.seating.sketches?.begin(moment, this);
     const before = this.moving;
     this.moving = new Set();
     // Whatever moved in the last picture isn't where it was. It may also be out of sight by now.

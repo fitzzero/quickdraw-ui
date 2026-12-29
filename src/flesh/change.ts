@@ -93,10 +93,9 @@ export class Way implements Change {
   /** It keeps a copy: whoever drew that picture goes on with the same lists. */
   constructor({ shapes, places, parts }: Shot, wave?: Wave) {
     this.wave = wave;
-    const kept = { shapes: new Shapes(shapes.count), places: new Places(), parts: [...parts] };
+    const kept = { shapes: new Shapes(shapes.count), places: new Places(), parts };
     kept.shapes.copy(shapes, 0, shapes.count, 0);
-    kept.places.data = places.data.slice();
-    kept.places.count = places.count;
+    kept.places.copy(places);
     this.from = new Index(kept);
     this.letters = [kept.shapes.words, this.from.letters];
   }
@@ -112,11 +111,8 @@ export class Way implements Change {
     const to = new Index(shot);
     const { shapes, places } = this;
     shapes.clear();
-    places.clear();
+    places.copy(shot.places);
     this.glides.clear();
-    for (let place = 0; place < shot.places.count; place++) {
-      places.keep(shot.places, place);
-    }
     let last: number | undefined;
     for (let shape = 0; shape < shot.shapes.count; shape++) {
       const kind = kindOf(shot.shapes, shape);

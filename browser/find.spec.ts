@@ -449,14 +449,14 @@ test("with one thumb to a page and back, and the list stays above the keyboard",
   const cover = await keyboardOf(page);
   const { text, beside } = appInRows();
   const board = await Board.with(page, text, beside.places, false, beside);
-  await board.button("Pages").tap();
+  await board.tap(board.button("Pages"));
   const field = page.getByRole("textbox", { name: "Find a page" });
   // Its keyboard would lie over the list, so it only comes when somebody wants to type.
   await expect(field).not.toBeFocused();
   const row = await board.button("Landing").boundingBox();
   expect(row?.height).toBeGreaterThanOrEqual(44);
 
-  await field.tap();
+  await board.tap(field);
   await expect(field).toBeFocused();
   await cover(330);
   await board.rest();
@@ -466,12 +466,12 @@ test("with one thumb to a page and back, and the list stays above the keyboard",
   expect((list?.y ?? 0) + (list?.height ?? 0)).toBeLessThan(bar?.y ?? 0);
   expect(list?.y).toBeGreaterThanOrEqual(8);
 
-  await board.button("High scores").tap();
+  await board.tap(board.button("High scores"));
   await cover(0);
   await isPicked(board, "High scores");
   expect((await board.where("High scores")).wide).toBeGreaterThan(300);
   expect((await board.bar("Tools").boundingBox())?.y).toBeGreaterThan(700);
-  await board.button("Whole board").tap();
+  await board.tap(board.button("Whole board"));
   expect((await board.where("High scores")).wide).toBeLessThan(60);
   await expect(board.button("Pages")).toBeVisible();
   expect(board.errors).toEqual([]);

@@ -184,8 +184,9 @@ always("a row that comes back into sight has its face at once", async (page, { i
 always("whoever can't see it hears who that is", async (page, { isPlain }) => {
   const [ada, ben, cleo, dan] = people(gallery, 4);
   const all = [
+    // Her name stands right beside it, so nobody hears it twice. His says more than that.
     ada,
-    { ...ben, face: { src: null, says: "Ben" } },
+    { ...ben, face: { src: null, says: "Ben, on a boat" } },
     { ...cleo, face: { ...cleo?.face, says: "" } },
     // His letter is only there for the eye, because his name stands beside it.
     { ...dan, face: { src: null, letter: "Dan" } },
@@ -207,11 +208,10 @@ always("whoever can't see it hears who that is", async (page, { isPlain }) => {
       - group "People":
         - list "Person":
           - listitem:
-            - img "Ada"
             - text: Ada
             - button "Go"
           - listitem:
-            - img "Ben"
+            - img "Ben, on a boat"
             - text: Ben
             - button "Go"
           - listitem:
@@ -231,7 +231,7 @@ always(
     const all = people(gallery, 2);
     await open(page, { people: all }, { isPlain });
     await there(page, 2);
-    const face = page.getByRole("img", { name: "Ben" });
+    const face = page.getByAltText("Ben");
     const { x = 0, y = 0 } = (await face.boundingBox()) ?? {};
     // So a right click or a long press asks what one can do with a picture, and not with a page.
     const found = await page.evaluate(

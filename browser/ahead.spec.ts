@@ -292,6 +292,11 @@ test("a page of another version or drawing goes with its sheets, and is written 
   await open(page);
   const made = await page.locator("#app > .b0").getAttribute("data-made");
   const [version = "", drawing = ""] = made?.split("-") ?? [];
+  // Nothing of it is left. So the code writes this one, and with sizes for the letters that somebody has right now.
+  await page.evaluate(() => {
+    document.getElementById("app")?.replaceChildren();
+    document.querySelectorAll("style[data-qd]").forEach((one) => one.remove());
+  });
   await play(page, { isPlain: true });
   const right = await seen();
   // Before 0.3, a page didn't say who has made it.

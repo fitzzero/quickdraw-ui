@@ -154,3 +154,38 @@ for (const [name, size] of Object.entries(SIZES)) {
     });
   });
 }
+
+for (const [name, size] of Object.entries(SIZES)) {
+  test(`a look with larger letters is there at once on a ${name}, also in the middle of a wave`, async ({
+    page,
+    deviceScaleFactor,
+  }, info) => {
+    test.skip(name === "desk" && deviceScaleFactor === 3, "Only phones have that many pixels");
+    await open(page, size);
+    const setPlain = (isPlain: boolean): Promise<void> =>
+      page.evaluate((is) => (window as unknown as App).setPlain(is), isPlain);
+    await wear(page, "bright", [0, 0]);
+    await onePicture(page);
+    await page.clock.fastForward(300);
+    // The page is written anew for those letters. So nothing is left that could glide, and nobody sees a mix of both.
+    await wear(page, "large", [0, 0]);
+    await page.clock.fastForward(20);
+    const [engine, before] = [await photoOf(page), await picturesOf(page)];
+    expect(await groundOf(page)).toBe(BRIGHT);
+    await page.clock.fastForward(1000);
+    expect(await picturesOf(page)).toBe(before);
+    await setPlain(true);
+    await expect(page.locator("canvas")).toBeHidden();
+    await expectSame(page, info, { html: await photoOf(page), engine });
+    await setPlain(false);
+    // And back again. After that, a wave runs as always.
+    await wear(page, "dark", [0, 0]);
+    await page.clock.fastForward(20);
+    expect(await groundOf(page)).toBe(DARK);
+    await wear(page, "bright", [0, 0]);
+    await onePicture(page);
+    expect(await groundOf(page)).toBeLessThan(DARK + 30);
+    await page.clock.fastForward(900);
+    expect(await groundOf(page)).toBe(BRIGHT);
+  });
+}

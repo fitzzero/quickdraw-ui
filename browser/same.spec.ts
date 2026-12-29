@@ -13,6 +13,17 @@ for (const [what, asked] of [
   ["six more", "screens=6&from=2914&menus=0"],
   // Each in five windows, before somebody scrolls everything in it and after that.
   ["200 random screens with a menu at any of their boxes", "screens=0&menus=200"],
+  // Then boxes grow, and rows go on in new lines. The last ones have a list in a row, and beside it a column in the middle.
+  [
+    "300 random screens in letters a quarter larger, and one more",
+    "screens=300&also=978&menus=30&letters=1.25",
+  ],
+  [
+    "300 random screens in letters twice as large, and three more",
+    "screens=300&also=347,978,1513&menus=30&letters=2",
+  ],
+  // So large are they on an iPhone at most.
+  ["300 random screens in letters three times as large", "screens=300&menus=30&letters=3.1"],
 ] as const) {
   test(`both lay out ${what} the same way`, async ({ page, browserName }) => {
     await page.goto(`/same/index.html?${asked}`);

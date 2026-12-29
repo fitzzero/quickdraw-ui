@@ -416,14 +416,26 @@ it("shows what code draws before any code of the page has come, by day and by ni
   expect(write(page, clear).body).not.toContain("isolation");
 });
 
-it("says of what code draws that a finger is for it, when it wants to know where that is", () => {
-  const Sky = drawing({ Home: screen({ Sun: picture, Moon: picture }) });
+it("says of what code draws whether a finger is for it, or goes through it to what is below", () => {
+  const Sky = drawing({
+    Home: screen({
+      ...{ Sun: picture, Moon: picture },
+      ...{ Rain: picture.over("Home"), Hail: picture.over("Home"), Fog: picture.over("Home") },
+    }),
+  });
   const values = {
     Sun: sketch("The sun", () => undefined, { onPoint: () => undefined }),
     Moon: sketch("The moon", () => undefined),
+    Rain: sketch("The rain", () => undefined),
+    Hail: sketch("The hail", () => undefined, { onPoint: () => undefined }),
+    Fog: { says: "The fog", src: "/fog.png" },
   };
   const { body, head } = write(fill(Sky, "Home", values), bones);
   expect(tagOf(body, "The sun")).toContain("data-pointed");
   expect(tagOf(body, "The moon")).not.toContain("data-pointed");
   expect(head).toContain("[data-pointed]){touch-action:pan-y}");
+  // All hands go through what lies on top, unless it's an image, or somebody can use it.
+  const through = body.match(/<[^>]*data-through[^>]*>/g) ?? [];
+  expect([through.length, through[0]]).toEqual([1, expect.stringContaining("The rain")]);
+  expect(head).toContain(".o>:not([data-through])");
 });

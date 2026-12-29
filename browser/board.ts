@@ -1,6 +1,6 @@
 // Hands on the board of the lab, as people move them: a mouse, or fingers.
 import { type CDPSession, expect, type Frame, type Locator, type Page } from "playwright/test";
-import { quiet, stretch } from "./waits";
+import { listenForPress, quiet, stretch } from "./waits";
 
 type Point = readonly [x: number, y: number];
 interface Rect {
@@ -366,18 +366,31 @@ export class Board {
     const button = this.bar("Tools").getByRole("button", { name: isIt });
     if (!(await button.isVisible())) {
       // It stands at the end, whatever it's called right now.
-      await this.tap(this.bar("Tools").locator(".part button").last());
+      await this.hit(this.bar("Tools").locator(".part button").last());
     }
-    await this.tap(button);
+    await this.hit(button);
     await this.rest();
   }
-  private async tap(button: Locator): Promise<void> {
-    if (this.isFinger) {
+  /** With whatever this hand is. */
+  private hit(button: Locator): Promise<void> {
+    return this.isFinger ? this.tap(button) : button.click();
+  }
+  /**
+   * Taps a button with a finger, and waits for its press. A browser only makes one of a tap a moment after the finger has gone
+   * up, so whoever looks before that sees what was there.
+   */
+  async tap(button: Locator): Promise<void> {
+    const isPressed = await listenForPress(button);
+    if (this.touch) {
       const { x = 0, y = 0, width = 0, height = 0 } = (await button.boundingBox()) ?? {};
-      await this.press([x + width / 2, y + height / 2]);
+      // Both at once. On a slow machine the finger would rest in between, and a browser makes no press of that.
+      await Promise.all([this.down([x + width / 2, y + height / 2]), this.fingers([], "touchEnd")]);
     } else {
-      await button.click();
+      // On a phone of Playwright's own, which has a finger already.
+      await button.tap();
     }
+    await isPressed();
+    await this.rest();
   }
   async down([x, y]: Point): Promise<void> {
     if (this.touch) {
@@ -437,7 +450,8 @@ export class Board {
       await this.wait(STILL);
       const next = await part.boundingBox();
       if (sameBox(box, next)) {
-        await this.press([next.x + next.width / 2, next.y + next.height / 2]);
+        const middle: Point = [next.x + next.width / 2, next.y + next.height / 2];
+        await (this.isFinger ? this.tap(part) : this.press(middle));
         return;
       }
       if (Date.now() >= end) {

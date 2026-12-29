@@ -3,7 +3,7 @@ import { expect, type Page, test } from "playwright/test";
 import { bones } from "#skin/bones";
 import { write as writePage } from "#twin/write";
 import { talkWith } from "../demo/talk/screen";
-import { expectSame } from "./pictures";
+import { expectSame, photoOf } from "./pictures";
 import {
   always,
   button,
@@ -25,6 +25,7 @@ import {
   type Talk,
   write,
 } from "./talk";
+import { quiet } from "./waits";
 
 /** So many messages go at the end, these come there, and these wait for the server. */
 type Setting = readonly [gone: number, fresh: readonly Message[], coming: readonly Message[]];
@@ -388,13 +389,15 @@ test("it's at the end before any script runs", async ({ page }) => {
   await page.goto("/talk/index.html?every=0&count=60&plain");
   await expect(messages(page).locator(".r")).toHaveCount(24);
   await expectEnd(page);
-  const html = await page.screenshot();
+  const html = await photoOf(page);
   // Then the page takes it over, and nothing moves.
   await page.unroute("**/main.js");
   await page.goto("/talk/index.html?every=0&count=60");
   await expect(page.locator("canvas")).toBeVisible();
   await expect(messages(page).locator(".r")).toHaveCount(60);
   await rewrite(page, SAYS);
+  // The script begins with other words than the build has written. So now all rows get another height, and glide there.
+  await quiet(page);
   await expectEnd(page);
-  await expectSame(page, test.info(), { html, engine: await page.screenshot() });
+  await expectSame(page, test.info(), { html, engine: await photoOf(page) });
 });

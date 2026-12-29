@@ -63,10 +63,13 @@ export class Places {
     this.data.set([x, y, round, size, left, top, right, bottom, much, 0, around, 0], at);
     return this.count++;
   }
-  /** Takes over a row from another table, whatever it says. */
-  keep({ data }: Places, row: number): void {
-    const own = this.add(0, 0, 1, NOTHING);
-    this.data.set(data.subarray(row * PLACE, (row + 1) * PLACE), own * PLACE);
+  /** Takes over all rows of another table. */
+  copy({ data, count }: Places): void {
+    if (this.data.length !== data.length) {
+      this.data = data.slice();
+    }
+    this.data.set(data);
+    this.count = count;
   }
   /** Whatever has this place is seen through a camera, which gets a row of its own. */
   look(place: number, camera: Camera): void {

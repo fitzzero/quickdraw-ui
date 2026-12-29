@@ -11,10 +11,18 @@ import {
   title,
 } from "@fitzzero/quickdraw-ui/draw";
 import { asLook, dress, type WholeLook } from "@fitzzero/quickdraw-ui/flesh";
-import { bones, inDark, inLight, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import {
+  bones,
+  inDark,
+  inLight,
+  larger,
+  type Skin,
+  withoutNames,
+} from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
 
-export type Look = "dark" | "bright";
+/** The large one has the colors of the bright one, and larger letters. */
+export type Look = "dark" | "bright" | "large";
 /** What the window has of it. */
 export interface App {
   /** With `from`, that's the point of the window from which it comes as a wave. */
@@ -43,18 +51,19 @@ const lookOf = (skin: Skin, ground: number, more: Partial<WholeLook>): Skin => {
 };
 const WORDS = { font: "sans-serif", weight: 400 } as const;
 /** Everything stands elsewhere in the other one, and no line of words can be used for both. */
-const LOOKS: Readonly<Record<Look, Skin>> = {
-  dark: lookOf(inDark(bones), NIGHT, {
+const [dark, bright] = [
+  lookOf(inDark(bones), NIGHT, {
     ...{ name: "Dark", words: { ...WORDS, size: 15, line: 20 } },
     many: { pad: [2, 8], gap: 0, fill: 0x20242eff },
     boxes: { Lines: { pad: 6, gap: 4 } },
   }),
-  bright: lookOf(inLight(bones), DAY, {
+  lookOf(inLight(bones), DAY, {
     ...{ name: "Bright", words: { ...WORDS, size: 16, line: 21 } },
     many: { pad: [3, 6], gap: 0, fill: 0xffffffff, round: 10 },
     boxes: { Lines: { pad: 6, gap: 2 } },
   }),
-};
+];
+const LOOKS: Readonly<Record<Look, Skin>> = { dark, bright, large: larger(bright, 1.25) };
 const FOOD = ["pancakes", "soup", "dumplings", "noodles", "bread", "curry", "salad"];
 const sentence = (k: number): string =>
   Array.from(

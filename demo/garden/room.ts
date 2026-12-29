@@ -53,9 +53,13 @@ class Room {
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const [text, own] = [node as Text, node.parentElement?.closest("[class^=b]")];
       if (own?.checkVisibility()) {
-        const [box, lines] = [own.getBoundingClientRect(), linesOf(text, 0, text.length)];
+        const box = own.getBoundingClientRect();
+        const isOut = ({ right, bottom }: DOMRect): boolean =>
+          right > box.right + SLACK || bottom > box.bottom + SLACK;
+        // The space at the end of a line hangs out of the box, and nobody sees that. So only the words count then.
         if (
-          lines.some((line) => line.right > box.right + SLACK || line.bottom > box.bottom + SLACK)
+          linesOf(text, 0, text.length).some(isOut) &&
+          wordsOf(text).some(([from, to]) => linesOf(text, from, to).some(isOut))
         ) {
           yield `the words of ${this.nameOf(own)} are larger than their box, "${text.data}"`;
         }
@@ -68,16 +72,23 @@ class Room {
   *hints(): Generator<string> {
     const pen = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
     for (const field of this.all("input,textarea") as readonly FieldElement[]) {
-      const { font, paddingLeft, paddingRight } = getComputedStyle(field);
-      if (getComputedStyle(field, "::placeholder").whiteSpace.startsWith("pre-wrap")) {
+      const { paddingLeft, paddingRight } = getComputedStyle(field);
+      const { fontFamily, fontSize, fontWeight, whiteSpace } = getComputedStyle(
+        field,
+        "::placeholder",
+      );
+      if (whiteSpace.startsWith("pre-wrap")) {
         // There it goes on in the next line.
         continue;
       }
-      pen.font = font;
+      pen.font = `${fontWeight} ${fontSize} ${fontFamily}`;
       const wide = pen.measureText(field.placeholder).width;
+      // For a field, `clientWidth` is without its padding in some browsers, and with it in others.
       const room =
-        field.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight);
-      if (wide > room) {
+        field.getBoundingClientRect().width -
+        Number.parseFloat(paddingLeft) -
+        Number.parseFloat(paddingRight);
+      if (wide > room + SLACK) {
         yield `the hint of ${this.nameOf(field)} needs ${px(wide)}, and there are ${px(room)}`;
       }
     }
@@ -130,10 +141,14 @@ function linesOf(text: Text, from: number, to: number): readonly DOMRect[] {
 /** An address can go on in the next line anywhere, and so can what is written without gaps. */
 const isWord = (word: string): boolean => /^[\p{Script=Latin}\d]+$/u.test(word);
 const brokenIn = (text: Text): readonly string[] =>
-  [...text.data.matchAll(/\S+/g)].flatMap(({ 0: word, index }) => {
-    const lines = isWord(word) ? linesOf(text, index, index + word.length) : [];
+  wordsOf(text).flatMap(([from, to]) => {
+    const word = text.data.slice(from, to);
+    const lines = isWord(word) ? linesOf(text, from, to) : [];
     return new Set(lines.map(({ top }) => Math.round(top))).size > 1 ? [word] : [];
   });
+/** Where each word of a text begins and ends. */
+const wordsOf = ({ data }: Text): readonly (readonly [from: number, to: number])[] =>
+  [...data.matchAll(/\S+/g)].map(({ 0: word, index }) => [index, index + word.length]);
 
 export function findRoom(root: HTMLElement, names: Names): readonly string[] {
   const room = new Room(root, names);

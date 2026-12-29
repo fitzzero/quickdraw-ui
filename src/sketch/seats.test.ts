@@ -37,7 +37,10 @@ function look(
   const idOf = (part: Part): number => home.rowsAt(home.part, home.find("Name").at).indexOf(part);
   const desk = new Desk({
     page: () => home.part,
-    rowWith: (part, at, id) => home.rowsAt(part, at)[Number(id)],
+    listAt: (part, at) => {
+      const rows = home.rowsAt(part, at);
+      return { rows, idOf: (one) => rows.indexOf(one), isLong: false };
+    },
     refresh: () => undefined,
     report: (error) => errors.push(error),
   });
@@ -56,7 +59,7 @@ function look(
     sits: (part, at, by) => sits.set(part.words[at] ?? "", by),
   };
   const composer = new Composer(scene);
-  desk.begin({ time: 0, isCalm: false, isFlat: false, paper: BARE.paper });
+  desk.begin({ time: 0, isCalm: false, isFlat: false, paper: BARE.paper }, scene);
   const clip = { left: 0, top: 0, right: SIZE.wide, bottom: SIZE.high, round: 0 };
   composer.add(home.part, { x: 0, y: 0, scale: 1, clip, ...more });
   const placesOf = (part: Part): readonly (readonly number[])[] => {

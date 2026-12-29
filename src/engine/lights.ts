@@ -1,7 +1,18 @@
 // Shapes of light and glass: what goes from point to point, what lies between two edges, and lines through many points. They
 // stand on the same list as boxes, from back to front. But only whoever draws some needs this one.
 import { deepOf, type Place, type Run, runsOf, stepsOf, thinned } from "#engine/points";
-import { BEAM, LINK, MORE, type Paint, pair, PARTS, type Rect, Shapes, SHEET } from "#engine/shape";
+import {
+  BEAM,
+  GLOW,
+  LINK,
+  MORE,
+  type Paint,
+  pair,
+  PARTS,
+  type Rect,
+  Shapes,
+  SHEET,
+} from "#engine/shape";
 import { faded, mixColor } from "#skin/mix";
 import type { Color } from "#skin/skin";
 
@@ -16,6 +27,13 @@ export interface Beam {
   readonly glow?: number;
   /** How bright that is right beside it, from 0 to 1. */
   readonly shine?: number;
+  /** With 1, that's a soft shadow in its color, which hides what is below it. With 0, as without it, it's light, and only adds to that. */
+  readonly covers?: number;
+  /**
+   * How round it is, from 0 to 1. Light from the upper left falls on it then, so a beam or a line is a tube, and a dot is a ball.
+   * Without this, it's flat.
+   */
+  readonly deep?: number;
 }
 /** What lies between an upper and a lower edge. */
 export interface LightSheet {
@@ -43,6 +61,14 @@ const BESIDE = 0.2;
 const inParts = (size: number): number => Math.min(FLOWS - 1, Math.round(size * PARTS));
 /** From 0 to 1 in eight bits. */
 const inBytes = (part: number): number => Math.round(255 * Math.max(0, Math.min(1, part)));
+/** How much of light is a shadow, and how far that goes. */
+const lightOf = ({ glow = 0, covers = 0 }: Beam, flows = 0): number =>
+  pair(inBytes(covers), inParts(glow) | flows);
+/** How thick a beam or a line is, and how round. That's 0 for one of which nobody sees anything but its light. */
+function bodyOf({ thick = 1, deep = 0 }: Beam): number {
+  const size = thick > 0 ? inParts(thick) : 0;
+  return size > 0 ? pair(size, inBytes(deep)) : 0;
+}
 
 /**
  * A list of shapes that also has light and glass. Its points are on the page. When the list has a `camera`, they stand in space,
@@ -56,13 +82,14 @@ export class Lights extends Shapes {
   }
   /** Light from one point to another, and on it a line with round ends. */
   beam(from: Place, to: Place, beam: Beam): void {
-    const { ink, until = ink, thick = 1, glow = 0, shine = SHINE } = beam;
+    const { ink, until = ink, glow = 0, shine = SHINE } = beam;
     if (glow > 0) {
-      const at = this.go(from, to, BEAM);
-      this.say(at, faded(ink, shine), faded(until, shine), pair(0, inParts(glow)));
+      const at = this.go(from, to, GLOW);
+      this.say(at, faded(ink, shine), faded(until, shine), lightOf(beam));
     }
-    if (thick > 0) {
-      this.say(this.go(from, to, BEAM), ink, until, inParts(thick));
+    const sizes = bodyOf(beam);
+    if (sizes > 0) {
+      this.say(this.go(from, to, BEAM), ink, until, sizes);
     }
   }
   /** Room for a shape with two points. Says where its numbers begin. */
@@ -96,10 +123,10 @@ export class Lights extends Shapes {
   /** Light adds up, so it has no joints anyway. And a bend that nobody sees in it needs no piece of its own. */
   private shines(run: Run<Place>[1], inkAt: (k: number) => Color, beam: Beam): void {
     const { glow = 0, shine = SHINE } = beam;
-    const sizes = pair(0, inParts(glow) | FLOWS);
+    const sizes = lightOf(beam, FLOWS);
     let from = 0;
     for (const to of glow > 0 ? thinned(run, BESIDE).slice(1) : []) {
-      const at = this.go(run[from] as Place, run[to] as Place, BEAM);
+      const at = this.go(run[from] as Place, run[to] as Place, GLOW);
       this.say(at, faded(inkAt(from), shine), faded(inkAt(to), shine), sizes);
       from = to;
     }
@@ -112,15 +139,15 @@ export class Lights extends Shapes {
     run: Run<Place>[1],
     steps: readonly number[],
     inkAt: (k: number) => Color,
-    { thick = 1 }: Beam,
+    beam: Beam,
   ): void {
-    const size = inParts(thick);
-    const last = size > 0 ? steps.length - 1 : -1;
+    const sizes = bodyOf(beam);
+    const last = sizes > 0 ? steps.length - 1 : -1;
     for (let n = 0; n <= last; n++) {
       const [k = 0, to = 0] = [steps[n], steps[Math.min(last, n + 1)]];
       const before = run[steps[Math.max(0, n - 1)] ?? 0] as Place;
       const at = this.go(before, run[to] as Place, n < last ? LINK : MORE);
-      this.say(at, inkAt(k), inkAt(to), size);
+      this.say(at, inkAt(k), inkAt(to), sizes);
     }
   }
   /**
@@ -141,7 +168,10 @@ export class Lights extends Shapes {
       }
     }
   }
-  /** What a shape says beside its two points: a color for each, and its sizes. */
+  /**
+   * What a shape says beside its two points: a color for each, and two sizes. Of light, these are how much it covers and how far it
+   * shines. Of a body, it's how thick that is and how round, and of a sheet, where that ends and how bright its sides are.
+   */
   private say(at: number, ink: Color, until: Color, sizes: number): void {
     const { words } = this;
     words[at + 6] = sizes;

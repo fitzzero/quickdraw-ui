@@ -1,7 +1,7 @@
 // Do the browser and our engine make the same page of a drawing, on this device? First with numbers: both
 // lay out random screens. Then for the eye: every drawing as a page that blinks between the two.
 import { type Drawing, each, fill, type Fill, type Filled } from "@fitzzero/quickdraw-ui/draw";
-import { bones } from "@fitzzero/quickdraw-ui/skin";
+import { bones, larger } from "@fitzzero/quickdraw-ui/skin";
 import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 import { type Picked, sample } from "#twin/sample";
 import Chats from "../chats/drawing";
@@ -28,9 +28,13 @@ const SOME = [300, 1000];
 /** How many random screens. A test can ask for others: `?screens=2000&from=1`. */
 const wanted = new URLSearchParams(location.search);
 const SCREENS = Number(wanted.get("screens") ?? 2000);
+/** Some more by name, such as those that were different once: `?screens=0&also=347,978`. */
+const ALSO = (wanted.get("also") ?? "").split(",").filter(Boolean).map(Number);
 /** How many of them have a menu at one of their boxes, each in five windows: `?screens=0&menus=200`. */
 const MENUS = Number(wanted.get("menus") ?? 200);
 const FROM = Number(wanted.get("from") ?? 1);
+/** For somebody who has set letters that are so many times as large: `?letters=2`. */
+const LETTERS = Number(wanted.get("letters") ?? 1);
 /** So long at a time. In between, the browser can draw and scroll. */
 const TURN = 40;
 
@@ -77,7 +81,7 @@ function* work(comparison: Comparison): Generator<void> {
     add(key, comparison.of(drawing, screen, sample(drawing, screen), wide, high));
     yield;
   }
-  for (let seed = FROM; seed < FROM + SCREENS; seed++) {
+  for (const seed of [...Array.from({ length: SCREENS }, (_, k) => FROM + k), ...ALSO]) {
     // Every second one has lists in it, and every third one is a wide screen.
     const tree = randomTree(seed, seed % 2 === 0);
     const [wide, high] = seed % 3 === 0 ? [900, 600] : [390, 844];
@@ -104,7 +108,7 @@ function count(): void {
   // Laid out, but never drawn and out of the way.
   place.style.cssText = "position:fixed;left:0;top:0;visibility:hidden;pointer-events:none";
   document.body.append(place);
-  const steps = work(new Comparison(place, bones));
+  const steps = work(new Comparison(place, larger(bones, LETTERS)));
   const go = (): void => {
     const until = performance.now() + TURN;
     let isDone = false;

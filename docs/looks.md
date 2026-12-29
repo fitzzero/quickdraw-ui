@@ -12,7 +12,7 @@ play(element, dinner, { skin: withoutNames(bones) });
 
 - **`withoutNames(bones)`** leaves out the names of the boxes. They help while you draw, and nobody wants them in an app.
 - **`inked(ink("violet"))`** is the same in another ink. There are `bone`, `violet`, `blue`, `amber` and `green`, and `INKS` has all of them.
-- **`larger(skin, 1.5)`** is for whoever has told their device that they want larger words. What holds words grows with them.
+- **`larger(skin, 1.5)`** shows how a page looks in larger letters. Nobody needs it for whoever has set them in their browser: [`play` does that by itself](accessibility.md#larger-letters-other-colors-another-language). So all sizes in a look are meant for letters of 16 pixels.
 - **`inDark(skin)` and `inLight(skin)`** are only the one side of it, whatever the device says.
 
 ## A look of your own
@@ -286,7 +286,7 @@ const Right: OwnLook = { ...Left, turned: { left: 9 } };
 
 ## Change it while the page is open
 
-`page.wear(evening)` puts another skin on an open page. From one look to another, that takes 300 ms, and nothing jumps. What somebody has typed and opened stays, and so does the place they have scrolled to. Whoever wants less motion gets it at once.
+`page.wear(evening)` puts another skin on an open page. From one look to another, that takes 300 ms, and nothing jumps. What somebody has typed and opened stays, and so does the place they have scrolled to. Whoever wants less motion gets it at once. So does everybody when the letters get another size, as with `page.wear(larger(evening, 1.5))`.
 
 With `from`, the new look comes as a wave from where somebody has pressed. What is close to that changes first, and after 0.9 seconds all of it has. A press in a drawing doesn't say where it was, but the window does, right before that:
 

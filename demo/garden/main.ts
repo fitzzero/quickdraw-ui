@@ -45,18 +45,6 @@ const load = async (file: string): Promise<Skin> => {
   return look;
 };
 
-/** What somebody has set as the size of words in their browser, or on their iPhone. */
-function textNow(): number {
-  const probe = document.createElement("i");
-  probe.style.font = "-apple-system-body";
-  document.body.append(probe);
-  const apple =
-    probe.style.font === "" ? 1 : Number.parseFloat(getComputedStyle(probe).fontSize) / 17;
-  probe.remove();
-  const browser = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
-  return Number(asked.get("text") ?? Math.max(1, apple, browser));
-}
-
 type Place = readonly [x: number, y: number];
 /** With a key, it's the middle of the button that has the focus. */
 function placeOf({ detail, clientX, clientY, target }: MouseEvent): Place {
@@ -82,7 +70,8 @@ const follow: NonNullable<Screen<State>["follow"]> = (set) => {
 };
 
 const night = matchMedia("(prefers-color-scheme: dark)");
-const text = textNow();
+/** Whoever makes a look tries it with larger words, without changing their browser. What that says comes on top. */
+const text = Number(asked.get("text") ?? 1);
 
 async function start(root: HTMLElement, bar: HTMLElement): Promise<void> {
   const looks = (await Promise.all(files.map(load))).map((look) => larger(look, text));
@@ -162,7 +151,10 @@ const [root, home] = [document.getElementById("app"), document.getElementById("l
 if (root && home) {
   // One document has room for one page, and so has each shadow root.
   const bar = document.createElement("div");
-  bar.style.height = `${72 * text}px`;
+  // As high as its words want it, however large somebody has them. An iPhone says that in a font of its own.
+  const isPhone = CSS.supports("-webkit-touch-callout", "none");
+  bar.style.font = isPhone ? "-apple-system-body" : "medium sans-serif";
+  bar.style.height = `${4.5 * text}em`;
   home.attachShadow({ mode: "open" }).append(bar);
   void start(root, bar);
 }
