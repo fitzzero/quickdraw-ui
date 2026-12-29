@@ -37,7 +37,7 @@ bun run dev
 
 ## Use it in an app
 
-**Your app doesn't go into this repository.** It needs nothing of the above, only the package. That one isn't on npm: npm takes it from GitHub, and your lockfile keeps the commit. It's TypeScript as we write it, without a build, and your bundler compiles it like your own files. esbuild and Vite do that without any settings.
+**Your app doesn't go into this repository.** It needs nothing of the above, only the package from npm. That's JavaScript with types, so esbuild, Vite and Next.js take it without any settings, and so does Node.
 
 This is a whole app. Put these three files into an empty folder.
 
@@ -118,7 +118,7 @@ play(document.getElementById("app") as HTMLElement, dinner, { skin: withoutNames
 Then start it, and open the address that it says:
 
 ```bash
-npm install --allow-git=root github:fitzzero/quickdraw-ui
+npm install @fitzzero/quickdraw-ui
 npx vite
 ```
 
@@ -126,10 +126,10 @@ npx vite
 - **The package has several doors,** and none is called `@fitzzero/quickdraw-ui` alone. Most apps need these four: `/draw` for the drawing and for what its boxes hold, `/engine` for the types of a page with a state, `/skin` for the plain look, and `/web` to run it. [Every name](docs/names.md) says where the others come from.
 - **Change a word in `drawing.ts`,** and the compiler says what `main.ts` has to give now: in your editor, or with `npx -p typescript tsc --noEmit main.ts`. Once your folder has a `tsconfig.json`, leave the name of the file away there. [The words of a drawing](docs/drawing.md) and [code for it](docs/code.md) have everything that can stand in the two.
 - **`bones` is the plain look,** by day and by night. It draws an edge around a box, but not around one that is [called `Row` or `Column`](docs/drawing.md#names-and-addresses). [Looks](docs/looks.md) says how to write one of your own.
-- **npm 12** takes nothing from GitHub without `--allow-git=root`. pnpm and bun take the same address, and need no flag.
 - **With esbuild,** the second line is `npx esbuild main.ts --bundle --outdir=. --servedir=. --watch=forever`.
 - **In a `tsconfig.json`,** TypeScript 6 and 7 need nothing but `"strict": true`. 5.9 also wants `"module": "esnext"`, `"moduleResolution": "bundler"` and `"target": "es2022"`. If you set `lib`, it has to hold `"ES2022"`, `"DOM"` and `"DOM.Iterable"`.
-- **Pin it** with the full commit: `github:fitzzero/quickdraw-ui#<commit>`. [CHANGELOG.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CHANGELOG.md) says what each release changes.
+- **`^0.3.0` takes fixes,** and never a release that asks something of your app. [CHANGELOG.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CHANGELOG.md) says what each one changes.
+- **What isn't released yet** comes from GitHub, with the full commit: `npm install --allow-git=root github:fitzzero/quickdraw-ui#<commit>`. That's TypeScript as we write it, without a build, and your bundler compiles it like your own files. pnpm and bun take the same address without the flag.
 
 ## What it can't do yet
 
