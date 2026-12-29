@@ -3,7 +3,11 @@
 import type { Filled } from "#draw/fill";
 import { type Page, prepare } from "#engine/page";
 import { inDark, inLight, type Skin } from "#skin/skin";
+import { MADE, madeBy } from "#twin/made";
 import { sheetsOf } from "#twin/write";
+
+/** The page that is in an element already. Before 0.3, it didn't say who has made it. */
+const THERE = `:scope > [${MADE}],:scope > .b0`;
 
 export class Sheets {
   /** Whether it's dark around the page. The sheets hold both sides of a skin, and a browser takes the one or the other. */
@@ -17,6 +21,23 @@ export class Sheets {
   /** The page in the side of the skin that the browser takes right now. */
   pageIn({ drawing, screen }: Filled, skin: Skin): Page {
     return prepare(drawing, screen, this.night.matches ? inDark(skin) : inLight(skin));
+  }
+  /**
+   * Hands on the page that somebody begins to play. One that is in the element already goes with its sheets when another
+   * version of this package has made it, or for another drawing. Then all of it is written anew.
+   */
+  begin(page: Filled): Filled {
+    const there = this.root.querySelector(THERE);
+    if (there && there.getAttribute(MADE) !== madeBy(page)) {
+      there.remove();
+      this.close();
+    }
+    return page;
+  }
+  /** This page stays there without its code. Whoever plays it once more can go on with it. */
+  end(page: Filled): void {
+    this.color(true);
+    this.root.querySelector(THERE)?.setAttribute(MADE, madeBy(page));
   }
   private find(what: string): NodeListOf<HTMLStyleElement> {
     return this.home.querySelectorAll<HTMLStyleElement>(`style[${what}]`);

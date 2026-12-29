@@ -8,6 +8,7 @@ import { type Cell, type Page, prepare } from "#engine/page";
 import { inDark, type Skin } from "#skin/skin";
 import { colors, hands, sizes } from "#twin/css";
 import { FIRST, firstOf, pageHtml, rowHtml } from "#twin/html";
+import { MADE, madeBy } from "#twin/made";
 
 export interface Written {
   /** Its style sheets. A page shows nothing before it has them, so they come first. */
@@ -16,11 +17,14 @@ export interface Written {
   readonly body: string;
 }
 
-export function write({ drawing, screen, values }: Filled, skin: Skin): Written {
+export function write(filled: Filled, skin: Skin): Written {
+  const { drawing, screen, values } = filled;
   const page = prepare(drawing, screen, skin);
   const part = newPart(page);
   take(part, values);
-  return { head: sheetsOf(page, drawing), body: pageHtml(page, part, rowsHtml) };
+  const made = ` ${MADE}="${madeBy(filled)}"`;
+  const body = pageHtml(page, part, rowsHtml).replace(/^<\w+/, (tag) => tag + made);
+  return { head: sheetsOf(page, drawing), body };
 }
 /** The style sheets of a page: for the light, and for the dark when its skin knows about that. */
 export function sheetsOf(page: Page, drawing: Tree): string {

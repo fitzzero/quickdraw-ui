@@ -50,6 +50,8 @@ export interface App {
   readonly set: (more: Partial<State>) => void;
   readonly now: () => State;
   readonly place: () => Place;
+  /** The code goes, and the page stays. */
+  readonly close: () => void;
   /** How often the state has begun. */
   begun: number;
 }
@@ -111,6 +113,7 @@ const app: App = {
   set: (more) => change(more),
   now: () => state,
   place: () => (playing as Playing).place(),
+  close: () => (playing as Playing).close(),
 };
 let playing: Playing | undefined;
 Object.assign(window, { app });
