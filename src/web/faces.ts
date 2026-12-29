@@ -6,16 +6,17 @@ import { faceOf, isTooLarge } from "#engine/face";
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import { imageHtml, imageOf, namesOf } from "#twin/html";
-import { isThere, type Loaded, loadedFrom } from "#web/loaded";
+import { type Loaded, loadedFrom } from "#web/loaded";
 import { setAll } from "#web/rows";
 import type { Twin } from "#web/twin";
+import type { WebWatcher } from "#web/watcher";
 
 /** What is known about an address. Without anything else, its picture is on its way. */
 interface Known {
   loaded?: Loaded;
   isLost?: boolean;
   /** It would be there, if only its server let a page draw it. */
-  isClosed?: boolean;
+  isClosed?: boolean | undefined;
 }
 /** So many pixels are kept: a thousand faces that are 256 wide and high. */
 const MOST = 1000 * 256 * 256;
@@ -26,7 +27,7 @@ const WAITING = "[data-picture=coming],[data-picture=shown]";
 
 export class Faces {
   /** Whoever wants to know why one of them doesn't come. */
-  readonly checks: Checks | undefined;
+  readonly checks: WebWatcher | undefined;
   private readonly root: HTMLElement;
   private readonly onCome: () => void;
   private readonly known = new Map<string, Known>();
@@ -48,7 +49,7 @@ export class Faces {
 
   /** `onCome` hears that a box can show something else now than before. Then somebody has to `look`. */
   constructor(root: HTMLElement, onCome: () => void, checks: Checks | undefined) {
-    [this.root, this.onCome, this.checks] = [root, onCome, checks];
+    [this.root, this.onCome, this.checks] = [root, onCome, checks as WebWatcher | undefined];
   }
 
   // --- by their address
@@ -71,7 +72,7 @@ export class Faces {
       this.makeRoom();
     } else {
       known.isLost = true;
-      known.isClosed = this.checks !== undefined && (await isThere(src));
+      known.isClosed = await this.checks?.isThere(src);
     }
     // One that the browser shows meanwhile gives way to its letter when we can't have it.
     const isNews = loaded !== undefined || known.isClosed === true || this.isShown(src);

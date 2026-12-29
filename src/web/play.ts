@@ -298,8 +298,7 @@ class Player implements Stage {
   // --- the picture
 
   private newCanvas(): HTMLCanvasElement {
-    const canvas = document.createElement("canvas");
-    const { signal } = this.over;
+    const [canvas, { signal }] = [document.createElement("canvas"), this.over];
     canvas.setAttribute("aria-hidden", "true");
     canvas.hidden = !this.isDrawn;
     canvas.addEventListener("webglcontextlost", (event) => this.lose(event), { signal });
@@ -307,6 +306,7 @@ class Player implements Stage {
     return canvas;
   }
   private start(): void {
+    this.faces.checks?.begin(this.twin.part, this.root);
     // Phones have room for only a few of them. Where the browser draws, nobody needs one.
     clearTimeout(this.retry);
     if (this.over.signal.aborted || this.painter || this.isPlain || isHidden()) {
@@ -423,7 +423,7 @@ class Player implements Stage {
     const picture = this.pictureNow();
     // The mouse may be on something else by then, and that is one more picture.
     this.isDue = picture.draw(painter, this.now(at), () => this.hands.lookAgain()) || this.isDue;
-    this.options.checks?.picture(this.twin.part, picture.placeOf);
+    this.faces.checks?.picture(this.twin.part, picture.placeOf);
   }
   /** Whatever is on its way goes on, and then the mouse is on another row. Nothing gets stuck where it was. */
   private glide(time: number): void {

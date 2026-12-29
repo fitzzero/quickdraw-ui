@@ -45,7 +45,7 @@
     "./flesh": "./src/flesh/index.ts",
     "./solid": "./src/solid/index.ts",
     "./engine": "./src/engine/index.ts",
-    "./checks": "./src/engine/checks.ts",
+    "./checks": "./src/web/checks.ts",
     "./twin": "./src/twin/index.ts",
     "./lab": "./src/lab/index.ts",
     "./web": "./src/web/index.ts",

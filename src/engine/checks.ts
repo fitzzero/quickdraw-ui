@@ -3,12 +3,19 @@
 // because a fault in the data may cost a word, but never the page.
 import { wrongWords } from "#bones/resolve";
 import { isAway } from "#engine/beside";
+import { whyBlank } from "#engine/blank";
 import { faceOf } from "#engine/face";
 import { handsOf, type Part } from "#engine/given";
 import type { List } from "#engine/list";
 import type { Cell, Cells } from "#engine/page";
 
+declare const watching: unique symbol;
+/** What `watch` gives, for `play`. Nobody else can write one. So it can look at more one day, and no app has to change. */
 export interface Checks {
+  readonly [watching]: true;
+}
+/** The same as a player knows it. */
+export interface Watcher extends Checks {
   /** The page or a row has taken its values. */
   readonly part: (part: Part) => void;
   /** A list has taken its items. */
@@ -17,6 +24,8 @@ export interface Checks {
   readonly picture: (page: Part, placeOf: (at: number) => readonly number[]) => void;
   /** A picture that code gave isn't to be seen, and this is why. */
   readonly noPicture: (part: Part, at: number, why: NoPicture) => void;
+  /** Something is wrong with the whole page, and only its player knows that. */
+  readonly page: (page: Part, what: string) => void;
 }
 /** Its box is too large for one. Or the server of the picture doesn't let a page draw it. */
 type NoPicture = "large" | "closed";
@@ -27,8 +36,8 @@ interface Seen {
   readonly wasted: number;
 }
 
-/** `say` gets one sentence at a time, such as `console.warn`. */
-export function watch(say: (what: string) => void): Checks {
+/** `say` gets one sentence at a time. */
+export function watcher(say: (what: string) => void): Watcher {
   const said = new Set<string>();
   const once = (list: Cells, cell: Cell, what: string): void => {
     const all = `${pathOf(list, cell)}: ${what}`;
@@ -44,7 +53,7 @@ export function watch(say: (what: string) => void): Checks {
       const { list, given, isThere, words } = part;
       for (const cell of list.cells) {
         const { at, box, isDialog, isMenu, rows } = cell;
-        const why = isThere[at] ? wrongWords(box, words[at]) : undefined;
+        const why = whyBlank(part, cell) ?? (isThere[at] ? wrongWords(box, words[at]) : undefined);
         if (why !== undefined) {
           once(list, cell, why);
         }
@@ -103,7 +112,8 @@ export function watch(say: (what: string) => void): Checks {
       }
     },
     noPicture: ({ list }, at, why) => once(list, list.cells[at] as Cell, NO_PICTURE[why]),
-  };
+    page: ({ list }, what) => once(list, list.cells[0] as Cell, what),
+  } as Watcher;
 }
 const NO_PICTURE: Readonly<Record<NoPicture, string>> = {
   large:

@@ -104,6 +104,18 @@ export function givenTo({ cells, scopes }: Cells, values: unknown, at: number): 
   const object = objectOf(scopes, values, scope);
   return scopes[scope]?.cell === at ? object : needed && valueAt(object, needed.key);
 }
+/** Where code speaks about a box: an object of `fill`, and the name in there. A page and a row themselves stand in none. */
+export function placeIn(
+  { cells, scopes }: Cells,
+  values: unknown,
+  at: number,
+): readonly [object: unknown, name: string] {
+  const { scope = 0, needed } = cells[at] ?? {};
+  const { up = -1, key = "", cell } = scopes[scope] ?? {};
+  return cell === at
+    ? [up < 0 ? undefined : objectOf(scopes, values, up), key]
+    : [objectOf(scopes, values, scope), needed?.key ?? ""];
+}
 /** An object of `fill`, by the number of its scope. */
 function objectOf(scopes: readonly Scope[], values: unknown, scope: number): unknown {
   const { up = -1, key = "" } = scopes[scope] ?? {};

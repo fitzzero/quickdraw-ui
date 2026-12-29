@@ -14,7 +14,7 @@ import {
   text,
   toggle,
 } from "#draw/index";
-import { watch } from "#engine/checks";
+import { watcher } from "#engine/checks";
 import { newPart, rowsOf, take } from "#engine/given";
 import { List } from "#engine/list";
 import { prepare } from "#engine/page";
@@ -48,7 +48,7 @@ const page = (more: object = {}): Filled =>
 /** Shows one page after the other as a player does, and gives back what was said about that. */
 function watched(...pages: readonly (Filled | (() => Filled))[]): readonly string[] {
   const said: string[] = [];
-  const checks = watch((what) => said.push(what));
+  const checks = watcher((what) => said.push(what));
   const whole = newPart(prepare(Chats, "Chats", bones));
   const cell = whole.list.cells.find(({ rows }) => rows);
   const list = cell?.rows && new List(cell.rows);
@@ -149,7 +149,7 @@ it("still compares all other boxes while nobody sees an open menu", () => {
     }),
   });
   const said: string[] = [];
-  const checks = watch((what) => said.push(what));
+  const checks = watcher((what) => said.push(what));
   const part = newPart(prepare(Plans, "Plans", bones));
   take(part, { Sort: nothing, Order: { First: nothing, onClose: nothing } });
   const { cells } = part.list;
@@ -179,7 +179,7 @@ it("still compares all other boxes while nobody sees an open menu", () => {
 
 it("names a box that the browser puts somewhere else", () => {
   const said: string[] = [];
-  const checks = watch((what) => said.push(what));
+  const checks = watcher((what) => said.push(what));
   const part = newPart(prepare(Chats, "Chats", bones));
   take(part, page().values);
   const { cells } = part.list;
@@ -206,7 +206,7 @@ it("says why one doesn't see a picture", () => {
     }),
   });
   const said: string[] = [];
-  const checks = watch((what) => said.push(what));
+  const checks = watcher((what) => said.push(what));
   const part = newPart(prepare(Team, "Team", bones));
   const shown = { src: "https://example.com/a.png", says: "Ada" };
   take(part, { Hall: { src: null, says: "Hall" }, Face: shown, Rest: shown });

@@ -179,7 +179,13 @@ import { watch } from "@fitzzero/quickdraw-ui/checks";
 play(element, chats, { skin: bones, checks: watch(console.warn) });
 ```
 
-The page then says what is wrong with it: rows that run for nothing, a button without words, a menu that nobody can close, a picture that one doesn't see, and a style sheet that reaches in. Leave it out of what you ship.
+The page then says what is wrong with it, and what to do. Each thing comes once, with the name of its box:
+
+- **Why it stays blank:** a number where text belongs, a value that code forgets or a server leaves out, an array without `each`, an element without a height, or a second page in the same document.
+- **Why nobody can use something:** a field without `onType`, a button without words, a menu that nobody can close.
+- **What costs too much, or looks wrong:** rows that run for nothing, a picture that one doesn't see, a style sheet that reaches in.
+
+It says nothing while data is on its way: `each` takes `undefined` for its items until then. Leave `watch` out of what you ship. Without it, no app loads any of this.
 
 ## In an app with style sheets of its own
 

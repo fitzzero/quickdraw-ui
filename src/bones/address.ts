@@ -134,22 +134,23 @@ export function find(tree: Tree, address: string): Entry {
  * the path comes back as it is.
  */
 export function short(tree: Tree, path: string, withScreen = false): string {
+  if (!entryAt(tree, path)) {
+    return path;
+  }
   const names = path.split(".");
   const last = names.pop() ?? path;
   const longer = names.map((name) => `${name}.${last}`);
   const tries = [...(withScreen ? longer.slice(0, 1) : []), last, ...longer.reverse()];
   return tries.find((address) => isFor(tree, address, path)) ?? path;
 }
-/** Whether an address means the box at this path, and no other one. */
+/** Whether an address that fits this box means no other one. */
 function isFor(tree: Tree, address: string, path: string): boolean {
-  let isThere = false;
   for (const other of fits(tree, address)) {
     if (!isIn(other.path, path)) {
       return false;
     }
-    isThere ||= other.path === path;
   }
-  return isThere;
+  return true;
 }
 
 /** The part that a box repeats, or the box itself when it repeats none. */

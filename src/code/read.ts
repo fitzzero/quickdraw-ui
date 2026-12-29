@@ -8,7 +8,6 @@ import { type Arrow, type Box, PLACES, type Tree } from "#bones/tree";
 import { nearestOf } from "#bones/words";
 import * as words from "#draw/draw";
 
-const say = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 type Ts = typeof TypeScript;
 type Node = TypeScript.Node;
 type Expression = TypeScript.Expression;
@@ -130,12 +129,13 @@ class Reader {
 
   /** Runs a word on a chain. When it can't, the chain stays as it was. */
   private run(node: Node, from: Chain, act: () => unknown): Chain {
-    try {
-      return act() as Chain;
-    } catch (error) {
-      this.fail(node, say(error));
-      return from;
+    const next = act() as Chain;
+    const [why] = next[words.SAID].wrong;
+    if (why === undefined) {
+      return next;
     }
+    this.fail(node, why);
+    return from;
   }
 
   /** After its boxes, a box takes no more words. */
