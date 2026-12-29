@@ -1,11 +1,13 @@
 // Following pins across a room's kept strokes, and summarizing strokes whose steps are many.
 export { sizeBefore, undoingOf } from "#board/undoing";
+export { forgetOld, letGo, weightOf, weightOfKept } from "#board/weight";
 import type { HistoryEntry } from "#board/beside";
 import { topmost } from "#board/follow";
 import { onePageGone } from "#board/gone";
 import { type BoardSize, MAX_BOARD_LETTERS } from "#board/limits";
 import type { Kept } from "#board/room";
 import { followStep, type Moved, type Spot } from "#board/stroke";
+import { weightBefore, weightOfStroke } from "#board/weight";
 import type { Beside, MovedStroke, Start, Stroke } from "#board/wire";
 import { entryAt } from "#bones/address";
 import type { Tree } from "#bones/tree";
@@ -16,6 +18,9 @@ export type { Tree };
 export interface Own extends Kept {
   /** How large the board was before it. */
   readonly size: BoardSize;
+  /** What `before` takes in memory as long as it's there, and what all the rest does, both in bytes. */
+  readonly keeps: number;
+  readonly takes: number;
 }
 
 /** The boxes that a stroke has moved. */
@@ -25,19 +30,21 @@ export interface MovedBy extends Pick<Stroke, "n" | "page"> {
 
 export function keptOf(
   stroke: Stroke,
-  before: Tree,
-  after: Tree,
-  answer: Pick<HistoryEntry, "did" | "moved">,
+  { before, size }: Required<Pick<Own, "before" | "size">>,
+  { tree: after, did, moved }: Pick<HistoryEntry, "did" | "moved"> & { readonly tree: Tree },
   besideBack?: Beside,
-): Kept {
-  const says = stroke.undoes === undefined ? onePageGone(before, after, answer.did) : undefined;
+): Own {
+  const says = stroke.undoes === undefined ? onePageGone(before, after, did) : undefined;
   return {
     stroke,
-    did: answer.did,
+    did,
     ...(says && { says }),
-    moved: topmost(answer.moved),
+    moved: topmost(moved),
     before,
     ...(besideBack && { besideBack }),
+    size,
+    keeps: weightBefore(before, after, moved),
+    takes: weightOfStroke(did, besideBack),
   };
 }
 

@@ -9,4 +9,6 @@
 - **All letters of a board count,** and it has 500,000 of them at most: also those of remarks, states and addresses, and of the pages that have a place. A board that has more already stays as it is, and only gets no larger.
 - **A `TalkRoom` looks at each word before anybody hears it.** `say` and `change` reject what isn't a word, or one with more than 10,000 letters or 50 boxes, and the error says why. `talks.say(who, word)` gives the reason back.
 - **A stroke can't say the same state twice in `onlyIn`** any more. Nobody could tell the two apart, and only one of them came back from a stored board.
-- **To change:** in what `room.since(n)` gives back, `moved` only has the topmost box as well. So `now(address, moved)` says where a box is, and `moved.get(address)` doesn't always.
+- **An open board takes far less memory:** 10 MB for one with 2,000 boxes and 400 strokes, where it took 150. The drawings from before those strokes take 16 MB at most, and `room.memory` is that number in bytes. After that, the oldest strokes let go of theirs, and of nothing else: whoever was away still comes back, and one can still take each of them back.
+- **`room.weight` says what a board takes in memory right now,** roughly and in bytes. So a server can add up its boards, and knows for how many it has room.
+- **To change:** in what `room.since(n)` gives back, `moved` only has the topmost box as well. So `now(address, moved)` says where a box is, and `moved.get(address)` doesn't always. And `before` can be missing in an old stroke, as `room.treeAt(n)` can be `undefined`.

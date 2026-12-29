@@ -1,5 +1,6 @@
 // The tree: one drawing as plain data. Layout, painter, board and running code read nothing
 // else. Every notation is written from it and read back into it.
+import { remembered } from "#bones/remembered";
 
 /** The parts of a back end. */
 export const BACK_END = ["service", "database", "files", "queue", "job", "external"] as const;
@@ -152,17 +153,11 @@ export interface Entry {
   readonly parent?: Entry;
 }
 
-const known = new WeakMap<Box, readonly Entry[]>();
-
 /**
  * A box at the top and everything in it, each box before what is inside it. Worked out once,
  * so after a change only the page it was made on costs anything again.
  */
-export function entriesOf(top: Box): readonly Entry[] {
-  const before = known.get(top);
-  if (before) {
-    return before;
-  }
+export const entriesOf = remembered((top): readonly Entry[] => {
   const found: Entry[] = [];
   const walk = (box: Box, parent?: Entry): void => {
     const path = parent ? `${parent.path}.${box.name}` : box.name;
@@ -173,9 +168,8 @@ export function entriesOf(top: Box): readonly Entry[] {
     }
   };
   walk(top);
-  known.set(top, found);
   return found;
-}
+});
 
 /** Every box in the order it's written. So its number is its place in this list. */
 export const entries = (tree: Tree): readonly Entry[] =>

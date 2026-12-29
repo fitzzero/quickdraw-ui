@@ -28,7 +28,7 @@ const lettersOf = ({ name, words = "", over = "", same = "", near = [], ...box }
 const byBox = new WeakMap<Box, BoxStats>();
 const byArrows = new WeakMap<readonly Arrow[], number>();
 
-function statsOf(box: Box): BoxStats {
+export function statsOf(box: Box): BoxStats {
   const hit = byBox.get(box);
   if (hit) {
     return hit;
@@ -76,7 +76,7 @@ function counterOf(tree: Tree): (box: Box) => Shown {
   return (box) => count(box, 0);
 }
 
-function arrowLettersOf(arrows: readonly Arrow[]): number {
+export function arrowLettersOf(arrows: readonly Arrow[]): number {
   const hit = byArrows.get(arrows);
   if (hit !== undefined) {
     return hit;

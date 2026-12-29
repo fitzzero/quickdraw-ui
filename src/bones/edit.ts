@@ -1,6 +1,7 @@
 // Where a box stands among its neighbors, and what goes along when it's somewhere else.
 import { around, entryAt, isIn, join, nameIn } from "#bones/address";
 import { keep, withAddresses, withInside, within } from "#bones/anew";
+import { remembered } from "#bones/remembered";
 import { pointsOf } from "#bones/resolve";
 import { type Box, entriesOf, type Entry, type Tree } from "#bones/tree";
 
@@ -47,13 +48,8 @@ export function placeOf(tree: Tree, path: string): "first" | { readonly after: s
   return before ? { after: join(into, before.name) } : "first";
 }
 
-const known = new WeakMap<Box, ReadonlyMap<Entry, readonly string[]>>();
 /** The boxes on one page that lie over, stand beside or repeat others, with the addresses of those. */
-function pointingOn(top: Box): ReadonlyMap<Entry, readonly string[]> {
-  const before = known.get(top);
-  if (before) {
-    return before;
-  }
+const pointingOn = remembered((top): ReadonlyMap<Entry, readonly string[]> => {
   const pointing = new Map<Entry, readonly string[]>();
   for (const entry of entriesOf(top)) {
     const { over, same, near } = entry.box;
@@ -64,9 +60,8 @@ function pointingOn(top: Box): ReadonlyMap<Entry, readonly string[]> {
       }
     }
   }
-  known.set(top, pointing);
   return pointing;
-}
+});
 /** The boxes that lie over, stand beside or repeat the one at this address, or one inside it. */
 export function pointingInto(tree: Tree, path: string): readonly Entry[] {
   const found: Entry[] = [];

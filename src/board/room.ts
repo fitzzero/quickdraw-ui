@@ -26,7 +26,9 @@ import { whyHeld } from "#board/held";
 import { type BoardSize, followSize, sizeOf, wrongSize } from "#board/limits";
 import {
   followInRoom,
+  forgetOld,
   keptOf,
+  letGo,
   type MovedBy,
   movedIn,
   movedSaid,
@@ -34,6 +36,8 @@ import {
   sizeBefore,
   type Tree,
   undoingOf,
+  weightOf,
+  weightOfKept,
 } from "#board/room-follow";
 import { owned, signed } from "#board/signed";
 import { type Done, doneIn, doneSaid, keyOf, type Read, readStored, stored } from "#board/stored";
@@ -48,8 +52,8 @@ export interface Kept {
   readonly says?: readonly string[];
   /** The topmost boxes that it has moved. `now` finds all others by these. */
   readonly moved: Moved;
-  /** The drawing before this stroke. */
-  readonly before: Tree;
+  /** The drawing before this stroke. The oldest ones don't have it any more when all of them take too much `memory`. */
+  readonly before?: Tree;
   readonly besideBack?: Beside;
 }
 
@@ -159,6 +163,8 @@ export class Room {
   private size: BoardSize;
   private readonly busy = new Map<string, Held>();
   private readonly passed = new Set<string>();
+  /** Old drawings that somebody has looked at. What was worked out for them goes with the next stroke. */
+  private readonly lent = new Set<Tree>();
   /** What this run has refused, by `keyOf` the stroke. */
   private readonly refusals = new Map<string, Answered>();
   /** The board as it came. All that counts of it here is what nobody could read. */
@@ -169,6 +175,12 @@ export class Room {
    * answer from this server meanwhile. With many boards on it, say less.
    */
   patience = 1000;
+  /**
+   * So many bytes the drawings from before the last strokes may take, roughly. After that, the oldest strokes let go of theirs,
+   * and of nothing else: whoever was away still comes back, and one can still take each of them back. That's enough for all
+   * 400 on a page as large as one can be, and about as much as a large board itself takes.
+   */
+  memory = 16_000_000;
 
   /**
    * Begins with a board as `start()` has said it. When a newer version has written that, it throws a `NewerBoard`. `clock`
@@ -339,9 +351,21 @@ export class Room {
     return n > this.n ? undefined : runOf(this.runs, n);
   }
 
-  /** The drawing at stroke `n`, or `undefined` when before this run or older than 400 strokes. */
+  /** What this board takes in memory right now, with all that its last strokes keep: roughly, and in bytes. */
+  get weight(): number {
+    return Math.round(weightOf(this.tree, this) + weightOfKept(this.kept));
+  }
+
+  /**
+   * The drawing at stroke `n`, or `undefined` when nobody has it any more: it's from before this run, older than 400 strokes, or
+   * had to make room for others (`memory`).
+   */
   treeAt(n: number): Tree | undefined {
-    return n === this.n ? this.tree : this.kept.find(({ stroke }) => stroke.n === n + 1)?.before;
+    const old = this.kept.find(({ stroke }) => stroke.n === n + 1)?.before;
+    if (old) {
+      this.lent.add(old);
+    }
+    return n === this.n ? this.tree : old;
   }
 
   beside(): Beside {
@@ -460,11 +484,10 @@ export class Room {
       ...(beside && { beside }),
       ...(sent.undoes !== undefined && { undoes: sent.undoes }),
     };
-    this.kept.push({
-      ...keptOf(stroke, before, answer.tree, answer, besideBack),
-      size: this.size,
-    });
+    this.kept.push(keptOf(stroke, { before, size: this.size }, answer, besideBack));
     this.size = size;
+    this.lent.add(before).forEach((old) => forgetOld(old, this.tree));
+    this.lent.clear();
     this.trimWindow();
     return stroke;
   }
@@ -473,6 +496,7 @@ export class Room {
     if (this.kept.length > KEEP) {
       this.kept.splice(0, this.kept.length - KEEP);
     }
+    letGo(this.kept, this.memory);
     if (this.n - this.sinceN > KEEP) {
       this.sinceN = this.n - KEEP;
     }
