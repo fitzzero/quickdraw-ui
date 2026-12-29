@@ -138,6 +138,25 @@ it("lets an agent say for whom it answers, and leaves a remark without asks as a
   expect([round.note("asked"), round.note("answer")]).toEqual([undefined, answer]);
 });
 
+it("puts an agent's name above the words that it has changed, and not above those that it only moves", () => {
+  const round = new Round();
+  const page = "agent:ada:1";
+  round.sends(BEN, { notes: [NICE] });
+  const said = round.note("nice") as Note;
+  round.sends(HELPER, { notes: [{ ...said, on: "Shop.Save" }] }, { page });
+  expect(round.note("nice")).toEqual({ ...NICE, on: "Shop.Save", by: "Ben" });
+  // As a tool sends it that only puts new words into what is there.
+  round.sends(HELPER, { notes: [{ ...said, says: "Not nice", asks: true }] }, { page });
+  expect(round.note("nice")).toEqual({ ...NICE, says: "Not nice", by: "Helper", asks: true });
+  // When it takes that back, the words are Ben's again.
+  const { changes = [], beside = {}, undoes = "" } = round.room.undo(page) ?? {};
+  round.sends(HELPER, beside, { page, changes, undoes });
+  expect(round.note("nice")).toEqual({ ...NICE, on: "Shop.Save", by: "Ben" });
+  const inChat = { ...NICE, says: "Very nice", by: "Ada, in the chat" };
+  round.sends(HELPER, { notes: [inChat] }, { page });
+  expect(round.note("nice")).toEqual(inChat);
+});
+
 it("whoever takes back a deletion hasn't said what comes back with it", () => {
   const round = new Round();
   round.sends(BEN, { notes: [NICE] });

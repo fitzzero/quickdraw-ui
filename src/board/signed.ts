@@ -54,6 +54,20 @@ export function signed(notes: readonly Note[], undoing: Undoing): readonly Note[
   });
 }
 
+/**
+ * What an agent may send. It can say on purpose for whom it speaks, with another name than the one that stands there. But
+ * whoever changes words has said the new ones, so the old name doesn't stay above them.
+ */
+export const owned = (
+  notes: readonly Note[],
+  there: ReadonlyMap<string, ActiveNote>,
+): readonly Note[] =>
+  notes.map((note) => {
+    const known = there.get(note.id);
+    const isOther = known?.says !== note.says && known?.by === note.by;
+    return isOther ? signedAs(note, note.asks && { asks: note.asks }) : note;
+  });
+
 /** What comes back. When somebody has changed the words since then, or has taken them away, that counts. */
 function remembered({ id, on = "" }: Note, undoing: Undoing): Note | undefined {
   const { timeline, undone, back, added } = undoing;

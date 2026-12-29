@@ -31,7 +31,7 @@ import {
   movedSaid,
   type Tree,
 } from "#board/room-follow";
-import { signed } from "#board/signed";
+import { owned, signed } from "#board/signed";
 import { type Done, doneIn, doneSaid, keyOf, type Read, readStored, stored } from "#board/stored";
 import { doneOf, type Moved, now, type Spot } from "#board/stroke";
 import { isAboutGone, serverAddedPathsOf, takeRoomChanges } from "#board/transport";
@@ -214,7 +214,7 @@ export class Room {
     if (tooBig !== undefined) {
       return this.refuse(sent, { wrong: [...why.wrong, tooBig] });
     }
-    const beside = by.isAgent ? taken.beside : this.signed(taken.beside, sent, answer);
+    const beside = this.signed(taken.beside, sent, by, answer);
     const besideBack = snapshotBeside(beside, this.places, this.notes, before);
     const isOther = answer.tree !== before || this.hasBesideChange(beside, by);
     if (!isOther && sent.undoes === undefined) {
@@ -229,14 +229,15 @@ export class Room {
     return stroke ? { stroke, wrong: [] } : this.refusals.get(keyOf(sent));
   }
 
-  /** What a person's page says beside the drawing, with nobody's name but their own. */
+  /** What a stroke says beside the drawing, with the right names. */
   private signed(
     beside: Beside | undefined,
     { page, undoes = "" }: Sent,
+    { isAgent }: Who,
     { did, moved }: Pick<HistoryEntry, "did" | "moved">,
   ): Beside | undefined {
-    if (!beside?.notes) {
-      return beside;
+    if (!beside?.notes || isAgent) {
+      return beside?.notes ? { ...beside, notes: owned(beside.notes, this.notes) } : beside;
     }
     const timeline = this.timeline();
     const at = timeline.findIndex((one) => one.id === undoes && one.page === page);
