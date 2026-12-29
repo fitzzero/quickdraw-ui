@@ -1,6 +1,6 @@
 // What the engine draws of a page. It lays the page out by itself, makes shapes of it, and puts those that
 // can be seen into a frame. What stayed the same is copied.
-import type { Dresser, Change as Way, Hand, Shot } from "#engine/flesh";
+import type { Dresser, Change as Way, Hand, Shot, Wave } from "#engine/flesh";
 import { Composer, type Scene, type View } from "#engine/frame";
 import { layOut, layOutRow, layOutStanding } from "#engine/layout";
 import { type Drawn, drawPart, newDrawn } from "#engine/part";
@@ -30,7 +30,9 @@ export interface Now {
 interface Changing {
   readonly way: Way;
   readonly before: Dresser | undefined;
-  readonly oldest: number;
+  /** Whoever has let things stand out in what one saw. */
+  readonly raiser: Dresser | undefined;
+  oldest: number;
   /** What the boxes of each part were in that skin. */
   readonly lists: ReadonlyMap<Part, Part["list"]>;
 }
@@ -51,6 +53,8 @@ const isSame = (one: Touched["held"], other: Touched["held"]): boolean =>
   one?.part === other?.part && one?.at === other?.at;
 /** So often a picture begins anew at most. */
 const MOST = 9;
+/** On that way, rows come along that are out of sight by up to a whole window. When there is no room for that, it's so much of one. */
+const NEAR = 1 / 4;
 export class Picture implements Scene {
   /** The rows that are on their way. */
   readonly gliding: Gliding;
@@ -79,6 +83,7 @@ export class Picture implements Scene {
   private change: Changing | undefined;
   /** On that way, every box counts, and also rows that are a bit out of sight. */
   private isWhole = false;
+  private reach = 1;
   /** Somebody wanted less motion when the parts were drawn. */
   private isCalm = false;
   /** Nothing stood turned then. */
@@ -149,20 +154,21 @@ export class Picture implements Scene {
    * has gone somewhere since the last time, it calls `settle`.
    */
   draw(painter: WebPainter, now: Now, settle: () => void): boolean {
-    const { pictures, twin, own, change } = this;
+    const { pictures, twin, own, change, touched } = this;
     if (this.isLaidOut) {
       // Something may have been scrolled, and an open menu goes along with its button.
       layOutStanding(twin.part, own.ruler);
     } else {
       this.layOut(now);
     }
-    const seen = this.onWay(now);
+    const seen = this.onWay(now, painter);
     const shot = seen ?? this.compose(now, false);
     const isMoving = this.moving.size > 0 || this.change !== undefined || this.gliding.isAny;
-    const hand = { mouse: this.mouseIn(now), much: 1, isMoving, isFlat: now.isFlat };
+    const mouse = touched.mouse && this.inPage(touched.mouse, now);
+    const hand = { mouse, much: 1, isMoving, isFlat: now.isFlat };
     this.raise(shot, hand, seen && change);
     const { shapes, places } = shot;
-    painter.take(pictures.store, pictures.fresh);
+    painter.take(pictures.store, pictures.fresh, this.change !== undefined);
     const size = {
       wide: Math.round(now.wide * this.scale),
       high: Math.round(now.high * this.scale),
@@ -176,24 +182,22 @@ export class Picture implements Scene {
     }
     return isMoving || painter.isWaiting();
   }
-  /** From the corner of the page, in pixels of the screen. */
-  private mouseIn({ corner: [left, top] }: Now): Hand["mouse"] {
-    const [{ mouse }, { density }] = [this.touched, this];
-    return mouse && [(mouse[0] - left) * density, (mouse[1] - top) * density];
+  /** Where that is in the window, from the corner of the page and in pixels of the screen. */
+  private inPage([x, y]: Point, { corner: [left, top] }: Now): Point {
+    return [(x - left) * this.density, (y - top) * this.density];
   }
   /**
    * What has come toward the hand stands out of the picture, and takes its element along. On the way between two looks of
    * which only one does that, it comes or goes as well.
    */
   private raise(shot: Shot, own: Hand, change: Changing | undefined): void {
-    const [{ dresser }, before] = [this.own, change?.before];
-    const part = change?.way.part ?? 1;
-    const hand = change
-      ? { ...own, way: { part, listOf: (one: Part) => change.lists.get(one) } }
-      : own;
+    const { dresser } = this.own;
+    const { before, raiser, lists, way }: Partial<Changing> = change ?? {};
+    const { part = 1, wave } = way ?? {};
+    const hand = { ...own, way: lists && { part, wave, listOf: (one: Part) => lists.get(one) } };
     const raised = dresser?.raise
       ? dresser.raise(shot, before && !before.raise ? { ...hand, much: part } : hand)
-      : before?.raise?.(shot, { ...hand, much: 1 - part });
+      : raiser?.raise?.(shot, { ...hand, much: 1 - part });
     this.gliding.leaning.stand(raised ?? []);
   }
   /** The browser draws the page from here on. So nothing is on its way, and all boxes stand where the layout has them. */
@@ -240,8 +244,7 @@ export class Picture implements Scene {
       this.drawn = new WeakMap();
     }
     const page = this.viewOf(now);
-    const more = isWhole || this.gliding.isInRows ? page.clip.bottom : 0;
-    const view = { ...page, isMoving: isWhole, more };
+
     this.own.dresser?.begin(now.time, isWhole, isCalm);
     const moment = { time: now.time, isCalm, isFlat, paper: twin.page.skin.paper };
     this.seating.sketches?.begin(moment, this);
@@ -254,14 +257,18 @@ export class Picture implements Scene {
     // New letters can push out older ones that this frame has used already. Then it starts again. When that doesn't end,
     // there isn't enough room for all of it, as on a page full of photos.
     for (let round = 0; round < MOST; round++) {
-      if (round > 2) {
+      if (round > 2 && isWhole && this.reach === 1) {
+        this.reach = NEAR;
+      } else if (round > 2) {
         pictures.grow();
       }
+      const far = isWhole ? this.reach : Number(this.gliding.isInRows);
       composer.clear();
       this.seating.begin();
       this.parts = [];
       this.oldest = Number.POSITIVE_INFINITY;
-      composer.add(twin.part, view, view.much !== undefined);
+      const view = { ...page, isMoving: isWhole, more: page.clip.bottom * far };
+      composer.add(twin.part, view, page.much !== undefined);
       if (this.oldest >= pictures.gone) {
         break;
       }
@@ -272,27 +279,49 @@ export class Picture implements Scene {
   // --- from one skin to another
 
   /** What one sees on the way there. Nothing, once the page has arrived. */
-  private onWay(now: Now): Shot | undefined {
-    const { change } = this;
-    const seen = change?.way.on(this.compose(now, true), now.time);
-    if (!seen || (change?.oldest ?? 0) < this.pictures.gone) {
-      this.change = undefined;
-      return undefined;
-    }
+  private onWay(now: Now, painter: WebPainter): Shot | undefined {
+    const seen = this.change?.way.on(this.whole(now, painter), now.time);
+    this.change = seen && this.change;
     return seen;
   }
-  /** Keeps what one sees, so that the page can glide on from there. It still has the old skin on. */
-  leave(now: Now): void {
-    const { flesh } = this.twin.page.skin;
-    if (flesh && this.isLaidOut) {
-      const before = this.change;
-      const shot = this.compose(now, true);
-      const seen = before?.way.on(shot, now.time);
-      const oldest = Math.min(this.oldest, (seen && before?.oldest) ?? Number.POSITIVE_INFINITY);
-      const { dresser } = this.own;
-      const lists = new Map(shot.parts.map(({ part }) => [part, part.list]));
-      this.change = { way: flesh.newChange(seen ?? shot), before: dresser, oldest, lists };
+  /** The page as it is now, with all that nobody sees of it. The painter has all of its letters after that. */
+  private whole(now: Now, painter: WebPainter): Shot {
+    const { change, pictures } = this;
+    const shot = this.compose(now, true);
+    if (change && change.oldest < pictures.gone) {
+      // New letters have taken the place of those that the way still needs. The painter still has them.
+      painter.keep(...change.way.letters);
+      change.oldest = Number.POSITIVE_INFINITY;
     }
+    painter.take(pictures.store, pictures.fresh, true);
+    return shot;
+  }
+  /** Keeps what one sees, so that the page can glide on from there. It still has the old skin on. */
+  leave(now: Now, painter: WebPainter, from?: Point): void {
+    const { flesh } = this.twin.page.skin;
+    if (!flesh || !this.isLaidOut) {
+      return;
+    }
+    const shot = this.whole(now, painter);
+    const seen = this.change?.way.on(shot, now.time);
+    const before = seen && this.change;
+    const { dresser } = this.own;
+    // While a wave is on its way, the next look comes as one, too.
+    const wave = from ? this.waveFrom(from, now) : before?.way.wave;
+    this.change = {
+      way: flesh.newChange(seen ?? shot, wave),
+      oldest: Math.min(this.oldest, before?.oldest ?? Number.POSITIVE_INFINITY),
+      lists: new Map(shot.parts.map(({ part }) => [part, part.list])),
+      before: dresser,
+      // In a wave, what still stands out from the look before that one goes on from there.
+      raiser: dresser?.raise || !wave ? dresser : before?.raiser,
+    };
+  }
+  /** On all pages of a window, a wave from the same place is equally quick. */
+  private waveFrom(from: Point, now: Now): Wave {
+    const [x, y] = from;
+    const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    return [...this.inPage(from, now), far * this.density];
   }
   /** The page has put on another skin. Its letters stay in the store. */
   wear(): void {

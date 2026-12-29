@@ -63,12 +63,21 @@ export class Easel {
     canvas.addEventListener("webglcontextrestored", () => this.start(), { signal });
     return canvas;
   }
-  /** All that draws is on its way from here on, while the browser shows the page. */
-  prepare(): void {
+  /**
+   * All that draws is on its way from here on. The browser shows the HTML first, so nobody waits for that to see words. Once it has,
+   * `then` gets called, and somebody paints as soon as they can.
+   */
+  prepare(then: () => void): void {
     if (!engine && !this.model.isPlain()) {
       // When it doesn't come, `start` hears of that as well.
       fetchEngine().catch(() => undefined);
     }
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        then();
+        this.start();
+      }),
+    );
   }
   /** Begins to paint, as soon as somebody can. With `isAnew`, it tries that as often as at first. */
   start(isAnew = false): void {

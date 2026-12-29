@@ -17,7 +17,8 @@ async function open(page: Page, state: Partial<State> = {}, isPlain = false): Pr
   await countIn(page);
   await runApp(page, "charts-app.ts", [SIZE.width, SIZE.height], isPlain);
   await set(page, state);
-  // The page shows what is set with its next frame.
+  // Whoever draws the page, it's only there with the next frame. Before that, one would scroll a page that isn't long yet, and
+  // it would stay at its beginning for good.
   await (isPlain ? drawn(page) : rests(page));
 }
 const set = (page: Page, state: Partial<State>): Promise<void> =>

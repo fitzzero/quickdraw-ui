@@ -1,11 +1,31 @@
 // One WebGL2 program for a board: boxes, crossed boxes, letter pictures (two mask polarities and
 // color emoji), and optional gray bars when zoomed far out, all in back-to-front order.
 import { TIE } from "#engine/places";
-import { AWAY, BOX, CLIP } from "#engine/shader";
+import { AWAY, CLIP, COVERED, CROSS, FILLED, GAPS } from "#engine/shader";
 import { DOTS } from "#engine/shape";
 import { COLOR_HIGH, COLOR_WIDE, MASK_HIGH, MASK_WIDE, RUNGS } from "#web/letters/store";
 
 const HALF = 0.5 + TIE;
+/**
+ * Colors a filled box, its inside edge, and an optional cross from corner to corner. `sizes.w` is its kind, and with
+ * `GAPS` on top of that, the edge has gaps, but not at its corners. A soft one has all of its color so far inside of its
+ * edge as its line says. Toward the edge it gets weaker, first quickly and then slowly.
+ */
+export const BOX = `    float outside = away(box, sizes.x);
+    float sort = mod(sizes.w, ${GAPS}.0);
+    if (sort == 3.0) {
+      float far = pow(clamp(1.0 + outside / sizes.y, 0.0, 1.0), 0.625);
+      color = inside * (1.0 - pow(1.0 - inside.a, 1.0 - far)) / inside.a;
+    } else {
+${COVERED}
+    if (sizes.w > ${GAPS - 0.5}) {
+      float dot = max(1.0, sizes.y) * 2.0;
+      vec2 straight = step(vec2(sizes.x), min(here, size - here));
+      covered *= 1.0 - max(straight.x, straight.y) * step(dot, mod(here.x + here.y, dot * 2.0));
+    }
+${CROSS}
+${FILLED}
+    }`;
 
 export const BOARD_VERTEX = `#version 300 es
 precision highp float;

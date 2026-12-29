@@ -10,11 +10,12 @@ import {
   expectSoon,
   goAside,
   goTo,
+  LOOSE,
   QUICK,
   setPlain,
   SIZES,
 } from "./looks";
-import { expectFaces } from "./pictures";
+import { colorsAt, expectFaces, expectSame } from "./pictures";
 import { PATIENT } from "./waits";
 
 // Both pictures are kept when they differ, and a trace would take longer than the test.
@@ -126,14 +127,83 @@ test("another look takes 300 ms: it starts as one was, ends as the other is, and
   expect(await pictures(page)).toBe(after);
 });
 
+/** The switch below the page has a button for each look. */
+async function choose(page: Page, look: string): Promise<void> {
+  const box = await page.getByRole("button", { name: look, exact: true }).boundingBox();
+  const { x = 0, y = 0, width = 0, height = 0 } = box ?? {};
+  await page.mouse.click(x + width / 2, y + height / 2);
+}
+
+test("a look that somebody chooses comes as a wave, from the button that they have pressed", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.clock.install();
+  await openGarden(page, "quickdraw");
+  await page.clock.runFor(500);
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  const { width, height } = (await page.locator("#app").boundingBox()) ?? { width: 0, height: 0 };
+  /** How bright the page is right above the switch, and in the corner that is furthest from there. */
+  const brightAt = async (): Promise<readonly number[]> => {
+    await expectPainted(page);
+    const places = [
+      [Math.round(width / 2), height - 4],
+      [3, 3],
+    ] as const;
+    const colors = await colorsAt(page, await page.screenshot(), places);
+    return colors.map((color) => Number.parseInt(color.slice(1, 3), 16));
+  };
+  const [near = 0, far = 0] = await brightAt();
+  expect(Math.max(near, far)).toBeLessThan(60);
+  await choose(page, "Night");
+  await page.clock.runFor(17);
+  await page.clock.fastForward(320);
+  await expect.poll(async () => (await brightAt())[0], PATIENT).toBeGreaterThan(110);
+  expect((await brightAt())[1]).toBeLessThan(60);
+  await page.clock.fastForward(600);
+  await expect.poll(async () => Math.min(...(await brightAt())), PATIENT).toBeGreaterThan(190);
+});
+
+test("a panel that stands turned goes on from there when a second look comes in the middle of a wave", async ({
+  page,
+}, info) => {
+  await countPictures(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.clock.install();
+  await openGarden(page, "night");
+  await page.clock.runFor(500);
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  /** Lets the page paint its next picture. So no time has gone by since what one sees. */
+  const take = async (): Promise<Buffer> => {
+    const before = await pictures(page);
+    await expect(async () => {
+      await page.clock.runFor(1);
+      expect(await pictures(page)).toBeGreaterThan(before);
+    }).toPass({ intervals: [0] });
+    return page.locator("#app").screenshot();
+  };
+  // Neither of these two looks turns the sidebar. So it's on its way to lie flat, and both know that only from the first one.
+  await choose(page, "Office");
+  await page.clock.fastForward(200);
+  const html = await take();
+  await choose(page, "Bones");
+  await expectSame(page, info, { html, engine: await take() }, LOOSE);
+});
+
 test("whoever wants less motion gets another look at once", async ({ page }) => {
   await countPictures(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openGarden(page, "office");
   await expect.poll(() => pictures(page), PATIENT).toBeGreaterThan(0);
   await arrive(page);
-  const before = await pictures(page);
-  await page.keyboard.press("3");
-  await arrive(page);
-  expect(await pictures(page)).toBe(before + 1);
+  for (const change of [
+    () => page.keyboard.press("3"),
+    // It also says where somebody has pressed.
+    () => choose(page, "Night"),
+  ]) {
+    const before = await pictures(page);
+    await change();
+    await arrive(page);
+    expect(await pictures(page)).toBe(before + 1);
+  }
 });
