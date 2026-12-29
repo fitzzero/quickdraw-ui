@@ -10,11 +10,11 @@ What changes for an app that uses this package, the newest first.
 - **A page can hold things in space,** as large as your numbers say. And one flies from one page to the next, and back.
 - **Code draws into a box, or behind a whole page,** with lines, light and glass. The names in there are boxes like any other, which one can press, mark and reach with Tab.
 - **A look called Night,** a city after dark with light and glass. And in any look, a panel can stand at an angle.
+- **Letters are as large as somebody has set them,** a translated page shows its translation, and what comes by itself is read out, such as "Saved" or a new message.
 - **From now on, no older version damages a board.** A stored board says which words it can have in it, and a server that doesn't know all of them leaves it alone and says so.
 - **A board holds whatever people and agents do to it:** a name with an arrow in it comes back, one undo brings back hundreds of boxes, and no stroke holds everybody else up for long. And an open board takes less than a tenth of the memory.
 - **One walks through a drawing as through a talk,** step by step, and the view flies.
-- **Each of the 230 names that you can import is a promise from now on,** and [one page](docs/versions.md) says what you can rely on from one version to the next.
-- **It's the first version for npm,** as JavaScript with types. So it has a number as well: 0.3.0.
+- **It's the first version for npm,** as JavaScript with types. So it has a number as well, 0.3.0, and each of the 230 names that you can import is a promise. [One page](docs/versions.md) says what else you can rely on.
 - **`watch` says why a page stays blank,** and new pages in the docs answer the first questions of every app: several pages with addresses, data from a server, several languages, and whoever can't see the page.
 
 ### What to change in your app
@@ -68,7 +68,10 @@ What changes for an app that uses this package, the newest first.
 
 **Nobody tells you, but it's different:**
 
-- **An app downloads about 10 KB more,** also one that uses nothing of what is new: the small app of the README is 78 KB now, compressed, and was 69. A board is 17 KB more.
+- **An app downloads about 16 KB more,** also one that uses nothing of what is new: the small app of the README is 85 KB now, compressed, and was 69. A board is 18 KB more.
+- **`play` makes all letters as large as somebody has set them** in their browser or on their iPhone. So leave out `larger` with that size, or they get larger twice.
+- **Notes on top of a page, and what others write in a chat, are read out by themselves.** So leave out what your app does for that, such as an element into which it writes "Saved". One would hear it twice.
+- **Some boxes are called something else in your tests.** `getByRole("button", { name: "☰" })` finds nothing any more, and `{ name: "Open menu" }` does. A box that scrolls has no name when it's only called `Column`, and neither has a picture that's only called `Picture` and gets nothing from code. A face beside its own name is no `img` any more.
 - **The whole board is `""` now:** `board.look("")` for `board.look("all")`.
 - **`look=empty` in an address of the lab is `state=empty`.**
 - **In what `room.since(n)` gives back, `moved` only has the topmost box,** so `moved.get(address)` doesn't know all that is in it. `room.follow(address, n)` says where a box is now.
@@ -115,6 +118,12 @@ What changes for an app that uses this package, the newest first.
 - **Every mistake in a drawing names its box,** also when two of its words don't go together, such as `.wide(20).wide(30)`. All of them come at once.
 - **A page goes on when `show` fails once,** for example because a server has said something that an app didn't expect. It keeps what it has shown last, the error goes where all errors of a page go, and the next state is shown again. Until now, a page could stand still from then on.
 - **A `null` among the items of a list costs its own row,** and no longer the whole list.
+- **All letters count from the size that somebody has set** in their browser or on their iPhone, also while the page is open. Boxes grow with their words, a row without room for them goes on in the next line, and nothing is cut off, at twice the size and in each look of ours. An app writes nothing for it. Only Chrome on Android wants to be asked: `<meta name="text-scale" content="scale" />`. `docs/accessibility.md` has all of this.
+- **One can have a page translated,** or read aloud by an extension that marks each word. Before, one saw nothing of that, because the engine drew its own words over it. What the app changes later still comes in.
+- **What comes by itself is read out** to whoever can't see it: a note on top of the page, such as "Saved", and what others write in a chat. Nobody hears their own message, or older ones that come in above.
+- **A button, a link or a switch that shows only a sign is called like its box:** `"Open menu": button("☰")` is "Open menu". For the same sign in each row of a list, code says whose it is, and nobody sees that: `{ onPress, called: "Options for Passport" }`. `watch` says so where somebody would only hear "Button 2".
+- **Nobody hears what says nothing:** a sign of the drawing that stands alone, a face right beside its name, and a bar made of small boxes.
+- **In a contrast theme, one sees where everything ends,** what is chosen, and what nobody can use.
 - **A list can have a name for whoever can't see it:** `{ ...each(dishes, DishRow), says: "Dishes" }`. Without it, it's called like its box, as before.
 - **HTML that a build has written says which version did, and for which drawing.** When one of both is another one by now, `play` writes the page anew, with its style sheets.
 - **`write` also gives the style sheets of a page as data:** `sheets`, beside `head`.
