@@ -1,5 +1,5 @@
 // Lines with which an agent changes a board, as it writes them in a chat. All of them count, or none.
-import { tellBoard, type ToldBoard } from "#board/lines";
+import { tellBoard, type ToldBoard, withNames } from "#board/lines";
 import type { Drawn, Says } from "#board/paste";
 import { mainOf } from "#board/paste-places";
 import { sayWrong } from "#board/paste-read";
@@ -30,13 +30,14 @@ export function byLines(
   newId: () => string,
 ): Drawn | Says | undefined {
   const { tree } = lies;
-  const rows = rowsIn(text).map((row) => ({ ...row, text: unlisted(row.text) }));
+  const named = withNames(lies, text);
+  const rows = rowsIn(named).map((row) => ({ ...row, text: unlisted(row.text) }));
   const least = rows.reduce((so, { indent }) => Math.min(so, indent), Infinity);
   const first = rows.filter(({ indent }) => indent === least);
   if (!first.some((row) => isChange(row.text, tree, isMarked))) {
     return undefined;
   }
-  const lines = text.split("\n");
+  const lines = named.split("\n");
   const pages = pagesWith(
     tree,
     first.map((row) => row.text),

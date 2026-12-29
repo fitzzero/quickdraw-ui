@@ -17,6 +17,8 @@ import { sayArrow, sayBox } from "#bones/text";
 import { type Arrow, type Box, type Entry, type Facts, isSame, type Tree } from "#bones/tree";
 import { sayNews, type Shorten } from "#bones/words";
 
+export type { Where } from "#bones/edit";
+
 /**
  * One small change as data, as a board sends it. Its addresses have to be whole: once a box is
  * gone, a short one could fit another box, and that one would change without a word.

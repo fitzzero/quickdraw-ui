@@ -52,6 +52,7 @@ export const ARROW = /->|=>|→|⟶|[–—]>/;
 /** What a name can hold, and the short text would take for something else: an arrow, or the quotes that a phone makes. */
 const SIGN = new RegExp(`${ARROW.source}|[“”„‘]`);
 const SIGNS = new RegExp(SIGN, "g");
+export const hasSign = (text: string): boolean => SIGN.test(text);
 /**
  * A name or an address as the short text says it, with quotes around what isn't meant there: `Checkout "→" Paid`. When all of
  * it stands in quotes, two more say that it's a name alone, and not also what the box says.

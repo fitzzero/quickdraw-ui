@@ -25,6 +25,11 @@ const IS_ANY_CHANGE = /^(?:add|create|set|change|move|rename|remove|delete|swap)
 const ARROW_VERB = /^(?:(add|create|remove|delete)\s+arrow|(arrow|connect|disconnect)):?\s+(.+)$/i;
 const mask = (s: string): string => s.replaceAll(/"(?:[^"\\]|\\.)*"/g, (q) => "x".repeat(q.length));
 
+/** With the one sign for an arrow that no name can have in it. So whoever reads this line later can't take it for a name. */
+function withPlainArrow(said: string): string {
+  const { 0: sign = "", index = 0 } = ARROW.exec(mask(said)) ?? {};
+  return `${said.slice(0, index)}->${said.slice(index + sign.length)}`;
+}
 export function arrowLine(
   raw: string,
   isKnown = (_: string): boolean => false,
@@ -36,7 +41,7 @@ export function arrowLine(
     const at = ARROW.exec(mask(tail))?.index ?? 0;
     if ((word !== undefined || !IS_ANY_CHANGE.test(said)) && !isKnown(tail.slice(0, at).trim())) {
       const verb = /^(?:remove|delete|disconnect)\b/i.test(said) ? "remove" : "add";
-      return `${verb} ${rest}`;
+      return `${verb} ${withPlainArrow(rest)}`;
     }
   }
   return !IS_ANY_CHANGE.test(said) &&
