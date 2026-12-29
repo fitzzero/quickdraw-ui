@@ -351,7 +351,7 @@ function runOneRound(d: Dice, fewNames: boolean, withRestarts: boolean, stats: S
         up[k] = [];
       }
       const notice = page.open(JSON.parse(JSON.stringify(room.start())) as Start);
-      expect(notice ?? "").not.toMatch(/went back|400 strokes/);
+      expect(notice ?? "").not.toMatch(/went back|Too much has changed/);
       const retry = page.retry();
       if (retry) {
         up[k]?.push({ who: PEOPLE[k] as Who, sent: retry });

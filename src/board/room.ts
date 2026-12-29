@@ -68,7 +68,6 @@ interface Answered extends Omit<Answer, "n"> {
 
 export const KEEP = 400;
 export const KEEP_DONE = 48;
-const MAX_RUNS = 16;
 const HOLD_MS = 4000;
 const TAKEN = /is already there/;
 const TOO_LONG = "That's too much in one go, so nothing of it is done. Do it in parts.";
@@ -119,9 +118,14 @@ export function coveredSinceOf(start: Start): number {
   return start.n;
 }
 
+/**
+ * All runs from which a page can still come back, and the one that begins now. `since` is the oldest stroke for that. Whoever
+ * comes from before it reads the board anew, and has to hear nothing of another run.
+ */
 function nextRuns(
   prior: Start["runs"],
   at: number,
+  since: number,
   runId: string,
 ): readonly (readonly [number, string])[] {
   const kept = (prior ?? []).filter(([n]) => n <= at);
@@ -131,12 +135,8 @@ function nextRuns(
   if (kept.length >= 2 && kept.at(-1)?.[0] === at) {
     return [...kept.slice(0, -1), [at, runId]];
   }
-  const appended = [...kept, [at, runId] as const];
-  if (appended.length <= MAX_RUNS) {
-    return appended;
-  }
-  const first = appended[0] as readonly [number, string];
-  return [first, ...appended.slice(-(MAX_RUNS - 1))];
+  const all = [...kept, [at, runId] as const];
+  return all.filter((_, k) => (all[k + 1]?.[0] ?? Infinity) >= since);
 }
 
 /** The server's side of one board: the drawing, the order, who has what in hand. */
@@ -184,7 +184,8 @@ export class Room {
       start.since === undefined ? start.n : Math.min(start.n, Math.max(minSince, start.since));
     this.priorMoved = movedIn(start, this.sinceN);
     this.priorDone = doneIn(start).filter(({ n }) => n > this.sinceN);
-    this.runs = nextRuns(start.runs, start.n, Math.random().toString(36).slice(2, 8));
+    const run = Math.random().toString(36).slice(2, 8);
+    this.runs = nextRuns(start.runs, start.n, this.sinceN, run);
     applyBeside(start.beside, this.places, this.notes);
     this.size = sizeOf(this.tree, this);
   }

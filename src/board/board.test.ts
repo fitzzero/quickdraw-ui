@@ -9,6 +9,7 @@ import {
   type Stroke,
   type Who,
 } from "#board/index";
+import { AWAY_TOO_LONG } from "#board/sync";
 import type { Change } from "#bones/act";
 import { writeText } from "#bones/text";
 import { equal } from "#bones/tree";
@@ -783,7 +784,7 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
       "Home: screen, 390 x 844\n  Shop: 100 wide\n    Mine\n  One",
     );
 
-    // Away for more than 400 strokes: waiting strokes are left out rather than landing by guess.
+    // The server doesn't know any more what has happened since then. So they're left out rather than landing by guess.
     tab.make([{ do: "set", box: "Home.Shop", facts: { high: 200 } }]);
     for (let k = 0; k < 405; k++) {
       inFlightRoom.take(
@@ -797,7 +798,7 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
       );
     }
     const warning = tab.open(inFlightRoom.start());
-    expect(warning).toContain("400 strokes");
+    expect(warning).toBe(AWAY_TOO_LONG);
     expect(tab.mine).toEqual([]);
   });
 

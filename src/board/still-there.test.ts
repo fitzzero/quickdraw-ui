@@ -4,12 +4,13 @@ import type { Change } from "#bones/act";
 import { entryAt } from "#bones/address";
 import { entries } from "#bones/tree";
 import { Copy } from "#board/copy";
-import { Room } from "#board/room";
+import { KEEP, KEEP_DONE, Room } from "#board/room";
 import { clone, Way } from "#board/shaky";
 import { KNOWS, LEAVE_OPEN, LOAD_AGAIN, whyOld } from "#board/stored";
 import { Strokes } from "#board/strokes";
+import { AWAY_TOO_LONG } from "#board/sync";
 import { rest } from "#board/table";
-import type { Sent, Start } from "#board/wire";
+import type { Sent, Start, Stroke } from "#board/wire";
 
 const ada = { id: "ada", name: "Ada" };
 const ben = { id: "ben", name: "Ben" };
@@ -279,7 +280,7 @@ describe("what somebody takes back", () => {
     const { changes } = room.undo("a") as { readonly changes: readonly Change[] };
     const late = { wrong: [expect.stringContaining("too much in one go")] };
     const other = steps(20)
-      .slice(5, 9)
+      .slice(5, 15)
       .flatMap((box) => words(box, "x"));
     expect(take([...changes, ...add("More", "Flow")], "a2")).toEqual(late);
     expect(take(other, "a3")).toEqual(late);
@@ -337,6 +338,40 @@ it("keeps the board as it came first, also when somebody makes another slip in i
   const room = new Room(again, () => 0);
   expect(room.wrong).toHaveLength(1);
   expect(room.start().original).toEqual(first);
+});
+
+it("is still there when the server has begun anew many times meanwhile, as each deploy does it", () => {
+  let room = new Room({ n: 0, text: 'Home: screen\n  Title: title "Hi"\n', beside: {} }, () => 0);
+  /** Somebody else draws once. */
+  const draws = (): Stroke => {
+    const changes = words("Home.Title", `${room.n}`);
+    return room.take({ id: `b${room.n}`, page: "b", at: room.n, changes }, ben).stroke as Stroke;
+  };
+  const beginsAnew = (): void => {
+    draws();
+    room = new Room(clone(room.start()), () => 0);
+  };
+  beginsAnew();
+  beginsAnew();
+  const [page, late] = [new Copy("a", room.start()), new Copy("c", room.start())];
+  const third = draws();
+  for (const one of [page, late]) {
+    one.hear(clone(third));
+    one.make(add("Mine"));
+  }
+  const run = room.runAt(3);
+  // More of them than the last strokes whose ids a board says.
+  Array.from({ length: KEEP_DONE + 10 }, beginsAnew);
+  expect(page.open(clone(room.start()))).toBeUndefined();
+  expect(room.take(page.next() as Sent, ada).wrong).toEqual([]);
+  expect(entryAt(room.tree, "Home.Mine")).toBeDefined();
+  expect(room.runAt(3)).toBe(run);
+  // Once nobody knows any more what has changed since then, nobody knows the run either. So no page hears of another one.
+  Array.from({ length: KEEP }, draws);
+  beginsAnew();
+  expect(room.runAt(3)).toBeUndefined();
+  expect(late.open(clone(room.start()))).toBe(AWAY_TOO_LONG);
+  expect(late.mine).toEqual([]);
 });
 
 describe("a board that 2026.12.2 has stored", () => {
