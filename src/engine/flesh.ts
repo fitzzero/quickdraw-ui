@@ -1,11 +1,13 @@
 // What a dressed skin brings along: somebody who draws more than flat colors. The engine, the twin and the
 // player only know these words. So an app that has nothing but the bones loads nothing of src/flesh.
-import type { Part } from "#engine/given";
+import type { Part, Spot } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Places } from "#engine/places";
 import type { Program } from "#engine/shader";
 import type { Rect, Shapes } from "#engine/shape";
 import type { Color, Full, Look, Paper, Skin } from "#skin/skin";
+
+export type { Spot } from "#engine/given";
 
 export interface Flesh {
   /** Fills in what goes beyond flat colors, from all looks that fit a box, the strongest last. */
@@ -34,11 +36,6 @@ export interface Css {
   readonly side?: (me: string, cell: Cell, skin: Skin) => string;
 }
 
-/** A box, by the part that it's in and its number there. */
-export interface Spot {
-  readonly part: Part;
-  readonly at: number;
-}
 /** Where the two things are that one sees of a switch. */
 export interface Switch {
   readonly track: Rect;

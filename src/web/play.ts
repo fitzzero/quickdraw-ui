@@ -3,6 +3,7 @@
 // it goes away, the HTML is the page.
 import { Arrival, PageSize, Paper, type PagePlace } from "#web/arrive";
 import { Faces } from "#web/faces";
+import { Foreign } from "#web/foreign";
 import { Hands, type Stage } from "#web/hands";
 import { isHidden, newPainter, type WebPainter } from "#web/painter";
 import { type Now, Picture, type Touched } from "#web/picture";
@@ -55,6 +56,8 @@ export class Player implements Stage {
   private isPlain: boolean;
   private isDrawn = false;
   private readonly faces: Faces;
+  /** Somebody else has written into the page, and only the browser can draw that. */
+  private readonly foreign: Foreign;
   /** A picture that code gives has come, and the page doesn't show it yet. */
   private hasCome = false;
   /** For which density, and for which zoom, the picture is made. */
@@ -88,6 +91,10 @@ export class Player implements Stage {
     this.arrive(false);
     this.hands.tops.stand();
     this.hands.catchUp(this.over.signal);
+    this.foreign = new Foreign(root, this, () => {
+      this.faces.checks?.others(this.twin.part);
+      this.frame();
+    });
     const turn = (): void => {
       this.hasCome = true;
       this.drawNow();
@@ -264,6 +271,7 @@ export class Player implements Stage {
     this.picture?.close();
     this.picture = undefined;
     this.twin = this.open(page);
+    this.twin.isForeign = this.foreign.isHere;
     // Its boxes are others, and a browser says anew what the mouse is on.
     this.touched = NOBODY;
     this.sheets.color(!this.isDrawn);
@@ -283,7 +291,8 @@ export class Player implements Stage {
     this.faces.checks?.begin(this.twin.part, this.root);
     // Phones have room for only a few of them. Where the browser draws, nobody needs one.
     clearTimeout(this.retry);
-    if (this.over.signal.aborted || this.painter || this.isPlain || isHidden()) {
+    const isAsked = !this.isPlain && !this.foreign.isHere;
+    if (this.over.signal.aborted || this.painter || !isAsked || isHidden()) {
       return;
     }
     if (this.tries > 0) {
@@ -426,7 +435,8 @@ export class Player implements Stage {
   /** Whether the engine can draw the page right now, and nobody wants the browser to do it. */
   private get canDraw(): boolean {
     const isAsked = !this.isPlain && !this.paper.isNow && !this.forced.matches;
-    const isReady = isAsked && this.size.isSeen && this.painter?.isReady() === true;
+    const canShow = isAsked && !this.foreign.isHere && this.size.isSeen;
+    const isReady = canShow && this.painter?.isReady() === true;
     // What the browser shows already stays until the engine shows it, too.
     return isReady && (this.isDrawn || !this.faces.isAhead);
   }
@@ -553,6 +563,7 @@ export class Player implements Stage {
     this.over.abort();
     this.hands.tops.end();
     this.watcher.disconnect();
+    this.foreign.close();
     this.sheets.letters.close();
     cancelAnimationFrame(this.asked);
     clearTimeout(this.retry);

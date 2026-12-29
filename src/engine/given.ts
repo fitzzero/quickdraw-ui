@@ -52,6 +52,11 @@ export interface Part {
   /** The menus outside of this row that are open for it right now, by their numbers on the page. */
   readonly open: Set<number>;
 }
+/** A box, by the part that it's in and its number there. */
+export interface Spot {
+  readonly part: Part;
+  readonly at: number;
+}
 export const newPart = (list: Cells): Part => ({
   list,
   values: undefined,

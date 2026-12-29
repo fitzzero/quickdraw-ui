@@ -3,7 +3,7 @@
 // instead (`isSmall` in place.ts, for both layouts). A size, `rest` or a place says otherwise. The twin's CSS
 // says the same, and a test holds the two together. This file knows no browser. How big words are,
 // it asks. Where a menu stands that belongs to a button, beside.ts says.
-import { isPicture, type Sits, type Way } from "#bones/place";
+import type { Sits, Way } from "#bones/place";
 import {
   type Home,
   homesOf,
@@ -41,6 +41,7 @@ import {
   isLifted,
   isScroller,
   leastOf,
+  showsWords,
 } from "#engine/page";
 import { further, lineHigh, linesIn, rowHigh } from "#engine/row";
 import type { Rect } from "#engine/shape";
@@ -129,12 +130,8 @@ export function layOutStanding(part: Part, ruler: Ruler): void {
   new Layout(ruler).placeStanding(part);
 }
 
-/**
- * Whether it shows words of its own. Those of a field say nothing about its size: somebody types them. And a picture's are
- * only heard.
- */
-const says = ({ part, cell: { at, box, holds, rows } }: Node): boolean =>
-  !rows && !holds && box.kind !== "field" && !isPicture(box.kind) && part.words[at] !== "";
+/** Whether its own words say how large it is. */
+const says = ({ part, cell }: Node): boolean => showsWords(cell) && part.words[cell.at] !== "";
 
 /** Whether its height comes from outside, whatever is inside of it. A list never has one of its own. */
 const isHeld = ({ cell }: Node): boolean => (cell.isShared && !cell.rows) || cell.size[1] >= 0;

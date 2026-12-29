@@ -532,6 +532,9 @@ export const isInHanging = ({ cells, scrollers }: Cells, { place }: Cell): boole
   place > 0 && isHanging(cells[scrollers[place - 1] ?? 0] as Cell);
 /** Whether it's a field for many lines. When there are more of them than fit, they roll in it. */
 export const isRolling = ({ rolls }: Cell): boolean => rolls !== undefined;
+/** Whether one sees words in it that stand on the page. In a field, somebody types them, and a picture's are only heard. */
+export const showsWords = ({ box, holds, rows }: Cell): boolean =>
+  !rows && !holds && box.kind !== "field" && !isPicture(box.kind);
 /** Both of these move what is in them, and cut it off at their edges. */
 const hasPlace = (cell: Cell): boolean => isScroller(cell) || isRolling(cell);
 /** Whether its padding stands one step further in. No other box gets smaller than its padding. */
