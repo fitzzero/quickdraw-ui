@@ -19,6 +19,7 @@ import {
 import { Gallery } from "./gallery";
 import type { State } from "./faces-app";
 import { colorsAt } from "./pictures";
+import { nothingFor, quiet } from "./waits";
 
 // Every worker has a server of its own, and in there one test runs after the other.
 const gallery = new Gallery();
@@ -62,7 +63,10 @@ always("one that doesn't come stays a letter", async (page, { isPlain }) => {
   const wanted = await looksTheSame(page, isPlain);
   await set(page, { people: all });
   await expect.poll(() => gallery.asked.size).toBe(3);
-  await page.waitForTimeout(200);
+  // The browser has given up on all of them.
+  const given = (): Promise<number> =>
+    page.evaluate(() => [...document.images].filter(({ complete }) => complete).length);
+  await expect.poll(given).toBe(3);
   expect(await page.locator("[data-picture=coming]").count()).toBe(3);
   expect((await looksTheSame(page, isPlain)).equals(wanted)).toBe(true);
   expect(await saidIn(page)).toEqual([]);
@@ -347,7 +351,7 @@ test("another page and another look keep what has come", async ({ page }) => {
   await set(page, { page: "Home" });
   expect(await page.locator("[data-picture=there]").count()).toBe(4);
   await wear(page, "other");
-  await page.waitForTimeout(400);
+  await quiet(page);
   await looksTheSame(page, false);
   // This one has names and crosses, and no such effects.
   await wear(page, "lines");
@@ -362,7 +366,7 @@ test("under the mouse, the edge of a picture looks the same, whoever draws it", 
   await open(page, { pictures: { Me: { src: gallery.at("photo"), says: "You" } } });
   await there(page, 1);
   await page.getByRole("button", { name: "You" }).hover();
-  await page.waitForTimeout(300);
+  await quiet(page);
   await looksTheSame(page, false);
 });
 
@@ -383,7 +387,7 @@ always(
     const areThere = (): Promise<boolean> =>
       page.evaluate(() => [...document.images].every(({ naturalWidth }) => naturalWidth > 0));
     await expect.poll(areThere).toBe(true);
-    await page.waitForTimeout(200);
+    await nothingFor(page, 200);
     expect(await page.evaluate(() => (window as unknown as { writes: unknown[] }).writes)).toEqual(
       [],
     );
@@ -406,18 +410,18 @@ test("one that comes costs one picture of the page, and none for a row out of si
   gallery.hold();
   await open(page, { people: [...near, ...others, far] as State["people"] }, { isShipped: true });
   await expect.poll(() => gallery.asked.size).toBe(4);
-  await page.waitForTimeout(300);
+  await quiet(page);
   const start = await now();
   // While they are on their way, nothing runs.
-  await page.waitForTimeout(500);
+  await nothingFor(page, 500);
   expect(await now()).toEqual(start);
   gallery.letGo(near[1]?.face?.src ?? "");
   await there(page, 1);
-  await page.waitForTimeout(300);
+  await quiet(page);
   expect((await now()).pictures).toBe(start.pictures + 1);
   gallery.letGo(far.face?.src ?? "");
   await there(page, 2);
-  await page.waitForTimeout(300);
+  await nothingFor(page, 300);
   expect((await now()).pictures).toBe(start.pictures + 1);
   // It has come all the same, so the row has it once it's in sight.
   await page.locator(".v").evaluate((list) => list.scrollTo(0, list.scrollHeight));
@@ -435,7 +439,7 @@ test("a hundred at the same moment cost only a few", async ({ page }) => {
   const src = (id: number): string => `data:image/svg+xml,${encodeURIComponent(svg(id))}`;
   await set(page, { people: all.map((one) => ({ ...one, face: { src: src(one.id), says: "" } })) });
   await there(page, 100);
-  await page.waitForTimeout(300);
+  await quiet(page);
   // One shows the new addresses, and the others whatever has come by then.
   expect((await now()).pictures - pictures).toBeLessThan(6);
 });

@@ -17,6 +17,7 @@ import { build } from "esbuild";
 import ts from "typescript";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Compiler } from "./compiler";
+import { pack } from "./package/pack";
 
 // The compiler reads some hundred files here, and npm copies as many.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -40,8 +41,9 @@ const blocksIn = (page: string): readonly (readonly [language: string, code: str
     language,
     code,
   ]);
+/** Around code that has such a fence itself, there is a longer one. */
 const withoutCode = (page: string): string =>
-  page.replaceAll(/^```[\s\S]*?^```$/gm, "").replaceAll(/`[^`\n]*`/g, "");
+  page.replaceAll(/^(`{3,})[\s\S]*?^\1$/gm, "").replaceAll(/`[^`\n]*`/g, "");
 
 describe("links", () => {
   /** As GitHub makes the address of a heading. */
@@ -88,6 +90,10 @@ describe("links", () => {
     });
     expect(missing).toEqual([]);
   });
+});
+
+it("what changes once the package is on npm still fits", () => {
+  execFileSync("git", ["apply", "--check", "docs/releasing.md"]);
 });
 
 describe("the small app", () => {
@@ -262,13 +268,8 @@ describe("an app outside of this repository", () => {
   let packed: readonly string[] = [];
   beforeAll(() => {
     // Exactly the files that npm takes out of a repository on GitHub.
-    const said = execFileSync("npm", ["pack", "--dry-run", "--json"], { encoding: "utf8" });
-    // Up to npm 11 it's a list, and from then on an object with names.
-    const [taken] = Object.values(
-      JSON.parse(said) as Record<string, { files: readonly { path: string }[] }>,
-    ).map((one) => one.files);
+    packed = pack(".", "--dry-run").files.map(({ path }) => path);
     const inside = join(home, "node_modules/@fitzzero/quickdraw-ui");
-    packed = taken?.map(({ path }) => path) ?? [];
     packed.forEach((path) => cpSync(path, join(inside, path)));
     ["drawing.ts", "main.ts"].forEach((name) => cpSync(`demo/dinner/${name}`, join(home, name)));
     LAB.forEach(([, code], at) => writeFileSync(join(home, `lab-${at}.ts`), code));

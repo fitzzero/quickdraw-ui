@@ -5,6 +5,7 @@ import {
   always,
   CHATS,
   go,
+  goAhead,
   lastOf,
   link,
   list,
@@ -21,6 +22,8 @@ import {
   turn,
 } from "./place";
 import type { Chat } from "./place-app";
+import { atRest, drawn, scrollAndRest } from "./talk";
+import { nothingFor, stretch, wheel } from "./waits";
 
 type Counted = { pictures: number };
 const MORE =
@@ -45,10 +48,9 @@ always(
     await expect(list(page)).toHaveCount(0);
     await go(page, "Chats", place);
     await expect(own).toBeFocused();
-    await page.waitForTimeout(200);
-    expect(await topOf(page)).toEqual([id, cut]);
     // It never was anywhere else.
-    await expect.poll(async () => (await seenIn(page)).length).toBeGreaterThan(3);
+    await expect.poll(async () => (await seenIn(page)).length).toBeGreaterThan(10);
+    expect(await topOf(page)).toEqual([id, cut]);
     expect(new Set(await seenIn(page))).toEqual(new Set([4321]));
     // Nobody had the focus in the first picture.
     await own.blur();
@@ -126,34 +128,24 @@ for (const [after, isThere] of [
     const place = await placeOn(page);
     await go(page, "Chat");
     await set(page, undefined);
-    await go(page, "Chats", place);
-    await expect(list(page).getByText("Chat 0")).toHaveCount(0);
-    await page.waitForTimeout(after);
-    await set(page, CHATS);
-    await page.waitForTimeout(100);
+    expect(await goAhead(page, place, CHATS, after)).not.toContain("Chat 0");
+    await nothingFor(page, 100);
     expect(await topOf(page)).toEqual(isThere ? top : ["Chat 0", expect.any(Number)]);
     expect(await scrolledTo(list(page))).toBe(isThere ? 4321 : 0);
   });
 }
 
-/** Turns the wheel, and waits until the page has heard of it. A slow machine says that some pictures later. */
-async function wheel(page: Page, across: number, down: number): Promise<void> {
-  const heard = await page.evaluateHandle(() => ({
-    wheel: new Promise((then) => {
-      window.addEventListener("wheel", then, { capture: true, passive: true, once: true });
-    }),
-  }));
+/** So long a page waits for its rows, in milliseconds. Whoever has to do something before that is over gets more time for it. */
+const LONG = 2000;
+async function wheelOver(page: Page, across: number, down: number): Promise<void> {
   await page.mouse.move(500, 300);
-  await page.mouse.wheel(across, down);
-  await heard.evaluate(async (all) => {
-    await all.wheel;
-  });
+  await wheel(page, across, down);
 }
 const HANDS: Readonly<Record<string, (page: Page) => Promise<unknown>>> = {
-  "turns the wheel": (page) => wheel(page, 0, 40),
+  "turns the wheel": (page) => wheelOver(page, 0, 40),
   "turns the wheel while the page gets another size": (page) =>
     Promise.all([
-      wheel(page, 0, 40),
+      wheelOver(page, 0, 40),
       page.locator("#app").evaluate((app) => {
         app.style.height = "500px";
       }),
@@ -167,10 +159,11 @@ for (const [does, hand] of Object.entries(HANDS)) {
     const place = await placeOn(page);
     await go(page, "Chat");
     await set(page, undefined);
+    await stretch(page, LONG, LONG);
     await go(page, "Chats", place);
     await hand(page);
     await set(page, CHATS);
-    await page.waitForTimeout(100);
+    await nothingFor(page, 100);
     expect(await scrolledTo(list(page))).toBeLessThan(100);
   });
 }
@@ -183,9 +176,10 @@ always(
     const place = await placeOn(page);
     await go(page, "Chat");
     await set(page, undefined);
+    await stretch(page, LONG, LONG);
     await go(page, "Chats", place);
     // A swipe to the side is how one goes back, and it can end only here.
-    await wheel(page, 40, 0);
+    await wheelOver(page, 40, 0);
     expect((await placeOn(page)).views).toEqual(place.views);
     await set(page, CHATS);
     expect(await topOf(page)).toEqual(top);
@@ -377,15 +371,16 @@ always("nobody gets pushed when the window gets another size", async (page) => {
     await page.locator("#app").evaluate((app, size) => {
       app.style.cssText = size;
     }, `width:${wide}px;height:${high}px`);
-    await page.waitForTimeout(150);
+    // A browser says so with its next picture.
+    await drawn(page);
+    await atRest(page);
   };
   for (const [name, by] of [
     ["Chats", 4321],
     ["Log", -4321],
   ] as const) {
     await go(page, name, "start", { chats });
-    await scrollTo(list(page), by);
-    await page.waitForTimeout(250);
+    await scrollAndRest(list(page), by);
     for (const [wide, high] of [
       [640, 600],
       [560, 420],
@@ -500,13 +495,21 @@ test("going back is one picture, with another skin, too", async ({ page }) => {
     };
   });
   await open(page, false);
+  /** So many there are once no more of them come. This page itself looks at each frame, so it never is quiet. */
+  const count = (): Promise<number> =>
+    page.evaluate(async () => {
+      const now = (): number => (window as unknown as Counted).pictures;
+      let last = now();
+      for (let left = 15; left > 0; left--) {
+        await new Promise(requestAnimationFrame);
+        [last, left] = now() === last ? [last, left] : [now(), 15];
+      }
+      return last;
+    });
   const pictures = async (what: () => Promise<void>): Promise<number> => {
-    const now = (): Promise<number> => page.evaluate(() => (window as unknown as Counted).pictures);
-    await page.waitForTimeout(100);
-    const before = await now();
+    const before = await count();
     await what();
-    await page.waitForTimeout(300);
-    return (await now()) - before;
+    return (await count()) - before;
   };
   await scrollTo(list(page), 4321);
   await more(page, "Chat 68").focus();

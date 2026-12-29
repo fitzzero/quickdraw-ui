@@ -1,6 +1,7 @@
 // The bars of a board, and its upper corners: where they stand, what they say, and what one does there with keys.
 import { expect, test } from "playwright/test";
 import { Board, KEYS } from "./board";
+import { enter } from "./waits";
 
 const DESK = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 780 };
@@ -57,8 +58,7 @@ test("a screen reader hears a toolbar, and the arrows go along it", async ({ pag
   await expect(board.part("tip")).toHaveRole("status");
   await expect(board.part("tip")).toHaveText(/^Pull draws a box/);
   // A tool that is chosen in "More" shows there.
-  await tools.getByRole("button", { name: "More" }).focus();
-  await page.keyboard.press("Enter");
+  await enter(tools.getByRole("button", { name: "More" }));
   await at("Link");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");

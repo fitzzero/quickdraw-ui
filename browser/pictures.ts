@@ -9,17 +9,24 @@ import {
 } from "playwright/test";
 
 /**
- * A photo of a page whose clock stands still, with all that has been drawn by now. Firefox only hands a canvas on with the next
- * picture of its real screen, and nobody waits for that one here: `requestAnimationFrame` belongs to the clock that the test has
- * stopped. So without this, a quick step now and then shows the picture before. The time of an animation goes on all the same.
+ * The browser has shown two more pictures on its real screen, and has said by then whatever it only says with those: that
+ * something is scrolled, or has another size. `requestAnimationFrame` belongs to the clock that a test has stopped, but the
+ * time of an animation goes on all the same.
  */
-export async function photoOf(page: Page, how?: PageScreenshotOptions): Promise<Buffer> {
-  await page.evaluate(async () => {
+export const onScreen = (page: Page): Promise<void> =>
+  page.evaluate(async () => {
     // It ends with one picture of the screen, and only the one after that comes when everything is handed on.
     for (let left = 2; left > 0; left--) {
       await document.body.animate([], 1).finished;
     }
   });
+/**
+ * A photo of a page whose clock stands still, with all that has been drawn by now. Firefox only hands a canvas on with the next
+ * picture of its real screen, and nobody waits for that one here. So without this, a quick step now and then shows the picture
+ * before.
+ */
+export async function photoOf(page: Page, how?: PageScreenshotOptions): Promise<Buffer> {
+  await onScreen(page);
   return page.screenshot(how);
 }
 
@@ -207,9 +214,14 @@ function findMoved({
       found.push(`${x},${y}`);
     }
   };
+  // Nearly all of them are the same number in both, and then nothing is left to look at. With three pixels for each one of the
+  // page, that's nine million in a picture.
+  const [here, there] = [new Uint32Array(one.data.buffer), new Uint32Array(other.data.buffer)];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      look(x, y);
+      if (here[y * width + x] !== there[y * width + x]) {
+        look(x, y);
+      }
     }
   }
   return { pixels: found.length, total: width * height, first: found.slice(0, 8) };

@@ -3,6 +3,7 @@ import { expect, test } from "playwright/test";
 import type { TriedLab } from "../demo/tried/main";
 import { drawnBy, flip, openPage } from "./pages";
 import { expectFaces, expectSame } from "./pictures";
+import { PATIENT } from "./waits";
 
 const PICTURES = 40;
 
@@ -16,7 +17,7 @@ for (const [what, asked] of [
   test(`both lay out ${what} the same way`, async ({ page, browserName }) => {
     await page.goto(`/same/index.html?${asked}`);
     const result = page.locator("#result[data-different]");
-    await expect(result).toBeAttached({ timeout: 50_000 });
+    await expect(result).toBeAttached(PATIENT);
     console.log(`${browserName}: ${await result.textContent()}`);
     expect(await result.getAttribute("data-different")).toBe("0");
     // Nobody sees half a pixel. But on a screen with one pixel for each, the two agree to the hundredth.

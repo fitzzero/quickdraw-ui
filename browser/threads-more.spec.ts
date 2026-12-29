@@ -17,6 +17,7 @@ import {
   turn,
   words,
 } from "./talking";
+import { nothingFor, PATIENT } from "./waits";
 
 test.use({ contextOptions: { reducedMotion: "reduce" } });
 
@@ -119,7 +120,7 @@ test("a word that hasn't arrived stays there, and goes once more", async ({ page
     () => (window as unknown as Bench).agent.table.talks.threads[0]?.id ?? "",
   );
   await tell(page, { id: "2", thread, says: "I am" }, "Ben");
-  await page.waitForTimeout(100);
+  await nothingFor(page, 100);
   await expect(words(ada)).toHaveCount(1);
   await turn(page, true);
   await expect(words(ada)).toHaveText(["Is anybody there?", "I am"]);
@@ -295,7 +296,7 @@ test("the lab's own board has threads as well, and an agent asks something there
   await board.draw("Page", [40, 80], [280, 560]);
   await expect(board.part("asked button")).toHaveText(
     "An agent asks: What happens here, and who needs it the most?",
-    { timeout: 15_000 },
+    PATIENT,
   );
   await board.part("asked button").click();
   await expect(pins(board)).toHaveText(["1"]);

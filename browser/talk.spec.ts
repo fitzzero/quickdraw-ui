@@ -355,7 +355,7 @@ always("what comes with one's own press is one's own, and nothing else is", asyn
     await scrollUp(page, 1000);
     await keeps(page, async () => {
       await afterPress(page, `It comes ${when}`, when);
-      await page.waitForTimeout(150);
+      await expect(messages(page).locator(".r").last()).toContainText(`It comes ${when}`);
     });
   }
   // Somebody else was quicker, and the page didn't show that yet.

@@ -9,13 +9,14 @@ One language for drawing an interface, and one engine that runs the drawing on t
 ```bash
 bun install
 bun run dev            # the lab on http://localhost:3061: all that is drawn here, in all its looks
-bun run check          # the six below, as CI runs them
+bun run check          # the seven below, as CI runs them
 bun run format:check   # `bun run format` puts it right
 bun run lint
 bun run typecheck      # once for everything, once for the shared files without a browser
 bun run test
 bun run size           # what an app downloads for each part, since `dev` and against its budget
 bun run site           # the public page into site/: the same demos, as files. A release sends it out
+bun run package        # what npm gets, into npm/, and a try of it in an empty app. A release sends that out, too
 
 bun run look office    # what is still wrong with a look in garden/, and pictures of it
 
@@ -24,7 +25,7 @@ bun run test:browser   # the demo pages in all three. For less: -- --project "fi
 
 bun run pictures       # the film in README.md and the pictures in docs/, made anew. It needs ffmpeg
 
-bun run changes        # for whoever cuts a release: the files in changes/ go into CHANGELOG.md
+bun run changes        # for whoever cuts a release: the files in changes/ go into CHANGELOG.md, and the version goes up
 ```
 
 Always `bun run <script>`. A bare `bun test` starts bun's own test runner instead of ours.
@@ -36,6 +37,7 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **Never add `dom` to `tsconfig.shared.json`.** TypeScript suggests it when a shared file uses `document` or `window`. The file is wrong then, not the config.
 - **No dependencies at run time.** Tools go into `devDependencies`.
 - **The package is its source.** Nothing gets built, and apps compile these files themselves. So use nothing newer than TypeScript 5.9.
+- **Only npm gets JavaScript,** and `bun run package` makes that in `npm/`, with a `package.json` of its own. It takes the parts from `exports`, so a new one comes along by itself, and `exports` here always leads to `src`. [docs/releasing.md](docs/releasing.md) has the rest.
 - **No script called `prepare`, `build` or `install`** in `package.json`. An app takes the package from GitHub, and with one of these npm 10 and pnpm refuse it, and npm 11 loads all of our tools first. bun runs `postprepare` in a checkout, so that's where ours stand.
 - **Import `#engine/shape`,** never `../engine/shape` and never with an ending such as `.ts` or `.js`. Every other form breaks in some app's tools.
 - **Color means somebody.** Everything is drawn in one ink (`src/skin/ink.ts`), and only other people and agents have a color (`PEOPLE` in `src/web/board/tint.ts`). So a new part of a board takes its colors from `Tint`, and has none of its own. What somebody can press says so with a bright edge.
@@ -98,5 +100,6 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **What an element says about its box stands in `saidOf`** (`src/twin/html.ts`), once for both: the page as text, and the page that runs.
 - **No CSS rule such as `* ~ *`.** With one, a browser looks at the whole page again for every new row.
 - **A new part** is a line under `exports` in `package.json`, and a budget in `size-limits.json`. Most have a folder of their own in `src`.
+- **A browser test waits for the thing itself, and never for a time.** On a busy machine, whatever takes 200 ms elsewhere isn't there yet, and then a job is red although nothing is broken. `browser/waits.ts` has what one waits for: `quiet`, `stops`, `wheel` and `focus`. Whoever says that nothing happens takes `nothingFor`, and `scripts/waits.test.ts` refuses all else.
 - **A test compares a photo once it's on the screen.** Firefox hands a canvas on with the next real picture of its screen, and a test that has stopped the clock of a page doesn't wait for one. So a photo comes from `photoOf` (`browser/pictures.ts`), also the one that others are compared with. With `"layout.frame_rate": 10` in `browser/playwright.config.ts`, Firefox shows for certain who has forgotten that.
 - **Several people build at once,** so a pull request leaves alone what all of them would touch. What changes for an app goes into a file of its own in `changes/`, never into `CHANGELOG.md`. And `size-limits.json` only changes when a budget is used up. How much larger a part got stands in the summary of the pull request's `check` job.

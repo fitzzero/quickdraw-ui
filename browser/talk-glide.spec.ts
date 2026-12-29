@@ -412,8 +412,8 @@ test("whoever has scrolled up stays there, whatever else happens while some stil
   await expectNone(page);
 });
 
-/** Rows are so slow in this one that they're still on their way after 20 pictures, also on a busy machine. */
-const SLOW: Skin = { ...bones, many: { ...bones.many, moves: 3000 } };
+/** Rows are so slow in this one that they're still on their way after 20 pictures, also where each of those takes a second. */
+const SLOW: Skin = { ...bones, many: { ...bones.many, moves: 30_000 } };
 for (const up of [0, 300, 1234]) {
   test(`somebody pulls the edge of the window while some still glide, ${up} pixels from the end`, async ({
     page,

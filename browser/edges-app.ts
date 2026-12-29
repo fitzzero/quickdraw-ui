@@ -4,8 +4,16 @@ import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
 import { bones, type Skin } from "@fitzzero/quickdraw-ui/skin";
 import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 
+/**
+ * The two buttons share the page, and each ends in the middle of a pixel. Their words don't say how wide they are, because
+ * those are as wide as the fonts of a machine make them. And when a box ends between a quarter and a half of a pixel, Firefox
+ * lets its fill stand out from behind an edge that one sees through.
+ */
 const Page = drawing({
-  Home: screen({ Bar: row({ Plain: button("Plain"), Off: button("Off") }), Box: column.high(60) }),
+  Home: screen({
+    Bar: row({ Plain: button("Plain").rest, Off: button("Off").rest }),
+    Box: column.high(60),
+  }),
 });
 const nothing = (): void => undefined;
 const [FILL, NONE, HALF] = [0xc2410cff, 0, 0x1d4ed880];

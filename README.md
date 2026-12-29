@@ -151,4 +151,4 @@ These pages come along with the package, without their pictures, in `node_module
 - [A board in an app](docs/board.md), and [a server for boards](docs/server.md) with people and agents at them.
 - [Speed](docs/speed.md): what an app downloads, long lists, and how to measure.
 - [A whole app that runs on it](https://github.com/fitzzero/quickdraw-chat/tree/dev/apps/web-experimental): several pages, two looks, live data and a router.
-- [VISION.md](VISION.md): the idea, and the road ahead. [CONTRIBUTING.md](CONTRIBUTING.md): the folders, and how a change gets in. The license is [MIT](LICENSE).
+- [VISION.md](VISION.md): the idea, and the road ahead. [CONTRIBUTING.md](CONTRIBUTING.md): the folders, and how a change gets in. [Releasing](docs/releasing.md): how a release goes. The license is [MIT](LICENSE).

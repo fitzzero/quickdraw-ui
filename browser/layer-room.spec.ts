@@ -1,8 +1,9 @@
 // Where the editor of a layer stands, and when: it opens and closes, makes room for what it's about, is a sheet on a phone, and
 // leaves the board alone while a hand pulls. And the menu at the hand, which does the same.
 import { expect, type Locator, test } from "playwright/test";
-import { Board, keyboardOf } from "./board";
+import { Board, keyboardOf, RESTS } from "./board";
 import { field, item, layer, lineOf, named, PLACES, TEXT } from "./editor";
+import { nothingFor, PATIENT } from "./waits";
 
 const DESK = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 780 };
@@ -206,7 +207,7 @@ test("a finger that rests on a box asks the same", async ({ page, browserName })
   const board = await Board.with(page, TEXT, {}, true);
   const at = await board.spot("Hoard.Dragon", 0.2, 0.8);
   await board.down(at);
-  await expect(item(board, "Delete")).toBeVisible();
+  await expect(item(board, "Delete")).toBeVisible(PATIENT);
   await board.up();
   // It stays when the finger goes up, and one that moves carries the box as ever.
   await expect(item(board, "Delete")).toBeVisible();
@@ -215,7 +216,8 @@ test("a finger that rests on a box asks the same", async ({ page, browserName })
   const before = await board.kept();
   await board.down(at);
   await board.move(at, [at[0], at[1] + 160]);
-  await page.waitForTimeout(700);
+  // A finger of a test only rests after ten times as long.
+  await nothingFor(page, RESTS * 10 + 200);
   await expect(board.part("popup")).toBeHidden();
   await board.up();
   expect(await board.kept()).not.toEqual(before);

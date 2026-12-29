@@ -38,6 +38,14 @@ jobs:
         with:
           bun-version-file: package.json
 
+      # Without a number of its own, npm would get nothing of a release, and nobody would notice.
+      - if: github.base_ref == 'main'
+        run: |
+          if find changes -name '*.md' ! -name README.md | grep .; then
+            echo '::error::This release has no number for these changes yet. Run "bun run changes", see docs/releasing.md.'
+            exit 1
+          fi
+
       # Without scripts: CI needs neither the git hook nor the agent skills.
       - run: bun install --frozen-lockfile --ignore-scripts
 
@@ -55,6 +63,9 @@ jobs:
       # The public page. Only pages.yml sends it out, with a release.
       - run: bun run site
 
+      # What npm gets, and a small app that takes it. Only publish.yml sends it out, with a release.
+      - run: bun run package
+
   # The demo pages in Chrome, Firefox and Safari's engine: is a page the same page, whether the
   # browser lays it out and draws it, or our engine? Several machines share each of them, side by side.
   browser-shards:
@@ -66,14 +77,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { browser: chromium, shard: 1, total: 3 }
-          - { browser: chromium, shard: 2, total: 3 }
-          - { browser: chromium, shard: 3, total: 3 }
+          - { browser: chromium, shard: 1, total: 2 }
+          - { browser: chromium, shard: 2, total: 2 }
           # Without a graphics card, it only has WebGL where there is a screen to ask, and xvfb is one.
           - { browser: firefox, shard: 1, total: 2, screen: xvfb-run --auto-servernum }
           - { browser: firefox, shard: 2, total: 2, screen: xvfb-run --auto-servernum }
-          - { browser: webkit, shard: 1, total: 2 }
-          - { browser: webkit, shard: 2, total: 2 }
+          - { browser: webkit, shard: 1, total: 3 }
+          - { browser: webkit, shard: 2, total: 3 }
+          - { browser: webkit, shard: 3, total: 3 }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -103,8 +114,12 @@ jobs:
           fi
 
       - run: ${{ matrix.screen }} bun run test:browser --project "${{ matrix.browser }}*" --shard=${{ matrix.shard }}/${{ matrix.total }}
+        env:
+          # A machine gets a block of the tests in their order, and in some blocks they take longer. So these say how many of
+          # them each one gets, or one would be done long before the other. The end of each log says how long it took.
+          PWTEST_SHARD_WEIGHTS: ${{ fromJSON('{"chromium":"54:46","firefox":"58:42","webkit":"31:40:29"}')[matrix.browser] }}
 
-      # For each failed test both pictures, and a trace to step through.
+      # For each failed test both pictures, a photo of its last moment, and a trace to step through.
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
