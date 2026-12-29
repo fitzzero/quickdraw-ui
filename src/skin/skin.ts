@@ -190,6 +190,23 @@ export interface BoxLook extends Omit<Look, keyof Colors | "more">, More {
   /** So many pixels one sees of its side, below its lower edge. */
   readonly thick?: number;
 }
+/** By so many degrees something can stand turned. With more, nobody reads what is on it. */
+export type Degrees =
+  | (1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10)
+  | (11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20);
+/** A box that stands at an angle: its front looks so many degrees to your left or right, and up or down. */
+export type Turned = Readonly<Partial<Record<"left" | "right" | "up" | "down", Degrees>>>;
+/** On a page that is narrower than this, everything lies flat. That's a phone. */
+export const NARROW = 600;
+/** From so many degrees on, the words on something have to lie on it. Below that, they stay as sharp as at rest. */
+export const STEEP = 4;
+export const isSteep = ({ turned = {} }: { readonly turned?: Turned | undefined }): boolean =>
+  Object.values(turned).some((degrees) => degrees >= STEEP);
+/** What a look can only say about a single box, by its address. */
+export interface OwnLook extends BoxLook {
+  /** Everything on it goes along. On a phone, on paper, and for whoever wants less motion, it lies flat. */
+  readonly turned?: Turned;
+}
 /** The same in the dark, where nothing but colors is another one. */
 export interface DarkLook extends DarkState {
   readonly hover?: DarkState;
@@ -211,6 +228,8 @@ export type LookPaper = Omit<Paper, "ground" | "board" | "behind" | "shadow"> & 
 };
 /** A whole look: one file, and nothing in it says what is there. */
 export interface WholeLook extends Looks<BoxLook> {
+  /** A single box, by its address. */
+  readonly boxes?: Readonly<Record<string, OwnLook>>;
   readonly name: string;
   readonly paper: LookPaper;
   readonly behind: Behind;
@@ -251,6 +270,8 @@ export interface Full {
   readonly reach?: number;
   /** So much one sees of its side. */
   readonly thick?: number;
+  /** By so many degrees it stands turned. */
+  readonly turned?: Turned;
 }
 /** A halo with its color. How much of that one sees says how strong it is. */
 export interface Shine {

@@ -25,9 +25,13 @@ import {
   isScroller,
   type Page,
   prepare,
+  prepareFor,
+  scrollerOf,
 } from "#engine/page";
+import { asLook } from "#flesh/dress";
 import { bones } from "#skin/bones";
 import { larger, withoutNames } from "#skin/skin";
+import { dress } from "#solid/dress";
 
 const pageOf = (tree: Tree, address: string): Page => prepare(tree, address, bones);
 const names = ({ cells }: Cells): readonly string[] => cells.map(({ box: { name } }) => name);
@@ -327,6 +331,61 @@ it("knows in which box that scrolls each box stands", () => {
   });
   // A row counts for itself.
   expect(places(cell(page, "Chat").rows as Cells)).toEqual({ Chat: 0, Name: 1 });
+});
+
+it("gives a box that code places a number for itself and all that is on it, behind those that scroll", () => {
+  const home = drawing({
+    Home: screen.scrolls({
+      Scene: picture.high(200),
+      Clock: column.placed({ Time: text, Days: row.scrolls({ Day: text("Mo") }) }),
+      Strip: row.scrolls({ Tag: text("Tag"), Mark: column.placed({ Says: text }) }),
+      Name: button.many.placed,
+      Pick: column.over("Home")({ Hand: text.placed }),
+    }),
+  });
+  const page = pageOf(home, "Home");
+  const places = Object.fromEntries(page.cells.map((one) => [one.box.name, one.place]));
+  expect(page.scrollers.map((at) => page.cells[at]?.box.name)).toEqual([
+    ...["Home", "Days", "Strip", "Pick"],
+  ]);
+  expect(page.placed.map(({ at, around }) => [page.cells[at]?.box.name, around])).toEqual([
+    ...[["Clock", 1] as const, ["Mark", 3] as const, ["Hand", 4] as const],
+  ]);
+  expect(places).toEqual({
+    ...{ Home: 0, Scene: 1, Clock: 5, Time: 5, Days: 5, Day: 2, Strip: 1, Tag: 3 },
+    // A list whose rows get a place each stands where it is.
+    ...{ Mark: 6, Says: 6, Name: 1, Pick: 0, Hand: 7 },
+  });
+  // Whoever asks what scrolls such a box gets the same answer as for the box beside it.
+  const scroller = (name: string): string | undefined =>
+    scrollerOf(page, cell(page, name).place)?.box.name;
+  expect(["Time", "Day", "Says", "Hand", "Pick"].map(scroller)).toEqual([
+    ...["Home", "Days", "Strip", "Pick", undefined],
+  ]);
+  // The rows of such a list aren't counted by their height, and none of them is left out.
+  expect(cell(page, "Name").pitch).toBeUndefined();
+  // On a board there is no code that could give a place to anything.
+  expect(prepareFor(home, "Home", bones, null).placed).toEqual([]);
+});
+
+it("lets a panel stand turned on a page, and lays it flat where it's the page itself or lies on top of one", () => {
+  const home = drawing({
+    Home: screen({ Side: column({ Item: row.many({ Name: text }) }) }),
+    "Home phone": screen({ Side: same("Home.Side").over("Home phone").at("left") }),
+  });
+  const turned = { right: 7 } as const;
+  const skin = dress(home, {
+    ...{ ...asLook(bones), name: "x" },
+    boxes: { "Home.Side": { turned }, Item: { turned: { up: 3 } } },
+  });
+  const lookOn = (address: string, name: string): unknown =>
+    cell(prepare(home, address, skin), name).look.turned;
+  expect(lookOn("Home", "Side")).toEqual(turned);
+  expect(lookOn("Home phone", "Side")).toBeUndefined();
+  expect(lookOn("Home.Side", "Side")).toBeUndefined();
+  // A row can stand turned as well, and it's the first box of its own list.
+  const { rows } = cell(prepare(home, "Home", skin), "Item");
+  expect(rows?.cells[0]?.look.turned).toEqual({ up: 3 });
 });
 
 it("knows which boxes stand in one that opens at its end", () => {

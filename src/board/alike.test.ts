@@ -324,6 +324,7 @@ function anyChange(dice: Dice, tree: Tree, box: string, into: string): Change {
     ...[{ many: true }, { rest: true }, { scrolls: true }, { disabled: true }, { on: true }],
     ...[{ at: dice.pick(PLACES) }, { onlyIn: "empty" }, { example: true }, { over: any() }],
     ...[{ same: "Round" }, { same: "Square" }, { near: [{ side: "below", to: any() }] }],
+    ...[{ placed: true }],
   ] as const;
   return dice.pick<Change>([
     ...facts.map((one): Change => ({ do: "set", box, facts: one })),

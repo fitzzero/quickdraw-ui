@@ -210,3 +210,14 @@ it("has nothing of its element in the sizes and colors of a page, and a flat loo
   expect(hands(flat)).not.toContain("canvas");
   expect(colors(page)).not.toContain("canvas");
 });
+
+it("lets a panel stand turned before any code comes, and no other box", () => {
+  const boxes = { ...LOOK.boxes, Card: { ...THICK, turned: { left: 6 } } } as const;
+  const turned = hands(pageOf(dress(Page, { ...LOOK, boxes })));
+  const all = [...turned.matchAll(/\.qd:not\(\.flat\) (\.b\d+)\{transform:matrix3d\(/g)];
+  expect(all.map(([, name]) => name)).toEqual([`.b${idOf("Card")}`]);
+  expect(hands(page)).not.toContain("matrix3d");
+  // How large everything is, and which color it has, knows nothing of that.
+  const dressed = pageOf(dress(Page, { ...LOOK, boxes }));
+  expect(`${sizes(dressed)}${colors(dressed)}`).not.toContain("matrix3d");
+});

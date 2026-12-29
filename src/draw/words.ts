@@ -83,6 +83,11 @@ interface Words<K extends Start, F extends string, H extends boolean>
   below<const A extends string>(box: A, distance?: number): Next<K, F | `near ${A}`, H>;
   /** Its front looks this many degrees to your left or right. */
   turned(degrees: number, side: "left" | "right"): Next<K, F, H>;
+  /**
+   * Where one sees it, code says that draws on the same page: a name at its line in a chart, or a word in a scene. Until then,
+   * it isn't there. It keeps its room among the others.
+   */
+  readonly placed: Next<K, F | "placed", H>;
   /** It's there only in this state of the box around it. */
   onlyIn<const S extends string>(state: S): Next<K, F | `only in ${S}`, H>;
   /** An arrow to a box of this drawing: `.to("Ask", "opens")`. Where a link leads, code says. */

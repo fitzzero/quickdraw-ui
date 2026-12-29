@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { writeText } from "#bones/text";
-import type { BoxLook, LookPaper, TouchLook, WholeLook } from "#skin/skin";
+import type { LookPaper, OwnLook, TouchLook, WholeLook } from "#skin/skin";
 import YourChats from "../../drawings/your-chats";
 import { Compiler } from "../../scripts/compiler";
 
@@ -23,7 +23,7 @@ it("shows a whole look that the compiler takes", () => {
 });
 
 /** Whoever adds a word also writes it on the page. */
-type Word = keyof BoxLook | keyof LookPaper | keyof TouchLook | keyof WholeLook;
+type Word = keyof OwnLook | keyof LookPaper | keyof TouchLook | keyof WholeLook;
 const WORDS: Readonly<Record<Word, true>> = {
   ...{ name: true, words: true, names: true, behind: true, paper: true, dark: true },
   ...{ kinds: true, many: true, low: true, inOver: true, over: true, boxes: true },
@@ -32,7 +32,7 @@ const WORDS: Readonly<Record<Word, true>> = {
   ...{ round: true, line: true, middle: true, moves: true },
   ...{ crossed: true, fill: true, edge: true, glow: true, light: true, ms: true },
   ...{ hover: true, press: true, on: true, off: true },
-  ...{ thick: true, rises: true, leans: true },
+  ...{ thick: true, rises: true, leans: true, turned: true },
 };
 it("has every word that a look can say", () => {
   const missing = Object.keys(WORDS).filter((word) => !new RegExp(`\`${word}\\b`).test(WORDS_PAGE));

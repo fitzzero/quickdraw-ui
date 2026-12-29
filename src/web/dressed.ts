@@ -2,8 +2,9 @@
 // them, and whoever draws more than flat colors.
 import type { Dresser, Spot } from "#engine/flesh";
 import type { Pen } from "#engine/part";
-import { newPen } from "#web/pen";
+import { finenessOf } from "#web/angles";
 import type { Gliding } from "#web/gliding";
+import { newPen } from "#web/pen";
 import type { Pictures } from "#web/pictures";
 import { newRuler, type WebRuler } from "#web/ruler";
 
@@ -34,5 +35,14 @@ export function dressed(
   dresser?.touch(hovered, held);
   const isSketched: Pen["isSketched"] = (part, cell) =>
     twin.faces?.sketched.isIn(part, cell) === true;
-  return { ruler, dresser, pen: { ...newPen(twin, ruler, pictures, skin), dresser, isSketched } };
+  const own = newPen(twin, ruler, pictures, skin);
+  const write: Pen["write"] = (part, cell, ink, shapes) => {
+    pictures.fine = finenessOf(twin, part, cell.at);
+    own.write(part, cell, ink, shapes);
+  };
+  const name: Pen["name"] = (part, cell, shapes) => {
+    pictures.fine = finenessOf(twin, part, cell.at);
+    own.name(part, cell, shapes);
+  };
+  return { ruler, dresser, pen: { ...own, write, name, dresser, isSketched } };
 }

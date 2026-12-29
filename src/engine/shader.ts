@@ -80,12 +80,14 @@ void main() {
   ${does}
   vec2 side = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   vec2 corner = mix(box.xy, box.zw, side) + (side * 2.0 - 1.0) * reach;
+  // What cuts off the place around it does so here as well. Its own corners stay where they are.
+  vec4 most = seen;
   if (last.z > 0.0) {
     vec4 around = texelFetch(places, ivec2(1, int(last.z)), 0);
     around = still == 1.0 ? floor(around + HALF) : around;
-    corner = clamp(corner, around.xy, max(around.xy, around.zw));
+    most = vec4(max(seen.xy, around.xy), min(seen.zw, around.zw));
   }
-  point = clamp(corner, seen.xy, max(seen.xy, seen.zw));
+  point = clamp(corner, most.xy, max(most.xy, most.zw));
   gl_Position = vec4(point / screen * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
 }`;
 export const VERTEX = vertexWith({ declares: "", does: "" });

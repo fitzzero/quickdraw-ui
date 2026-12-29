@@ -1,0 +1,74 @@
+// What code draws into a picture, and the boxes that it gives a place there. Such a box takes its element along, as a name does
+// that goes with its line in a chart. So the browser itself knows where each of them is: a press, the ring around the focus
+// and marked words belong to what one sees there. One that has no place isn't there for anybody: no key gets to it, and nobody
+// hears it.
+import type { Scene } from "#engine/frame";
+import type { Sketches } from "#engine/sketch";
+import type { Twin } from "#web/twin";
+
+/** What an element is told that has no place. */
+const GONE = "gone";
+/** In steps of a 64th of a pixel, as a browser counts them itself. */
+const short = (size: number): number => Math.round(size * 64) / 64;
+
+export class Seating {
+  private readonly twin: Twin;
+  /** What each element was told last, and what it's going to be told with this picture. */
+  private told: ReadonlyMap<HTMLElement, string> = new Map();
+  private next = new Map<HTMLElement, string>();
+  constructor(twin: Twin) {
+    this.twin = twin;
+  }
+  /** Another picture begins. */
+  begin(): void {
+    this.next = new Map();
+  }
+  /** Whoever looks after all that code draws by itself, if there is any. */
+  get sketches(): Sketches | undefined {
+    return this.twin.faces?.sketched.own;
+  }
+  readonly sketchedIn: Scene["sketchedIn"] = (part, at) => this.sketches?.shapesIn(part, at);
+  readonly seatOf: Scene["seatOf"] = (part, at, row) =>
+    this.sketches?.seatOf(part, at, row && this.twin.listAt(part, at)?.idOf(row));
+  readonly sits: Scene["sits"] = (part, at, by) => {
+    const [x, y] = by?.map(short) ?? [];
+    const says = by ? (x === 0 && y === 0 ? "" : `${x}px ${y}px`) : GONE;
+    this.next.set(this.twin.elementAt(part, at), says);
+  };
+  /** All of them are where the picture has them. Says whether any has gone somewhere since the last one. */
+  settle(): boolean {
+    const { told, next } = this;
+    let hasMoved = false;
+    for (const element of told.keys()) {
+      if (!next.has(element)) {
+        tell(element, "");
+      }
+    }
+    for (const [element, says] of next) {
+      if ((told.get(element) ?? "") !== says) {
+        tell(element, says);
+        hasMoved = true;
+      }
+    }
+    this.told = next;
+    return hasMoved;
+  }
+  /** The browser draws the page, and all of them stand where the layout has them. */
+  rest(): void {
+    this.begin();
+    this.settle();
+  }
+  /** Does something while all of them are there. */
+  atRest<T>(then: () => T): T {
+    const { told } = this;
+    this.rest();
+    const result = then();
+    this.next = new Map(told);
+    this.settle();
+    return result;
+  }
+}
+function tell({ style }: HTMLElement, says: string): void {
+  style.translate = says === GONE ? "" : says;
+  style.visibility = says === GONE ? "hidden" : "";
+}

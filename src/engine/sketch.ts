@@ -3,8 +3,10 @@
 //
 // The engine, the twin and the player only know these words. A sketch brings along whatever it takes, as a dressed look does,
 // so an app without one loads none of it.
+import type { Place } from "#bones/tree";
 import { isObject, type Part } from "#engine/given";
 import type { Lights } from "#engine/lights";
+import type { Id } from "#engine/list";
 import { type Cell, isFace } from "#engine/page";
 import type { Program } from "#engine/shader";
 import type { Point, Rect, Shapes } from "#engine/shape";
@@ -24,10 +26,28 @@ export interface Sketch {
 export interface Kit {
   /** Draws light and glass. */
   readonly program: Program;
-  /** Somebody who looks after them. `report` hears what goes wrong in the code of an app. */
-  readonly newSketches: (report: (error: unknown) => void) => Sketches;
+  /** Somebody who looks after them. */
+  readonly newSketches: (host: Host) => Sketches;
+}
+/** Whoever runs the page that they are on. */
+export interface Host {
+  /** The page with what code gave to it. */
+  readonly page: () => Part;
+  /** The row of the item with this `id` in a list, by the number of that. */
+  readonly rowWith: (part: Part, at: number, id: Id) => Part | undefined;
+  /** Hears what goes wrong in the code of an app. */
+  readonly report: (error: unknown) => void;
 }
 
+/** How a box of the drawing stands at a point. */
+export interface Placing {
+  /** Of a list, the row of the item with this `id`. */
+  readonly id?: Id;
+  /** Which point of the box lies there, such as `"left"` for the middle of its left edge. Without it, that's its middle. */
+  readonly from?: Place;
+  /** How much one sees of it, from 0 to 1. */
+  readonly much?: number;
+}
 /** What a sketch has to know for one picture. */
 export interface Room extends Pick<Rect, "wide" | "high"> {
   /** In milliseconds. It goes on evenly, and says nothing about the time of day. */
@@ -36,7 +56,28 @@ export interface Room extends Pick<Rect, "wide" | "high"> {
   readonly isCalm: boolean;
   /** The colors of the look that belong to no box, such as that of words. */
   readonly paper: Paper;
+  /**
+   * Gives a box of the drawing that is `placed` its place, by its name there: `place("Name", [x, y], { id, from: "left" })`. It
+   * counts from the corner of what code draws into. A box that gets no place in a picture isn't there.
+   */
+  readonly place: (name: string, at: Point, how?: Placing) => void;
+  /** How large such a box is. Nobody knows that where a browser draws the page, or for one that isn't there. */
+  readonly sizeOf: (name: string, id?: Id) => Pick<Rect, "wide" | "high"> | undefined;
 }
+/** Where code wants a box. */
+export interface Seat {
+  /** It counts from the corner of the box with this number, which code draws into. With 0, that's the page. */
+  readonly by: number;
+  readonly at: Point;
+  /** Which point of it lies there. Both go from 0, at its left or upper edge, to 1. */
+  readonly from: Point;
+  readonly much: number;
+}
+/** What a sketch gets where nobody can bring a box anywhere. They stand where the layout has them. */
+export const AT_REST: Pick<Room, "place" | "sizeOf"> = {
+  place: () => undefined,
+  sizeOf: () => undefined,
+};
 /** What a hand does with a sketch. All places count from the corner of its box, in pixels of the page. */
 export type Heard =
   /** The mouse is here now, or nowhere in it any more. A finger is only somewhere while it's down. */
@@ -58,26 +99,35 @@ export interface Live {
   readonly hear?: (heard: Heard) => boolean;
 }
 
-/** Looks after all sketches of a page. `home` is the part of the page that has the box, and `at` its number there. */
+/** Looks after all sketches of a page. Each is in a box of a part, and `at` is the number of that. */
 export interface Sketches {
-  /** Code has given this to a box. Says whether one sees that. */
-  readonly follow: (home: object, at: number, sketch: Sketch) => boolean;
-  /** What one sees of it in this picture. Only what has changed is drawn anew. */
-  readonly shapesOf: (home: object, at: number, sketch: Sketch, room: Room) => Shapes;
-  /** The same as HTML. */
-  readonly htmlOf: (home: object, at: number, sketch: Sketch, room: Room) => string;
+  /** What lies behind the page from here on. It belongs to the box of the page itself. */
+  readonly lie: (behind: Sketch | undefined) => void;
+  /** What code draws into a box, or behind the page whose box this is. */
+  readonly sketchIn: (part: Part, cell: Cell) => Sketch | undefined;
+  /** Code has given this to a box, or once more. Says whether one sees that. */
+  readonly follow: (part: Part, at: number, sketch: Sketch) => boolean;
+  /** Another picture begins. Without anything, the browser draws the page. */
+  readonly begin: (now?: Moment) => void;
+  /** What one sees in a box in this picture. Only what has changed is drawn anew. */
+  readonly shapesIn: (part: Part, at: number) => Shapes | undefined;
+  /** The same as HTML, for a box that has this size there. Nothing comes back for one that nobody draws into. */
+  readonly htmlIn: (part: Part, at: number, size: Size & Moment) => string | undefined;
+  /** Where a box belongs that is `placed`, or the row of the item with this `id`. `null` says that it isn't there. */
+  readonly seatOf: (part: Part, at: number, id?: Id) => Seat | null;
   /** All of them are drawn anew with the next picture. */
   readonly redraw: () => void;
-  /** Another picture begins, or the browser draws the page. */
-  readonly begin: () => void;
   /**
    * After how many milliseconds there has to be another picture, for one of those that one has seen since `begin`. Nothing
    * comes back when all of them can stay as they are.
    */
   readonly wait: (now: number) => number | undefined;
   /** Says whether one sees something else after that. */
-  readonly hear: (home: object, at: number, heard: Heard) => boolean;
+  readonly hear: (part: Part, at: number, heard: Heard) => boolean;
 }
+type Size = Pick<Rect, "wide" | "high">;
+/** What all sketches in a picture have in common. */
+export type Moment = Pick<Room, "time" | "isCalm" | "paper">;
 
 /** What code draws into this box, if it does. */
 export function sketchOf({ given }: Part, cell: Cell): Sketch | undefined {

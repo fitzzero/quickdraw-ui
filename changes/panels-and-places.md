@@ -1,0 +1,2 @@
+- **A panel can stand at an angle:** `turned: { right: 9 }` in the `boxes` of a look, with `dress` from `/solid`. Everything on it works where one sees it, and it lies flat on a phone, on paper, for whoever wants less motion, and after `page.setFlat(true)`. `docs/looks.md` has the words.
+- **Code gives a box of the drawing its place:** `Name: button.many.placed`, and `place("Name", [x, y], { id })` in a sketch. So the names in a chart are boxes like any other, which somebody can press, mark and reach with Tab. `docs/code.md` has an example.

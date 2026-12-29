@@ -156,8 +156,8 @@ const exampleOf = ({ words, example }: Box): Flagged => ({
   ...{ flag: "example", says: "Only an example", means: "In the app, the real words stand here" },
   ...{ isOn: example === true, isOff: words === undefined },
 });
-/** What only a drawing in depth says, and which part this one repeats. */
-function othersOf({ thick, turned, near = [], over }: Box, cell: Cell): readonly string[] {
+/** What only a drawing in depth says, or code, and which part this one repeats. */
+function othersOf({ thick, turned, near = [], over, placed }: Box, cell: Cell): readonly string[] {
   const side = ({ side: where, to, by }: Near): string =>
     `${by === undefined ? "" : `${by} `}${where} ${to}${lacks(cell, where) ? ", which isn't on this page" : ""}`;
   return [
@@ -165,6 +165,7 @@ function othersOf({ thick, turned, near = [], over }: Box, cell: Cell): readonly
     ...(turned === undefined
       ? []
       : [`turned ${Math.abs(turned)} ${turned > 0 ? "left" : "right"}`]),
+    ...(placed ? ["placed by code"] : []),
     ...near.map(side),
     ...(over?.includes(".") ? [`over ${over}`] : []),
   ];

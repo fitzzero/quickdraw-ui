@@ -458,6 +458,7 @@ export function hands(page: Page): string {
     // inside. So without the second rule, every row would get another look as well.
     `@media(hover:hover){${rule(".qd [inert] .v,.qd .v[inert],.qd [inert] textarea", ["scrollbar-color:transparent transparent"])}${rule(".qd .v>.in", ["scrollbar-color:auto"])}}`,
     ...[...cellsOf(page)].map(([cell]) => handsOf(cell)),
+    ...[...cellsOf(page)].map(([cell]) => flesh?.css.turned?.(`.b${cell.id}`, cell)),
     ...[...cellsOf(page)].map(([cell]) =>
       flesh?.css.side?.(`${drawn}.b${cell.id}`, cell, page.skin),
     ),

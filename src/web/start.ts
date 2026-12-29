@@ -23,6 +23,7 @@ export function play<S extends object>(
     setPlain: (isPlain) => player.setPlain(isPlain),
     wear: (skin) => player.wear(skin),
     redraw: () => player.faces.sketched.redraw(),
+    setFlat: (isFlat) => player.setFlat(isFlat),
     measure: () => player.measure(),
     close: () => player.close(),
   };

@@ -54,6 +54,7 @@ function randomFacts(d: Dice): Facts {
     ...(d.chance(0.2) && { at: d.pick(PLACES) }),
     ...(d.chance(0.15) && { row: true }),
     ...(d.chance(0.1) && { many: true }),
+    ...(d.chance(0.06) && { placed: true }),
     ...(d.chance(0.08) && { scrolls: true }),
   };
 }

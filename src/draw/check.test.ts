@@ -336,7 +336,7 @@ it("takes an address exactly when the tree finds it", () => {
 });
 
 const FACTS =
-  "above at behind below high inFrontOf leftOf many onlyIn over rest rightOf scrolls scrollsFromTheEnd thick to turned wide";
+  "above at behind below high inFrontOf leftOf many onlyIn over placed rest rightOf scrolls scrollsFromTheEnd thick to turned wide";
 it.each([
   ["box.", `${FACTS} row column`],
   // Only what somebody can use can be disabled, and a field is never on.

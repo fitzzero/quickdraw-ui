@@ -48,13 +48,18 @@ const NAMES = [
 ];
 const COLLIDING = ["Box", "Text", "Row"];
 
+/** Code gives some rows a place. That's one throw for both, so every round is still the one that it was. */
+const rowOrNot = (thrown: number): Facts => ({
+  ...(thrown < 0.15 && { row: true }),
+  ...(thrown < 0.05 && { placed: true }),
+});
 function randomFacts(d: Dice): Facts {
   return {
     ...(d.chance(0.3) && { wide: d.upTo(400) }),
     ...(d.chance(0.3) && { high: d.upTo(400) }),
     ...(d.chance(0.2) && { rest: true }),
     ...(d.chance(0.2) && { at: d.pick(PLACES) }),
-    ...(d.chance(0.15) && { row: true }),
+    ...rowOrNot(d.next()),
     ...(d.chance(0.1) && { many: true }),
   };
 }

@@ -1,15 +1,15 @@
 // The sketches on a page: what code draws into its boxes, and behind it. Somebody who looks after them comes along with the
 // first one, so a page without any only has these few lines. While the engine draws the page, a sketch is a list of shapes.
 // Otherwise it's an SVG in its box.
-import { type Part, rectOf } from "#engine/given";
+import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import { hasBox } from "#engine/part";
 import type { Program } from "#engine/shader";
-import type { Point, Shapes } from "#engine/shape";
-import { type Room, type Sketch, type Sketches, sketchOf } from "#engine/sketch";
+import type { Point } from "#engine/shape";
+import { type Moment, type Sketch, type Sketches, sketchOf } from "#engine/sketch";
 import { frameOf, isApart } from "#twin/html";
 import { setAll } from "#web/rows";
-import type { Change, Twin } from "#web/twin";
+import type { Change, Spot, Twin } from "#web/twin";
 
 /** The page that they are on. */
 export interface Host {
@@ -19,11 +19,6 @@ export interface Host {
   /** From here on, the painter needs this as well. */
   readonly light: (program: Program) => void;
 }
-/** Which of them the mouse is on. What lies behind the page belongs to nobody there, so `home` is this list itself. */
-interface Pointed {
-  readonly home: object;
-  readonly at: number;
-}
 /** A timer never rings right with a picture of the screen. So it rings a bit before that. */
 const SOON = 8;
 /** What stands in a box while the browser draws the page. */
@@ -32,12 +27,13 @@ const FRAMES = ".qd-sketch";
 const USED = "button,a,input,textarea,dialog,[data-press]";
 
 export class Sketched {
+  /** Whoever looks after them, once there is one. */
+  own: Sketches | undefined;
   private readonly host: Host;
-  /** Whoever looks after them. */
-  private own: Sketches | undefined;
   private program: Program | undefined;
-  private behind: Sketch | undefined;
-  private pointed: Pointed | undefined;
+  private isBehind = false;
+  /** The one that the mouse is on. */
+  private pointed: Spot | undefined;
   private isWritten = false;
   private timer = 0;
   constructor(host: Host) {
@@ -47,23 +43,34 @@ export class Sketched {
   // --- what code gives
 
   /** Code has given this to a box, or once more. */
-  follow(home: object, at: number, sketch: Sketch): void {
+  follow(part: Part, at: number, sketch: Sketch): void {
+    this.ownFor(sketch).follow(part, at, sketch);
+    this.wake();
+  }
+  private ownFor({ kit }: Sketch): Sketches {
     if (!this.own) {
-      this.own = sketch.kit.newSketches((error) => reportError(error));
-      this.program = sketch.kit.program;
+      this.own = kit.newSketches({
+        page: () => this.host.twin.part,
+        rowWith: (part, at, id) => {
+          const list = this.host.twin.listAt(part, at);
+          return list?.there.get(list.numberOf(id));
+        },
+        report: (error) => reportError(error),
+      });
+      this.program = kit.program;
       this.host.light(this.program);
     }
-    this.own.follow(home, at, sketch);
-    this.wake();
+    return this.own;
   }
   /** What lies behind the page from here on. When that begins or ends, the page itself looks different. */
   lie(behind: Sketch | undefined, change?: Change): void {
-    if (!behind !== !this.behind) {
+    if (this.isBehind !== (behind !== undefined)) {
+      this.isBehind = behind !== undefined;
       change?.parts.add(this.host.twin.part);
     }
-    this.behind = behind;
-    if (behind) {
-      this.follow(this, 0, behind);
+    if (behind ?? this.own) {
+      (behind ? this.ownFor(behind) : this.own)?.lie(behind);
+      this.wake();
     }
   }
   /** All of them are drawn anew. */
@@ -87,31 +94,13 @@ export class Sketched {
       this.timer = window.setTimeout(this.host.refresh, after - SOON);
     }
   }
-
-  // --- in the picture
-
   /** Whether code draws into this box, or behind the page whose box it is. */
   isIn(part: Part, cell: Cell): boolean {
-    return this.sketchIn(part, cell) !== undefined;
+    return this.own?.sketchIn(part, cell) !== undefined;
   }
-  private sketchIn(part: Part, cell: Cell): Sketch | undefined {
-    const isPage = cell.up < 0 && part === this.host.twin.part;
-    return isPage ? this.behind : sketchOf(part, cell);
-  }
-  /** Another picture begins. */
-  start(): void {
-    this.own?.begin();
-  }
-  shapesIn(part: Part, at: number, now: Pick<Room, "time" | "isCalm">): Shapes | undefined {
-    const sketch = this.sketchIn(part, part.list.cells[at] as Cell);
-    const { paper } = this.host.twin.page.skin;
-    const { wide, high } = rectOf(part, at);
-    const room = { wide, high, paper, time: now.time, isCalm: now.isCalm };
-    return sketch && this.own?.shapesOf(this.homeOf(part, at), at, sketch, room);
-  }
-  private homeOf(part: Part, at: number): object {
-    return at === 0 && part === this.host.twin.part ? this : part;
-  }
+
+  // --- in the HTML
+
   /** The page is as it should be. `isDrawn` says that the engine draws it. */
   show(isDrawn: boolean, time: number): void {
     if (!this.own) {
@@ -119,7 +108,8 @@ export class Sketched {
     }
     if (!isDrawn) {
       this.own.begin();
-      this.write(time);
+      // Nothing moves by itself here.
+      this.write({ paper: this.host.twin.page.skin.paper, time, isCalm: true });
     } else if (this.isWritten) {
       this.isWritten = false;
       for (const frame of this.host.twin.root.querySelectorAll(FRAMES)) {
@@ -128,10 +118,7 @@ export class Sketched {
     }
     this.wake();
   }
-
-  // --- in the HTML
-
-  private write(time: number): void {
+  private write(now: Moment): void {
     const { twin } = this.host;
     this.isWritten = true;
     const left = new Set(twin.root.querySelectorAll(FRAMES));
@@ -139,36 +126,21 @@ export class Sketched {
     // All of them are measured first, or the browser would lay out the page again for each one.
     const all = boxes.map((box) => [box, box.getBoundingClientRect()] as const);
     for (const [box, { width, height }] of all) {
-      const frame = width > 0 && height > 0 && this.writeInto(box, [width, height], time);
-      if (frame) {
-        left.delete(frame);
+      const { part, at = 0 } = twin.boxAt(box) ?? {};
+      const size = { wide: width / twin.zoom, high: height / twin.zoom };
+      const html =
+        part && width * height > 0 ? this.own?.htmlIn(part, at, { ...size, ...now }) : undefined;
+      if (part && html !== undefined) {
+        const isBehind = at === 0 && part === twin.part;
+        left.delete(frameIn(box, html, isBehind));
+        if (isBehind && box instanceof HTMLElement) {
+          box.style.isolation = isApart(part, part.list.cells[0] as Cell) ? "isolate" : "";
+        }
       }
     }
     for (const frame of left) {
       frame.remove();
     }
-  }
-  private writeInto(
-    box: Element,
-    [width, height]: readonly [number, number],
-    time: number,
-  ): Element | undefined {
-    const { twin } = this.host;
-    const { part, at = 0 } = twin.boxAt(box) ?? {};
-    const cell = part?.list.cells[at];
-    const sketch = part && cell && this.sketchIn(part, cell);
-    if (!sketch) {
-      return undefined;
-    }
-    const size = { wide: width / twin.zoom, high: height / twin.zoom };
-    // Nothing moves by itself here.
-    const room = { ...size, paper: twin.page.skin.paper, time, isCalm: true };
-    const [home, isBehind] = [this.homeOf(part, at), at === 0 && part === twin.part];
-    const frame = frameIn(box, this.own?.htmlOf(home, at, sketch, room) ?? "", isBehind);
-    if (isBehind && box instanceof HTMLElement) {
-      box.style.isolation = isApart(part, cell) ? "isolate" : "";
-    }
-    return frame;
   }
 
   // --- hands
@@ -180,7 +152,7 @@ export class Sketched {
     }
     const [next, at] = (event && this.under(event)) ?? [];
     const { pointed } = this;
-    if (pointed && (pointed.home !== next?.home || pointed.at !== next.at)) {
+    if (pointed && (pointed.part !== next?.part || pointed.at !== next.at)) {
       this.hear(pointed, undefined);
     }
     this.pointed = next;
@@ -188,13 +160,13 @@ export class Sketched {
       this.hear(next, at);
     }
   }
-  private hear({ home, at }: Pointed, point: Point | undefined): void {
-    if (this.own?.hear(home, at, { does: "point", at: point })) {
+  private hear({ part, at }: Spot, point: Point | undefined): void {
+    if (this.own?.hear(part, at, { does: "point", at: point })) {
       this.wake();
     }
   }
   /** On which of them that is, and where in it. */
-  private under(event: PointerEvent): readonly [Pointed, Point] | undefined {
+  private under(event: PointerEvent): readonly [Spot, Point] | undefined {
     const { twin } = this.host;
     const { target } = event;
     if (!(target instanceof HTMLElement)) {
@@ -207,14 +179,14 @@ export class Sketched {
       const inside =
         twin.elementAt(part, at) === target ? [0, 0] : [target.offsetLeft, target.offsetTop];
       const [x = 0, y = 0] = [event.offsetX + target.clientLeft, event.offsetY + target.clientTop];
-      return [{ home: part, at }, [x + (inside[0] ?? 0), y + (inside[1] ?? 0)]];
+      return [{ part, at }, [x + (inside[0] ?? 0), y + (inside[1] ?? 0)]];
     }
-    if (!this.behind || this.isCovered(target)) {
+    if (!this.isBehind || this.isCovered(target)) {
       return undefined;
     }
     const { left, top } = twin.root.getBoundingClientRect();
     const place = [(event.clientX - left) / twin.zoom, (event.clientY - top) / twin.zoom] as const;
-    return [{ home: this, at: 0 }, place];
+    return [{ part: twin.part, at: 0 }, place];
   }
   /** Whether something lies here between a hand and what is behind the page: a box that one sees, or that somebody can use. */
   private isCovered(target: Element): boolean {

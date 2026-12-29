@@ -147,6 +147,7 @@ All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much 
 - **`hover` and `press`** say what is different while the mouse is on it, and while somebody holds it down: `fill`, `edge`, `ink`, `shadow`, `glow` or `light`. With `ms`, it takes so many milliseconds.
 - **`on` and `off`** say the same for the one that somebody has chosen, such as the tab they are on, and for what nobody can use right now. Without `on`, that one looks as if somebody held it down.
 - **`thick`, `rises` and `leans`** make a thing of it: [Things that one can press](#things-that-one-can-press).
+- **`turned`** lets a panel stand at an angle. Only `boxes` knows that word: [Panels at an angle](#panels-at-an-angle).
 
 No box gets another size or place below the mouse. Whatever `rises` only looks nearer.
 
@@ -213,6 +214,24 @@ export default dress(Drawing, {
 - **With a finger, nothing comes or leans.** It only goes in while somebody presses it. For whoever wants less motion, that's all that moves, and at once.
 - **`dress` comes from `/solid` here.** A page in a look without these words loads none of that.
 - **The HTML has the sides as well.** So nothing jumps in when the engine takes over, and without a graphics card a page looks the same. There, nothing rises or leans, but a press goes in. On paper, all of it is flat.
+
+## Panels at an angle
+
+A panel to the left and one to the right can look toward the middle, as if they stood around whoever sits in front of them. A look says so for a single box, in `boxes`:
+
+```ts
+import type { OwnLook } from "@fitzzero/quickdraw-ui/flesh";
+
+const Left: OwnLook = { pad: 16, round: 20, fill: 0xffffff14, turned: { right: 9 } };
+const Right: OwnLook = { ...Left, turned: { left: 9 } };
+```
+
+- **`right`, `left`, `up` and `down`** say where its front looks, and by how many degrees. From 1 to 20 is fine, also two of them together. With more, nobody would read what is on it.
+- **All that is on it goes along,** and what one sees is what one presses: rows that come toward the mouse, a list that scrolls, a field, and also a menu that lies `.over` something on the panel.
+- **From 4 degrees on, its words lie on it,** and are drawn finer for that. With less, they stand upright, as sharp as anywhere else.
+- **It lies flat where an angle would be in the way:** on a page that is narrower than 600 pixels, on paper, and for whoever wants less motion. Code can ask for the same with `isFlat: true` in what `play` gets, and with `page.setFlat(true)` later.
+- **A whole page is always flat,** and so is what lies on top of one, such as a dialog.
+- **`dress` comes from `/solid`** for this word, too.
 
 ## Change it while the page is open
 

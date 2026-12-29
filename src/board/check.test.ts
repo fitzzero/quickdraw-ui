@@ -688,6 +688,7 @@ function randomFactsCandidate(
     [0.15, () => ({ row: rng.pick(flags) })],
     [0.15, () => ({ rest: rng.pick(flags) })],
     [0.15, () => ({ many: rng.pick(flags) })],
+    [0.1, () => ({ placed: rng.pick(flags) })],
     [0.15, () => ({ scrolls: rng.pick([...flags, "from the end"]) })],
     [0.25, () => ({ wide: rng.pick(sizes) })],
     [0.25, () => ({ high: rng.pick(sizes) })],

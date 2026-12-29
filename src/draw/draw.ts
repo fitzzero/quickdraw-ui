@@ -107,6 +107,7 @@ const WORDS = Object.create(null, {
     }
     return add(from, { turned: side === "left" ? degrees : -degrees });
   }),
+  placed: word((from) => add(from, { placed: true })),
   onlyIn: given((from, onlyIn: string) => withState(from, onlyIn)),
   to: given((from, to: string, does?: string) => {
     const said = from[SAID];

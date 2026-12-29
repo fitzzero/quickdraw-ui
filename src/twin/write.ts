@@ -2,7 +2,7 @@
 // and a server later. There's no script in it, and it needs none to look right.
 import type { Filled } from "#draw/fill";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
-import { type Sketch, sketchOf } from "#engine/sketch";
+import { AT_REST, type Sketch, sketchOf } from "#engine/sketch";
 import type { Tree } from "#bones/tree";
 import { isLong } from "#engine/list";
 import { type Cell, type Page, prepare } from "#engine/page";
@@ -46,7 +46,7 @@ function stillOf(
   const size = { wide: wide < 0 ? SIZE : wide, high: high < 0 ? SIZE : high };
   return sides
     .map(([{ paper }, when]) => {
-      const html = sketch.open().html({ ...size, paper, time: 0, isCalm: true });
+      const html = sketch.open().html({ ...size, ...AT_REST, paper, time: 0, isCalm: true });
       return frameHtml(html, isBehind, when);
     })
     .join("");

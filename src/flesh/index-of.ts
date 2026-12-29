@@ -57,7 +57,8 @@ export class Index {
   /** Whether something counts from the corner of its own box, as what code draws does. It goes along with that by itself. */
   isApart(place: number): boolean {
     const { part, first } = this.homeOf(place);
-    return place - first > part.list.scrollers.length;
+    const { scrollers, placed } = part.list;
+    return place - first > scrollers.length + placed.length;
   }
   firstOf(part: Part): number | undefined {
     return this.firsts.get(part);

@@ -9,6 +9,7 @@ import { flatOf } from "#flesh/numbers";
 import { seenOf } from "#skin/mix";
 import { type Color, type Settled, SWITCH } from "#skin/skin";
 import { ABOVE, knobOf, LINE } from "#solid/knob";
+import { turnedRule } from "#solid/turned";
 import { css } from "#twin/color";
 
 /**
@@ -158,6 +159,7 @@ const ON_PAPER = `@media print{.qd *,.qd ::after{${SIDE}:${NONE}!important;trans
 const FORCED = "@media(forced-colors:active){.qd ::after{outline:none!important}}";
 export const CSS: Css = {
   ...made,
+  turned: turnedRule,
   before: [made.before, LIGHTS, AT_ONCE, ON_PAPER, FORCED].join("\n"),
   side: sideOf,
 };

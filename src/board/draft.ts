@@ -5,7 +5,7 @@ import type { Where } from "#bones/edit";
 import type { Box, Facts } from "#bones/tree";
 
 /** What a box says about its place in the one around it. Somewhere else, it isn't true any more. */
-const LOCAL = ["rest", "at", "onlyIn"] as const;
+const LOCAL = ["rest", "at", "placed", "onlyIn"] as const;
 
 /** What a box says about itself in a new place, and what it has no reason to say any more. */
 export interface Says {

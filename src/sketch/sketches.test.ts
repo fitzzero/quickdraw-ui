@@ -1,29 +1,43 @@
-// Which sketches are drawn anew, and when. Without any page: a box is only an object and a number here.
+// Which sketches are drawn anew, and when. The page has a few pictures in it, and no browser around it.
 import { expect, it } from "vitest";
+import { drawing, picture, screen } from "#draw/index";
+import { layPage } from "#engine/fixture";
+import type { Part } from "#engine/given";
 import type { Lights } from "#engine/lights";
-import type { Live, Room, Sketch } from "#engine/sketch";
+import type { Live, Moment, Sketch } from "#engine/sketch";
 import { bones } from "#skin/bones";
 import { type How, KIT, sketch } from "#sketch/sketch";
 import { Desk } from "#sketch/sketches";
 
-const room = (time: number, more: Partial<Room> = {}): Room => ({
-  ...{ wide: 100, high: 20, time, isCalm: false, paper: bones.paper },
+const Page = drawing({
+  Home: screen({ Own: picture.wide(100).high(20), Other: picture.wide(100).high(20) }),
+});
+/** The numbers of both boxes. */
+const [OWN, OTHER] = [1, 2];
+const moment = (time: number, more: Partial<Moment> = {}): Moment => ({
+  ...{ time, isCalm: false, paper: bones.paper },
   ...more,
 });
-const HOME = {};
-/** Counts how often each of its sketches is drawn. */
-function newPage(): {
+interface Test {
   desk: Desk;
+  part: Part;
   drawn: string[];
   errors: unknown[];
   make: (name: string, how?: How) => Sketch;
-  /** One picture with this sketch in it. Says when it wants the next one. */
-  see: (own: Sketch, time: number, more?: Partial<Room>) => number | undefined;
-} {
+  /** Code gives this to the box, and that's one picture with it. Says when it wants the next one. */
+  see: (own: Sketch, time: number, more?: Partial<Moment>) => number | undefined;
+}
+/** Counts how often each of its sketches is drawn. */
+function newPage(): Test {
   const [drawn, errors]: [string[], unknown[]] = [[], []];
-  const desk = new Desk((error) => errors.push(error));
+  const { part } = layPage(Page, "Home", { wide: 300, high: 200 }, { values: {} });
+  const desk = new Desk({
+    page: () => part,
+    rowWith: () => undefined,
+    report: (error) => errors.push(error),
+  });
   return {
-    ...{ desk, drawn, errors },
+    ...{ desk, part, drawn, errors },
     make: (name, how) =>
       sketch(
         name,
@@ -34,15 +48,16 @@ function newPage(): {
         how,
       ),
     see: (own, time, more) => {
-      desk.begin();
-      desk.shapesOf(HOME, 3, own, room(time, more));
+      part.given[OWN] = own;
+      desk.begin(moment(time, more));
+      desk.shapesIn(part, OWN);
       return desk.wait(time);
     },
   };
 }
 
 it("draws a sketch once, and then only copies it, until something has changed", () => {
-  const { desk, drawn, make, see } = newPage();
+  const { desk, part, drawn, make, see } = newPage();
   const first = make("first");
   expect([see(first, 0), see(first, 16), see(first, 5000)]).toEqual([
     undefined,
@@ -51,36 +66,37 @@ it("draws a sketch once, and then only copies it, until something has changed", 
   ]);
   expect(drawn).toEqual(["first"]);
   // Its shapes carry the number of its box.
-  const { words, count } = desk.shapesOf(HOME, 3, first, room(5000));
-  expect([count, (words[5] ?? 0) >>> 20]).toEqual([1, 3]);
+  const { words, count } = desk.shapesIn(part, OWN) ?? { words: [], count: 0 };
+  expect([count, (words[5] ?? 0) >>> 20]).toEqual([1, OWN]);
   // Another size, other colors, or less motion.
-  see(first, 6000, { wide: 101 });
-  see(first, 6016, { wide: 101, paper: { ...bones.paper } });
-  see(first, 6032, { wide: 101, isCalm: true });
+  part.w[OWN] = 101;
+  see(first, 6000);
+  see(first, 6016, { paper: { ...bones.paper } });
+  see(first, 6032, { isCalm: true });
   expect(drawn).toHaveLength(4);
 });
 
 it("goes on with another one that code gives, and wants a picture for that at once", () => {
-  const { desk, drawn, make, see } = newPage();
+  const { desk, part, drawn, make, see } = newPage();
   see(make("one"), 0);
   const two = make("two");
-  expect(desk.follow(HOME, 3, two)).toBe(true);
+  expect(desk.follow(part, OWN, two)).toBe(true);
   expect(desk.wait(10)).toBe(0);
   expect(see(two, 16)).toBeUndefined();
   expect(drawn).toEqual(["one", "two"]);
   // Nobody has seen this box yet, so there is nothing to draw again.
-  expect(desk.follow(HOME, 9, make("elsewhere"))).toBe(false);
+  expect(desk.follow(part, OTHER, make("elsewhere"))).toBe(false);
   expect(desk.wait(20)).toBeUndefined();
 });
 
 it("leaves one alone whose key is the same", () => {
-  const { desk, drawn, make, see } = newPage();
+  const { desk, part, drawn, make, see } = newPage();
   see(make("half", { key: 0.5 }), 0);
-  expect(desk.follow(HOME, 3, make("still half", { key: 0.5 }))).toBe(false);
+  expect(desk.follow(part, OWN, make("still half", { key: 0.5 }))).toBe(false);
   expect(desk.wait(10)).toBeUndefined();
-  expect(desk.follow(HOME, 3, make("more", { key: 0.6 }))).toBe(true);
+  expect(desk.follow(part, OWN, make("more", { key: 0.6 }))).toBe(true);
   // One without a key is another one each time.
-  expect(desk.follow(HOME, 3, make("without"))).toBe(true);
+  expect(desk.follow(part, OWN, make("without"))).toBe(true);
   expect(drawn).toEqual(["half"]);
 });
 
@@ -101,7 +117,7 @@ it("draws all of them again when code asks for that, but only those that one see
 });
 
 it("lets so many milliseconds pass between two pictures as it says", () => {
-  const { desk, drawn, make, see } = newPage();
+  const { desk, part, drawn, make, see } = newPage();
   const own = make("own", { every: 33 });
   see(own, 0);
   const waits: (number | undefined)[] = [];
@@ -115,12 +131,13 @@ it("lets so many milliseconds pass between two pictures as it says", () => {
   expect(drawn.length).toBeLessThanOrEqual(31);
   // With another size, it can't wait, or it would stick out of its box.
   const before = drawn.length;
-  see(own, 1001, { high: 21 });
+  part.h[OWN] = 21;
+  see(own, 1001);
   expect(drawn).toHaveLength(before + 1);
 });
 
 it("lets one draw by itself for as long as it wants", () => {
-  const desk = new Desk(() => undefined);
+  const { desk, see } = newPage();
   const times: number[] = [];
   const live: Live = {
     take: () => false,
@@ -131,11 +148,7 @@ it("lets one draw by itself for as long as it wants", () => {
     },
   };
   const own: Sketch = { says: "", kit: KIT, of: {}, open: () => live };
-  const waits = [0, 16, 32, 48, 64, 80, 98, 114, 130].map((time) => {
-    desk.begin();
-    desk.shapesOf(HOME, 0, own, room(time));
-    return desk.wait(time);
-  });
+  const waits = [0, 16, 32, 48, 64, 80, 98, 114, 130].map((time) => see(own, time));
   expect(times).toEqual([0, 16, 32, 48, 98, 148].filter((time) => time <= 130));
   expect(waits).toEqual([0, 0, 0, 50, 34, 18, 50, 34, 18]);
   // Once it's out of sight, it asks for nothing any more.
@@ -144,21 +157,21 @@ it("lets one draw by itself for as long as it wants", () => {
 });
 
 it("leaves only its own box empty when the code of a sketch fails, and says why", () => {
-  const { desk, errors, see } = newPage();
+  const { desk, part, errors, see } = newPage();
   const wrong = sketch("wrong", (pen) => {
     pen.box({ x: 0, y: 0, wide: 5, high: 5 }, { fill: 1 });
     throw new Error("no numbers yet");
   });
   see(wrong, 0);
   see(wrong, 16);
-  expect(desk.shapesOf(HOME, 3, wrong, room(32)).count).toBe(0);
-  expect(desk.htmlOf(HOME, 3, wrong, room(32))).toBe("");
+  expect(desk.shapesIn(part, OWN)?.count).toBe(0);
+  expect(desk.htmlIn(part, OWN, { wide: 100, high: 20, ...moment(32) })).toBe("");
   // Once for each time that it was to be drawn.
   expect(errors).toEqual([new Error("no numbers yet"), new Error("no numbers yet")]);
 });
 
 it("hands a sketch of another kind to somebody else", () => {
-  const { desk, drawn, make, see } = newPage();
+  const { desk, part, drawn, make, see } = newPage();
   see(make("mine"), 0);
   const other: Sketch = {
     ...{ says: "", kit: KIT, of: {} },
@@ -171,19 +184,19 @@ it("hands a sketch of another kind to somebody else", () => {
       },
     }),
   };
-  expect(desk.follow(HOME, 3, other)).toBe(true);
+  expect(desk.follow(part, OWN, other)).toBe(true);
   see(other, 16);
-  desk.follow(HOME, 3, make("mine again"));
+  desk.follow(part, OWN, make("mine again"));
   see(make("mine again"), 32);
   expect(drawn).toEqual(["mine", "other", "mine again"]);
 });
 
 it("hears where the mouse is, also when it's gone", () => {
-  const { desk, make, see } = newPage();
+  const { desk, part, make, see } = newPage();
   const heard: unknown[] = [];
   see(make("own", { onPoint: (at) => heard.push(at) }), 0);
-  desk.hear(HOME, 3, { does: "point", at: [4, 5] });
-  desk.hear(HOME, 3, { does: "point", at: undefined });
-  desk.hear(HOME, 4, { does: "point", at: [1, 1] });
+  desk.hear(part, OWN, { does: "point", at: [4, 5] });
+  desk.hear(part, OWN, { does: "point", at: undefined });
+  desk.hear(part, OTHER, { does: "point", at: [1, 1] });
   expect(heard).toEqual([[4, 5], undefined]);
 });

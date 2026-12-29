@@ -7,7 +7,7 @@ import { Desk } from "#sketch/sketches";
 import { SvgPencil } from "#sketch/svg";
 
 /** What every sketch brings along, whatever it draws. */
-export const KIT: Kit = { program: LIGHT, newSketches: (report) => new Desk(report) };
+export const KIT: Kit = { program: LIGHT, newSketches: (host) => new Desk(host) };
 
 /** Draws all of it, from the back to the front. */
 export type Draw = (pen: Pencil, room: Room) => void;

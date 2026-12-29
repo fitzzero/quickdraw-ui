@@ -1,9 +1,10 @@
 // Puts a frame together: the shapes of a page, and between them those of the rows that can be seen.
-import { HERE, type Part } from "#engine/given";
+import { HERE, type Part, rectOf } from "#engine/given";
 import { type Cell, sharesBox, isBlock } from "#engine/page";
 import type { Drawn } from "#engine/part";
 import { type Clip, Places, TIE } from "#engine/places";
-import { Shapes } from "#engine/shape";
+import { type Point, type Rect, Shapes } from "#engine/shape";
+import type { Seat } from "#engine/sketch";
 import type { Color } from "#skin/skin";
 
 /** One frame for the painter. On iOS, another painter gets the very same numbers. */
@@ -31,6 +32,13 @@ export interface Scene {
   readonly scrolledTo: (part: Part, at: number) => number;
   /** What code draws into a box, or behind a page. It's only asked about those that can be seen. */
   readonly sketchedIn?: (part: Part, at: number) => Shapes | undefined;
+  /**
+   * Where code wants a box that is `placed`, or a row of such a list. `null` says that it isn't there. While nobody draws
+   * anything, nothing comes back, and it stands where the layout has it.
+   */
+  readonly seatOf?: (part: Part, at: number, row?: Part) => Seat | null | undefined;
+  /** One sees such a box so far from where it is at rest, in pixels of the page. Without anything, nobody sees it. */
+  readonly sits?: (part: Part, at: number, by: Point | undefined) => void;
 }
 /** Where a page lies on the screen, in pixels of the screen, and how big one of its own pixels is there. */
 export interface View {
@@ -83,14 +91,32 @@ export class Composer {
       nth += 1;
       const around = views[cell.place] ?? view;
       for (const row of rows) {
-        const [left, top] = standsIn(row, part, cell, around);
-        if (canBeSeen(row, left, top, around)) {
-          const much = (around.much ?? 1) * (row.glide ?? HERE).much;
-          this.add(row, { ...around, x: left, y: top, much });
+        const rest = restOf(row, part, cell, around);
+        const own = cell.box.placed ? this.seated(part, cell, [row, rest], views) : rest;
+        if (own && canBeSeen(row, own)) {
+          this.add(row, own);
         }
       }
     }
     shapes.copy(drawn.shapes, from, drawn.shapes.count, first);
+  }
+  /** Where one sees a row that code gives a place. Nothing, when it has none, or when that is out of sight. */
+  private seated(
+    part: Part,
+    list: Cell,
+    [row, rest]: readonly [Part, View],
+    views: readonly View[],
+  ): View | undefined {
+    const { scene } = this;
+    const seat = scene.seatOf?.(part, list.at, row);
+    if (seat === undefined) {
+      scene.sits?.(row, 0, [0, 0]);
+      return rest;
+    }
+    const now = seat && seatedAt(seat, cornerOf(part, seat.by, views), rectOf(row, 0), rest);
+    const isSeen = now !== null && now.much !== 0 && canBeSeen(row, now);
+    scene.sits?.(row, 0, isSeen ? apart(rest, now) : undefined);
+    return isSeen ? now : undefined;
   }
   /**
    * What code draws has a place of its own, from the corner of its box. They come right after those of the page, in the order in
@@ -124,9 +150,18 @@ export class Composer {
    * of a box that scrolls.
    */
   place(part: Part, view: View): readonly View[] {
+    const { list, isThere } = part;
     const views = viewsIn(part, view, this.scene);
     for (const { x, y, scale, clip, isMoving, much } of views) {
       this.places.add(x, y, scale, clip, isMoving, much);
+    }
+    for (const [k, { at, around }] of list.placed.entries()) {
+      const [rest, now] = [views[around], views[1 + list.scrollers.length + k]] as [View, View];
+      const [, , { left, top, right, bottom }] = windowOf(part, at, now);
+      const isSeen = now.much !== 0 && right > left && bottom > top;
+      if (isThere[at]) {
+        this.scene.sits?.(part, at, isSeen ? apart(rest, now) : undefined);
+      }
     }
     return views;
   }
@@ -145,16 +180,75 @@ function inTurn(lists: readonly Rows[], nth: number): Rows {
   const order = [...box].sort((one, other) => levelOf(one) - levelOf(other));
   return order[box.indexOf(own)] ?? own;
 }
-/** Where a page or a row is on the screen, and after it the inside of each box in it that scrolls. */
-export function viewsIn(part: Part, view: View, scene: Pick<Scene, "scrolledTo">): readonly View[] {
-  const { cells, scrollers } = part.list;
-  const views = [view];
-  for (const at of scrollers) {
-    const { place } = cells[at] as Cell;
-    views.push(scrolled(part, at, views[place] ?? view, scene));
+/**
+ * Where a page or a row is on the screen, after it the inside of each box in it that scrolls, and then each box that code gives
+ * a place.
+ */
+export function viewsIn(
+  part: Part,
+  view: View,
+  scene: Pick<Scene, "scrolledTo" | "seatOf">,
+): readonly View[] {
+  const { cells, scrollers, placed } = part.list;
+  const views: View[] = [view];
+  // What code places can hold something that scrolls, and the other way around. So whatever is needed first comes first.
+  const viewAt = (place: number): View => {
+    const known = views[place];
+    if (known) {
+      return known;
+    }
+    const at = scrollers[place - 1];
+    if (at !== undefined) {
+      return (views[place] = scrolled(part, at, viewAt((cells[at] as Cell).place), scene));
+    }
+    const { at: own = 0, around = 0 } = placed[place - 1 - scrollers.length] ?? {};
+    // Nothing goes along with itself, whatever it draws.
+    const rest = (views[place] = viewAt(around));
+    const seat = scene.seatOf?.(part, own);
+    if (seat === undefined) {
+      return rest;
+    }
+    const home = seat && viewAt((cells[seat.by] as Cell).place);
+    return (views[place] = home ? moved(part, own, rest, [seat, home]) : { ...rest, much: 0 });
+  };
+  for (let place = 1; place <= scrollers.length + placed.length; place++) {
+    viewAt(place);
   }
   return views;
 }
+/** All that is on a box that code gives a place. It counts from the corner of the page, as before. */
+function moved(part: Part, at: number, rest: View, [seat, home]: readonly [Seat, View]): View {
+  const rect = rectOf(part, at);
+  const [left, top] = windowOf(part, seat.by, home);
+  const now = seatedAt(seat, [left, top], rect, rest);
+  return { ...now, x: now.x - rect.x * rest.scale, y: now.y - rect.y * rest.scale };
+}
+/** Where code wants something of this size. It counts from this corner. */
+function seatedAt(
+  { at, from, much }: Seat,
+  [left, top]: Point,
+  { wide, high }: Pick<Rect, "wide" | "high">,
+  rest: View,
+): View {
+  const { scale } = rest;
+  return {
+    ...rest,
+    x: left + (at[0] - from[0] * wide) * scale,
+    y: top + (at[1] - from[1] * high) * scale,
+    much: (rest.much ?? 1) * much,
+  };
+}
+/** The corner of a box on the screen. */
+function cornerOf(part: Part, at: number, views: readonly View[]): Point {
+  const { place } = part.list.cells[at] as Cell;
+  const [left, top] = windowOf(part, at, views[place] as View);
+  return [left, top];
+}
+/** So far something is from where it is at rest, in pixels of the page. */
+const apart = (rest: View, now: View): Point => [
+  (now.x - rest.x) / rest.scale,
+  (now.y - rest.y) / rest.scale,
+];
 /** What is inside of a box that scrolls: where it lies now, and what can be seen of it. */
 function scrolled(part: Part, at: number, around: View, scene: Pick<Scene, "scrolledTo">): View {
   const { along, box } = part.list.cells[at] as Cell;
@@ -209,9 +303,13 @@ export function standsIn(
     starts(around.y + down * around.scale, around),
   ];
 }
+/** The same with all that one has to know about it there. */
+function restOf(row: Part, part: Part, list: Cell, around: View): View {
+  const [x, y] = standsIn(row, part, list, around);
+  return { ...around, x, y, much: (around.much ?? 1) * (row.glide ?? HERE).much };
+}
 /** Rows far away from what can be seen aren't even drawn. */
-function canBeSeen({ w, h, list }: Part, x: number, y: number, view: View): boolean {
-  const { scale, clip, more = 0 } = view;
+function canBeSeen({ w, h, list }: Part, { x, y, scale, clip, more = 0 }: View): boolean {
   const by = more + list.reach * scale;
   const [right, bottom] = [x + (w[0] ?? 0) * scale + by, y + (h[0] ?? 0) * scale + by];
   return x - by < clip.right && right >= clip.left && y - by < clip.bottom && bottom >= clip.top;

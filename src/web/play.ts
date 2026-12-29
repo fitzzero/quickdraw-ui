@@ -1,22 +1,19 @@
 // Runs a page. First it's HTML, which the browser lays out and draws. As soon as the engine can, it draws
 // the same page below, and the HTML stays on top of it, see-through. Without a graphics card, or when
 // it goes away, the HTML is the page.
-import type { Opened } from "#engine/screen";
+import { Angles, lying } from "#web/angles";
 import { Arrival, PageSize, Paper, type Place } from "#web/arrive";
+import { Easel, type WebPainter } from "#web/easel";
 import { Faces } from "#web/faces";
 import { Hands, type Stage } from "#web/hands";
-import { isHidden, newPainter, type WebPainter } from "#web/painter";
 import { type Now, Picture, type Touched } from "#web/picture";
-import type { Begin, Filled, How, Options, Skin } from "#web/playing";
+import type { Begin, Filled, How, Opened, Options, Skin } from "#web/playing";
 import { Sheets } from "#web/sheets";
 import { type Follow, stay } from "#web/stay";
 import { type Change, type Spot, Twin } from "#web/twin";
 
 /** So many rows of a long list come with each frame in which nothing else happens. */
 const MORE = 6;
-
-/** So many times `play` tries a fresh canvas when a busy browser refuses WebGL2 at first. */
-const [TRIES, PAUSE] = [4, 250];
 
 const NOBODY: Touched = { hovered: [], held: undefined };
 /** No box has another address than before. */
@@ -26,11 +23,12 @@ export class Player implements Stage {
   private readonly root: HTMLElement;
   private readonly options: Options;
   private skin: Skin;
-  private canvas: HTMLCanvasElement;
+  private readonly easel: Easel;
   private readonly sheets: Sheets;
   private readonly hands: Hands;
   private readonly over = new AbortController();
   private readonly calm = matchMedia("(prefers-reduced-motion: reduce)");
+  private readonly angles: Angles;
   /** Somebody gives everything colors of their own, so that they can read it. */
   private readonly forced = matchMedia("(forced-colors: active)");
   private readonly paper: Paper;
@@ -45,7 +43,6 @@ export class Player implements Stage {
   /** The state has changed, and the page doesn't show that yet. */
   private isOld = false;
   private readonly arrival: Arrival;
-  private painter: WebPainter | undefined;
   private picture: Picture | undefined;
   /** What a hand does. Every new picture hears of it from here, because a browser says it only once. */
   private touched = NOBODY;
@@ -61,14 +58,14 @@ export class Player implements Stage {
   /** For which density, and for which zoom, the picture is made. */
   private made = "";
   private asked = 0;
-  private tries = 0;
-  private retry = 0;
 
   constructor(root: HTMLElement, start: Begin, options: Options) {
     [this.root, this.options, this.skin] = [root, options, options.skin];
     this.isPlain = options.isPlain ?? false;
     [this.sheets, this.size] = [new Sheets(root), new PageSize(root)];
     this.arrival = new Arrival(root, this.size);
+    this.easel = this.newEasel();
+    this.angles = new Angles(options.isFlat ?? false, this.calm);
     const come = (): void => {
       // Many can come at the same moment. All of them are there with the next frame.
       this.hasCome = true;
@@ -79,8 +76,7 @@ export class Player implements Stage {
     this.opened = start(this.outdate);
     this.page = this.opened.show();
     this.twin = this.open(this.page);
-    this.canvas = this.newCanvas();
-    root.prepend(this.canvas);
+    root.prepend(this.easel.canvas);
     this.hands = new Hands(root, this, this.over.signal);
     this.hands.tops.settle(true);
     this.arrival.start(options.at, this.twin, this.page.drawing);
@@ -96,7 +92,7 @@ export class Player implements Stage {
     this.listen();
     this.watcher.observe(root);
     // The browser shows the HTML first, so nobody waits for the engine to see words.
-    requestAnimationFrame(() => setTimeout(() => this.start()));
+    requestAnimationFrame(() => setTimeout(() => this.easel.start()));
   }
 
   // --- the page
@@ -107,6 +103,7 @@ export class Player implements Stage {
     const shown = this.sheets.pageIn(page, this.skin);
     const twin = new Twin(this.root, shown, page.values, this.faces);
     twin.zoom = this.size.zoom;
+    this.angles.tell(twin, this.size.wide);
     // It begins with the first rows of a long list. One may see others, or more of them.
     twin.reach();
     twin.fields.fit();
@@ -137,10 +134,19 @@ export class Player implements Stage {
     return this.atRest(() => this.arrival.placeOn(this.twin, this.page.drawing));
   }
   atRest<T>(then: () => T): T {
-    return this.picture ? this.picture.gliding.atRest(then) : then();
+    return this.picture ? this.picture.gliding.atRest(then) : lying(this.twin, then);
   }
   flat<T>(then: () => T): T {
-    return this.picture ? this.picture.gliding.leaning.flat(then) : then();
+    return this.picture ? this.picture.gliding.leaning.flat(then) : lying(this.twin, then);
+  }
+  setFlat(isFlat: boolean): void {
+    this.angles.isAsked = isFlat;
+    this.stand();
+  }
+  /** Lets everything stand at its angle, or lie flat. */
+  private stand(): void {
+    this.angles.tell(this.twin, this.size.wide);
+    this.drawNow();
   }
   /** Something came in. With the next frame, the page shows it, whatever else comes until then. */
   private readonly outdate = (): void => {
@@ -235,6 +241,7 @@ export class Player implements Stage {
   /** Something around the page has given it another shape. One still sees the same. */
   private keep(): void {
     this.twin.zoom = this.size.zoom;
+    this.angles.tell(this.twin, this.size.wide);
     this.twin.fields.fit();
     this.atRest(() => {
       if (!this.arrive(true)) {
@@ -246,7 +253,7 @@ export class Player implements Stage {
   }
   /** Another page in the place of this one. */
   private write(page: Filled): void {
-    this.root.replaceChildren(this.canvas);
+    this.root.replaceChildren(this.easel.canvas);
     this.takeOver(page);
   }
   /** The same page in another drawing. */
@@ -269,45 +276,22 @@ export class Player implements Stage {
 
   // --- the picture
 
-  private newCanvas(): HTMLCanvasElement {
-    const canvas = document.createElement("canvas");
-    const { signal } = this.over;
-    canvas.setAttribute("aria-hidden", "true");
-    canvas.hidden = !this.isDrawn;
-    canvas.addEventListener("webglcontextlost", (event) => this.lose(event), { signal });
-    canvas.addEventListener("webglcontextrestored", () => this.start(), { signal });
-    return canvas;
-  }
-  private start(): void {
-    // Phones have room for only a few of them. Where the browser draws, nobody needs one.
-    clearTimeout(this.retry);
-    if (this.over.signal.aborted || this.painter || this.isPlain || isHidden()) {
-      return;
-    }
-    if (this.tries > 0) {
-      const fresh = this.newCanvas();
-      this.canvas.replaceWith(fresh);
-      this.canvas = fresh;
-    }
-    this.painter = newPainter(this.canvas, {
-      program: this.skin.flesh?.program,
-      onScreen: () => this.drawNow(),
-    });
-    this.faces.sketched.begin(this.light);
-    if (this.painter) {
-      this.tries = 0;
-    } else if (this.tries < TRIES) {
-      this.tries += 1;
-      this.retry = window.setTimeout(() => this.start(), PAUSE * this.tries);
-    }
-    this.wait();
-  }
-  private wait(): void {
-    if (this.painter && !this.painter.isReady()) {
-      requestAnimationFrame(() => this.wait());
-      return;
-    }
-    this.frame();
+  private newEasel(): Easel {
+    const model = {
+      isPlain: () => this.isPlain,
+      program: () => this.skin.flesh?.program,
+      begin: () => this.faces.sketched.begin(this.light),
+      frame: () => this.frame(),
+      repaint: () => this.drawNow(),
+      pause: () => {
+        if (!this.easel.painter) {
+          this.picture?.close();
+          this.picture = undefined;
+        }
+        this.turn(false);
+      },
+    };
+    return new Easel(model, this.over.signal);
   }
   change({ part }: Pick<Spot, "part">): void {
     this.picture?.redraw(part);
@@ -360,7 +344,8 @@ export class Player implements Stage {
       this.grow(typed);
     }
     this.look();
-    const { painter, twin, canDraw } = this;
+    const { twin, canDraw } = this;
+    const { painter } = this.easel;
     const at = time ?? performance.now();
     this.glide(at);
     // Only now, or all of that would ask for one more frame.
@@ -421,12 +406,13 @@ export class Player implements Stage {
   }
   private now(time: number): Now {
     const [{ wide, high, corner }, seen] = [this.size, this.hands.tops.seen()];
-    return { wide, high, corner, seen, time, isCalm: this.calm.matches };
+    const [isCalm, { isFlat }] = [this.calm.matches, this.angles];
+    return { wide, high, corner, seen, time, isCalm, isFlat };
   }
   /** Whether the engine can draw the page right now, and nobody wants the browser to do it. */
   private get canDraw(): boolean {
     const isAsked = !this.isPlain && !this.paper.isNow && !this.forced.matches;
-    const isReady = isAsked && this.size.isSeen && this.painter?.isReady() === true;
+    const isReady = isAsked && this.size.isSeen && this.easel.painter?.isReady() === true;
     // What the browser shows already stays until the engine shows it, too.
     return isReady && (this.isDrawn || !this.faces.isAhead);
   }
@@ -439,7 +425,7 @@ export class Player implements Stage {
       this.picture = new Picture(twin, density, this.touched);
       this.made = made;
     }
-    this.size.fit(this.canvas, density * twin.zoom);
+    this.size.fit(this.easel.canvas, density * twin.zoom);
     return this.picture;
   }
   /** Passes the page to the engine, or back to the browser. */
@@ -450,9 +436,9 @@ export class Player implements Stage {
     [this.isDrawn, this.isOther] = [isDrawn, true];
     if (!isDrawn) {
       // Where the browser draws, nothing is ever on its way.
-      this.picture?.gliding.rest();
+      this.picture?.rest();
     }
-    this.canvas.hidden = !isDrawn;
+    this.easel.canvas.hidden = !isDrawn;
     this.sheets.color(!isDrawn);
     this.options.onDrawn?.(isDrawn);
   }
@@ -476,6 +462,7 @@ export class Player implements Stage {
     picture?.gliding.rest();
     const dye = (): void => sheets.change(page, skin, !this.isDrawn);
     twin.wear(sheets.pageIn(page, skin), dye, arrival.rest.look(this));
+    this.angles.tell(twin, this.size.wide);
     picture?.wear();
     this.use(skin, goesOn);
     arrival.rest.wait(this);
@@ -484,27 +471,16 @@ export class Player implements Stage {
   /** Whatever comes from now on wears this skin. `goesOn` says that the page glides there from the one before. */
   private use(skin: Skin, goesOn = false): void {
     this.skin = skin;
-    this.painter?.use(skin.flesh?.program, goesOn);
-    this.pause();
+    this.easel.use(skin.flesh?.program, goesOn);
   }
-  readonly light: WebPainter["light"] = (program) => {
-    this.painter?.light(program);
-    this.pause();
-  };
+  readonly light: WebPainter["light"] = (program) => this.easel.light(program);
   readonly refresh = (): void => {
     this.isDue = true;
     this.ask();
   };
-  private pause(): void {
-    if (this.painter?.isReady() === false) {
-      // Until its program is, the browser draws.
-      this.turn(false);
-      requestAnimationFrame(() => this.wait());
-    }
-  }
   setPlain(isPlain: boolean): void {
-    [this.isPlain, this.tries] = [isPlain, this.tries > 0 ? 1 : 0];
-    this.start();
+    this.isPlain = isPlain;
+    this.easel.start(true);
     this.frame();
   }
   measure(): void {
@@ -517,7 +493,7 @@ export class Player implements Stage {
   // --- what happens around a page
 
   private listen(): void {
-    const { root, sheets, faces, forced } = this;
+    const { root, sheets, faces, forced, calm } = this;
     const { signal } = this.over;
     const scrolled = ({ target }: Event): void => {
       const isBox = target instanceof Element && !target.matches("input,textarea");
@@ -535,18 +511,12 @@ export class Player implements Stage {
     }
     sheets.night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.frame(), { signal });
+    calm.addEventListener("change", () => this.stand(), { signal });
     document.fonts.addEventListener("loadingdone", () => this.onFonts(), { signal });
   }
   private onFonts(): void {
     this.keep();
     this.renew();
-  }
-  private lose(event: Event): void {
-    // Without this, it wouldn't come back.
-    event.preventDefault();
-    this.picture?.close();
-    [this.painter, this.picture] = [undefined, undefined];
-    this.turn(false);
   }
   /** The HTML stays, and its style sheets know both sides already. */
   private changeSkin(): void {
@@ -565,12 +535,9 @@ export class Player implements Stage {
     this.hands.tops.end();
     this.watcher.disconnect();
     cancelAnimationFrame(this.asked);
-    clearTimeout(this.retry);
     this.picture?.close();
-    // It may not have been ready yet, and nobody waits for it now.
-    this.painter?.close();
-    [this.picture, this.painter] = [undefined, undefined];
-    this.canvas.remove();
+    this.picture = undefined;
+    this.easel.close();
     this.faces.close();
     this.sheets.color(true);
   }

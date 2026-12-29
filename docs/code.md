@@ -152,6 +152,45 @@ const rainOf = (hours: readonly number[], point: (hour: number | undefined) => v
 
 [`demo/meters`](../demo/meters/sketches.ts) has all of this.
 
+### Words in a sketch
+
+A pencil has no words, because a name in a chart is a box like any other: somebody can read it, press it, mark it and reach it with Tab. So it stands in the drawing, where it's [`placed`](drawing.md#where-it-stands), and the sketch says where it belongs:
+
+```ts
+import { button, drawing, picture, row, screen } from "@fitzzero/quickdraw-ui/draw";
+
+const Harbour = drawing({
+  Map: screen({ Sea: picture.rest, Boats: row({ Boat: button.many.placed }) }),
+});
+interface Boat {
+  readonly id: number;
+  readonly name: string;
+  /** From 0 to 1. */
+  readonly across: number;
+  readonly down: number;
+}
+const seaWith = (boats: readonly Boat[]): Sketch =>
+  sketch("Where all boats are", (pen, { wide, high, place }) => {
+    for (const { id, across, down } of boats) {
+      const [x, y] = [wide * across, high * down];
+      pen.beam([x, y], [x, y], { ink: 0x3f8fd8ff, thick: 8 });
+      place("Boat", [x + 10, y], { id, from: "left" });
+    }
+  });
+const mapOf = (boats: readonly Boat[], open: (boat: Boat) => void): Filled =>
+  fill(Harbour, "Map", {
+    Sea: seaWith(boats),
+    Boat: each(boats, (boat) => ({ says: boat.name, onPress: () => open(boat) })),
+  });
+```
+
+- **`place` brings a box to a point,** counted from the corner of the sketch. `from` says which point of the box lies there, and without it, that's its middle. Of a list, `id` says which row. `much` is how much one sees of it, from 0 to 1.
+- **Everything on the box goes along,** and it works where one sees it. No box is laid out or drawn anew for that, so it can move in every picture.
+- **A box that gets no place in a picture isn't there:** nobody sees it, and no key gets to it.
+- **A sketch knows the boxes beside it,** in the same page or the same row, and all that is in them.
+- **`sizeOf("Boat", id)` says how large one is.** So two names never have to lie on each other.
+- **Where the browser draws the page, and on paper, they stand in their row.** So that row has its room in the page. Whoever wants none for it lets it lie `.over` something.
+
 ## Menus and dialogs
 
 What lies on top is there as long as code gives it something, and gone with `null`. The same button can open it and close it again, because a press only changes the state:
