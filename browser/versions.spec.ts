@@ -107,7 +107,7 @@ test("the tools go and come back in the same moment as one may draw", async ({ p
   const all = await ada.names("Tools");
   expect(all.length).toBeGreaterThan(3);
   /** What the server of the first window says next, and which tools there are right after that. */
-  const hear = async (what: "newer" | "board"): Promise<readonly string[]> => {
+  const hear = async (what: "newer" | "board"): ReturnType<Board["names"]> => {
     await page.evaluate((says) => {
       const [{ ears, room }] = (window as unknown as Seats).seats as [Seats["seats"][0]];
       const item = says === "newer" ? { isNewer: true } : room.start();

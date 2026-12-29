@@ -23,7 +23,7 @@ interface Around {
   readonly stage: Stage;
   /** Whatever still moves on the board is where it belongs. */
   readonly finish: () => void;
-  /** What the board is drawn in right now, for the light and for the dark. */
+  /** What the board is drawn in right now, for the light and for the dark, or for the one that the app says. */
   readonly skin: () => Skin;
   readonly cover: number | undefined;
 }
