@@ -15,9 +15,11 @@ import {
   title,
 } from "@fitzzero/quickdraw-ui/draw";
 import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
-import { bones, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import { bones, withoutNames } from "@fitzzero/quickdraw-ui/skin";
 import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 import night from "../garden/night";
+import office from "../garden/office";
+import quickdraw from "../garden/quickdraw";
 
 const Dinner = drawing({
   Dinner: screen({
@@ -49,12 +51,14 @@ export interface State {
   readonly note: string | null;
   readonly view: ChartView;
 }
+const LOOKS = { bones: withoutNames(bones), night, office, quickdraw };
+export type Look = keyof typeof LOOKS;
 /** What the window has of it. */
 export interface App {
-  readonly play: (how: { readonly isPlain?: boolean; readonly look?: "bones" | "night" }) => void;
+  readonly play: (how: { readonly isPlain?: boolean; readonly look?: Look }) => void;
   readonly set: Setter<State>;
   readonly now: () => State;
-  readonly wear: (look: "bones" | "night") => void;
+  readonly wear: (look: Look) => void;
   readonly setPlain: (isPlain: boolean) => void;
   readonly close: () => void;
   /** Who has begun to draw the page, one after the other. */
@@ -114,20 +118,18 @@ const dinner: Screen<State> = {
   },
 };
 
-const looks: Readonly<Record<string, Skin>> = { bones: withoutNames(bones), night };
-const lookOf = (name: string): Skin => looks[name] ?? bones;
 const root = document.getElementById("app") as HTMLElement;
 let playing: Playing | undefined;
 const app: App = {
   play: ({ isPlain, look = "bones" }) => {
     playing = play(root, dinner, {
-      ...{ skin: lookOf(look), isPlain },
+      ...{ skin: LOOKS[look], isPlain },
       onDrawn: (isDrawn) => app.drawn.push(isDrawn ? "engine" : "browser"),
     });
   },
   set: (change) => set(change),
   now: () => state,
-  wear: (look) => playing?.wear(lookOf(look)),
+  wear: (look) => playing?.wear(LOOKS[look]),
   setPlain: (isPlain) => playing?.setPlain(isPlain),
   close: () => playing?.close(),
   drawn: [],

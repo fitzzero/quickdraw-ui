@@ -4,7 +4,7 @@ import { basename } from "node:path";
 import { build } from "esbuild";
 import { expect, type Locator, type Page } from "playwright/test";
 import { openTrees } from "./aloud";
-import type { App, State } from "./later-app";
+import type { App, Look, State } from "./later-app";
 import { quiet } from "./waits";
 
 type Shown = Window & { app: App };
@@ -123,7 +123,7 @@ export class Later {
   setPlain(isPlain: boolean): Promise<void> {
     return this.page.evaluate((is) => (window as unknown as Shown).app.setPlain(is), isPlain);
   }
-  wear(look: "bones" | "night"): Promise<void> {
+  wear(look: Look): Promise<void> {
     return this.page.evaluate((to) => (window as unknown as Shown).app.wear(to), look);
   }
   close(): Promise<void> {

@@ -5,6 +5,7 @@ import { expect, type Page, test } from "playwright/test";
 import { place } from "./aloud";
 import { costs, countIn, NOTHING, rests } from "./counts";
 import { farthest, Later, NEVER } from "./later";
+import { drawnNow, expectSoon } from "./looks";
 import { expectSame, photoOf } from "./pictures";
 import { focus, nothingFor, quiet, stops } from "./waits";
 
@@ -65,9 +66,13 @@ test("whoever uses a page before that script has come misses nothing", async ({ 
   expect(await app.failed()).toEqual([]);
 });
 
+/** Every look of the garden, on each side that it has. */
 const SIDES = [
   ["bones", "light"],
   ["bones", "dark"],
+  ["office", "light"],
+  ["office", "dark"],
+  ["quickdraw", "dark"],
   ["night", "dark"],
 ] as const;
 for (const [look, colorScheme] of SIDES) {
@@ -80,11 +85,11 @@ for (const [look, colorScheme] of SIDES) {
     await app.list.evaluate((view) => (view.scrollTop = 50));
     await stops(app.list);
     await quiet(page);
-    const [stood, html] = [await app.places(), await photoOf(page)];
+    const [stood, html] = [await app.places(), await drawnNow(page, () => photoOf(page))];
     app.come();
     await app.takesOver();
     expect(farthest(stood, await app.places())).toBe(0);
-    await expectSame(page, info, { html, engine: await photoOf(page) }, { allow: 0.002 });
+    await expectSoon(page, info, html, () => photoOf(page));
   });
 }
 
