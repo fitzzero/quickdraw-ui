@@ -117,7 +117,7 @@ jobs:
         env:
           # A machine gets a block of the tests in their order, and in some blocks they take longer. So these say how many of
           # them each one gets, or one would be done long before the other. The end of each log says how long it took.
-          PWTEST_SHARD_WEIGHTS: ${{ fromJSON('{"chromium":"50:50","firefox":"50:50","webkit":"1:1:1"}')[matrix.browser] }}
+          PWTEST_SHARD_WEIGHTS: ${{ fromJSON('{"chromium":"54:46","firefox":"55:45","webkit":"31:40:29"}')[matrix.browser] }}
 
       # For each failed test both pictures, a photo of its last moment, and a trace to step through.
       - if: failure()

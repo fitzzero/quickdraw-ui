@@ -347,7 +347,9 @@ test("a press reads all remarks at a box, and they fold once the mouse has gone"
     };
   });
   await page.mouse.move(900, 700, { steps: 3 });
-  expect(await reading.evaluate(({ until }) => until())).toBeGreaterThan(LONG + 500);
+  const long = await reading.evaluate(({ until }) => until());
+  expect(long).toBeGreaterThan(LONG + 500);
+  expect(long).toBeLessThan(PATIENT.timeout / 2);
   // The newest one is in sight from its beginning, also below the others.
   await tells("Eva", "It goes on for a while. ".repeat(20).trim());
   await expect(corner).toHaveAccessibleName("Mia, Tom, Eva at Day");

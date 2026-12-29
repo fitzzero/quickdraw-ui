@@ -4,7 +4,7 @@ import { expect, type JSHandle, type Page, test } from "playwright/test";
 import { Board } from "./board";
 import { drawnBy, flip, openPage } from "./pages";
 import { expectSame } from "./pictures";
-import { nothingFor, quiet } from "./waits";
+import { nothingFor, PATIENT, quiet } from "./waits";
 
 const KEY = "chats/Chats";
 
@@ -209,6 +209,7 @@ test("tells somebody when the graphics card stays gone, clears when it returns, 
       return performance.now() - (window as unknown as { lostAt: number }).lostAt;
     });
     expect(after).toBeGreaterThan(900);
+    expect(after).toBeLessThan(PATIENT.timeout / 2);
     await expect(say).toHaveText(gone);
     if (!(await giveBack(card))) {
       return false;
