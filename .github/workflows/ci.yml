@@ -76,15 +76,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # So many that each one is done in less than ten minutes. One of GitHub's machines can take a third longer than another
+        # for the same tests, so on an average one that's about seven.
         include:
-          - { browser: chromium, shard: 1, total: 2 }
-          - { browser: chromium, shard: 2, total: 2 }
+          - { browser: chromium, shard: 1, total: 5 }
+          - { browser: chromium, shard: 2, total: 5 }
+          - { browser: chromium, shard: 3, total: 5 }
+          - { browser: chromium, shard: 4, total: 5 }
+          - { browser: chromium, shard: 5, total: 5 }
           # Without a graphics card, it only has WebGL where there is a screen to ask, and xvfb is one.
-          - { browser: firefox, shard: 1, total: 2, screen: xvfb-run --auto-servernum }
-          - { browser: firefox, shard: 2, total: 2, screen: xvfb-run --auto-servernum }
-          - { browser: webkit, shard: 1, total: 3 }
-          - { browser: webkit, shard: 2, total: 3 }
-          - { browser: webkit, shard: 3, total: 3 }
+          - { browser: firefox, shard: 1, total: 4, screen: xvfb-run --auto-servernum }
+          - { browser: firefox, shard: 2, total: 4, screen: xvfb-run --auto-servernum }
+          - { browser: firefox, shard: 3, total: 4, screen: xvfb-run --auto-servernum }
+          - { browser: firefox, shard: 4, total: 4, screen: xvfb-run --auto-servernum }
+          - { browser: webkit, shard: 1, total: 4 }
+          - { browser: webkit, shard: 2, total: 4 }
+          - { browser: webkit, shard: 3, total: 4 }
+          - { browser: webkit, shard: 4, total: 4 }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -117,7 +125,7 @@ jobs:
         env:
           # A machine gets a block of the tests in their order, and in some blocks they take longer. So these say how many of
           # them each one gets, or one would be done long before the other. The end of each log says how long it took.
-          PWTEST_SHARD_WEIGHTS: ${{ fromJSON('{"chromium":"54:46","firefox":"58:42","webkit":"31:40:29"}')[matrix.browser] }}
+          PWTEST_SHARD_WEIGHTS: ${{ fromJSON('{"chromium":"19:20:26:19:16","firefox":"26:30:23:21","webkit":"25:30:26:19"}')[matrix.browser] }}
 
       # For each failed test both pictures, a photo of its last moment, and a trace to step through.
       - if: failure()

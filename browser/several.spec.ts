@@ -8,7 +8,6 @@ import {
   DESK,
   isAbout,
   isNothing,
-  middleOf,
   nameOf,
   onBoard,
   open,
@@ -76,7 +75,7 @@ for (const hand of ["mouse", "finger"] as const) {
     await board.press(await nameOf(board, "Cart"));
     await isAbout(board, "Name: Cart");
     if (isFinger) {
-      await board.press(await middleOf(board, "Several"));
+      await board.tap(board.button("Several"));
     }
     const more = async (at: string): Promise<void> => {
       const spot = await board.spot(at);
@@ -243,7 +242,7 @@ test('with "Several" on, a finger taps one after another, and a pull draws the f
   await board.press(await board.spot("Home"));
   await isAbout(board, "Name: Home");
   const free = await onBoard(board, [560, 1650]);
-  await board.press(await middleOf(board, "Several"));
+  await board.tap(board.button("Several"));
   await board.press(await board.spot("Shop"));
   await board.press(await board.spot("Cart"));
   await isAbout(board, "3 pages");
@@ -254,7 +253,7 @@ test('with "Several" on, a finger taps one after another, and a pull draws the f
   await board.pull(free, await onBoard(board, [300, 1550]));
   await isAbout(board, "3 pages");
   expect(await board.where("Home")).toEqual(first);
-  await board.press(await middleOf(board, "Done"));
+  await board.tap(board.button("Done"));
   await isAbout(board, "3 pages");
   // From now on, it's as before: a pull pushes the board, and a tap takes one alone.
   await board.pull(free, [free[0], free[1] - 40]);
@@ -275,7 +274,7 @@ test("on a small phone, one reads how many they are, and gets out of there again
   const words = (name: string) =>
     board.bar("Selected").getByRole("button", { name, exact: true }).locator("span");
   await board.press(await board.spot("Home"));
-  await board.press(await middleOf(board, "Several"));
+  await board.tap(board.button("Several"));
   await board.press(await board.spot("Shop"));
   await board.press(await board.spot("Cart"));
   await isAbout(board, "3 pages");
@@ -283,7 +282,7 @@ test("on a small phone, one reads how many they are, and gets out of there again
   // With so many words, the last ones go, and not the button.
   await board.press(await onBoard(board, [-270, 15]));
   await isAbout(board, "3 pages and a sentence");
-  await board.press(await middleOf(board, "Done"));
+  await board.tap(board.button("Done"));
   await expect(board.button("Several")).toBeVisible();
   await isAbout(board, "3 pages and a sentence");
   expect(board.errors).toEqual([]);

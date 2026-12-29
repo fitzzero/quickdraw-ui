@@ -111,6 +111,22 @@ export async function wheel(page: Page, across: number, down: number): Promise<v
 }
 
 /**
+ * Listens for the next press of this. What comes back waits until the page has heard of it: a browser makes a press of a
+ * finger's tap only a moment after the finger has gone up.
+ */
+export async function listenForPress(what: Locator): Promise<() => Promise<void>> {
+  const heard = await what.evaluateHandle((one) => ({
+    press: new Promise((then) => {
+      one.addEventListener("click", then, { capture: true, once: true });
+    }),
+  }));
+  return () =>
+    heard.evaluate(async (all) => {
+      await all.press;
+    });
+}
+
+/**
  * Gives this the focus, and it's in sight. Safari only brings it there with one of its next pictures. A key that comes before
  * that gets lost, or it moves a page that somebody has just looked at. So here it's in sight first, and nothing is left to do.
  */

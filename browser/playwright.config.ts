@@ -30,7 +30,8 @@ export default defineConfig({
   testDir: ".",
   outputDir: "../test-results",
   fullyParallel: true,
-  workers: Math.max(1, isCi ? CORES - 1 : Math.ceil(CORES / 2)),
+  // On CI nobody else needs the machine. One for each core is a little quicker there than one less, and more of them aren't.
+  workers: isCi ? CORES : Math.ceil(CORES / 2),
   forbidOnly: isCi,
   // When a test gives up on what doesn't come. That's no guess of how long something takes: only what is broken takes that long,
   // and a busy machine may take its time. The first picture in Firefox alone can be several seconds: see `FIREFOX`.
