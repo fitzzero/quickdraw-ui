@@ -37,7 +37,10 @@ export interface Scene {
    * anything, nothing comes back, and it stands where the layout has it.
    */
   readonly seatOf?: (part: Part, at: number, row?: Part) => Seat | null | undefined;
-  /** One sees such a box so far from where it is at rest, in pixels of the page. Without anything, nobody sees it. */
+  /**
+   * Such a box is so far from where it is at rest, in pixels of the page. That's also said of one that is only scrolled out of
+   * sight, because somebody can go there with the keys. Without anything, it isn't there for anybody.
+   */
   readonly sits?: (part: Part, at: number, by: Point | undefined) => void;
 }
 /** Where a page lies on the screen, in pixels of the screen, and how big one of its own pixels is there. */
@@ -126,8 +129,12 @@ export class Composer {
       return rest;
     }
     const now = seat && seatedAt(seat, cornerOf(part, seat.by, views), rectOf(row, 0), rest);
-    const isSeen = now !== null && now.much !== 0 && canBeSeen(row, now);
-    scene.sits?.(row, 0, isSeen ? apart(rest, now) : undefined);
+    if (!now || now.much === 0) {
+      scene.sits?.(row, 0, undefined);
+      return undefined;
+    }
+    const isSeen = canBeSeen(row, now);
+    scene.sits?.(row, 0, isSeen || isWithin(part, seat) ? apart(rest, now) : undefined);
     return isSeen ? now : undefined;
   }
   /**
@@ -176,16 +183,22 @@ export class Composer {
     }
     for (const [k, { at, around }] of list.placed.entries()) {
       const [rest, now] = [views[around], views[1 + list.scrollers.length + k]] as [View, View];
-      const [, , { left, top, right, bottom }] = windowOf(part, at, now);
-      const isSeen = now.much !== 0 && right > left && bottom > top;
       if (isThere[at]) {
-        this.scene.sits?.(part, at, isSeen ? apart(rest, now) : undefined);
+        const [, , { left, top, right, bottom }] = windowOf(part, at, now);
+        const isSeen = right > left && bottom > top;
+        const isReached = isSeen || isWithin(part, this.scene.seatOf?.(part, at));
+        this.scene.sits?.(part, at, now.much !== 0 && isReached ? apart(rest, now) : undefined);
       }
     }
     return views;
   }
 }
 const NOTHING = new Shapes(1);
+/** Whether code wants something inside of the box that it draws into. Whoever scrolls there sees it. */
+function isWithin({ w, h }: Part, seat: Seat | null | undefined): boolean {
+  const [{ by = 0 }, [x = -1, y = -1]] = [seat ?? {}, seat?.at ?? []];
+  return x >= 0 && y >= 0 && x <= (w[by] ?? 0) && y <= (h[by] ?? 0);
+}
 /** A list, and its rows from the back to the front. */
 type Rows = readonly [list: Cell, rows: readonly Part[]];
 /**

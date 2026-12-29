@@ -33,6 +33,8 @@ export interface State {
   /** One sees only so much of this one. */
   readonly pale: number | undefined;
   readonly hasScene: boolean;
+  /** The clock has a place. */
+  readonly hasClock: boolean;
 }
 export interface App {
   readonly playing: Playing;
@@ -69,7 +71,9 @@ const sceneOf = (state: State): Sketch =>
           wanted[nameOf(id)] = [left + at[0], top + at[1]];
         }
       }
-      room.place("Clock", [room.wide / 2, room.high - 4], { from: "bottom middle" });
+      if (state.hasClock) {
+        room.place("Clock", [room.wide / 2, room.high - 4], { from: "bottom middle" });
+      }
     },
     { key: JSON.stringify(state) },
   );
@@ -80,7 +84,9 @@ const skin = { ...plain, placed: { ...plain.placed, fill: 0xffffffff } };
 const playing = play(
   document.getElementById("app") as HTMLElement,
   {
-    start: (): State => ({ count: 40, turn: 0, without: [], pale: undefined, hasScene: true }),
+    start: (): State => ({
+      ...{ count: 40, turn: 0, without: [], pale: undefined, hasScene: true, hasClock: true },
+    }),
     show: (state, change) => {
       set = change;
       return fill(Page, "Home", {

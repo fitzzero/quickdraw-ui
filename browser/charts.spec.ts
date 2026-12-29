@@ -177,6 +177,39 @@ test("the wheel looks closer, but in a page that scrolls it only does with the f
   expect(await top()).toBe(before);
 });
 
+test("the names of a chart that is scrolled out of sight are still there for the keys", async ({
+  page,
+}) => {
+  for (const isPlain of [false, true]) {
+    await open(page, { isLong: true }, isPlain);
+    const view = page.locator(".v");
+    await view.evaluate((one) => {
+      one.scrollTop = one.scrollHeight;
+    });
+    await drawn(page);
+    const isInSight = (): Promise<boolean> =>
+      name(page, "Boats").evaluate((one) => {
+        const { top, bottom } = one.getBoundingClientRect();
+        return top >= 0 && bottom <= innerHeight;
+      });
+    expect(await isInSight()).toBe(false);
+    // A screen reader knows them, and Tab gets there. Then somebody sees where they are.
+    await expect(page.getByRole("button")).toHaveCount(2 + 4);
+    await name(page, "Cranes").focus();
+    await page.keyboard.press("Tab");
+    await expect(name(page, "Boats")).toBeFocused();
+    await expect.poll(isInSight).toBe(true);
+    await stops(view);
+    // And whoever reads on below still is at that name.
+    await view.evaluate((one) => {
+      one.scrollTop = one.scrollHeight;
+    });
+    await drawn(page);
+    expect(await isInSight()).toBe(false);
+    await expect(name(page, "Boats")).toBeFocused();
+  }
+});
+
 test("one finger reads and two look closer, and a page still scrolls below them", async ({
   page,
   browserName,

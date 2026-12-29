@@ -371,6 +371,7 @@ export class Player implements Stage {
     }
     this.turn(canDraw);
     this.faces.sketched.show(canDraw, at, this.angles.isFlat, this.paper.isNow);
+    this.hands.onward.seat();
     if (isWaiting || this.isDue) {
       this.ask();
     }

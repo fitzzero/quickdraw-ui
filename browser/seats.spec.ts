@@ -104,6 +104,51 @@ test("names that come later are there as well, and one without a place is for no
   await expect(page.getByRole("button", { name: "Name 1" })).toBeVisible();
 });
 
+for (const isPlain of [false, true]) {
+  test(`whoever has the focus in one that loses its place waits beside it${isPlain ? ", without the engine" : ""}`, async ({
+    page,
+  }) => {
+    await open(page, isPlain);
+    await set(page, { count: 4 });
+    const name = (id: number): Locator =>
+      page.getByRole("button", { name: `Name ${id}`, exact: true });
+    const at = (): Promise<string> =>
+      page.evaluate(() => {
+        const now = document.activeElement ?? document.body;
+        return `${now.getAttribute("role") ?? now.localName} ${now.matches(":focus-visible")}`;
+      });
+    await name(0).focus();
+    await page.keyboard.press("Tab");
+    await expect(name(1)).toBeFocused();
+    await set(page, { without: [1] });
+    // It's right behind that name. No key does anything there, and nobody sees a ring.
+    expect(await at()).toBe("note false");
+    await page.keyboard.press("Enter");
+    expect(await pressed(page)).toEqual([]);
+    await set(page, { without: [2] });
+    await expect(name(1)).toBeFocused();
+    expect(await at()).toBe("button true");
+    // Whoever goes on meanwhile stays where they are.
+    await set(page, { without: [1] });
+    await page.keyboard.press("Tab");
+    await expect(name(2)).toBeFocused();
+    await set(page, { without: [] });
+    await expect(name(2)).toBeFocused();
+    // The same goes for what stands in such a box.
+    await page.getByRole("button", { name: "Stop" }).focus();
+    await set(page, { hasClock: false });
+    expect(await at()).toBe("note false");
+    await set(page, { hasClock: true });
+    await expect(page.getByRole("button", { name: "Stop" })).toBeFocused();
+    await expect(page.getByRole("note")).toHaveCount(0);
+    // It can also go for good meanwhile, with all others.
+    await name(3).focus();
+    await set(page, { without: [3] });
+    await set(page, { count: 0 });
+    expect(await at()).not.toMatch(/^(body|button|note)/);
+  });
+}
+
 test("a box that stands by itself goes there with all that is on it", async ({ page }) => {
   await open(page);
   const scene = await boxOf(page.getByRole("img", { name: "Names around a clock" }));

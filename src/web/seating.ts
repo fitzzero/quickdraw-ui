@@ -7,8 +7,9 @@ import type { Point } from "#engine/shape";
 import type { Sketches } from "#engine/sketch";
 import type { Twin } from "#web/twin";
 
-/** What an element is told that has no place. */
+/** What an element is told that has no place. `isGone` in focus.ts knows it by the attribute. */
 const GONE = "gone";
+const AWAY = "data-away";
 /** In steps of a 64th of a pixel, as a browser counts them itself. */
 const short = (size: number): number => Math.round(size * 64) / 64;
 
@@ -77,7 +78,10 @@ export function toldOf(by: Point | undefined): string {
   const [x, y] = by?.map(short) ?? [];
   return by ? (x === 0 && y === 0 ? "" : `${x}px ${y}px`) : GONE;
 }
-export function tell({ style }: HTMLElement, says: string): void {
-  style.translate = says === GONE ? "" : says;
-  style.visibility = says === GONE ? "hidden" : "";
+export function tell(element: HTMLElement, says: string): void {
+  const { style } = element;
+  const isAway = says === GONE;
+  style.translate = isAway ? "" : says;
+  style.visibility = isAway ? "hidden" : "";
+  element.toggleAttribute(AWAY, isAway);
 }

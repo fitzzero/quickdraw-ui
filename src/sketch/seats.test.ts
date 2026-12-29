@@ -149,6 +149,36 @@ it("only shows one whose place is in sight, wherever it is at rest", () => {
   ]);
 });
 
+it("keeps one for the keys that is only scrolled out of sight", () => {
+  const Long = drawing({
+    Home: screen({
+      List: column.high(200).scrolls({
+        Room: text.high(300),
+        Lines: picture.high(100),
+        Names: row.high(24)({ Name: button.wide(60).high(20).many.placed }),
+      }),
+      Now: text("now").wide(40).high(20).placed,
+    }),
+  });
+  const chart = drawn(({ place }) => {
+    place("Name", [90, 40], { id: 0 });
+    place("Name", [90, 140], { id: 1 });
+    place("Name", [90, 60], { id: 2, much: 0 });
+    place("Now", [20, 60]);
+  });
+  const names = each(
+    NAMES.map((says, id) => ({ id, says })),
+    ({ says }) => ({ says, onPress: null }),
+  );
+  const home = layPage(Long, "Home", SIZE, { values: { Room: "", Lines: chart, Name: names } });
+  const isThere = (seen: Seen): readonly boolean[] =>
+    ["Ada", "Ben", "Cleo", "now"].map((name) => seen.sits.get(name) !== undefined);
+  // The chart is below what one sees of the list. The second name isn't even in the chart, and nobody can scroll to that.
+  expect(isThere(look(home))).toEqual([true, false, false, true]);
+  // From there, one sees it all the same.
+  expect(isThere(look(home, {}, { List: 250 }))).toEqual([true, true, false, true]);
+});
+
 it("goes along with what draws, also when that scrolls, and with a page that somebody makes larger", () => {
   const Long = drawing({
     Home: screen({
