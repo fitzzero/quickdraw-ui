@@ -63,6 +63,20 @@ it("loads nothing of what code draws by itself, while no code does that", async 
     ]),
   );
 });
+it("loads nothing of a chart, while no code draws one", async () => {
+  const isIt = (path: string): boolean => /^src\/(chart|scene)/.test(path);
+  const [without, withOne] = await Promise.all([
+    loadedBy("demo/meters/main.ts"),
+    loadedBy("demo/charts/main.ts"),
+  ]);
+  expect(without.filter(isIt)).toEqual([]);
+  expect(withOne.filter(isIt)).toEqual(
+    expect.arrayContaining(["src/chart/live.ts", "src/chart/ring.ts", "src/scene/eye.ts"]),
+  );
+  // None of it needs a browser. So the same chart can run in another player.
+  const chart = await loadedBy("src/chart/index.ts");
+  expect(chart.filter((path) => path.startsWith("src/web"))).toEqual([]);
+});
 it("loads nothing for things with a thickness, while its look has none", async () => {
   const [flat, solid] = await Promise.all([
     loadedBy("garden/office.ts"),

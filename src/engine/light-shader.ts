@@ -6,9 +6,9 @@
 // All of it happens in the window. The points of a shape go there first, along with whatever they're on, and only then
 // they get thick. So a line is as sharp on something that leans as beside it. The math stays plain, because the same
 // lines have to work in Metal.
-import { TIE } from "#engine/places";
+import { NEAREST, TIE } from "#engine/places";
 import { GAPS, type Program } from "#engine/shader";
-import { LINK, MORE, SHAPE, SHEET } from "#engine/shape";
+import { LINK, MORE, PARTS, SHAPE, SHEET } from "#engine/shape";
 
 /** A sheet is drawn so many pixels of the screen beyond its edges, or they couldn't end softly. */
 const BEYOND = 4;
@@ -21,6 +21,8 @@ layout(location = 3) in uvec2 more;
 layout(location = 4) in vec4 fill;
 layout(location = 5) in vec4 edge;
 layout(location = 6) in vec4 behind;
+layout(location = 7) in ivec2 deep;
+layout(location = 8) in ivec2 deeper;
 uniform highp sampler2D places;
 uniform vec2 screen;
 const float HALF = ${0.5 + TIE};
@@ -44,6 +46,17 @@ vec2 unit(vec2 way) {
 }
 vec4 numbers(int row, int part) {
   return texelFetch(places, ivec2(part, row), 0);
+}
+/** Through the camera of its place, if that has one: where one sees both points of a shape on the page. */
+vec4 seenBy(int eye, vec4 at, ivec2 away) {
+  if (eye == 0) {
+    return at;
+  }
+  vec2 z = vec2(away) / ${PARTS}.0;
+  mat3x4 camera = mat3x4(numbers(eye, 0), numbers(eye, 1), numbers(eye, 2));
+  vec3 one = vec4(at.xy, z.x, 1.0) * camera;
+  vec3 other = vec4(at.zw, z.y, 1.0) * camera;
+  return vec4(one.xy / max(one.z, ${NEAREST}), other.xy / max(other.z, ${NEAREST}));
 }
 vec2 inWindow(vec2 at, vec4 place, mat3 pose) {
   vec3 to = vec3(place.xy + at * abs(place.w), 1.0) * pose;
@@ -76,8 +89,10 @@ void main() {
     cut = floor(cut + HALF);
     wide = floor(wide + HALF);
   }
-  one = vec4(inWindow(shape.xy, place, pose), inWindow(shape.zw, place, pose));
-  two = vec4(inWindow(behind.xy, place, pose), inWindow(behind.zw, place, pose));
+  one = seenBy(int(last.w), shape, deep);
+  two = seenBy(int(last.w), behind, deeper);
+  one = vec4(inWindow(one.xy, place, pose), inWindow(one.zw, place, pose));
+  two = vec4(inWindow(two.xy, place, pose), inWindow(two.zw, place, pose));
   vec2 side = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   vec2 ends = side * 2.0 - 1.0;
   float scale = abs(place.w);
@@ -275,5 +290,9 @@ void main() {
 export const LIGHT: Program = {
   vertex: VERTEX,
   fragment: FRAGMENT,
-  inputs: [[SHAPE * 4, "floats"]],
+  inputs: [
+    [SHAPE * 4, "floats"],
+    [4 * 4, "halves"],
+    [(SHAPE + 4) * 4, "halves"],
+  ],
 };

@@ -75,6 +75,8 @@ export interface Looks<L> {
   readonly kinds: Partial<Readonly<Record<Sort, L>>>;
   /** One of many. */
   readonly many?: L;
+  /** A word that code gives a place, such as the name of a line in a chart. */
+  readonly placed?: L;
   /** What holds others inside of a low row, such as one that is 72 high. There's little room. */
   readonly low?: L;
   /** What is inside of something that lies over something else. */
@@ -364,6 +366,7 @@ function looksOf(skin: Skin, seen: Seen): readonly Look[] {
   return [
     ...looksOfKind(skin, seen),
     box.many && skin.many,
+    box.placed && !holds && skin.placed,
     isInLow && holds && skin.low,
     isBare && { pad: 0, line: 0, fill: 0 },
     isInOver && !isPressed && skin.inOver,
@@ -402,8 +405,9 @@ function sortOf({ paper }: Skin, { box, holds, isBare, depth, isInLow, isInOver 
     bit(box.over !== undefined, 8) +
     bit(isInLow, 16) +
     bit(isInOver, 32) +
-    bit(isBare, 64);
-  return marks + 128 * Math.min(depth, paper.depths.length);
+    bit(isBare, 64) +
+    bit(box.placed, 128);
+  return marks + 256 * Math.min(depth, paper.depths.length);
 }
 const bit = (is: boolean | undefined, value: number): number => (is ? value : 0);
 function newLook(skin: Skin, seen: Seen): Full {
@@ -445,12 +449,21 @@ function dye(
 export type Side = NonNullable<Skin["dark"]>;
 /** A skin with these colors. All of its sizes stay, and all colors that these say nothing about. */
 export function dyed(skin: Omit<Skin, "paper" | "dark">, side: Side, isAnew = false): Skin {
-  const { kinds, boxes, many = {}, low = {}, inOver = {}, over = {}, ...others } = skin;
+  const {
+    kinds,
+    boxes,
+    many = {},
+    placed = {},
+    low = {},
+    inOver = {},
+    over = {},
+    ...others
+  } = skin;
   const { paper, kinds: ownKinds, boxes: ownBoxes, ...layers } = side;
   return {
     ...others,
     paper,
-    ...dye({ many, low, inOver, over }, { ...layers }, isAnew),
+    ...dye({ many, placed, low, inOver, over }, { ...layers }, isAnew),
     kinds: dye(kinds, ownKinds, isAnew),
     // Whoever lays out a page looks for the addresses of all boxes when there are any of these.
     ...((boxes ?? ownBoxes) && { boxes: dye(boxes, ownBoxes) }),
@@ -484,10 +497,11 @@ export function larger(skin: Skin, by: number): Skin {
       Object.entries(looks).flatMap(([name, look]) => (look ? [[name, own(look)]] : [])),
     );
   const own = (look: Look): Look => (look.words ? { ...look, words: grow(look.words) } : look);
-  const { words, names, kinds, boxes, many = {}, low = {}, inOver = {}, over = {} } = skin;
+  const { words, names, kinds, boxes, ...others } = skin;
+  const { many = {}, placed = {}, low = {}, inOver = {}, over = {} } = others;
   return {
     ...{ ...skin, words: grow(words), larger: (skin.larger ?? 1) * by },
     ...(names && { names: grow({ ...words, ...names }) }),
-    ...{ kinds: all(kinds), boxes: all(boxes), ...all({ many, low, inOver, over }) },
+    ...{ kinds: all(kinds), boxes: all(boxes), ...all({ many, placed, low, inOver, over }) },
   };
 }

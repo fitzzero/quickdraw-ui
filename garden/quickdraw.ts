@@ -62,7 +62,7 @@ export default dress(YourChats, {
     names: 0xaab4daff,
     depths: [NONE],
     things: { words: 0x649efdff, photos: 0x8a5cecff, calls: 0x76daf5ff, rest: 0x787b95ff },
-    order: [0xb5ecffff, 0x6a3fd0ff],
+    order: [0xb5ecffff, 0x7449daff],
     alarm: 0xffc27dff,
   },
   kinds: {
@@ -129,6 +129,14 @@ export default dress(YourChats, {
     },
   },
   many: { pad: [8, 12] },
+  placed: {
+    ...{ pad: [0, 8], high: 22, wide: 0, round: 11, line: 0, fill: NONE },
+    ...{ glow: "none", shadow: "none", light: NONE, thick: 0 },
+    words: { size: 13, weight: 500, line: 18 },
+    hover: { fill: 0x7aa2f724, ink: 0xffffffff, glow: "none" },
+    press: { fill: 0x7aa2f740, glow: "none" },
+    on: { fill: 0x7c4dff66, ink: 0xffffffff, glow: "none" },
+  },
   over: {
     pad: 24,
     gap: 18,

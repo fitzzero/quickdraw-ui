@@ -149,6 +149,10 @@ export function isSame(one: unknown, other: unknown): boolean {
   if (typeof one !== "object" || typeof other !== "object" || one === null || other === null) {
     return false;
   }
+  // What code draws by itself is the same when it's made of the same. All else in there only comes from that.
+  if ("kit" in one && "of" in one && "of" in other) {
+    return isSame(one.of, other.of);
+  }
   const [a, b] = [Object.entries(one), new Map(Object.entries(other))];
   const isIn = "items" in one && "row" in one ? isSameList : isSame;
   return a.length === b.size && a.every(([key, value]) => isIn(value, b.get(key)));

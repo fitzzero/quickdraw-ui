@@ -3,10 +3,19 @@
 
 /**
  * Numbers for each place: x, y, round, scale | left, top, right and bottom of what can be seen | how much one sees, for
- * whatever has come toward the hand the row that says how it stands there, or 0, and the place around it, or 0. What that one
- * cuts off is gone here as well. So a box with round corners keeps them while it's half out of sight.
+ * whatever has come toward the hand the row that says how it stands there, or 0, the place around it, or 0, and the row of the
+ * camera through which one sees it, or 0. What the place around it cuts off is gone here as well. So a box with round corners
+ * keeps them while it's half out of sight.
  */
 export const PLACE = 12;
+/**
+ * From where one looks at points in space, as three times four numbers: how far to the right each point is seen, how far down,
+ * and how far away. The first two are divided by the last one, and then they count from the corner of the box, in pixels of
+ * the page.
+ */
+export type Camera = readonly number[];
+/** Nothing is seen through one from closer than that. Whoever draws leaves out what lies behind it. */
+export const NEAREST = 0.05;
 
 /**
  * Layout cuts off what is smaller than a 64th of a pixel, so what should be exactly half a pixel can
@@ -22,6 +31,7 @@ export interface Clip {
   readonly bottom: number;
   readonly round: number;
 }
+const NOTHING: Clip = { left: 0, top: 0, right: 0, bottom: 0, round: 0 };
 export class Places {
   data = new Float32Array(256 * PLACE);
   count = 0;
@@ -60,6 +70,18 @@ export class Places {
     data[at + 8] = much;
     data[at + 9] = 0;
     data[at + 10] = around;
+    data[at + 11] = 0;
     return this.count++;
+  }
+  /** Takes over a row from another table, whatever it says. */
+  keep({ data }: Places, row: number): void {
+    const own = this.add(0, 0, 1, NOTHING);
+    this.data.set(data.subarray(row * PLACE, (row + 1) * PLACE), own * PLACE);
+  }
+  /** Whatever has this place is seen through a camera, which gets a row of its own. */
+  look(place: number, camera: Camera): void {
+    const row = this.add(0, 0, 1, NOTHING);
+    this.data.set(camera, row * PLACE);
+    this.data[place * PLACE + 11] = row;
   }
 }

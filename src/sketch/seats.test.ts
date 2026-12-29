@@ -38,6 +38,7 @@ function look(
   const desk = new Desk({
     page: () => home.part,
     rowWith: (part, at, id) => home.rowsAt(part, at)[Number(id)],
+    refresh: () => undefined,
     report: (error) => errors.push(error),
   });
   const scene: Scene = {

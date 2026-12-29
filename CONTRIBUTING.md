@@ -33,6 +33,8 @@
 | `src/solid`     | Things that one can press: their side, and how they come toward a hand, lean and give way.   |
 | `src/engine`    | The engine: a screen's state, where everything stands, and which shapes that makes.          |
 | `src/sketch`    | What code draws into a box by itself: one pencil for the engine, and one that writes an SVG. |
+| `src/chart`     | The chart for all that changes over time, and its small forms: a ring, a meter and a sign.   |
+| `src/scene`     | From where one looks at something in space, and the way back from the page to a point there. |
 | `src/twin`      | A page as HTML and CSS: there first, and later see-through on top. And one without code.     |
 | `src/lab`       | Which parts and pages an app has, and what each can look like. An agent gets it as text.     |
 | `src/web`       | The web player. It runs a page: the HTML, what a person does with it, and the picture.       |

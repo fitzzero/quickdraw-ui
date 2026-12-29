@@ -57,7 +57,10 @@ export async function countIn(page: Page): Promise<void> {
       };
       const board = document.getElementById("board")?.firstElementChild?.shadowRoot;
       const seen = document.getElementById("app") ?? board?.querySelector(".bubbles");
-      new MutationObserver(add).observe(seen as Element, what);
+      // Some tests only put their app into the page after that, and don't count what it writes.
+      if (seen) {
+        new MutationObserver(add).observe(seen, what);
+      }
       const people = board?.querySelector(".corner.end");
       const left = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetLeft")?.get;
       if (people && left) {

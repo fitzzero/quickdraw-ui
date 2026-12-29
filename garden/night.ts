@@ -38,7 +38,7 @@ export default dress(YourChats, {
     ...{ shade: 0x23273d52, shadow: 0x23273dff, ink: TEXT, hint: QUIET, ring: 0x3b52c4ff },
     ...{ mark: 0x3b52c440, names: QUIET, depths: [NONE] },
     things: { words: 0x3f55e4ff, photos: 0x960a9eff, calls: 0x046c59ff, rest: 0x7c7e96ff },
-    ...{ order: [0x9cc8efff, 0x4b2a78ff], alarm: 0xbf5b05ff },
+    ...{ order: [0x4b2a78ff, 0x6285bfff], alarm: 0xbf5b05ff },
   },
   kinds: {
     screen: { pad: 18, gap: 18 },
@@ -65,6 +65,13 @@ export default dress(YourChats, {
     },
   },
   many: { pad: [8, 14] },
+  placed: {
+    ...{ pad: [0, 8], high: 22, wide: 0, round: 11, line: 0, fill: NONE },
+    words: { size: 13, weight: 500, line: 18 },
+    hover: { fill: 0xffffffff, ink: TEXT },
+    press: { fill: 0xe4e8f8ff, ink: TEXT },
+    on: { fill: 0x23273d14, ink: TEXT },
+  },
   over: {
     ...{ pad: 24, gap: 18, round: 20, line: 1 },
     ...{ fill: 0xfafbfff5, edge: 0x23273d1f, shadow: { far: 20, soft: 60, strong: 0.25 } },
@@ -113,7 +120,7 @@ export default dress(YourChats, {
       ...{ shade: 0x0a0a10c8, shadow: 0x000000ff, ink: nightText, hint: nightQuiet },
       ...{ ring: 0x8fc7ffff, mark: 0x6f95f566, names: nightQuiet, depths: [NONE] },
       things: { words: 0x679bfeff, photos: 0xab5ac8ff, calls: 0x10b4acff, rest: 0x7a7a8aff },
-      ...{ order: [0xb4eaf7ff, 0x6a489cff], alarm: 0xfa9b58ff },
+      ...{ order: [0xb4eaf7ff, 0x7b59adff], alarm: 0xfa9b58ff },
     },
     kinds: {
       picture: { fill: 0x3a4164ff, ink: 0xffffffff },
@@ -130,6 +137,12 @@ export default dress(YourChats, {
         on: { fill: 0xc9d2f71f, ink: nightText },
       },
       field: { fill: 0x12131dcc, edge: 0x676f98ff, hover: { edge: 0x9fa9d1ff } },
+    },
+    placed: {
+      fill: NONE,
+      hover: { fill: 0x343a56ff, ink: 0xffffffff },
+      press: { fill: 0x262b42ff, ink: 0xffffffff },
+      on: { fill: 0xc9d2f71f, ink: 0xffffffff },
     },
     over: { fill: 0x24273bfa, edge: 0xc9d2f729 },
     boxes: {

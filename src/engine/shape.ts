@@ -4,10 +4,12 @@
 //
 // Shapes count in pixels of the page. The table says how big those are on the screen, and only the
 // painter rounds.
+import type { Camera } from "#engine/places";
 import type { Color } from "#skin/skin";
 
 /**
- * Numbers for each shape: x, y, wide, high | u, v | place, kind and box | round, line | fill | edge | height, thick.
+ * Numbers for each shape: x, y, wide, high | u, v | place, kind and box | round, line | fill | edge | height, thick. In the
+ * place of u and v, light has how deep in space both of its points are, in sixteenths of a pixel.
  * A kind has four bits, and the number of a box has twelve. Whatever else a shape says about itself goes elsewhere: that
  * its edge is dotted is the top bit of its line, and that it's only a label is the top bit of how thick it is.
  */
@@ -95,6 +97,8 @@ export interface Mask {
 
 /** A point in pixels of the page. */
 export type Point = readonly [x: number, y: number];
+/** A point in space: how far to the right, how far up, and how far away from whoever looks. */
+export type Spot = readonly [x: number, y: number, z: number];
 /** A list of shapes that grows. Both views look at the same memory. */
 export class Shapes {
   floats: Float32Array;
@@ -114,6 +118,8 @@ export class Shapes {
   height = 0;
   /** And it only stands on the edge of a box, as its name does. From some sides, those are in the way. */
   isLabel = false;
+  /** All points of light in this list stand in space, and one sees them through this. */
+  camera: Camera | undefined;
   constructor(room = 16) {
     const memory = new ArrayBuffer(room * SHAPE * 4);
     this.floats = new Float32Array(memory);
@@ -121,6 +127,7 @@ export class Shapes {
   }
   clear(): void {
     [this.count, this.tag, this.height, this.isLabel] = [0, 0, 0, false];
+    this.camera = undefined;
     this.turn++;
   }
   box({ x, y, wide, high }: Rect, paint: Paint): void {
@@ -177,7 +184,8 @@ export class Shapes {
     floats[at + 1] = y;
     floats[at + 2] = wide;
     floats[at + 3] = high;
-    words.fill(0, at + 4, at + SHAPE);
+    // One by one, that's quicker than to fill so few of them.
+    [words[at + 4], words[at + 6], words[at + 7], words[at + 8]] = [0, 0, 0, 0];
     words[at + 5] = pair(place, kind + this.tag * 16);
     words[at + 9] = pair(this.height, thick | (this.isLabel ? LABEL : 0));
     return at;

@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { bones } from "#skin/bones";
 import { colorOf, labOf, lightOf } from "#skin/lab";
-import { inksFor, inOrder, shadesOf, sumOf } from "#skin/shades";
+import { inksFor, inOrder, isDark, shadesOf, sumOf } from "#skin/shades";
 import type { Color, Paper } from "#skin/skin";
 
 const paper: Paper = {
@@ -50,9 +50,11 @@ it("goes from the first color of an order to the last one, through all that are 
   expect(inOrder({ ...paper, order }, 1)).toEqual([order[1]]);
 });
 
-it("has darker shades for a light page than for a dark one", () => {
-  const [day, night] = [0xf0f2fbff, 0x11111aff].map((ground) =>
-    shadesOf(0x7f9fffff, 3, { ground }).map(light),
-  );
-  day?.forEach((one, k) => expect(one).toBeLessThan(night?.[k] ?? 0));
+it("begins with a dark shade on a light page, and with a light one on a dark page", () => {
+  const lightOn = (ground: Color): readonly number[] =>
+    shadesOf(0x7f9fffff, 3, { ground }).map(light);
+  const [day, night] = [lightOn(0xf0f2fbff), lightOn(0x11111aff)];
+  expect(day).toEqual([...day].sort((one, other) => one - other));
+  expect(night).toEqual([...night].sort((one, other) => other - one));
+  expect([isDark({ ground: 0xf0f2fbff }), isDark({ ground: 0x11111aff })]).toEqual([false, true]);
 });

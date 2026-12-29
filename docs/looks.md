@@ -118,6 +118,7 @@ export default dress(Drawing, {
 - **`paper`** has the colors that belong to no box: `ink` for words, `hint` in an empty field, `ring` around what has the focus, `mark` over words that somebody marks, `shade` between a dialog and the page below it, `shadow` for all shadows, and `names` for the names of boxes. `depths` is the `fill` of boxes that say none themselves: the first color is for those right on the page, the next one for those inside of them. `depths: [0]` says that no box has one of its own. And it has [the colors for charts](#colors-for-charts).
 - **`kinds`** says how each kind of box looks: `screen`, `row`, `column`, `title`, `text`, `picture`, `button`, `link`, `field`, `toggle`, and `box` for a plain one.
 - **`many`** is for one of many: each row of a list.
+- **`placed`** is for a word that [code gives a place](code.md#words-in-a-sketch), such as the name of a line in a chart. Several of them often stand right below each other, so it's small, and has no edge.
 - **`low`** is for what holds others inside of a low row, where there's little room.
 - **`inOver`** is for what is inside of something that lies on top.
 - **`over`** is for what lies on top: a dialog, a menu, a note.
@@ -224,14 +225,14 @@ import type { LookPaper } from "@fitzzero/quickdraw-ui/flesh";
 
 const colors: Partial<LookPaper> = {
   things: { crane: 0x679bfeff, boat: 0x10b4acff, rest: 0x7a7a8aff },
-  order: [0xb4eaf7ff, 0x6a489cff],
+  order: [0xb4eaf7ff, 0x7b59adff],
   sum: 0xc9d2f7ff,
   alarm: 0xfa9b58ff,
 };
 ```
 
 - **`things`** has one for each kind of things that your app shows, by the name that you give it there. `rest` is for all others. Three or four are enough: what is of one kind gets shades of the same color.
-- **`order`** is for what comes one after the other, such as days: the first color and the last one, and if you like some between them. It's cut into as many even steps as there are days.
+- **`order`** is for what comes one after the other, such as days: the first color and the last one, and if you like some between them. It's cut into as many even steps as there are days. The first one is nearest, so it stands out most: at night it's light, and on a bright page it's dark.
 - **`sum`** is all of it together, and without it that's the color of the words.
 - **`alarm`** says that somebody should look. So nothing else has this color.
 

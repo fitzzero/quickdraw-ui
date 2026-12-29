@@ -93,8 +93,16 @@ export class Way implements Change {
     shapes.clear();
     places.clear();
     this.glides.clear();
+    const { data } = shot.places;
+    const cameras = new Set<number>();
     for (let place = 0; place < shot.places.count; place++) {
-      this.move(to, place);
+      // The camera of a place comes behind it. Its numbers are no place, and a look has no other one.
+      if (cameras.has(place)) {
+        places.keep(shot.places, place);
+      } else {
+        cameras.add(data[place * PLACE + 11] ?? 0);
+        this.move(to, place);
+      }
     }
     for (let shape = 0; shape < shot.shapes.count; shape++) {
       const kind = kindOf(shot.shapes, shape);
@@ -129,6 +137,7 @@ export class Way implements Change {
     const clip = { left, top, right, bottom, round };
     // Every place has the same number here as in the new picture, also the one around it.
     this.places.add(x, y, Math.abs(goal[3] ?? 1), clip, true, much, goal[10]);
+    this.places.data[place * PLACE + 11] = goal[11] ?? 0;
   }
   /** The place that a part had in the picture before, by its number in that part. It can have had fewer of them. */
   private oldPlace(part: Part, nth: number): number | undefined {

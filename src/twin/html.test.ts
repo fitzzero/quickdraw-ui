@@ -8,6 +8,7 @@ import {
   fill,
   type Filled,
   link,
+  picture,
   row,
   same,
   screen,
@@ -15,6 +16,7 @@ import {
   title,
   toggle,
 } from "#draw/index";
+import { chart } from "#chart/chart";
 import { newPart, take } from "#engine/given";
 import { type Cell, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
@@ -315,4 +317,30 @@ it("writes no name onto the edge of a part that is all of the page, because the 
   const { body } = write(fill(Parts, "Card", {}), bones);
   expect(body).toContain('data-edge="Side"');
   expect(body).not.toContain("Card");
+});
+
+it("lets somebody use a chart by keys, and writes it as a table for whoever can't see it", () => {
+  const Charts = drawing({ Charts: screen({ Large: picture, Small: picture }) });
+  const given = { says: "Power & light", most: 9, from: 0, step: 3600 };
+  const lanes = [{ id: 1, name: "<Cranes>", of: [1, 2, 3] }];
+  const { body: html } = write(
+    fill(Charts, "Charts", {
+      Large: chart({ ...given, lanes }),
+      Small: chart({ ...given, lanes, isSmall: true }),
+    }),
+    bones,
+  );
+  const [, large = "", small = ""] = html.split(/(?=<div class="b[12])/);
+  expect(large).toContain('role="group"');
+  expect(large).toContain('tabindex="0"');
+  expect(large).toContain('aria-label="Power &amp; light"');
+  expect(large).toContain("<caption>Power &amp; light</caption>");
+  expect(large).toContain('<th scope="row">&lt;Cranes&gt;</th>');
+  // Nobody can do anything with a small one. It's a picture with a table.
+  expect(small).toContain('role="img"');
+  expect(small).not.toContain("tabindex");
+  expect(small).toContain("<table>");
+  // Nobody knows yet how large they're going to be. So they're drawn for what is usual, and stretch.
+  expect(large).toContain('viewBox="0 0 820 440"');
+  expect(small).toContain('viewBox="0 0 180 60"');
 });

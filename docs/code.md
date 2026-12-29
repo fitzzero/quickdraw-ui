@@ -150,7 +150,7 @@ const rainOf = (hours: readonly number[], point: (hour: number | undefined) => v
 - **It's there before its script,** on paper, and without a graphics card. Then the same function writes an SVG.
 - **When the function fails,** its box stays empty, and the console says why. Everything else goes on.
 
-[`demo/meters`](../demo/meters/sketches.ts) has all of this.
+[`demo/meters`](../demo/meters/sketches.ts) has all of this. And for what changes over time, [there is a chart already](charts.md).
 
 ### Words in a sketch
 

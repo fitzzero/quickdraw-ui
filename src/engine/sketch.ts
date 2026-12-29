@@ -16,8 +16,14 @@ import type { Paper } from "#skin/skin";
 export interface Sketch {
   /** What one sees there, for whoever can't see it. With `""` it's only decoration, and nobody hears of it. */
   readonly says: string;
-  /** Makes one that lives on a page, for as long as its box does. */
-  readonly open: () => Live;
+  /** Somebody can use it. So Tab gets to it, and it hears keys, fingers and the wheel. */
+  readonly isUsed?: boolean;
+  /** How large it usually is. A page that a build writes is drawn for that, where no drawing says it, and stretches. */
+  readonly usual?: readonly [wide: number, high: number];
+  /** The same as a table, written as HTML. It stands in the box for a screen reader, whoever draws the page. */
+  readonly table?: () => string;
+  /** Makes one that lives on a page, for as long as its box does. It calls `wake` when it wants to be drawn anew by itself. */
+  readonly open: (wake?: () => void) => Live;
   /** What it's made of. By that, one on a page knows whether it can go on with another sketch. */
   readonly of: object;
   readonly kit: Kit;
@@ -37,6 +43,8 @@ export interface Host {
   readonly rowWith: (part: Part, at: number, id: Id) => Part | undefined;
   /** Hears what goes wrong in the code of an app. */
   readonly report: (error: unknown) => void;
+  /** Asks for the next picture. */
+  readonly refresh: () => void;
 }
 
 /** How a box of the drawing stands at a point. */
@@ -81,7 +89,28 @@ export const AT_REST: Pick<Room, "place" | "sizeOf"> = {
 /** What a hand does with a sketch. All places count from the corner of its box, in pixels of the page. */
 export type Heard =
   /** The mouse is here now, or nowhere in it any more. A finger is only somewhere while it's down. */
-  { readonly does: "point"; readonly at: Point | undefined };
+  | { readonly does: "point"; readonly at: Point | undefined }
+  | Pressed
+  /** Somebody turns the wheel by so many pixels, or brings two fingers together on a touchpad. */
+  | { readonly does: "wheel"; readonly at: Point; readonly by: number }
+  | {
+      readonly does: "key";
+      /** As a browser calls it, such as `ArrowLeft`. */
+      readonly key: string;
+      readonly isShift: boolean;
+      readonly isAlt: boolean;
+    };
+/**
+ * Only one that somebody can use hears this: a finger or the button of the mouse goes down, goes somewhere while it's down, and
+ * goes up. With `"gone"`, something else has taken it along, such as a page that scrolls.
+ */
+export interface Pressed {
+  readonly does: "down" | "move" | "up" | "gone";
+  readonly at: Point;
+  /** Which finger. */
+  readonly id: number;
+  readonly isMouse: boolean;
+}
 /** A sketch on a page. */
 export interface Live {
   /**
@@ -91,11 +120,13 @@ export interface Live {
   readonly take: (sketch: Sketch) => boolean | undefined;
   /** Puts it on the list. Says after how many milliseconds it wants to be drawn again by itself. That's 0 for the next picture. */
   readonly draw: (shapes: Lights, room: Room) => number | undefined;
+  /** It begins its list anew by itself, and only when something is different. Otherwise, the list is always empty. */
+  readonly keeps?: boolean;
   /** At least so many milliseconds lie between two of its pictures. */
   readonly every?: number | undefined;
   /** The same as HTML, for whoever has no engine, and for paper. Nothing is on its way there. */
   readonly html: (room: Room) => string;
-  /** Says whether one sees something else after that. */
+  /** Says whether it has done something with that. Then there's another picture, and nobody else hears of it. */
   readonly hear?: (heard: Heard) => boolean;
 }
 
@@ -122,7 +153,7 @@ export interface Sketches {
    * comes back when all of them can stay as they are.
    */
   readonly wait: (now: number) => number | undefined;
-  /** Says whether one sees something else after that. */
+  /** Says whether one of them has done something with that. */
   readonly hear: (part: Part, at: number, heard: Heard) => boolean;
 }
 type Size = Pick<Rect, "wide" | "high">;

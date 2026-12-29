@@ -150,6 +150,25 @@ describe("the code on a page", () => {
        import type { Filled } from "@fitzzero/quickdraw-ui/draw";
        declare const [element, dinner]: readonly [HTMLElement, Filled];`,
     ],
+    "docs/charts.md": [
+      "demo/charts",
+      `import type { Chart, Lane as Row } from "@fitzzero/quickdraw-ui/chart";
+       import { button, drawing, each, fill, picture, screen, text } from "@fitzzero/quickdraw-ui/draw";
+       import type { Setter } from "@fitzzero/quickdraw-ui/engine";
+       interface Now { readonly path: readonly string[]; readonly view: object }
+       declare const [lanes, history]: readonly [readonly Row[], Chart];
+       declare const lanesIn: (path: readonly string[]) => readonly Row[];
+       declare const [state, set]: readonly [Now, Setter<Now>];
+       const Power = drawing({
+         Power: screen({
+           At: text("13:10").example,
+           Front: button("Front"),
+           History: picture.rest,
+           Lane: button.many.placed,
+           Mark: text.many.placed,
+         }),
+       });`,
+    ],
     "docs/board.md": [
       "demo/board",
       "declare const [element, text]: readonly [HTMLElement, string];",

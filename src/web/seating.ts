@@ -51,6 +51,9 @@ export class Seating {
       }
     }
     this.told = next;
+    if (this.twin.faces) {
+      this.twin.faces.sketched.placed = next;
+    }
     return hasMoved;
   }
   /** The browser draws the page, and all of them stand where the layout has them. */

@@ -6,7 +6,7 @@ import { apart, ENOUGH } from "#skin/apart";
 import { bones } from "#skin/bones";
 import { labOf, lightOf } from "#skin/lab";
 import type { Color, Paper, Skin } from "#skin/skin";
-import { alarmOf, inOrder } from "#skin/shades";
+import { alarmOf, inOrder, shadesOf } from "#skin/shades";
 
 const LOOKS = await Promise.all(
   readdirSync("garden")
@@ -62,16 +62,26 @@ it.each(WITH_THINGS)("lets everybody tell the colors of %s apart", (_, paper) =>
   expect(pale.map(([name]) => name)).toEqual([]);
 });
 
-it.each([...SIDES, ["the bones", bones.paper] as const])(
-  "goes by even steps from the first to the last in %s",
+const ALL = [...SIDES, ["the bones", bones.paper] as const];
+it.each(ALL)("goes by even steps from the first to the last in %s", (_, paper) => {
+  const all = inOrder(paper, 7).map(lightness);
+  const steps = all.slice(1).map((one, k) => one - (all[k] ?? 0));
+  const usual = ((all.at(-1) ?? 0) - (all[0] ?? 0)) / steps.length;
+  // Nobody takes one for the next.
+  expect(Math.abs(usual)).toBeGreaterThan(0.04);
+  for (const step of steps) {
+    expect(Math.abs(step - usual)).toBeLessThan(Math.abs(usual) * 0.25);
+  }
+});
+
+it.each(ALL)(
+  "lets the nearest one stand out most in %s, and one still sees the last",
   (_, paper) => {
-    const all = inOrder(paper, 7).map(lightness);
-    const steps = all.slice(1).map((one, k) => (all[k] ?? 0) - one);
-    const usual = ((all[0] ?? 0) - (all.at(-1) ?? 0)) / steps.length;
-    // They get darker, and nobody takes one for the next.
-    expect(usual).toBeGreaterThan(0.04);
-    for (const step of steps) {
-      expect(Math.abs(step - usual)).toBeLessThan(usual * 0.25);
+    const kinds = Object.values(paper.things ?? { ink: paper.ink });
+    for (const all of [inOrder(paper, 7), ...kinds.map((one) => shadesOf(one, 5, paper))]) {
+      const seen = all.map((color) => contrast(color, paper.ground));
+      expect(seen).toEqual([...seen].sort((one, other) => other - one));
+      expect(seen.at(-1)).toBeGreaterThan(3);
     }
   },
 );

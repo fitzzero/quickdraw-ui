@@ -1,6 +1,8 @@
 // Beams, sheets and lines, as the painter draws them. A line is one line here, however many points it has and however sharply
 // it bends: no beads, no stars and no gaps. On any screen, so each of these counts in pixels of its own.
 import { expect, type Page, test } from "playwright/test";
+import type { Point, Spot } from "#engine/shape";
+import { cameraOf, type Eye, seenAt as inSpace } from "#scene/eye";
 import type { App, Drawn, How } from "./light-app";
 import { runApp } from "./run-app";
 
@@ -323,4 +325,53 @@ test("all of it goes along with something that leans, and is cut off there", asy
     expect([lightAt([x, 80]), lightAt([x, 90]), lightAt([x, 230])]).toEqual([255, 0, 255]);
   }
   expect([lightAt([310, 80]), lightAt([310, 230])]).toEqual([0, 0]);
+});
+
+/** From above and from the side, from right in front, and from very near. */
+const EYES: readonly Eye[] = [
+  { turn: 21, above: 17, far: 900, at: [0, 60, 80], middle: [210, 160] },
+  { turn: -48, above: 41, far: 620, at: [10, 0, -30], middle: [190, 140], lens: 700 },
+  { turn: 0, above: 0, far: 1100, at: [0, 80, 0], middle: [210, 150] },
+  { turn: 12, above: 30, far: 330, at: [0, 20, 0], middle: [210, 150], lens: 300 },
+];
+test("what stands in space is where our own numbers say, for every point of every shape", async ({
+  page,
+}) => {
+  const roll = dice(77);
+  const spot = (): Spot => [roll() * 260 - 130, roll() * 140, roll() * 200 - 60];
+  const wave = Array.from({ length: 40 }, (_, k): Spot => {
+    const across = (k / 39 - 0.5) * 300;
+    return [across, 60 + 40 * Math.sin(k / 4), 90 - k * 3];
+  });
+  const [one, other, third] = [spot(), spot(), spot()];
+  /** The same shapes, with each of their points where `see` says. */
+  const drawnBy = (see: (at: Spot) => Spot | Point): readonly Drawn[] => {
+    const all = wave.map(see);
+    const floor = wave.map(([x, , z]) => see([x, 0, z]));
+    return [
+      { upper: all, lower: floor, how: { ink: 0x8080c0ff, until: 0x304030ff } },
+      { line: all, how: { ink: 0xffffffff, thick: 2, glow: 9, shine: 0.4 } },
+      { from: see(one), to: see(other), how: { ink: 0xff8040ff, thick: 3 } },
+      { from: see(third), to: see(third), how: { ink: 0x40ff80ff, thick: 9 } },
+    ];
+  };
+  for (const [k, eye] of EYES.entries()) {
+    // Each picture is a lot to look through. So every eye has one of the scales, and all of them come up.
+    const [camera, scale] = [cameraOf(eye), SCALES[k % SCALES.length] ?? 1];
+    const ours = await draw(
+      page,
+      drawnBy((at) => at),
+      { scale, camera },
+    );
+    const theirs = await draw(
+      page,
+      drawnBy((at) => inSpace(camera, at)),
+      { scale },
+    );
+    const off = ours.light.map((light, n) => Math.abs(light - (theirs.light[n] ?? 0)));
+    expect(theirs.light.filter((light) => light > 30).length).toBeGreaterThan(1500);
+    // Depth counts in sixteenths of a pixel. So a soft edge can be a bit lighter or darker.
+    expect(off.reduce((most, far) => Math.max(most, far), 0)).toBeLessThan(40);
+    expect(off.filter((far) => far > 12).length / off.length).toBeLessThan(0.002);
+  }
 });

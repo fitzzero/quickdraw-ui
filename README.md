@@ -143,6 +143,7 @@ These pages come along with the package, without their pictures, in `node_module
 
 - [The words of a drawing](docs/drawing.md): boxes, sizes, places, lists, states and menus.
 - [Code for it](docs/code.md): what each box gets, live data, pictures, and the way back to a page.
+- [Charts](docs/charts.md): one for everything that changes over time, and how to read it.
 - [Looks](docs/looks.md): the bones, their inks, and a look of your own.
 - [A lab for your app](docs/lab.md): every part and page of it, in all its looks, and nobody writes a list of them.
 - [Drawing by hand](docs/by-hand.md): what one can do on a board, with all its tools.

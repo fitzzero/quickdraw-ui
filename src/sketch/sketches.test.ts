@@ -35,6 +35,7 @@ function newPage(): Test {
     page: () => part,
     rowWith: () => undefined,
     report: (error) => errors.push(error),
+    refresh: () => drawn.push("again"),
   });
   return {
     ...{ desk, part, drawn, errors },
@@ -199,4 +200,83 @@ it("hears where the mouse is, also when it's gone", () => {
   desk.hear(part, OWN, { does: "point", at: undefined });
   desk.hear(part, OTHER, { does: "point", at: [1, 1] });
   expect(heard).toEqual([[4, 5], undefined]);
+});
+
+it("draws one that calls by itself, and asks for a picture for that", () => {
+  const { desk, drawn, see } = newPage();
+  let [call, count] = [(): void => undefined, 0];
+  const own: Sketch = {
+    ...{ says: "", kit: KIT, of: {} },
+    open: (wake) => {
+      call = wake ?? call;
+      return {
+        take: () => false,
+        html: () => "",
+        draw: () => {
+          count += 1;
+          return undefined;
+        },
+      };
+    },
+  };
+  see(own, 0);
+  expect([count, see(own, 16), count]).toEqual([1, undefined, 1]);
+  call();
+  // Whoever runs the page hears of it, and then it's drawn with the next picture.
+  expect([drawn, desk.wait(20)]).toEqual([["again"], 0]);
+  see(own, 32);
+  expect([count, desk.wait(40)]).toEqual([2, undefined]);
+});
+
+it("draws one only once for each picture, however often somebody asks for it there", () => {
+  const { desk, part } = newPage();
+  const times: number[] = [];
+  const own: Sketch = {
+    ...{ says: "", kit: KIT, of: {} },
+    open: () => ({
+      take: () => false,
+      html: () => "",
+      draw: (_, { time }) => {
+        times.push(time);
+        // As soon as there's another one.
+        return 0;
+      },
+    }),
+  };
+  part.given[OWN] = own;
+  for (const time of [0, 16, 32]) {
+    desk.begin(moment(time));
+    desk.shapesIn(part, OWN);
+    desk.shapesIn(part, OWN);
+  }
+  expect(times).toEqual([0, 16, 32]);
+});
+
+it("keeps the list of one that begins it by itself, and says whether a hand has done something", () => {
+  const { desk, part, see } = newPage();
+  let isOther = true;
+  const own: Sketch = {
+    ...{ says: "", kit: KIT, of: {} },
+    open: () => ({
+      ...{ keeps: true, take: () => false, html: () => "" },
+      draw: (shapes: Lights) => {
+        if (isOther) {
+          shapes.clear();
+          shapes.box({ x: 0, y: 0, wide: 5, high: 5 }, { fill: 1 });
+        }
+        return undefined;
+      },
+      hear: ({ does }) => does === "key",
+    }),
+  };
+  see(own, 0);
+  const { turn } = desk.shapesIn(part, OWN) ?? {};
+  isOther = false;
+  desk.redraw();
+  see(own, 16);
+  expect(desk.shapesIn(part, OWN)).toMatchObject({ turn, count: 1 });
+  expect(desk.hear(part, OWN, { does: "point", at: [1, 1] })).toBe(false);
+  expect(desk.hear(part, OWN, { does: "key", key: "f", isShift: false, isAlt: false })).toBe(true);
+  // Now there's another picture of it.
+  expect(desk.wait(20)).toBe(0);
 });

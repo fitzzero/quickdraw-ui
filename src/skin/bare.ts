@@ -38,6 +38,8 @@ export const bare: Omit<Skin, "paper" | "dark"> = {
     external: part,
   },
   many: { pad: [6, 12] },
+  // It stands beside what it belongs to, and often there are several of them below each other.
+  placed: { pad: [0, 4], high: 22, wide: 0, line: 0, words: { size: 13, weight: 400, line: 18 } },
   low: { pad: [7, 8], gap: 2 },
   over: { pad: [18, 14], gap: 12, line: 2, round },
 };

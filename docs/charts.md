@@ -1,0 +1,169 @@
+# Charts
+
+There is one chart for everything that changes over time. An app only gives its numbers, and gets a chart that one understands at a glance, goes into, and can read exactly.
+
+![A chart in the look called Night. Four lanes with hills of light stand one behind the other, each in its color and with its name at its end. A plane of light cuts through all of them, and says 13:10. On the wall behind them stands a line for all of them together, on a pale band.](pictures/chart.webp)
+
+## What you write
+
+The drawing says where the chart goes, and where its words are kept:
+
+```ts
+import { button, column, drawing, picture, row, screen, text } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Power: screen({
+    Head: row({ At: text("13:10").example.rest, Front: button("Front") }),
+    Middle: column.rest({
+      History: picture.rest,
+      Words: row.high(24)({ Lane: button.many.placed, Mark: text.many.placed }),
+    }),
+  }),
+});
+```
+
+And code gives it numbers. This is a whole screen with a chart in it:
+
+```ts
+import { chart, type Lane, type View } from "@fitzzero/quickdraw-ui/chart";
+import type { Screen } from "@fitzzero/quickdraw-ui/engine";
+
+interface State {
+  readonly lanes: readonly Lane[];
+  readonly view: View;
+}
+const power: Screen<State> = {
+  start: () => ({ lanes, view: {} }),
+  show: ({ lanes: all, view }, set) => {
+    const history = chart({
+      says: "Power of the last 24 hours, by what used it",
+      ...{ lanes: all, most: 32, unit: "kW" },
+      // Seven in the evening, counted from midnight, and one value for every five minutes since then.
+      ...{ from: 19 * 3600, step: 300 },
+      ...{ view, onView: (next) => set(() => ({ view: next })) },
+    });
+    return fill(Power, "Power", {
+      ...{ History: history, Lane: history.names, Mark: history.marks },
+      ...{ At: history.reads.says, Front: history.turn },
+    });
+  },
+};
+```
+
+A lane is `{ id, name, kind, of }`: `of` has one number for each step of time, and `null` where nobody has measured. `kind` says its color.
+
+| What a chart gets          | What it's for                                                                                                                                                                             |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `most`, `unit`             | The scale ends at the most that there can be, and never changes by itself. The unit stands behind each number                                                                             |
+| `from`, `step`             | When the first value was measured, and how many seconds lie between two of them                                                                                                           |
+| `depth`                    | What lies behind each other: `"each"` is one lane for each thing, and all of them add up. With `"days"`, `"weeks"` and `"months"`, it's the same time once more, earlier                  |
+| `usual`                    | The same hours of other days. A pale band on the wall goes from the lowest of them to the highest                                                                                         |
+| `view`, `onView`           | Where somebody is: the moment they read, the lane they have chosen, whether it's turned to the front, and which part of the time they see. It's plain data, so it can stand in an address |
+| `path`, `onOpen`, `onBack` | [Going into a lane](#going-into-a-lane)                                                                                                                                                   |
+| `timeOf`, `amountOf`       | How a moment and a value are written. Without them, it's a time of day counted from midnight, and a number with its unit                                                                  |
+| `words`                    | What the two boxes are called that have its words, when that isn't `Lane` and `Mark`                                                                                                      |
+
+What comes back is what [a picture of the drawing](code.md#what-code-draws-by-itself) takes, and beside it:
+
+- **`names` and `marks`** are its words, as rows for two boxes of the drawing. So a look says how they look, somebody can press and mark them, and Tab gets to each name. In a look, [`placed`](looks.md#where-a-look-says-something) is for both of them.
+- **`reads`** is what was measured at the moment that somebody reads: `says` is the time, `lanes` has each lane with its `value` and that in words, and `sum` is all of them together.
+- **`turn`** is for a button that turns the chart to its front, and back.
+
+Without `onView`, a chart remembers by itself where somebody is. But then no word can say which moment they read.
+
+## How to read it
+
+1. **Time goes to the right, and how much goes up.** One looks at it from the right: now is near, and the past lies further away.
+2. **Each lane has a color, and that follows it everywhere.** What is of one kind has shades of the same one. Days go one after the other from the first color of the look to its last.
+3. **A plane of light stands at one moment,** right where the mouse is, and cuts through all lanes. What stands in front of it covers it, and it covers what is behind it.
+4. **On the wall stands what all lanes add up to.** With `usual`, there's a pale band behind that. So one sees at once whether this night was busier than others.
+5. **Lines flow, and are still true.** Noise goes, and every peak keeps nine tenths of its height at least. The closer one looks, the less they flow, and from close up a line goes through every value. What `reads` says was always measured.
+6. **Where nobody has measured, there's a gap,** in the lane and in what stands on it, and never a line down to nothing.
+7. **From the front it's an ordinary chart.** The lanes slide together out of the depth and stand on each other, so what was the line on the wall is their upper edge now. Days lie over each other there, as lines only.
+
+![The same chart from the front. The four areas stand on each other, on a scale from 0 to 80.](pictures/chart-front.webp)
+
+On a phone, and for whoever wants less motion, a chart begins at its front.
+
+## How to move in it
+
+|                                  | With the mouse                 | With the keys                      | With fingers          |
+| -------------------------------- | ------------------------------ | ---------------------------------- | --------------------- |
+| Read a moment                    | Point at it                    | Left and right, with Shift an hour | One finger            |
+| Choose a lane                    | Press it, or its name          | Up and down                        | Press it, or its name |
+| Go into it                       | Press it once more             | Enter                              | Press it once more    |
+| Look closer                      | The wheel                      | + and -                            | Two fingers           |
+| Go along the time                | Pull                           | Left and right, with Alt           | Pull with two fingers |
+| To the front, and into the depth | A button of yours, with `turn` | F                                  | The same button       |
+| One step back                    | A button of yours              | Escape                             | The same button       |
+
+- **In a page that scrolls, the wheel is for the page,** until the chart has the focus. And one finger that goes up or down scrolls the page.
+- **Escape only stays with the chart while that has something to let go of.** After that, the page gets it.
+
+## Going into a lane
+
+A second press on a lane goes into it, when the app has an `onOpen`. The app then shows other lanes, and a `path` that is longer by the `id` of that lane:
+
+```ts
+const open = (id: string | number): void =>
+  set(({ path }) => ({ path: [...path, String(id)], view: {} }));
+const back = (): void => set(({ path }) => ({ path: path.slice(0, -1), view: {} }));
+const inside = chart({
+  ...{ says: "Power of the cranes", most: 32, unit: "kW", from: 0, step: 300 },
+  ...{ lanes: lanesIn(state.path), path: state.path, onOpen: open, onBack: back },
+});
+```
+
+The lane comes to the front, and unfolds there into what it's made of: first its parts stand on each other and look just like the lane, and then they slide apart. With a `path` that is shorter again, it's the same the other way round. So nobody gets lost, and it always works in the same way: from a year to a month, a week, a day, a kind of things and one of them.
+
+Any other change of `path` lets one chart go and the next one come. And each of these can turn around halfway.
+
+## The small forms
+
+| Form    | What it's for                          | What the depth means                    |
+| ------- | -------------------------------------- | --------------------------------------- |
+| `chart` | What changes over time                 | One thing, or one day, behind the other |
+| `ring`  | The parts of a whole at one moment     | The chosen part rises out of it         |
+| `meter` | One value of a most, or several of one | None                                    |
+| `sign`  | The color of a lane before its name    | None                                    |
+
+![The panel beside a chart: a time, a sum with a meter for it, each kind with its sign, its meter and its number, and below them a ring from which one part has risen.](pictures/chart-parts.webp)
+
+The last three take `reads.whole` from a chart, and then every part has the color of its lane:
+
+```ts
+import { meter, ring, sign } from "@fitzzero/quickdraw-ui/chart";
+
+const { reads } = history;
+const panel = {
+  Ring: ring({ ...reads.whole, says: `By part at ${reads.says}` }),
+  Part: each(
+    reads.lanes,
+    (lane, whole) => ({
+      ...{ Sign: sign({ ...whole, only: lane.id }), Name: lane.name, Value: lane.says },
+      Meter: meter({ ...whole, only: lane.id }),
+    }),
+    reads.whole,
+  ),
+};
+const tile = chart({
+  ...{ says: "Power of a day", most: 32, from: 0, step: 300, lanes },
+  isSmall: true,
+});
+```
+
+- **`isSmall` is for a tile:** one line for all lanes together, from the front and with nothing around it. When a new value comes in, all of the line goes along.
+- **Numbers flow to new ones.** A meter gets fuller, and nothing jumps.
+- **Beside a number that stands there in words, a sketch needs no `says`.** Nobody has to hear the same twice.
+
+## What nobody has to do
+
+- **For whoever can't see it,** a chart is a table with a row for each lane and a column for each time. A screen reader goes through that.
+- **Before its script, on paper and without a graphics card,** it's the front as an SVG, and its words stand in their row. One can still press, point and type there.
+- **More than the most** goes on above the scale, up to a tenth. `reads` says the real number.
+- **Names never lie on each other.** Where lines end close together, a thin line leads to each name. A name is cut after 18 letters. When there's no room for all of them, the last ones aren't there, but the chosen one always is.
+- **The colors come from the look:** [Colors for charts](looks.md#colors-for-charts).
+
+There are no pies, no bars beside each other, and never two scales on one chart.
+
+http://localhost:3061/charts/ has [all of this](lab.md#the-lab-of-this-repository) in one page: a week, a day in it, and in that one kind of messages. With `?look=night`, or any other look of the garden, it wears that.

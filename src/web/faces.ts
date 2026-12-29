@@ -149,7 +149,7 @@ export class Faces {
     const box = twin.elementAt(part, at);
     const { src } = faceOf(part, cell) ?? {};
     if (src === undefined) {
-      return setAll(box, { "data-picture": this.sketch(part, cell) });
+      return setAll(box, { "data-picture": this.sketch(part, cell, box) });
     }
     const { loaded, isClosed, isLost } = this.knownAt(box, src);
     const isLarge = this.isLargeAt(box, cell);
@@ -162,11 +162,9 @@ export class Faces {
     return setAll(box, { "data-picture": isHere ? "there" : isShown ? "shown" : "coming" });
   }
   /** What code draws by itself is there at once. */
-  private sketch(part: Part, cell: Cell): "there" | undefined {
+  private sketch(part: Part, cell: Cell, box: HTMLElement): "there" | undefined {
     const own = sketchOf(part, cell);
-    if (own) {
-      this.sketched.follow(part, cell.at, own);
-    }
+    this.sketched.follow(part, cell.at, own, box);
     return own && "there";
   }
   /** A picture can have come before anybody heard of it, as in a page that a build wrote. */

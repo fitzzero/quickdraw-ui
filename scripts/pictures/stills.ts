@@ -131,7 +131,7 @@ export async function still(
   await context.close();
 }
 /** What is dark all over needs more than 90, or one sees each piece of 16 pixels in it. */
-function save(picture: Buffer, name: string, folder: string, quality = 90): void {
+export function save(picture: Buffer, name: string, folder: string, quality = 90): void {
   const file = join(tmpdir(), `${name}-${process.pid}.png`);
   writeFileSync(file, picture);
   const how = ["-c:v", "libwebp", "-quality", `${quality}`];

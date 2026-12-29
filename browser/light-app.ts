@@ -4,7 +4,8 @@
 // four steps between a line and what is beside it.
 import { LIGHT } from "#engine/light-shader";
 import { type Beam, Lights, type Sheet } from "#engine/lights";
-import { PLACE, Places } from "#engine/places";
+import { type Camera, PLACE, Places } from "#engine/places";
+import type { Place } from "#engine/points";
 import type { Point } from "#engine/shape";
 import { newPainter } from "#web/painter";
 
@@ -14,11 +15,11 @@ const GROUND = 0x000000ff;
 type Line = readonly [points: readonly Point[], thick: number];
 /** What a test wants to see, in this order. */
 export type Drawn =
-  | { readonly line: readonly (Point | undefined)[]; readonly how: Beam }
-  | { readonly from: Point; readonly to: Point; readonly how: Beam }
+  | { readonly line: readonly (Place | undefined)[]; readonly how: Beam }
+  | { readonly from: Place; readonly to: Place; readonly how: Beam }
   | {
-      readonly upper: readonly (Point | undefined)[];
-      readonly lower: readonly (Point | undefined)[];
+      readonly upper: readonly (Place | undefined)[];
+      readonly lower: readonly (Place | undefined)[];
       readonly how: Sheet;
     }
   | { readonly box: readonly [x: number, y: number, wide: number, high: number]; fill: number };
@@ -35,6 +36,8 @@ export interface How {
   ];
   /** It lies on something that has come toward the hand: how each point goes, as in the table of places. */
   readonly pose?: readonly number[];
+  /** All points stand in space, and one sees them through this. */
+  readonly camera?: Camera;
 }
 /** How different two pictures are. */
 export interface Off {
@@ -80,7 +83,11 @@ async function draw(all: readonly Drawn[], how: How = {}): Promise<number[]> {
   return lightIn(context?.getImageData(0, 0, wide, high));
 }
 const NOTHING = { left: 0, top: 0, right: 0, bottom: 0, round: 0 };
-function placeIn(places: Places, { scale = 1, clip, pose }: How, [wide, high]: Point): number {
+function placeIn(
+  places: Places,
+  { scale = 1, clip, pose, camera }: How,
+  [wide, high]: Point,
+): number {
   const [left = 0, top = 0, right = 0, bottom = 0, round = 0] = (clip ?? [0, 0, WIDE, HIGH, 0]).map(
     (side) => side * scale,
   );
@@ -94,6 +101,9 @@ function placeIn(places: Places, { scale = 1, clip, pose }: How, [wide, high]: P
     }
     places.data.set([0, 0, wide, high], cut * PLACE);
     places.data[place * PLACE + 9] = row;
+  }
+  if (camera) {
+    places.look(place, camera);
   }
   return place;
 }

@@ -1,0 +1,184 @@
+// A chart on a page, for as long as its box is there. It knows where somebody is, hears what they do, and says where that leads.
+import { type Given, type Lane, rangeOf, type View, windowOf } from "#chart/given";
+import { Hands } from "#chart/hands";
+import { type Hand, linkFor } from "#chart/link";
+import { hasSameNumbers, isOwn, isSameRow, looksOther, type Own } from "#chart/own";
+import { Picture } from "#chart/picture";
+import { Ways } from "#chart/ways";
+import type { Point } from "#engine/shape";
+import type { Heard, Live, Room, Sketch } from "#engine/sketch";
+
+/** On anything narrower, a chart begins at its front. */
+const NARROW = 600;
+/** Whoever hasn't drawn for a while doesn't make up for that. */
+const LONG = 100;
+
+export class Living implements Live, Hand {
+  readonly keeps = true;
+  private given: Given;
+  /** Where somebody is, as long as no code keeps that. */
+  private kept: View;
+  /** Where they want to be, until code has answered. Several keys can come before the next picture, and none of them is lost. */
+  private wanted: View | undefined;
+  private readonly wake: () => void;
+  private readonly hands: Hands;
+  private readonly ways = new Ways();
+  private readonly picture = new Picture();
+  private hand: Point | undefined;
+  /** A finger is on it, and no mouse. Nothing leans then. */
+  private isFinger = false;
+  /** What a hand has just chosen of the time. That is there at once. */
+  private byHand: View["window"];
+  private room: Pick<Room, "wide" | "isCalm" | "time"> | undefined;
+
+  constructor(own: Own, wake: () => void) {
+    [this.given, this.kept, this.wake] = [own.given, own.given.view ?? {}, wake];
+    linkFor(own.given).live = this;
+    this.hands = new Hands({
+      view: () => this.next,
+      all: () => rangeOf(this.given),
+      window: () => windowOf(this.given, this.next),
+      step: () => this.given.step,
+      lanes: () => this.given.lanes.map(({ id }) => id),
+      isFront: () => this.isFrontIn(this.next),
+      momentAt: (at) => this.picture.momentAt(at),
+      laneAt: (at) => this.picture.laneAt(at),
+      change: (view) => this.change(view),
+      open: (id) => this.open(id),
+      back: () => this.back(),
+    });
+  }
+
+  // --- where somebody is
+
+  /** Code says where somebody is, or without that the chart remembers it. */
+  private get view(): View {
+    const { view = {}, onView } = this.given;
+    return onView ? view : this.kept;
+  }
+  private get next(): View {
+    return this.wanted ?? this.view;
+  }
+  private isFrontIn({ isFront }: View): boolean {
+    const { isCalm = false, wide = NARROW } = this.room ?? {};
+    return this.given.isSmall === true || (isFront ?? (isCalm || wide < NARROW));
+  }
+  private change(view: View): void {
+    this.byHand = view.window;
+    const { onView } = this.given;
+    if (onView) {
+      this.wanted = view;
+      onView(view);
+    } else {
+      this.kept = view;
+    }
+    this.wake();
+  }
+  private open(id: Lane["id"]): boolean {
+    const { onOpen } = this.given;
+    onOpen?.(id);
+    return onOpen !== undefined;
+  }
+  private back(): boolean {
+    const { onBack, path = [] } = this.given;
+    const canGo = onBack !== undefined && path.length > 0;
+    if (canGo) {
+      onBack();
+    }
+    return canGo;
+  }
+  press(id: Lane["id"]): void {
+    this.hands.press(id);
+  }
+  turn(): void {
+    this.change({ ...this.next, isFront: !this.isFrontIn(this.next) });
+  }
+
+  // --- what code gives, and what a hand does
+
+  take({ of }: Sketch): boolean | undefined {
+    if (!isOwn(of)) {
+      return undefined;
+    }
+    const [before, next] = [this.given, of.given];
+    linkFor(next).live = this;
+    this.wanted = undefined;
+    const isLike = hasSameNumbers(before, next);
+    // Whoever gets the same numbers once more draws the same lines.
+    this.given = isLike ? { ...next, lanes: before.lanes, usual: before.usual ?? [] } : next;
+    this.ways.go(before, this.given);
+    if (next.onView && this.hand && next.view?.at !== before.view?.at) {
+      this.keepHand();
+    }
+    return !isLike || looksOther(before, next);
+  }
+  /** While a hand is on the chart, the plane is there. Only another moment from code takes it away. */
+  private keepHand(): void {
+    const { hand, picture, given } = this;
+    const [now, wanted] = [hand && picture.momentAt(hand), given.view?.at];
+    if (now === undefined || wanted === undefined || Math.abs(now - wanted) > given.step) {
+      this.hand = undefined;
+    }
+  }
+  hear(heard: Heard): boolean {
+    if (heard.does === "point") {
+      this.hand = heard.at;
+      if (!this.hands.isBusy) {
+        this.read();
+      }
+      return true;
+    }
+    if (heard.does === "down") {
+      this.isFinger = !heard.isMouse;
+    }
+    const isHeard = this.hands.hear(heard);
+    if (isHeard && heard.does === "key") {
+      // From here on, the plane belongs to the keys, until the mouse goes on. And what they want of the time glides there.
+      [this.hand, this.byHand] = [undefined, undefined];
+    }
+    return isHeard;
+  }
+  /** Says which moment is below the hand, but only when that's another one. */
+  private read(): void {
+    const { picture, hand, given, next: view } = this;
+    const now = hand && picture.momentAt(hand);
+    if (now !== undefined) {
+      const at = given.from + Math.round((now - given.from) / given.step) * given.step;
+      if (at !== view.at) {
+        this.change({ ...view, at });
+      }
+    }
+  }
+
+  // --- a picture
+
+  draw(shapes: Parameters<Live["draw"]>[0], room: Room): number | undefined {
+    const { given, view, ways } = this;
+    const after = Math.min(LONG, Math.max(0, room.time - (this.room?.time ?? room.time)));
+    this.room = room;
+    const isMoving = ways.advance(after, {
+      ...{ isFront: this.isFrontIn(view), window: windowOf(given, view), lean: this.leanIn(room) },
+      isByHand: this.byHand !== undefined && isSameRow(view.window, this.byHand),
+      isCalm: room.isCalm,
+    });
+    this.picture.draw(shapes, { given, view, hand: this.hand, ...ways.now }, room);
+    if (isMoving && this.hand) {
+      // What leans brings another moment below the hand. Code hears of that after this picture, and not in the middle of it.
+      void Promise.resolve().then(() => this.read());
+    }
+    return isMoving ? 0 : undefined;
+  }
+  /** What stands in space leans a bit toward the mouse. */
+  private leanIn({ wide, high, isCalm }: Room): Point {
+    const { hand, isFinger, given } = this;
+    const isStill = isCalm || isFinger || given.isSmall === true;
+    return hand && !isStill ? [(hand[0] / wide) * 2 - 1, (hand[1] / high) * 2 - 1] : [0, 0];
+  }
+  html(room: Room): string {
+    const { given, view, ways, picture } = this;
+    this.room = room;
+    // Whoever has seen it from the front goes on from there when the engine draws it.
+    ways.begin();
+    return picture.html({ given, view }, room);
+  }
+}

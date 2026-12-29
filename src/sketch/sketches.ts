@@ -94,13 +94,17 @@ export class Desk implements Sketches {
     if (known) {
       return known;
     }
-    const [live, turn] = [sketch.open(), this.turn];
     const own: Own = {
-      ...{ live, turn, shapes: new Lights(), seats: new Seats() },
-      ...{ room: undefined, isOld: true, next: undefined, written: undefined },
+      ...{ live: sketch.open(() => this.call(own)), shapes: new Lights(), seats: new Seats() },
+      ...{ room: undefined, isOld: true, next: undefined, turn: this.turn, written: undefined },
     };
     boxes.set(at, own);
     return own;
+  }
+  /** It wants to be drawn, though nobody has given it anything. */
+  private call(own: Own): void {
+    this.age(own);
+    this.host.refresh();
   }
 
   // --- what changes
@@ -113,7 +117,8 @@ export class Desk implements Sketches {
   private take(own: Own, sketch: Sketch): boolean {
     const isOther = own.live.take(sketch);
     if (isOther === undefined) {
-      own.live = sketch.open();
+      own.live = sketch.open(() => this.call(own));
+      own.shapes.clear();
     }
     if (isOther !== false) {
       this.age(own);
@@ -161,7 +166,9 @@ export class Desk implements Sketches {
     const { room: last, next = Number.POSITIVE_INFINITY } = own;
     this.seen.add(own);
     const isLike = last !== undefined && isSame(last, room);
-    const isDue = !isLike || own.isOld || own.turn !== this.turn || room.time >= next;
+    // Somebody can ask for the same picture twice, and "as soon as you can" means the next one.
+    const isNext = room.time >= next && room.time > (last?.time ?? 0);
+    const isDue = !isLike || own.isOld || own.turn !== this.turn || isNext;
     // It has said how long it can wait. But with another size, it would stick out of its box, or leave a gap.
     if (isDue && (!isLike || room.time >= readyAt(own))) {
       this.draw(own, part, at, room);
@@ -173,7 +180,9 @@ export class Desk implements Sketches {
   }
   private draw(own: Own, part: Part, at: number, room: Seen): void {
     const { live, shapes, seats } = own;
-    shapes.clear();
+    if (!live.keeps) {
+      shapes.clear();
+    }
     seats.clear();
     // By this number, all of it goes along with its box.
     shapes.tag = at;

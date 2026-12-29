@@ -3,26 +3,31 @@
 import { colorOf, type Lab, labOf, lightOf } from "#skin/lab";
 import type { Color, Paper } from "#skin/skin";
 
-/** From the front to the back: how light the first shade of a color is, and the last one, by day and at night. */
+/**
+ * From the front to the back: how light the first shade of a color is, and the last one, by day and at night. What is nearest
+ * stands out most from the page, and even the last one still does.
+ */
 const [DAY, NIGHT] = [
-  [0.72, 0.4],
-  [0.86, 0.48],
+  [0.36, 0.6],
+  [0.86, 0.55],
 ] as const;
 /** From where on a page is a light one. */
 const LIGHT = 0.6;
 const lightnessOf = (color: Color): number => labOf(lightOf(color))[0];
+/** Light only shines on a dark page. On a bright one, whoever draws has to do without it. */
+export const isDark = ({ ground }: Pick<Paper, "ground">): boolean => lightnessOf(ground) <= LIGHT;
 /** Evenly from the first to the last. When there's only one, it's in the middle. */
 const stepsTo = (count: number): readonly number[] =>
   Array.from({ length: count }, (_, k) => (count === 1 ? 0.5 : k / (count - 1)));
 
-/** So many shades of a color, for the parts of one thing. They go from light at the front to dark at the back, by even steps. */
+/** So many shades of a color, for the parts of one thing, by even steps. The first one stands out most from the page. */
 export function shadesOf(
   color: Color,
   count: number,
   { ground }: Pick<Paper, "ground">,
 ): readonly Color[] {
   const [, red, yellow] = labOf(lightOf(color));
-  const [front, back] = lightnessOf(ground) > LIGHT ? DAY : NIGHT;
+  const [front, back] = isDark({ ground }) ? NIGHT : DAY;
   return stepsTo(count).map((part) => colorOf([front + (back - front) * part, red, yellow]));
 }
 /**

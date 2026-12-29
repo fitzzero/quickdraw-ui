@@ -1,18 +1,7 @@
 // Shapes of light and glass: what goes from point to point, what lies between two edges, and lines through many points. They
 // stand on the same list as boxes, from back to front. But only whoever draws some needs this one.
-import { type Run, runsOf, stepsOf, thinned } from "#engine/points";
-import {
-  BEAM,
-  LINK,
-  MORE,
-  type Paint,
-  pair,
-  PARTS,
-  type Point,
-  type Rect,
-  Shapes,
-  SHEET,
-} from "#engine/shape";
+import { deepOf, type Place, type Run, runsOf, stepsOf, thinned } from "#engine/points";
+import { BEAM, LINK, MORE, type Paint, pair, PARTS, type Rect, Shapes, SHEET } from "#engine/shape";
 import { faded, mixColor } from "#skin/mix";
 import type { Color } from "#skin/skin";
 
@@ -51,7 +40,10 @@ const inParts = (size: number): number => Math.min(FLOWS - 1, Math.round(size * 
 /** From 0 to 1 in eight bits. */
 const inBytes = (part: number): number => Math.round(255 * Math.max(0, Math.min(1, part)));
 
-/** A list of shapes that also has light and glass. */
+/**
+ * A list of shapes that also has light and glass. Its points are on the page. When the list has a `camera`, they stand in space,
+ * up to 2,000 pixels before or behind the middle of that.
+ */
 export class Lights extends Shapes {
   /** The row in the table of places that light and glass get from here on. */
   place = 0;
@@ -59,21 +51,30 @@ export class Lights extends Shapes {
     super.box(rect, { place: this.place, ...paint });
   }
   /** Light from one point to another, and on it a line with round ends. */
-  beam([x, y]: Point, [u, v]: Point, beam: Beam): void {
+  beam(from: Place, to: Place, beam: Beam): void {
     const { ink, until = ink, thick = 1, glow = 0, shine = SHINE } = beam;
     if (glow > 0) {
-      const at = this.next(x, y, u, v, this.place, BEAM);
+      const at = this.go(from, to, BEAM);
       this.say(at, faded(ink, shine), faded(until, shine), pair(0, inParts(glow)));
     }
     if (thick > 0) {
-      this.say(this.next(x, y, u, v, this.place, BEAM), ink, until, inParts(thick));
+      this.say(this.go(from, to, BEAM), ink, until, inParts(thick));
     }
+  }
+  /** Room for a shape with two points. Says where its numbers begin. */
+  private go(from: Place, to: Place, kind: number): number {
+    const at = this.next(from[0], from[1], to[0], to[1], this.place, kind);
+    const [near, far] = [deepOf(from), deepOf(to)];
+    if (near !== 0 || far !== 0) {
+      this.words[at + 4] = pair(Math.round(near * PARTS), Math.round(far * PARTS));
+    }
+    return at;
   }
   /**
    * One line through all of these points, without a joint. Where there's none, it has a gap. Its color goes from its first
    * point to its last one.
    */
-  line(points: readonly (Point | undefined)[], beam: Beam): void {
+  line(points: readonly (Place | undefined)[], beam: Beam): void {
     const { ink, until = ink } = beam;
     for (const [first, run] of runsOf(points)) {
       const inkAt = (k: number): Color =>
@@ -89,13 +90,12 @@ export class Lights extends Shapes {
     }
   }
   /** Light adds up, so it has no joints anyway. And a bend that nobody sees in it needs no piece of its own. */
-  private shines(run: Run[1], inkAt: (k: number) => Color, beam: Beam): void {
+  private shines(run: Run<Place>[1], inkAt: (k: number) => Color, beam: Beam): void {
     const { glow = 0, shine = SHINE } = beam;
     const sizes = pair(0, inParts(glow) | FLOWS);
     let from = 0;
     for (const to of glow > 0 ? thinned(run, BESIDE).slice(1) : []) {
-      const [[x, y], [u, v]] = [run[from] as Point, run[to] as Point];
-      const at = this.next(x, y, u, v, this.place, BEAM);
+      const at = this.go(run[from] as Place, run[to] as Place, BEAM);
       this.say(at, faded(inkAt(from), shine), faded(inkAt(to), shine), sizes);
       from = to;
     }
@@ -105,7 +105,7 @@ export class Lights extends Shapes {
    * and after a piece. Its own two stand in the shape behind it, for its neighbor.
    */
   private links(
-    run: Run[1],
+    run: Run<Place>[1],
     steps: readonly number[],
     inkAt: (k: number) => Color,
     { thick = 1 }: Beam,
@@ -114,10 +114,8 @@ export class Lights extends Shapes {
     const last = size > 0 ? steps.length - 1 : -1;
     for (let n = 0; n <= last; n++) {
       const [k = 0, to = 0] = [steps[n], steps[Math.min(last, n + 1)]];
-      const before = run[steps[Math.max(0, n - 1)] ?? 0] as Point;
-      const after = run[to] as Point;
-      const kind = n < last ? LINK : MORE;
-      const at = this.next(before[0], before[1], after[0], after[1], this.place, kind);
+      const before = run[steps[Math.max(0, n - 1)] ?? 0] as Place;
+      const at = this.go(before, run[to] as Place, n < last ? LINK : MORE);
       this.say(at, inkAt(k), inkAt(to), size);
     }
   }
@@ -125,7 +123,7 @@ export class Lights extends Shapes {
    * All that lies between two edges, from point to point. Where one of the points is missing, it has a gap. Neighbors have
    * the same corners, so nobody sees where they meet.
    */
-  sheet(upper: readonly (Point | undefined)[], lower: typeof upper, sheet: Sheet): void {
+  sheet(upper: readonly (Place | undefined)[], lower: typeof upper, sheet: Sheet): void {
     const { ink, until = ink, covers = 1, edge = 0 } = sheet;
     const isThere = (k: number): boolean => upper[k] !== undefined && lower[k] !== undefined;
     for (let k = 0; k < upper.length; k++) {
@@ -133,8 +131,7 @@ export class Lights extends Shapes {
       if (above && below) {
         const goesOn = isThere(k + 1);
         const ends = (isThere(k - 1) ? 0 : 1) | (goesOn && !isThere(k + 2) ? 2 : 0);
-        const kind = goesOn ? SHEET : MORE;
-        const at = this.next(above[0], above[1], below[0], below[1], this.place, kind);
+        const at = this.go(above, below, goesOn ? SHEET : MORE);
         this.say(at, ink, until, pair(ends | (inBytes(covers) << 8), inBytes(edge)));
       }
     }

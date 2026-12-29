@@ -6,8 +6,9 @@ import type { Cell } from "#engine/page";
 import { hasBox } from "#engine/part";
 import type { Program } from "#engine/shader";
 import type { Point } from "#engine/shape";
-import { type Moment, type Sketch, type Sketches, sketchOf } from "#engine/sketch";
-import { frameOf, isApart } from "#twin/html";
+import { type Heard, type Moment, type Sketch, type Sketches, sketchOf } from "#engine/sketch";
+import { frameOf, isApart, tableHtml, TOLD } from "#twin/html";
+import { listenTo } from "#web/fingers";
 import { setAll } from "#web/rows";
 import type { Change, Spot, Twin } from "#web/twin";
 
@@ -34,7 +35,11 @@ export class Sketched {
   private isBehind = false;
   /** The one that the mouse is on. */
   private pointed: Spot | undefined;
+  /** Every element that code has given a place. Who brings them there says so. */
+  placed: Pick<ReadonlyMap<Element, unknown>, "has"> = new Map();
   private isWritten = false;
+  /** The boxes whose fingers and keys go to a sketch. */
+  private readonly heard = new WeakSet<HTMLElement>();
   private timer = 0;
   constructor(host: Host) {
     this.host = host;
@@ -42,10 +47,31 @@ export class Sketched {
 
   // --- what code gives
 
-  /** Code has given this to a box, or once more. */
-  follow(part: Part, at: number, sketch: Sketch): void {
-    this.ownFor(sketch).follow(part, at, sketch);
-    this.wake();
+  /** Code has given this to a box, or once more. Without anything, that box has no sketch any more. */
+  follow(part: Part, at: number, sketch: Sketch | undefined, box: HTMLElement): void {
+    if (sketch) {
+      const isOther = this.ownFor(sketch).follow(part, at, sketch);
+      if (sketch.isUsed && !this.heard.has(box)) {
+        this.heard.add(box);
+        listenTo(box, (heard) => this.tell(box, heard));
+      }
+      if (isOther) {
+        this.renew();
+      }
+      this.wake();
+    }
+    if (sketch ?? this.own) {
+      tellIn(box, sketch?.table?.());
+    }
+  }
+  /** Somebody does something with the one in this box. */
+  private tell(box: HTMLElement, heard: Heard): boolean {
+    const { part, at = 0 } = this.host.twin.boxAt(box) ?? {};
+    const isFor = part !== undefined && this.own?.hear(part, at, heard) === true;
+    if (isFor) {
+      this.renew();
+    }
+    return isFor;
   }
   private ownFor({ kit }: Sketch): Sketches {
     if (!this.own) {
@@ -56,6 +82,7 @@ export class Sketched {
           return list?.there.get(list.numberOf(id));
         },
         report: (error) => reportError(error),
+        refresh: () => this.renew(),
       });
       this.program = kit.program;
       this.host.light(this.program);
@@ -82,6 +109,14 @@ export class Sketched {
   begin(light: Host["light"]): void {
     if (this.program) {
       light(this.program);
+    }
+  }
+  /** One of them looks different by now. The engine asks each of them when it wants a picture, and a browser writes them anew. */
+  private renew(): void {
+    if (this.isWritten) {
+      this.host.refresh();
+    } else {
+      this.wake();
     }
   }
   /** Asks for the next picture as soon as somebody wants one. Until then, nothing runs. */
@@ -150,7 +185,7 @@ export class Sketched {
     if (!this.own) {
       return;
     }
-    const [next, at] = (event && this.under(event)) ?? [];
+    const [next, at] = (event && (this.under(event) ?? this.stillIn(event))) ?? [];
     const { pointed } = this;
     if (pointed && (pointed.part !== next?.part || pointed.at !== next.at)) {
       this.hear(pointed, undefined);
@@ -162,8 +197,23 @@ export class Sketched {
   }
   private hear({ part, at }: Spot, point: Point | undefined): void {
     if (this.own?.hear(part, at, { does: "point", at: point })) {
-      this.wake();
+      this.renew();
     }
+  }
+  /**
+   * The name of a line belongs to its chart. So while the mouse is on that, it's still in there. Otherwise the chart would go
+   * back to its place, and take the name away from below the mouse.
+   */
+  private stillIn({ target, clientX, clientY }: PointerEvent): readonly [Spot, Point] | undefined {
+    const { pointed, placed } = this;
+    for (let one = target instanceof Element ? target : null; one; one = one.parentElement) {
+      if (pointed && placed.has(one)) {
+        const { twin } = this.host;
+        const { left, top } = twin.elementAt(pointed.part, pointed.at).getBoundingClientRect();
+        return [pointed, [(clientX - left) / twin.zoom, (clientY - top) / twin.zoom]];
+      }
+    }
+    return undefined;
   }
   /** On which of them that is, and where in it. */
   private under(event: PointerEvent): readonly [Spot, Point] | undefined {
@@ -216,7 +266,7 @@ function frameIn(box: Element, html: string, isBehind: boolean): Element {
   const frame = known ?? document.createElement("div");
   setAll(frame, frameOf(isBehind));
   if (!known) {
-    (isBehind ? box : (box.firstElementChild ?? box)).append(frame);
+    (isBehind ? box : insideOf(box)).append(frame);
   }
   if (known === null || written.get(frame) !== html) {
     frame.innerHTML = html;
@@ -224,5 +274,19 @@ function frameIn(box: Element, html: string, isBehind: boolean): Element {
   }
   return frame;
 }
+/** Where a box shares the rest, what it shows stands one step further in. */
+const insideOf = (box: Element): Element => box.querySelector(":scope>.in") ?? box;
 /** What a browser gives back isn't what somebody wrote. */
 const written = new WeakMap<Element, string>();
+/** Brings the table in a box in line with this, or takes it away. */
+function tellIn(box: Element, table: string | undefined): void {
+  const known = box.querySelector(`.${TOLD.class}`);
+  if (table === undefined) {
+    known?.remove();
+  } else if (!known) {
+    insideOf(box).insertAdjacentHTML("beforeend", tableHtml(table));
+  } else if (written.get(known) !== table) {
+    known.innerHTML = table;
+    written.set(known, table);
+  }
+}

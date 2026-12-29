@@ -43,7 +43,8 @@ function stillOf(
         [inDark(skin), " by-night"],
       ] as const)
     : ([[skin, ""]] as const);
-  const size = { wide: wide < 0 ? SIZE : wide, high: high < 0 ? SIZE : high };
+  const { usual = [SIZE, SIZE] } = sketch;
+  const size = { wide: wide < 0 ? usual[0] : wide, high: high < 0 ? usual[1] : high };
   return sides
     .map(([{ paper }, when]) => {
       const html = sketch.open().html({ ...size, ...AT_REST, paper, time: 0, isCalm: true });

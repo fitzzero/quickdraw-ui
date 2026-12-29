@@ -1,0 +1,302 @@
+// A chart that lives on a page: what is on its way when code gives something else, when somebody does something, and that
+// nothing runs when nothing changes.
+import { expect, it } from "vitest";
+import { chart } from "#chart/chart";
+import { addedUp, diceWith, givenOf, lanesWith } from "#chart/fixture";
+import type { Given, View } from "#chart/given";
+import { Lights } from "#engine/lights";
+import type { Heard, Live, Placing, Room } from "#engine/sketch";
+import { bones } from "#skin/bones";
+
+type Labels = ReadonlyMap<
+  string,
+  { readonly at: readonly [number, number]; readonly much: number }
+>;
+/** A page with nothing on it but a chart. Its clock only goes on when somebody says so. */
+class Page {
+  time = 1000;
+  isCalm = false;
+  wide = 900;
+  readonly shapes = new Lights();
+  labels: Labels = new Map();
+  given: Given;
+  live: Live;
+  wakes = 0;
+  constructor(given: Given) {
+    this.given = given;
+    this.live = chart(given).open(() => (this.wakes += 1));
+  }
+  private room(labels = new Map<string, { at: readonly [number, number]; much: number }>()): Room {
+    const { time, isCalm, wide } = this;
+    const place: Room["place"] = (name, at, { id = "", much = 1 }: Placing = {}) =>
+      labels.set(`${name} ${id}`, { at, much });
+    return {
+      ...{ wide, high: 460, time, isCalm, paper: bones.paper },
+      place,
+      sizeOf: () => undefined,
+    };
+  }
+  /** One more picture. Says whether it wants to have another one. */
+  draw(after = 16): boolean {
+    this.time += after;
+    const labels = new Map<string, { at: readonly [number, number]; much: number }>();
+    const next = this.live.draw(this.shapes, this.room(labels));
+    this.labels = labels;
+    return next !== undefined;
+  }
+  /** Draws until it's at rest, and says how long that took. */
+  rest(): number {
+    const start = this.time;
+    while (this.draw()) {
+      if (this.time - start > 5000) {
+        throw new Error("It never rests");
+      }
+    }
+    return this.time - start;
+  }
+  html(): string {
+    return this.live.html(this.room());
+  }
+  give(more: Partial<Given>): boolean | undefined {
+    this.given = { ...this.given, ...more };
+    return this.live.take(chart(this.given));
+  }
+  hear(heard: Heard): boolean {
+    return this.live.hear?.(heard) === true;
+  }
+  /** Where all of it is right now, as the engine gets it. */
+  get camera(): readonly number[] {
+    return this.shapes.camera ?? [];
+  }
+}
+const [ONE, OTHER] = [lanesWith(4, diceWith(1)), lanesWith(3, diceWith(2), "other")];
+const key = (name: string): Heard => ({ does: "key", key: name, isShift: false, isAlt: false });
+
+it("stands in its depth at once, and then nothing runs", () => {
+  const page = new Page(givenOf(ONE));
+  expect(page.draw()).toBe(false);
+  expect(page.shapes.count).toBeGreaterThan(400);
+  const { turn } = page.shapes;
+  // A picture that somebody else wants costs no new lines.
+  expect([page.draw(), page.draw()]).toEqual([false, false]);
+  expect(page.shapes.turn).toBe(turn);
+  expect(page.wakes).toBe(0);
+});
+
+it("begins at its front on a phone, and for whoever wants less motion", () => {
+  const isFlat = ({ camera }: Page): boolean =>
+    camera.slice(8, 11).every((one, k) => k === 2 || one === 0);
+  const [desk, phone, calm] = [0, 1, 2].map(() => new Page(givenOf(ONE))) as [Page, Page, Page];
+  phone.wide = 380;
+  calm.isCalm = true;
+  expect([desk, phone, calm].map((page) => [page.draw(), isFlat(page)])).toEqual([
+    [false, false],
+    [false, true],
+    [false, true],
+  ]);
+  // They can still see it in its depth.
+  calm.hear(key("f"));
+  expect([calm.draw(), isFlat(calm)]).toEqual([false, false]);
+});
+
+it("goes on from the front where a browser has shown that, and turns around in about a second", () => {
+  const page = new Page(givenOf(ONE));
+  expect(page.html()).toContain("<svg");
+  expect(page.draw()).toBe(true);
+  const first = page.camera[4] ?? 1;
+  expect(Math.abs(first)).toBeLessThan(0.01);
+  const took = page.rest();
+  expect(took).toBeGreaterThan(900);
+  expect(took).toBeLessThan(1300);
+  const deep = page.camera;
+  // Halfway, somebody wants to go back. From there on it does, without a jump.
+  page.hear(key("f"));
+  for (let k = 0; k < 40; k++) {
+    page.draw();
+  }
+  const half = page.camera;
+  page.hear(key("f"));
+  page.draw();
+  page.camera.forEach((one, k) => expect(Math.abs(one - (half[k] ?? 0))).toBeLessThan(12));
+  page.rest();
+  expect(page.camera).toEqual(deep);
+});
+
+it("leans toward the mouse, and draws no line anew for that", () => {
+  const page = new Page(givenOf(ONE));
+  page.rest();
+  const still = page.camera;
+  page.hear({ does: "point", at: [880, 30] });
+  page.rest();
+  const leaned = page.camera;
+  expect(leaned).not.toEqual(still);
+  page.hear({ does: "point", at: undefined });
+  page.draw();
+  const { turn } = page.shapes;
+  page.rest();
+  // Only the eye has moved. The plane stays where somebody has read last.
+  expect(page.shapes.turn).toBe(turn);
+  page.camera.forEach((one, k) => expect(one).toBeCloseTo(still[k] ?? 0, 6));
+});
+
+it("goes into a lane and out of it, and turns around on the way", () => {
+  const parts = lanesWith(3, diceWith(8), "part");
+  const lane = { id: "it", name: "It", of: addedUp(parts.map(({ of }) => of)) };
+  const lanes = [...ONE.slice(0, 2), lane];
+  const page = new Page(givenOf(lanes, { path: [] }));
+  page.rest();
+  const [outer, still] = [page.camera, page.shapes.count];
+  page.give({ lanes: parts, path: ["it"] });
+  expect(page.draw()).toBe(true);
+  // At first, one still sees where the lane is.
+  page.camera.forEach((one, k) => expect(Math.abs(one - (outer[k] ?? 0))).toBeLessThan(2));
+  expect([...page.labels.keys()].filter((name) => name.startsWith("Lane"))).toEqual([]);
+  expect(page.rest()).toBeLessThan(1300);
+  expect([...page.labels.keys()].filter((name) => name.startsWith("Lane"))).toHaveLength(3);
+  const inner = page.camera;
+  // Out again, and in again halfway.
+  page.give({ lanes, path: [] });
+  for (let k = 0; k < 30; k++) {
+    page.draw();
+  }
+  const half = page.camera;
+  page.give({ lanes: parts, path: ["it"] });
+  page.draw();
+  page.camera.forEach((one, k) => expect(Math.abs(one - (half[k] ?? 0))).toBeLessThan(12));
+  expect(page.rest()).toBeLessThan(700);
+  expect(page.camera).toEqual(inner);
+  page.give({ lanes, path: [] });
+  page.rest();
+  expect([page.camera, page.shapes.count]).toEqual([outer, still]);
+});
+
+it("lets one chart go and another one come when they have nothing to do with each other", () => {
+  const page = new Page(givenOf(ONE, { path: ["a"] }));
+  page.rest();
+  const names = (): readonly number[] =>
+    [...page.labels].flatMap(([name, { much }]) => (name.startsWith("Lane") ? [much] : []));
+  page.give({ lanes: OTHER, path: ["b"], depth: "days" });
+  const seen: number[] = [];
+  while (page.draw()) {
+    seen.push(Math.max(0, ...names()));
+  }
+  // Its names come after the others have gone.
+  expect(seen[5]).toBe(0);
+  expect(seen).toEqual([...seen].sort((one, other) => one - other));
+  expect(names()).toHaveLength(3);
+});
+
+it("lets a new value flow in, and all of the time goes along", () => {
+  const page = new Page(givenOf(ONE));
+  page.rest();
+  const longer = ONE.map((lane) => ({ ...lane, of: [...lane.of, 3, 3, 3, 3, 3, 3] }));
+  expect(page.give({ lanes: longer })).toBe(true);
+  expect(page.draw()).toBe(true);
+  const took = page.rest();
+  expect(took).toBeGreaterThan(300);
+  expect(took).toBeLessThan(600);
+});
+
+it("draws nothing anew for the same numbers, also when an app has made them once more", () => {
+  const page = new Page(givenOf(ONE));
+  page.rest();
+  const again = ONE.map((lane) => ({ ...lane, of: [...lane.of] }));
+  expect(page.give({ lanes: again })).toBe(false);
+  expect(page.give({ lanes: again.map((lane) => ({ ...lane, kind: "crane" })) })).toBe(true);
+  expect(page.live.take({ ...chart(page.given), of: {} })).toBeUndefined();
+});
+
+it("remembers by itself where somebody is, when no code does", () => {
+  const page = new Page(givenOf(ONE));
+  const { names } = chart(page.given);
+  page.live.take(chart(page.given));
+  page.rest();
+  const [first] = names.items ?? [];
+  expect(first?.id).toBe("lane-0");
+  names.row(first as NonNullable<typeof first>, names.shared).onPress();
+  expect(page.wakes).toBeGreaterThan(0);
+  page.rest();
+  // All others are pale now.
+  const much = (name: string): number => page.labels.get(`Lane ${name}`)?.much ?? 0;
+  expect(much("lane-0")).toBe(1);
+  expect(much("lane-1")).toBeLessThan(0.7);
+  expect(page.hear(key("Escape"))).toBe(true);
+  page.rest();
+  expect(much("lane-1")).toBe(1);
+  // It can't go any further out. So the page gets the key.
+  expect(page.hear(key("Escape"))).toBe(false);
+});
+
+it("does what code says, and nothing else, when that keeps where somebody is", () => {
+  const all: View[] = [];
+  const opened: unknown[] = [];
+  const page = new Page(
+    givenOf(ONE, {
+      ...{ view: {}, onView: (view) => all.push(view), onOpen: (id) => opened.push(id) },
+    }),
+  );
+  page.rest();
+  page.hear(key("ArrowUp"));
+  expect(all).toEqual([{ chosen: "lane-0" }]);
+  page.rest();
+  expect(page.labels.get("Lane lane-1")?.much).toBe(1);
+  expect(page.give({ view: { chosen: "lane-0" } })).toBe(true);
+  page.rest();
+  expect(page.labels.get("Lane lane-1")?.much).toBeLessThan(0.7);
+  page.hear(key("Enter"));
+  expect(opened).toEqual(["lane-0"]);
+});
+
+it("loses nothing when several keys come before code has answered", () => {
+  const all: View[] = [];
+  const page = new Page(givenOf(ONE, { view: {}, onView: (view) => all.push(view) }));
+  page.rest();
+  for (const name of ["ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowUp", "+", "+"]) {
+    page.hear(key(name));
+  }
+  const { at, chosen, window: [from = 0, to = 0] = [] } = all.at(-1) ?? {};
+  expect([at, chosen]).toEqual([(288 - 2) * 300, "lane-0"]);
+  expect(to - from).toBeCloseTo(288 * 300 * 0.64, 6);
+  // Code has the last word. From here on, it goes on from there.
+  page.give({ view: { at: 600 } });
+  page.hear(key("ArrowRight"));
+  expect(all.at(-1)).toEqual({ at: 900 });
+});
+
+it("says which moment is below the mouse only when that is another one", () => {
+  const all: (number | undefined)[] = [];
+  const page = new Page(givenOf(ONE, { view: {}, onView: ({ at }) => all.push(at) }));
+  page.rest();
+  const point = (x: number): void => {
+    page.hear({ does: "point", at: [x, 200] });
+    page.give({ view: { at: all.at(-1) } });
+    page.draw(0);
+  };
+  for (let x = 300; x < 312; x += 0.5) {
+    point(x);
+  }
+  expect(all.length).toBeGreaterThan(2);
+  expect(all.length).toBeLessThan(10);
+  // What was measured has a time of its own, and it's always one of those.
+  expect(all.every((at) => (at ?? 1) % 300 === 0)).toBe(true);
+  expect(page.labels.has("Mark moment")).toBe(true);
+});
+
+it("is quick enough for every picture", () => {
+  const lanes = lanesWith(4, diceWith(3)).map((lane, n) => ({
+    ...lane,
+    of: Array.from({ length: 600 }, (_, k) => 6 + 5 * Math.sin(k / (17 + n * 5)) + (k % 7) / 9),
+  }));
+  const page = new Page(givenOf(lanes));
+  page.rest();
+  const times = Array.from({ length: 40 }, (_, k) => {
+    page.give({ lanes: lanes.map((lane) => ({ ...lane, of: [...lane.of.slice(1), k % 5] })) });
+    page.live.hear?.({ does: "point", at: [200 + k * 9, 200] });
+    const start = performance.now();
+    page.draw();
+    return performance.now() - start;
+  });
+  // Three milliseconds on a desk. A machine that does ten things at once gets some more.
+  const middle = [...times].sort((one, other) => one - other)[20] ?? 0;
+  expect(middle).toBeLessThan(12);
+});

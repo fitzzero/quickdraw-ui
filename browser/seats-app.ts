@@ -74,6 +74,9 @@ const sceneOf = (state: State): Sketch =>
     { key: JSON.stringify(state) },
   );
 let set: App["set"] = () => undefined;
+const plain = withoutNames(bones);
+/** A name is white around its words, so a photo says where it is. */
+const skin = { ...plain, placed: { ...plain.placed, fill: 0xffffffff } };
 const playing = play(
   document.getElementById("app") as HTMLElement,
   {
@@ -96,7 +99,7 @@ const playing = play(
     },
   },
   {
-    skin: withoutNames(bones),
+    skin,
     isPlain: document.getElementById("app")?.dataset["plain"] !== undefined,
   },
 );

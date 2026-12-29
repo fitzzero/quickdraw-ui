@@ -7,6 +7,7 @@ import { faceOf, letterIn } from "#engine/face";
 import { isLong } from "#engine/list";
 import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf, typedIn } from "#engine/given";
 import { hasBox } from "#engine/part";
+import { sketchOf } from "#engine/sketch";
 import {
   type Cell,
   type Cells,
@@ -155,7 +156,8 @@ const MARKS: Readonly<Record<string, string>> = {
   ">": "&gt;",
   '"': "&quot;",
 };
-const clean = (text: string): string => text.replace(/[&<>"]/g, (mark) => MARKS[mark] ?? mark);
+export const clean = (text: string): string =>
+  text.replace(/[&<>"]/g, (mark) => MARKS[mark] ?? mark);
 /** An address that a link can lead to. One such as `javascript:` would run whatever stands in it. */
 const isSafe = (to: string): boolean => {
   const scheme = /^\s*([^/?#]*?):/.exec(to)?.[1];
@@ -243,10 +245,18 @@ function wordsIn({ part }: Writing, cell: Cell): string {
     return `<input class="in"${written({ ...FIELD, ...saidOf(part, cell), ...valueOf(part, cell) })}>`;
   }
   if (kind === "picture" || kind === "model") {
-    return imageHtml(part, cell);
+    return imageHtml(part, cell) + tableHtml(sketchOf(part, cell)?.table?.());
   }
   return clean(part.words[cell.at] ?? "");
 }
+/** What code draws there, as a table. Nobody sees it, and a screen reader goes through it cell by cell. */
+export const tableHtml = (table: string | undefined): string =>
+  table === undefined ? "" : `<div${written(TOLD)}>${table}</div>`;
+export const TOLD: Attributes = {
+  class: "qd-told",
+  style:
+    "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap",
+};
 export function imageHtml(part: Part, cell: Cell): string {
   const image = imageOf(part, cell);
   return image ? `<img${written(image)}>` : "";
@@ -480,14 +490,20 @@ function pressOf(part: Part, cell: Cell, canPress: boolean, says: string | undef
   const { box, holds, holdsUsed, up } = cell;
   const isPicture = isShown(part, cell, says);
   const isNameless = !holds && (says === undefined || isDrawn(cell));
+  const label = labelIf(isPicture || (canPress && isNameless), says ?? box.name);
+  if (sketchOf(part, cell)?.isUsed) {
+    // What somebody uses by its own keys is no picture, and what stands in it can be read.
+    return { ...label, role: "group", tabindex: "0", "data-used": "" };
+  }
   // Nobody would find a button inside of a button.
   const isButton = canPress && !holdsUsed;
   return {
-    ...labelIf(isPicture || (canPress && isNameless), says ?? box.name),
+    ...label,
     role: isButton ? "button" : isPicture ? "img" : undefined,
     ...(cell.menus && (isButton ? menuOf(part, cell) : NO_MENU)),
     // Of all rows, Tab goes to one, and the player says which.
     tabindex: canPress ? (up < 0 ? "-1" : "0") : undefined,
     "data-press": mark(canPress),
+    "data-used": undefined,
   };
 }

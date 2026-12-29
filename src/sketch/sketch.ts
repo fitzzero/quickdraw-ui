@@ -63,8 +63,10 @@ class Drawn implements Live {
     this.own.draw(pen, room);
     return pen.html(room);
   }
-  hear({ at }: Heard): boolean {
-    this.own.how.onPoint?.(at);
+  hear(heard: Heard): boolean {
+    if (heard.does === "point") {
+      this.own.how.onPoint?.(heard.at);
+    }
     return false;
   }
 }

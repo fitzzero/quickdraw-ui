@@ -48,7 +48,7 @@ export default dress(YourChats, {
     names: 0x545a66ff,
     depths: [NONE],
     things: { words: 0x2155c4ff, photos: 0x951c5aff, calls: 0x4d6b20ff, rest: 0x7a8192ff },
-    order: [0xa9c4f5ff, 0x122e6bff],
+    order: [0x122e6bff, 0x6d8dd0ff],
     alarm: 0xd2771eff,
   },
   kinds: {
@@ -94,6 +94,13 @@ export default dress(YourChats, {
     },
   },
   many: { pad: [8, 12] },
+  placed: {
+    ...{ pad: [0, 8], high: 22, wide: 0, round: 6, line: 0, fill: NONE, shadow: "none" },
+    words: { size: 13, weight: 500, line: 18 },
+    hover: { fill: 0x23262d0f },
+    press: { fill: 0x23262d1f },
+    on: { fill: 0x2155c41f, ink: 0x1b47a6ff },
+  },
   over: {
     pad: 24,
     gap: 16,
@@ -165,7 +172,7 @@ export default dress(YourChats, {
       names: 0xb2b6bfff,
       depths: [NONE],
       things: { words: 0x5b9ff4ff, photos: 0xd0425dff, calls: 0x79a832ff, rest: 0x747a8cff },
-      order: [0xc3d8ffff, 0x3c5da6ff],
+      order: [0xc3d8ffff, 0x4a6bb5ff],
       alarm: 0xffb46eff,
     },
     kinds: {
@@ -184,6 +191,12 @@ export default dress(YourChats, {
         on: { fill: 0x5b8bf433, ink: 0xb4cbffff },
       },
       field: { fill: 0x17181bff, edge: 0x7b808cff, hover: { edge: 0xb2b6bfff } },
+    },
+    placed: {
+      fill: NONE,
+      hover: { fill: 0xffffff14 },
+      press: { fill: 0xffffff24 },
+      on: { fill: 0x5b8bf433, ink: 0xb4cbffff },
     },
     over: { fill: 0x2a2c32ff, edge: 0x44474fff },
     boxes: {

@@ -143,6 +143,11 @@ export class Composer {
         found.set(at, [shapes, own]);
       }
     }
+    for (const [{ camera }, own] of found.values()) {
+      if (camera) {
+        this.places.look(own, camera);
+      }
+    }
     return found;
   }
   /**
