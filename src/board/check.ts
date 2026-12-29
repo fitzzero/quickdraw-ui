@@ -1,5 +1,6 @@
-// Checks every stroke and hand that comes in from outside before a room touches it. Knows every
-// kind, place, side and fact from `#bones`, refuses unknown fields, caps sizes, and never throws.
+// Checks every stroke that comes in from outside before a room touches it. Knows every kind, place, side and
+// fact from `#bones`, refuses unknown fields of a stroke, caps sizes, and never throws.
+export { knownHand, MAX_LINES, wrongHand } from "#board/check-hand";
 import {
   checkAddress,
   checkBoxName,
@@ -18,7 +19,7 @@ import {
   optField,
   unknownKey,
 } from "#board/check-parts";
-import type { Beside, Hand, Note, NoteStep, Sent } from "#board/wire";
+import type { Beside, Note, NoteStep, Sent } from "#board/wire";
 import type { Change } from "#bones/act";
 import { wrongLevel } from "#bones/address";
 import { wrongState } from "#bones/names";
@@ -27,12 +28,16 @@ import { type Arrow, type Facts, KINDS, type Lines, type Near, PLACES, SIDES } f
 
 export { MAX_COORD, MAX_NAME, MAX_WORDS };
 export const MAX_CHANGES = 500;
+/** What takes a stroke back can have more: each box that comes back brings its arrows, and each of those is a change. */
+export const MAX_BACK = 5_000;
+/** Whoever has pressed "undo" reads this. */
+const TOO_MUCH_BACK =
+  "Taking that back needs more than 5,000 changes, and that's too much in one go.";
 export const MAX_STROKE_BOXES = 10_000;
 export const MAX_PLACES = 500;
 export const MAX_NOTES = 200;
 export const MAX_DOES = 240;
 export const MAX_NAMED = 50;
-export const MAX_LINES = 20;
 const MAX_NOT = 20;
 
 type Keys<T> = Readonly<Record<keyof Required<T>, true>>;
@@ -49,43 +54,6 @@ const STEP_KEYS: Keys<NoteStep> = { n: true, shows: true, looks: true };
 const NEAR_KEYS: Keys<Near> = { side: true, to: true, by: true };
 const LINES_KEYS: Keys<Exclude<Lines, number>> = { upTo: true };
 const ARROW_KEYS: Keys<Arrow> = { from: true, to: true, does: true };
-const HAND_DOES: Readonly<Record<NonNullable<Hand["does"]>, true>> = {
-  draws: true,
-  carries: true,
-  types: true,
-  looks: true,
-  thinks: true,
-  waits: true,
-};
-
-function checkDraft(value: unknown): string | undefined {
-  if (!isPlainArray(value) || value.length !== 4) {
-    return "draft must be [x, y, wide, high]";
-  }
-  for (let i = 0; i < 4; i++) {
-    const bad = checkCoord(`draft[${i}]`, value[i]);
-    if (bad !== undefined) {
-      return bad;
-    }
-  }
-  return (value[2] as number) >= 0 && (value[3] as number) >= 0
-    ? undefined
-    : "draft size can't be below 0";
-}
-
-/** Two points, and the words beside them. */
-function checkSpan(value: unknown): string | undefined {
-  if (!isPlainArray(value) || value.length < 4 || value.length > 5) {
-    return "a line must be [x, y, toX, toY], and maybe its words";
-  }
-  const [from, to, says = ""] = [value.slice(0, 2), value.slice(2, 4), value[4]];
-  return (
-    checkPoint("line", from) ??
-    checkPoint("line", to) ??
-    // It can be only a length, without any words.
-    (says === "" ? undefined : checkId("the words of a line", says))
-  );
-}
 
 const checkState = (v: unknown): string | undefined =>
   typeof v === "string" && v.length <= MAX_NAME && !hasBadChars(v)
@@ -173,7 +141,8 @@ const FACT_CHECKS: {
     isPlainArray(v)
       ? v.length < 2
         ? "onlyIn as a list needs at least 2 states"
-        : checkList(v, MAX_NOT, `onlyIn can list at most ${MAX_NOT} states`, checkState)
+        : (checkList(v, MAX_NOT, `onlyIn can list at most ${MAX_NOT} states`, checkState) ??
+          (new Set(v).size < v.length ? "onlyIn says the same state twice" : undefined))
       : checkState(v),
 };
 
@@ -412,12 +381,13 @@ function checkChangesPayload(
   hasUndoes: boolean,
 ): string | undefined {
   const budget = { boxes: 0 };
+  const most = hasUndoes ? MAX_BACK : MAX_CHANGES;
+  if (hasUndoes && isPlainArray(changes) && changes.length > most) {
+    return TOO_MUCH_BACK;
+  }
   return (
-    checkList(
-      changes,
-      MAX_CHANGES,
-      `changes must be a list of at most ${MAX_CHANGES} changes`,
-      (item) => checkChange(item, budget),
+    checkList(changes, most, `changes must be a list of at most ${most} changes`, (item) =>
+      checkChange(item, budget),
     ) ??
     (hasBeside ? checkBeside(beside) : undefined) ??
     (hasUndoes ? checkId("undoes", undoes) : undefined)
@@ -452,36 +422,39 @@ function checkSentInner(value: unknown): string | undefined {
   );
 }
 
-const HAND_CHECKS: {
-  readonly [K in keyof Required<Hand>]: (value: unknown) => string | undefined;
-} = {
-  at: (v) => checkPoint("hand.at", v),
-  box: (v) => checkAddress("hand.box", v),
-  does: (v) =>
-    typeof v === "string" && Object.hasOwn(HAND_DOES, v)
-      ? undefined
-      : `unknown hand action "${String(v)}"`,
-  draft: checkDraft,
-  lines: (v) =>
-    checkList(v, MAX_LINES, `lines must be a list of at most ${MAX_LINES} lines`, checkSpan),
-  words: (v) => checkFreeText("hand.words", v),
-};
+/**
+ * What stands beside a stored drawing and would get lost, because this version doesn't know it. A step of a walk isn't among
+ * that: it stays in one piece, with all that it says.
+ */
+export const unknownBeside = ({ notes = [], ...others }: Beside): readonly string[] =>
+  [
+    unknownKey(others, BESIDE_KEYS, "beside"),
+    ...notes.map((note) => unknownKey({ ...note }, NOTE_KEYS, `note ${JSON.stringify(note.id)}`)),
+  ].filter((why) => why !== undefined);
 
-function checkHandInner(value: unknown): string | undefined {
-  if (!isPlainObject(value)) {
-    return "hand must be an object";
-  }
-  for (const key of Object.keys(value)) {
-    if (!Object.hasOwn(HAND_CHECKS, key)) {
-      return `hand: unknown field "${key}"`;
-    }
-    const why = HAND_CHECKS[key as keyof Hand](value[key]);
-    if (why !== undefined) {
-      return why;
-    }
-  }
-  return undefined;
+/**
+ * What this version can show of what stands beside a drawing that a newer one has written. Something there can have another
+ * shape by then, such as a remark without words. That stays away, and so does a field that nobody here knows.
+ */
+export function knownBeside(beside: unknown): Beside {
+  const { places, notes } = isPlainObject(beside) ? beside : {};
+  return {
+    places: Object.fromEntries(
+      Object.entries(isPlainObject(places) ? places : {}).filter(
+        ([page, spot]) => checkPlaces({ [page]: spot }) === undefined,
+      ),
+    ) as NonNullable<Beside["places"]>,
+    notes: (isPlainArray(notes) ? notes : []).flatMap((one) => {
+      const { step, ...note } = knownOf(one, NOTE_KEYS);
+      const own = { ...note, ...(step !== undefined && { step: knownOf(step, STEP_KEYS) }) };
+      return checkNote(own) === undefined ? [own as unknown as Note] : [];
+    }),
+  };
 }
+const knownOf = (value: unknown, keys: object): Dict =>
+  Object.fromEntries(
+    Object.entries(isPlainObject(value) ? value : {}).filter(([key]) => Object.hasOwn(keys, key)),
+  );
 
 /** Says what is wrong with an incoming stroke, or nothing. Never throws. */
 export function wrongSent(value: unknown): string | undefined {
@@ -503,14 +476,5 @@ export function wrongMake(
     return checkChangesPayload(changes, beside, hasBeside, undoes, undoes !== undefined);
   } catch {
     return "stroke could not be read";
-  }
-}
-
-/** Says what is wrong with an incoming hand, or nothing. `{}` means the page has gone. Never throws. */
-export function wrongHand(value: unknown): string | undefined {
-  try {
-    return checkHandInner(value);
-  } catch {
-    return "hand could not be read";
   }
 }

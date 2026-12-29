@@ -47,10 +47,17 @@ export function read(tree: Tree, first: Box, code: Needed | undefined): Read {
     node.carrier = under && canCarry(under) && !isIn(under, node) ? under : root;
     node.carrier.over.push(node);
   }
+  /** The ones from which others get their place by now. */
+  const used = new Set(others.flatMap(({ within, carrier }) => [within, carrier]));
   for (const node of tops) {
-    // When two of them would each get their place from the other, only the first one does.
-    const beside = besideOf(tree, nodes, node).filter(({ to }) => !needs(to.node, node));
-    node.beside.push(...beside);
+    for (const one of besideOf(tree, nodes, node)) {
+      const { node: to } = one.to;
+      // When two of them would each get their place from the other, only the first one does.
+      if (to !== node && !(used.has(node) && needs(to, node))) {
+        node.beside.push(one);
+        used.add(to);
+      }
+    }
   }
   const standing = tops.filter(({ beside }) => beside.length > 0);
   for (const { over } of standing.length > 0 ? nodes : []) {
@@ -58,6 +65,11 @@ export function read(tree: Tree, first: Box, code: Needed | undefined): Read {
   }
   return { nodes, objects, standing: inTurn(standing) };
 }
+/**
+ * No page has more. A part can show another one ten times, and that one the next, so a few lines could be more than any
+ * computer has room for. A board refuses that before. This is for a drawing that comes another way, and shows a part of it.
+ */
+const MOST = 20_000;
 /** The boxes in the order in which they're written, and which of them have an object of their own. */
 function written(tree: Tree, first: Box, code: Needed | undefined): Omit<Read, "standing"> {
   const root: Node = { ...fresh(tree, first), needed: code, scope: 0 };
@@ -65,6 +77,9 @@ function written(tree: Tree, first: Box, code: Needed | undefined): Omit<Read, "
   const objects = [{ up: -1, key: "", node: root }];
   const walk = (node: Node, known: readonly Needed[]): void => {
     for (const box of insideOf(tree, node.box)) {
+      if (nodes.length >= MOST) {
+        return;
+      }
       const needed = known.find(({ entry }) => entry.box === box);
       const isOwn = needed?.group === "part" || needed?.group === "on top";
       const scope = isOwn ? objects.length : node.scope;
@@ -123,6 +138,26 @@ function needs(node: Node, other: Node): boolean {
   return all.has(other);
 }
 
+const grouped = new WeakMap<readonly Node[], ReadonlyMap<Box, readonly Node[]>>();
+/** The boxes of a page by the part that each of them is or repeats. So nobody goes through all of them for each address. */
+function byPart(tree: Tree, nodes: readonly Node[]): ReadonlyMap<Box, readonly Node[]> {
+  const before = grouped.get(nodes);
+  if (before) {
+    return before;
+  }
+  const all = new Map<Box, Node[]>();
+  for (const node of nodes) {
+    const part = partOf(tree, node.box);
+    const others = all.get(part);
+    if (others) {
+      others.push(node);
+    } else {
+      all.set(part, [node]);
+    }
+  }
+  grouped.set(nodes, all);
+  return all;
+}
 /** The box at an address, as it is on this page. On another screen, that can be a part which is used again here. */
 export function nodeAt(
   tree: Tree,
@@ -133,9 +168,7 @@ export function nodeAt(
   const names: string[] = [];
   for (let entry: Entry | undefined = find(tree, address); entry; entry = entry.parent) {
     const { box } = entry;
-    const part = partOf(tree, box);
-    const all = nodes.filter((one) => one.box === box || partOf(tree, one.box) === part);
-    const node = nearest(from, all, entry);
+    const node = nearest(from, byPart(tree, nodes).get(partOf(tree, box)) ?? [], entry);
     if (node) {
       return names.length === 0 || isList(node) ? { node, names } : undefined;
     }
@@ -193,19 +226,28 @@ function besideOf(tree: Tree, nodes: readonly Node[], node: Node): Node["beside"
 /** What stands at a box in something else on top comes after that. So it's laid out after it, and lies over it. */
 function inTurn(all: readonly Node[]): readonly Node[] {
   const [seen, done]: [Set<Node>, Node[]] = [new Set(), []];
+  const turns = new Map(all.map((node, turn) => [node, turn]));
+  /** Those of them that hold a box at which this one stands, or are it. */
+  const under = ({ beside }: Node): readonly Node[] => {
+    const found = new Map<number, Node>();
+    for (const { to } of beside) {
+      for (let one: Node | undefined = to.node; one; one = one.carrier ?? one.within) {
+        const turn = turns.get(one);
+        if (turn !== undefined) {
+          found.set(turn, one);
+        }
+      }
+    }
+    return [...found].sort(([a], [b]) => a - b).map(([, one]) => one);
+  };
   const add = (node: Node): void => {
     if (seen.has(node)) {
       return;
     }
     seen.add(node);
-    const under = node.beside.map(({ to }) => to.node);
-    for (const other of all.filter((one) => under.some((box) => isIn(box, one)))) {
-      add(other);
-    }
+    under(node).forEach(add);
     done.push(node);
   };
-  for (const node of all) {
-    add(node);
-  }
+  all.forEach(add);
   return done;
 }

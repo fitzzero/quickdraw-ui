@@ -1,8 +1,11 @@
 // Reconnection, two-server stroke-id handoff, and confirmed-head / foreign-stroke fast paths.
+export { renumbered } from "#board/by-half";
 export { sameAsShownHead, tryFastForeignHear } from "#board/fast";
+export { idFor, startFor } from "#board/ids";
 export { coveredSinceOf, doneIdAt, KEEP, runOf } from "#board/room";
 export {
   type AppliedStep,
+  isAboutGone,
   type PriorStep,
   replayPendingUnit,
   type TrackedChange,
@@ -22,6 +25,7 @@ import { mapChange } from "#board/follow";
 import { doneOf, type Moved, now } from "#board/stroke";
 import {
   type AppliedStep,
+  isAboutGone,
   type PriorStep,
   priorOfDone,
   replayPendingUnit,
@@ -30,19 +34,19 @@ import {
   trackedOfDid,
   transportAt,
 } from "#board/transport";
-import type { Beside, Sent, Start } from "#board/wire";
+import { treeIn } from "#board/stored";
+import type { Answer, Beside, Sent, Start } from "#board/wire";
 import type { Change, Did } from "#bones/act";
 import { nameIn } from "#bones/address";
-import { readText } from "#bones/text";
-import type { Tree } from "#bones/tree";
+import { isSame, type Tree } from "#bones/tree";
 
 export const EMPTY_TREE: Tree = { boxes: [], arrows: [] };
 export const AWAY_TOO_LONG =
-  "This page was away for more than 400 strokes, so its waiting changes were left out.";
+  "Too much has changed here while this page was away, so its waiting changes were left out.";
 export const WENT_BACK =
   "The board went back to an earlier state, so this page's waiting changes were left out.";
 
-export const readStartTree = (start: Start): Tree => readText(start.text).tree;
+export const readStartTree = (start: Start): Tree => treeIn(start).tree;
 
 export function rememberIds(seen: Set<string>, ids: readonly string[] | undefined): void {
   for (const id of ids ?? []) {
@@ -61,14 +65,11 @@ export const lostBoxSentence = (names: readonly string[]): string | undefined =>
     ? undefined
     : `"${names[0]}" was deleted by someone else, so what you drew in it was left out.`;
 
-/** Whether a sentence says that a box isn't there any more. It gives a whole address, so it's for agents. */
-export const isAboutGone = (what: string): boolean => /no box is called/.test(what);
-
 export function missingAddNotice(
-  wrong: readonly string[],
+  { isGone, wrong }: Answer,
   tracked: readonly TrackedChange[] | undefined,
 ): string | undefined {
-  if (!wrong.some(isAboutGone)) {
+  if (!isGone && !wrong.some(isAboutGone)) {
     return undefined;
   }
   const missing = tracked?.find((t) => t.change.do === "add" && Boolean(t.change.into));
@@ -157,8 +158,14 @@ export interface Pending {
   readonly whole?: true;
   readonly kind?: "undo" | "redo";
   confirmedN?: number;
+  /** How often the server has said that a name in it is taken. */
+  tries?: number;
   live?: HistoryEntry | undefined;
 }
+
+/** Whether a stroke would go out with the same names again that the server has just refused. */
+export const isStillTaken = ({ changes }: Pending, sent: Sent | undefined): boolean =>
+  sent !== undefined && isSame(changes, sent.changes);
 
 /** Collects a refused stroke and every queued undo or redo that depends on it. */
 export function droppedOfMine(mine: readonly Pending[], id: string): ReadonlySet<string> {
@@ -240,7 +247,7 @@ export function applyReplayedPending(
   const changedBeside = applyBeside(unit.beside, places, notes);
   one.tracked = unit.tracked;
   if (inFlightId !== one.id) {
-    one.changes = doneOf({ did: unit.did });
+    one.changes = unit.goes;
     if (unit.beside) {
       one.beside = unit.beside;
     } else if (!changedBeside) {
@@ -410,9 +417,8 @@ export function planOpenReconcile(
   const seedPriors: (PriorStep | undefined)[] = [];
   const seedApplied: AppliedStep[] = [];
   let includeOwnMoves = false;
-  let cursor = 0;
-  while (mine[cursor]) {
-    const head = mine[cursor] as OpenPendingItem;
+  // `popById` changes the list.
+  for (const head of [...mine]) {
     const committedAt = committedAtOf(head, start.n, doneMap);
     if (committedAt === undefined) {
       break;
@@ -429,7 +435,6 @@ export function planOpenReconcile(
     if (isFlying && !flying.isAnswered) {
       head.tracked = [];
       head.live = undefined;
-      cursor += 1;
     } else {
       popById(head.id);
     }

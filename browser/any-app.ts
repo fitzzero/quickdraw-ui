@@ -32,6 +32,8 @@ export interface App {
   /** Writes it as a build does, long before any code comes, and then lets the code come. */
   readonly write: (asked: Asked) => void;
   readonly play: (isDrawn?: boolean) => void;
+  /** The code goes, and the page stays. */
+  readonly close: () => void;
   /** Puts on the bones with the names of all boxes. */
   readonly wear: () => void;
   /** What has too little room there. */
@@ -82,6 +84,7 @@ const app: App = {
   play: (isDrawn = false) => {
     playing = shown && play(root, shown, { skin, isPlain: !isDrawn });
   },
+  close: () => playing?.close(),
   wear: () => playing?.wear(bones),
   room: () => (shown ? findRoom(root, namesOn(tree, shown.screen, skin)) : []),
   compare: ({ screen, picked = {} }, { wide, high }, by) => {

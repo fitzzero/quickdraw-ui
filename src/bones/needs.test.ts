@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { type Needed, needs } from "#bones/needs";
+import { readText } from "#bones/text";
 import {
   box,
   button,
@@ -230,4 +231,19 @@ it("works it out once a tree, for a screen, a row or a part", () => {
   expect(say(needs(chats, "Chats"))).toMatch(/^Chats\(is offline, /);
   // Nobody presses a whole page.
   expect(say(needs(chats, "Splash"))).toBe("Splash()");
+});
+
+it("asks for no more than one page can show, however often its parts repeat others", () => {
+  // Each part shows the next one eight times. All of that together would be 37,449 boxes.
+  const parts = [1, 2, 3, 4, 5].flatMap((level) => [
+    `Part ${level}`,
+    ...Array.from({ length: 8 }, (_, k) => `  Show ${k}: same as Part ${level + 1}`),
+  ]);
+  const { tree, wrong } = readText([...parts, "Part 6", "  Go: button"].join("\n"));
+  expect(wrong).toEqual([]);
+  const countOf = ({ inside }: Needed): number =>
+    inside.reduce((sum, one) => sum + countOf(one), 1);
+  const count = countOf(needs(tree, "Part 1"));
+  expect(count).toBeGreaterThan(10_000);
+  expect(count).toBeLessThanOrEqual(20_001);
 });

@@ -1,12 +1,17 @@
 // Puts the files in changes/ into CHANGELOG.md, under a heading for the release, the newest first, and takes them
-// away. The release also gets its number there and in package.json, the one that npm knows. Whoever cuts a release runs
-// it, on the release's branch or with its name: bun run changes 2026.12.2
+// away. The release also gets its number there, in package.json for npm, and in the source. Whoever cuts a release runs it,
+// on the release's branch or with its name: bun run changes 2026.12.2
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const LOG = "CHANGELOG.md";
 const PACKAGE = "package.json";
 const FOLDER = "changes";
+/** Where the number stands: for npm, and in the HTML of each page that a build writes. */
+const NUMBERS = {
+  [PACKAGE]: /(?<="version": ").*?(?=")/,
+  "src/twin/made.ts": /(?<=VERSION = ").*?(?=")/,
+};
 /** The headings of all releases. Those from before the first number have none. */
 const RELEASES = /^## \[(.+?)\](?:, version (\S+))?\n\n/gm;
 /** With the name of a release as its version, 2026.12.3, package.json says that all have the same one everywhere. */
@@ -73,9 +78,10 @@ if (files.length === 0) {
   const log = readFileSync(LOG, "utf8");
   const number = numberOf(release, log, ASKS.test(lines));
   writeFileSync(LOG, withLines(log, release, number, lines));
-  const ours = readFileSync(PACKAGE, "utf8");
-  writeFileSync(PACKAGE, ours.replace(/"version": ".*?"/, `"version": "${number}"`));
+  for (const [path, before] of Object.entries(NUMBERS)) {
+    writeFileSync(path, readFileSync(path, "utf8").replace(before, number));
+  }
   files.forEach((path) => rmSync(path));
   console.log(`${files.length} from ${FOLDER}/ stand under ${release} in ${LOG} now.`);
-  console.log(`Its version is ${number}, also in ${PACKAGE}.`);
+  console.log(`Its version is ${number}, also in ${Object.keys(NUMBERS).join(" and ")}.`);
 }

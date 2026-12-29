@@ -172,6 +172,10 @@ export class Board {
     await closeEditor(page);
     return board;
   }
+  /** The board of a page as it stands there, with a mouse. So one hears of what goes wrong while the page opens, too. */
+  static on(page: Page): Board {
+    return new Board(page);
+  }
   /** The same board, but from now on with a finger. */
   static async join(page: Page): Promise<Board> {
     return new Board(page, await fingerOn(page));

@@ -105,7 +105,7 @@ export class Aloud {
     if (twin === this.twin) {
       const others = news.filter((come) => !this.isMine(come) && !isOwn);
       const fresh = others.map(({ part, at, list, number }): Message => {
-        const id = idOf(list.all[number] ?? number);
+        const id = idOf(list.all[number] ?? null);
         return { home: { part, at }, id, said: new Map() };
       });
       this.messages = [...this.messages, ...fresh].slice(-MOST);
@@ -131,7 +131,7 @@ export class Aloud {
     const says = this.wordsOf(list, number).map(([, words]) => words.trim());
     const own = this.sent.find(({ words, id }) => says.includes(words) && !isThere(id));
     if (own) {
-      own.id = idOf(list.all[number] ?? number);
+      own.id = idOf(list.all[number] ?? null);
     }
     return own !== undefined;
   }

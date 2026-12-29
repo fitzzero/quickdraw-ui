@@ -3,8 +3,12 @@
 import type { Filled } from "#draw/fill";
 import { type Page, prepare } from "#engine/page";
 import { inDark, inLight, larger, type Skin } from "#skin/skin";
-import { sheetHtml, sheetsOf } from "#twin/write";
+import { MADE, madeBy } from "#twin/made";
+import { sheetHtml, sheetsOf } from "#twin/sheets";
 import { LetterSize } from "#web/letter-size";
+
+/** The page that is in an element already. Before 0.3, it didn't say who has made it. */
+const THERE = `:scope > [${MADE}],:scope > .b0`;
 
 export class Sheets {
   /** Whether it's dark around the page. The sheets hold both sides of a skin, and a browser takes the one or the other. */
@@ -31,12 +35,32 @@ export class Sheets {
   pageIn({ drawing, screen }: Filled, skin: Skin, by = this.by): Page {
     return prepare(drawing, screen, sized(this.night.matches ? inDark(skin) : inLight(skin), by));
   }
+  /**
+   * Hands on the page that somebody begins to play. One that is in the element already goes with its sheets when another
+   * version of this package has made it, or for another drawing. Then all of it is written anew.
+   */
+  begin(page: Filled): Filled {
+    const there = this.root.querySelector(THERE);
+    if (there && there.getAttribute(MADE) !== madeBy(page)) {
+      there.remove();
+      this.close();
+    }
+    return page;
+  }
+  /** This page stays there without its code. Whoever plays it once more can go on with it. */
+  end(page: Filled): void {
+    this.color(true);
+    this.root.querySelector(THERE)?.setAttribute(MADE, madeBy(page));
+  }
   private find(what: string): NodeListOf<HTMLStyleElement> {
     return this.home.querySelectorAll<HTMLStyleElement>(`style[${what}]`);
   }
   /** Writes the sheets for a page, unless they're there. They hold both sides of the skin. */
   open({ drawing, screen }: Filled, skin: Skin): void {
-    if (this.find("data-qd").length > 0) {
+    const [there] = this.find("data-qd");
+    if (there) {
+      // Those that a page has left behind say for which letters they are, unless it's for the usual ones.
+      this.by = Number(there.dataset["qd"]) || 1;
       return;
     }
     const { home } = this;
@@ -44,6 +68,9 @@ export class Sheets {
     this.by = this.letters.by;
     const page = prepare(drawing, screen, sized(skin, this.by));
     made.innerHTML = sheetsOf(page, drawing, sheetHtml).join("");
+    if (this.by !== 1) {
+      made.content.firstElementChild?.setAttribute("data-qd", `${this.by}`);
+    }
     (home instanceof Document ? home.head : home).append(made.content);
   }
   /** The same page puts on another skin. */

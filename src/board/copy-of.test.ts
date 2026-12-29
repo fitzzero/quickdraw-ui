@@ -87,7 +87,7 @@ it("lets the copy say something else, and its name goes along", () => {
 });
 
 it("loses no copy when two hands make the same one in the same moment", () => {
-  const room = new Room({ n: 0, text: TEXT, beside: {} });
+  const room = new Room({ n: 0, text: TEXT, beside: {} }, () => 0);
   const copies = ["a", "b"].map((page) => new Copy(page, room.start()));
   for (const copy of copies) {
     copy.make(copyOf(copy.shown, "Shop")?.changes ?? []);

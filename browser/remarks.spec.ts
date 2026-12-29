@@ -471,3 +471,23 @@ test("words beside the pages are a sentence on the board, and everybody hears wh
   await expect(ada.button("Name: An app for a teacher")).toBeVisible();
   await expect(ben.part("remarks")).toHaveCount(0);
 });
+
+test("a sentence that the board can't take stays in its field, for whoever makes it shorter", async ({
+  page,
+}) => {
+  const board = await Board.open(page);
+  await board.choose("Words");
+  await board.press([600, 300]);
+  const field = page.getByRole("textbox", { name: "Sentence" });
+  const long = "Everybody starts here. ".repeat(500);
+  await field.fill(long);
+  await page.keyboard.press("Enter");
+  await expect(board.part("say")).toContainText("at most 10000 letters");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(long);
+  await field.fill("Everybody starts here");
+  await page.keyboard.press("Enter");
+  await expect(field).toBeHidden();
+  expect((await board.kept()).says).toEqual(["Everybody starts here"]);
+  expect(board.errors).toEqual([]);
+});

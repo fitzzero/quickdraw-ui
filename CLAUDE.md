@@ -26,6 +26,8 @@ bun run test:browser   # the demo pages in all three. For less: -- --project "fi
 
 bun run pictures       # the film in README.md and the pictures in docs/, made anew. It needs ffmpeg
 
+bun run keep           # after a new word: boards that say it, for all later versions to read
+
 bun run changes        # for whoever cuts a release: the files in changes/ go into CHANGELOG.md, and the version goes up
 ```
 
@@ -42,6 +44,11 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **No script called `prepare`, `build` or `install`** in `package.json`. An app takes the package from GitHub, and with one of these npm 10 and pnpm refuse it, and npm 11 loads all of our tools first. bun runs `postprepare` in a checkout, so that's where ours stand.
 - **Import `#engine/shape`,** never `../engine/shape` and never with an ending such as `.ts` or `.js`. Every other form breaks in some app's tools.
 - **Color means somebody.** Everything is drawn in one ink (`src/skin/ink.ts`), and only other people and agents have a color (`PEOPLE` in `src/web/board/tint.ts`). So a new part of a board takes its colors from `Tint`, and has none of its own. What somebody can press says so with a bright edge.
+- **A stored board says which words it can have in it** (`KNOWS` in `src/board/stored.ts`), so an older version leaves it alone and never stores it without them. Whoever adds a word, a kind of change or a field of a remark raises it: [kept/README.md](kept/README.md) has the three steps, and `scripts/keep.test.ts` asks for them.
+- **A name comes back from the short text as somebody has written it.** Which signs in it would be read as something else, only `src/bones/names.ts` says, for whoever writes one and for whoever reads it.
+- **What a stroke costs is known before anybody shows it** (`src/board/limits.ts`): a page counts with its parts written out, and a board with all its letters, also those beside the drawing. So a new field with words or an address in it counts there, too. And between two changes, a room looks at its clock (`room.patience`).
+- **What is worked out once for a page comes from `remembered`** (`src/bones/remembered.ts`), and never from a `WeakMap` of its own. A server keeps old drawings for hundreds of strokes, and only lets go of the lists that it can find there: they take twenty times what the drawings do. What a board takes, `src/board/weight.ts` says, and `src/board/weight.test.ts` measures it.
+- **A stroke's `id` only counts together with its `page`** (`src/board/ids.ts`), because everybody at the board hears it.
 - **A drawing file** holds its imports and `export default drawing({ ... })`, nothing else. No remarks either: the next tool that writes the file would drop them.
 - **A skin's dark side holds colors only,** and the twin keeps sizes and colors in style sheets of their own. So nothing moves when the light changes, or when the engine takes over.
 - **Two lay out a page, by one rule:** the browser with `src/twin/css.ts`, and the engine with `src/engine/layout.ts`. Whoever changes one changes the other, and `bun run test:browser` says whether they still agree.
@@ -92,6 +99,7 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **All letters count from the size that somebody has set** (`src/web/letter-size.ts`), and `larger` in `src/skin/skin.ts` does the sum. What grows with them, `src/engine/grow.ts` says for both layouts. A page that a build has written says the same in letters (`src/twin/ahead.ts`), because nobody can ask before its code comes. So whoever changes one changes the other. `browser/larger.spec.ts` looks at every page and at every look.
 - **Once somebody else writes into the HTML, the browser draws the page** (`src/web/foreign.ts`), as with a translator. From then on, we only write what is new, and never what an element says otherwise than we would.
 - **In a contrast theme, all shadows are gone, and our edges are shadows.** `src/twin/contrast.ts` draws them once more as outlines. So a new kind of box that one has to see there belongs into it.
+- **HTML that a build has written says which version did, and for which drawing** (`src/twin/made.ts`). With another one, `play` writes the page anew. So nobody has to think of old HTML when they change ours.
 - **No CSS rule such as `* ~ *`.** With one, a browser looks at the whole page again for every new row.
 - **A new part** is a line under `exports` in `package.json`, and a budget in `size-limits.json`. Most have a folder of their own in `src`.
 - **Whatever an app can import is a promise.** So a part hands out only what an app needs, and our own code, the demos included, takes everything else from where it stands: `#engine/page`. [docs/names.md](docs/names.md) has every name, and a test is red when one comes, goes or gets another part. Whoever means it runs `bun run names`. What only the starter borrows from the inside of a board is in `/unstable`, and nothing else is.

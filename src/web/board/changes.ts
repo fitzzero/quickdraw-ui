@@ -182,24 +182,24 @@ export interface Saying {
  * Says something at a box. An answer takes its question away in the same stroke, and does nothing else. That's how
  * whoever has asked tells it from a question that somebody only took away.
  */
-export function sayAt(surface: Surface, { id, on, answers }: Saying, words: string): void {
+export function sayAt(surface: Surface, { id, on, answers }: Saying, words: string): boolean {
   const says = words.trim();
   if (says === "") {
-    return;
+    return true;
   }
   if (surface.has(on)) {
     // Somebody else can have answered it meanwhile. Then these words still count.
     const isThere = answers !== undefined && surface.copy.notes.has(answers);
     const question = isThere ? [{ id: answers, says: null }] : [];
-    surface.make([], { notes: [...question, { id, says, on }] });
-  } else {
-    surface.lose(on);
+    return surface.make([], { notes: [...question, { id, says, on }] });
   }
+  surface.lose(on);
+  return true;
 }
 /** No other page gives anything the same number. */
 export const newNote = ({ copy }: Surface): string => `${copy.page}:${Date.now().toString(36)}`;
 /** Writes a sentence on the board, or lets it say or stand something else. Without words, it goes away. */
-export function say(surface: Surface, id: string, words: string, at: Point): void {
+export function say(surface: Surface, id: string, words: string, at: Point): boolean {
   const { sentences, copy } = surface;
   const before = copy.notes.get(id);
   const says = words.trim();
@@ -207,13 +207,17 @@ export function say(surface: Surface, id: string, words: string, at: Point): voi
     if (before) {
       takeAway(surface, id);
     }
-    return;
+    return true;
   }
   // Somebody else can have moved it meanwhile.
   const [x, y] = freeSpot(surface, sentences.of(id, says, before?.at ?? at).rect);
   if (says !== before?.says || x !== before.at?.[0] || y !== before.at[1]) {
     const on = before?.on;
-    surface.make([], { notes: [{ id, says, at: [x, y], ...(on !== undefined && { on }) }] });
+    const note = { id, says, at: [x, y], ...(on !== undefined && { on }) } as const;
+    if (!surface.make([], { notes: [note] })) {
+      return false;
+    }
   }
   surface.note(id);
+  return true;
 }

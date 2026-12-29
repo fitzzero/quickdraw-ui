@@ -130,6 +130,26 @@ test("letters change while the page is open, and nothing else begins anew", asyn
   await expect.poll(() => sizes(page)).toEqual(before);
 });
 
+test("a page that was closed comes back in the letters that somebody wants by then", async ({
+  page,
+}) => {
+  const all = await open(page);
+  const scores = all.find(({ screen }) => screen === "High scores phone");
+  if (!scores) {
+    throw new Error("the drawing has no scores");
+  }
+  await show(page, scores);
+  const usual = await sizes(page);
+  for (const by of [2, 1, 1.5]) {
+    await page.evaluate(() => (window as unknown as Shown).app.close());
+    await setLetters(page, USUAL * by);
+    await page.evaluate(() => (window as unknown as Shown).app.play());
+    await expect.poll(() => sizes(page)).toEqual(usual.map((size) => size * by));
+    await quiet(page);
+    expect(await sizes(page)).toEqual(usual.map((size) => size * by));
+  }
+});
+
 test("the engine draws larger letters as the browser does", async ({ page }) => {
   const all = await open(page);
   await setLetters(page, USUAL * 2);

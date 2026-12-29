@@ -137,6 +137,15 @@ it("never takes another box for one that's gone", () => {
   ]);
 });
 
+it("refuses a kind of change that it doesn't know like any other mistake, and does the rest", () => {
+  // A newer version can know more of them. And the last two are what every object has.
+  const verbs = ["glue", "", undefined, "toString", "constructor"];
+  const odd = verbs.map((one) => ({ do: one, box: "Chats.Head" }) as unknown as Change);
+  const answer = change(chats, [...odd, { do: "remove", box: "Chats.List.Hint" }]);
+  expect(wrongOf(answer)).toEqual(verbs.map((one, k) => `line ${k + 1}: unknown change "${one}"`));
+  expect(saysOf(answer)).toEqual(["Hint is gone"]);
+});
+
 it("takes a box away only if it's empty, when that is asked for", () => {
   const ifEmpty = true;
   const full = change(chats, [

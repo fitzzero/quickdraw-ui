@@ -81,7 +81,7 @@ it("anchors unplaced pages where they stood on the first placed stroke, and undo
     ["D", [0, 974]],
   ]);
   // Moving one page anchors the others in their two rows, and undoing moves only that one back.
-  const room = new Room({ n: 0, text, beside: {} });
+  const room = new Room({ n: 0, text, beside: {} }, () => 0);
   const ada = new Copy("ada", room.start());
   ada.make([], { places: { A: [50, 20] } }, { seen });
   expect(ada.places.get("A")).toEqual([50, 20]);
@@ -177,7 +177,7 @@ const all = ["alone", "with a room"].flatMap((where) =>
 it.each(all)("takes anything back, and does it again: %s, %i", (where, first) => {
   for (let seed = first; seed < first + MANY; seed++) {
     const dice = new Dice(seed);
-    const room = new Room({ n: 0, text: "", beside: {} });
+    const room = new Room({ n: 0, text: "", beside: {} }, () => 0);
     const copy = new Copy("a", room.start());
     // Mostly the answer is there before the next stroke, and sometimes it isn't.
     const rest =

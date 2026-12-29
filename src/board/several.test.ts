@@ -36,7 +36,7 @@ class Board {
   strokes = 0;
 
   constructor(tree: Tree, beside: Beside) {
-    this.room = new Room({ n: 0, text: "", beside: {} });
+    this.room = new Room({ n: 0, text: "", beside: {} }, () => 0);
     this.copy = new Copy("a", this.room.start());
     this.does(
       tree.boxes.map((box) => ({ do: "add", box: { ...box, inside: [] } })),

@@ -57,6 +57,7 @@ const chats: Screen<State> = {
 ```
 
 - **`show` is called again whenever the state has changed.** The page then changes where something is different, and nowhere else. `show` itself changes nothing and loads nothing: that's for a press, and for `follow`.
+- **When `show` fails, the page goes on with what it has shown last.** The error goes where all errors of a page go, and the next state is shown again. An item that a list can't show costs only its own row.
 - **`set` takes a function.** That one gets what is true at that moment, also when an answer comes late, and gives back only what is new. It runs once for each press.
 - **`follow` is for whatever comes by itself:** a server, a timer that notices a new day, or another tab.
 - **To keep something over a reload,** write it in the function that `set` gets, for instance into `localStorage`, and read it in `start`.
@@ -97,7 +98,7 @@ const face = { src: person.photo, says: person.name };
 - **Until it has come, and with `src: null`, the first letter of `says` stands there.** So nobody ever sees a hole, and nothing moves when it comes.
 - **`says` is also what a screen reader says.** With `""`, the picture is only there for the eye. Right beside a text with the same name, nobody hears that twice.
 - **A logo that one sees through** gets `letter: ""` as well. Otherwise its letter shows behind it in the HTML of a build, until the page runs.
-- **A server on another address** has to allow that a page draws its pictures: `Access-Control-Allow-Origin`.
+- **A server on another address** has to allow that a page draws its pictures: `Access-Control-Allow-Origin`. It also hears who looks at your page, and when. So a picture whose address comes from somebody else is better loaded by your own server, and shown from there.
 - **How large it can be** is one of the things that [it can't do yet](../README.md#what-it-cant-do-yet).
 
 ## Menus and dialogs
@@ -191,6 +192,7 @@ It has to be what `show` says for the first state, in the same skin. `write` nee
 - **Whatever one sees stays.** A picture that the browser has loaded already is there until the engine draws it itself.
 - **Its letters are as large as somebody has set them,** and one can have it translated, also before the script comes.
 - **So does what somebody has typed.** Code hears of it with `onType` as soon as it's there.
+- **It can be older than the script,** when a server or a browser has kept it. It says which version of this package has written it, and for which drawing. When one of both is another one by now, `play` writes the page anew.
 - **After a reload, the page begins where somebody was:** `play(element, chats, { skin: bones, at: history.state })`, with what `page.place()` has said before. Whoever has scrolled, pressed or typed before the script came stays where they are.
 
 A few lines in the HTML can scroll a list there even earlier. They have to say how far they did, or it looks like a hand:

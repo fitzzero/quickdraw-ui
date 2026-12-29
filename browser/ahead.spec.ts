@@ -275,3 +275,62 @@ test("a dialog that somebody opens right after the code came stays open", async 
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByRole("button", { name: "Yes" })).toBeFocused();
 });
+
+test("a page of another version or drawing goes with its sheets, and is written anew", async ({
+  page,
+}) => {
+  /** All that the page says, its sheets, and where its boxes are. */
+  const seen = (): Promise<unknown> =>
+    page.evaluate(() => {
+      const boxes = [...document.querySelectorAll("#app > .b0, #app > .b0 *")];
+      return {
+        sheets: [...document.querySelectorAll("style[data-qd]")].map((one) => one.textContent),
+        says: boxes.map((one) => `${one.className} ${one.textContent}`),
+        places: boxes.map((one) => JSON.stringify(one.getBoundingClientRect())),
+      };
+    });
+  await open(page);
+  const made = await page.locator("#app > .b0").getAttribute("data-made");
+  const [version = "", drawing = ""] = made?.split("-") ?? [];
+  // Nothing of it is left. So the code writes this one, and with sizes for the letters that somebody has right now.
+  await page.evaluate(() => {
+    document.getElementById("app")?.replaceChildren();
+    document.querySelectorAll("style[data-qd]").forEach((one) => one.remove());
+  });
+  await play(page, { isPlain: true });
+  const right = await seen();
+  // Before 0.3, a page didn't say who has made it.
+  for (const other of [`${version}-0`, `0.2.9-${drawing}`, undefined]) {
+    await open(page);
+    await page.evaluate((mark) => {
+      const there = document.querySelector("#app > .b0") as HTMLElement;
+      there.removeAttribute("data-made");
+      if (mark !== undefined) {
+        there.setAttribute("data-made", mark);
+      }
+      (there.querySelector("h1") as HTMLElement).textContent = "Lamps and more";
+      for (const sheet of document.querySelectorAll("style[data-qd]")) {
+        sheet.textContent = `${sheet.textContent}.qd .b0{padding:40px}`;
+      }
+    }, other);
+    expect(await seen()).not.toEqual(right);
+    await play(page, { isPlain: true });
+    expect(await seen(), other).toEqual(right);
+  }
+});
+
+test("a page that was closed goes on when its code comes once more", async ({ page }) => {
+  await open(page);
+  // Nobody has written this one before, so its code does.
+  await page.evaluate(() => document.getElementById("app")?.replaceChildren());
+  await play(page, {});
+  await lamps(page).evaluate((view) => {
+    view.dataset["mine"] = "yes";
+  });
+  await placeAt(page, 700);
+  await page.evaluate(() => (window as unknown as Shown).app.close());
+  await play(page, {});
+  await frames(page);
+  await expect(lamps(page)).toHaveAttribute("data-mine", "yes");
+  expect(await scrolled(page)).toBe(700);
+});

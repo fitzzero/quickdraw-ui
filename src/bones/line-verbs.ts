@@ -2,18 +2,22 @@
 import { act, Refused, type Step } from "#bones/act";
 import { around, entryAt, join, seek, short } from "#bones/address";
 import { listIn } from "#bones/edit";
+import { ARROW } from "#bones/names";
 import { readArrow } from "#bones/text";
 import type { Entry, Tree } from "#bones/tree";
 import { bare, head, split } from "#bones/words";
 
 export const VERBS = ["add", "set", "move", "rename", "remove"] as const;
 export type Verb = (typeof VERBS)[number];
-export const ALIAS: Readonly<Record<string, Verb>> = {
-  create: "add",
-  change: "set",
-  delete: "remove",
-};
-export const canonicalVerb = (word: string): string => ALIAS[word] ?? word;
+/** No object, because one knows words such as "constructor" already. */
+const OTHER_VERBS: ReadonlyMap<string, Verb> = new Map([
+  ["create", "add"],
+  ["change", "set"],
+  ["delete", "remove"],
+]);
+export const canonicalVerb = (word: string): string => OTHER_VERBS.get(word) ?? word;
+export const verbIn = (word: string): Verb | undefined =>
+  VERBS.find((one) => one === canonicalVerb(word));
 export const unlisted = (said: string): string =>
   said.replace(/^(?:[-*•]|\d+[.):]) +/, "").replace(/^`(.+)`$/, "$1");
 export const IS_CHANGE = /^(?:add|create|set|change|move|rename|remove|delete|swap) /;
@@ -21,6 +25,11 @@ const IS_ANY_CHANGE = /^(?:add|create|set|change|move|rename|remove|delete|swap)
 const ARROW_VERB = /^(?:(add|create|remove|delete)\s+arrow|(arrow|connect|disconnect)):?\s+(.+)$/i;
 const mask = (s: string): string => s.replaceAll(/"(?:[^"\\]|\\.)*"/g, (q) => "x".repeat(q.length));
 
+/** With the one sign for an arrow that no name can have in it. So whoever reads this line later can't take it for a name. */
+function withPlainArrow(said: string): string {
+  const { 0: sign = "", index = 0 } = ARROW.exec(mask(said)) ?? {};
+  return `${said.slice(0, index)}->${said.slice(index + sign.length)}`;
+}
 export function arrowLine(
   raw: string,
   isKnown = (_: string): boolean => false,
@@ -29,10 +38,10 @@ export function arrowLine(
   const [, word, , rest] = ARROW_VERB.exec(said) ?? [];
   if (rest !== undefined && readArrow(rest)) {
     const tail = said.replace(/^(?:add|create|remove|delete)\s+/i, "");
-    const at = /->|=>|→|⟶|[–—]>/.exec(mask(tail))?.index ?? 0;
+    const at = ARROW.exec(mask(tail))?.index ?? 0;
     if ((word !== undefined || !IS_ANY_CHANGE.test(said)) && !isKnown(tail.slice(0, at).trim())) {
       const verb = /^(?:remove|delete|disconnect)\b/i.test(said) ? "remove" : "add";
-      return `${verb} ${rest}`;
+      return `${verb} ${withPlainArrow(rest)}`;
     }
   }
   return !IS_ANY_CHANGE.test(said) &&
@@ -44,8 +53,9 @@ export function arrowLine(
 export const isOwnLine = (said: string): boolean =>
   IS_CHANGE.test(said) && !/^(?:add|create) [^.:,>]*(?:[:,]|$)/.test(said);
 
+/** It looks for the place only where a word has ended. So a long gap in a line costs no more than its letters. */
 const PLACE_TAIL =
-  /^(.+?)\s+((?:before|after) .+|(?:into|in|to) (?!front of\b).+|first|last|(?:(?:at|on) )?(?:the )?top level)$/;
+  /^(.+?)(?<=\S)\s+((?:before|after) .+|(?:into|in|to) (?!front of\b).+|first|last|(?:(?:at|on) )?(?:the )?top level)$/;
 export function splitMove(
   rest: string,
   isKnown: (name: string) => boolean,
@@ -68,7 +78,7 @@ export function splitSwap(rest: string): readonly [string, string] | undefined {
     return [parts[0], parts[1]];
   }
   const body = parts.length === 1 ? (parts[0] ?? "") : "";
-  const found = /^(.+?)\s+(?:and|with|<->)\s+(.+)$/i.exec(mask(body));
+  const found = /^(.+?)(?<=\S)\s+(?:and|with|<->)\s+(.+)$/i.exec(mask(body));
   return found?.[1] && found[2]
     ? [body.slice(0, found[1].length).trim(), body.slice(body.length - found[2].length).trim()]
     : undefined;

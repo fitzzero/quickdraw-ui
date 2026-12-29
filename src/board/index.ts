@@ -23,6 +23,7 @@ export {
   type Size,
 } from "#board/rows";
 export type { Moved, Spot } from "#board/stroke";
+export { isNewer, type Newer, NewerBoard } from "#board/stored";
 export { TalkRoom } from "#board/talk-room";
 export { type Step, stepsOf } from "#board/walk";
 export {

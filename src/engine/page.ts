@@ -1,7 +1,7 @@
 // A screen in a skin, made ready to run: one flat list of its boxes, with everything about each
 // that never changes. It's worked out once. The twin, the layout and the painter walk this list
 // and read nothing else.
-import { entryAt, find, insideOf, partOf, whole } from "#bones/address";
+import { entryAt, find, partOf, whole } from "#bones/address";
 import { isUndrawn } from "#bones/names";
 import { type Needed, needs } from "#bones/needs";
 import { isPicture, isSmall, type Sits, sitsAt, type Way } from "#bones/place";
@@ -291,13 +291,23 @@ function tellButtons(
 /** What an arrow does that takes something away. */
 const CLOSES = /clos|hid/;
 /** Such as pressing a button. And code can let somebody press each row of a list. */
-function hasSomethingToDo(tree: Tree, box: Box): boolean {
-  const { kind, many } = whole(tree, box);
-  return (
-    isUsed(kind) ||
-    (many === true && kind === undefined) ||
-    insideOf(tree, box).some((kid) => hasSomethingToDo(tree, kid))
-  );
+const hasSomethingToDo = (tree: Tree, box: Box): boolean =>
+  hasIn(tree, box, ({ kind, many }) => isUsed(kind) || (many === true && kind === undefined));
+/** Whether a box is like that, or something in it. It looks into each part once, however often that is repeated. */
+function hasIn(tree: Tree, box: Box, isIt: (box: Box) => boolean): boolean {
+  const seen = new Set<Box>();
+  const look = (one: Box): boolean => {
+    if (isIt(whole(tree, one))) {
+      return true;
+    }
+    const part = partOf(tree, one);
+    if (seen.has(part)) {
+      return false;
+    }
+    seen.add(part);
+    return (part.inside ?? []).some(look);
+  };
+  return look(box);
 }
 
 /** Puts a box into the list, then what is inside of it, and last what lies over it. */
@@ -587,8 +597,7 @@ export const leastOf = ({ size, holds, look, least = 0, tall = 0 }: Cell, way: W
     : Math.max(way === 0 ? 0 : tall, holds ? least : way === 0 ? look.wide : look.high);
 
 /** Whether somebody can use a box, or something in it. A button can be a part from elsewhere. */
-const canBeUsed = (tree: Tree, box: Box): boolean =>
-  isUsed(whole(tree, box).kind) || insideOf(tree, box).some((kid) => canBeUsed(tree, kid));
+const canBeUsed = (tree: Tree, box: Box): boolean => hasIn(tree, box, ({ kind }) => isUsed(kind));
 const holdsUsed = (tree: Tree, { needed, inside }: Node): boolean =>
   needed !== undefined && inside.some(({ box }) => canBeUsed(tree, box));
 

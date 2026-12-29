@@ -81,7 +81,7 @@ export class Player implements Stage {
     this.faces = new Faces(root, come, options.checks);
     root.classList.add("qd");
     this.opened = start(this.outdate);
-    this.page = this.opened.show();
+    this.page = this.sheets.begin(this.opened.show());
     this.twin = this.open(this.page);
     this.canvas = this.newCanvas();
     root.prepend(this.canvas);
@@ -362,6 +362,8 @@ export class Player implements Stage {
   }
   /** `time` says that this is a frame of the screen, and when it began. */
   private frame(time?: number): void {
+    // This one has come. So whatever fails in here, the next change gets another one.
+    this.asked = time === undefined ? this.asked : 0;
     this.update();
     const { typed } = this.twin.fields;
     if (typed) {
@@ -578,6 +580,6 @@ export class Player implements Stage {
     [this.picture, this.painter] = [undefined, undefined];
     this.canvas.remove();
     this.faces.close();
-    this.sheets.color(true);
+    this.sheets.end(this.page);
   }
 }

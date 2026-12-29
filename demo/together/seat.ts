@@ -2,6 +2,7 @@
 // it for the threads, but everything takes a moment to get there and back, and one can cut the line at any time. An app
 // writes such a `Wire` once, for its own line.
 import type {
+  Answer,
   Hand,
   Room,
   Sent,
@@ -20,7 +21,6 @@ export interface Table {
 }
 
 type Item = Start | Stroke;
-type Reply = Awaited<ReturnType<Wire["send"]>>;
 type Line = Parameters<Parameters<NonNullable<Wire["line"]>>[0]>[0];
 type SeenHand = Hand & { by: Who; page: string };
 
@@ -73,14 +73,14 @@ export class Seat implements Wire {
     this.come();
     return () => this.ears.delete(heard);
   }
-  async send(sent: Sent): Promise<Reply> {
+  async send(sent: Sent): Promise<Answer> {
     await this.through("up");
     if (!this.canDraw) {
       await this.through("down");
       return { wrong: ["You can only look at this board."] };
     }
     const before = this.room.n;
-    const { stroke, isTaken, wrong } = this.room.take(copyOf(sent), this.who, performance.now());
+    const { stroke, ...answer } = this.room.take(copyOf(sent), this.who);
     if (stroke && stroke.n > before) {
       for (const seat of this.all) {
         seat.hear(stroke);
@@ -88,14 +88,14 @@ export class Seat implements Wire {
       this.table.talks.follow();
     }
     await this.through("down");
-    return { ...(stroke && { n: stroke.n }), ...(isTaken && { isTaken }), wrong };
+    return { n: stroke?.n, ...answer };
   }
   hand(hand: Hand): void {
     const { table, who, page } = this;
-    if (this.isUp) {
-      table.room.hold(copyOf(hand), who, page, performance.now());
-      table.talks.hold(copyOf(hand), who, page);
-      this.show({ ...copyOf(hand), by: who, page });
+    const known = this.isUp ? table.room.hold(copyOf(hand), who, page) : undefined;
+    if (known) {
+      table.talks.hold(known, who, page);
+      this.show({ ...known, by: who, page });
     }
   }
   hands(heard: (hand: SeenHand) => void): () => void {

@@ -26,7 +26,8 @@ export const isLong = ({ pitch = 0, rows }: Pick<Cell, "pitch" | "rows">, count:
 const SLACK = 16;
 
 export type Id = string | number;
-export const idOf = (item: Item): Id => (typeof item === "object" ? item.id : item);
+/** In data from a server, an item can be `null`. That one has no id, and may cost its own row, but not the page. */
+export const idOf = (item: Item | null): Id => (typeof item === "object" ? (item?.id as Id) : item);
 const NOTHING: Each<unknown> = { items: undefined, row: () => undefined, shared: undefined };
 
 export class List {

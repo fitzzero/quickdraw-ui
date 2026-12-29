@@ -56,6 +56,55 @@ export function wrongState(name: string): string | undefined {
     : `a name can't start or end with a space, or go on in a new line: "${name}"`;
 }
 
+/** What the short text reads as an arrow. Whoever writes one in a chat has more than one sign for it. */
+export const ARROW = /->|=>|→|⟶|[–—]>/;
+/** What a name can hold, and the short text would take for something else: an arrow, or the quotes that a phone makes. */
+const SIGN = new RegExp(`${ARROW.source}|[“”„‘]`);
+const SIGNS = new RegExp(SIGN, "g");
+export const hasSign = (text: string): boolean => SIGN.test(text);
+/**
+ * A name or an address as the short text says it, with quotes around what isn't meant there: `Checkout "→" Paid`. When all of
+ * it stands in quotes, two more say that it's a name alone, and not also what the box says.
+ */
+export function saidAs(name: string): string {
+  const signs = [...name.matchAll(SIGNS)];
+  const [from = 0, last] = [signs[0]?.index, signs.at(-1)];
+  if (!last) {
+    return name;
+  }
+  const to = last.index + last[0].length;
+  const said = `${name.slice(0, from)}"${name.slice(from, to)}"${name.slice(to)}`;
+  return from === 0 && to === name.length ? `${said}""` : said;
+}
+/** The name that `saidAs` has said. All other quotes stay, and no name can hold those. */
+export const nameSaid = (said: string): string =>
+  said.replaceAll(/"([^"]+)"(?:"")?/g, (all, held: string) => (SIGN.test(held) ? held : all));
+
+/** Something in straight quotes, or what stands between two of those. */
+const QUOTED = /"(?:[^"\\]|\\.)*"|[^"]+/g;
+/**
+ * A short text from before 0.3, which had those signs in its names without any quotes. But it always said an arrow as ` -> `. So
+ * every other sign outside of quotes belongs to a name. What an arrow does stays as it is.
+ */
+export const withOlderNames = (text: string): string =>
+  text
+    .split("\n")
+    .map((raw) => {
+      const line = raw.trimStart();
+      const [name = ""] = line.startsWith('"') ? [] : (/^[^:,]*/.exec(line) ?? []);
+      const about = line.slice(name.length);
+      const said = name
+        .split(" -> ")
+        .map((end) => saidAs(end))
+        .join(" -> ");
+      const facts = about.replaceAll(QUOTED, (one) =>
+        one.startsWith('"') ? one : one.replaceAll(SIGNS, (sign) => `"${sign}"`),
+      );
+      const indent = raw.slice(0, raw.length - line.length);
+      return `${indent}${said}${name.includes(" -> ") ? about : facts}`;
+    })
+    .join("\n");
+
 /** Nobody reads a longer one. */
 const MOST = 60;
 /** These words without what no name can have. That can leave nothing of them. */
