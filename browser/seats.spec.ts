@@ -166,6 +166,53 @@ test("a box that stands by itself goes there with all that is on it", async ({ p
   });
 });
 
+for (const isPlain of [false, true]) {
+  test(`the words of a name have the color that the scene gives them${isPlain ? ", without the engine" : ""}`, async ({
+    page,
+  }) => {
+    await open(page, isPlain);
+    // Two that lie far outside, so nothing else is on them.
+    const [own, other] = ["Name 38", "Name 39"].map((name) =>
+      page.getByRole("button", { name, exact: true }),
+    ) as [Locator, Locator];
+    /** How many points of a name are red, and how many are as dark as all other words. */
+    const inksOf = async (one: Locator): Promise<readonly [red: number, dark: number]> => {
+      const { x, y, width, height } = await boxOf(one);
+      const points = Array.from({ length: Math.floor(width) * Math.floor(height) }, (_, k) => {
+        const across = Math.floor(width);
+        return [Math.ceil(x) + (k % across), Math.ceil(y) + Math.floor(k / across)] as const;
+      });
+      const colors = await colorsAt(page, await photoOf(page), points);
+      const parts = colors.map((color) =>
+        [1, 3, 5].map((at) => Number.parseInt(color.slice(at, at + 2), 16)),
+      );
+      const isRed = ([red = 0, green = 0, blue = 0]: readonly number[]): boolean =>
+        red > 180 && green < 120 && blue < 120;
+      const isDark = (all: readonly number[]): boolean => Math.max(...all) < 120;
+      return [parts.filter(isRed).length, parts.filter(isDark).length];
+    };
+    const [none, dark] = await inksOf(own);
+    expect([none, dark > 20]).toEqual([0, true]);
+    await set(page, { red: 38 });
+    const [red, left] = await inksOf(own);
+    expect([red > 20, left]).toEqual([true, 0]);
+    // The next one has it, and then nobody has it any more.
+    await set(page, { red: 39 });
+    expect((await inksOf(own))[0]).toBe(0);
+    expect((await inksOf(other))[0]).toBeGreaterThan(20);
+    await set(page, { red: undefined });
+    expect([await inksOf(own), (await inksOf(other))[0]]).toEqual([[0, dark], 0]);
+    // And nothing of it stays when the other one draws the page.
+    await set(page, { red: 38 });
+    await page.evaluate(
+      (isOn) => (window as unknown as Shown).app.playing.setPlain(!isOn),
+      isPlain,
+    );
+    await drawn(page);
+    expect((await inksOf(own))[0]).toBeGreaterThan(20);
+  });
+}
+
 test("they stand at the same places while the browser draws the page, and in their row on paper", async ({
   page,
 }) => {

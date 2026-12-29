@@ -50,6 +50,19 @@ export interface Drawn {
   /** How high its boxes stood by then. */
   heights: Heights;
 }
+/** Code gives the words of a box a color of their own, or none any more. Whoever has drawn them does that again. */
+export function dye(part: Part, at: number, ink: Color | undefined): void {
+  if (part.inks?.get(at) === ink) {
+    return;
+  }
+  part.inks ??= new Map();
+  if (ink === undefined) {
+    part.inks.delete(at);
+  } else {
+    part.inks.set(at, ink);
+  }
+  part.moves++;
+}
 export const newDrawn = (): Drawn => ({
   ...{ shapes: new Shapes(), cuts: [], since: 0, moves: -1, heights: NONE },
 });
@@ -229,7 +242,7 @@ class Drawing {
       });
     }
     if (!holds) {
-      pen.write(part, cell, ink, shapes);
+      pen.write(part, cell, part.inks?.get(at) ?? ink, shapes);
     }
   }
   /** What code gives to a picture: that picture, or something that it draws by itself. */

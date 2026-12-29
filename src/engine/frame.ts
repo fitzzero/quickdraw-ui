@@ -1,7 +1,7 @@
 // Puts a frame together: the shapes of a page, and between them those of the rows that can be seen.
 import { HERE, type Part, rectOf } from "#engine/given";
 import { type Cell, sharesBox, isBlock } from "#engine/page";
-import type { Drawn } from "#engine/part";
+import { type Drawn, dye } from "#engine/part";
 import { type Clip, Places, TIE } from "#engine/places";
 import { type Point, type Rect, Shapes } from "#engine/shape";
 import type { Seat } from "#engine/sketch";
@@ -76,6 +76,7 @@ export class Composer {
   add(part: Part, view: View, isComing = false): void {
     const { scene, shapes, places } = this;
     const { list } = part;
+    this.dye(part);
     const drawn = scene.drawnOf(part, view);
     const first = places.count;
     const views = this.place(part, view);
@@ -106,6 +107,13 @@ export class Composer {
     }
     shapes.copy(drawn.shapes, from, drawn.shapes.count, first);
   }
+  /** Code can give the words of a box a color with their place. So that has to be known before the box is drawn. */
+  private dye(part: Part): void {
+    const { seatOf } = this.scene;
+    for (const { at } of seatOf ? part.list.placed : []) {
+      dye(part, at, seatOf?.(part, at)?.ink);
+    }
+  }
   /** The ground of a page has another place when one sees less of its boxes. Says where those begin. */
   private ground({ cuts, shapes }: Drawn, { x, y, scale, clip, isMoving }: View): number {
     const [cut] = cuts;
@@ -133,6 +141,7 @@ export class Composer {
       scene.sits?.(row, 0, undefined);
       return undefined;
     }
+    dye(row, 0, seat.ink);
     const isSeen = canBeSeen(row, now);
     scene.sits?.(row, 0, isSeen || isWithin(part, seat) ? apart(rest, now) : undefined);
     return isSeen ? now : undefined;

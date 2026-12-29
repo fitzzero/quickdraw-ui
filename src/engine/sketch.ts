@@ -10,7 +10,7 @@ import type { Id } from "#engine/list";
 import { type Cell, isFace } from "#engine/page";
 import type { Program } from "#engine/shader";
 import type { Point, Rect, Shapes } from "#engine/shape";
-import type { Paper } from "#skin/skin";
+import type { Color, Paper } from "#skin/skin";
 
 /** What code gives to a picture of the drawing, in place of an address. */
 export interface Sketch {
@@ -77,6 +77,8 @@ export interface Placing {
   readonly from?: Place;
   /** How much one sees of it, from 0 to 1. */
   readonly much?: number;
+  /** The words of a `text` or a `button` have this color then, whatever the look says. */
+  readonly ink?: Color | undefined;
 }
 /** What a sketch has to know for one picture. */
 export interface Room extends Pick<Rect, "wide" | "high"> {
@@ -108,6 +110,7 @@ export interface Seat {
   /** Which point of it lies there. Both go from 0, at its left or upper edge, to 1. */
   readonly from: Point;
   readonly much: number;
+  readonly ink?: Color | undefined;
 }
 /** What a sketch gets where nobody can bring a box anywhere. They stand where the layout has them. */
 export const AT_REST: Pick<Room, "place" | "sizeOf" | "rectOf"> = {

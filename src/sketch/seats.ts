@@ -16,10 +16,10 @@ export class Seats {
     this.all.clear();
     this.names.clear();
   }
-  take(name: string, at: Point, { id, from, much = 1 }: Placing = {}): void {
+  take(name: string, at: Point, { id, from, much = 1, ink }: Placing = {}): void {
     this.names.add(name);
     const part = (way: 0 | 1): number => PART[sitsAt(from, way)];
-    this.all.set(keyOf(name, id), { at, from: [part(0), part(1)], much });
+    this.all.set(keyOf(name, id), { at, from: [part(0), part(1)], much, ink });
   }
   of(name: string, id: Id | undefined): Omit<Seat, "by"> | undefined {
     return this.all.get(keyOf(name, id));

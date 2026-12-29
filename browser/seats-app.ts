@@ -32,6 +32,8 @@ export interface State {
   readonly without: readonly number[];
   /** One sees only so much of this one. */
   readonly pale: number | undefined;
+  /** The words of this one are red, and so are those of the clock. */
+  readonly red: number | undefined;
   readonly hasScene: boolean;
   /** The clock has a place. */
   readonly hasClock: boolean;
@@ -47,6 +49,7 @@ export interface App {
 }
 const [pressed, sizes, wanted]: [string[], unknown[], Record<string, Point>] = [[], [], {}];
 const nameOf = (id: number): string => `Name ${id}`;
+const RED = 0xe00000ff;
 /** On a spiral, and all of them turn around its middle. */
 const spotOf = (id: number, { turn }: State, { wide, high }: Room): Point => {
   const [angle, far] = [id * 2.4 + turn, 0.1 + 0.36 * Math.sqrt((id + 0.5) / 80)];
@@ -67,7 +70,8 @@ const sceneOf = (state: State): Sketch =>
         const at = spotOf(id, state, room);
         pen.beam([room.wide / 2, room.high / 2], at, { ink: 0x9999aaff, thick: 1 });
         if (!state.without.includes(id)) {
-          room.place("Name", at, { id, much: id === state.pale ? 0.3 : 1 });
+          const ink = id === state.red ? RED : undefined;
+          room.place("Name", at, { id, much: id === state.pale ? 0.3 : 1, ink });
           wanted[nameOf(id)] = [left + at[0], top + at[1]];
         }
       }
@@ -86,6 +90,7 @@ const playing = play(
   {
     start: (): State => ({
       ...{ count: 40, turn: 0, without: [], pale: undefined, hasScene: true, hasClock: true },
+      red: undefined,
     }),
     show: (state, change) => {
       set = change;
