@@ -14,21 +14,22 @@ const nameAt = (target: EventTarget | null): string | undefined =>
     : undefined;
 /** While these words change, a browser can say that the focus has gone, and come again. Nobody has done that. */
 let isMending = false;
-export function listenToWords(box: HTMLElement, hear: Hear): void {
+export function listenToWords(box: HTMLElement, hear: Hear, signal: AbortSignal): void {
   const tell = (target: EventTarget | null, isPress: boolean): void => {
     const name = nameAt(target);
     if (name !== undefined && !isMending) {
       hear({ does: "told", name, isPress });
     }
   };
-  box.addEventListener("click", ({ target }) => tell(target, true));
-  box.addEventListener("focusin", ({ target }) => tell(target, false));
-  box.addEventListener("focusout", ({ target, relatedTarget }) => {
+  const leave = ({ target, relatedTarget }: FocusEvent): void => {
     const isAway = !(relatedTarget instanceof Node && box.contains(relatedTarget));
     if (isAway && nameAt(target) !== undefined && !isMending) {
       hear({ does: "told", name: undefined, isPress: false });
     }
-  });
+  };
+  box.addEventListener("click", ({ target }) => tell(target, true), { signal });
+  box.addEventListener("focusin", ({ target }) => tell(target, false), { signal });
+  box.addEventListener("focusout", leave, { signal });
 }
 /** What stands for the thing with this name in those words. */
 export const thingIn = (box: Element, name: string | undefined): Element | undefined =>

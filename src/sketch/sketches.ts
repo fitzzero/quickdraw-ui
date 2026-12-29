@@ -175,7 +175,8 @@ export class Desk implements Sketches {
     return this.lying?.passage?.much ?? 1;
   }
   hear(part: Part, at: number, heard: Heard): boolean {
-    const own = this.known(part, at);
+    // Code can have taken it away. Then whatever was there hears nothing any more.
+    const own = this.sketchIn(part, part.list.cells[at] as Cell) && this.known(part, at);
     const isOther = own?.live.hear?.(heard) === true;
     if (own && isOther) {
       this.age(own);

@@ -15,7 +15,6 @@ const MOVES = {
 
 /** For what lies behind a page. It hears a hand through the element of that. */
 export interface Through {
-  readonly signal: AbortSignal;
   /** Whether something lies between that hand and the sketch. */
   readonly isCovered: (target: EventTarget | null) => boolean;
   /** Where a hand is, from the corner of the sketch. */
@@ -28,10 +27,14 @@ function placeIn(box: HTMLElement, { target, offsetX, offsetY }: MouseEvent): Po
   const inside = target instanceof HTMLElement && target !== box ? target : undefined;
   return [offsetX + (inside?.offsetLeft ?? 0), offsetY + (inside?.offsetTop ?? 0)];
 }
-/** Hands on everything that somebody does here with the mouse or with fingers. */
-export function listenTo(box: HTMLElement, hear: Hear, through?: Through): void {
-  const { signal } = through ?? {};
-  const how = signal && { signal };
+/** Hands on everything that somebody does here with the mouse or with fingers, until `signal` says that the page is over. */
+export function listenTo(
+  box: HTMLElement,
+  hear: Hear,
+  signal: AbortSignal,
+  through?: Through,
+): void {
+  const how = { signal };
   const placeOf = through?.placeOf ?? ((event: MouseEvent) => placeIn(box, event));
   const isFree = (target: EventTarget | null): boolean => !through?.isCovered(target);
   const fingers = new Set<number>();
@@ -78,8 +81,8 @@ export function listenTo(box: HTMLElement, hear: Hear, through?: Through): void 
   box.addEventListener("wheel", turn, { passive: false, ...how });
 }
 /** Hands on the keys, for as long as the focus is on this or on one of its words. */
-export function listenToKeys(box: HTMLElement, hear: Hear): void {
-  box.addEventListener("keydown", (event) => {
+export function listenToKeys(box: HTMLElement, hear: Hear, signal: AbortSignal): void {
+  const press = (event: KeyboardEvent): void => {
     const { key, target, shiftKey, altKey, ctrlKey, metaKey, isComposing } = event;
     const isWord = target instanceof Element && target.matches("[data-told]");
     // A browser makes a press of these by itself.
@@ -89,7 +92,8 @@ export function listenToKeys(box: HTMLElement, hear: Hear): void {
       event.preventDefault();
       event.stopPropagation();
     }
-  });
+  };
+  box.addEventListener("keydown", press, { signal });
 }
 /** Whether the page can scroll here, or anything that the box stands in. */
 function canScroll(box: Element): boolean {

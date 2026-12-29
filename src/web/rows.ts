@@ -135,6 +135,12 @@ export function sightOf(list: Element, { root, zoom }: Twin): readonly [from: nu
   return [(top - start) / zoom - 1, (bottom - start) / zoom + 1];
 }
 
+/** Whoever goes on from something that nobody can use any more doesn't come back to it with Tab. */
+const letGo = ({ currentTarget: left }: Event): void => {
+  if (left instanceof Element && !left.matches("[data-press],[data-used]")) {
+    left.removeAttribute("tabindex");
+  }
+};
 /** Gives an element what it says about itself. Says whether any of that is different now. */
 export function setAll(element: Element, attributes: Attributes): boolean {
   let isOther = false;
@@ -143,6 +149,9 @@ export function setAll(element: Element, attributes: Attributes): boolean {
     // Which row Tab goes to is nothing that code gives. And without this, whatever has the focus right now would lose it.
     const isOurs = value !== undefined || element.matches(":focus");
     const stays = name === "tabindex" && before !== null && isOurs;
+    if (stays && value === undefined) {
+      element.addEventListener("blur", letGo, { once: true });
+    }
     if (before !== (value ?? null) && !stays) {
       isOther = true;
       if (value === undefined) {

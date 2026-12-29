@@ -244,6 +244,72 @@ test("one finger reads and two look closer, and a page still scrolls below them"
   await expect.poll(async () => (await now(page)).view.chosen, PATIENT).toBeDefined();
 });
 
+/** Everything that a hand can do in the middle of the chart, and all keys that it knows. */
+async function tryAll(
+  page: Page,
+  { x, y }: { readonly x: number; readonly y: number },
+): Promise<void> {
+  await page.mouse.move(x - 40, y);
+  await page.mouse.move(x, y);
+  await page.mouse.click(x, y);
+  await page.mouse.click(x, y);
+  await page.mouse.wheel(0, -300);
+  await page.mouse.down();
+  await page.mouse.move(x + 90, y, { steps: 3 });
+  await page.mouse.up();
+  for (const key of ["ArrowLeft", "ArrowUp", "Enter", "f", "+", "Escape"]) {
+    await page.keyboard.press(key);
+  }
+}
+for (const isPlain of [false, true]) {
+  const where = isPlain ? "without a graphics card" : "with the engine";
+  test(`a chart that code has taken away hears nothing, and Tab goes by, ${where}`, async ({
+    page,
+  }) => {
+    await open(page, {}, isPlain);
+    const { x, y, width, height } = (await chart(page).boundingBox()) ?? {
+      ...{ x: 0, y: 0, width: 0, height: 0 },
+    };
+    const middle = { x: x + width / 2, y: y + height / 2 };
+    // Somebody is at it when it goes.
+    await chart(page).focus();
+    await set(page, { hasChart: false, hasWords: false });
+    await expect(chart(page)).toHaveCount(0);
+    await tryAll(page, middle);
+    await page.getByRole("button", { name: "First" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Last" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    // From there, some browsers go out of the page, and others begin anew.
+    const focused = page.locator("#app :focus");
+    if ((await focused.count()) > 0) {
+      await expect(focused).toHaveText("First");
+    }
+    expect(await now(page)).toMatchObject({ view: {}, path: [] });
+    expect((await pressed(page)).filter((one) => one.startsWith("open"))).toEqual([]);
+    // And once there is one again, that hears all of it.
+    await set(page, { hasChart: true, hasWords: true });
+    await expect(chart(page)).toHaveCount(1);
+    await page.mouse.click(middle.x, middle.y);
+    await expect.poll(async () => (await now(page)).view.at, PATIENT).toBeDefined();
+  });
+
+  test(`when a page is over, nobody hears what a hand does with its chart, ${where}`, async ({
+    page,
+  }) => {
+    await open(page, {}, isPlain);
+    const { x, y, width, height } = (await chart(page).boundingBox()) ?? {
+      ...{ x: 0, y: 0, width: 0, height: 0 },
+    };
+    await chart(page).focus();
+    await page.evaluate(() => (window as unknown as Shown).app.playing.close());
+    await tryAll(page, { x: x + width / 2, y: y + height / 2 });
+    await name(page, "Boats").click();
+    expect(await now(page)).toMatchObject({ view: {}, path: [] });
+    expect((await pressed(page)).filter((one) => /open|back/.test(one))).toEqual([]);
+  });
+}
+
 test("nothing runs while nothing changes, also with a hand that rests on it", async ({ page }) => {
   await open(page);
   const frames = (): Promise<number> =>

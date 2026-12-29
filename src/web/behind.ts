@@ -15,12 +15,13 @@ export interface Page {
   readonly hear: Hear;
   /** At which of the things that it tells somebody is with the keys. */
   readonly told: () => string | undefined;
+  /** The page is over. */
+  readonly signal: AbortSignal;
 }
 /** What somebody can use, and what lies over a whole page. */
 const USED = "button,a,input,textarea,dialog,[data-press],[data-picture]";
 export class Behind {
   private readonly page: Page;
-  private readonly over = new AbortController();
   private sketch: Sketch | undefined;
   /** Its element, for the keys and for a screen reader. */
   group: HTMLElement | undefined;
@@ -50,11 +51,12 @@ export class Behind {
     if (!known) {
       home.append(group);
     }
-    tellIn(group, sketch.table?.(), this.page.told);
+    const { told, hear, signal } = this.page;
+    tellIn(group, sketch.table?.(), told);
     if (this.group !== group) {
       this.group = group;
-      listenToKeys(group, this.page.hear);
-      listenToWords(group, this.page.hear);
+      listenToKeys(group, hear, signal);
+      listenToWords(group, hear, signal);
     }
     if (!this.isHeard) {
       this.isHeard = true;
@@ -68,8 +70,7 @@ export class Behind {
   }
   private listen(root: HTMLElement): void {
     const isUsed = (): boolean => this.sketch?.isUsed === true;
-    listenTo(root, (heard) => isUsed() && this.page.hear(heard), {
-      signal: this.over.signal,
+    listenTo(root, (heard) => isUsed() && this.page.hear(heard), this.page.signal, {
       isCovered: (target) => !isUsed() || !(target instanceof Element) || this.isCovered(target),
       placeOf: (event) => this.placeOf(event),
       begin: () => {
@@ -104,8 +105,5 @@ export class Behind {
     if (this.group) {
       goTo(this.group, name);
     }
-  }
-  close(): void {
-    this.over.abort();
   }
 }

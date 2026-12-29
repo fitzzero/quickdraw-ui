@@ -47,10 +47,13 @@ export class Sketched {
   /** The boxes whose fingers and keys go to a sketch. */
   private readonly heard = new WeakSet<HTMLElement>();
   private timer = 0;
+  /** Until the page is over, somebody can use them. */
+  private readonly over = new AbortController();
   constructor(host: Host) {
     this.host = host;
+    const { signal } = this.over;
     this.behind = new Behind({
-      twin: () => host.twin,
+      ...{ signal, twin: () => host.twin },
       hear: (heard) =>
         this.say({ part: host.twin.part, at: 0 }, heard, (name) => this.behind.go(name)),
       told: () => this.own?.toldIn(host.twin.part, 0),
@@ -66,10 +69,10 @@ export class Sketched {
       const isOther = this.ownFor(sketch).follow(part, at, sketch);
       if (sketch.isUsed && !this.heard.has(box)) {
         this.heard.add(box);
-        const hear = (heard: Heard): boolean => this.tell(box, heard);
-        listenTo(box, hear);
-        listenToKeys(box, hear);
-        listenToWords(box, hear);
+        const [hear, { signal }] = [(heard: Heard) => this.tell(box, heard), this.over];
+        listenTo(box, hear, signal);
+        listenToKeys(box, hear, signal);
+        listenToWords(box, hear, signal);
       }
       if (isOther) {
         this.renew();
@@ -285,9 +288,8 @@ export class Sketched {
   }
 
   close(): void {
-    clearTimeout(this.timer);
+    this.over.abort();
     this.show(false, performance.now(), true);
     clearTimeout(this.timer);
-    this.behind.close();
   }
 }

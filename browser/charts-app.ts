@@ -30,6 +30,8 @@ export interface State {
   readonly isFree: boolean;
   readonly isLong: boolean;
   readonly hasWords: boolean;
+  /** Without it, code gives nothing to the box of the chart. */
+  readonly hasChart: boolean;
   readonly depth: "each" | "days";
 }
 export interface App {
@@ -65,7 +67,8 @@ const LANES: readonly Lane[] = NAMES.map((name) => ({
 }));
 
 let state: State = {
-  ...{ path: [], view: {}, isFree: false, isLong: false, hasWords: true, depth: "each" },
+  ...{ path: [], view: {}, isFree: false, isLong: false, hasWords: true, hasChart: true },
+  depth: "each",
 };
 const pressed: string[] = [];
 let set: App["set"] = () => undefined;
@@ -97,7 +100,7 @@ const playing = play(
       const history = chart(givenIn(now));
       const [names, marks] = [history.names, history.marks];
       return fill(Page, "Home", {
-        ...{ is: now.isLong ? "long" : null, History: history },
+        ...{ is: now.isLong ? "long" : null, ...(now.hasChart && { History: history }) },
         First: () => pressed.push("First"),
         Last: history.turn,
         Lane: { ...names, items: now.hasWords ? names.items : [] },

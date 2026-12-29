@@ -2,7 +2,7 @@
 // focus doesn't move, and Enter presses what they have heard last.
 import { expect, type Page, test } from "playwright/test";
 import type { Tower } from "@fitzzero/quickdraw-ui/scene";
-import { city, go, openScene, pointed, pressed, set, SIZE } from "./scene";
+import { city, go, openScene, pointed, pressed, set, type Shown, SIZE } from "./scene";
 import { drawn } from "./talk";
 
 test.use({ viewport: SIZE, colorScheme: "dark" });
@@ -98,3 +98,21 @@ for (const isPlain of [false, true]) {
     await expect(city(page)).toHaveCount(0);
   });
 }
+
+test("when the page is over, neither the keys nor its buttons call anybody", async ({ page }) => {
+  await open(page, false);
+  const count = (): Promise<number> =>
+    page.evaluate(() => (window as unknown as Shown).app.pointed.length);
+  const before = await count();
+  await page.evaluate(() => (window as unknown as Shown).app.playing.close());
+  const boat = city(page).getByRole("button", { name: "Boat 5, 2 kilowatts" });
+  await boat.focus();
+  for (const key of ["ArrowRight", "Shift+ArrowLeft", "f", "Enter"]) {
+    await page.keyboard.press(key);
+  }
+  await boat.dispatchEvent("click");
+  await page.mouse.move(500, 300);
+  await page.mouse.click(500, 400);
+  expect(await pressed(page)).toEqual([]);
+  expect(await count()).toBe(before);
+});
