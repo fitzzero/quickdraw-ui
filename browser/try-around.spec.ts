@@ -6,7 +6,7 @@ import { ink } from "#skin/inks";
 import { FACES } from "./die";
 import { colorsAt, expectSame } from "./pictures";
 import { SHOP, Trying, WINDOWS } from "./trying";
-import { quiet } from "./waits";
+import { quiet, stretch } from "./waits";
 
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: WINDOWS.desk });
 
@@ -271,6 +271,8 @@ test("when somebody deletes the page, one is back at the board and reads why", a
 test("beside a page, and on a part of the back end, one reads what to press", async ({ page }) => {
   const trying = await Trying.board(page);
   const { board } = trying;
+  // The board only says it for 3.2 seconds.
+  await stretch(page, 3200, 3200);
   await board.choose("Try");
   for (const at of [[640, 790], await board.spot("Orders")] as const) {
     await board.press(at);

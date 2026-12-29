@@ -34,7 +34,7 @@ export default defineConfig({
   forbidOnly: isCi,
   // When a test gives up on what doesn't come. That's no guess of how long something takes: only what is broken takes that long,
   // and a busy machine may take its time. The first picture in Firefox alone can be several seconds: see `FIREFOX`.
-  timeout: 120_000,
+  timeout: 180_000,
   expect: { timeout: isCi ? 30_000 : 5_000 },
   // After ten, everybody knows that something is broken. The others would only take longer to say it.
   maxFailures: isCi ? 10 : 0,

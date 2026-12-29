@@ -1,6 +1,6 @@
 // Hands on the board of the lab, as people move them: a mouse, or fingers.
 import { type CDPSession, expect, type Frame, type Locator, type Page } from "playwright/test";
-import { quiet } from "./waits";
+import { quiet, stretch } from "./waits";
 
 type Point = readonly [x: number, y: number];
 interface Rect {
@@ -109,6 +109,17 @@ export const middleOf = (page: Page, at: string): Promise<Point> =>
     return [x + wide / 2, y + high / 2] as const;
   }, at);
 
+/** A finger that stays down for so long rests on something, in milliseconds, and then the board asks what one wants there. */
+export const RESTS = 500;
+/**
+ * A finger that a test can move. A busy machine can take half a second from one of its steps to the next, and nobody rests
+ * then. So here it's ten times that.
+ */
+async function fingerOn(page: Page): Promise<CDPSession> {
+  await stretch(page, RESTS, RESTS);
+  return page.context().newCDPSession(page);
+}
+
 /** A board that isn't the whole page, and where it begins. */
 interface Part {
   readonly frame: Frame;
@@ -131,8 +142,7 @@ export class Board {
   }
   /** Opens an empty board, for a mouse or for a finger. Only Chrome lets a test move a finger. */
   static async open(page: Page, isFinger = false, query = ""): Promise<Board> {
-    const touch = isFinger ? await page.context().newCDPSession(page) : undefined;
-    const board = new Board(page, touch);
+    const board = new Board(page, isFinger ? await fingerOn(page) : undefined);
     await page.goto(`/board/index.html${query}`);
     await expect(page.getByText("Choose the page, and pull one here.")).toBeVisible();
     await closeEditor(page);
@@ -150,7 +160,7 @@ export class Board {
       await page.goto("/tried/index.html?empty");
     }
     const kept = JSON.stringify({ n: 0, text, beside: { places, notes } });
-    const board = new Board(page, isFinger ? await page.context().newCDPSession(page) : undefined);
+    const board = new Board(page, isFinger ? await fingerOn(page) : undefined);
     await Promise.all([
       page.waitForEvent("load"),
       page.evaluate((start) => {
@@ -164,7 +174,7 @@ export class Board {
   }
   /** The same board, but from now on with a finger. */
   static async join(page: Page): Promise<Board> {
-    return new Board(page, await page.context().newCDPSession(page));
+    return new Board(page, await fingerOn(page));
   }
   /** Two people at one board, each of them in a window of their own. Ada can have a finger there. */
   static async together(
@@ -172,6 +182,7 @@ export class Board {
     text = "",
     isFinger = false,
   ): Promise<readonly [ada: Board, ben: Board]> {
+    const finger = isFinger ? await fingerOn(page) : undefined;
     await page.goto(`/together/index.html?in=${encodeURIComponent(text)}`);
     const boards = ["Ada", "Ben"].map(async (name) => {
       const window = page.locator(`iframe[title=${name}]`);
@@ -185,9 +196,7 @@ export class Board {
             "false",
           ));
       const frame = page.frames().find((one) => one.url().endsWith(name.toLowerCase())) as Frame;
-      const isTouch = isFinger && name === "Ada";
-      const touch = isTouch ? await page.context().newCDPSession(page) : undefined;
-      const board = new Board(page, touch, { frame, corner: [x, y] });
+      const board = new Board(page, name === "Ada" ? finger : undefined, { frame, corner: [x, y] });
       await board.rest();
       await closeEditor(frame);
       return board;

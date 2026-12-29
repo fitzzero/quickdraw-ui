@@ -2,6 +2,7 @@
 // written in a chat.
 import { expect, type Page, test } from "playwright/test";
 import { Board } from "./board";
+import { stretch } from "./waits";
 
 // All windows of a browser share one clipboard. So these tests run one after another.
 test.describe.configure({ mode: "default" });
@@ -66,6 +67,8 @@ const press = async (board: Board, key: string | undefined): Promise<void> => {
 /** Beside all pages. */
 const FREE = [1250, 400] as const;
 const said = (board: Board): ReturnType<Board["part"]> => board.part("say.on");
+// The board says something for 3.2 seconds, or longer when it's more. Until a test looks, a busy machine can take as long.
+test.beforeEach(({ page }) => stretch(page, 3200, 10_000));
 
 test("a page goes into another window, and all that it repeats goes along", async ({
   page,
