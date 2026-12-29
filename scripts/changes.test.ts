@@ -140,6 +140,16 @@ describe("the number of a release", () => {
   });
 });
 
+it("finds each release in our own log, and package.json isn't behind the last one", () => {
+  // Else the next release would get a number that npm has already, and nothing would go out.
+  const headings = readFileSync("CHANGELOG.md", "utf8").match(/^## .+$/gm) ?? [];
+  const known = headings.map((one) => /^## \[[\d.]+\](?:, version ([\d.]+))?$/.exec(one));
+  expect(known).not.toContain(null);
+  const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
+  const last = known.find((one) => one?.[1] !== undefined)?.[1] ?? "0.0.0";
+  expect(version.localeCompare(last, "en", { numeric: true })).toBeGreaterThanOrEqual(0);
+});
+
 it("asks which release it is when nobody says so", () => {
   git(["checkout", "--quiet", "-b", "dev"]);
   write("changes/bars.md", "- **Bars.**\n");
