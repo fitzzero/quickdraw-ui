@@ -83,7 +83,8 @@ const BASE = [
   ".qd{color:transparent;text-shadow:0 0 0 transparent}",
   ":where(.qd,.qd *){box-sizing:border-box;margin:0}",
   ":where(.qd button,.qd input,.qd textarea,.qd dialog){appearance:none;border:0;padding:0;background:none;color:inherit;font:inherit;border-radius:0;text-align:start;text-shadow:inherit}",
-  ":where(.qd input,.qd textarea)::placeholder{color:inherit;opacity:1}",
+  // Where larger letters have no room, the player gives a hint smaller ones (src/web/fields.ts).
+  ":where(.qd input,.qd textarea)::placeholder{color:inherit;opacity:1;font-size:calc(1em*var(--hint,1))}",
   // The bar only takes room while there are more lines than fit.
   ":where(.qd textarea){display:block;resize:none;overflow:hidden auto;scrollbar-width:thin;white-space:pre-wrap;overflow-wrap:anywhere}",
   // What the engine draws.

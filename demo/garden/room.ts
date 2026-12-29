@@ -72,16 +72,23 @@ class Room {
   *hints(): Generator<string> {
     const pen = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
     for (const field of this.all("input,textarea") as readonly FieldElement[]) {
-      const { font, paddingLeft, paddingRight } = getComputedStyle(field);
-      if (getComputedStyle(field, "::placeholder").whiteSpace.startsWith("pre-wrap")) {
+      const { paddingLeft, paddingRight } = getComputedStyle(field);
+      const { fontFamily, fontSize, fontWeight, whiteSpace } = getComputedStyle(
+        field,
+        "::placeholder",
+      );
+      if (whiteSpace.startsWith("pre-wrap")) {
         // There it goes on in the next line.
         continue;
       }
-      pen.font = font;
+      pen.font = `${fontWeight} ${fontSize} ${fontFamily}`;
       const wide = pen.measureText(field.placeholder).width;
+      // For a field, `clientWidth` is without its padding in some browsers, and with it in others.
       const room =
-        field.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight);
-      if (wide > room) {
+        field.getBoundingClientRect().width -
+        Number.parseFloat(paddingLeft) -
+        Number.parseFloat(paddingRight);
+      if (wide > room + SLACK) {
         yield `the hint of ${this.nameOf(field)} needs ${px(wide)}, and there are ${px(room)}`;
       }
     }
