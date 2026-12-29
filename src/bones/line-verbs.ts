@@ -9,12 +9,15 @@ import { bare, head, split } from "#bones/words";
 
 export const VERBS = ["add", "set", "move", "rename", "remove"] as const;
 export type Verb = (typeof VERBS)[number];
-export const ALIAS: Readonly<Record<string, Verb>> = {
-  create: "add",
-  change: "set",
-  delete: "remove",
-};
-export const canonicalVerb = (word: string): string => ALIAS[word] ?? word;
+/** No object, because one knows words such as "constructor" already. */
+const OTHER_VERBS: ReadonlyMap<string, Verb> = new Map([
+  ["create", "add"],
+  ["change", "set"],
+  ["delete", "remove"],
+]);
+export const canonicalVerb = (word: string): string => OTHER_VERBS.get(word) ?? word;
+export const verbIn = (word: string): Verb | undefined =>
+  VERBS.find((one) => one === canonicalVerb(word));
 export const unlisted = (said: string): string =>
   said.replace(/^(?:[-*•]|\d+[.):]) +/, "").replace(/^`(.+)`$/, "$1");
 export const IS_CHANGE = /^(?:add|create|set|change|move|rename|remove|delete|swap) /;

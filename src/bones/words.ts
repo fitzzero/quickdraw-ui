@@ -125,16 +125,16 @@ export function readFact(text: string): Said | undefined {
   return undefined;
 }
 
-const OTHER_FACTS: Readonly<Record<string, "wide" | "high" | "scrolls">> = {
-  tall: "high",
-  height: "high",
-  width: "wide",
+const OTHER_FACTS: ReadonlyMap<string, "wide" | "high" | "scrolls"> = new Map([
+  ["tall", "high"],
+  ["height", "high"],
+  ["width", "wide"],
   // Whichever way it does that.
-  scrolls: "scrolls",
-};
+  ["scrolls", "scrolls"],
+]);
 /** What a box says with this word, for somebody who leaves the value out: "not wide", "not behind". */
 export function saidWith(word: string, box: Facts): Said | undefined {
-  const mapped = OTHER_FACTS[word];
+  const mapped = OTHER_FACTS.get(word);
   if (mapped) {
     return { [mapped]: box[mapped] };
   }

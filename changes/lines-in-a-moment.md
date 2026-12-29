@@ -1,0 +1,1 @@
+- **`change(tree, lines)` reads a word such as "constructor" like any other one.** At the start of a line, it threw an error.

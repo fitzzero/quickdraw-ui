@@ -6,7 +6,6 @@ import { none, withAddresses, withFacts, withInside } from "#bones/anew";
 import { type Answer, change as changeByData, inTurn } from "#bones/change";
 import type { Where } from "#bones/edit";
 import {
-  ALIAS,
   arrowLine,
   canonicalVerb,
   IS_CHANGE,
@@ -16,7 +15,7 @@ import {
   swapBoxes,
   unlisted,
   type Verb,
-  VERBS,
+  verbIn,
 } from "#bones/line-verbs";
 import { boxInOrder, type Look } from "#bones/resolve";
 import {
@@ -186,7 +185,7 @@ function actOnLines(tree: Tree, ask: Ask, failAt: Fail): Step | readonly Step[] 
   if (first === "swap") {
     return swapBoxes(tree, rest, look);
   }
-  const verb = VERBS.find((one) => one === first) ?? ALIAS[first];
+  const verb = verbIn(first);
   if (!verb) {
     refuseVerb(tree, first, said);
   }
