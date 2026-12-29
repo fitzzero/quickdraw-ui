@@ -1,7 +1,7 @@
 // Remembers how many boxes and letters each untouched subtree holds (`WeakMap`), so checking a page's caps and a board's
 // costs only the spine of what changed, and the boxes that repeat a part.
 import { DEEPEST, entryAt } from "#bones/address";
-import type { Answer } from "#bones/change";
+import type { ChangedTree } from "#bones/change";
 import type { WrongLine } from "#bones/text";
 import { type Arrow, type Box, statesOf, type Tree } from "#bones/tree";
 import type { Note } from "#board/wire";
@@ -209,7 +209,7 @@ export function wrongGrowth(
   return wrongSize(now) && wrongSize(now, followSize(sizeOf(before, was), moved));
 }
 
-export function refusedAnswer(tree: Tree, wrong: readonly WrongLine[]): Answer {
+export function refusedAnswer(tree: Tree, wrong: readonly WrongLine[]): ChangedTree {
   return {
     tree,
     did: [],

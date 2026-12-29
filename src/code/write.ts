@@ -1,6 +1,7 @@
 // Writes a drawing as typed code, the way the formatter leaves it.
 import { short } from "#bones/address";
 import { type Box, entries, type Lines, type Side, statesOf, type Tree } from "#bones/tree";
+import { named } from "#code/names";
 
 const BESIDE: Readonly<Record<Side, string>> = {
   behind: "behind",
@@ -168,7 +169,16 @@ function layOut(chain: readonly Word[], room: number, pad: string, holds: boolea
   return { text, isDeep: false };
 }
 
-export function writeCode(tree: Tree, from = "@fitzzero/quickdraw-ui/draw"): string {
+/**
+ * A drawing as a file of typed code. Its names begin with a capital letter there, also those that have a small one on a board, and
+ * its arrows and places go along. For whatever else names a box, `addressInCode` says how it's called in the file. `from` is where
+ * that takes its words from, when that's another place than this package.
+ */
+export function writeCode(
+  raw: Tree,
+  { from = "@fitzzero/quickdraw-ui/draw" }: { readonly from?: string | undefined } = {},
+): string {
+  const { tree } = named(raw);
   const shorten: Shorten = (path, screen = false) => short(tree, path, screen);
   const used = new Set(["drawing"]);
   const paths = new Map(entries(tree).map((entry) => [entry.box, entry.path]));

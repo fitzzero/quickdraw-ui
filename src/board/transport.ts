@@ -21,7 +21,7 @@ import {
 import type { Beside, Note } from "#board/wire";
 import { act, attempt, type Change, type Did } from "#bones/act";
 import { around, entryAt, isIn, join, nameIn } from "#bones/address";
-import { type Answer, change, Run } from "#bones/change";
+import { type ChangedTree, change, Run } from "#bones/change";
 import type { Box, Tree } from "#bones/tree";
 
 const GONE = "\0";
@@ -237,7 +237,7 @@ export function takeRoomChanges(
   heldWhy: (box: string) => string | undefined,
   isLate: () => boolean,
 ): {
-  readonly answer: Answer;
+  readonly answer: ChangedTree;
   /** Who has a box in hand that this would take away. The answer comes without these changes. */
   readonly held: readonly string[];
   readonly beside: Beside | undefined;
@@ -333,7 +333,7 @@ interface ReplayAccumulator {
 /** Whether this page can't do a change, and only because it reads the board by half. */
 const isForServer = (
   { isOld }: ReplayAccumulator,
-  { did, wrong }: Pick<Answer, "did" | "wrong">,
+  { did, wrong }: Pick<ChangedTree, "did" | "wrong">,
 ): boolean => isOld && did.length === 0 && wrong.length > 0;
 function leaveToServer(acc: ReplayAccumulator, one: Change): void {
   acc.goes.push(one);

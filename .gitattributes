@@ -16,3 +16,7 @@
 /garden -export-ignore
 /garden/* export-ignore
 /garden/README.md -export-ignore
+
+# Each name has a line of its own there. When two branches add one in the same place, git keeps both, and `bun run names` puts
+# them in order.
+/docs/names.md merge=union

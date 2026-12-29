@@ -13,7 +13,7 @@ import {
 } from "#bones/act";
 import { around, entryAt, fits, isIn, join, nameIn, outerOf, seek, short } from "#bones/address";
 import { none, withAddresses, withFacts, withInside } from "#bones/anew";
-import { type Answer, change as changeByData, inTurn } from "#bones/change";
+import { type ChangedTree, change as changeByData, inTurn } from "#bones/change";
 import { withKnownNames } from "#bones/line-names";
 import {
   arrowLine,
@@ -65,6 +65,8 @@ import {
   unknown,
 } from "#bones/words";
 
+export type { WrongLine } from "#bones/text";
+
 export { arrowLine, canonicalVerb, IS_CHANGE, splitMove, splitSwap, unlisted, withKnownNames };
 /** What a line could look like that says too little. */
 const LIKE: Readonly<Record<Verb, string>> = {
@@ -80,7 +82,7 @@ const LIKE: Readonly<Record<Verb, string>> = {
  * changes nothing, and the others are done all the same. Lines may name a box by a short address, but data has
  * to name it exactly.
  */
-export function change(tree: Tree, changes: readonly Change[] | string): Answer {
+export function change(tree: Tree, changes: readonly Change[] | string): ChangedTree {
   if (typeof changes !== "string") {
     return changeByData(tree, changes);
   }
@@ -98,7 +100,7 @@ export function change(tree: Tree, changes: readonly Change[] | string): Answer 
  * Whoever takes a box out of its page makes a part, and mostly the page shall go on showing it. Without another line, there
  * is a hole.
  */
-function sayHole({ tree, moved }: Answer, { says, done, back }: Did): Partial<Did> {
+function sayHole({ tree, moved }: ChangedTree, { says, done, back }: Did): Partial<Did> {
   const [old] = back;
   if (done.do !== "move" || done.into !== "" || old?.do !== "move" || old.into === "") {
     return {};
@@ -115,7 +117,7 @@ function sayHole({ tree, moved }: Answer, { says, done, back }: Did): Partial<Di
     box.over === undefined ? (isAfter ? `, after ${nameIn(place.after)}` : ", first") : "";
   return { says: `${says}. Its old place shows it with: add ${was}: same as ${part}${where}` };
 }
-const now = (moved: Answer["moved"], path: string): string => moved.get(path) ?? path;
+const now = (moved: ChangedTree["moved"], path: string): string => moved.get(path) ?? path;
 
 /** A line that asks for something, and the rows below an "add": the boxes in the new one. */
 export interface Ask {

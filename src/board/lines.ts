@@ -42,21 +42,16 @@ import {
   withNames,
 } from "#board/split-lines";
 import type { Beside } from "#board/wire";
-import { change } from "#bones/lines";
+import { change, type WrongLine } from "#bones/lines";
 import { type Box, isForPages, type Tree } from "#bones/tree";
 import { bare, head, split } from "#bones/words";
 
 export { withNames };
 
-export interface Wrong {
-  readonly line: number;
-  readonly what: string;
-}
-
 export interface ToldBoard {
   readonly beside: Beside;
   readonly did: readonly string[];
-  readonly wrong: readonly Wrong[];
+  readonly wrong: readonly WrongLine[];
   readonly others: string;
 }
 
@@ -87,7 +82,7 @@ export function tellBoard(lies: Lies, lines: string, newId: () => string): ToldB
     return { beside: goneNotesBeside(goneIds), did: [], wrong: [], others };
   }
   const failedLines = new Set(pre?.wrong.map((w) => w.line));
-  const [did, wrong]: [string[], Wrong[]] = [[], []];
+  const [did, wrong]: [string[], WrongLine[]] = [[], []];
   for (const [line, said] of tasks) {
     const res = runLine(ctx, said);
     if (typeof res === "string") {

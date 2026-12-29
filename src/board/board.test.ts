@@ -1,15 +1,9 @@
 import { describe, expect, it } from "vitest";
-import {
-  alone,
-  Copy,
-  type Newer,
-  Room,
-  type Sent,
-  type Start,
-  type Stroke,
-  type Who,
-} from "#board/index";
+import { Copy } from "#board/copy";
+import { Room } from "#board/room";
+import type { Newer } from "#board/stored";
 import { AWAY_TOO_LONG } from "#board/sync";
+import { alone, type Sent, type Start, type Stroke, type Who } from "#board/wire";
 import type { Change } from "#bones/act";
 import { writeText } from "#bones/text";
 import { equal } from "#bones/tree";

@@ -330,13 +330,17 @@ function attributesOf(tag: string, part: Part, cell: Cell): Attributes {
 }
 /** By this, a button names its menu. */
 const idOf = (id: number): string => `qd-${id}`;
+/** What a list is called for whoever can't see it. */
+export const listNameOf = (part: Part, cell: Cell): Attributes => ({
+  "aria-label": itemsOf(part, cell)?.says ?? cell.box.name,
+});
 /** A long list begins with its first rows, and with room for all others. So its scroll bar is right at once. */
 function listOf(part: Part, cell: Cell): Attributes {
   const count = itemsOf(part, cell)?.items?.length ?? 0;
   const below = isLong(cell, count) ? count - firstOf(part.list, cell, count) - FIRST : 0;
   const room = below * (cell.pitch ?? 0);
   return {
-    ...{ role: "list", "aria-label": cell.box.name },
+    ...{ role: "list", ...listNameOf(part, cell) },
     style: room > 0 ? `padding-bottom:${room}px` : undefined,
   };
 }

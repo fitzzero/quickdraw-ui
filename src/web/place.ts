@@ -10,26 +10,26 @@ import { scrollersIn } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
 /** `playing.place()` says it, and `show(page, { at })` goes there. It fits into `history.state` and into JSON. */
-export interface Place {
+export interface PagePlace {
   /** What has the focus. */
   readonly focus?: Name;
   /** Whatever is scrolled. All others are where they open: at their beginning, or at their end. */
-  readonly views: readonly View[];
+  readonly views: readonly {
+    readonly box: Name;
+    /** So many pixels one is away from where it opens. For one that opens at its end, that's below zero. */
+    readonly by: number;
+    /**
+     * What one sees at its beginning, and how far from there each of that begins. The first one can be cut off there, and
+     * then that's below zero. The next ones count when it's gone, and last those that come before it.
+     */
+    readonly sees: readonly (readonly [box: Name, from: number])[];
+  }[];
 }
-export interface View {
-  readonly box: Name;
-  /** So many pixels one is away from where it opens. For one that opens at its end, that's below zero. */
-  readonly by: number;
-  /**
-   * What one sees at its beginning, and how far from there each of that begins. The first one can be cut off there, and
-   * then that's below zero. The next ones count when it's gone, and last those that come before it.
-   */
-  readonly sees: readonly (readonly [box: Name, from: number])[];
-}
+export type View = PagePlace["views"][number];
 const round = (size: number): number => Math.round(size * 100) / 100;
 
 /** Where somebody is on this page right now. */
-export function placeOn(twin: Twin, tree: Tree): Place {
+export function placeOn(twin: Twin, tree: Tree): PagePlace {
   const { root } = twin;
   const named = (element: Element | null): Name | undefined => {
     // What scrolls, and some fields, stand one step inside of their box.
@@ -65,8 +65,8 @@ const isThing = (value: unknown): value is View["sees"][number] =>
  * Only what can be a place. An older version of the app may have kept it, or somebody has made it up. What it says about
  * boxes that aren't there does no harm.
  */
-export function soundPlace(place: unknown): Place {
-  const { focus, views } = loose<Place>(place);
+export function soundPlace(place: unknown): PagePlace {
+  const { focus, views } = loose<PagePlace>(place);
   return {
     ...(isName(focus) && { focus }),
     views: listOf(views).flatMap((view): readonly View[] => {

@@ -1,6 +1,6 @@
 // What the compiler refuses in a whole drawing: an address that fits no box, or two, and a name
 // that can't be one. The sentence becomes a missing property, so the message starts with it.
-import type { HAS_A_MARK, IS_A_NUMBER, IS_TAKEN, TAKEN } from "#bones/names";
+import type { HAS_A_MARK, IS_A_NUMBER, IS_SMALL, Small } from "#bones/names";
 import type { IS_INSIDE } from "#bones/resolve";
 import type { Tree } from "#bones/tree";
 import type { Drawn } from "#draw/words";
@@ -59,7 +59,7 @@ type BadRest<N extends string, Way extends string, B> = [Way] extends [never]
             : never
     : never;
 type Wrong<N extends string> =
-  | (N extends (typeof TAKEN)[number] ? `${N}: ${typeof IS_TAKEN}` : never)
+  | (N extends `${Small}${string}` ? `${N}: ${typeof IS_SMALL}` : never)
   | (N extends `${bigint}` ? `${N}: ${typeof IS_A_NUMBER}` : never)
   | (N extends `${string}${"." | ":" | "," | "/" | "->" | '"'}${string}`
       ? `${N}: ${typeof HAS_A_MARK}`

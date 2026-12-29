@@ -119,7 +119,10 @@ export function find(tree: Tree, address: string): Entry {
   return found;
 }
 
-/** The shortest address that still means the box at this path. A part used again also names its screen. */
+/**
+ * The shortest address that still means the box at this path. A part used again also names its screen. A path can also lead to no
+ * box of the drawing, because what is in such a part stands only once in there. Then it's the shortest one that means no other box.
+ */
 export function short(tree: Tree, path: string, withScreen = false): string {
   const names = path.split(".");
   const last = names.pop() ?? path;

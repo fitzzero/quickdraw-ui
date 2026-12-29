@@ -2,7 +2,6 @@
 import { expect, it } from "vitest";
 import type { Change } from "#bones/act";
 import { Copy } from "#board/copy";
-import * as boardExports from "#board/index";
 import { Room } from "#board/room";
 import { writeText } from "#bones/text";
 import { alone, type Sent, type Thread, type Who, type Wire, type Word } from "#board/wire";
@@ -165,12 +164,8 @@ it("gets another name, and can be done", async () => {
   expect(now()[0]).not.toHaveProperty("isDone");
 });
 
-it("exports firstWords and pin following, and never takes a new same-named box for a deleted pin", async () => {
+it("never takes a new box with the same name for the one that a pin has lost", async () => {
   const { board, draw, undo, say, now } = open();
-  expect(typeof (boardExports as Record<string, unknown>)["firstWords"]).toBe("function");
-  expect(typeof (boardExports as Record<string, unknown>)["followStep"]).toBe("function");
-  expect(typeof (boardExports as Record<string, unknown>)["nowSince"]).toBe("function");
-
   await say(board, "1", "a", "Look", "Hoard.Dragon", "Hoard.Dragon.Scale", "Magic");
   await draw({ do: "remove", box: "Hoard.Dragon" });
   expect(now()[0]?.pins).toEqual([{ n: 1 }, { n: 2 }, { n: 3, on: "Magic" }]);

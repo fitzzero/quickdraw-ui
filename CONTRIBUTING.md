@@ -12,6 +12,8 @@
 
 **The pages:** what an app needs to know for your change goes onto its page in [docs](docs), and not into the README. Each fact stands in one place. A test compiles every example, and `bun run pictures` makes the pictures and the film anew.
 
+**Names:** whatever an app can import is a promise, and stands in [docs/names.md](docs/names.md). A test is red when a name comes or goes. When that's what you want, run `bun run names`.
+
 **Sizes:** each part has a budget in `size-limits.json`, with room. Touch it only when it's used up, and say why in the pull request. The summary of the `check` job says how much larger or smaller each part got.
 
 **A red job** means that something is broken, so nobody starts it again to see whether it's green the next time. At the job stand its files: for each failed test a photo of the last moment, both pictures when it compares two, and all that it did, for `bunx playwright show-trace <file>`. When the same test is green on your machine, make that one as busy: `CI=1 taskset -c 0 bun run test:browser -- --workers 2 --repeat-each 5 -g "nothing moves"` (on Linux).
@@ -40,6 +42,7 @@
 | `src/web/board` | A board in the browser: hands, keys and a bar, and what one sees while something is drawn.   |
 | `src/web/try`   | A drawn page that fills the window and works, although no code is behind it.                 |
 | `src/web/lab`   | The lab in the browser: a list, some switches and the looks. All but the looks is a drawing. |
+| `src/unstable`  | What only the starter borrows from the inside of a board. No app can rely on it.             |
 | `demo`          | [The lab](docs/lab.md#the-lab-of-this-repository), a board, small apps, and test pages.      |
 | `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                       |
 | `kept`          | Boards that real versions have written. [Every later one has to read them](kept/README.md).  |

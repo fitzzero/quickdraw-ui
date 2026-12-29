@@ -43,15 +43,9 @@ function keepStep(step: number | undefined): void {
   }
   history.replaceState(history.state, "", address);
 }
-/** Whoever begins to follow hears the whole board first. So that's what is there right now. */
-function now(): Start {
-  const heard: object[] = [];
-  wire.follow((item) => heard.push(item))();
-  return heard[0] as Start;
-}
 /** On an empty board, it waits for the first box. */
 function ask(): void {
-  const [page] = readText(now().text).tree.boxes;
+  const [page] = readText(wire.start().text).tree.boxes;
   if (!page) {
     setTimeout(ask, 1000);
     return;
@@ -82,11 +76,11 @@ if (root) {
     ...(asked.has("mute") ? { wire: mute } : { wire, onInk: keepInk }),
     ...(name && { corners: cornersOf(name) }),
   });
-  // For the tests, and for whoever wants to try it in the console: `board.look("all")`. By `wire.seat(who)`, somebody
+  // For the tests, and for whoever wants to try it in the console: `board.look("")`. By `wire.seat(who)`, somebody
   // else can draw.
   Object.assign(window, { board, wire });
   if (isKept) {
-    wire.follow(() => queueMicrotask(() => localStorage.setItem(KEPT, JSON.stringify(now()))));
+    wire.follow(() => localStorage.setItem(KEPT, JSON.stringify(wire.start())));
   }
   if (isAsked) {
     setTimeout(ask, 5000);

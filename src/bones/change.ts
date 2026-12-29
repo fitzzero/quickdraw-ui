@@ -5,7 +5,7 @@ import type { WrongLine } from "#bones/text";
 import { Trail } from "#bones/trail";
 import { entriesOf, type Tree } from "#bones/tree";
 
-export interface Answer {
+export interface ChangedTree {
   readonly tree: Tree;
   /** What was done, in order. To take all of it back, do every `back`, the last one first. */
   readonly did: readonly Did[];
@@ -25,7 +25,7 @@ export interface Answer {
  * Does changes one after another. One that can't be done changes nothing, and the others are done
  * all the same. Each has to name its box by the whole address.
  */
-export const change = (tree: Tree, changes: readonly Change[]): Answer =>
+export const change = (tree: Tree, changes: readonly Change[]): ChangedTree =>
   inTurn(
     tree,
     changes.map((one, k) => [k + 1, (now) => attempt(() => act(now, one))]),
@@ -36,16 +36,16 @@ type Turn = readonly [
   doIt: (tree: Tree) => Step | readonly Step[] | Refused | undefined,
 ];
 /** The same for whatever comes down to such changes. Each of them can also write into `wrong` by itself. */
-export function inTurn(tree: Tree, turns: readonly Turn[], wrong: WrongLine[] = []): Answer {
+export function inTurn(tree: Tree, turns: readonly Turn[], wrong: WrongLine[] = []): ChangedTree {
   const run = new Run(tree, wrong);
   turns.forEach((turn) => run.go(turn));
   return run.answer();
 }
 /** What was done, and which addresses are others by that. */
 interface Done extends Pick<Did, "done"> {
-  readonly moved: () => Answer["moved"];
+  readonly moved: () => ChangedTree["moved"];
 }
-function movedBy(tree: Tree, step: Step): Answer["moved"] {
+function movedBy(tree: Tree, step: Step): ChangedTree["moved"] {
   const trail = new Trail();
   trail.follow(tree, step);
   return trail.moved();
@@ -76,7 +76,7 @@ export class Run {
       return { done, moved: () => movedBy(tree, one) };
     });
   }
-  answer(): Answer {
+  answer(): ChangedTree {
     const { tree, did, trail, wrong } = this;
     const count = tree.boxes.reduce((sum, top) => sum + entriesOf(top).length, 0);
     wrong.sort((a, b) => a.line - b.line);

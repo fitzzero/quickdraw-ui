@@ -3,10 +3,12 @@ import { expect, it } from "vitest";
 import { change } from "#bones/lines";
 import { PAGE } from "#bones/page";
 import { readText } from "#bones/text";
+import { blocksIn } from "../../scripts/examples";
 
 it("says the same as the page of the language", () => {
-  const language = readFileSync("docs/short-text.md", "utf8");
-  const shown = [...language.matchAll(/^```\n([\s\S]*?)^```$/gm)].map(([, block]) => block);
+  const language = blocksIn(readFileSync("docs/short-text.md", "utf8"));
+  // What is in TypeScript there is for an app, and not for an agent.
+  const shown = language.flatMap(([word, block]) => (word === "" ? block : []));
   expect(PAGE).toBe(shown.join("\nTo change a drawing, send small changes, one a line:\n\n"));
 });
 

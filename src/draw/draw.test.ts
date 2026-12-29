@@ -8,6 +8,7 @@ import {
   column,
   drawing,
   field,
+  type Drawn,
   model,
   picture,
   row,
@@ -142,41 +143,82 @@ it("counts both states when onlyIn is said twice or inside states", () => {
   ]);
 });
 
+/** What the running code says about one box in a drawing. */
+function saidOf(one: Drawn): string {
+  try {
+    drawing({ Home: screen({ Menu: column, Save: one as typeof box }) });
+  } catch (error) {
+    return error instanceof Error ? error.message : "";
+  }
+  return "nothing";
+}
 // The compiler refuses nearly all of these. But a dev server strips the types without checking them.
-it("says at once when words don't go together", () => {
-  expect(() => column.wide(300).wide(40)).toThrow('"wide" is said twice');
-  expect(() => box.turned(-30, "left")).toThrow("turned wants a whole number above 0, not -30");
-  // @ts-expect-error: a plain box holds nothing
-  expect(() => box({ Hint: text })).toThrow(
+it("says which box it is when words don't go together", () => {
+  const refuse = (one: Drawn, ...why: readonly string[]): void =>
+    expect(saidOf(one)).toBe(
+      ["Mistakes in this drawing:", ...why.map((what) => `  Home.Save: ${what}`)].join("\n"),
+    );
+  refuse(column.wide(300).wide(40), '"wide" is said twice');
+  refuse(box.turned(-30, "left"), "turned wants a whole number above 0, not -30");
+  refuse(
+    // @ts-expect-error: a plain box holds nothing
+    box({ Hint: text }),
     "a box that holds others is a row({ ... }) or a column({ ... })",
   );
-  // @ts-expect-error: and says nothing
-  expect(() => box("Hello")).toThrow("a plain box says nothing, so give it a kind: text(words)");
-  // @ts-expect-error: words stand right after the kind
-  expect(() => button.wide(120)("Save")).toThrow(
+  refuse(
+    // @ts-expect-error: and says nothing
+    box("Hello"),
+    '"Save" says something, so it needs a kind, such as text or button',
+  );
+  refuse(
+    // @ts-expect-error: words stand right after the kind
+    button.wide(120)("Save"),
     "words come once, right after the kind: button(words).wide(120)",
   );
-  // @ts-expect-error: a button doesn't say which way its boxes go
-  expect(() => button({ Icon: picture })).toThrow(
+  refuse(
+    // @ts-expect-error: a button doesn't say which way its boxes go
+    button({ Icon: picture }),
     "a box that holds others says .row or .column before its boxes",
   );
-  // @ts-expect-error: a part used again is what it is
-  expect(() => same("Menu")({ Hint: text })).toThrow(
-    "a part used again can't hold anything of its own",
+  refuse(
+    // @ts-expect-error: a part used again is what it is
+    same("Menu")({ Hint: text }),
+    `"Save" is a part used again, so it can't hold anything of its own`,
   );
-  // @ts-expect-error: a row is a row
-  expect(() => row.column).toThrow("a box is a row or a column, not both");
-  // @ts-expect-error: without words there is no example
-  expect(() => text.example).toThrow(
-    'only what a title, a text, a button, a link, a field or a toggle says can be an example: text("Ada").example',
+  refuse(
+    // @ts-expect-error: a row is a row
+    row.column,
+    "a box is a row or a column, not both",
   );
-  // @ts-expect-error: nobody asks code for the title of a page
-  expect(() => screen("Home").example).toThrow("only what a title, a text, ");
-  // @ts-expect-error: one example is enough
-  expect(() => text("Ada").example.example).toThrow('"example" is said twice');
-  // @ts-expect-error: two boxes have one name
-  expect(() => column.states({ empty: { Hint: text }, failed: { Hint: text } })).toThrow(
+  refuse(
+    // @ts-expect-error: without words there is no example
+    text.example,
+    'an example needs words, like text "Ada", example',
+  );
+  refuse(
+    // @ts-expect-error: one example is enough
+    text("Ada").example.example,
+    '"example" is said twice',
+  );
+  refuse(
+    // @ts-expect-error: a plain box can't be used, and has no lines
+    box.disabled.on.lines(3),
+    "only a field can say how many lines it has",
+    "only a button, a link or a switch can be on",
+    "only a button, a link, a field or a switch can be disabled",
+  );
+  refuse(
+    // @ts-expect-error: two boxes have one name
+    column.states({ empty: { Hint: text }, failed: { Hint: text } }),
     '"Hint" is in another state too, give one of them another name',
+  );
+  // Several at once, and nothing about the boxes in it, which are there all the same.
+  const both = row.high(10).high(20).wide(5).wide(6)({ Hint: text("Hi") });
+  refuse(both, '"high" is said twice', '"wide" is said twice');
+  expect(saidOf(button("Save").wide(120).to("Menu"))).toBe("nothing");
+  // @ts-expect-error: nobody asks code for the title of a page
+  expect(() => drawing({ Home: screen("Home").example })).toThrow(
+    "  Home: only a title, a text, a button, a link, a field or a switch can be an example",
   );
 });
 
@@ -185,7 +227,7 @@ it("lists everything that only shows when the file loads", () => {
     drawing({
       Home: screen({
         Save: button,
-        save: button,
+        SAVE: button,
         Ask: column.over("Ask")({ "Hint ": text }),
         Head: row.high(0),
         Side: box.rightOf("Save").rightOf("Head", 8),
@@ -194,11 +236,24 @@ it("lists everything that only shows when the file loads", () => {
   expect(draw).toThrow(
     [
       "Mistakes in this drawing:",
-      `  Home.save: "Save" is already there, give one of them another name`,
+      `  Home.SAVE: "Save" is already there, give one of them another name`,
       `  Home.Ask.Hint : a name can't start or end with a space, or go on in a new line: "Hint "`,
       `  Home.Head: high wants a whole number above 0, not 0`,
       `  Home.Ask: no other box is called "Ask"`,
       `  Home.Side: "right of" is said twice`,
+    ].join("\n"),
+  );
+});
+
+it("refuses small names where no compiler has read the file", () => {
+  const why = "start this name with a capital letter, because small words are those of fill";
+  // @ts-expect-error: and so does the compiler
+  expect(() => drawing({ home: screen({ Bar: row({ hint: text, value: text }) }) })).toThrow(
+    [
+      "Mistakes in this drawing:",
+      `  home: ${why}`,
+      `  home.Bar.hint: ${why}`,
+      `  home.Bar.value: ${why}`,
     ].join("\n"),
   );
 });

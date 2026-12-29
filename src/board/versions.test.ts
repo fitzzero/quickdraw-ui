@@ -62,7 +62,7 @@ describe("a stored board", () => {
     expect(await wire.seat({ id: "eve", name: "Eve" }).send(sent)).toEqual({ wrong: [LOAD_AGAIN] });
     const kept: unknown[] = [];
     wire.follow((item) => kept.push(item))();
-    expect(kept).toEqual([NEWER]);
+    expect([...kept, wire.start()]).toEqual([NEWER, NEWER]);
     // One can still talk about what is there.
     wire.talks.say(ada, { id: "t1", thread: "t1", says: "Oh", on: ["Home.Head"] });
     expect(wire.talks.threads).toHaveLength(1);

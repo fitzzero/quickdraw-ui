@@ -14,16 +14,10 @@ import {
   wrongHand,
   wrongSent,
 } from "#board/check";
-import {
-  Copy,
-  type Hand,
-  MAX_BOARD_LETTERS,
-  MAX_PAGE_BOXES,
-  Room,
-  type Sent,
-  type Stroke,
-  type Who,
-} from "#board/index";
+import { Copy } from "#board/copy";
+import { MAX_BOARD_LETTERS, MAX_PAGE_BOXES } from "#board/limits";
+import { Room } from "#board/room";
+import type { Hand, Sent, Stroke, Who } from "#board/wire";
 import type { Change } from "#bones/act";
 import type { Where } from "#bones/edit";
 import { MAX_SIZE } from "#bones/resolve";

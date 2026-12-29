@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { expect, it } from "vitest";
 import { seek, whole as allThatIsSaid } from "#bones/address";
+import { IS_SMALL, isSmall } from "#bones/names";
 import { type Needed, needs, type Own } from "#bones/needs";
 import { type Box, entries, type Tree } from "#bones/tree";
 import * as words from "#draw/index";
@@ -146,7 +147,7 @@ const mistakes: readonly Mistake[] = [
     "a screen in a screen",
     "Home: screen({\n  Map: screen,\n}),",
     2,
-    "Type 'Screen' is not assignable to type 'AnyBox'.",
+    "Type 'EmptyScreen' is not assignable to type 'AnyBox'.",
   ],
   [
     "something that is no box",
@@ -180,9 +181,21 @@ const mistakes: readonly Mistake[] = [
   ],
   [
     "a name that fill needs",
-    `Home: screen({ Row: row({ label: text("Plan"), value: text }) }),`,
+    `Home: screen({ Row: row({ Label: text("Plan"), value: text }) }),`,
     1,
-    `Property '"Home.Row.value: this name is a word of fill, so start it with a capital letter"' is missing in type`,
+    `Property '"Home.Row.value: ${IS_SMALL}"' is missing in type`,
+  ],
+  [
+    "a small name that fill can need one day",
+    `Home: screen({\n  Row: row({ hint: text("Plan") }),\n}),`,
+    1,
+    `Property '"Home.Row.hint: ${IS_SMALL}"' is missing in type`,
+  ],
+  [
+    "a page with a small name",
+    `Home: screen,\nhome: screen({ Save: button }),`,
+    2,
+    `Property '"home: ${IS_SMALL}"' is missing in type`,
   ],
   [
     "a number as a name",
@@ -305,6 +318,16 @@ it.each([
   expect(compile(`Home: screen({ ${boxes} Hint: text.to("Save") }),`)).toHaveLength(1);
 });
 
+it("refuses each small letter at the beginning of a name, and nothing else there", () => {
+  const letters = [..."abcdefghijklmnopqrstuvwxyz"];
+  const small = compile(letters.map((letter) => `${letter}X: box`).join(",\n"));
+  expect(small.map(({ line }) => line)).toEqual(letters.map((_, at) => at + 1));
+  expect(letters.every(isSmall)).toBe(true);
+  const others = ["Save", "É", "é", "ß", "日本", "3D model", "$x", "_x", "A b"];
+  expect(compile(others.map((name) => `"${name}": box`).join(",\n"))).toEqual([]);
+  expect(others.some(isSmall)).toBe(false);
+});
+
 it("takes an address exactly when the tree finds it", () => {
   const box = (name: string, ...inside: readonly Box[]): Box => ({ name, inside });
   const row = box("Row", box("Save"), box("Name", box("Bold")));
@@ -326,7 +349,7 @@ it("takes an address exactly when the tree finds it", () => {
 
   const write = ({ name, inside = [] }: Box): string =>
     `${name}: ${inside.length === 0 ? "text" : `column({ ${inside.map(write).join(", ")} })`}`;
-  const arrows = addresses.map((address, at) => `"to ${at}": text.to("${address}")`);
+  const arrows = addresses.map((address, at) => `"To ${at}": text.to("${address}")`);
   const refused = compile([...tree.boxes.map(write), ...arrows].join(",\n")).map(({ line }) =>
     addresses.at(line - 1 - tree.boxes.length),
   );
@@ -429,6 +452,9 @@ const Off = drawing({ Off: screen({ Name: field("Name")${type}, Say: field("Say"
 fill(Off, "Off", { Name: { value: "", onType: null }, Say: { value: "", onType: null, onEnter: go } });\n`;
   expect(check(Name(""))).toEqual([]);
   expect(check(Name(".disabled"))).toEqual([]);
+  const Mute = `const Off = drawing({ Off: screen({ Mute: toggle("Mute") }) });
+fill(Off, "Off", { Mute: { on: true, onToggle: null } });\n`;
+  expect(check(Mute)).toEqual([]);
 });
 
 const TYPE = `'{ New: Button; `;
@@ -467,7 +493,7 @@ const wrongValues: readonly WrongValue[] = [
     "the items without `each`",
     { Chat: "chats" },
     3,
-    `Type 'readonly Chat[]' is missing the following properties from type 'Rows<{ Name: string; is: "online"`,
+    `Type 'readonly Chat[]' is missing the following properties from type 'Each<{ Name: string; is: "online"`,
   ],
   [
     "items without an id",

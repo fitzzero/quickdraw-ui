@@ -142,7 +142,7 @@ onBoth(
       expect(below).toBeLessThanOrEqual(wide * high * 0.1);
       // When one has seen both of them before, nothing moves. So the front is where it was, too.
       await page.keyboard.press("1");
-      await board.look("all");
+      await board.look("");
       const front = await board.where("Shop");
       await page.keyboard.press(String(side));
       const before = await board.where("Shop");

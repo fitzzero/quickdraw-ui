@@ -51,11 +51,11 @@ import {
   tryFastForeignHear,
   WENT_BACK,
 } from "#board/sync";
-import type { Beside, Sent, Start, Stroke, Answer as Reply } from "#board/wire";
+import type { Answer, Beside, Sent, Start, Stroke } from "#board/wire";
 import type { Change } from "#bones/act";
-import { type Answer, change } from "#bones/change";
+import { type ChangedTree, change } from "#bones/change";
 
-type Tree = Answer["tree"];
+type Tree = ChangedTree["tree"];
 
 const isStill = (path: string): string => path;
 /** So often a stroke goes out with other names. A page that is out there never asks a server the same without end. */
@@ -164,7 +164,7 @@ export class Copy {
   }
 
   /** Performs one local stroke at once and queues it as its own unit for the server. */
-  make(changes: readonly Change[], beside?: Beside, options: MakeOptions = {}): Answer {
+  make(changes: readonly Change[], beside?: Beside, options: MakeOptions = {}): ChangedTree {
     const bad = whyOld(this) ?? wrongMake(changes, beside, options.undoes);
     const { answer, made } =
       bad === undefined
@@ -250,7 +250,7 @@ export class Copy {
   }
 
   /** Handles the answer to `send(sent)`, including a retried stroke already in `sure`. */
-  ack(id: string, reply: Reply): string | undefined {
+  ack(id: string, reply: Answer): string | undefined {
     this.came = isStill;
     const target = this.mine.find((one) => one.id === id);
     if (reply.isTaken && (target?.tries ?? 0) < MOST_TRIES) {
@@ -358,7 +358,7 @@ export class Copy {
     }
   }
 
-  private applyConfirmedToSure(stroke: Stroke, answer: Answer): void {
+  private applyConfirmedToSure(stroke: Stroke, answer: ChangedTree): void {
     const { surePlaces: places, sureNotes: notes } = this;
     const id = idFor(this.page, stroke);
     const seen = this.mine.find((one) => one.id === id)?.seen;
@@ -388,7 +388,7 @@ export class Copy {
     );
   }
 
-  private hearOwnConfirmed(stroke: Stroke, answer: Answer): string | undefined {
+  private hearOwnConfirmed(stroke: Stroke, answer: ChangedTree): string | undefined {
     if (!this.isOld && sameAsShownHead(this.mine[0], stroke)) {
       const beforeCount = this.mine.length;
       this.popMineById(stroke.id);
@@ -443,7 +443,7 @@ export class Copy {
   }
 
   private enqueueOwn(
-    answer: Answer,
+    answer: ChangedTree,
     beside: Beside | undefined,
     besideBack: Beside | undefined,
     { isExact: _isExact, ...options }: MakeOptions,

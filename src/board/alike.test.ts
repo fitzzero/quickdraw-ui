@@ -278,7 +278,7 @@ it("does it with a sidebar that has a menu over one of its own boxes, and arrows
     "Sign Out -> User menu: closes",
   ]);
   const { tree, wrong } = change(next, [
-    { do: "set", box: "Sidebar.Brand.quickdraw", facts: { words: "The lamp shop" } },
+    { do: "set", box: "Sidebar.Brand.Quickdraw", facts: { words: "The lamp shop" } },
   ]);
   expect(wrong).toEqual([]);
   for (const page of ["Your chats", "Your chats 2"]) {

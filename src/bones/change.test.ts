@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { entryAt } from "#bones/address";
-import { type Answer, type Change, change } from "#bones/index";
+import { type ChangedTree, type Change, change } from "#bones/index";
 import { readText, writeText } from "#bones/text";
 import { type Box, entries, type Entry, equal, type Tree } from "#bones/tree";
 
@@ -30,11 +30,11 @@ const read = (text: string): Tree => {
   return tree;
 };
 const chats = read(CHATS);
-const saysOf = ({ did }: Answer): readonly string[] => did.map(({ says }) => says);
-const wrongOf = ({ wrong }: Answer): readonly string[] =>
+const saysOf = ({ did }: ChangedTree): readonly string[] => did.map(({ says }) => says);
+const wrongOf = ({ wrong }: ChangedTree): readonly string[] =>
   wrong.map(({ line, what }) => `line ${line}: ${what}`);
 /** Takes a whole answer back, one change after another. */
-const takeBack = ({ tree, did }: Answer): Tree =>
+const takeBack = ({ tree, did }: ChangedTree): Tree =>
   [...did].reverse().reduce((now, { back }) => {
     const answer = change(now, back);
     expect(answer.wrong).toEqual([]);

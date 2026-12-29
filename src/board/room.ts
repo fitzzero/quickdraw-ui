@@ -66,7 +66,7 @@ interface Held {
 }
 
 /** What came of a stroke. Without a `stroke`, nothing of it was done. A server hands on all of the rest. */
-interface Answered extends Omit<Answer, "n"> {
+export interface Answered extends Omit<Answer, "n"> {
   readonly stroke?: Stroke;
 }
 

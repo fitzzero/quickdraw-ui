@@ -22,7 +22,7 @@ async function lineOf(board: Board, name: string): Promise<Point> {
 /** The board with this row selected. */
 async function open(page: Page, isFinger = false): Promise<Board> {
   const board = await Board.with(page, SHOP, PLACES, isFinger);
-  await board.look("all");
+  await board.look("");
   await selectBar(board);
   return board;
 }

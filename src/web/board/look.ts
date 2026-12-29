@@ -76,10 +76,10 @@ export function wholeOf(
       ),
   );
 }
-/** Everything in sight, or one page or box of it. */
+/** Everything in sight with "", or one page or box of it. */
 export function look(surface: Surface, at: string): void {
   const sheet = surface.sheetNamed(at.split(".")[0]);
-  const whole = at === "all" ? wholeOf(surface) : undefined;
+  const whole = at === "" ? wholeOf(surface) : undefined;
   if (whole) {
     surface.goToSee(whole);
   } else if (sheet) {

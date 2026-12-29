@@ -51,25 +51,36 @@ It's `./npm`, and never `npm` alone: that is the name of another package. Then t
 git tag v0.3.0 && git push origin v0.3.0
 ```
 
-**3. Let the workflow publish from now on.** On npmjs.com, open the package, then "Settings", and under "Trusted Publisher" choose "GitHub Actions":
+**3. Let only `main` publish.** The job that publishes runs in an environment on GitHub, `npm`. These two commands make it, and let no other branch in. So nobody gets to npm from a branch of theirs, whatever they write into the workflow there:
+
+```bash
+echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' |
+  gh api -X PUT repos/fitzzero/quickdraw-ui/environments/npm --input -
+gh api -X POST repos/fitzzero/quickdraw-ui/environments/npm/deployment-branch-policies -f name=main -f type=branch
+```
+
+It comes before the next step, because nobody can change the form there later. And without it, GitHub makes the environment by itself, open for all branches.
+
+**4. Let the workflow publish from now on.** On npmjs.com, open the package, then "Settings", and under "Trusted Publisher" choose "GitHub Actions":
 
 | Field                | What goes in                                                       |
 | -------------------- | ------------------------------------------------------------------ |
 | Organization or user | `fitzzero`                                                         |
 | Repository           | `quickdraw-ui`                                                     |
 | Workflow filename    | `publish.yml`                                                      |
-| Environment name     | Nothing                                                            |
+| Environment name     | `npm`                                                              |
 | Allowed actions      | Also `npm publish`. By itself, npm only allows `npm stage publish` |
 
-With npm 11.15 or newer, this line does the same: `npm trust github @fitzzero/quickdraw-ui --repo fitzzero/quickdraw-ui --file publish.yml --allow-publish`.
+With npm 11.15 or newer, this line does the same: `npm trust github @fitzzero/quickdraw-ui --repo fitzzero/quickdraw-ui --file publish.yml --env npm --allow-publish`.
 
-**4. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. [What changes on that day](#what-changes-on-that-day) is ready, and is reason enough for a release.
+**5. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. [What changes on that day](#what-changes-on-that-day) is ready, and is reason enough for a release.
 
-**5. Lock the other door,** once "Publish" has sent that one out. In the same settings, under "Publishing access", choose "Require two-factor authentication and disallow tokens".
+**6. Lock the other door,** once "Publish" has sent that one out. In the same settings, under "Publishing access", choose "Require two-factor authentication and disallow tokens".
 
 ## When "Publish" is red
 
 - **npm wants a login (`ENEEDAUTH`), or finds nothing (404):** it doesn't know the workflow. One field of the form is wrong, `npm publish` isn't allowed, or its two days are over. One can't change a form, so delete it and fill in a new one. Then press "Re-run failed jobs".
+- **GitHub says that `main` isn't allowed to deploy to `npm`:** the second command of step 3 is missing.
 - **npm can't be asked:** press "Re-run all jobs". Nothing goes out twice, because npm takes each number only once.
 - **It's green, but says that the package isn't on npm, right after the first time:** npm needs some minutes to show a new package.
 
@@ -87,7 +98,7 @@ Then delete this last part of the page, and bring all of it into `dev`. Until th
 diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
 --- a/CONTRIBUTING.md
 +++ b/CONTRIBUTING.md
-@@ -16,3 +16,3 @@
+@@ -20,3 +20,3 @@
 
 -**Nobody publishes.** The package isn't on npm yet, and `"private": true` in `package.json` makes sure of it. [Releasing](docs/releasing.md) has what is ready for that.
 +**Nobody publishes by hand.** A release into `main` does that by itself, and `"private": true` in `package.json` makes sure that nobody sends out this repository instead of the package. [Releasing](docs/releasing.md) has all of it.
@@ -105,13 +116,13 @@ diff --git a/README.md b/README.md
 -npm install --allow-git=root github:fitzzero/quickdraw-ui
 +npm install @fitzzero/quickdraw-ui
  npx vite
-@@ -124,6 +124,6 @@ npx vite
+@@ -126,6 +126,6 @@ npx vite
  - **`bones` is the plain look,** by day and by night. It draws an edge around a box, but not around one that is [called `Row` or `Column`](docs/drawing.md#names-and-addresses). [Looks](docs/looks.md) says how to write one of your own.
 -- **npm 12** takes nothing from GitHub without `--allow-git=root`. pnpm and bun take the same address, and need no flag.
  - **With esbuild,** the second line is `npx esbuild main.ts --bundle --outdir=. --servedir=. --watch=forever`.
  - **In a `tsconfig.json`,** TypeScript 6 and 7 need nothing but `"strict": true`. 5.9 also wants `"module": "esnext"`, `"moduleResolution": "bundler"` and `"target": "es2022"`. If you set `lib`, it has to hold `"ES2022"`, `"DOM"` and `"DOM.Iterable"`.
--- **Pin it** with the full commit: `github:fitzzero/quickdraw-ui#<commit>`. [CHANGELOG.md](CHANGELOG.md) says what each release changes.
-+- **`^0.3.0` takes fixes,** and never a release that asks something of your app. [CHANGELOG.md](CHANGELOG.md) says what each one changes.
+-- **Pin it** with the full commit: `github:fitzzero/quickdraw-ui#<commit>`. [CHANGELOG.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CHANGELOG.md) says what each release changes.
++- **`^0.3.0` takes fixes,** and never a release that asks something of your app. [CHANGELOG.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CHANGELOG.md) says what each one changes.
 +- **What isn't released yet** comes from GitHub, with the full commit: `npm install --allow-git=root github:fitzzero/quickdraw-ui#<commit>`. That's TypeScript as we write it, without a build, and your bundler compiles it like your own files. pnpm and bun take the same address without the flag.
 
 diff --git a/VISION.md b/VISION.md
@@ -131,15 +142,15 @@ new file mode 100644
 diff --git a/docs/releasing.md b/docs/releasing.md
 --- a/docs/releasing.md
 +++ b/docs/releasing.md
-@@ -65,3 +65,3 @@ With npm 11.15 or newer, this line does the same: `npm trust github @fitzzero/qu
+@@ -75,3 +75,3 @@ With npm 11.15 or newer, this line does the same: `npm trust github @fitzzero/qu
 
--**4. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. [What changes on that day](#what-changes-on-that-day) is ready, and is reason enough for a release.
-+**4. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. Any release will do.
+-**5. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. [What changes on that day](#what-changes-on-that-day) is ready, and is reason enough for a release.
++**5. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. Any release will do.
 
 diff --git a/scripts/docs.test.ts b/scripts/docs.test.ts
 --- a/scripts/docs.test.ts
 +++ b/scripts/docs.test.ts
-@@ -94,6 +94,2 @@ describe("links", () => {
+@@ -115,6 +115,2 @@ describe("links", () => {
 
 -it("what changes once the package is on npm still fits", () => {
 -  execFileSync("git", ["apply", "--check", "docs/releasing.md"]);

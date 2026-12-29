@@ -6,7 +6,7 @@ import { followBeside, type Moved } from "#board/stroke";
 import type { Pending } from "#board/sync";
 import type { Beside } from "#board/wire";
 import type { Change } from "#bones/act";
-import { type Answer, change } from "#bones/change";
+import { type ChangedTree, change } from "#bones/change";
 import type { Tree } from "#bones/tree";
 
 export type MakeOptions = Pick<Pending, "undoes" | "kind" | "whole" | "seen"> & {
@@ -17,7 +17,7 @@ interface Seen extends Maps {
   readonly shown: Tree;
 }
 interface Making {
-  readonly answer: Answer;
+  readonly answer: ChangedTree;
   /** What comes of it beside the drawing. Without this, nothing is done at all, and the answer says why. */
   readonly made?: {
     readonly beside: Beside | undefined;

@@ -2,7 +2,7 @@
 import { Company } from "#web/board/company";
 import { fill, place } from "#web/board/fill";
 import { HandsOn } from "#web/board/hands-on";
-import type { Options } from "#web/board/open";
+import type { BoardOptions } from "#web/board/open";
 import { Inks, measureOf, newPaint, type Paint } from "#web/board/paint";
 import { Panel } from "#web/board/panel";
 import { Stage } from "#web/board/stage";
@@ -17,7 +17,7 @@ const GONE =
 
 export class Opened {
   readonly surface: Surface;
-  private readonly options: Options;
+  private readonly options: BoardOptions;
   private readonly over = new AbortController();
   private readonly night = matchMedia("(prefers-color-scheme: dark)");
   private readonly panel: Panel;
@@ -32,7 +32,7 @@ export class Opened {
   /** What was on the board when it was opened has come into sight. */
   private hasLooked = false;
 
-  constructor(root: HTMLElement, options: Options) {
+  constructor(root: HTMLElement, options: BoardOptions) {
     const { signal } = this.over;
     this.options = options;
     // The mouse can still be on its way when the board closes.
@@ -113,7 +113,7 @@ export class Opened {
   private newPaint(gauge: HTMLElement): Paint {
     return newPaint(this.options.skin, this.night.matches, gauge, this.inks.shown);
   }
-  setInk(ink: NonNullable<Options["ink"]>): void {
+  setInk(ink: NonNullable<BoardOptions["ink"]>): void {
     if (!this.over.signal.aborted) {
       this.inks.set(ink);
     }
