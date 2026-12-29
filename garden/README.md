@@ -172,7 +172,7 @@ Your chats phone: screen, 390 x 844
 
 ## What every look has to hold
 
-First the compiler reads it. It refuses a word that no look has, such as `hidden` or `order`, and a box that isn't in the drawing. Then a browser opens the page on a desk (1280 × 800) and on a phone (390 × 844), by day and by night. It opens the menu and the dialog, empties the list, and makes all words half as large again. In each of these:
+First the compiler reads it. It refuses a word that no look has, such as `hidden` or `order`, and a box that isn't in the drawing. Then a browser opens the page on a desk (1280 × 800) and on a phone (390 × 844), by day and by night. It opens the menu and the dialog, empties the list, and makes all words twice as large. In each of these:
 
 - **One can read all words.** They have 4.5 to 1 against what is behind them. That's also for hints, for the letter where a picture is missing, for what nobody can use right now, and for what is below the mouse or held down.
 - **A finger can hit everything.** Each button, link and field is at least 44 × 44.
@@ -185,6 +185,6 @@ First the compiler reads it. It refuses a word that no look has, such as `hidden
 - **Say it in `kinds`,** and keep `boxes` for the few that are special.
 - **One strong color is enough.** Keep it for what the screen is there for, and for the place one is at.
 - **The drawing has the last word about some sizes.** A chat is 72 high, whatever is in it, and its words begin at the top. Lines of 22 and 18, a `gap` of 2 and a `pad` of 15 fill that exactly.
-- **On a phone, larger words need more lines.** A chat is 108 high then, and a long name takes two of them. It fits with narrow letters, or with little `pad`.
+- **Larger words need more room, and get it:** a box grows with them, and a row goes on in the next line. So a look does nothing for that. One word alone has to fit into its box on a phone, also at twice the size. It does with narrow letters, or with little `pad`.
 - **An edge goes all around a box.** For one line below it, take a shadow that isn't soft: `{ far: 1, soft: 0, strong: 0.15 }`.
 - **Whatever scrolls cuts off what reaches out of it,** light, shadows and sides, too. That's `Main` and `Places`, so give `Main` some `pad`.

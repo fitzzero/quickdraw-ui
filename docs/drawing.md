@@ -77,7 +77,7 @@ export default drawing({
 ```
 
 - **`.rest` only goes with the direction in which the boxes follow each other:** across in a row, and down in a column. There, the box can't have a size or a place as well. And in a box that scrolls nothing takes the rest, because there is no end to the room.
-- **A row with a height doesn't grow with its words.** With `.high(64)`, a long name that takes two lines runs over what is below it. So leave the height out, or make it large enough for the longest words. A list of more than 200 rows [needs one](speed.md#long-lists).
+- **A row with a height doesn't grow with its words,** unless [somebody has larger letters](accessibility.md#larger-letters-other-colors-another-language). With `.high(64)`, a long name that takes two lines runs over what is below it. So leave the height out, or make it large enough for the longest words. A list of more than 200 rows [needs one](speed.md#long-lists).
 - **A text in a row is as high as the row,** with its words in the middle. One only sees that when a look gives it a `fill`, such as a small sign with a number on it. With a place across the row, it's only as high as its words: `Count: text("3").example.at("middle")`.
 - **The room in a box and between boxes is a matter of the look.** No drawing says it.
 
@@ -152,7 +152,7 @@ export default drawing({
 
 - **In the middle of a page, or along its left or right side, it's a dialog.** The page below it gets darker, nobody can use that meanwhile, and Escape closes it.
 - **At a button, it's a menu:** `column.over("Letters").below("More")`. `above`, `rightOf` and `leftOf` work the same. It's as far away as the look says, or as a number behind the name does: `.below("More", 20)`. Their left edges are in line, and with `.at("right")` or `.at("middle")` it's their right edges or their middles. Beside a button, it's `"top"`, `"middle"` or `"bottom"`. Without a width it's as wide as its content, and at least as wide as its button. Where there is no room, it goes to the other side, and it never leaves the page. It goes along when somebody scrolls, and nobody sees it while nobody sees its button. The button can also stand in a part that lies on its own and that the page shows, such as `Bar: row({ ... })` beside the screens: then it's `.below("Bar.More")`.
-- **Anywhere else it's only a box on top,** such as a note at the lower edge: `row.over("Letters").at("bottom middle")`.
+- **Anywhere else it's only a box on top,** such as a note at the lower edge: `row.over("Letters").at("bottom middle")`. Whoever can't see a note [hears it](accessibility.md#what-comes-by-itself).
 - **It's never larger than the window,** and on a phone, that ends where the keys begin. When there is too little room, the boxes in it that scroll get smaller first, so its title and its buttons stay in sight. Without such a box, all of it scrolls. A height is the most that it can have: `column.high(400).over("Letters")` is lower when less is in it.
 
 <img src="pictures/on-top.webp" width="824" alt="The same page twice: with a menu open below its button, and with a dialog in the middle, below which the page is darker." />
@@ -190,7 +190,7 @@ An arrow in a part counts on every page that shows it, and each page means its o
 
 ## Names and addresses
 
-- **A box is called what it is:** `Heading`, `Letter`, `"Your name"`. It begins with a capital letter, because small ones such as `value` and `on` are words of `fill`, and more of those come with time. So the compiler refuses all of them. There is no `. : , /`, no quote and no `->` in it, and it's no number alone. No two boxes beside each other have the same one.
+- **A box is called what it is:** `Heading`, `Letter`, `"Your name"`. Whoever can't see the page [hears some of these names](accessibility.md#which-name-one-hears), such as that of a button with only a sign. It begins with a capital letter, because small ones such as `value` and `on` are words of `fill`, and more of those come with time. So the compiler refuses all of them. There is no `. : , /`, no quote and no `->` in it, and it's no number alone. No two boxes beside each other have the same one.
 - **An address is the way to a box:** `Letters.Head.Write`. In a drawing and in code, the last name is enough as long as no other box has it: `Write`. When two do, say a bit more: `Head.Write`. For whatever in your code names a box, `Address<typeof Drawing>` from `/draw` is the type of all of them.
 - **A box called `Row` or `Column` shows nothing itself,** also with a number behind it, such as `Column 2`. It only puts others in order, and a board makes one when somebody draws beside a box. With any other name, and when it's one of many, `bones` draws an edge around it.
 - **A plain box called `Main`, `Header`, `Footer` or `Nav` becomes that element in the HTML,** so a screen reader can go straight to it. The first one on the page counts, outside of lists and of what lies on top. `Header` and `Footer` only count outside of `Main`. Without a `Main`, the whole page is one, and they stay plain boxes.

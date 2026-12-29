@@ -106,6 +106,7 @@ play(document.getElementById("app") as HTMLElement, dinner, { skin: withoutNames
 <html lang="en" style="background: light-dark(#fcfbf8, #121316)">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width" />
+  <meta name="text-scale" content="scale" />
   <meta name="color-scheme" content="light dark" />
   <title>Dinner</title>
   <div id="app" style="position: fixed; inset: 0; margin: auto; max-width: 480px"></div>
@@ -123,6 +124,7 @@ npx vite
 - **In a folder that lies in another project,** `npm init -y` comes first. Otherwise npm takes the package into that one.
 - **The package has several doors,** and none is called `@fitzzero/quickdraw-ui` alone. Most apps need these four: `/draw` for the drawing and for what its boxes hold, `/engine` for the types of a page with a state, `/skin` for the plain look, and `/web` to run it. [Every name](docs/names.md) says where the others come from.
 - **Change a word in `drawing.ts`,** and the compiler says what `main.ts` has to give now: in your editor, or with `npx -p typescript tsc --noEmit main.ts`. Once your folder has a `tsconfig.json`, leave the name of the file away there. [The words of a drawing](docs/drawing.md) and [code for it](docs/code.md) have everything that can stand in the two.
+- **Letters are as large as somebody has set them,** in their browser or on their iPhone. For Chrome on Android, the page asks for that with `text-scale`.
 - **`bones` is the plain look,** by day and by night. It draws an edge around a box, but not around one that is [called `Row` or `Column`](docs/drawing.md#names-and-addresses). [Looks](docs/looks.md) says how to write one of your own.
 - **npm 12** takes nothing from GitHub without `--allow-git=root`. pnpm and bun take the same address, and need no flag.
 - **With esbuild,** the second line is `npx esbuild main.ts --bundle --outdir=. --servedir=. --watch=forever`.
@@ -134,7 +136,7 @@ npx vite
 - **There is no player for iOS.** Today it runs in browsers.
 - **There is no table.**
 - **A field knows no password,** opens no number keys on a phone, and the browser fills nothing in.
-- **Nothing that appears is read out to whoever can't see the page.** [An app says it by itself](docs/accessibility.md#what-you-say-yourself).
+- **Of what appears, only notes on top and what others write in a chat are read out** to whoever can't see the page. [An app says the rest itself](docs/accessibility.md#what-you-say-yourself).
 - **A page goes from left to right,** also in a language that goes the other way.
 - **A picture from code is at most 256 pixels large.** In a larger box, one only sees its letter.
 - **Words that have no room go on in the next line.** None of them ends with "…".
@@ -149,7 +151,7 @@ These pages come along with the package, without their pictures, in `node_module
 - [Several pages](docs/pages.md): an address for each, the way there and back, and what all of them share.
 - [Data from a server](docs/data.md): a list that is on its way, one that can't come, and "Try again".
 - [Several languages](docs/languages.md): one drawing, and the words of each language in code.
-- [Whoever can't see the page](docs/accessibility.md): what comes by itself, which names one hears, and what an app has to say.
+- [Whoever can't see the page](docs/accessibility.md): what comes by itself, which names one hears, and what an app has to say. Also for larger letters, other colors, and a page that somebody has translated.
 - [Looks](docs/looks.md): the bones, their inks, a look of your own, and one for all pages.
 - [A lab for your app](docs/lab.md): every part and page of it, in all its states, and nobody writes a list of them.
 - [Drawing by hand](docs/by-hand.md): what one can do on a board, with all its tools.
