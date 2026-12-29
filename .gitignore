@@ -24,3 +24,6 @@ test-results/
 # Claude Code's local files
 .claude/settings.local.json
 .claude/worktrees/
+
+# What Conveyor writes into each of its pods
+/.conveyor/
