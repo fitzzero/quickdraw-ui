@@ -79,9 +79,10 @@ export class Composer {
     this.dye(part);
     const drawn = scene.drawnOf(part, view);
     const first = places.count;
-    const views = this.place(part, view);
+    const inside = part.isCut ? { ...view, clip: windowOf(part, 0, view)[2] } : view;
+    const views = this.place(part, inside);
     const sketches = this.sketched(part, drawn, views, first, isComing);
-    let from = isComing ? this.ground(drawn, view) : 0;
+    let from = this.behind(part, drawn, view, isComing);
     const lists = drawn.cuts.flatMap(({ at, isSketch }) =>
       isSketch ? [] : [[list.cells[at] as Cell, scene.rowsOf(part, at)] as const],
     );
@@ -114,14 +115,18 @@ export class Composer {
       dye(part, at, seatOf?.(part, at)?.ink);
     }
   }
-  /** The ground of a page has another place when one sees less of its boxes. Says where those begin. */
-  private ground({ cuts, shapes }: Drawn, { x, y, scale, clip, isMoving }: View): number {
-    const [cut] = cuts;
-    if (!cut?.isSketch || cut.at !== 0) {
-      return 0;
+  /**
+   * The first shapes have another place: the ground of a page when one sees less of its boxes, and a row itself when it cuts
+   * off what has no room in it. Says where the others begin.
+   */
+  private behind({ isCut }: Part, drawn: Drawn, view: View, isComing: boolean): number {
+    const count = isCut ? drawn.own : isComing ? groundOf(drawn) : 0;
+    if (count > 0) {
+      const { x, y, scale, clip, isMoving, much } = view;
+      const place = this.places.add(x, y, scale, clip, isMoving, isCut ? much : 1);
+      this.shapes.copy(drawn.shapes, 0, count, place);
     }
-    this.shapes.copy(shapes, 0, cut.before, this.places.add(x, y, scale, clip, isMoving));
-    return cut.before;
+    return count;
   }
   /** Where one sees a row that code gives a place. Nothing, when it has none, or when that is out of sight. */
   private seated(
@@ -203,6 +208,9 @@ export class Composer {
   }
 }
 const NOTHING = new Shapes(1);
+/** So many shapes a page has below what code draws behind it. */
+const groundOf = ({ cuts: [cut] }: Drawn): number =>
+  cut?.isSketch && cut.at === 0 ? cut.before : 0;
 /** Whether code wants something inside of the box that it draws into. Whoever scrolls there sees it. */
 function isWithin({ w, h }: Part, seat: Seat | null | undefined): boolean {
   const [{ by = 0 }, [x = -1, y = -1]] = [seat ?? {}, seat?.at ?? []];

@@ -22,6 +22,8 @@
 | `same("Chats.List")`                                   | An object with all that this part needs                                                                                  |
 | Anything with `.disabled`                              | Nothing                                                                                                                  |
 
+**A sign says little to whoever can't see it.** So a button, a link or a switch that only shows one is called like its box: `"Open menu": button("☰")`. Where the same sign stands in each row of a list, code says whose it is: `More: { onPress: open, called: "Options for Passport" }`. [Which name one hears](accessibility.md#which-name-one-hears) has the rest.
+
 **All boxes of a page stand in one object, however deep they lie,** each by its name: `{ Title: ..., New: ... }`, and not `{ Head: { Title: ... } }`. Only the rows of a list, what lies on top, and a part used again have an object of their own. When two boxes have the same name, it's their address on the page: `"Head.New"`.
 
 ## A page with a state
@@ -94,7 +96,7 @@ const face = { src: person.photo, says: person.name };
 
 - **The picture fills its box,** cut to the round corners of that. With `fit: "whole"` one sees all of it.
 - **Until it has come, and with `src: null`, the first letter of `says` stands there.** So nobody ever sees a hole, and nothing moves when it comes.
-- **`says` is also what a screen reader says.** With `""`, the picture is only there for the eye. Beside a name, write `letter: person.name` in its place: one sees the letter, and nobody hears the name twice.
+- **`says` is also what a screen reader says.** With `""`, the picture is only there for the eye. Right beside a text with the same name, nobody hears that twice.
 - **A logo that one sees through** gets `letter: ""` as well. Otherwise its letter shows behind it in the HTML of a build, until the page runs.
 - **A server on another address** has to allow that a page draws its pictures: `Access-Control-Allow-Origin`. It also hears who looks at your page, and when. So a picture whose address comes from somebody else is better loaded by your own server, and shown from there.
 - **How large it can be** is one of the things that [it can't do yet](../README.md#what-it-cant-do-yet).
@@ -206,6 +208,7 @@ What lies on top is there as long as code gives it something, and gone with `nul
 const turn = (): void => set(({ open }) => ({ open: open === id ? null : id }));
 ```
 
+- **A note such as "Saved" is read out** to whoever can't see it, [once and by itself](accessibility.md#what-comes-by-itself).
 - **Give it an `onClose`,** and the page does the rest. A menu finds room for itself, closes with Escape and with a press beside it, and the arrow keys go through it. A dialog keeps the focus and gives it back. A screen reader hears at the button whether its menu is open.
 - **One menu is enough for all rows of a list.** It opens at the row that somebody has pressed, and `show` fills it for that one. [`demo/menus`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/menus/screen.ts) has three kinds of them.
 
@@ -255,7 +258,7 @@ play(element, chats, { skin: bones, checks: watch(console.warn) });
 The page then says what is wrong with it, and what to do. Each thing comes once, with the name of its box:
 
 - **Why it stays blank:** a number where text belongs, a value that code forgets or a server leaves out, an array without `each`, an element without a height, or a second page in the same document.
-- **Why nobody can use something:** a field without `onType`, a button without words, a menu that nobody can close.
+- **Why nobody can use something:** a field without `onType`, a button without words or one of which somebody only hears "Button 2", a menu that nobody can close.
 - **What costs too much, or looks wrong:** rows that run for nothing, a picture that one doesn't see, a style sheet that reaches in, or a box that covers a [chart](charts.md) or a [scene](scenes.md) behind the page.
 - **Which numbers are none:** a lane of a chart or a thing in a scene with `NaN`, or a lane that goes below 0.
 
@@ -287,6 +290,7 @@ It has to be what `show` says for the first state, in the same skin. `write` nee
 
 - **`sheets` are the same style sheets as `head`, but as data,** for whoever writes their elements themselves, for instance with another `media`. Each has its `rules`, and says with `when` whether it's only for the day or the night. Its element needs `data-qd`, and `data-colors` as well where `isColors` is true. By that, `play` finds it.
 - **Whatever one sees stays.** A picture that the browser has loaded already is there until the engine draws it itself.
+- **Its letters are as large as somebody has set them,** and one can have it translated, also before the script comes.
 - **So does what somebody has typed.** Code hears of it with `onType` as soon as it's there.
 - **It can be older than the script,** when a server or a browser has kept it. It says which version of this package has written it, and for which drawing. When one of both is another one by now, `play` writes the page anew.
 - **After a reload, the page begins where somebody was:** `play(element, chats, { skin: bones, at: history.state })`, with what `page.place()` has said before. Whoever has scrolled, pressed or typed before the script came stays where they are.
@@ -302,7 +306,7 @@ list.dataset.scrolled = list.scrollTop;
 
 ## Tests
 
-In a browser, a test finds what is on a page as a screen reader does: a button is a `button`, and a row of a list is a `listitem`. But a screen knows no browser. So a test can also call the functions of the state by themselves, and read a page as text:
+In a browser, a test finds what is on a page as a screen reader does: a button is a `button`, a row of a list is a `listitem`, and a button that shows only ☰ is [called like its box](accessibility.md#which-name-one-hears). But a screen knows no browser. So a test can also call the functions of the state by themselves, and read a page as text:
 
 ```ts
 const { body } = write(

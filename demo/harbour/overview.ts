@@ -80,7 +80,7 @@ const closeFrom =
 
 export function overviewOf(now: State, does: Does): Filled {
   const { quarter, pointed, thing } = now;
-  const city = sceneOf(now, does, { within: "Stage" });
+  const city = sceneOf(now, does, { within: "Air" });
   const isPlaying = quarter !== undefined;
   return fill(
     Harbour,

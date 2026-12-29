@@ -2,7 +2,7 @@
 
 ## What an app downloads
 
-[The small app](../README.md#use-it-in-an-app) is about 78 KB, compressed and with everything in it. An app loads only the parts that it imports:
+[The small app](../README.md#use-it-in-an-app) is about 86 KB, compressed and with everything in it. An app loads only the parts that it imports:
 
 - **An app that stays in `bones`** loads nothing of what goes beyond flat colors. A dressed look adds about 11 KB, and one in which [things have a thickness](looks.md#things-that-one-can-press), or panels stand at an angle, 6 KB more.
 - **What [code draws by itself](code.md#what-code-draws-by-itself)** adds about 10 KB, with light and glass. [A chart](charts.md) needs that as well, and is 19 KB more, with its ring and its meter. [A scene](scenes.md) is 16 KB more, and both together 32.
@@ -16,11 +16,11 @@
 - **Nothing runs while nothing changes.** There is no timer and no frame in a page at rest.
 - **One change is one picture,** however much comes in at once. Only rows that glide take a few more, for a quarter of a second.
 - **Only what is different is worked out again.** For a list, that needs items that get replaced and never changed: [Lists](code.md#lists).
-- **HTML comes first.** The browser shows the page as plain HTML, and the engine takes over as soon as it can. Without a graphics card, on paper, and in somebody's own colors, the HTML is the page.
+- **HTML comes first.** The browser shows the page as plain HTML, and the engine takes over as soon as it can. Without a graphics card, on paper, in somebody's own colors, and once it's translated, the HTML is the page.
 
 ## Long lists
 
-**Give the rows of a long list a height,** such as `row.many.high(72)`. From 200 rows on, only those around what one sees exist then, so a list of 1,000 costs no more than one of 200. That works for rows below each other. The browser's own search only finds words in rows that exist.
+**Give the rows of a long list a height,** such as `row.many.high(72)`. From 200 rows on, only those around what one sees exist then, so a list of 1,000 costs no more than one of 200. That works for rows below each other. The browser's own search only finds words in rows that exist. For whoever has larger letters, each row gets as high as its words, so up to 1,000 of them exist then. In a longer list, all rows stay equally high, and are as much higher as the letters are larger. What still has no room in one is cut off there.
 
 ## Measure it
 

@@ -1,0 +1,811 @@
+# Landing
+image "Logo"
+heading "quickdraw" level 1
+link "Home"
+link "Game"
+link "High Scores"
+link "Sign In"
+list "Page name"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+link "Flask"
+link "GitHub"
+main
+  group "Main"
+    image "Logo"
+    heading "quickdraw" level 2
+    paragraph "The realtime fullstack starter for quickdraw-core"
+    paragraph "What it has and is built with"
+    button "Play the demo"
+    link "View on GitHub"
+    heading "Everything wired, nothing hidden" level 2
+    list "Feature"
+      listitem
+        button "Feature title In three lines View the code"
+      listitem
+        button "Feature title In three lines View the code"
+      listitem
+        button "Feature title In three lines View the code"
+    heading "Zero to realtime in four commands" level 2
+    list "Command"
+      listitem "Command"
+      listitem "Command"
+      listitem "Command"
+    paragraph "# then make it yours — one script renames everything:"
+    link "GitHub"
+    link "quickdraw-core on npm"
+
+# Landing phone
+button "Menu"
+image "Logo"
+list "Page"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+link "Flask"
+link "GitHub"
+main
+  group "Main"
+    image "Logo"
+    heading "quickdraw" level 1
+    paragraph "The realtime fullstack starter for quickdraw-core"
+    paragraph "What it has and is built with"
+    button "Play the demo"
+    link "View on GitHub"
+    heading "Everything wired, nothing hidden" level 2
+    list "Feature"
+      listitem
+        button "Feature title In three lines View the code"
+      listitem
+        button "Feature title In three lines View the code"
+      listitem
+        button "Feature title In three lines View the code"
+    heading "Zero to realtime in four commands" level 2
+    list "Command"
+      listitem "Command"
+      listitem "Command"
+      listitem "Command"
+    paragraph "# then make it yours — one script renames everything:"
+    link "GitHub"
+    link "quickdraw-core on npm"
+
+# Sign in
+main
+  heading "Welcome" level 1
+  paragraph "Sign in to Quickdraw"
+  button "Continue with Google"
+  button "Continue with Discord"
+  button "Continue with GitHub"
+  paragraph "or"
+  button "Continue as demo user"
+  paragraph "Development only — sign in as a seeded demo account"
+
+# Sign in phone
+main
+  heading "Welcome" level 1
+  paragraph "Sign in to Quickdraw"
+  button "Continue with Google"
+  button "Continue with Discord"
+  button "Continue with GitHub"
+  paragraph "or"
+  button "Continue as demo user"
+  paragraph "Development only — sign in as a seeded demo account"
+
+# Signing in
+main "Signing in"
+  image "Wait"
+  paragraph "Completing sign in..."
+
+# Signing in phone
+main "Signing in phone"
+  image "Wait"
+  paragraph "Completing sign in..."
+
+# Sign in required
+image "Logo"
+heading "quickdraw" level 1
+link "Home"
+link "Game"
+link "High Scores"
+link "Sign In"
+list "Page name"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+link "Flask"
+link "GitHub"
+main
+  image "Lock"
+  heading "Sign In Required" level 2
+  paragraph "Please sign in to view this page"
+  button "Sign In"
+
+# Sign in required phone
+button "Menu"
+image "Logo"
+list "Page"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+link "Flask"
+link "GitHub"
+main
+  image "Lock"
+  heading "Sign In Required" level 1
+  paragraph "Please sign in to view this page"
+  button "Sign In"
+
+# Not found
+image "Logo"
+heading "quickdraw" level 1
+link "Home"
+link "Game"
+link "High Scores"
+link "Sign In"
+list "Page name"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+link "Flask"
+link "GitHub"
+main
+  image "Magnifier"
+  heading "Not Found" level 2
+  paragraph "The page you're looking for doesn't exist"
+  button "Go Home"
+
+# Not found phone
+button "Menu"
+image "Logo"
+list "Page"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+link "Flask"
+link "GitHub"
+main
+  image "Magnifier"
+  heading "Not Found" level 1
+  paragraph "The page you're looking for doesn't exist"
+  button "Go Home"
+
+# Your chats
+image "Logo"
+heading "quickdraw" level 1
+link "Home"
+link "Chats"
+button "Fold"
+list "Recent chat"
+  listitem
+    link "Weekend"
+  listitem
+    link "Weekend"
+  listitem
+    link "Weekend"
+link "Game"
+link "High Scores"
+button "Ben ben@example.com"
+list "Page name"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+link "Flask"
+link "GitHub"
+main
+  group "Main"
+    heading "Your Chats" level 2
+    button "New Chat"
+    list "Chat"
+      listitem
+        button "Weekend 3 members · Last message 12/26/2026"
+      listitem
+        button "Weekend 3 members · Last message 12/26/2026"
+      listitem
+        button "Weekend 3 members · Last message 12/26/2026"
+
+# Your chats phone
+button "Menu"
+image "Logo"
+list "Page"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+link "Flask"
+link "GitHub"
+main
+  group "Main"
+    heading "Your Chats" level 1
+    button "New Chat"
+    list "Chat"
+      listitem
+        button "Weekend 3 members · Last message 12/26/2026"
+      listitem
+        button "Weekend 3 members · Last message 12/26/2026"
+      listitem
+        button "Weekend 3 members · Last message 12/26/2026"
+
+# One chat
+image "Logo"
+heading "quickdraw" level 1
+link "Home"
+link "Chats"
+button "Fold"
+list "Recent chat"
+  listitem
+    link "Weekend"
+  listitem
+    link "Weekend"
+  listitem
+    link "Weekend"
+link "Game"
+link "High Scores"
+button "Ben ben@example.com"
+list "Page name"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+link "Flask"
+link "GitHub"
+main
+  group "Messages"
+    list "Message"
+      listitem
+        "Ada"
+        "See you tomorrow at nine"
+        "10:42"
+      listitem
+        "Ada"
+        "See you tomorrow at nine"
+        "10:42"
+      listitem
+        "Ada"
+        "See you tomorrow at nine"
+        "10:42"
+    list "My message"
+      listitem
+        "Ben"
+        "I'll bring the tent"
+        "10:43"
+      listitem
+        "Ben"
+        "I'll bring the tent"
+        "10:43"
+      listitem
+        "Ben"
+        "I'll bring the tent"
+        "10:43"
+  textbox "Type a message..."
+  button "Send"
+heading "Weekend" level 2
+button "Rename"
+textbox "Enter username"
+button "Add"
+group "Members"
+  list "Member"
+    listitem
+      "Ada"
+      "Admin"
+      button "Remove"
+    listitem
+      "Ada"
+      "Admin"
+      button "Remove"
+    listitem
+      "Ada"
+      "Admin"
+      button "Remove"
+button "Delete Chat"
+
+# One chat phone
+button "Menu"
+image "Logo"
+list "Page"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+link "Flask"
+link "GitHub"
+button "Info"
+main "One chat phone"
+  group "Messages"
+    list "Message"
+      listitem
+        "Ada"
+        "See you tomorrow at nine"
+        "10:42"
+      listitem
+        "Ada"
+        "See you tomorrow at nine"
+        "10:42"
+      listitem
+        "Ada"
+        "See you tomorrow at nine"
+        "10:42"
+    list "My message"
+      listitem
+        "Ben"
+        "I'll bring the tent"
+        "10:43"
+      listitem
+        "Ben"
+        "I'll bring the tent"
+        "10:43"
+      listitem
+        "Ben"
+        "I'll bring the tent"
+        "10:43"
+  textbox "Type a message..."
+  button "Send"
+
+# Profile
+image "Logo"
+heading "quickdraw" level 1
+link "Home"
+link "Chats"
+button "Fold"
+list "Recent chat"
+  listitem
+    link "Weekend"
+  listitem
+    link "Weekend"
+  listitem
+    link "Weekend"
+link "Game"
+link "High Scores"
+button "Ben ben@example.com"
+list "Page name"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+link "Flask"
+link "GitHub"
+main
+  group "Main"
+    heading "Profile" level 2
+    heading "Ben" level 2
+    button "Edit"
+    paragraph "ben@example.com"
+    heading "Public Profile" level 2
+    paragraph "This is how others see your profile. Your email is not visible to other users."
+    paragraph "Your display name is shown to other players in chats, in the game, and on the high-scores board."
+
+# Profile phone
+button "Menu"
+image "Logo"
+list "Page"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+link "Flask"
+link "GitHub"
+main
+  group "Main"
+    heading "Profile" level 1
+    heading "Ben" level 2
+    button "Edit"
+    paragraph "ben@example.com"
+    heading "Public Profile" level 2
+    paragraph "This is how others see your profile. Your email is not visible to other users."
+    paragraph "Your display name is shown to other players in chats, in the game, and on the high-scores board."
+
+# Account
+image "Logo"
+heading "quickdraw" level 1
+link "Home"
+link "Chats"
+button "Fold"
+list "Recent chat"
+  listitem
+    link "Weekend"
+  listitem
+    link "Weekend"
+  listitem
+    link "Weekend"
+link "Game"
+link "High Scores"
+button "Ben ben@example.com"
+list "Page name"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+link "Flask"
+link "GitHub"
+main
+  group "Main"
+    heading "Account Settings" level 2
+    paragraph "Email"
+    paragraph "ben@example.com"
+    paragraph "Display Name"
+    paragraph "Ben"
+    switch "Notifications"
+    paragraph "Receive notifications for new messages"
+    switch "Dark Mode"
+    paragraph "Currently always enabled"
+    paragraph "Connected Accounts"
+    button "Manage"
+    paragraph "Log out from all browsers and devices"
+    button "Sign Out All Devices"
+    paragraph "Permanently delete your account and all data"
+    button "Delete"
+
+# Account phone
+button "Menu"
+image "Logo"
+list "Page"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+link "Flask"
+link "GitHub"
+main
+  group "Main"
+    heading "Account Settings" level 1
+    paragraph "Email"
+    paragraph "ben@example.com"
+    paragraph "Display Name"
+    paragraph "Ben"
+    switch "Notifications"
+    paragraph "Receive notifications for new messages"
+    switch "Dark Mode"
+    paragraph "Currently always enabled"
+    paragraph "Connected Accounts"
+    button "Manage"
+    paragraph "Log out from all browsers and devices"
+    button "Sign Out All Devices"
+    paragraph "Permanently delete your account and all data"
+    button "Delete"
+
+# Game
+main
+  image "Logo"
+  heading "quickdraw" level 1
+  link "Home"
+  link "Chats"
+  button "Fold"
+  list "Recent chat"
+    listitem
+      link "Weekend"
+    listitem
+      link "Weekend"
+    listitem
+      link "Weekend"
+  link "Game"
+  link "High Scores"
+  button "Ben ben@example.com"
+  list "Page name"
+    listitem
+      button "Page name ⌄"
+    listitem
+      button "Page name ⌄"
+    listitem
+      button "Page name ⌄"
+  link "Flask"
+  link "GitHub"
+  heading "Leaderboard" level 2
+  list "Snake"
+    listitem
+      "1. Ada"
+      "21 ms"
+      "148"
+    listitem
+      "1. Ada"
+      "148"
+    listitem
+      "1. Ada"
+      "21 ms"
+      "148"
+  button "💬 3"
+
+# Game phone
+main
+  button "Menu"
+  image "Logo"
+  list "Page"
+    listitem
+      button "Page ⌄"
+    listitem
+      button "Page ⌄"
+    listitem
+      button "Page ⌄"
+  link "Flask"
+  link "GitHub"
+  heading "Leaderboard" level 1
+  list "Snake"
+    listitem
+      "1. Ada"
+      "21 ms"
+      "148"
+    listitem
+      "1. Ada"
+      "148"
+    listitem
+      "1. Ada"
+      "21 ms"
+      "148"
+  button "💬 3"
+
+# High scores
+image "Logo"
+heading "quickdraw" level 1
+link "Home"
+link "Chats"
+button "Fold"
+list "Recent chat"
+  listitem
+    link "Weekend"
+  listitem
+    link "Weekend"
+  listitem
+    link "Weekend"
+link "Game"
+link "High Scores"
+button "Ben ben@example.com"
+list "Page name"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+link "Flask"
+link "GitHub"
+main
+  group "Main"
+    image "Cup"
+    heading "High Scores" level 2
+    paragraph "Player"
+    paragraph "Best"
+    list "Run"
+      listitem
+        "1"
+        "Ada"
+        "Guest"
+        "148"
+      listitem
+        "1"
+        "Ada"
+        "148"
+      listitem
+        "1"
+        "Ada"
+        "Guest"
+        "148"
+
+# High scores phone
+button "Menu"
+image "Logo"
+list "Page"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+link "Flask"
+link "GitHub"
+main
+  group "Main"
+    image "Cup"
+    heading "High Scores" level 1
+    paragraph "Player"
+    paragraph "Best"
+    list "Run"
+      listitem
+        "1"
+        "Ada"
+        "Guest"
+        "148"
+      listitem
+        "1"
+        "Ada"
+        "148"
+      listitem
+        "1"
+        "Ada"
+        "Guest"
+        "148"
+
+# Discord
+main "Discord"
+
+# Discord phone
+main "Discord phone"
+
+# Services
+image "Shield"
+heading "Admin" level 1
+list "Service"
+  listitem
+    link "Service"
+  listitem
+    link "Service"
+  listitem
+    link "Service"
+link "Back to App"
+list "Page name"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+link "Flask"
+link "GitHub"
+main
+  group "Main"
+    heading "Admin Dashboard" level 2
+    paragraph "Manage your application services and data."
+    list "Service card"
+      listitem
+        button "Service name Manage entries"
+      listitem
+        button "Service name Manage entries"
+      listitem
+        button "Service name Manage entries"
+
+# Services phone
+button "Menu"
+image "Logo"
+list "Page"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+link "Flask"
+link "GitHub"
+main
+  group "Main"
+    heading "Admin Dashboard" level 1
+    paragraph "Manage your application services and data."
+    list "Service card"
+      listitem
+        button "Service name Manage entries"
+      listitem
+        button "Service name Manage entries"
+      listitem
+        button "Service name Manage entries"
+
+# One service
+image "Shield"
+heading "Admin" level 1
+list "Service"
+  listitem
+    link "Service"
+  listitem
+    link "Service"
+  listitem
+    link "Service"
+link "Back to App"
+list "Page name"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+  listitem
+    button "Page name ⌄"
+link "Flask"
+link "GitHub"
+main
+  group "Main"
+    heading "Service name" level 2
+    paragraph "How many entries"
+    button "Add New"
+    paragraph "ID"
+    list "Column name"
+      listitem
+        button "Column name"
+      listitem
+        button "Column name"
+      listitem
+        button "Column name"
+    list "Entry"
+      listitem
+        button "Its ID Value"
+      listitem
+        button "Its ID Value"
+      listitem
+        button "Its ID Value"
+    button "20 ⌄"
+    paragraph "1–20 of 57"
+    button "Back"
+    button "Next"
+heading "Details" level 2
+button "Close"
+group "Fields"
+  paragraph "ID"
+  paragraph "Its ID"
+  list "Field"
+    listitem
+      "Label"
+      "Value"
+    listitem
+      textbox "New value"
+    listitem
+      "Label"
+      "Value"
+button "Edit"
+button "Delete"
+
+# One service phone
+button "Menu"
+image "Logo"
+list "Page"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+  listitem
+    button "Page ⌄"
+link "Flask"
+link "GitHub"
+button "Info"
+main
+  group "Main"
+    heading "Service name" level 1
+    paragraph "How many entries"
+    button "Add New"
+    paragraph "ID"
+    list "Column name"
+      listitem
+        button "Column name"
+      listitem
+        button "Column name"
+      listitem
+        button "Column name"
+    list "Entry"
+      listitem
+        button "Its ID Value"
+      listitem
+        button "Its ID Value"
+      listitem
+        button "Its ID Value"
+    button "20 ⌄"
+    paragraph "1–20 of 57"
+    button "Back"
+    button "Next"
+

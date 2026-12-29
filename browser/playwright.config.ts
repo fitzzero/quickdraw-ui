@@ -29,6 +29,8 @@ const FIREFOX = { "webgl.force-enabled": true };
 export default defineConfig({
   testDir: ".",
   outputDir: "../test-results",
+  // What a test writes down stands beside it, so somebody can read it.
+  snapshotPathTemplate: "{testDir}/{arg}{ext}",
   fullyParallel: true,
   // On CI nobody else needs the machine. One for each core is a little quicker there than one less, and more of them aren't.
   workers: isCi ? CORES : Math.ceil(CORES / 2),

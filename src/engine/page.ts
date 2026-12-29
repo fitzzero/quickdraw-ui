@@ -4,7 +4,7 @@
 import { entryAt, find, hasIn, partOf } from "#bones/address";
 import { isUndrawn } from "#bones/names";
 import { type Needed, needs } from "#bones/needs";
-import { isSmall, type Sits, sitsAt, type Way } from "#bones/place";
+import { isPicture, isSmall, type Sits, sitsAt, type Way } from "#bones/place";
 import {
   BACK_END,
   type Box,
@@ -15,6 +15,8 @@ import {
   type Side,
   type Tree,
 } from "#bones/tree";
+import { type Around, aroundIn, holdsIn, isKeeping, movesOf, OUTSIDE } from "#engine/around";
+import { type Draft, keepRoom, letGrow } from "#engine/grow";
 import { forLong, highWith, longOf } from "#engine/lines";
 import { isIn, isList, type Node, nodeAt, read, standsBeside, wayTo } from "#engine/nodes";
 import { type Full, lookOf, type Seen, type Skin } from "#skin/skin";
@@ -59,6 +61,18 @@ export interface Cell {
   readonly size: readonly [wide: number, high: number];
   /** So large it is at least, although it holds others. On a board, all of those can be hidden. */
   readonly least?: number;
+  /**
+   * Its letters are larger than the drawing knows, and nothing in it scrolls. So it's always as high as what is in it. The
+   * height that the drawing says is in `tall` then, and only the least that it gets.
+   */
+  readonly grows?: boolean;
+  readonly tall?: number;
+  /** Such a row, with words in it: what has no room any more goes on in a new line. */
+  readonly wraps?: boolean;
+  /** In one of those, it takes the rest of a line, but not less than this. In a column, a picture does so with its height. */
+  readonly wants?: number;
+  /** It lies on top and is wider than somebody has drawn it, but it leaves so much room free. */
+  readonly over?: { readonly drawn: number; readonly free: number } | undefined;
   /** Where nothing is said, a small box in a row stands in the middle. */
   readonly sits: readonly [across: Sits, down: Sits];
   /**
@@ -154,16 +168,7 @@ export function prepareFor(tree: Tree, screen: string, skin: Skin, code: Needed 
   let count = 0;
   const hasCode = code !== null;
   const book = { tree, skin, paths: pathsOf(tree, skin), next: () => count++, hasCode };
-  const around: Around = {
-    depth: 0,
-    place: 0,
-    isInOver: false,
-    isInLow: false,
-    isShared: false,
-    isWide: true,
-    isInRow: false,
-  };
-  return { screen: path, skin, ...listOf(book, box, code ?? undefined, around) };
+  return { screen: path, skin, ...listOf(book, box, code ?? undefined, OUTSIDE) };
 }
 /** Only a skin that names single boxes has to know where they are. */
 const pathsOf = (tree: Tree, { boxes }: Skin): ReadonlyMap<Box, string> =>
@@ -176,19 +181,6 @@ interface Book {
   readonly next: () => number;
   /** Without any code, as on a board, nobody gives a box a place, and all of them stand where the layout has them. */
   readonly hasCode: boolean;
-}
-
-/** What a box gets from those around it. */
-interface Around {
-  readonly depth: number;
-  readonly place: number;
-  readonly isInOver: boolean;
-  readonly isInLow: boolean;
-  readonly isShared: boolean;
-  /** Its width comes from outside as well, and doesn't follow from what is in it. */
-  readonly isWide: boolean;
-  /** The boxes around it go from left to right. */
-  readonly isInRow: boolean;
 }
 
 /** The boxes of a screen, or of one row: as they're written, then what lies over what, then in line. */
@@ -217,7 +209,6 @@ function listOf(book: Book, first: Box, code: Needed | undefined, around: Around
     reach: Math.max(...cells.map(({ look }) => look.reach ?? 0)),
   };
 }
-type Draft = { -readonly [K in keyof Cell]: Cell[K] };
 /**
  * Whatever code gives a place has a number for that. So has all that is on it, but for what scrolls in there. Those numbers
  * come behind the ones of the boxes that scroll.
@@ -248,6 +239,8 @@ function stand(cells: readonly Draft[], { at, beside }: Node): void {
   // It's open for one row only. So a second box counts when it's in the same one, or in none.
   const [row = []] = all.map((one) => one.at).sort((one, other) => other.length - one.length);
   cell.stands = all.filter((one) => one.at.slice(0, -1).every((number, k) => number === row[k]));
+  // How wide it may get there, beside.ts says.
+  cell.over = undefined;
 }
 /** The numbers of a box in the rows of a list. */
 function numbersIn({ cells }: Cells, [...names]: readonly string[]): readonly number[] {
@@ -311,8 +304,11 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   node.at = cell.at;
   const isWide = around.isWide && fillsAcross(cell, parent);
   if (parent && isList(node)) {
-    const rows = listOf(book, node.box, node.needed, { ...around, isShared: false, isWide });
-    cells.push(wholeList(cell, rows, parent, around.isWide));
+    const inRow = { ...around, isShared: false, isKept: false, isWide };
+    const rows = listOf(book, node.box, node.needed, inRow);
+    const list = wholeList(cell, rows, parent, around.isWide);
+    cells.push(list);
+    letGrow(book.skin, list, rows.cells, [0], around.isTaking);
     return;
   }
   cells.push(cell);
@@ -323,21 +319,30 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
     cell.rolls = place;
   }
   const inner = {
-    depth: around.depth + (cell.isBare ? 0 : 1),
-    place,
-    isInOver: around.isInOver || cell.box.over !== undefined,
-    isInLow: (around.isInLow || isLow(cell, book.skin)) && !cell.box.scrolls,
-    isShared: false,
-    isWide: isWide || cell.size[0] >= 0,
-    isInRow: cell.along === 0,
+    ...aroundIn(cell, { ...around, place, isWide }),
+    isHeld: false,
+    isKept: isKeeping(book.skin, cell, around),
   };
   for (const kid of node.inside) {
-    lineUp(book, cells, kid, { ...inner, isShared: rests > 1 && kid.whole.rest === true }, cell);
+    const isHeld = holdsIn(book.skin, node, inner.isKept, kid);
+    const isShared = rests > 1 && kid.whole.rest === true;
+    lineUp(book, cells, kid, { ...inner, isHeld, isShared }, cell);
   }
   cell.shrinks ||= holdsShrinking(cell, node, cells);
+  if (cell.shrinks && around.isKept) {
+    keepRoom(book.skin, cell);
+  }
+  const kids = node.inside.map(({ at }) => at);
+  letGrow(book.skin, cell, cells, kids, inner.isTaking);
   for (const kid of node.over) {
     // What lies over a box that scrolls stays where it is.
-    lineUp(book, cells, kid, { ...inner, place: around.place, isInLow: false }, cell);
+    lineUp(
+      book,
+      cells,
+      kid,
+      { ...inner, place: around.place, isInLow: false, isKept: false, isTaking: false },
+      cell,
+    );
   }
   cell.end = cells.length;
 }
@@ -355,11 +360,6 @@ function fillsAcross({ box, sits }: Pick<Cell, "box" | "sits">, around: Cell | u
   const isInRow = around?.along === 0 && box.over === undefined;
   return !around || (isInRow ? box.rest === true : sits[0] === "fill");
 }
-/** A row lower than this has room for two lines of text, but not for names and wide margins. */
-const LOW = 100;
-const isLow = ({ along, size: [, high] }: Cell, { larger = 1 }: Skin): boolean =>
-  along === 0 && high >= 0 && high < LOW * larger;
-
 function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cell): Draft {
   const { tree, skin, paths } = book;
   const [part, box] = [partOf(tree, node.box), node.whole];
@@ -372,11 +372,12 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
   const isBeside = parent !== undefined && standsBeside(box);
   const sits = isBeside ? sitsBeside(box) : sitsOf(box, holds, around, parent !== undefined);
   const isWide = fillsAcross({ box, sits }, parent);
+  const up = parent?.at ?? -1;
   return {
     id: book.next(),
     at,
     end: at + 1,
-    up: parent?.at ?? -1,
+    up,
     within: -1,
     box,
     ...lookAndSize(skin, seen, { ...around, across: sits[0] }, isPage),
@@ -387,8 +388,7 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     carries: node.over.length > 0,
     isShared: around.isShared,
     isDialog: isDialogOf(tree, part, box, sits, parent),
-    scrolls: scrollsOf(node, holds, parent !== undefined),
-    shrinks: box.scrolls !== undefined && holds && !box.row,
+    ...movesOf(skin, node, around, { up, sits }),
     named: skin.names && namedAt({ ...seen, isWide, isBeside }, isPage),
     sits,
     place: around.place,
@@ -398,24 +398,6 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
 }
 const isDialogOf = (tree: Tree, part: Box, box: Box, sits: Cell["sits"], parent?: Cell): boolean =>
   parent?.box.kind === "screen" && takesOver(box, sits) && canBeUsed(tree, part);
-/** Without a box in it that scrolls, an overlay scrolls as a whole when the window gets too small. */
-const scrollsOf = (node: Node, holds: boolean, hasParent: boolean): boolean =>
-  (node.whole.scrolls !== undefined && holds) ||
-  (hasParent &&
-    node.whole.over !== undefined &&
-    !isList(node) &&
-    node.inside.length > 0 &&
-    !hasDownScroller(node));
-/** Whether a box inside of it already scrolls from top to bottom. */
-const hasDownScroller = ({ inside }: Node): boolean =>
-  inside.some(
-    (kid) =>
-      !isList(kid) &&
-      ((kid.whole.scrolls !== undefined &&
-        !kid.whole.row &&
-        kid.inside.length + kid.over.length > 0) ||
-        hasDownScroller(kid)),
-  );
 /** A text or title that stands in the middle of its box centers its lines, too. */
 function lookFor(skin: Skin, seen: Seen, across: Sits): Full {
   const { box, holds, depth } = seen;
@@ -470,15 +452,12 @@ function lookAndSize(
     ...(!holds && { rolls: 0, upTo }),
   };
 }
-/** What holds words grows with them. `lines` says how high those of a field are. */
-const sizeOf = ({ kind, wide = -1, high }: Box, { larger = 1 }: Skin, lines = -1): Cell["size"] => [
-  wide,
-  high === undefined
-    ? lines
-    : kind === "picture" || kind === "model"
-      ? high
-      : Math.round(high * larger),
-];
+/** What holds words grows with them, and never gets lower than it's drawn. `lines` says how high those of a field are. */
+const sizeOf = (box: Box, { larger = 1 }: Skin, lines = -1): Cell["size"] => {
+  const { wide = -1, high } = box;
+  const by = isPicture(box.kind) ? 1 : Math.max(1, larger);
+  return [wide, high === undefined ? lines : Math.round(high * by)];
+};
 /** A list as one box. What the drawing says about a size counts for each of its rows. */
 function wholeList(cell: Cell, rows: Cells, parent: Cell, isWide: boolean): Draft {
   const { along, look } = parent;
@@ -551,6 +530,9 @@ export function scrollerOf({ cells, scrollers, placed }: Cells, place: number): 
 }
 /** Whether it's a field for many lines. When there are more of them than fit, they roll in it. */
 export const isRolling = ({ rolls }: Cell): boolean => rolls !== undefined;
+/** Whether one sees words in it that stand on the page. In a field, somebody types them, and a picture's are only heard. */
+export const showsWords = ({ box, holds, rows }: Cell): boolean =>
+  !rows && !holds && box.kind !== "field" && !isPicture(box.kind);
 /** Both of these move what is in them, and cut it off at their edges. */
 const hasPlace = (cell: Cell): boolean => isScroller(cell) || isRolling(cell);
 /** Whether its padding stands one step further in. No other box gets smaller than its padding. */
@@ -601,8 +583,10 @@ export const isRaised = (cell: Cell): boolean => {
   return cell.carries || cell.rows !== undefined || isScroller(cell) || isSwitch || isFace(cell);
 };
 /** The least a box gets in one direction, when the drawing gives it no size there. */
-export const leastOf = ({ size, holds, look, least = 0 }: Cell, way: Way): number =>
-  size[way] >= 0 ? 0 : holds ? least : way === 0 ? look.wide : look.high;
+export const leastOf = ({ size, holds, look, least = 0, tall = 0 }: Cell, way: Way): number =>
+  size[way] >= 0
+    ? 0
+    : Math.max(way === 0 ? 0 : tall, holds ? least : way === 0 ? look.wide : look.high);
 
 /** Whether somebody can use a box, or something in it. A button can be a part from elsewhere. */
 const canBeUsed = (tree: Tree, box: Box): boolean => hasIn(tree, box, ({ kind }) => isUsed(kind));

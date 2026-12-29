@@ -5,8 +5,7 @@
 // It isn't a second React. Every box has its element from the start, hidden while it isn't there, so
 // `follow` only writes what is different. Rows are the only thing that comes, goes and moves. Of a long
 // list, only those around what one sees are there. In the place of the others there's nothing but room.
-import type { Spot } from "#engine/flesh";
-import { givenTo, newPart, type Part, rowsOf, take } from "#engine/given";
+import { givenTo, newPart, type Part, rowsOf, type Spot, take } from "#engine/given";
 import { type Id, List } from "#engine/list";
 import {
   canLift,
@@ -16,8 +15,11 @@ import {
   isInHanging,
   isLifted,
   type Page,
+  showsWords,
 } from "#engine/page";
 import {
+  type Attributes,
+  canChange,
   labelOf,
   levelsOf,
   listNameOf,
@@ -32,12 +34,12 @@ import { Fields } from "#web/fields";
 import { focusedIn, focusFirst, GONE, isMarked, moveBefore } from "#web/focus";
 import { setAll, setStop, setStops, sightOf } from "#web/rows";
 import { Sight } from "#web/still";
+import { newIn, writeWords } from "#web/words";
 
 /** So many rows of a long list stand on paper at most. */
 const PRINT_MOST = 2000;
 
-export type { Spot } from "#engine/flesh";
-export type { Part } from "#engine/given";
+export type { Part, Spot } from "#engine/given";
 /** What is different on a page now, and has to be drawn. */
 export interface Change {
   readonly parts: Set<Part>;
@@ -87,6 +89,8 @@ export class Twin {
   readonly since = new WeakMap<Element, number>();
   /** Somebody may be able to use something now that wasn't there before, or nothing any more. */
   private isUsedAnew = true;
+  /** Others write into this page as well, such as a translator. So of all that it says, only what is new gets written. */
+  isForeign = false;
   /** How much room there is above a row, for others that aren't there. */
   private readonly rooms = new WeakMap<Part, number>();
   /** What one saw before the change that is going on. */
@@ -429,9 +433,10 @@ export class Twin {
     return row && this.elementAt(row, 0);
   }
   private followPart(part: Part, values: unknown, change: Change): void {
+    const { cells } = part.list;
+    const before = this.isForeign ? cells.map((cell) => heardOf(part, cell)) : [];
     const changed = take(part, values);
     this.faces?.checks?.part(part);
-    const { cells } = part.list;
     for (const at of changed) {
       this.tell(part, cells[at] as Cell);
       change.parts.add(part);
@@ -439,11 +444,11 @@ export class Twin {
     }
     for (const cell of cells) {
       if (cell.rows) {
-        this.followRows(part, cell, change);
-      } else if (cell.needed && this.say(part, cell)) {
+        this.followRows(part, cell, change, before[cell.at]);
+      } else if (canChange(cell) && this.say(part, cell, before[cell.at])) {
         change.parts.add(part);
       }
-      if (cell.isDialog && changed.length > 0) {
+      if (cell.isDialog && changed.some((at) => at >= cell.at && at < cell.end)) {
         this.coverOf(part, cell).setAttribute("aria-label", labelOf(part, cell));
       }
     }
@@ -458,17 +463,8 @@ export class Twin {
   /** Whether a box is there, and its words. */
   private tell(part: Part, cell: Cell): void {
     this.turn(this.coverOf(part, cell), part.isThere[cell.at] === true);
-    const { kind } = cell.box;
-    if (cell.rows || cell.holds || kind === "field" || kind === "picture" || kind === "model") {
-      return;
-    }
-    const element = this.elementAt(part, cell.at);
-    const { firstChild } = element.firstElementChild ?? element;
-    const words = part.words[cell.at] ?? "";
-    if (!(firstChild instanceof Text)) {
-      (element.firstElementChild ?? element).textContent = words;
-    } else if (firstChild.data !== words) {
-      firstChild.data = words;
+    if (showsWords(cell)) {
+      writeWords(this.elementAt(part, cell.at), part.words[cell.at]);
     }
   }
   /** Lets a box come or go. */
@@ -488,12 +484,13 @@ export class Twin {
   tellMenus(row: Part): void {
     for (const cell of row.list.cells) {
       if (cell.menus) {
-        this.say(row, cell);
+        const { "aria-expanded": isOpen, "aria-controls": menu } = saidOf(row, cell);
+        setAll(this.elementAt(row, cell.at), { "aria-expanded": isOpen, "aria-controls": menu });
       }
     }
   }
   /** What else an element says, such as whether a button can be pressed. Says whether it looks different. */
-  private say(part: Part, cell: Cell): boolean {
+  private say(part: Part, cell: Cell, before?: Attributes): boolean {
     const { box, at, holds } = cell;
     const isField = box.kind === "field";
     if (isField && holds) {
@@ -501,17 +498,17 @@ export class Twin {
       return false;
     }
     const element = (isField ? this.fields : this).elementAt(part, at);
-    const isOther = setAll(element, saidOf(part, cell));
+    const isOther = setAll(element, newIn(saidOf(part, cell), before));
     this.isUsedAnew ||= isOther;
     const isShown = isFace(cell) && this.faces?.follow(this, part, cell) === true;
     return (isField && this.fields.write({ part, at })) || isOther || isShown;
   }
-  private followRows(part: Part, cell: Cell, change: Change): void {
+  private followRows(part: Part, cell: Cell, change: Change, before?: Attributes): void {
     const { at } = cell;
     const list = this.listAt(part, at) as List;
     const { rows, isLong } = list;
     const old = this.give(part, cell, change);
-    setAll(this.elementAt(part, at), listNameOf(part, cell));
+    setAll(this.elementAt(part, at), newIn(listNameOf(part, cell), before));
     if (list.hasNewEnd) {
       this.came.add(this.elementAt(part, at));
     }
@@ -616,3 +613,7 @@ export class Twin {
 }
 const pixels = (room: number): string => (room > 0 ? `${room}px` : "");
 const NOTHING: Change = { parts: new Set(), isMoved: false };
+
+/** All that an element says beside its words. */
+const heardOf = (part: Part, cell: Cell): Attributes =>
+  cell.rows ? listNameOf(part, cell) : canChange(cell) ? saidOf(part, cell) : {};
