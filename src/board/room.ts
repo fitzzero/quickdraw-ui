@@ -25,7 +25,7 @@ import { whyHeld } from "#board/held";
 import { wrongTreeSize } from "#board/limits";
 import { followInRoom, keptOf, type Tree } from "#board/room-follow";
 import { signed } from "#board/signed";
-import { type Read, readStored, stored } from "#board/stored";
+import { type Done, doneIn, doneSaid, keyOf, type Read, readStored, stored } from "#board/stored";
 import { doneOf, type Moved, now, type Spot } from "#board/stroke";
 import { isAboutGone, serverAddedPathsOf, takeRoomChanges } from "#board/transport";
 import type { Answer, Beside, Hand, MovedStroke, Sent, Start, Stroke, Who } from "#board/wire";
@@ -144,19 +144,6 @@ function loadPriorMoved(start: Start, sinceN: number): PriorMoved[] {
   return out;
 }
 
-function loadPriorDone(start: Start, sinceN: number): Map<string, number> {
-  const byId = new Map<string, number>();
-  const raw = start.done ?? [];
-  const base = start.n - raw.length + 1;
-  for (const [index, id] of raw.entries()) {
-    const n = base + index;
-    if (n > sinceN) {
-      byId.set(id, n);
-    }
-  }
-  return byId;
-}
-
 /** The server's side of one board: the drawing, the order, who has what in hand. */
 export class Room {
   tree: Tree;
@@ -170,12 +157,12 @@ export class Room {
   readonly notes = new Map<string, ActiveNote>();
   private sinceN: number;
   private readonly priorMoved: PriorMoved[];
-  private readonly priorDone: Map<string, number>;
+  private priorDone: readonly Done[];
   private readonly runs: readonly (readonly [number, string])[];
   private readonly kept: Kept[] = [];
   private readonly busy = new Map<string, Held>();
   private readonly passed = new Set<string>();
-  /** What this run has refused, by the number of the stroke. */
+  /** What this run has refused, by `keyOf` the stroke. */
   private readonly refusals = new Map<string, Answered>();
   /** The board as it came. All that counts of it here is what nobody could read. */
   private readonly came: Read;
@@ -200,7 +187,7 @@ export class Room {
     this.sinceN =
       start.since === undefined ? start.n : Math.min(start.n, Math.max(minSince, start.since));
     this.priorMoved = loadPriorMoved(start, this.sinceN);
-    this.priorDone = loadPriorDone(start, this.sinceN);
+    this.priorDone = doneIn(start).filter(({ n }) => n > this.sinceN);
     this.runs = nextRuns(start.runs, start.n, Math.random().toString(36).slice(2, 8));
     applyBeside(start.beside, this.places, this.notes);
   }
@@ -251,7 +238,7 @@ export class Room {
   /** The same stroke can arrive twice. Whoever was told no has perhaps drawn it anew by now. */
   private saidTo(sent: Sent, by: Who): Answered | undefined {
     const stroke = this.findAlready(sent, by);
-    return stroke ? { stroke, wrong: [] } : this.refusals.get(sent.id);
+    return stroke ? { stroke, wrong: [] } : this.refusals.get(keyOf(sent));
   }
 
   /** What a person's page says beside the drawing, with nobody's name but their own. */
@@ -270,7 +257,7 @@ export class Room {
     const there = new Map(this.notes);
     moveBesideState(moved, new Map(), there);
     const undoing = {
-      ...{ timeline, undone, isRefused: this.refusals.has(undoes), back },
+      ...{ timeline, undone, isRefused: this.refusals.has(keyOf({ page, id: undoes })), back },
       ...{ added: serverAddedPathsOf(did), there },
     };
     return { ...beside, notes: signed(beside.notes, undoing) };
@@ -299,8 +286,8 @@ export class Room {
       : undefined;
   }
 
-  private refuse({ id }: Sent, why: Answered): Answered {
-    this.refusals.set(id, why);
+  private refuse(sent: Sent, why: Answered): Answered {
+    this.refusals.set(keyOf(sent), why);
     const [oldest] = this.refusals.keys();
     if (this.refusals.size > KEEP && oldest !== undefined) {
       this.refusals.delete(oldest);
@@ -378,16 +365,14 @@ export class Room {
         map.size === 0 ? [] : [{ n: stroke.n, page: stroke.page, moved: Object.fromEntries(map) }],
       ),
     ];
-    const done = [...this.priorDone.keys(), ...this.kept.map(({ stroke }) => stroke.id)].slice(
-      -KEEP_DONE,
-    );
+    const done = [...this.priorDone, ...this.kept.map(({ stroke }) => stroke)].slice(-KEEP_DONE);
     return {
       n: this.n,
       ...stored(this.tree, this.came),
       beside: this.beside(),
       since: this.sinceN,
       moved,
-      done,
+      ...doneSaid(done),
       runs: this.runs,
     };
   }
@@ -396,8 +381,8 @@ export class Room {
   undo(page: string): UndoPlan | undefined {
     const timeline = this.timeline();
     const depth = new Map<string, number>();
-    const gone = new Set<string>(this.passed);
-    for (const one of timeline) {
+    const gone = new Set<string>();
+    for (const one of timeline.filter((own) => own.page === page)) {
       if (one.undoes !== undefined) {
         gone.add(one.undoes);
       }
@@ -410,13 +395,14 @@ export class Room {
         !entry ||
         entry.page !== page ||
         gone.has(entry.id) ||
+        this.passed.has(keyOf(entry)) ||
         (depth.get(entry.id) ?? 0) % 2 !== 0
       ) {
         continue;
       }
       const plan = planUndo(this.tree, this.places, this.notes, timeline, at);
       if (plan.changes.length === 0 && !plan.beside) {
-        this.passed.add(entry.id);
+        this.passed.add(keyOf(entry));
         if (plan.stays.length === 0) {
           continue;
         }
@@ -427,16 +413,19 @@ export class Room {
   }
 
   private findAlready(sent: Sent, by: Who): Stroke | undefined {
-    const kept = this.kept.find(({ stroke }) => stroke.id === sent.id);
+    const kept = this.kept.find(({ stroke }) => keyOf(stroke) === keyOf(sent));
     if (kept) {
       return kept.stroke;
     }
-    const priorN = this.priorDone.get(sent.id);
-    if (priorN === undefined) {
+    // An older version hasn't stored the page. Then the id alone has to do.
+    const prior = this.priorDone.find(
+      ({ id, page = sent.page }) => id === sent.id && page === sent.page,
+    );
+    if (!prior) {
       return undefined;
     }
     return {
-      n: priorN,
+      n: prior.n,
       id: sent.id,
       page: sent.page,
       by,
@@ -492,13 +481,7 @@ export class Room {
     while (this.priorMoved[0] !== undefined && this.priorMoved[0].n <= this.sinceN) {
       this.priorMoved.shift();
     }
-    for (const [id, n] of this.priorDone) {
-      if (n <= this.sinceN) {
-        this.priorDone.delete(id);
-      } else {
-        break;
-      }
-    }
+    this.priorDone = this.priorDone.filter(({ n }) => n > this.sinceN);
   }
 
   private heldWhy(path: string, senderPage: string, time: number): string | undefined {

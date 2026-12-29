@@ -74,7 +74,7 @@ function isAsLeft(id: string, { timeline, undone, there }: Undoing): boolean {
   if (!undone || !changes(undone, id)) {
     return false;
   }
-  const isOver = timeline.some(({ undoes }) => undoes === undone.id);
+  const isOver = timeline.some(({ undoes, page }) => undoes === undone.id && page === undone.page);
   return !isOver && noteIn(undone.beside, id)?.says === (there.get(id)?.says ?? null);
 }
 /** Whether a stroke has changed these words, and not only their place. */

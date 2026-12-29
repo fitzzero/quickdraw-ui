@@ -1,5 +1,6 @@
 // A whole board as it's stored, and read again: maybe by another version. A number says which words it can have in it. So an
 // older version leaves it alone, and doesn't store it without those that it can't read.
+export { type Done, doneIn, doneSaid, keyOf } from "#board/ids";
 import { unknownBeside } from "#board/check";
 import type { Start } from "#board/wire";
 import { readText, type WrongLine, writeText } from "#bones/text";

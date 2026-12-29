@@ -118,6 +118,8 @@ export interface Start {
   readonly moved?: readonly MovedStroke[];
   /** Ids of the last few dozen strokes, ending at `n`. */
   readonly done?: readonly string[];
+  /** Which page one of these is from, by its `n`, when the id itself doesn't begin with that page. */
+  readonly from?: Readonly<Record<string, string>>;
   /** Each run of the room, `[n, id]`, so a board that went back after a crash is noticed. */
   readonly runs?: readonly (readonly [at: number, id: string])[];
 }

@@ -1,5 +1,6 @@
 // Reconnection, two-server stroke-id handoff, and confirmed-head / foreign-stroke fast paths.
 export { sameAsShownHead, tryFastForeignHear } from "#board/fast";
+export { idFor, startFor } from "#board/ids";
 export { coveredSinceOf, doneIdAt, KEEP, runOf } from "#board/room";
 export {
   type AppliedStep,
@@ -409,9 +410,8 @@ export function planOpenReconcile(
   const seedPriors: (PriorStep | undefined)[] = [];
   const seedApplied: AppliedStep[] = [];
   let includeOwnMoves = false;
-  let cursor = 0;
-  while (mine[cursor]) {
-    const head = mine[cursor] as OpenPendingItem;
+  // `popById` changes the list.
+  for (const head of [...mine]) {
     const committedAt = committedAtOf(head, start.n, doneMap);
     if (committedAt === undefined) {
       break;
@@ -428,7 +428,6 @@ export function planOpenReconcile(
     if (isFlying && !flying.isAnswered) {
       head.tracked = [];
       head.live = undefined;
-      cursor += 1;
     } else {
       popById(head.id);
     }

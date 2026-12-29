@@ -29,6 +29,7 @@ import {
   doneIdAt,
   droppedOfMine,
   EMPTY_TREE,
+  idFor,
   KEEP,
   keepPending,
   lostBoxSentence,
@@ -45,6 +46,7 @@ import {
   sameAsShownHead,
   seedFromConfirmed,
   sentOf,
+  startFor,
   transportAt,
   tryFastForeignHear,
   WENT_BACK,
@@ -118,8 +120,9 @@ export class Copy {
    * Loads or reloads the board from a `Start` snapshot. Follows missed moves within the kept
    * window, and leaves waiting strokes out with a warning if away > 400 strokes or rolled back.
    */
-  open(start: Start): string | undefined {
+  open(said: Start): string | undefined {
     this.came = isStill;
+    const start = startFor(this.page, said);
     const wasOpened = this.opened;
     const oldN = this.n;
     const rolledBack =
@@ -362,28 +365,24 @@ export class Copy {
   }
 
   private applyConfirmedToSure(stroke: Stroke, answer: Answer): void {
-    const seen = this.mine.find((one) => one.id === stroke.id)?.seen;
-    const besideBack = snapshotBeside(
-      stroke.beside,
-      this.surePlaces,
-      this.sureNotes,
-      this.sure,
-      seen,
-    );
+    const { surePlaces: places, sureNotes: notes } = this;
+    const id = idFor(this.page, stroke);
+    const seen = this.mine.find((one) => one.id === id)?.seen;
+    const besideBack = snapshotBeside(stroke.beside, places, notes, this.sure, seen);
     this.sure = answer.tree;
     this.n = stroke.n;
-    this.lastId = stroke.id;
-    rememberIds(this.alreadyInSure, [stroke.id]);
+    this.lastId = id;
+    rememberIds(this.alreadyInSure, [id]);
     if (this.liveRun !== undefined) {
       this.runAtN = this.liveRun;
     }
-    moveBesideState(answer.moved, this.surePlaces, this.sureNotes);
-    applyBeside(stroke.beside, this.surePlaces, this.sureNotes, stroke.by);
-    const kind = this.ownKinds.get(stroke.id);
-    this.ownKinds.delete(stroke.id);
+    moveBesideState(answer.moved, places, notes);
+    applyBeside(stroke.beside, places, notes, stroke.by);
+    const kind = this.ownKinds.get(id);
+    this.ownKinds.delete(id);
     this.pushConfirmed(
       makeHistoryEntry(
-        stroke.id,
+        id,
         stroke.page,
         answer.did,
         answer.moved,

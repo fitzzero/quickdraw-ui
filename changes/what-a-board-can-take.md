@@ -2,3 +2,4 @@
 - **A page counts with its parts written out.** It shows up to 10,000 boxes with all that its parts repeat, and all pages of a board together up to 100,000. A stroke that goes beyond that is refused, with a sentence that says so. Outside of a board, a page shows its first 20,000 boxes.
 - **A page with hundreds of menus and notes that stand at each other** is laid out in a fraction of the time.
 - **A stroke that takes longer than a second is refused as a whole,** and says so, because nobody else at that server gets an answer meanwhile. `room.patience` is that time in milliseconds. And a stroke with many changes takes a third of the time that it took before.
+- **A stroke's `id` only counts together with its `page`.** So two agents can count their strokes alike, such as `step 1`, and both are done. A stored board says in `from` which page a stroke is from, when its `id` doesn't begin with that.

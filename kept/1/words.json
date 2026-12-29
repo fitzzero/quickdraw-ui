@@ -117,6 +117,7 @@
   "start.beside.places{}: null",
   "start.beside.places{}[]: number",
   "start.done[]: string",
+  "start.from{}: string",
   "start.moved[].moved{}: string",
   "start.moved[].n: number",
   "start.moved[].page: string",

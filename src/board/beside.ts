@@ -463,7 +463,8 @@ function ownActiveIndices(
 ): readonly number[] {
   const gone = new Set<string>(passed);
   for (const one of timeline) {
-    if (one.undoes !== undefined) {
+    // A page only takes back what is its own.
+    if (one.undoes !== undefined && one.page === page) {
       gone.add(one.undoes);
     }
   }
