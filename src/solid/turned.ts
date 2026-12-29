@@ -39,36 +39,43 @@ export const turnedRule: NonNullable<Css["turned"]> = (me, { look: { turned } })
     ? ""
     : `@media screen and (min-width:${NARROW}px) and (prefers-reduced-motion:no-preference){.qd:not(.flat) ${me}{transform:${matrixOf(turnedPose(turnOf(turned)))}}}`;
 
-const known = new WeakMap<Cells, ReadonlyMap<number, Turned>>();
+type Turns = ReadonlyMap<number, Turn>;
+const known = new WeakMap<Cells, Turns>();
 /** The boxes in a list that stand turned, by their numbers. */
-export function turnedIn(list: Cells): ReadonlyMap<number, Turned> {
+function turnedIn(list: Cells): Turns {
   const before = known.get(list);
   if (before) {
     return before;
   }
   const all = list.cells.flatMap(({ at, look: { turned } }) =>
-    turned ? [[at, turned] as const] : [],
+    turned ? [[at, turnOf(turned)] as const] : [],
   );
   const found = new Map(all);
   known.set(list, found);
   return found;
 }
-const NONE: ReadonlyMap<number, Turn> = new Map();
-/** The same on the way from what these boxes were in another look. */
+const [NONE, FLAT]: readonly [Turns, Turn] = [new Map(), [0, 0]];
+/** How they stood in the last picture that had this list. */
+const seen = new WeakMap<Cells, Turns>();
+/**
+ * The same on the way from what these boxes were in another look. With `goesOn`, that look may not have arrived itself yet, and
+ * they go on from how one sees them.
+ */
 export function turnedBetween(
   before: Cells | undefined,
   list: Cells,
   part: number,
-): ReadonlyMap<number, Turn> {
-  const [from, to] = [before && turnedIn(before), turnedIn(list)];
-  if (!from?.size && to.size === 0) {
-    return NONE;
-  }
+  goesOn = false,
+): Turns {
+  const to = turnedIn(list);
+  const from = before ? (goesOn && seen.get(before)) || turnedIn(before) : NONE;
   const all = new Map<number, Turn>();
-  for (const at of new Set([...(from?.keys() ?? []), ...to.keys()])) {
-    const [start, end] = [turnOf(from?.get(at) ?? {}), turnOf(to.get(at) ?? {})];
+  for (const at of new Set([...from.keys(), ...to.keys()])) {
+    const [start, end] = [from.get(at) ?? FLAT, to.get(at) ?? FLAT];
     const between = (way: 0 | 1): number => start[way] + (end[way] - start[way]) * part;
     all.set(at, [between(0), between(1)]);
   }
-  return all;
+  const now = all.size === 0 ? NONE : all;
+  seen.set(list, now);
+  return now;
 }

@@ -7,7 +7,7 @@ import { Easel, Foreign, type WebPainter } from "#web/easel";
 import { Faces } from "#web/faces";
 import { Hands, type Stage } from "#web/hands";
 import { type Now, Picture, type Touched } from "#web/picture";
-import type { Begin, Filled, Opened, PlayOptions, ShowOptions, Skin } from "#web/playing";
+import type { Begin, Filled, Opened, Playing, PlayOptions, ShowOptions, Skin } from "#web/playing";
 import { Sheets } from "#web/sheets";
 import { type Follow, stay } from "#web/stay";
 import { type Change, type Spot, Twin } from "#web/twin";
@@ -478,7 +478,7 @@ export class Player implements Stage {
     this.picture = undefined;
     this.drawNow();
   }
-  wear(skin: Skin): void {
+  wear(skin: Skin, { from }: Parameters<Playing["wear"]>[1] = {}): void {
     this.update();
     const { twin, sheets, picture, page, arrival } = this;
     if (!sheets.keeps(twin.page, skin)) {
@@ -487,11 +487,12 @@ export class Player implements Stage {
       this.follow(page);
       return;
     }
+    const { painter } = this.easel;
     // Two looks know the same way when one can glide into the other, also if only one of them has things that lean.
     const isKin = skin.flesh?.newChange === this.skin.flesh?.newChange;
     const goesOn = this.isDrawn && isKin && !this.calm.matches;
-    if (goesOn) {
-      picture?.leave(this.now(performance.now()));
+    if (goesOn && painter) {
+      picture?.leave(this.now(performance.now()), painter, from);
     }
     // What one sees goes on from here to the other skin, and whatever was on its way is part of that.
     picture?.gliding.rest();

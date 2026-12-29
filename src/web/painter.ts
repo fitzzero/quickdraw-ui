@@ -3,13 +3,22 @@
 import type { Frame, Painter } from "#engine/frame";
 import { PLACE } from "#engine/places";
 import { PLAIN, type Program } from "#engine/shader";
-import { type Piece, runAt, SHAPE, type Shapes } from "#engine/shape";
+import { ASIDE, pair, type Piece, runAt, SHAPE, type Shapes } from "#engine/shape";
 import type { Color } from "#skin/skin";
 import { onDensity } from "#web/density";
+import { Shelves } from "#web/shelves";
 
 export interface WebPainter extends Painter {
-  /** Takes over the pieces of a store that it doesn't have yet. Another store takes the place of the first. */
-  readonly take: (store: HTMLCanvasElement, fresh: Piece[]) => void;
+  /**
+   * Takes over the pieces of a store that it doesn't have yet. Another store takes the place of the first. Unless a page is `onWay`
+   * to another look, nobody needs what stands beside the store any more.
+   */
+  readonly take: (store: HTMLCanvasElement, fresh: Piece[], onWay?: boolean) => void;
+  /**
+   * Puts the pieces of some shapes beside the store, before others take their place there. In this list stands at `all` which one
+   * each of them has, and after that where it is now.
+   */
+  readonly keep: (list: Uint32Array, all: readonly number[]) => void;
   /**
    * Draws with another program from here on. Before that it has to be ready again. With `goesOn`, it draws with the one that
    * it has until then, if the other one also draws everything that this one does.
@@ -24,8 +33,8 @@ export interface WebPainter extends Painter {
 }
 /** From KHR_parallel_shader_compile: whether a program is done. */
 const DONE = 0x91b1;
-const STORE = 0;
-const PLACES = 1;
+const [STORE, PLACES, BESIDE] = [0, 1, 2];
+const NOTHING = new Uint32Array();
 
 interface Options {
   /** One sees what lies behind the canvas. */
@@ -53,12 +62,21 @@ export function newPainter(
   let bytes = 0;
   let rows = 0;
   let taken: HTMLCanvasElement | undefined;
+  let kept = 0;
+  const keep: WebPainter["keep"] = (list, all) => {
+    kept = all.length;
+    keepPieces(gl, list, all);
+  };
+  keep(NOTHING, []);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
   return {
-    ...programs,
-    take: (store, fresh) => {
+    ...{ ...programs, keep },
+    take: (store, fresh, onWay = false) => {
+      if (kept > 0 && !onWay) {
+        keep(NOTHING, []);
+      }
       if (store !== taken) {
         newTexture(gl, STORE, { format: gl.RGBA8, wide: store.width, high: store.height });
         taken = store;
@@ -225,8 +243,9 @@ function link(gl: WebGL2RenderingContext, program: WebGLProgram): WebGLUniformLo
     throw new Error(`The shaders don't fit together. ${gl.getProgramInfoLog(program)}\n${said}`);
   }
   gl.useProgram(program);
-  gl.uniform1i(gl.getUniformLocation(program, "store"), STORE);
-  gl.uniform1i(gl.getUniformLocation(program, "places"), PLACES);
+  for (const [unit, name] of ["store", "places", "beside"].entries()) {
+    gl.uniform1i(gl.getUniformLocation(program, name), unit);
+  }
   return gl.getUniformLocation(program, "screen");
 }
 
@@ -257,14 +276,17 @@ function turnOnShapes(gl: WebGL2RenderingContext, { inputs = [] }: Program): voi
   }
 }
 
+function textureOn(gl: WebGL2RenderingContext, unit: number): WebGLTexture | null {
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  return gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
+}
 /** A new texture in the place of the one before. */
 function newTexture(
   gl: WebGL2RenderingContext,
   unit: number,
   { format, wide, high }: { format: number; wide: number; high: number },
 ): void {
-  gl.activeTexture(gl.TEXTURE0 + unit);
-  gl.deleteTexture(gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null);
+  gl.deleteTexture(textureOn(gl, unit));
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texStorage2D(gl.TEXTURE_2D, 1, format, wide, high);
@@ -284,6 +306,33 @@ function empty(gl: WebGL2RenderingContext, texture: WebGLTexture): void {
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
   gl.deleteFramebuffer(frame);
+}
+/**
+ * Copies pieces to a texture that is only as high as it has to be, in the place of the one before. They come from the store, or from
+ * that one: somebody can ask for yet another look on the way.
+ */
+function keepPieces(gl: WebGL2RenderingContext, list: Uint32Array, all: readonly number[]): void {
+  const [store, before] = [textureOn(gl, STORE), textureOn(gl, BESIDE)];
+  const shelves = new Shelves(ASIDE, ASIDE);
+  const pieces = all.map((at) => {
+    const [from = 0, , size = 0] = list.subarray(at);
+    const { piece } = shelves.add(size & 0xffff, size >>> 16);
+    list[at] = pair(piece.u, piece.v + ASIDE);
+    return { ...piece, from };
+  });
+  const frame = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  const rows = Math.max(1, ...pieces.map(({ v, high }) => v + high));
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, ASIDE, rows);
+  for (const { u, v, wide, high, from } of pieces) {
+    const row = from >>> 16;
+    const texture = row < ASIDE ? store : before;
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, u, v, from & 0xffff, row % ASIDE, wide, high);
+  }
+  gl.deleteFramebuffer(frame);
+  gl.deleteTexture(before);
 }
 function takePieces(
   gl: WebGL2RenderingContext,
