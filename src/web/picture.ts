@@ -243,7 +243,8 @@ export class Picture implements Scene {
     const more = isWhole || this.gliding.isInRows ? page.clip.bottom : 0;
     const view = { ...page, isMoving: isWhole, more };
     this.own.dresser?.begin(now.time, isWhole, isCalm);
-    this.seating.sketches?.begin({ time: now.time, isCalm, isFlat, paper: twin.page.skin.paper });
+    const moment = { time: now.time, isCalm, isFlat, paper: twin.page.skin.paper };
+    this.seating.sketches?.begin(moment, this);
     const before = this.moving;
     this.moving = new Set();
     // Whatever moved in the last picture isn't where it was. It may also be out of sight by now.

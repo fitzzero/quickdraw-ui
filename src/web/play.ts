@@ -324,11 +324,12 @@ export class Player implements Stage {
   }
   /**
    * Draws with the next frame of the screen. When the browser does that, rows may be missing all the same, or a menu has to
-   * go along with its button.
+   * go along with its button, and what code draws with the boxes around it.
    */
   private draw(isOther = true): void {
     [this.isDue, this.isOther] = [true, this.isOther || isOther];
-    if (this.isDrawn || this.twin.isLong || this.hands.tops.isStanding) {
+    const { faces, twin, hands } = this;
+    if (this.isDrawn || twin.isLong || hands.tops.isStanding || faces.sketched.own) {
       this.ask();
     }
   }

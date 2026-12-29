@@ -16,9 +16,11 @@ import {
   type OwnSketch,
   type Sketches,
   sketchOf,
+  type Stage,
   placesAny,
 } from "#engine/sketch";
 import { Passage } from "#sketch/passage";
+import { seenIn } from "#sketch/rects";
 import { rectAmong, seatAmong, Seats, sizeAmong } from "#sketch/seats";
 
 /** One of them, with what it looked like the last time. */
@@ -62,6 +64,8 @@ const isSameRect = (one: Rect | undefined, other: Rect | undefined): boolean =>
     one?.y === other?.y &&
     one?.wide === other?.wide &&
     one?.high === other?.high);
+/** Nothing is scrolled. */
+const STILL: Stage = { scrolledTo: () => 0 };
 /** Nobody can measure anything. */
 const NOWHERE = (): Rect => ({ x: 0, y: 0, wide: 0, high: 0 });
 
@@ -70,6 +74,7 @@ export class Desk implements Sketches {
   private readonly all = new WeakMap<object, Map<number, Own>>();
   private behind: OwnSketch | undefined;
   private now: Moment | undefined;
+  private stage = STILL;
   private turn = 0;
   /** Those that one sees right now, and when the first of them wants to be drawn again. */
   private readonly seen = new Set<Own>();
@@ -205,11 +210,13 @@ export class Desk implements Sketches {
 
   // --- a picture
 
-  begin(now?: Moment): void {
-    [this.now, this.soon] = [now, undefined];
+  begin(now?: Moment, stage = STILL): void {
+    [this.now, this.stage, this.soon] = [now, stage, undefined];
     this.seen.clear();
     this.drawers.clear();
   }
+  /** Where one sees a box in this picture. */
+  private readonly seenAt = (part: Part, at: number): Rect => seenIn(part, at, this.stage);
   shapesIn(part: Part, at: number): Shapes | undefined {
     const sketch = this.sketchIn(part, part.list.cells[at] as Cell);
     if (!sketch || !this.now) {
@@ -221,7 +228,7 @@ export class Desk implements Sketches {
     const { room: last } = own;
     this.seen.add(own);
     const isLike =
-      last !== undefined && isSame(last, room) && !this.isElsewhere(own, part, at, placeOf);
+      last !== undefined && isSame(last, room) && !this.isElsewhere(own, part, at, this.seenAt);
     const isDue = !isLike || own.isOld || own.turn !== this.turn || isNext(own, room.time);
     // It has said how long it can wait. But with another size, it would stick out of its box, or leave a gap.
     if (isDue && (!isLike || room.time >= readyAt(own))) {
@@ -244,7 +251,7 @@ export class Desk implements Sketches {
     shapes.tag = at;
     let after: number | undefined;
     try {
-      after = live.draw(shapes, { ...room, ...this.among(own, part, at, placeOf) });
+      after = live.draw(shapes, { ...room, ...this.among(own, part, at, this.seenAt) });
     } catch (error) {
       // It costs its own box, but not the page.
       this.host.report(error);

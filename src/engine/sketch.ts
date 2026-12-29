@@ -4,6 +4,7 @@
 // The engine, the twin and the player only know these words. A sketch brings along whatever it takes, as a dressed look does,
 // so an app without one loads none of it.
 import type { Place } from "#bones/tree";
+import type { Scene } from "#engine/frame";
 import { isObject, type Part } from "#engine/given";
 import type { Lights } from "#engine/lights";
 import type { Id } from "#engine/list";
@@ -64,6 +65,8 @@ export interface Host {
   /** Asks for the next picture. */
   readonly refresh: () => void;
 }
+/** Whoever puts a picture together. They know how far each box is scrolled in it. */
+export type Stage = Pick<Scene, "scrolledTo">;
 
 /** From where one sees something with depth. Everything that has any understands this, whatever its own space looks like. */
 export interface Stance {
@@ -110,7 +113,10 @@ export interface SketchRoom extends Pick<Rect, "wide" | "high"> {
   readonly place: (name: string, at: Point, how?: Placing) => void;
   /** How large such a box is. Nobody knows that where a browser draws the page, or for one that isn't there. */
   readonly sizeOf: (name: string, id?: Id) => Pick<Rect, "wide" | "high"> | undefined;
-  /** Where any box of the drawing lies, by its name there, for whatever stands behind it. It counts from the same corner. */
+  /**
+   * Where one sees any box of the drawing right now, by its name there, for whatever is drawn beside it. It counts from the same
+   * corner, and goes along with all that somebody scrolls. So a sketch that has asked is drawn anew when that box is elsewhere.
+   */
   readonly rectOf: (name: string) => Rect | undefined;
 }
 /** Where code wants a box. */
@@ -198,8 +204,8 @@ export interface Sketches {
   readonly sketchIn: (part: Part, cell: Cell) => OwnSketch | undefined;
   /** Code has given this to a box, or once more. Says whether one sees that. */
   readonly follow: (part: Part, at: number, sketch: OwnSketch) => boolean;
-  /** Another picture begins. Without anything, the browser draws the page. */
-  readonly begin: (now?: Moment) => void;
+  /** Another picture begins, and this one puts it together. Without anything, the browser draws the page. */
+  readonly begin: (now?: Moment, stage?: Stage) => void;
   /** What one sees in a box in this picture. Only what has changed is drawn anew. */
   readonly shapesIn: (part: Part, at: number) => Shapes | undefined;
   /**
