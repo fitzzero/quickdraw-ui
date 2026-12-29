@@ -5,7 +5,7 @@ import {
   Letters,
   newBoardPainter,
 } from "@fitzzero/quickdraw-ui/web/letters";
-import { newPainter } from "#web/painter";
+import { newPainter, type WebPainter } from "#web/painter";
 import { Pictures } from "#web/pictures";
 import {
   type BoardScene,
@@ -22,7 +22,7 @@ import {
 
 const query = new URLSearchParams(location.search);
 const stage = document.getElementById("stage") as HTMLElement;
-const canvas = document.getElementById("gl") as HTMLCanvasElement;
+let canvas = document.getElementById("gl") as HTMLCanvasElement;
 const domHost = document.getElementById("dom") as HTMLElement;
 const hud = document.getElementById("hud") as HTMLElement;
 
@@ -58,14 +58,37 @@ const initialZoom = Number(query.get("z") ?? "1");
 const letters = isPictures || isBare ? undefined : new Letters(stage, density);
 const pictures = isPictures ? new Pictures(stage, density, initialZoom) : undefined;
 const barsBelowPx = query.has("bars") ? Number(query.get("bars") || "3.5") : 0;
-const painter =
-  isDom || isPictures || isBare || !letters
-    ? undefined
-    : newBoardPainter(canvas, letters, { barsBelowPx });
-const webPainter = isPictures ? newPainter(canvas) : undefined;
+let dirty = !isDom && !isBare;
+let painter: BoardPainter | undefined;
+let webPainter: WebPainter | undefined;
 
-if (!isDom && !isBare && !painter && !webPainter) {
-  throw new Error("WebGL2 is required");
+/** So many times it tries a fresh canvas when a busy browser refuses WebGL2 at first, as `play` does. */
+const [TRIES, PAUSE] = [4, 250];
+function takeCard(tries = 0): void {
+  if (letters) {
+    painter = newBoardPainter(canvas, letters, { barsBelowPx });
+  } else {
+    webPainter = newPainter(canvas);
+  }
+  if (painter || webPainter) {
+    dirty = true;
+    return;
+  }
+  if (tries === TRIES) {
+    throw new Error("WebGL2 is required");
+  }
+  setTimeout(
+    () => {
+      const fresh = canvas.cloneNode() as HTMLCanvasElement;
+      canvas.replaceWith(fresh);
+      canvas = fresh;
+      takeCard(tries + 1);
+    },
+    PAUSE * (tries + 1),
+  );
+}
+if (!isDom && !isBare) {
+  takeCard();
 }
 
 const sheetWidth = Number(query.get("sw") ?? "360");
@@ -129,7 +152,6 @@ interface FrameStat {
 }
 
 const places = new Places();
-let dirty = !isDom && !isBare;
 let stepFn: ((index: number) => boolean) | undefined;
 let stepIndex = 0;
 let isLogging = false;
@@ -289,12 +311,12 @@ window.addEventListener(
 
 const pointers = new Map<number, [number, number]>();
 let pinchDist = 0;
-canvas.addEventListener("pointerdown", (event) => {
-  canvas.setPointerCapture(event.pointerId);
+stage.addEventListener("pointerdown", (event) => {
+  stage.setPointerCapture(event.pointerId);
   pointers.set(event.pointerId, [event.clientX, event.clientY]);
   pinchDist = 0;
 });
-canvas.addEventListener("pointermove", (event) => {
+stage.addEventListener("pointermove", (event) => {
   const prev = pointers.get(event.pointerId);
   if (!prev) {
     return;
@@ -322,8 +344,8 @@ const onPointerEnd = (event: PointerEvent): void => {
   pointers.delete(event.pointerId);
   pinchDist = 0;
 };
-canvas.addEventListener("pointerup", onPointerEnd);
-canvas.addEventListener("pointercancel", onPointerEnd);
+stage.addEventListener("pointerup", onPointerEnd);
+stage.addEventListener("pointercancel", onPointerEnd);
 
 window.addEventListener("resize", () => {
   syncSize();
@@ -442,7 +464,9 @@ export interface Harness {
 const harness: Harness = {
   state,
   scene,
-  painter,
+  get painter() {
+    return painter;
+  },
   stats: () => painter?.stats(),
   setZoom: (zoom, x, y) => {
     state.zoom = zoom;
