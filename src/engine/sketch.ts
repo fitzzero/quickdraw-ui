@@ -37,8 +37,8 @@ export interface Kit {
 }
 /** Whoever runs the page that they are on. */
 export interface Host {
-  /** The page with what code gave to it. */
-  readonly page: () => Part;
+  /** The page with what code gave to it. While the first one is still being written, there's none. */
+  readonly page: () => Part | undefined;
   /** The row of the item with this `id` in a list, by the number of that. */
   readonly rowWith: (part: Part, at: number, id: Id) => Part | undefined;
   /** Where a box lies while the engine draws nothing, from the corner of the page. Whoever shows the page has to measure that. */

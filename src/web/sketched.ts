@@ -12,7 +12,7 @@ import { dropFrames, type Told, writeFrames } from "#web/frames";
 import { goTo, listenToWords, tellIn, thingIn } from "#web/telling";
 import type { Change, Spot, Twin } from "#web/twin";
 
-/** The page that they are on. */
+/** The page that they are on. While the first one is still being written, it has no twin yet. */
 export interface Host {
   readonly twin: Twin;
   /** Brings the page in line with its state, if that has changed. */
@@ -92,7 +92,7 @@ export class Sketched {
   private ownFor({ kit }: Sketch): Sketches {
     if (!this.own) {
       this.own = kit.newSketches({
-        page: () => this.host.twin.part,
+        page: () => (this.host as Partial<Host>).twin?.part,
         rowWith: (part, at, id) => {
           const list = this.host.twin.listAt(part, at);
           return list?.there.get(list.numberOf(id));

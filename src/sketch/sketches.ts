@@ -167,8 +167,8 @@ export class Desk implements Sketches {
     return this.lying?.live.place?.();
   }
   goTo(place: unknown): void {
-    const { behind } = this;
-    const own = behind && this.ownOf(this.host.page(), 0, behind);
+    const [{ behind }, page] = [this, this.host.page()];
+    const own = behind && page && this.ownOf(page, 0, behind);
     own?.live.goTo?.(place);
   }
   much(): number {
