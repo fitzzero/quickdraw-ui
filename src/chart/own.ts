@@ -1,9 +1,17 @@
 // What a chart on a page is made of, and whether another one shows the same. An app makes its chart anew for every picture, and
 // most of them are only the same once more.
 import type { Given } from "#chart/given";
+import type { Id } from "#engine/list";
 
+/** What somebody can do with the one on the page. */
+export interface Hand {
+  readonly press: (id: Id) => void;
+  readonly turn: () => void;
+}
 export interface Own {
   readonly given: Given;
+  /** The one on the page, once there is one. */
+  live?: Hand;
 }
 /** All that were made here. Other sketches are made of something else. */
 const OWN = new WeakSet<object>();

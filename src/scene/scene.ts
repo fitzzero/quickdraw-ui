@@ -5,8 +5,9 @@ import type { Id } from "#engine/list";
 import type { Sketch } from "#engine/sketch";
 import type { Given } from "#scene/given";
 import { Living } from "#scene/living";
-import { itemsOf, type Own, ownFor } from "#scene/own";
+import { type Own, ownFor } from "#scene/own";
 import { toldOf } from "#scene/told";
+import { itemsOf } from "#sketch/same";
 import { KIT } from "#sketch/sketch";
 
 /** The names in a scene are boxes of the drawing, so a look says how they look. */

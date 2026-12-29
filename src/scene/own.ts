@@ -8,29 +8,6 @@ export interface Own {
   /** The one on the page, once there is one. */
   live?: { readonly turn: () => void; readonly press: (id: Id) => void };
 }
-/** What a row of a list is about. */
-export interface Item {
-  readonly id: Id;
-  readonly name: string;
-}
-/** So many of them are kept. Whoever has more names than that only makes some rows once more than needed. */
-const MANY = 4000;
-const ITEMS = new Map<string, Item>();
-/**
- * An app makes its scene anew for every picture, and a row of a list only stays as it is when its item is the same object. So
- * whatever says the same is the same object here.
- */
-export function itemsOf(all: readonly Item[]): readonly Item[] {
-  if (ITEMS.size > MANY) {
-    ITEMS.clear();
-  }
-  return all.map(({ id, name }) => {
-    const key = JSON.stringify([id, name]);
-    const item = ITEMS.get(key) ?? { id, name };
-    ITEMS.set(key, item);
-    return item;
-  });
-}
 /** All that were made here. Other sketches are made of something else. */
 const OWN = new WeakSet<object>();
 export function ownFor(given: Given): Own {

@@ -1,8 +1,7 @@
 // A chart on a page, for as long as its box is there. It knows where somebody is, hears what they do, and says where that leads.
 import { type Given, type Lane, rangeOf, soundView, type View, windowOf } from "#chart/given";
 import { Hands } from "#chart/hands";
-import { type Hand, linkFor } from "#chart/link";
-import { hasSameNumbers, isOwn, isSameRow, looksOther, type Own } from "#chart/own";
+import { type Hand, hasSameNumbers, isOwn, isSameRow, looksOther, type Own } from "#chart/own";
 import { Picture } from "#chart/picture";
 import type { Window } from "#chart/series";
 import { Ways } from "#chart/ways";
@@ -40,7 +39,7 @@ export class Living implements Live, Hand {
 
   constructor(own: Own, wake: () => void) {
     [this.given, this.wake] = [own.given, wake];
-    linkFor(own.given).live = this;
+    own.live = this;
     this.hands = new Hands({
       view: () => this.next,
       all: () => rangeOf(this.given),
@@ -115,7 +114,7 @@ export class Living implements Live, Hand {
       return undefined;
     }
     const [before, next] = [this.given, of.given];
-    linkFor(next).live = this;
+    of.live = this;
     this.wanted = undefined;
     // When code says nothing any more, somebody still is where they were.
     this.kept = { ...this.kept, ...saidIn(before.view) };

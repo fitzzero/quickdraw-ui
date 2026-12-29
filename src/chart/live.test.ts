@@ -1,7 +1,7 @@
 // A chart that lives on a page: what is on its way when code gives something else, when somebody does something, and that
 // nothing runs when nothing changes.
 import { expect, it } from "vitest";
-import { chart } from "#chart/chart";
+import { type Chart, chart } from "#chart/chart";
 import { addedUp, diceWith, givenOf, lanesWith } from "#chart/fixture";
 import type { Given, View } from "#chart/given";
 import { Lights } from "#engine/lights";
@@ -21,11 +21,13 @@ class Page {
   readonly shapes = new Lights();
   labels: Labels = new Map();
   given: Given;
+  /** What code has given last. */
+  chart: Chart;
   live: Live;
   wakes = 0;
   constructor(given: Given) {
-    this.given = given;
-    this.live = chart(given).open(() => (this.wakes += 1));
+    [this.given, this.chart] = [given, chart(given)];
+    this.live = this.chart.open(() => (this.wakes += 1));
   }
   private room(labels = new Map<string, { at: readonly [number, number]; much: number }>()): Room {
     const { time, isCalm, wide, high } = this;
@@ -61,7 +63,8 @@ class Page {
   }
   give(more: Partial<Given>): boolean | undefined {
     this.given = { ...this.given, ...more };
-    return this.live.take(chart(this.given));
+    this.chart = chart(this.given);
+    return this.live.take(this.chart);
   }
   hear(heard: Heard): boolean {
     return this.live.hear?.(heard) === true;
@@ -69,6 +72,14 @@ class Page {
   /** Where all of it is right now, as the engine gets it. */
   get camera(): readonly number[] {
     return this.shapes.camera ?? [];
+  }
+}
+/** Where somebody is, as long as the chart remembers that by itself. */
+const viewIn = (page: Page): View => (page.live.place?.() ?? {}) as View;
+/** Somebody presses the name of this lane. */
+function press({ names: { items = [], row, shared } }: Chart, id: string): void {
+  for (const item of items.filter((one) => one.id === id)) {
+    row(item, shared as never).onPress();
   }
 }
 const [ONE, OTHER] = [lanesWith(4, diceWith(1)), lanesWith(3, diceWith(2), "other")];
@@ -210,12 +221,8 @@ it("draws nothing anew for the same numbers, also when an app has made them once
 
 it("remembers by itself where somebody is, when no code does", () => {
   const page = new Page(givenOf(ONE));
-  const { names } = chart(page.given);
-  page.live.take(chart(page.given));
   page.rest();
-  const [first] = names.items ?? [];
-  expect(first?.id).toBe("lane-0");
-  names.row(first as NonNullable<typeof first>, names.shared).onPress();
+  press(page.chart, "lane-0");
   expect(page.wakes).toBeGreaterThan(0);
   page.rest();
   // All others are pale now.
@@ -362,18 +369,34 @@ it("stands where code says, also when code doesn't want to hear of anything else
 it("still hears its button and its names when a small one shows the same lanes", () => {
   const views: View[] = [];
   const large = givenOf(ONE, { view: {}, onView: (view) => views.push(view) });
-  const [own, tile] = [chart(large), chart({ ...large, isSmall: true })];
   const page = new Page(large);
   page.rest();
   // The tile stands further down on the page. So it's opened after the large one, and drawn again with each change.
-  const small = tile.open(() => undefined);
+  const small = chart({ ...large, isSmall: true }).open(() => undefined);
   small.take(chart({ ...large, isSmall: true }));
-  own.turn();
+  page.chart.turn();
   expect(views).toEqual([{ isFront: true }]);
-  own.names.shared?.press("lane-2");
+  press(page.chart, "lane-2");
   expect(views.at(-1)).toMatchObject({ chosen: "lane-2" });
-  // Each of them has the same objects for the same moment, whichever is made first.
-  expect(chart(large).reads).toBe(own.reads);
+});
+it("hears only its own names, also beside another one of the same lanes", () => {
+  const [one, other] = [new Page(givenOf(ONE)), new Page(givenOf(ONE))];
+  one.rest();
+  other.rest();
+  press(one.chart, "lane-1");
+  expect([one, other].map(viewIn)).toEqual([{ chosen: "lane-1" }, {}]);
+});
+it("still hears a name whose row an older chart has made, because it says the same", () => {
+  const views: View[] = [];
+  const page = new Page(givenOf(ONE, { view: {}, onView: (view) => views.push(view) }));
+  const { chart: older } = page;
+  // The same numbers in other objects, as an app makes them out of what a server sends each second.
+  page.give({ lanes: ONE.map((lane) => ({ ...lane, of: [...lane.of] })) });
+  expect(page.chart.names.items).toEqual(older.names.items);
+  expect(page.chart.names.items?.every((item, k) => item === older.names.items?.[k])).toBe(true);
+  press(older, "lane-1");
+  older.turn();
+  expect(views).toEqual([{ chosen: "lane-1" }, { isFront: true, chosen: "lane-1" }]);
 });
 
 it.each([
@@ -429,7 +452,6 @@ const minutes = (now: number, count = 180): Partial<Given> => ({
     { id: "a", name: "A", of: Array.from({ length: count }, (_, k) => 5 + ((now + k) % 7) / 9) },
   ],
 });
-const viewIn = (page: Page): View => (page.live.place?.() ?? {}) as View;
 it("goes along with new values when somebody looks closer at the newest ones", () => {
   const page = new Page(givenOf(ONE, minutes(1000)));
   page.isCalm = true;

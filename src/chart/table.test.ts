@@ -1,7 +1,8 @@
 // The same chart as a table: what somebody hears who can't see it.
 import { expect, it } from "vitest";
-import { chart } from "#chart/chart";
+import { type Chart, chart } from "#chart/chart";
 import { givenOf } from "#chart/fixture";
+import type { View } from "#chart/given";
 
 const HOUR = 3600;
 const day = (values: (hour: number) => number | null): readonly (number | null)[] =>
@@ -70,17 +71,22 @@ it("adds up what is there at one moment, but no days", () => {
 });
 
 it("hands over the same objects as long as nothing is different, so no row of an app runs again", () => {
-  const [one, other] = [
-    chart({ ...given, view: { at: 0 } }),
-    chart({ ...given, view: { at: 10 } }),
-  ];
+  // As an app makes it anew for every picture, out of numbers that a server has just sent once more.
+  const made = (view: View): Chart => {
+    const lanes = given.lanes.map((lane) => ({ ...lane, of: [...lane.of] }));
+    return chart({ ...given, lanes, view });
+  };
+  const [one, other] = [made({ at: 0 }), made({ at: 10 })];
   expect(other.reads).toBe(one.reads);
+  expect(other.reads.lanes[0]).toBe(one.reads.lanes[0]);
   expect(other.names.shared).toBe(one.names.shared);
-  expect(other.marks.items?.every((mark, k) => mark === one.marks.items?.[k])).toBe(true);
-  const next = chart({ ...given, view: { at: 300, chosen: "b" } });
+  const isKept = (now: Chart, before: Chart): readonly (boolean | undefined)[] => [
+    now.names.items?.every((item, k) => item === before.names.items?.[k]),
+    now.marks.items?.every((item, k) => item === before.marks.items?.[k]),
+  ];
+  expect(isKept(other, one)).toEqual([true, true]);
+  const next = made({ at: 6 * HOUR, chosen: "b" });
   expect(next.reads).not.toBe(one.reads);
-  expect(next.names.shared).not.toBe(one.names.shared);
-  // Two of them on one page have their words in other boxes. So a press never reaches the wrong one.
-  const twin = chart({ ...given, view: { at: 0 }, words: { lane: "Lane 2" } });
-  expect(twin.names.shared).not.toBe(one.names.shared);
+  // The names say who is chosen, and the word at the plane is another one.
+  expect([next.names.shared, isKept(next, one)]).toEqual(["b", [true, false]]);
 });

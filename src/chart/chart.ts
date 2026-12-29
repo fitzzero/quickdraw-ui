@@ -2,7 +2,6 @@
 // to. An app only gives its numbers. docs/charts.md has all that somebody can do with it.
 import {
   type Given,
-  type Lane,
   levelsOf,
   type Mark,
   MOMENT,
@@ -11,13 +10,13 @@ import {
   timesOf,
   VALUE,
 } from "#chart/given";
-import { type Link, linkFor, type Shared } from "#chart/link";
 import { Living } from "#chart/live";
-import { ownFor } from "#chart/own";
+import { type Own, ownFor } from "#chart/own";
 import { shortened } from "#chart/room";
 import { tableOf } from "#chart/table";
 import { each } from "#draw/fill";
 import type { Sketch } from "#engine/sketch";
+import { itemsOf, same } from "#sketch/same";
 import { KIT } from "#sketch/sketch";
 
 /** What stands around a chart are boxes of the drawing, so a look says how they look. */
@@ -31,15 +30,25 @@ export interface Chart extends Sketch {
   /** For a button: to the front, or back into its depth. */
   readonly turn: () => void;
 }
-const namesOf = ({ lanes, view = {} }: Given, link: Link) =>
-  each(lanes, nameOf, link.sharedFor(view));
-const nameOf = ({ id, name }: Lane, { chosen, press }: Shared) => ({
-  says: shortened(name),
-  on: chosen === id,
-  onPress: () => press(id),
-});
-const marksOf = (all: readonly Mark[], link: Link) => each(link.marksFor(all), saysOf);
+const namesOf = ({ lanes, view = {} }: Given, own: Own) =>
+  each(
+    itemsOf(lanes),
+    ({ id, name }, chosen) => ({
+      ...{ says: shortened(name), on: chosen === id },
+      // A row only runs when it says something else. So it may be an older chart that has made it, and all of them know who is there.
+      onPress: () => own.live?.press(id),
+    }),
+    view.chosen,
+  );
+const marksOf = (all: readonly Mark[]) =>
+  each(
+    all.map(({ id, says }) => same({ id, says })),
+    saysOf,
+  );
 const saysOf = ({ says }: Mark): string => says;
+/** The same objects as long as they say the same, because an app shows them in rows of its own. */
+const keptOf = (reads: Reads): Reads =>
+  same({ ...reads, lanes: reads.lanes.map(same), whole: same(reads.whole) });
 
 /** So large it is on most pages, in a tile and else. */
 const [SMALL, LARGE] = [
@@ -48,8 +57,8 @@ const [SMALL, LARGE] = [
 ] as const;
 export function chart(given: Given): Chart {
   const { says, view = {}, isSmall = false } = given;
-  const [own, link] = [ownFor(given), linkFor(given)];
-  const [times, reads] = [timesOf(given, view), link.readsFor(readsOf(given, view))];
+  const own = ownFor(given);
+  const [times, reads] = [timesOf(given, view), keptOf(readsOf(given, view))];
   const value = reads.lanes.find(({ id }) => id === view.chosen);
   const isRead = view.at !== undefined;
   const marks = [
@@ -62,7 +71,7 @@ export function chart(given: Given): Chart {
     ...{ says, isUsed: !isSmall, usual: isSmall ? SMALL : LARGE, of: own, kit: KIT },
     table: () => tableOf(given, times),
     open: (wake) => new Living(own, wake ?? (() => undefined)),
-    ...{ names: namesOf(given, link), marks: marksOf(marks, link), reads },
-    turn: () => link.live?.turn(),
+    ...{ names: namesOf(given, own), marks: marksOf(marks), reads },
+    turn: () => own.live?.turn(),
   };
 }
