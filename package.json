@@ -34,6 +34,10 @@
   "type": "module",
   "sideEffects": false,
   "imports": {
+    "#kit": {
+      "types": "./src/sketch/kit.ts",
+      "default": "./src/web/kit.ts"
+    },
     "#*": "./src/*.ts"
   },
   "exports": {

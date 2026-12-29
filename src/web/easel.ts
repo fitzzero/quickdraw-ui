@@ -1,17 +1,32 @@
-// The canvas below a page, and the painter on it. A browser can refuse it at first, take it away and give it back, and until
-// there is one, it draws the page itself.
+// The canvas below a page, and the painter on it. All that draws comes with a script of its own, behind the page (engine.ts). And a
+// browser can refuse a painter at first, take it away and give it back. Until there is one, it draws the page itself.
 import type { Program } from "#engine/shader";
-import { isHidden, newPainter, type WebPainter } from "#web/painter";
+import type * as Engine from "#web/engine";
+import type { WebPainter } from "#web/painter";
 
 export { Foreign } from "#web/foreign";
 export type { WebPainter } from "#web/painter";
 
-/** So many times it tries a fresh canvas when a busy browser refuses WebGL2 at first. */
+/** So many times it tries once more: for a script that hasn't come, and on a fresh canvas when a busy browser refuses WebGL2. */
 const [TRIES, PAUSE] = [4, 250];
+
+/** All that draws, for every page in here, once it has come. */
+let engine: typeof Engine | undefined;
+let coming: Promise<typeof Engine> | undefined;
+/** However many ask for it, it's loaded once: Safari would do so for each of them. When it fails, whoever asks next tries again. */
+async function fetchEngine(): Promise<void> {
+  coming ??= import("#web/engine");
+  try {
+    engine = await coming;
+  } catch (error) {
+    coming = undefined;
+    throw error;
+  }
+}
 
 /** The page that is painted on it. */
 export interface Model {
-  /** Nobody wants a picture, only HTML. So it is once somebody else has written into that. */
+  /** Nobody wants a picture, only HTML. So it is in somebody's own colors, and once somebody else has written into the page. */
   readonly isPlain: () => boolean;
   readonly program: () => Program | undefined;
   /** There's a new painter. */
@@ -44,13 +59,27 @@ export class Easel {
     canvas.addEventListener("webglcontextrestored", () => this.start(), { signal });
     return canvas;
   }
+  /** All that draws is on its way from here on, while the browser shows the page. */
+  prepare(): void {
+    if (!engine && !this.model.isPlain()) {
+      // When it doesn't come, `start` hears of that as well.
+      fetchEngine().catch(() => undefined);
+    }
+  }
   /** Begins to paint, as soon as somebody can. With `isAnew`, it tries that as often as at first. */
   start(isAnew = false): void {
     const { model } = this;
     clearTimeout(this.retry);
     this.tries = isAnew ? Math.min(1, this.tries) : this.tries;
     // Phones have room for only a few of them. Where the browser draws, nobody needs one.
-    if (this.signal.aborted || this.painter || model.isPlain() || isHidden()) {
+    if (this.signal.aborted || this.painter || model.isPlain()) {
+      return;
+    }
+    if (!engine) {
+      void this.fetch();
+      return;
+    }
+    if (engine.isHidden()) {
       return;
     }
     if (this.tries > 0) {
@@ -58,18 +87,41 @@ export class Easel {
       this.canvas.replaceWith(fresh);
       this.canvas = fresh;
     }
-    this.painter = newPainter(this.canvas, {
+    this.painter = engine.newPainter(this.canvas, {
       program: model.program(),
       onScreen: () => model.repaint(),
     });
     model.begin();
     if (this.painter) {
       this.tries = 0;
-    } else if (this.tries < TRIES) {
-      this.tries += 1;
-      this.retry = window.setTimeout(() => this.start(), PAUSE * this.tries);
+    } else {
+      this.tryAgain();
     }
     this.wait();
+  }
+  /** Waits for all that draws, and begins then. */
+  private async fetch(): Promise<void> {
+    try {
+      await fetchEngine();
+    } catch (error) {
+      if (!this.tryAgain() && !this.signal.aborted) {
+        // The page stays as the browser draws it, and nobody else would say why.
+        reportError(error);
+      }
+      return;
+    }
+    this.tries = 0;
+    this.start();
+  }
+  /** What has failed can go well in a moment. Says whether somebody still tries that. */
+  private tryAgain(): boolean {
+    if (this.tries >= TRIES) {
+      return false;
+    }
+    this.tries += 1;
+    clearTimeout(this.retry);
+    this.retry = window.setTimeout(() => this.start(), PAUSE * this.tries);
+    return true;
   }
   private wait(): void {
     if (this.painter && !this.painter.isReady()) {
@@ -100,6 +152,10 @@ export class Easel {
     event.preventDefault();
     this.painter = undefined;
     this.model.pause();
+  }
+  /** One picture after the other, of this page. Only a painter wants one, so all that draws is there by then. */
+  newPicture(...of: ConstructorParameters<typeof Engine.Picture>): Engine.Picture {
+    return new (engine as typeof Engine).Picture(...of);
   }
   close(): void {
     clearTimeout(this.retry);

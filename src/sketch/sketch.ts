@@ -1,21 +1,16 @@
 // Something that code draws by itself, such as a meter or a small chart: a function that gets a pencil.
-import { LIGHT } from "#engine/light-shader";
 import type { Point } from "#engine/shape";
 import {
   closed,
   type Heard,
-  type Kit,
   type Live,
   type OwnSketch,
   type Sketch,
   type SketchRoom,
 } from "#engine/sketch";
+import { KIT } from "#kit";
 import { type Pencil, pencilFor } from "#sketch/pencil";
-import { Desk } from "#sketch/sketches";
 import { SvgPencil } from "#sketch/svg";
-
-/** What every sketch brings along, whatever it draws. */
-export const KIT: Kit = { program: LIGHT, newSketches: (host) => new Desk(host) };
 
 /** Draws all of it, from the back to the front. */
 export type Draw = (pen: Pencil, room: SketchRoom) => void;

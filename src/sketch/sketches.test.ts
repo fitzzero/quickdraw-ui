@@ -6,7 +6,8 @@ import type { Part } from "#engine/given";
 import type { Lights } from "#engine/lights";
 import { closed, type Live, type Moment, type OwnSketch, type Stage } from "#engine/sketch";
 import { bones } from "#skin/bones";
-import { type SketchOptions, KIT, sketch as sketchOf } from "#sketch/sketch";
+import { KIT } from "#kit";
+import { type SketchOptions, sketch as sketchOf } from "#sketch/sketch";
 import { Desk } from "#sketch/sketches";
 import { inside } from "#sketch/fixture";
 

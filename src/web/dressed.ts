@@ -1,12 +1,15 @@
 // What the engine needs to draw a page in the skin that it has on: somebody who knows how big words are, somebody who writes
 // them, and whoever draws more than flat colors.
 import type { Dresser, Spot } from "#engine/flesh";
+import type { Part } from "#engine/given";
 import type { Pen } from "#engine/part";
-import { finenessOf } from "#web/angles";
+import { isSteep } from "#skin/skin";
+import { isFlat } from "#web/angles";
 import type { Gliding } from "#web/gliding";
 import { newPen } from "#web/pen";
 import type { Pictures } from "#web/pictures";
 import { newRuler, type WebRuler } from "#web/ruler";
+import type { Twin } from "#web/twin";
 
 /** A point of the window. */
 export type Point = readonly [x: number, y: number];
@@ -34,7 +37,7 @@ export function dressed(
   const dresser = skin.flesh?.newDresser(skin.paper);
   dresser?.touch(hovered, held);
   const isSketched: Pen["isSketched"] = (part, cell) =>
-    twin.faces?.sketched.isIn(part, cell) === true;
+    twin.faces?.sketched?.isIn(part, cell) === true;
   const own = newPen(twin, ruler, pictures, skin);
   const write: Pen["write"] = (part, cell, ink, shapes) => {
     pictures.fine = finenessOf(twin, part, cell.at);
@@ -45,4 +48,19 @@ export function dressed(
     own.name(part, cell, shapes);
   };
   return { ruler, dresser, pen: { ...own, write, name, dresser, isSketched } };
+}
+/** So many times finer words are drawn that lie on something at an angle. The screen makes them smaller again. */
+const FINE = 2;
+/** The same for the words of a box, and 1 for those that stand upright. */
+const finenessOf = (twin: Twin, part: Part, at: number): number =>
+  !isFlat(twin) && liesTurned(twin, part, at) ? FINE : 1;
+function liesTurned(twin: Twin, part: Part, at: number): boolean {
+  const { cells } = part.list;
+  for (let cell = cells[at]; cell; cell = cells[cell.up]) {
+    if (isSteep(cell.look)) {
+      return true;
+    }
+  }
+  const home = twin.homeOf(part);
+  return home !== undefined && liesTurned(twin, home.part, home.at);
 }

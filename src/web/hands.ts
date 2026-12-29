@@ -168,7 +168,7 @@ export class Hands {
   }
   /** Whoever draws by themselves hears where a hand is. A finger is only somewhere while it's down. */
   private point(event?: PointerEvent): void {
-    this.stage.twin.faces?.sketched.point(event);
+    this.stage.twin.faces?.sketched?.point(event);
   }
   /**
    * What the mouse is on, and what somebody holds down. It may have rested on a box since before this page was ours, or since
