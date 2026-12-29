@@ -345,6 +345,10 @@ it("lies flat when somebody wants that, and is on its way between two looks", ()
   expect(degreesAt({})).toBeCloseTo(9, 3);
   const before = newPage().part.list;
   expect(degreesAt({ way: { part: 1 / 3, listOf: () => before } })).toBeCloseTo(3, 3);
+  // The same look comes once more, as a wave, and goes on from there.
+  const again = { part: 0, listOf: () => page.part.list };
+  expect(degreesAt({ way: { ...again, wave: [0, 0, 1] } })).toBeCloseTo(3, 3);
+  expect(degreesAt({ way: again })).toBeCloseTo(9, 3);
 });
 it("brings a row toward the mouse as if the panel lay flat, and all of that at its angle", () => {
   const [page, plain] = [newPage(turnedBy(9)), newPage()];

@@ -17,7 +17,8 @@ import { play } from "@fitzzero/quickdraw-ui/web";
 export type Look = "dark" | "bright";
 /** What the window has of it. */
 export interface App {
-  readonly wear: (look: Look) => void;
+  /** With `from`, that's the point of the window from which it comes as a wave. */
+  readonly wear: (look: Look, from?: readonly [x: number, y: number]) => void;
   readonly setPlain: (isPlain: boolean) => void;
 }
 
@@ -68,7 +69,7 @@ const page = fill(Page, "Home", {
 });
 const playing = play(root, page, { skin: LOOKS.dark });
 const app: App = {
-  wear: (look) => playing.wear(LOOKS[look]),
+  wear: (look, from) => playing.wear(LOOKS[look], { from }),
   setPlain: (isPlain) => playing.setPlain(isPlain),
 };
 Object.assign(window, app);

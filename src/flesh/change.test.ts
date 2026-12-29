@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { button, column, drawing, picture, row, screen, text, title } from "#draw/index";
 import { type Fixture, layPage } from "#engine/fixture";
-import type { Shot } from "#engine/flesh";
+import type { Shot, Wave } from "#engine/flesh";
 import { Composer } from "#engine/frame";
 import type { Part } from "#engine/given";
 import { layOut } from "#engine/layout";
@@ -11,11 +11,11 @@ import { type Cell, prepare } from "#engine/page";
 import { drawPart, newDrawn, type Pen } from "#engine/part";
 import { PLACE } from "#engine/places";
 import { BEAM, LINK, MORE, type Point, type Rect, SHAPE, type Shapes } from "#engine/shape";
-import { WAY, Way } from "#flesh/change";
+import { EACH, LAG, WAY, Way } from "#flesh/change";
 import { asLook, dress } from "#flesh/dress";
 import { Tailor } from "#flesh/dresser";
 import { Index, numberOf } from "#flesh/index-of";
-import { isBeside, kindOf, type Numbers, read } from "#flesh/numbers";
+import { GROUND, isBeside, kindOf, type Numbers, read, WET } from "#flesh/numbers";
 import { bones } from "#skin/bones";
 import { inLight, type Skin } from "#skin/skin";
 
@@ -74,8 +74,14 @@ const penFor = (skin: Skin): Pen => {
 const isLogo = ({ box }: Cell): boolean => box.name === "Logo";
 /** Draws light into a box of the page itself, whose place is the first one. */
 type Lit = (shapes: Shapes) => void;
-/** The same page with another skin on, as it is now. */
-function shoot({ part, rowsAt, ruler }: Fixture, skin: Skin, lit?: Lit, sketched?: Shapes): Shot {
+/** The same page with another skin on, as it is now. `scrolled` says how far its chats are. */
+function shoot(
+  { part, rowsAt, ruler }: Fixture,
+  skin: Skin,
+  lit?: Lit,
+  sketched?: Shapes,
+  scrolled = 0,
+): Shot {
   const wear = (one: Part, list: Part["list"]): void => {
     one.list = list;
     for (const cell of list.cells) {
@@ -103,7 +109,7 @@ function shoot({ part, rowsAt, ruler }: Fixture, skin: Skin, lit?: Lit, sketched
       return drawn;
     },
     rowsOf: rowsAt,
-    scrolledTo: () => 0,
+    scrolledTo: () => scrolled,
   });
   const clip = { left: 0, top: 0, right: PHONE.wide, bottom: PHONE.high, round: 0 };
   composer.add(part, { x: 0, y: 0, scale: 1, clip, isMoving: true });
@@ -394,4 +400,144 @@ it("lets what code draws go along with its box, and never twice as far", () => {
   off.on(empty, 0);
   const leaves = [0.1, 0.3, 0.6].map((part) => lightsOf(off.on(empty, WAY * part) as Shot).length);
   expect(leaves).toEqual([3, 3, 0]);
+});
+
+// --- as a wave
+
+/** Somebody has pressed in the corner where a page begins. The one across from there is the last to change. */
+const PRESSED: Wave = [0, 0, Math.hypot(PHONE.wide, PHONE.high)];
+const WHOLE = EACH + LAG;
+const MOMENTS = Array.from({ length: 88 }, (_, k) => k * 10);
+/** How far a box is on its way from the one picture to the other. */
+const partOf = (all: readonly Seen[], key: string, [start, goal]: readonly Shot[]): number => {
+  const [now = 0, before = 0, after = 0] = [all, ...[start, goal].map((one) => one && look(one))]
+    .map((one) => one?.find((each) => each.key === key))
+    .map((one) => one && one.wide + one.high);
+  return (now - before) / (after - before);
+};
+
+it("runs over the page as a wave, from where somebody has pressed", () => {
+  const page = newPage();
+  const both = [shoot(page, PAPER_SKIN), shoot(page, GLASS)] as const;
+  const way = new Way(both[0], PRESSED);
+  /** The logo stands right where somebody has pressed. The last chat is a good half of the way down from there. */
+  const [near, far] = [`0 ${page.find("Logo").at} false 0`, "3 0 false 0"];
+  const partsAt = (time: number): readonly number[] => {
+    const now = look(way.on(both[1], time) as Shot);
+    return [near, far].map((key) => partOf(now, key, both));
+  };
+  way.on(both[1], 0);
+  const [[logo = 0, chat = 0], [last = 0, late = 0]] = [partsAt(120), partsAt(EACH + 40)];
+  expect(logo).toBeGreaterThan(0.05);
+  expect(chat).toBeCloseTo(0, 6);
+  expect(last).toBeCloseTo(1, 4);
+  expect(late).toBeGreaterThan(0.5);
+  expect(late).toBeLessThan(0.98);
+  expect(way.on(both[1], WHOLE - 1)).toBeDefined();
+  expect(way.on(both[1], WHOLE)).toBeUndefined();
+});
+
+it("changes words over in a wave when what they lie on is halfway", () => {
+  const page = newPage();
+  const both = [shoot(page, PAPER_SKIN), shoot(page, GLASS)] as const;
+  const way = new Way(both[0], PRESSED);
+  const olds = new Map(look(both[0]).map(({ key, from }) => [key, from]));
+  const turned = new Map<string, number>();
+  for (const time of MOMENTS) {
+    const now = look(way.on(both[1], time) as Shot);
+    for (const chat of [1, 2, 3]) {
+      const lines = now.filter(({ key, isWords }) => isWords && key.startsWith(`${chat} `));
+      expect(lines.filter(({ ink }) => (ink & 255) === 255)).toHaveLength(2);
+      const isNew = partOf(now, `${chat} 0 false 0`, both) >= 0.5;
+      for (const { key, from } of lines) {
+        expect(from !== olds.get(key), `${key} at ${time}`).toBe(isNew);
+      }
+      if (isNew && !turned.has(`${chat}`)) {
+        turned.set(`${chat}`, time);
+      }
+    }
+  }
+  // One chat after the other, from the top to the bottom.
+  const [one = 0, two = 0, three = 0] = turned.values();
+  expect(one).toBeLessThan(two);
+  expect(two).toBeLessThan(three);
+});
+
+/** What a page lies on: the kind of each shape of it, and how far the wave has come, where that is one. */
+const groundsOf = ({ shapes }: Shot): readonly (readonly [kind: number, wide: number])[] =>
+  Array.from({ length: shapes.count }, (_, k) => k)
+    .filter((k) => [GROUND, WET].includes(kindOf(shapes, k)))
+    .map((k) => [kindOf(shapes, k), shapes.floats[k * SHAPE + 2] ?? 0]);
+
+it("lets the new ground of a page come as a circle over the old one", () => {
+  const page = newPage();
+  const way = new Way(shoot(page, GLASS), PRESSED);
+  const to = shoot(page, PAPER_SKIN);
+  const [first, middle, last] = [0, WHOLE / 2, WHOLE - 0.01].map((time) =>
+    groundsOf(way.on(to, time) as Shot),
+  );
+  expect(first).toEqual([
+    [GROUND, PHONE.wide],
+    [WET, 0],
+  ]);
+  const [, [, half = 0] = []] = middle ?? [];
+  const [, [, whole = 0] = []] = last ?? [];
+  expect(whole).toBeCloseTo(half * 2, 0);
+  // It ends softly over a part of its way, and by the end that is beyond the last corner.
+  expect(whole - (PRESSED[2] * EACH) / LAG).toBeCloseTo(PRESSED[2], 0);
+  // A look that comes before that leaves the circle where it is, and has one of its own.
+  const next = new Way(way.on(to, 300) as Shot, [PHONE.wide, 0, PRESSED[2]]);
+  const kinds = groundsOf(next.on(shoot(page, GLASS), 0) as Shot).map(([kind]) => kind);
+  expect(kinds).toEqual([GROUND, WET, WET]);
+});
+
+it("goes on from what one sees when another look comes as a wave before the first has arrived", () => {
+  const page = newPage();
+  const way = new Way(shoot(page, PAPER_SKIN), PRESSED);
+  const to = shoot(page, GLASS);
+  way.on(to, 0);
+  const middle = way.on(to, 300) as Shot;
+  const seen = look(middle);
+  const back = new Way(middle, [PHONE.wide, PHONE.high, PRESSED[2]]);
+  const start = look(back.on(shoot(page, PAPER_SKIN), 1000) as Shot);
+  for (const one of seen.filter(({ key }) => key.endsWith(" 0"))) {
+    const now = start.find(({ key }) => key === one.key);
+    for (const size of SIZES) {
+      expect(now?.[size], `${one.key} ${size}`).toBeCloseTo(one[size], 3);
+    }
+    expect(now?.from, one.key).toBe(one.from);
+  }
+});
+
+it("scrolls at once while a wave is on its way, also where that hasn't come yet", () => {
+  const page = newPage();
+  const way = new Way(shoot(page, PAPER_SKIN), PRESSED);
+  way.on(shoot(page, GLASS), 0);
+  for (const time of [60, 300, 600]) {
+    const [rests, scrolls] = [0, 50].map((by) => {
+      const to = shoot(page, GLASS, undefined, undefined, by);
+      return look(way.on(to, time) as Shot);
+    });
+    for (const { key, y } of rests ?? []) {
+      const [by, now] = [key.startsWith("0 ") ? 0 : 50, scrolls?.find((one) => one.key === key)];
+      // It's a bit nearer to where somebody has pressed then, so it's its turn a bit sooner.
+      expect(Math.abs(y - by - (now?.y ?? 0)), `${key} at ${time}`).toBeLessThan(2);
+    }
+  }
+});
+
+it("never lets light that only one of two looks has be gone in a wave", () => {
+  const page = newPage();
+  const [few, many] = [2, 5].map((count) =>
+    Array.from({ length: count }, (_, k): Point => [k * 10, 5]),
+  );
+  const way = new Way(shoot(page, PAPER_SKIN, lineIn(page, few ?? [], INK)), PRESSED);
+  const to = shoot(page, GLASS, lineIn(page, many ?? [], INK));
+  const counts = MOMENTS.map((time) => {
+    const all = lightsOf(way.on(to, time) as Shot);
+    expect(all.every(({ ink }) => ink === INK)).toBe(true);
+    return all.length;
+  });
+  expect(new Set(counts)).toEqual(new Set([2, 5]));
+  expect(counts).toEqual([...counts].sort((one, other) => one - other));
 });

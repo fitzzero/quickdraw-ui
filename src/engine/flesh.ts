@@ -95,8 +95,14 @@ export interface Hand {
   readonly isMoving: boolean;
   /** Nothing stands turned: on a phone, for whoever wants less motion, or because code says so. */
   readonly isFlat?: boolean;
-  /** On the way from another look: how far that is, from 0 to 1, and what the boxes of a part were in it. */
-  readonly way?: { readonly part: number; readonly listOf: (part: Part) => Cells | undefined };
+  /** On the way from another look: how far that is, from 0 to 1, whether it's a wave, and what the boxes of a part were in it. */
+  readonly way?:
+    | {
+        readonly part: number;
+        readonly wave?: Wave | undefined;
+        readonly listOf: (part: Part) => Cells | undefined;
+      }
+    | undefined;
 }
 /**
  * Three rows of three numbers. They say where a point of a box is now: how far across, how far down, and what both are divided

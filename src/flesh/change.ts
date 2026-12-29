@@ -33,7 +33,7 @@ import { faded } from "#skin/mix";
 /** So long it takes, in milliseconds. */
 export const WAY = 300;
 /** As a wave, each box takes so long, and the last one begins so much later than the first. */
-const [EACH, LAG] = [480, 400];
+export const [EACH, LAG] = [480, 400];
 /** Slow at both ends. */
 const ease = (at: number): number => {
   const part = Math.min(1, Math.max(0, at));
@@ -79,6 +79,8 @@ export class Way implements Change {
   private readonly from: Index;
   private readonly shapes = new Shapes(256);
   private readonly places = new Places();
+  /** In a wave: how far each place of the old picture was from where it's going to be, in pixels of the page. */
+  private readonly ways: Point[] = [];
   /** The boxes whose light glides, piece by piece, because both pictures have equally much of it. */
   private readonly glides = new Map<Own, boolean>();
   private start: number | undefined;
@@ -177,14 +179,17 @@ export class Way implements Change {
     for (const k of GLIDES) {
       data[at + k] = between(was[k] as number, goal[k] as number, this.part);
     }
-    if (wave && place > first && !to.isApart(place)) {
-      // Each box in there has a time of its own. So this is where it's going to be, and the boxes glide there from where one saw them.
-      data.set(goal.subarray(0, 2), at);
+    if (wave && from.isIn(part, old)) {
+      // Whoever scrolls on the way sees that at once, wherever the wave is. So only what differs between the two looks glides.
       const size = -(goal[3] as number);
-      from.shifts[old] = [
+      const isScrolled = place > first && !to.isApart(place);
+      const way = ((isScrolled ? from.shifts : this.ways)[old] ??= [
         ((was[0] as number) - (goal[0] as number)) / size,
         ((was[1] as number) - (goal[1] as number)) / size,
-      ];
+      ]);
+      // Each box in what scrolls has a time of its own. So this is where it's going to be, and the boxes go there by themselves.
+      const left = isScrolled ? 0 : (1 - this.part) * size;
+      data.set([(goal[0] as number) + way[0] * left, (goal[1] as number) + way[1] * left], at);
     }
   }
   private tripOf(to: Index, shape: number): Trip {

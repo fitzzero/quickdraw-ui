@@ -58,41 +58,99 @@ async function onePicture(page: Page): Promise<void> {
     expect(await picturesOf(page)).toBeGreaterThan(before);
   }).toPass({ intervals: [0] });
 }
-const wear = (page: Page, look: Look): Promise<void> =>
-  page.evaluate((name) => (window as unknown as App).wear(name), look);
+type From = Parameters<App["wear"]>[1];
+const wear = (page: Page, look: Look, from?: From): Promise<void> =>
+  page.evaluate(([name, at]) => (window as unknown as App).wear(name, at), [look, from] as const);
 /** How bright the page is in its corner, where nothing stands. */
 async function groundOf(page: Page): Promise<number> {
   const [color = ""] = await colorsAt(page, await photoOf(page), [[2, 2]]);
   return Number.parseInt(color.slice(1, 3), 16);
 }
 
+/** The ground of both looks. */
+const [DARK, BRIGHT] = [0x10, 0xf6];
 for (const [name, size] of Object.entries(SIZES)) {
-  test(`a page full of words glides from one look to another on a ${name}`, async ({
-    page,
-    deviceScaleFactor,
-  }, info) => {
-    test.skip(name === "desk" && deviceScaleFactor === 3, "Only phones have that many pixels");
-    await open(page, size);
-    const atRest = await heldBy(page);
-    // There and back, and there again. Each of them finds other letters in the store than its own.
-    for (const [look, from, to] of [
-      ["bright", 0x10, 0xf6],
-      ["dark", 0xf6, 0x10],
-      ["bright", 0x10, 0xf6],
-    ] as const) {
-      const [html, before] = [await photoOf(page), await picturesOf(page)];
-      await wear(page, look);
+  test.describe(`on a ${name}`, () => {
+    test.beforeEach(({ deviceScaleFactor }) => {
+      test.skip(name === "desk" && deviceScaleFactor === 3, "Only phones have that many pixels");
+    });
+    test("a page full of words glides from one look to another", async ({ page }, info) => {
+      await open(page, size);
+      const atRest = await heldBy(page);
+      // There and back, and there again. Each of them finds other letters in the store than its own.
+      for (const [look, from, to] of [
+        ["bright", DARK, BRIGHT],
+        ["dark", BRIGHT, DARK],
+        ["bright", DARK, BRIGHT],
+      ] as const) {
+        const [html, before] = [await photoOf(page), await picturesOf(page)];
+        await wear(page, look);
+        await onePicture(page);
+        // It begins as what one saw, with all of its words. Only that nothing is on whole pixels any more.
+        await expectSame(page, info, { html, engine: await photoOf(page) }, LOOSE);
+        await page.clock.runFor(150);
+        expect(Math.abs((await groundOf(page)) - (from + to) / 2), look).toBeLessThan(60);
+        // One screen of letters more, for as long as both looks need theirs.
+        expect(await heldBy(page)).toBeLessThan(atRest * 2);
+        await page.clock.runFor(200);
+        expect(await groundOf(page), look).toBe(to);
+        expect((await picturesOf(page)) - before).toBeGreaterThan(10);
+        expect(await heldBy(page)).toBeCloseTo(atRest, 1);
+      }
+    });
+
+    test("a look comes as a wave from where somebody has pressed", async ({ page }, info) => {
+      await open(page, size);
+      const atRest = await heldBy(page);
+      // The corner of the page is where somebody has pressed, and the next time it's the last to change.
+      for (const [look, from, start, end, isFar] of [
+        ["bright", [0, 0], DARK, BRIGHT, false],
+        ["dark", [size.width, size.height], BRIGHT, DARK, true],
+      ] as const) {
+        const html = await photoOf(page);
+        await wear(page, look, from);
+        await onePicture(page);
+        await expectSame(page, info, { html, engine: await photoOf(page) }, LOOSE);
+        await page.clock.fastForward(380);
+        const first = await groundOf(page);
+        expect(Math.abs(first - (isFar ? start : end)), look).toBeLessThan(isFar ? 3 : 40);
+        expect(await heldBy(page)).toBeLessThan(atRest * 2);
+        await page.clock.fastForward(240);
+        const next = await groundOf(page);
+        expect(Math.abs(next - (isFar ? (start + end) / 2 : end)), look).toBeLessThan(
+          isFar ? 60 : 3,
+        );
+        // All of it takes 880 ms, and then nothing runs any more.
+        await page.clock.fastForward(300);
+        expect(await groundOf(page), look).toBe(end);
+        expect(await heldBy(page)).toBeCloseTo(atRest, 1);
+        const before = await picturesOf(page);
+        await page.clock.runFor(1000);
+        expect(await picturesOf(page)).toBe(before);
+      }
+    });
+
+    test("a look that comes while a wave is on its way goes on from what one sees", async ({
+      page,
+    }, info) => {
+      await open(page, size);
+      await wear(page, "bright", [0, 0]);
       await onePicture(page);
-      // It begins as what one saw, with all of its words. Only that nothing is on whole pixels any more.
-      await expectSame(page, info, { html, engine: await photoOf(page) }, LOOSE);
-      await page.clock.runFor(150);
-      expect(Math.abs((await groundOf(page)) - (from + to) / 2), look).toBeLessThan(60);
-      // One screen of letters more, for as long as both looks need theirs.
-      expect(await heldBy(page)).toBeLessThan(atRest * 2);
-      await page.clock.runFor(200);
-      expect(await groundOf(page), look).toBe(to);
-      expect((await picturesOf(page)) - before).toBeGreaterThan(10);
-      expect(await heldBy(page)).toBeCloseTo(atRest, 1);
-    }
+      // The first one comes from another corner, and the second one doesn't say from where. Then it's a wave as well.
+      for (const [look, from] of [
+        ["dark", [size.width, 0]],
+        ["bright", undefined],
+      ] as const) {
+        await page.clock.fastForward(330);
+        // After this, no time has gone by since the picture that one sees.
+        await onePicture(page);
+        const html = await photoOf(page);
+        await wear(page, look, from);
+        await onePicture(page);
+        await expectSame(page, info, { html, engine: await photoOf(page) }, LOOSE);
+      }
+      await page.clock.fastForward(900);
+      expect(await groundOf(page)).toBe(BRIGHT);
+    });
   });
 }

@@ -85,7 +85,9 @@ type Coming = readonly (readonly [at: number, readonly [own: Come, turn: Turn | 
 /** The outer ones come first, because what is on them goes along. */
 function comeIn(part: Part, { comeOf, isFlat, way }: Doing): Coming {
   const come = comeOf(part);
-  const turned = isFlat ? undefined : turnedBetween(way?.listOf(part), part.list, way?.part ?? 1);
+  const turned = isFlat
+    ? undefined
+    : turnedBetween(way?.listOf(part), part.list, way?.part ?? 1, way?.wave !== undefined);
   if (!come?.size && !turned?.size) {
     return [];
   }

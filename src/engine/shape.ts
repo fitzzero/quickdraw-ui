@@ -152,13 +152,6 @@ export class Shapes {
       this.words[at + 8] = mask.isOnWhite ? 255 : 128;
     }
   }
-  /** All dots that stand in this box, as one shape. */
-  dots({ x, y, wide, high }: Rect, { place, fill, size, step, isLight }: Dotted): void {
-    const at = this.next(x, y, wide, high, place, DOTS);
-    // A small mistake would add up from dot to dot. So both are kept as they are.
-    [this.floats[at + 4], this.floats[at + 6]] = [step, size];
-    [this.words[at + 7], this.words[at + 8]] = [fill, isLight ? 1 : 0];
-  }
   /** Copies shapes that didn't change. Their places are counted from `place` on. */
   copy(from: Shapes, start: number, end: number, place: number): void {
     this.grow(end - start);
@@ -230,3 +223,14 @@ const kindOf = ({ isCrossed, isSoft }: Paint): number =>
   isSoft ? SOFT : isCrossed ? CROSSED : BOX;
 /** Two whole numbers below 65,536 in one. */
 export const pair = (low: number, high: number): number => ((low & 0xffff) | (high << 16)) >>> 0;
+/** All dots that stand in this box, as one shape. Only a board has those, so no other page loads this. */
+export function putDots(
+  shapes: Shapes,
+  { x, y, wide, high }: Rect,
+  { place, fill, size, step, isLight }: Dotted,
+): void {
+  const at = shapes.next(x, y, wide, high, place, DOTS);
+  // A small mistake would add up from dot to dot. So both are kept as they are.
+  [shapes.floats[at + 4], shapes.floats[at + 6]] = [step, size];
+  [shapes.words[at + 7], shapes.words[at + 8]] = [fill, isLight ? 1 : 0];
+}
