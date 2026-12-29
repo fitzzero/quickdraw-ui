@@ -150,7 +150,7 @@ export function ringsOf(
   seenAt: (part: number) => number,
 ): readonly Readonly<Record<string, string | number>>[] {
   // Safari rounds each of them down once they cover something. With many, a shadow would get darker than it is.
-  const count = Math.max(6, isLight ? Math.min(24, Math.ceil(glow)) : Math.min(14, glow * 0.7) | 0);
+  const count = isLight ? Math.max(6, Math.min(24, Math.ceil(glow))) : 10;
   const ways = run.slice(1).map((to, k) => wayOf({ from: run[k] ?? to, to }));
   const long = ways.reduce((sum, way) => sum + farOf(way), 0);
   // One that ends where it began has no end.
