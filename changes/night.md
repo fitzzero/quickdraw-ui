@@ -1,3 +1,0 @@
-- **A fourth look in the garden, Night:** a city after dark, with glass that one sees through, a sidebar at an angle, and quiet words. It has a side for the day as well.
-- **A look has colors for charts:** `things`, `order`, `sum` and `alarm` in its `paper`. `inksFor` and `inOrder` from `/skin` give them to whoever draws, and `apart` says whether everybody can tell two of them apart. The first color of an `order` stands out most from the page, and so does the first shade. A look that says nothing about it gives shades of its ink.
-- **Two soft lights can stand far behind a page:** `behind: { fill, far: { from, to } }`. `withFar` from `/flesh` changes them while the page is open.

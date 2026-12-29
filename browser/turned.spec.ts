@@ -217,8 +217,14 @@ test("it lies flat for whoever wants less motion, on a phone, on paper, and when
   await expect.poll(isFlat).toBe(true);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect.poll(isFlat).toBe(false);
+  // A browser says that it prints before it lays the page out for paper, and nobody gets a frame in between. So once the event
+  // is over, nothing of ours holds the panel at its angle any more.
+  const held = await left.evaluate((element: HTMLElement) => {
+    window.dispatchEvent(new Event("beforeprint"));
+    return element.style.transform;
+  });
+  expect(held).toBe("");
   await page.emulateMedia({ media: "print" });
-  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
   expect(await isFlat()).toBe(true);
   await page.emulateMedia({ media: "screen" });
   await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
