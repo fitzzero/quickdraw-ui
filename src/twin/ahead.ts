@@ -46,6 +46,8 @@ export function inLetters(page: Page, large: Page): string {
     "@supports (line-height:round(1em,1px)){",
     // Neither the size nor the font of the page around it count: where all letters have the same width, they'd be smaller.
     ".qd>*{font:medium sans-serif}",
+    // A browser has sizes of its own for titles. Where the words stand one step further in, theirs would count from there.
+    ":where(.qd :is(h1,h2,h3,h4,h5,h6)){font-size:1em}",
     ...all,
     "}",
     // An iPhone has its own setting for all apps, and only says it in this font (src/web/letter-size.ts).
