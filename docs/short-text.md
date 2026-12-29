@@ -90,6 +90,24 @@ add Save -> Confirm: closes                       if it's there already, it says
 
 **`change(tree, lines)` from `/bones` does them,** and says for each one what it did and what takes it back. It never throws. A board sends the same changes as data.
 
+## A drawing as data
+
+`readText` gives you a `tree`, and what `drawing({ ... })` gives you is one as well. This finds all buttons that lead nowhere:
+
+```ts
+import { entries, readText, short } from "@fitzzero/quickdraw-ui/bones";
+
+const { tree } = readText(text);
+const isLeading = new Set(tree.arrows.map(({ from }) => from));
+const lost = entries(tree).filter(({ box, path }) => box.kind === "button" && !isLeading.has(path));
+console.log(lost.map(({ path }) => short(tree, path)));
+```
+
+- **A `tree` is plain data that nobody changes.** `boxes` are those at the top, each with its `name`, its facts, and what is `inside`. `arrows` each go `from` one box `to` another, by whole addresses. `change` gives back a new one.
+- **`entries(tree)`** has every box with its whole address, its `path`, in the order in which they are written.
+- **`find(tree, "Home.Save")`** is the box that this address means. It throws when there is none, and when it could be two.
+- **`short(tree, path)`** is the shortest address that still means that box, for whoever reads it. When there is no such box, `path` comes back as it is.
+
 ## From a board into a file
 
 Whatever people and agents have drawn becomes the `drawing.ts` of an app, and the app runs just that:
@@ -107,4 +125,4 @@ writeFileSync("drawing.ts", writeCode(tree));
 - **`wrong` says what couldn't be read,** and in which line. That isn't in the drawing then, so look at it first.
 - **A small name gets a capital letter:** `save` on the board is `Save` in the file, where small words are those of `fill`. Arrows, places and parts go along. For whatever else names a box, `addressInCode(tree, "Home.save")` from `/code` says how it's called there: for the steps of a walk, a note, or a look.
 - **For a package that isn't called ours,** such as a copy of it, there's `writeCode(tree, { from: "./draw" })`.
-- **Back again,** `readCode(ts, code)` reads such a file, with `import ts from "typescript"`. It gives a `tree` and `wrong` as well, and never runs anything in the file. `writeText(tree)` is a board again.
+- **Back again,** `readCode(ts, code)` reads such a file, with `import ts from "typescript"`. That has to be TypeScript 5 or 6, because 7 lets nobody else use its parser. It gives a `tree` and `wrong` as well, and never runs anything in the file. `writeText(tree)` is a board again.

@@ -115,6 +115,10 @@ it("uses the elements that a browser and a screen reader know", () => {
     /^input .*placeholder="Write a message" aria-label="Write a message"/,
   );
   expect(tagOf(body, 'role="list"')).toContain('aria-label="Chat"');
+  const called = { ...each([1], () => ({ is: null, Name: "Ada" })), says: "Unterhaltungen" };
+  expect(tagOf(bodyOf(said({ Chat: called })), 'role="list"')).toContain(
+    'aria-label="Unterhaltungen"',
+  );
   expect(tagOf(body, 'class="r"')).toContain('role="listitem"');
   // Whether it can take the focus depends on what one can use in it right now, so the player says that.
   expect(tagOf(body, 'class="v"')).toBe('div class="v" role="group" aria-label="List">');

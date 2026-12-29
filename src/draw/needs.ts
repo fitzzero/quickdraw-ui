@@ -68,6 +68,8 @@ export interface Each<V> {
   readonly items: readonly Item[] | undefined;
   readonly row: (item: never, shared: never) => V;
   readonly shared: unknown;
+  /** What the list is called for whoever can't see it: `{ ...each(dishes, DishRow), says: "Dishes" }`. Else it's called like its box. */
+  readonly says?: string | undefined;
 }
 
 type Text<T> = T extends string ? T : never;

@@ -210,6 +210,8 @@ export interface Alone extends Wire {
   readonly seat: (who: Who) => Wire;
   /** Its threads. An agent can ask something there. */
   readonly talks: TalkRoom;
+  /** The whole board right now, but for its threads, as plain data. Whoever keeps that hands it to `alone` the next time. */
+  readonly start: () => Start;
 }
 /** What everybody at a board without a server has together. */
 interface Table {
@@ -228,7 +230,7 @@ export function alone(start: string | Start = "", now: () => number = () => 0): 
   const talks = new TalkRoom(room, now);
   const table: Table = { room, talks, ears: new Set(), handEars: new Set() };
   const seat = (who: Who): Wire => wireOf(table, who);
-  return { ...seat(ME), seat, talks };
+  return { ...seat(ME), seat, talks, start: () => room.start() };
 }
 function wireOf({ room, talks, ears, handEars }: Table, who: Who): Wire {
   const page = `p${Math.random().toString(36).slice(2, 8)}`;

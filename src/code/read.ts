@@ -371,8 +371,14 @@ class Reader {
   }
 }
 
-/** `ts` is the caller's own TypeScript, so this package needs none. */
+/** `ts` is the caller's own TypeScript, 5 or 6, so this package needs none. */
 export function readCode(ts: Ts, code: string): ReadLines {
+  const { version, createSourceFile } = ts as Partial<Ts>;
+  if (!createSourceFile) {
+    throw new Error(
+      `readCode needs the parser of TypeScript 5 or 6, and ${version} has none for JavaScript: npm install typescript@6`,
+    );
+  }
   const reader = new Reader(ts, code);
   const { parseDiagnostics = [] } = reader.file as unknown as {
     parseDiagnostics?: readonly TypeScript.Diagnostic[];

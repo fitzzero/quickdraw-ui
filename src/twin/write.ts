@@ -31,37 +31,35 @@ export function write({ drawing, screen, values }: Filled, skin: Skin): Written 
   const page = prepare(drawing, screen, skin);
   const part = newPart(page);
   take(part, values);
-  const sheets = sheetsOf(page, drawing);
-  return { head: headOf(sheets), sheets, body: pageHtml(page, part, rowsHtml) };
+  const sheets = sheetsOf(
+    page,
+    drawing,
+    (rules, when, isColors): Sheet => ({
+      ...{ rules, ...(when && { when }), ...(isColors && { isColors }) },
+    }),
+  );
+  return {
+    head: sheets.map(({ rules, when, isColors }) => sheetHtml(rules, when, isColors)).join(""),
+    sheets,
+    body: pageHtml(page, part, rowsHtml),
+  };
 }
+type Make<T> = (rules: string, when?: Sheet["when"], isColors?: true) => T;
 /** The style sheets of a page: for the light, and for the dark when its skin knows about that. */
-export function sheetsOf(page: Page, drawing: Tree): readonly Sheet[] {
+export function sheetsOf<T>(page: Page, drawing: Tree, make: Make<T>): readonly T[] {
   const { screen, skin } = page;
   const night = skin.dark && prepare(drawing, screen, inDark(skin));
-  const sides = night
-    ? ([
-        [page, { when: "day" }],
-        [night, { when: "night" }],
-      ] as const)
-    : ([[page, {}]] as const);
-  return [
-    { rules: sizes(page) },
-    ...sides.map(([side, when]) => ({ rules: hands(side), ...when })),
-    ...sides.map(([side, when]) => ({ rules: colors(side), ...when, isColors: true as const })),
-  ];
+  const both = (rulesOf: (side: Page) => string, isColors?: true): readonly T[] =>
+    night
+      ? [make(rulesOf(page), "day", isColors), make(rulesOf(night), "night", isColors)]
+      : [make(rulesOf(page), undefined, isColors)];
+  return [make(sizes(page)), ...both(hands), ...both(colors, true)];
 }
-const MEDIA = {
-  day: "not all and (prefers-color-scheme:dark)",
-  night: "(prefers-color-scheme:dark)",
+/** One of them as HTML. */
+export const sheetHtml: Make<string> = (rules, when, isColors) => {
+  const media = `media="${when === "day" ? "not all and " : ""}(prefers-color-scheme:dark)"`;
+  return `<style data-qd${isColors ? " data-colors" : ""}${when ? ` ${media}` : ""}>\n${rules}\n</style>\n`;
 };
-/** The same as HTML. */
-export const headOf = (sheets: readonly Sheet[]): string =>
-  sheets
-    .map(({ rules, when, isColors }) => {
-      const about = `${isColors ? " data-colors" : ""}${when ? ` media="${MEDIA[when]}"` : ""}`;
-      return `<style data-qd${about}>\n${rules}\n</style>\n`;
-    })
-    .join("");
 function rowsHtml(list: Cell, part: Part): string {
   const given = rowsOf(part, list);
   if (!given?.items || !list.rows) {

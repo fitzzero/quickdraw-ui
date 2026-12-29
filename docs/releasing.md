@@ -110,8 +110,8 @@ diff --git a/README.md b/README.md
 -- **npm 12** takes nothing from GitHub without `--allow-git=root`. pnpm and bun take the same address, and need no flag.
  - **With esbuild,** the second line is `npx esbuild main.ts --bundle --outdir=. --servedir=. --watch=forever`.
  - **In a `tsconfig.json`,** TypeScript 6 and 7 need nothing but `"strict": true`. 5.9 also wants `"module": "esnext"`, `"moduleResolution": "bundler"` and `"target": "es2022"`. If you set `lib`, it has to hold `"ES2022"`, `"DOM"` and `"DOM.Iterable"`.
--- **Pin it** with the full commit: `github:fitzzero/quickdraw-ui#<commit>`. [CHANGELOG.md](CHANGELOG.md) says what each release changes.
-+- **`^0.3.0` takes fixes,** and never a release that asks something of your app. [CHANGELOG.md](CHANGELOG.md) says what each one changes.
+-- **Pin it** with the full commit: `github:fitzzero/quickdraw-ui#<commit>`. [CHANGELOG.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CHANGELOG.md) says what each release changes.
++- **`^0.3.0` takes fixes,** and never a release that asks something of your app. [CHANGELOG.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CHANGELOG.md) says what each one changes.
 +- **What isn't released yet** comes from GitHub, with the full commit: `npm install --allow-git=root github:fitzzero/quickdraw-ui#<commit>`. That's TypeScript as we write it, without a build, and your bundler compiles it like your own files. pnpm and bun take the same address without the flag.
 
 diff --git a/VISION.md b/VISION.md

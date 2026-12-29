@@ -580,6 +580,13 @@ it("never throws on 750 spoiled or truncated files, and every mistake has a line
   }
 });
 
+it("says which TypeScript it needs, because the newest one has no parser for others", () => {
+  const newest = { version: "7.1.2" } as unknown as typeof ts;
+  expect(() => readCode(newest, "")).toThrow(
+    "readCode needs the parser of TypeScript 5 or 6, and 7.1.2 has none for JavaScript: npm install typescript@6",
+  );
+});
+
 it("keeps typescript out of the runtime code of src/code", () => {
   for (const file of ["src/code/index.ts", "src/code/read.ts", "src/code/write.ts"]) {
     const source = readFileSync(resolvePath(file), "utf8");

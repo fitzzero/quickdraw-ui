@@ -109,6 +109,32 @@ export default dress(Drawing, {
 - **Without `dark`,** a page looks the same by day and by night.
 - **The page around it** gets its color from your HTML. In [the small app](../README.md#use-it-in-an-app), `light-dark(...)` says both.
 
+## One look for several drawings
+
+`dress` holds a look against one drawing, because `boxes` names what is in there. All the rest can be the same for each page of an app:
+
+```ts
+import { asLook, dress, type WholeLook } from "@fitzzero/quickdraw-ui/flesh";
+import { bones, inDark, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import Chats from "../chats/drawing";
+import Dinner from "./drawing";
+
+const start = asLook(withoutNames(inDark(bones)));
+const evening: WholeLook = {
+  ...start,
+  name: "Evening",
+  behind: { fill: { from: 0x3b2a4dff, to: 0x15101eff } },
+  paper: { ...start.paper, depths: [0] },
+};
+
+export const chats = dress(Chats, { ...evening, boxes: { Chat: { round: 16 } } });
+export const dinner = dress(Dinner, { ...evening, boxes: { Dish: { round: 16 } } });
+```
+
+- **The next page brings its look along:** `page.show(next, { skin: chats })`.
+- **When one drawing has all pages in it,** one `dress` is enough.
+- **For what several drawings share,** such as a bar, `boxes` can begin with the same lines: `boxes: { ...bar, Chat: { round: 16 } }`.
+
 ## Where a look says something
 
 - **`name`** is what a switch between looks can call it.

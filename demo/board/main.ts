@@ -4,7 +4,7 @@
 // something about the first box after five seconds, and with `?mute` it's an app that has no threads and keeps no ink.
 // With `?name=`, the board has a name, and that stands in its upper corner.
 import { readText, writeText } from "@fitzzero/quickdraw-ui/bones";
-import { alone, type Start, type Stroke, type Who } from "@fitzzero/quickdraw-ui/board";
+import { alone, type Start, type Who } from "@fitzzero/quickdraw-ui/board";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { type Corners, openBoard } from "@fitzzero/quickdraw-ui/web/board";
 import OneChat from "../../drawings/one-chat";
@@ -43,15 +43,9 @@ function keepStep(step: number | undefined): void {
   }
   history.replaceState(history.state, "", address);
 }
-/** Whoever begins to follow hears the whole board first. So that's what is there right now. */
-function now(): Start {
-  const heard: (Start | Stroke)[] = [];
-  wire.follow((item) => heard.push(item))();
-  return heard[0] as Start;
-}
 /** On an empty board, it waits for the first box. */
 function ask(): void {
-  const [page] = readText(now().text).tree.boxes;
+  const [page] = readText(wire.start().text).tree.boxes;
   if (!page) {
     setTimeout(ask, 1000);
     return;
@@ -86,7 +80,7 @@ if (root) {
   // else can draw.
   Object.assign(window, { board, wire });
   if (isKept) {
-    wire.follow(() => queueMicrotask(() => localStorage.setItem(KEPT, JSON.stringify(now()))));
+    wire.follow(() => localStorage.setItem(KEPT, JSON.stringify(wire.start())));
   }
   if (isAsked) {
     setTimeout(ask, 5000);
