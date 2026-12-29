@@ -246,14 +246,10 @@ test.describe("on a phone", () => {
     await expect(board.button("Words: Save")).toBeVisible();
     await expectFree(board);
     // The editor comes from below, and one still sees what it's about.
-    const tap = async (button: ReturnType<Board["button"]>): Promise<void> => {
-      const { x = 0, y = 0, width = 0, height = 0 } = (await button.boundingBox()) ?? {};
-      await board.press([x + width / 2, y + height / 2]);
-    };
     const seen = await board.where("Page.Foot.Save");
-    await tap(board.button("Everything about it"));
+    await board.pressOn(board.button("Everything about it"));
     await expectBeside(board, "Page.Foot.Save");
-    await tap(board.part("layer").getByRole("button", { name: "Close" }));
+    await board.pressOn(board.part("layer").getByRole("button", { name: "Close" }));
     await expect(board.part("layer")).toBeHidden();
     expect(await board.where("Page.Foot.Save")).toEqual(seen);
     // One finger turns the board from there, and two push it.
