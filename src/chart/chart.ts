@@ -17,6 +17,7 @@ import { type Own, ownFor } from "#chart/own";
 import { shortened } from "#chart/room";
 import { tableOf } from "#chart/table";
 import { each } from "#draw/fill";
+import type { Id } from "#engine/list";
 import { closed, type Sketch } from "#engine/sketch";
 import { itemsOf, same } from "#sketch/same";
 import { KIT } from "#sketch/sketch";
@@ -35,7 +36,7 @@ export interface Chart extends Sketch {
 const namesOf = ({ lanes, view = {} }: ChartOptions, own: Own) =>
   each(
     itemsOf(lanes),
-    ({ id, name }, chosen) => ({
+    ({ id, name }, chosen: Id | undefined) => ({
       ...{ says: shortened(name), on: chosen === id },
       // A row only runs when it says something else. So it may be an older chart that has made it, and all of them know who is there.
       onPress: () => own.live?.press(id),
