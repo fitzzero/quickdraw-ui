@@ -1,1 +1,3 @@
 - **A name comes back as it was written,** also with an arrow or curly quotes in it, such as "Checkout → Paid" or "The “new” one". The short text has those signs in quotes: `Checkout "→" Paid: screen`. And what an arrow does stays in the words that somebody has chosen, with their quotes.
+- **A page counts with its parts written out.** It shows up to 10,000 boxes with all that its parts repeat, and all pages of a board together up to 100,000. A stroke that goes beyond that is refused, with a sentence that says so. Outside of a board, a page shows its first 20,000 boxes.
+- **A page with hundreds of menus and notes that stand at each other** is laid out in a fraction of the time.

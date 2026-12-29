@@ -53,7 +53,7 @@ export const arrowNow = (name: string, to: (path: string) => string): string =>
     .join(" -> ");
 
 /** Nobody draws this deep. But somebody can write it, and then nothing shall break. */
-const DEEPEST = 100;
+export const DEEPEST = 100;
 /** Why a box can't be on this level, if it can't. One at the top is on level 0. */
 export const wrongLevel = (level: number): string | undefined =>
   level < DEEPEST ? undefined : `a drawing is at most ${DEEPEST} levels deep`;
@@ -147,16 +147,26 @@ function isFor(tree: Tree, address: string, path: string): boolean {
   return true;
 }
 
+/** The box, and each part that it repeats. The last one repeats none. */
+function repeatedBy(tree: Tree, box: Box): readonly Box[] {
+  const all = [box];
+  for (const { same } of all) {
+    if (same !== undefined) {
+      all.push(find(tree, same).box);
+    }
+  }
+  return all;
+}
 /** The part that a box repeats, or the box itself when it repeats none. */
 export const partOf = (tree: Tree, box: Box): Box =>
-  box.same === undefined ? box : partOf(tree, find(tree, box.same).box);
+  box.same === undefined ? box : (repeatedBy(tree, box).at(-1) ?? box);
 
 /**
  * A box with all that is said about the part that it repeats, which can repeat another one. What it says itself counts
  * more. So it's there in the same state, it lies on top where that does, and there are many of it where there are of that.
  */
 export const whole = (tree: Tree, box: Box): Box =>
-  box.same === undefined ? box : { ...whole(tree, find(tree, box.same).box), ...box };
+  box.same === undefined ? box : Object.assign({}, ...[...repeatedBy(tree, box)].reverse());
 
 /** What is inside a box, or inside the part it repeats. */
 export const insideOf = (tree: Tree, box: Box): readonly Box[] => partOf(tree, box).inside ?? [];
