@@ -2,6 +2,149 @@
 
 What changes for an app that uses this package, the newest first.
 
+## [2026.12.3], version 0.3.0
+
+### In short
+
+- **There is a chart for everything that changes over time.** Its lanes stand one behind the other in space, and one key turns all of it to the front, flat and exact. A ring, a meter and a small chart for a tile come with it.
+- **A page can hold things in space,** as large as your numbers say. And one flies from one page to the next, and back.
+- **Code draws into a box, or behind a whole page,** with lines, light and glass. The names in there are boxes like any other, which one can press, mark and reach with Tab.
+- **A look called Night,** a city after dark with light and glass. And in any look, a panel can stand at an angle.
+- **From now on, no older version damages a board.** A stored board says which words it can have in it, and a server that doesn't know all of them leaves it alone and says so.
+- **A board holds whatever people and agents do to it:** a name with an arrow in it comes back, one undo brings back hundreds of boxes, and no stroke holds everybody else up for long. And an open board takes less than a tenth of the memory.
+- **One walks through a drawing as through a talk,** step by step, and the view flies.
+- **Each of the 230 names that you can import is a promise from now on,** and [one page](docs/versions.md) says what you can rely on from one version to the next.
+- **It's the first version for npm,** as JavaScript with types. So it has a number as well: 0.3.0.
+- **`watch` says why a page stays blank,** and new pages in the docs answer the first questions of every app: several pages with addresses, data from a server, several languages, and whoever can't see the page.
+
+### What to change in your app
+
+**You have a server with boards? Stop every one with 2026.12.2 or older before the first one with this version starts, and keep a copy of your boards.** An older server takes each box that has an arrow or curly quotes in its name out of a board, with all that is in it. [From 2026.12.2 to 0.3.0](docs/versions.md#from-2026122-to-030) has the steps.
+
+**The compiler tells you:**
+
+- **The name of a box begins with a capital letter in typed code:** `Save` and not `save`. Small letters are for the words of `fill`, because more of those come with time. The compiler names each box, and `drawing` throws the same sentence where there are no types. On a board and in short text, nobody has to change anything. `writeCode` makes `Save` out of `save`, and `addressInCode(tree, "Home.save")` says how whatever else points to it calls it then.
+- **Some names mean one thing only now:**
+
+  | Door         | Before                      | Now                                                            |
+  | ------------ | --------------------------- | -------------------------------------------------------------- |
+  | `/draw`      | `Rows`, `Screen`            | `Each`, `EmptyScreen`. An app's `Screen` is still in `/engine` |
+  | `/bones`     | `Answer`                    | `ChangedTree`                                                  |
+  | `/board`     | `Wrong`                     | `WrongLine` in `/bones`                                        |
+  | `/web`       | `Options`, `How`, `Place`   | `PlayOptions`, `ShowOptions`, `PagePlace`                      |
+  | `/web/board` | `Options`                   | `BoardOptions`                                                 |
+  | `/web/try`   | `Try`, `Place`              | `TryOptions`, `TryPlace`                                       |
+  | `/lab`       | `looksAsText`, `LookAsText` | `statesAsText`, `StateAsText`                                  |
+
+- **Some calls take and give something else:**
+
+  | Before                                         | Now                                                               |
+  | ---------------------------------------------- | ----------------------------------------------------------------- |
+  | `tryPage(element, { cover: 60 })`              | `tryPage(element, { cover: { top: 60 } })`                        |
+  | `page.show(tree, to)` of `tryPage`             | `page.show(tree, { to })`                                         |
+  | `looksAsText(drawings, "Home", "phone")`       | `statesAsText(drawings, "Home", { on: "phone" })`                 |
+  | `writeCode(tree, "./draw")`                    | `writeCode(tree, { from: "./draw" })`                             |
+  | `onToggle(on)` where your code calls it itself | `onToggle?.(on)`: with `null`, nobody can turn a switch right now |
+  | `Checks` that you have written yourself        | `watch(says)`                                                     |
+
+- **What only our own code used is gone.** For the first line, change the import. If you miss something of the others, [tell us what for](https://github.com/fitzzero/quickdraw-ui/issues):
+
+  | Door           | Gone                                                                                                                                                                                                                                                                      |
+  | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `/board`       | Now in `/unstable`: `Copy`, `fit`, `follow`, `followBeside`, `layPage`, `newRuler`, `now`, `numberOf`, `pathOf`, `rectOf`, and the types `BoardRuler`, `Laid`, `Means`, `States`, `Widths`                                                                                |
+  | `/board`       | `backOf`, `canHold`, `clear`, `clipHere`, `clipNote`, `clipOf`, `cut`, `doneOf`, `drop`, `firstWords`, `followStep`, `freeName`, `land`, `MAX_BOARD_LETTERS`, `MAX_PAGE_BOXES`, `nowSince`, `pasted`, `pictureOf`, `steady`, `takeBack`, `wrongTreeSize`, and their types |
+  | `/engine`      | All but `open`, `Opened`, `Screen` and `Setter`                                                                                                                                                                                                                           |
+  | `/bones`       | `equal`, `insideOf`, `KINDS`, `needs`, `partOf`, `PLACES`, `resolve`, `SIDES`, `sitsAt`, and their types                                                                                                                                                                  |
+  | `/twin`        | `choices`, `colors`, `hands`, `sample`, `sizes`, and their types                                                                                                                                                                                                          |
+  | `/web`         | `createPlayer`, `Player`                                                                                                                                                                                                                                                  |
+  | `/web/letters` | All of it                                                                                                                                                                                                                                                                 |
+  | Others         | `isSame` and `NoPicture` of `/checks`, `Full` of `/skin`, `Follow` of `/web/try`                                                                                                                                                                                          |
+
+- **A `Room` gets its clock once:** `new Room(kept, Date.now)` for `new Room(kept)`. `room.take(sent, who)` and `room.hold(hand, who, page)` take no time any more.
+- **In what `room.since(n)` gives back, `before` can be missing** for an old stroke, and `room.treeAt(n)` is `undefined` there: the oldest drawings go once all of them take more than `room.memory`.
+- **Code that listens to `wire.follow` itself** hears one more kind of item, `{ isNewer: true }`. So ask for `"changes" in item` before you read a stroke.
+- **What code gives a `picture` can also be a sketch.** So code that reads the `src` of one back asks `"src" in face` first.
+- **What `play` gives back has two more, `redraw` and `setFlat`.** Only whoever has written such a page of their own, for a test, adds them.
+
+**Nobody tells you, but it's different:**
+
+- **An app downloads about 10 KB more,** also one that uses nothing of what is new: the small app of the README is 78 KB now, compressed, and was 69. A board is 17 KB more.
+- **The whole board is `""` now:** `board.look("")` for `board.look("all")`.
+- **`look=empty` in an address of the lab is `state=empty`.**
+- **In what `room.since(n)` gives back, `moved` only has the topmost box,** so `moved.get(address)` doesn't know all that is in it. `room.follow(address, n)` says where a box is now.
+- **A stroke that takes longer than a second is refused as a whole.** `room.patience` is that time in milliseconds.
+- **A page of a board shows up to 10,000 boxes with all that its parts repeat,** and a board has up to 500,000 letters, with all remarks. One that has more already stays as it is, and only gets no larger.
+
+**For a server with boards:**
+
+- **It catches a `NewerBoard`,** takes no more strokes for that board, and sends `{ isNewer: true }` to its pages. Before it stores a board, it looks at what is there, in the same transaction: with `isNewer(there)`, it writes nothing and does the same. [Two versions at once](docs/server.md#two-versions-at-once) has the code for all of it.
+- **It stores all of `room.start()`,** also the new `words`, `from` and `original`. Without `words`, this version itself loses each box that has an arrow or curly quotes in its name.
+- **It hands on all of the answer:** `const { stroke, ...answer } = room.take(sent, who)`. To the others it sends the hand that `room.hold` gives back, and not the one that has come.
+- **It gets this version before its pages do.** An older one refuses a step of a walk, and a box that is `placed`.
+
+**What you can take out again:**
+
+- Checks of your own on hands and on what somebody says in a thread, and limits for remarks and for how long a stroke takes: a `Room` and a `TalkRoom` have all of that.
+- Code that kept one broken item from taking a whole list along: a `null` costs its own row now.
+
+### Everything
+
+- **There is a chart for everything that changes over time,** in the new part `/chart`. An app only gives its numbers: lanes of values, or the same hours of other days. They stand one behind the other in space, a plane of light reads one moment, a second press on a lane goes into it, and one key turns all of it to the front, flat and exact. It works with the mouse, with keys and with fingers, and it's a table for whoever can't see it. A single high value stays in its line, also among 100,000 others. `docs/charts.md` has all of it.
+- **Beside it are its small forms:** `ring`, `meter`, `sign`, and a small chart for a tile. Each part has the color of its lane, and numbers flow to new ones.
+- **A view of a chart is plain data:** `at`, `chosen`, `isFront`, and either `window` for a part of the time, or `last` for "the last hour", which goes along with new values.
+- **A page can hold things in space,** with the new part `/scene`: towers on a floor, each with a name, and two numbers say how much floor it takes and how high it is. The same number is as large on every plot, so one sees how much of each is free, and one that is too full says so. They cover each other, keep their places while numbers come in, rise, sink and glide. One points at them, presses them and pulls all of it around, with the mouse, with keys and with fingers, and a screen reader has them as a list. `docs/scenes.md` has all of it.
+- **One flies from one page to the next,** when both have a scene or a chart behind them. What stood there sinks, the camera goes over, and what comes rises. `page.place()` also says from where somebody looked at it, so the way back ends there, with the same thing in focus.
+- **A chart or a scene behind a page can be used,** wherever no box with a fill or an edge lies over it, and nothing that one can press. In the bones every box has both, and `docs/scenes.md` says how a look takes them away. `within` names the box whose room it takes there.
+- **Code draws into a box of its own:** a meter in each row, or a small chart in a tile. `sketch` from the new part `/sketch` takes a function that gets a pencil, with boxes, beams, lines and glass. What it draws scrolls, glides and lies below a dialog like everything else, a mouse can point at it, and before the engine is there it's an SVG, as on paper. With `rectOf`, it can ask where another box lies, on the same page or in the same row. `docs/code.md` has two examples.
+- **Its lines, light and glass are smooth at any angle:** a beam from one point to another, a sheet between two edges, and one line through many points, without a joint, however sharply it bends. Light only adds to what lies below it, and glass covers it. It works in the bones and in every look, and an app without any of it doesn't load the part that draws it.
+- **Something can lie behind a whole page:** `fill(Drawing, "Home", { ... }, { behind: sketch(...) })`. And `page.redraw()` draws all of that once more, without working out a box again.
+- **Code gives a box of the drawing its place:** `Name: button.many.placed`, and `place("Name", [x, y], { id })` in a sketch. So the names in a chart are boxes like any other, which somebody can press, mark and reach with Tab. They stand there without the engine as well, and on paper in a row. In a look, `placed` says how they look, and `ink` in `place` gives one of them another color. `docs/code.md` has an example.
+- **A panel can stand at an angle:** `turned: { right: 9 }` in the `boxes` of a look, with `dress` from `/solid`. Everything on it works where one sees it, and it lies flat on a phone, on paper, and for whoever wants less motion. `docs/looks.md` has the words.
+- **`page.setFlat(true)` lays every such panel flat,** and turns charts and scenes to their front, unless a chart's `view` says `isFront` itself. `false` brings back their depth, and with `isFlat: true` in `play`, a page begins like that.
+- **A fourth look in the garden, Night:** a city after dark, with glass that one sees through, a sidebar at an angle, and quiet words. It has a side for the day as well. An app copies it out of `garden/night.ts` in this repository.
+- **A look has colors for charts:** `things`, `order`, `sum` and `alarm` in its `paper`. `inksFor` and `inOrder` from `/skin` give them to whoever draws, and `apart` says how well people can tell two of them apart, also with red-green color blindness. The first color of an `order` stands out most from the page, and so does the first shade. A look that says nothing about it gives shades of its ink.
+- **Two soft lights can stand far behind a page:** `behind: { fill, far: { from, to } }`. `page.wear(withFar(look, { from, to }))`, with `withFar` from `/flesh`, changes them while the page is open.
+- **One walks through a drawing, step by step, and the view flies.** With steps, a board has a button at its lower left, "Walk through it, 9 steps". All bars go away, the words of a step stand at the lower edge, and a click, a tap, → or a clicker for talks goes on. ← goes back, on a phone a swipe goes both ways, and Escape ends it. What a later step brings isn't there yet, and it opens while the view arrives. Whoever pushes the board looks around, and one press leads back to the step. Afterwards, one's own tool, states and threads are as they were.
+- **A step says some words, and names boxes:** `{ id, says: "It goes to the server.", step: { n: 3, shows: ["Server.Door"], looks: ["Server"] } }` is a note beside the drawing. It has no places, sizes or times, so the same walk works on a phone and on a desk, and it goes along when somebody moves a box or gives it another name. `docs/board.md` has all of it.
+- **`openBoard` can begin at a step:** `step: 3`, and `onStep` hears where somebody is, so that a link leads there. `board.walk(3)` goes to one, and `board.walk()` back to the board. `stepsOf(notes)` from `@fitzzero/quickdraw-ui/board` has them in their order.
+- **Every name that an app can import is a promise from now on.** There are 230, and `docs/names.md` has each of them, with its door. 2026.12.2 had 292, because our own workshop was among them. What [our starter](https://github.com/fitzzero/quickdraw-chat) borrows from the inside of a board is in `/unstable`: 15 more, which promise nothing.
+- **What you get and give has a name,** so an app can make `.d.ts` files: `Alone`, `Answer`, `Answered` and `Span` from `/board`, `Lines` from `/bones`, `Rect` from `/web/board`, `Sheet` from `/twin`.
+- **Each release has a number as well as a name,** in `package.json` and beside its name in this log. When a release asks something of your app, the number in the middle goes up: from 0.3.0 to 0.4.0. With all others, only the last one does. `docs/versions.md` says what else you can rely on from one version to the next.
+- **New pages in `docs/`:** several pages with addresses (`pages.md`), data from a server that can fail to come (`data.md`), several languages (`languages.md`), and whoever can't see the page (`accessibility.md`). `docs/looks.md` has one look for several drawings, `docs/board.md` how to keep a board, and `docs/short-text.md` the way from a board into a file.
+- **`watch` says why a page stays blank:** a number where text belongs, a value that nobody gives, an array without `each`, an element without a height, or a second page in one document. It also says why nobody can use something, such as a field without `onType`, which numbers of a chart or a scene are none, and which boxes cover what lies behind a page. Each thing comes once, with its box and what to do.
+- **Every mistake in a drawing names its box,** also when two of its words don't go together, such as `.wide(20).wide(30)`. All of them come at once.
+- **A page goes on when `show` fails once,** for example because a server has said something that an app didn't expect. It keeps what it has shown last, the error goes where all errors of a page go, and the next state is shown again. Until now, a page could stand still from then on.
+- **A `null` among the items of a list costs its own row,** and no longer the whole list.
+- **A list can have a name for whoever can't see it:** `{ ...each(dishes, DishRow), says: "Dishes" }`. Without it, it's called like its box, as before.
+- **HTML that a build has written says which version did, and for which drawing.** When one of both is another one by now, `play` writes the page anew, with its style sheets.
+- **`write` also gives the style sheets of a page as data:** `sheets`, beside `head`.
+- **A board that a newer version has written stays as it is.** Until now, an older version left out every word that it didn't know, and stored the board without them. Now a stored board says which words it can have in it. With more than it knows, `new Room(kept, Date.now)` throws a `NewerBoard`, before a server can store anything.
+- **A page that is older than its board only looks at it,** also without a server, and a sign says to load the page again. What somebody has drawn until then still goes out, also what this page can't do itself any more, and the sign says to leave the page open until then. With `{ isNewer: true }` in the place of the board, a server says that it's the older one itself. Then all that was drawn waits for the newer one.
+- **`room.wrong` says what couldn't be read of a stored board,** with its line and the reason, for example after somebody has changed the text by hand. `room.start()` keeps the board as it came in `original`, and the first one stays there, also when something can't be read once more.
+- **A board that 2026.12.2 or older has stored comes back whole,** also with an arrow or curly quotes in a name, which those versions themselves read as something else.
+- **A page that was away keeps what it has drawn, however often the server has begun anew meanwhile,** as it does with each deploy. Only what has changed on the board counts: with more than 400 strokes, the page begins anew, and says so.
+- **`isGone` in the answer to a stroke says that a box isn't there any more.** Code never has to read a sentence for that.
+- **What a server or a page doesn't know does no harm:** a field of a hand that only a newer page has is left out, and the rest counts. A page passes over what is neither a board nor a stroke nor a hand, and `change` refuses a kind of change that it doesn't know, like any other mistake.
+- **A name comes back as it was written,** also with an arrow or curly quotes in it, such as "Checkout → Paid" or "The “new” one". The short text has those signs in quotes: `Checkout "→" Paid: screen`. A line for such a box does without them, as in `remove Checkout → Paid`. And what an arrow does stays in the words that somebody has chosen, with their quotes.
+- **A large page costs a fraction of the time.** A stroke with 500 changes on a page with 2,000 boxes takes about a tenth of what it took, so nobody else at that server waits for it. One small change there, or a line of an agent, takes less than half, on the server and on each page.
+- **A page with hundreds of menus and notes that stand at each other** is laid out in a fraction of the time.
+- **A page counts with its parts written out:** up to 10,000 boxes on one, and up to 100,000 on all pages of a board together. A stroke that goes beyond that is refused, with a sentence that says so. Outside of a board, a page shows its first 20,000 boxes.
+- **All letters of a board count,** and not only those of its drawing: also those of remarks, states and addresses, and of the pages that have a place.
+- **No stroke holds a server up for long.** After a second it's refused, and says so, because nobody else there gets an answer meanwhile. One with up to five changes is never late, also when the whole machine has stood still for a moment.
+- **Undo brings back all that a stroke has taken away,** also hundreds of boxes with their arrows. It can have 5,000 changes for that, in the place of 500. No other limit and no clock stops it, as long as the server still knows that stroke. When it can't be done, one reads why.
+- **A stroke's `id` only counts together with its `page`.** So two agents can count their strokes alike, such as `step 1`, and both are done. A stored board says in `from` which page a stroke is from, when its `id` doesn't begin with that.
+- **A page goes on when it wants a name that a held box keeps.** Somebody takes a box elsewhere and gives it another name there, or takes that back, while somebody else types in it. The server then said that the name was taken, and the page waited for good: nothing that it drew from then on went out, and it was gone with the tab. Now one reads who types in there, one's own stroke goes back, and the next one goes out.
+- **A large page with another name is one line in a stored board,** in the place of one for each box in it. So a board stays as large as what stands on it, however often somebody moves its boxes. When there is too much of that in the last 400 strokes, the older ones aren't stored any more.
+- **A sentence or a remark that the board can't take stays in its field after Enter,** and the board says why. So one can make it shorter.
+- **An agent that changes a remark has its own name above the new words.** Until now, the old name stayed there when the agent sent it along. It can still say for whom it speaks, with another name in `by`.
+- **A `TalkRoom` looks at each word before anybody hears it.** `say` and `change` reject what isn't a word, or one with more than 10,000 letters or 50 boxes, and the error says why. `talks.say(who, word)` gives the reason back.
+- **A stroke can't say the same state twice in `onlyIn`** any more. Nobody could tell the two apart, and only one of them came back from a stored board.
+- **An open board takes far less memory:** 10 MB for one with 2,000 boxes and 400 strokes, where it took 150. The drawings from before those strokes take 16 MB at most, and `room.memory` is that number in bytes. After that, the oldest strokes let go of theirs, and of nothing else: whoever was away still comes back, and one can still take each of them back.
+- **`room.weight` says what a board takes in memory right now,** roughly and in bytes. So a server can add up its boards, and knows for how many it has room.
+- **A board without a server can be kept:** `alone()` has a `start()` with the whole board as plain data.
+- **`change(tree, lines)` reads a word such as "constructor" like any other one.** A line that began with it could throw an error.
+- **A long line of short text is read in a moment,** whatever stands in it. Some took seconds.
+
 ## [2026.12.2]
 
 ### In short

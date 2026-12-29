@@ -1,1 +1,0 @@
-- **The engine draws light and glass:** a beam from one point to another, a sheet between two edges, and one line through many points. They're smooth at any angle, and a line has no joint, however sharply it bends. Light only adds to what lies below it, and glass covers it. It works in the bones and in every look, and an app without any of it loads nothing more.
