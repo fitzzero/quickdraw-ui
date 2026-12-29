@@ -1,6 +1,7 @@
 // A sketch asks where a box is, and hears what the browser would say: also when somebody has scrolled, whatever scrolls there and
 // whichever way. So what it draws beside a box stays beside it, whoever draws the page.
 import { expect, type Page, test } from "playwright/test";
+import { setLetters, USUAL } from "./letter-size";
 import type { App } from "./rects-app";
 import { runApp } from "./run-app";
 import { quiet, wheel } from "./waits";
@@ -36,6 +37,11 @@ async function expectFound(page: Page): Promise<void> {
   await quiet(page);
   await expectFoundNow(page);
 }
+/** Rows that nobody sees come and go a few at a time, and nobody draws a picture for that. But the next one knows them. */
+async function redraw(page: Page): Promise<void> {
+  await quiet(page);
+  await page.evaluate(() => (window as unknown as Shown).app.playing.redraw());
+}
 /** Scrolls whatever stands around the box with these words. */
 const scrollBy = (page: Page, says: string, by: number): Promise<number> =>
   page.getByText(says, { exact: true }).evaluate((box, way) => {
@@ -59,18 +65,40 @@ always("a sketch finds each box where the browser has it, wherever one scrolls",
 });
 
 always("so it does in a list whose rows only exist around what one sees", async (page) => {
-  await expect(page.getByText("Line 998", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Line 1498", { exact: true })).toHaveCount(0);
   // By now, there are many more than one sees, and the next picture finds those as well.
   await expect(page.getByText(LATE, { exact: true })).toHaveCount(1);
-  await page.evaluate(() => (window as unknown as Shown).app.playing.redraw());
+  await redraw(page);
   await quiet(page);
   const late = await apart(page);
   const all = ["Behind", "Beside", "Over"].map((who) => late[`${who} ${LATE}`]);
   expect(all.map((by) => (by ?? 9) < CLOSE)).toEqual([true, true, true]);
   // At its end, one sees the last ones, and the first ones are gone.
   await scrollBy(page, "Line 1", 1_000_000);
-  await expect(page.getByText("Line 998", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("Line 1498", { exact: true })).toHaveCount(1);
   await expect(page.getByText("Line 1", { exact: true })).toHaveCount(0);
+  await expectFound(page);
+});
+
+always("so it does when somebody has set letters at twice the size", async (page) => {
+  const title = page.getByText("Title", { exact: true });
+  const highOf = (): Promise<number> => title.evaluate((box) => box.getBoundingClientRect().height);
+  const before = await highOf();
+  await setLetters(page, USUAL * 2);
+  await expect.poll(highOf).toBeGreaterThan(before * 1.5);
+  await redraw(page);
+  await expectFound(page);
+  // All boxes are higher now, and so is the way that one can scroll.
+  await scrollBy(page, "Middle", 60);
+  await scrollBy(page, "New", -70);
+  expect(await scrollBy(page, "Second", 1000)).toBeGreaterThan(250);
+  await expectFound(page);
+  // What a list leaves out isn't there, and its last row is where one has scrolled.
+  await expect(page.getByText("Line 1498", { exact: true })).toHaveCount(0);
+  await scrollBy(page, "Line 1", 1_000_000);
+  await expect(page.getByText("Line 1498", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("Line 1", { exact: true })).toHaveCount(0);
+  await redraw(page);
   await expectFound(page);
 });
 

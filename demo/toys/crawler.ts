@@ -16,8 +16,8 @@ const TOYS = 3;
 const [THICK, LONG, STEP] = [15, 148, 4];
 /** So many pixels it gets ahead in a second, and it bends so far to both sides, once on so many pixels. */
 const [SPEED, BENDS, WAVE] = [38, 5, 58];
-/** For whoever wants less motion, and on paper, it comes out from below the second one, and lies on the third one. */
-const STILL = 105;
+/** For whoever wants less motion, and on paper, so much of it is below the second toy, and the rest lies on the third one. */
+const BELOW = 49;
 const [GREEN, LIME, HEAD, DARK] = [0x4f9a3aff, 0xa9cf4bff, 0xd8472fff, 0x22201cff];
 
 /** A way around them: down on one side and up on the other, with a round turn at both ends. `at` counts in pixels along it. */
@@ -72,7 +72,10 @@ function crawlerAt({ time, isCalm, rectOf }: SketchRoom): Crawler {
     return { points: [], isHidden: [] };
   }
   const { pointAt } = wayAround(toys);
-  const ahead = isCalm ? STILL : STILL + (time / 1000) * SPEED;
+  const [first, second] = toys as [Rect, Rect];
+  // Toys get higher with larger letters.
+  const still = second.y + second.high - first.y - first.high / 2 - BELOW;
+  const ahead = isCalm ? still : still + (time / 1000) * SPEED;
   const points = Array.from({ length: LONG / STEP + 1 }, (_, k) => pointAt(ahead + k * STEP));
   return { points, isHidden: points.map((point) => isBelow(toys, point)) };
 }

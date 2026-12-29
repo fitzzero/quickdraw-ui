@@ -1,12 +1,13 @@
 // What code draws can lie on a whole page, and then every hand goes through it to what is below: a press, a tap and the wheel. Only
 // what somebody can use there keeps it, and so does an image that is meant to cover the page.
 import { expect, type Locator, type Page, test } from "playwright/test";
+import { setLetters, USUAL } from "./letter-size";
 import { runApp } from "./run-app";
 import type { App, Top } from "./through-app";
 import { nothingFor, quiet, wheel } from "./waits";
 
 type Shown = Window & { app: App };
-const SIZE = { width: 360, height: 400 };
+const SIZE = { width: 360, height: 640 };
 test.use({ viewport: SIZE, hasTouch: true });
 
 const put = (page: Page, top: Top): Promise<void> =>
@@ -23,12 +24,23 @@ const rowOf = (page: Page, id: number): Locator =>
 const scrolled = (page: Page): Promise<number> =>
   page.locator(".v").evaluate(({ scrollTop }) => scrollTop);
 
-for (const isPlain of [false, true]) {
-  const by = `(drawn by the ${isPlain ? "browser" : "engine"})`;
+for (const [isPlain, larger] of [
+  [false, 1],
+  [true, 1],
+  [false, 2],
+] as const) {
+  const by = `(drawn by the ${isPlain ? "browser" : "engine"}, with letters ${larger}x)`;
   test.describe(() => {
     test.beforeEach(async ({ page }) => {
       page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
       await runApp(page, "through-app.ts", [SIZE.width, SIZE.height], isPlain);
+      if (larger > 1) {
+        const row = rowOf(page, 1);
+        const highOf = (): Promise<number> => row.evaluate(({ clientHeight }) => clientHeight);
+        const before = await highOf();
+        await setLetters(page, USUAL * larger);
+        await expect.poll(highOf).toBeGreaterThan(before);
+      }
       await quiet(page);
     });
 
@@ -40,13 +52,15 @@ for (const isPlain of [false, true]) {
       expect(await heard(page)).toContain("Row 1");
       await page.touchscreen.tap(x, y);
       await expect.poll(() => heard(page)).toContain("Row 1");
-      await page.mouse.click(...(await middleOf(page.getByRole("button", { name: "Beside" }))));
+      const beside = page.getByRole("button", { name: "Beside" });
+      await page.mouse.click(...(await middleOf(beside)));
       expect(await heard(page)).toContain("Beside");
       await page.mouse.move(x, y);
       await wheel(page, 0, 200);
       await expect.poll(() => scrolled(page)).toBeGreaterThan(100);
       // Where no box lies, a hand even gets to what is behind the page.
-      await page.mouse.move(40, 330);
+      const { y: top = 0, height = 0 } = (await beside.boundingBox()) ?? {};
+      await page.mouse.move(40, top + height + 40);
       await expect.poll(() => heard(page)).toContain("behind");
       // It's a picture for whoever can't see it all the same, and no key gets to it.
       await expect(page.getByRole("img", { name: "A stripe" })).not.toHaveAttribute("tabindex");

@@ -47,7 +47,7 @@ const ASKS: readonly (readonly [says: string, name?: string, id?: number])[] = [
   ...[1, 3].map((id) => [`Card ${id}`, "Name", id] as const),
   ...[12, 31].map((id) => [`Book ${id}`, "Book", id] as const),
   // One sees the first two, and the last one doesn't exist until somebody gets there.
-  ...[1, 40, 998].map((id) => [`Line ${id}`, "Line", id] as const),
+  ...[1, 40, 1498].map((id) => [`Line ${id}`, "Line", id] as const),
 ];
 
 interface State {
@@ -78,7 +78,8 @@ const asking = (who: string): Sketch =>
   );
 
 let set: App["set"] = () => undefined;
-const lines = Array.from({ length: 1000 }, (_, id) => id);
+/** With larger letters, a list only leaves rows out when it has more than 1,000. */
+const lines = Array.from({ length: 1500 }, (_, id) => id);
 const root = document.getElementById("app") as HTMLElement;
 const [beside, over, behind] = [asking("Beside"), asking("Over"), asking("Behind")];
 const playing = play(

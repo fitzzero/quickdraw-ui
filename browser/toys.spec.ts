@@ -2,6 +2,7 @@
 // has scrolled. What lies on top of the whole page lets every press through.
 import { expect, type Page, test } from "playwright/test";
 import type { Hatch } from "../demo/toys/main";
+import { setLetters, USUAL } from "./letter-size";
 import { photoOf } from "./pictures";
 import { quiet, wheel } from "./waits";
 
@@ -50,16 +51,27 @@ async function look(page: Page) {
   return body.map((point, k) => ({ toy: on(point), isSeen: seen[k] }));
 }
 
-for (const [light, query] of [
-  ["light", "?still"],
-  ["dark", "?still"],
-  ["light", "?still&plain"],
+for (const [light, query, larger] of [
+  ["light", "?still", 1],
+  ["dark", "?still", 1],
+  ["light", "?still&plain", 1],
+  ["light", "?still", 2],
 ] as const) {
-  test(`a caterpillar is over one toy and below the next one, at ${light} with ${query}`, async ({
+  test(`a caterpillar is over one toy and below the next one, at ${light} with ${query} and letters ${larger}x`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: light, reducedMotion: "reduce" });
+    // With larger letters, all of it is higher, and the same toys have to be in sight.
+    await page.setViewportSize({ ...SIZE, height: SIZE.height * larger });
     await open(page, query);
+    if (larger > 1) {
+      const toy = page.locator(".r>*").first();
+      const highOf = (): Promise<number> => toy.evaluate(({ clientHeight }) => clientHeight);
+      const before = await highOf();
+      await setLetters(page, USUAL * larger);
+      await expect.poll(highOf).toBeGreaterThan(before);
+      await quiet(page);
+    }
     for (const by of [0, 130]) {
       if (by > 0) {
         await page.mouse.move(100, 600);
@@ -67,10 +79,11 @@ for (const [light, query] of [
         await quiet(page);
       }
       const all = await look(page);
-      // The second one hides it, and it lies over the third one.
-      const [below, over] = [1, 2].map((toy) => all.filter((one) => one.toy === toy));
-      expect(below?.length).toBeGreaterThan(5);
-      expect(over?.length).toBeGreaterThan(12);
+      // Every other one hides it, and it lies over all others. With larger letters, those are others than before.
+      const [below, over] = [1, 0].map((odd) =>
+        all.filter(({ toy }) => toy >= 0 && toy % 2 === odd),
+      );
+      expect(Math.min(below?.length ?? 0, over?.length ?? 0)).toBeGreaterThan(5);
       expect(below?.map(({ isSeen }) => isSeen)).not.toContain(true);
       expect(over?.map(({ isSeen }) => isSeen)).not.toContain(false);
     }
