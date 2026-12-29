@@ -11,8 +11,10 @@ function hasEdge({ states, line, fill, edge, off, on }: Full): boolean {
   return all.some((one) => isInk(one.fill) || (line > 0 && isInk(one.edge)));
 }
 const isSeen = (cell: Cell): boolean => {
-  const { kind } = cell.box;
-  return kind === "button" || kind === "field" || isLifted(cell) || hasEdge(cell.look);
+  const { kind, placed } = cell.box;
+  // A word that code puts into a chart has a fill so that one can read it there, and there are many of them.
+  const isWord = placed && !cell.holds && kind === "text";
+  return kind === "button" || kind === "field" || isLifted(cell) || (!isWord && hasEdge(cell.look));
 };
 /** An outline takes no room, so nothing stands elsewhere for it. */
 const edge = (wide: number, color: string): string =>

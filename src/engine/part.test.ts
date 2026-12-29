@@ -13,7 +13,7 @@ import {
 } from "#draw/index";
 import { BARE, layPage } from "#engine/fixture";
 import type { Part } from "#engine/given";
-import { type Drawn, drawPart, newDrawn, type Pen } from "#engine/part";
+import { type Drawn, drawPart, isInTheWay, newDrawn, type Pen } from "#engine/part";
 import { BOX, CROSSED, DOTTED, PICTURE, SHAPE } from "#engine/shape";
 import type { Skin } from "#skin/skin";
 
@@ -241,3 +241,19 @@ it("draws a picture that has come between a box and its edge, and until then its
   expect(shapes.words[3 * SHAPE + 8]).toBe(EDGE);
 });
 const PIECE = { u: 0, v: 0, wide: 1, high: 1 };
+
+it("lets a hand through a word that code has placed, and through no other box that one sees", () => {
+  const City = drawing({
+    Home: screen({
+      Panel: column({ About: text("The harbour").example }),
+      Pier: text("Pier").example.placed,
+      Clock: column.wide(90).placed({ Hour: text("12:00").example }),
+    }),
+  });
+  const { part } = layPage(City, "Home", PHONE, {
+    skin: { ...SKIN, placed: { fill: color(FILL.row) } },
+  });
+  const { cells } = part.list;
+  const inTheWay = cells.filter((cell) => isInTheWay(part, cell)).map(({ box }) => box.name);
+  expect(inTheWay).toEqual(["Home", "Panel", "Clock"]);
+});

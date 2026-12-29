@@ -1,6 +1,11 @@
 // Opens what an app wants to show: a page as it is, or a screen with a state of its own.
-import { open, type Screen } from "#engine/screen";
-import type { Begin, Filled, Opened } from "#web/playing";
+import { open, type Opened, type Screen } from "#engine/screen";
+import type { Filled } from "#web/playing";
+
+export type { Opened, Screen } from "#engine/screen";
+
+/** What it gets is called whenever the state has changed. */
+export type Begin = (onChange: () => void) => Opened;
 
 /** A page without a state of its own is a screen that always shows the same. */
 export const begin =

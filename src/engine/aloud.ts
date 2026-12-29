@@ -101,11 +101,14 @@ function saysWord(part: Part, listAt: ListAt, start: number): boolean {
     (cell) => hasWord(cell) || rowsAt(part, listAt, cell).some((row) => saysWord(row, listAt, 0)),
   );
 }
-/** Whether somebody can do more there than press one thing or another: type, scroll, or choose from many. */
+/**
+ * Whether somebody can do more there than press one thing or another: type, scroll, or choose from many. And words that code
+ * places belong to what it draws, such as the times of a chart. They change with each move of a hand.
+ */
 function isBusy(part: Part, listAt: ListAt, start: number): boolean {
   const inside = cellsIn(part, start);
-  const isMore = ({ box: { kind, scrolls } }: Cell): boolean =>
-    kind === "field" || kind === "toggle" || scrolls !== undefined;
+  const isMore = ({ box: { kind, scrolls, placed } }: Cell): boolean =>
+    kind === "field" || kind === "toggle" || scrolls !== undefined || placed === true;
   const buttons = inside.filter(({ at, box }) => isUsed(box.kind) && isSpoken(part.words[at]));
   const rows = inside.flatMap((cell) => rowsAt(part, listAt, cell));
   return (

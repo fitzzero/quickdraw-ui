@@ -14,6 +14,7 @@ import {
   lend,
   markAll,
   outwards,
+  waitBehind,
 } from "#web/focus";
 import type { Own } from "#web/own";
 import { isRow, rowNow } from "#web/rows";
@@ -83,6 +84,8 @@ export class Onward {
   private isSeen = false;
   /** Where the focus waits, because there was nothing better. */
   private resting: Element | undefined;
+  /** What had it before that, when it's a box that code has only taken its place from, and whether one saw a ring there. */
+  private away: readonly [one: Element, hasRing: boolean] | undefined;
   /** With which step somebody has pressed something last. */
   private readonly turns = new WeakMap<Element, number>();
   /** The field that somebody comes from. */
@@ -159,6 +162,24 @@ export class Onward {
         return number < 0 ? [] : [[row, number] as const];
       }),
     );
+  }
+  /**
+   * Code gives some boxes other places with each picture, such as the names in a chart, and one of them can have none for a while.
+   * Whoever has the focus there waits right beside it, and is back in there as soon as it has a place again.
+   */
+  seat(): void {
+    const [focused, [last, hadRing] = []] = [focusedIn(this.root), this.away];
+    const box = focused?.closest("[data-away]");
+    if (focused && box) {
+      this.away = [focused, focused.matches(":focus-visible")];
+      this.resting = waitBehind(box, focused.getAttribute("aria-label") ?? focused.textContent);
+    } else if (last && focused !== this.resting) {
+      // They have gone on from there.
+      this.away = undefined;
+    } else if (last && !isGone(last)) {
+      this.away = undefined;
+      focusFirst([last], hadRing);
+    }
   }
   private isSeenInRow(focused: Element | null): boolean {
     const isInRow = this.had[0]?.some(isRow) === true;

@@ -2,9 +2,9 @@
 // colors run, with a shadow or light around them, and what a page lies on. A box is one shape with all of that, so a
 // graphics card goes over each pixel once. A painter in software goes through the whole program for every pixel,
 // whatever it is. So this says each thing once, for all kinds.
-import { CLIP, CROSS, GAPS, HEAD, type Program, vertexWith } from "#engine/shader";
-import { PICTURE, SHAPE } from "#engine/shape";
-import { ENDS, FADED, GROUND, MORE, RICH, SHADE } from "#flesh/numbers";
+import { CLIP, CROSS, GAPS, HEAD, type Program, ROUNDED, vertexWith } from "#engine/shader";
+import { MORE, PICTURE, SHAPE } from "#engine/shape";
+import { ENDS, FADED, FAR, FAR_REACH, GROUND, RICH, SHADE } from "#flesh/numbers";
 
 /** From here on, a shape's numbers belong to the one behind it, which holds the rest of a box. */
 const NEXT = SHAPE * 4;
@@ -116,6 +116,14 @@ float blurred() {
   vec4 part = 0.5 + 0.5 * sign(inner) * (1.0 - 1.0 / (b * b));
   return (part.x + part.z - 1.0) * (part.y + part.w - 1.0);
 }
+/** One of the lights far behind the page, over what is there already. */
+vec4 far(vec4 light, vec2 middle, vec2 here, vec2 size, vec4 below) {
+  vec2 from = here - middle * size;
+  float most = length(max(middle, 1.0 - middle) * size) * ${FAR_REACH};
+  float left = max(0.0, 1.0 - dot(from, from) / (most * most));
+  float much = light.a * left * left;
+  return vec4(light.rgb * much, much) + below * (1.0 - much);
+}
 void main() {
   vec2 size = box.zw - box.xy;
   vec2 here = point - box.xy;
@@ -143,11 +151,17 @@ void main() {
     vec2 at = here / size - 0.5;
     color = run(inside, insideVia, insideTo, 0.5 + dot(at, piece.xy));
     if (sort == ${GROUND}.0) {
+      if (sizes.y > 0.0) {
+        color = far(rimTo, vec2(${FAR[1].join()}), here, size, far(rim, vec2(${FAR[0].join()}), here, size, color));
+        // What is dark has few steps from one color to the next, and one sees each of them. A bit of grain hides that.
+        float grain = fract(52.9829189 * fract(dot(point, vec2(0.06711056, 0.00583715))));
+        color.rgb += (grain - 0.5) / 255.0;
+      }
       vec2 off = mod(here, soft.x) - soft.x * 0.5;
       vec4 spot = halo * clamp(0.5 + (soft.y - length(off)) / soft.z, 0.0, 1.0);
       color = spot + color * (1.0 - spot.a);
     }
-    float covered = sizes.y > 0.0 ? clamp(0.5 + outside + sizes.y, 0.0, 1.0) : 0.0;
+    float covered = sizes.y > 0.0 && sort != ${GROUND}.0 ? clamp(0.5 + outside + sizes.y, 0.0, 1.0) : 0.0;
 ${CROSS}
     if (covered > 0.0) {
       vec4 line = run(rim, rimVia, rimTo, 0.5 + dot(at, piece.zw));
@@ -159,6 +173,7 @@ ${CROSS}
       color += halo * blurred() * (1.0 - body);
     }
   }
+${ROUNDED}
 ${CLIP}
 }`;
 
@@ -166,12 +181,12 @@ export const PROGRAM: Program = {
   vertex: VERTEX,
   fragment: FRAGMENT,
   inputs: [
-    [NEXT, true],
-    [NEXT + 4, true],
-    [NEXT + 8, true],
-    [NEXT + 12, true],
-    [NEXT + 16, false],
-    [NEXT + 24, false],
-    [NEXT + 28, true],
+    [NEXT, "color"],
+    [NEXT + 4, "color"],
+    [NEXT + 8, "color"],
+    [NEXT + 12, "color"],
+    [NEXT + 16, "halves"],
+    [NEXT + 24, "halves"],
+    [NEXT + 28, "color"],
   ],
 };

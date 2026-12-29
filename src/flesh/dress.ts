@@ -15,6 +15,7 @@ import type {
   BoxLook,
   Color,
   DarkLook,
+  Far,
   Letters,
   Look,
   LookPaper,
@@ -68,7 +69,9 @@ type Strange<K> = [K] extends [never]
           ? `${K}: only colors can be others here, or something would move`
           : K extends keyof Letters
             ? `${K}: it's about letters, so it belongs into words`
-            : `${Text<K>}: a look has no such word, because it can't touch the bones`
+            : K extends "turned"
+              ? "turned: a look says that about a single box, in boxes"
+              : `${Text<K>}: a look has no such word, because it can't touch the bones`
     >;
 /** Addresses that fit no box of the drawing, or two of them. */
 type Lost<L, D> = L extends { readonly boxes: infer B }
@@ -96,7 +99,7 @@ export type Refused<L, D, Other = never> = WholeLook extends L
  */
 export const dress = <D, const L extends WholeLook>(
   drawing: Drawing<D>,
-  look: L & Refused<L, D, "thick" | "rises" | "leans">,
+  look: L & Refused<L, D, "thick" | "rises" | "leans" | "turned">,
 ): Skin => dressBy(flesh, drawing, look);
 /** The same for whoever draws more than a flat look. */
 export function dressBy(by: Flesh, drawing: Drawing, look: WholeLook): Skin {
@@ -116,10 +119,24 @@ export function dressBy(by: Flesh, drawing: Drawing, look: WholeLook): Skin {
   return {
     ...skin,
     dark: {
-      paper: paperOf(nightPaper, { fill: night.fill, ...(dots && { dots }) }),
+      paper: paperOf(nightPaper, { fill: night.fill, ...(dots && { dots }), ...farIn(night) }),
       ...each(both(byDay, byNight), split),
     },
   };
+}
+
+const farIn = ({ far }: Pick<Behind, "far">): Pick<Behind, "far"> => (far ? { far } : {});
+/**
+ * The same look with another light far behind the page, by day and at night, such as one for the time of day. With `page.wear`,
+ * an open page glides there.
+ */
+export function withFar(look: Skin, far: Far): Skin {
+  const lit = (paper: Paper): Paper => ({
+    ...paper,
+    behind: { ...(paper.behind ?? { fill: paper.ground }), far },
+  });
+  const { paper, dark } = look;
+  return { ...look, paper: lit(paper), ...(dark && { dark: { ...dark, paper: lit(dark.paper) } }) };
 }
 
 /** A skin with nothing but flat colors as a look, for whoever wants to begin with one. */
@@ -167,7 +184,7 @@ const byPath = <L>(drawing: Drawing, boxes: Named<L> = {}): Named<L> =>
   Object.fromEntries(
     Object.entries(boxes).map(([address, one]) => [find(drawing, address).path, one]),
   );
-const LAYERS = ["many", "low", "inOver", "over"] as const;
+const LAYERS = ["many", "placed", "low", "inOver", "over"] as const;
 /** Does the same with every look for a box. */
 function each<A, B>(looks: Partial<Looks<A>>, change: (look: A) => B): Looks<B> {
   const all = (named: Named<A> = {}): Named<B> =>

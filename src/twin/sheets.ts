@@ -25,15 +25,27 @@ export function sheetsOf<T>(page: Page, drawing: Tree, make: Make<T>): readonly 
     night
       ? [make(rulesOf(page), "day", isColors), make(rulesOf(night), "night", isColors)]
       : [make(rulesOf(page), undefined, isColors)];
-  return [make(`${sizes(page)}\n${contrast(page)}`), ...both(hands), ...both(colors, true)];
+  // Of what code draws, a page that a build wrote has one for each side.
+  const other = (side: Page): string =>
+    night ? `\n.by-${side === night ? "day" : "night"}{display:none}` : "";
+  return [
+    make(`${sizes(page)}\n${contrast(page)}`),
+    ...both((side) => hands(side) + other(side)),
+    ...both(colors, true),
+  ];
 }
 /** One of them as HTML. */
 export const sheetHtml: Make<string> = (rules, when, isColors) => {
   const media = `media="${when === "day" ? "not all and " : ""}(prefers-color-scheme:dark)"`;
   return `<style data-qd${isColors ? " data-colors" : ""}${when ? ` ${media}` : ""}>\n${rules}\n</style>\n`;
 };
-/** Those for a page that is there before its code. Nobody can ask yet how large somebody wants their letters, so they say that. */
-export function sheetsAhead(page: Page, drawing: Tree): readonly Sheet[] {
+/** On paper, no name stands where what lies behind the page wants it. */
+const BEHIND = "\n@media print{.qd .on-screen{display:none}}";
+/**
+ * Those for a page that is there before its code. Nobody can ask yet how large somebody wants their letters, so they say that.
+ * `hasBehind` says that code draws something behind it.
+ */
+export function sheetsAhead(page: Page, drawing: Tree, hasBehind: boolean): readonly Sheet[] {
   const [first, ...others] = sheetsOf(
     page,
     drawing,
@@ -42,5 +54,5 @@ export function sheetsAhead(page: Page, drawing: Tree): readonly Sheet[] {
     }),
   );
   const letters = inLetters(page, prepare(drawing, page.screen, larger(page.skin, 2)));
-  return [{ rules: `${first?.rules}\n${letters}` }, ...others];
+  return [{ rules: `${first?.rules}\n${letters}${hasBehind ? BEHIND : ""}` }, ...others];
 }

@@ -4,9 +4,11 @@
 import { isPicture, type Sits } from "#bones/place";
 import { isUsed, type Kind } from "#bones/tree";
 import { faceOf, letterIn } from "#engine/face";
-import { calledIn, isMute, isPlainName, isSpoken, isToldInside } from "#engine/heard";
+import { heardName, isMute, isPlainName, isSpoken, isToldInside } from "#engine/heard";
 import { isLong } from "#engine/list";
 import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf, typedIn } from "#engine/given";
+import { hasBox } from "#engine/part";
+import { type OwnSketch, sketchOf } from "#engine/sketch";
 import {
   type Cell,
   type Cells,
@@ -19,6 +21,7 @@ import {
   nameOf,
   type Page,
 } from "#engine/page";
+import { HIGH } from "#twin/shown";
 
 /** So many rows of a long list are in a page as text: more than most screens show at once. */
 export const FIRST = 24;
@@ -27,9 +30,13 @@ export const firstOf = (list: Cells, cell: Cell, count: number): number =>
   isInHanging(list, cell) ? Math.max(0, count - FIRST) : 0;
 /** Writes the rows of a list. */
 export type RowsOf = (list: Cell, part: Part) => string;
+/** Writes what code draws into a box, or behind the page whose box this is. Nothing for all others. */
+export type Stills = (part: Part, cell: Cell) => string;
 interface Writing {
   readonly part: Part;
   readonly rowsOf: RowsOf;
+  /** Only a page as text needs this. While a page runs, the player writes them by itself. */
+  readonly stills: Stills | undefined;
   /** The main title of the page. All others come after it. */
   readonly title: Cell | undefined;
   /** Which boxes stand for `<main>`, `<header>`, `<footer>` and `<nav>`, by their number. */
@@ -39,16 +46,22 @@ interface Writing {
 const NO_PLACES: ReadonlyMap<number, string> = new Map();
 
 /** What goes into the element that holds the page. */
-export function pageHtml({ cells }: Page, part: Part, rowsOf: RowsOf): string {
+export function pageHtml({ cells }: Page, part: Part, rowsOf: RowsOf, stills?: Stills): string {
   const title = mainTitleOf(part);
-  return boxHtml({ part, rowsOf, title, places: placesOf(cells), isRow: false }, first(part.list));
+  const writing = { part, rowsOf, stills, title, places: placesOf(cells), isRow: false };
+  return boxHtml(writing, first(part.list));
 }
 /** One row of a list that has so many. `room` is for others above it that aren't there, in pixels. */
-export function rowHtml(part: Part, rowsOf: RowsOf, list: Cell, count: number, room = 0): string {
-  const inside = boxHtml(
-    { part, rowsOf, title: undefined, places: NO_PLACES, isRow: true },
-    first(part.list),
-  );
+export function rowHtml(
+  part: Part,
+  rowsOf: RowsOf,
+  list: Cell,
+  count: number,
+  room = 0,
+  stills?: Stills,
+): string {
+  const writing = { part, rowsOf, stills, title: undefined, places: NO_PLACES, isRow: true };
+  const inside = boxHtml(writing, first(part.list));
   const about = {
     ...placeOf(part, list, count),
     style: room > 0 ? `margin-top:${room}px` : undefined,
@@ -148,7 +161,8 @@ const MARKS: Readonly<Record<string, string>> = {
   ">": "&gt;",
   '"': "&quot;",
 };
-const clean = (text: string): string => text.replace(/[&<>"]/g, (mark) => MARKS[mark] ?? mark);
+export const clean = (text: string): string =>
+  text.replace(/[&<>"]/g, (mark) => MARKS[mark] ?? mark);
 /** An address that a link can lead to. One such as `javascript:` would run whatever stands in it. */
 const isSafe = (to: string): boolean => {
   const scheme = /^\s*([^/?#]*?):/.exec(to)?.[1];
@@ -158,16 +172,40 @@ const isSafe = (to: string): boolean => {
 function boxHtml(writing: Writing, cell: Cell): string {
   const { part } = writing;
   const tag = tagOf(cell, writing);
-  const start = `<${tag}${written(attributesOf(tag, part, cell))}>`;
+  const still = writing.stills?.(part, cell) ?? "";
+  const about = attributesOf(tag, part, cell);
+  const own = isApart(part, cell) ? { style: APART } : {};
+  const said = cell.box.kind === "screen" ? own : { "data-picture": "there" };
+  const start = `<${tag}${written(still === "" ? about : { ...about, ...said })}>`;
   if (tag === "input") {
     return start;
   }
   if (cell.rows) {
     return `${start}${part.isThere[cell.at] ? writing.rowsOf(cell, part) : ""}</${tag}>`;
   }
-  const inside = cell.holds ? insideOf(writing, cell) : wrap(cell, wordsIn(writing, cell));
+  const inside = cell.holds
+    ? insideOf(writing, cell) + still
+    : wrap(cell, wordsIn(writing, cell) + still);
   return `${start}${inside}</${tag}>`;
 }
+/**
+ * What code draws stands in a frame over all of its box. Behind a page means above its ground, and below all of its boxes.
+ * With an order of its own, the frame would be a picture for itself, and light in there would add to nothing. So it only says
+ * by this name how deep all of that lies. `when` says that it's only for the day, or for the night.
+ */
+export const DEEP = "--qd-deep";
+export const frameOf = (isBehind: boolean, high = 0, when = ""): Attributes => ({
+  class: `qd-sketch${when}`,
+  style: `position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none${isBehind ? `;${DEEP}:-1` : high > 0 ? `;${HIGH}:${Math.round(high)}px` : ""}`,
+});
+/** How high that is, when the box itself is as high as this. */
+export const highOf = ({ size, look }: Cell, high: number): number =>
+  size[1] < 0 ? high - 2 * look.padY : 0;
+/** When a page has a ground of its own, what is behind it lies on that, and not below it. */
+export const isApart = (part: Part, cell: Cell): boolean => cell.up < 0 && hasBox(part, cell);
+export const APART = "isolation:isolate";
+export const frameHtml = (inside: string, ...how: Parameters<typeof frameOf>): string =>
+  `<div${written(frameOf(...how))}>${inside}</div>`;
 const SIMPLE_TAGS: Partial<Record<Kind, string>> = {
   button: "button",
   toggle: "button",
@@ -215,10 +253,25 @@ function wordsIn({ part }: Writing, cell: Cell): string {
     return `<input class="in"${written({ ...FIELD, ...saidOf(part, cell), ...valueOf(part, cell) })}>`;
   }
   if (kind === "picture" || kind === "model") {
-    return imageHtml(part, cell);
+    return imageHtml(part, cell) + tableHtml(sketchOf(part, cell)?.table?.());
   }
   return clean(part.words[cell.at] ?? "");
 }
+/** What code draws there, as a table. Nobody sees it, and a screen reader goes through it cell by cell. */
+export const tableHtml = (table: string | undefined): string =>
+  table === undefined ? "" : `<div${written(TOLD)}>${table}</div>`;
+export const TOLD: Attributes = {
+  class: "qd-told",
+  style:
+    "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap",
+};
+/** What somebody can use behind a page has an element there as well: for the keys, and with its words for a screen reader. */
+export const groupOf = (says: string): Attributes => ({
+  ...{ class: "qd-behind", role: "group", "aria-label": says, tabindex: "0", "data-used": "" },
+  style: "position:absolute;inset:0;pointer-events:none",
+});
+export const groupHtml = ({ says, table, ...sketch }: OwnSketch): string =>
+  sketch.isUsed ? `<div${written(groupOf(says))}>${tableHtml(table?.())}</div>` : "";
 export function imageHtml(part: Part, cell: Cell): string {
   const image = imageOf(part, cell);
   return image ? `<img${written(image)}>` : "";
@@ -233,7 +286,7 @@ export function imageOf(part: Part, cell: Cell): Attributes | undefined {
   return src === undefined
     ? undefined
     : {
-        alt: says === "" ? says : calledIn(part, cell),
+        alt: says === "" ? says : heardName(part, cell),
         // The engine can only draw what its server lets it read. And with this, both ask for the same.
         crossorigin: "anonymous",
         "data-fit": isWhole ? "whole" : undefined,
@@ -378,7 +431,7 @@ export const canChange = ({ needed, box }: Cell): boolean =>
  */
 export function saidOf(part: Part, cell: Cell): Attributes {
   const { at, box, holds } = cell;
-  const [says = "", name] = [part.words[at], calledIn(part, cell)];
+  const [says = "", name] = [part.words[at], heardName(part, cell)];
   if (!isUsed(box.kind)) {
     return pressOf(part, cell, says, name);
   }
@@ -468,5 +521,15 @@ function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes
     // Of all rows, Tab goes to one, and the player says which.
     tabindex: canPress ? (up < 0 ? "-1" : "0") : undefined,
     "data-press": mark(canPress),
+    ...sketchedIn(part, cell, name),
   };
+}
+/**
+ * Whether somebody uses what code draws there, or it hears of a finger. What they use by its own keys is no picture, and what
+ * stands in it can be read.
+ */
+function sketchedIn(part: Part, cell: Cell, name: string): Attributes {
+  const { isUsed: isTaken = false, isPointed = false } = sketchOf(part, cell) ?? {};
+  const about = { "data-used": mark(isTaken), "data-pointed": mark(isPointed) };
+  return isTaken ? { ...about, role: "group", tabindex: "0", "aria-label": name } : about;
 }

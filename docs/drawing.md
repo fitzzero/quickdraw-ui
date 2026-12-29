@@ -115,6 +115,8 @@ export default drawing({
 });
 ```
 
+**`.placed`** is for a box whose place only code knows, such as the name of a line in a chart: `Name: button.many.placed`. The sketch that draws the chart [gives it one](code.md#words-in-a-sketch), and without a place it isn't there. On a board and in the lab, it stands in its row like any other.
+
 ## Lists, states, and what scrolls
 
 - **`.many`** draws one, and any number can be there. Code gives the items.

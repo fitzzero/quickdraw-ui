@@ -747,7 +747,7 @@ const RANDOM_WORDS = [
 const RANDOM_STATES = ["empty", "filled", "loading", "ready"] as const;
 const RANDOM_DOES = ["", "opens", "closes", "goes there", "writes to"] as const;
 
-const RANDOM_FLAGS = ["row", "rest", "many", "scrolls", "on", "disabled"] as const;
+const RANDOM_FLAGS = ["row", "rest", "many", "scrolls", "on", "disabled", "placed"] as const;
 const NON_SCREENS = KINDS.filter((kind) => kind !== "screen");
 
 function randomBoxFacts(dice: Dice, name: string, depth: number): Omit<Box, "name"> {

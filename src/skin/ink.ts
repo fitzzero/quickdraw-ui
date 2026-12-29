@@ -69,6 +69,7 @@ function sideOf({ own = {}, ...shades }: Shades): Side {
     paper: { ...paper, names, depths, ...own.paper },
     kinds: { ...kinds, ...own.kinds },
     many: { pressed: press.pressed, ...own.many },
+    placed: { fill: NONE, ...own.placed },
     inOver: { ...drawn, ...own.inOver },
     over: top,
   };

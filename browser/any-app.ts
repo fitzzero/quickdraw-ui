@@ -71,7 +71,7 @@ const app: App = {
   ],
   show: (asked) => {
     const [page, isPlain] = [pageOf(asked), asked.isDrawn !== true];
-    playing ??= play(root, page, { skin, isPlain });
+    playing ??= play(root, page, { skin, isPlain, isFlat: true });
     playing.show(page);
     playing.setPlain(isPlain);
   },

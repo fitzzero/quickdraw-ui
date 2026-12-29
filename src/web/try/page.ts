@@ -6,7 +6,7 @@ import type { Skin } from "#skin/skin";
 import { later } from "#twin/later";
 import { type Follow, Trial } from "#twin/trial";
 import type { TryOptions } from "#web/try";
-import { type ShowOptions, play, type Playing } from "#web/start";
+import { play, type Playing, type ShowOptions } from "#web/start";
 import { Room } from "#web/try/long";
 import { Places } from "#web/try/places";
 import { Shell } from "#web/try/shell";

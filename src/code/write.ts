@@ -70,6 +70,7 @@ function chainOf(box: Box, shorten: Shorten): Word[] {
     ...(turned === undefined
       ? []
       : [say("turned", Math.abs(turned), turned > 0 ? "left" : "right")]),
+    ...flag(box.placed, "placed"),
   ];
 }
 

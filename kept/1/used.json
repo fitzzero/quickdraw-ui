@@ -1,7 +1,7 @@
 {
   "start": {
-    "n": 15,
-    "text": "Home: screen, 390 x 844\n  Top: 56 high, row\n    Logo: picture, 32 x 32\n    Title: title \"Dinner, for \\\"us\\\"\\nall\", rest\n  Side: 200 wide\n    Empty: text \"Nothing yet\", only in empty\n    Gap\n    Tip: text \"Vote once\"\n  Menu: rest, scrolls from the end\n    Dish: 80 high, row, many\n      Name: text \"Soup\", example, rest\n      Votes: text \"3 votes\", only in voted, only in open\n      Vote: button \"I'd eat that\", disabled\n      Mail: field\n    \"Mute\": switch, on\n    \"More\": link\n    Say: field \"Why?\", up to 5 lines\n    Note: field, 3 lines\n  Places: 200 high\n    In middle: text \"middle\", middle\n    In left: text \"left\", left\n    In right: text \"right\", right\n    In top: text \"top\", top\n    In bottom: text \"bottom\", bottom\n    In top left: text \"top left\", top left\n    In top middle: text \"top middle\", top middle\n    In top right: text \"top right\", top right\n    In left middle: text \"left middle\", left middle\n    In right middle: text \"right middle\", right middle\n    In bottom left: text \"bottom left\", bottom left\n    In bottom middle: text \"bottom middle\", bottom middle\n    In bottom right: text \"bottom right\", bottom right\nOur service: service, 120 x 60\nOur database: database, 120 x 60\nOur files: files, 120 x 60\nOur queue: queue, 120 x 60\nOur job: job, 120 x 60\nOur external: external, 120 x 60\n\nRoom: screen, 800 x 600\n  Table: 3D model, 200 x 200, turned 30 left\n  Chair behind: 3D model, 60 x 60, 24 behind Table, turned 12 right\n  Chair in front of: 3D model, 60 x 60, in front of Table, turned 12 right\n  Chair right of: 3D model, 60 x 60, 24 right of Table, turned 12 right\n  Chair left of: 3D model, 60 x 60, left of Table, turned 12 right\n  Chair above: 3D model, 60 x 60, 24 above Table, turned 12 right\n  Chair below: 3D model, 60 x 60, below Table, turned 12 right\n\nPhone: screen, 320 x 568\n  Bar: 40 high\n  Rows: same as Home.Menu, rest\n\nCheckout \"→\" Paid: screen, 390 x 844\n  \"“Pay”\" now: button\n  \"→\"\"\": 8 high, only in \"“ready”\"\"\"\n  \"Learn more →\": link\n\nOur service -> Our database: reads, writes\nHome -> \"“Pay”\" now: says “go” → there\n",
+    "n": 16,
+    "text": "Home: screen, 390 x 844\n  Top: 56 high, row\n    Logo: picture, 32 x 32\n    Title: title \"Dinner, for \\\"us\\\"\\nall\", rest\n  Side: 200 wide\n    Empty: text \"Nothing yet\", only in empty\n    Gap\n    Tip: text \"Vote once\"\n  Menu: rest, scrolls from the end\n    Dish: 80 high, row, many\n      Name: text \"Soup\", example, rest\n      Votes: text \"3 votes\", only in voted, only in open\n      Vote: button \"I'd eat that\", disabled\n      Mail: field\n    \"Mute\": switch, on\n    \"More\": link\n    Say: field \"Why?\", up to 5 lines\n    Note: field, 3 lines\n  Places: 200 high\n    In middle: text \"middle\", middle\n    In left: text \"left\", left\n    In right: text \"right\", right\n    In top: text \"top\", top\n    In bottom: text \"bottom\", bottom\n    In top left: text \"top left\", top left\n    In top middle: text \"top middle\", top middle\n    In top right: text \"top right\", top right\n    In left middle: text \"left middle\", left middle\n    In right middle: text \"right middle\", right middle\n    In bottom left: text \"bottom left\", bottom left\n    In bottom middle: text \"bottom middle\", bottom middle\n    In bottom right: text \"bottom right\", bottom right\nOur service: service, 120 x 60\nOur database: database, 120 x 60\nOur files: files, 120 x 60\nOur queue: queue, 120 x 60\nOur job: job, 120 x 60\nOur external: external, 120 x 60\n\nRoom: screen, 800 x 600\n  Table: 3D model, 200 x 200, turned 30 left\n  Chair behind: 3D model, 60 x 60, 24 behind Table, turned 12 right\n  Chair in front of: 3D model, 60 x 60, in front of Table, turned 12 right\n  Chair right of: 3D model, 60 x 60, 24 right of Table, turned 12 right\n  Chair left of: 3D model, 60 x 60, left of Table, turned 12 right\n  Chair above: 3D model, 60 x 60, 24 above Table, turned 12 right\n  Chair below: 3D model, 60 x 60, below Table, turned 12 right\n  Sign: text \"Table 4\", placed\n\nPhone: screen, 320 x 568\n  Bar: 40 high\n  Rows: same as Home.Menu, rest\n\nCheckout \"→\" Paid: screen, 390 x 844\n  \"“Pay”\" now: button\n  \"→\"\"\": 8 high, only in \"“ready”\"\"\"\n  \"Learn more →\": link\n\nOur service -> Our database: reads, writes\nHome -> \"“Pay”\" now: says “go” → there\n",
     "words": 1,
     "beside": {
       "places": {
@@ -68,7 +68,8 @@
       "a7",
       "e2",
       "a8",
-      "b5"
+      "b5",
+      "a9"
     ],
     "from": {
       "1": "page Ada",
@@ -85,7 +86,8 @@
       "12": "page Ada",
       "13": "agent:eve:1",
       "14": "page Ada",
-      "15": "page Ben"
+      "15": "page Ben",
+      "16": "page Ada"
     },
     "runs": [
       [0, "i92lb8"],
@@ -189,6 +191,7 @@
       "near": [{ "side": "below", "to": "Room.Table" }],
       "turned": -12
     },
+    "Room.Sign": { "kind": "text", "words": "Table 4", "placed": true },
     "Phone": { "kind": "screen", "wide": 320, "high": 568 },
     "Phone.Bar": { "high": 40 },
     "Phone.Rows": { "same": "Home.Menu", "rest": true },
@@ -769,6 +772,22 @@
         "changes": [{ "do": "rename", "box": "Home.Dishes", "name": "Menu" }],
         "page": "page Ben",
         "at": 13
+      }
+    },
+    {
+      "by": { "id": "ada", "name": "Ada" },
+      "sent": {
+        "id": "a9",
+        "changes": [
+          {
+            "do": "add",
+            "into": "Room",
+            "box": { "name": "Sign", "kind": "text", "words": "Table 4", "placed": true }
+          },
+          { "do": "set", "box": "Room.Table", "facts": {}, "not": ["placed"] }
+        ],
+        "page": "page Ada",
+        "at": 15
       }
     }
   ]

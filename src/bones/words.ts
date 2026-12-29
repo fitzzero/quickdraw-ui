@@ -35,7 +35,7 @@ const beside = (side: Side): readonly (readonly [says: string, means: Means])[] 
 /** These three are said as a number and their own name. */
 const SIZES = ["wide", "high", "thick"] as const;
 /** These are there or not. */
-const FLAGS = ["row", "rest", "many", "scrolls", "on", "disabled"] as const;
+const FLAGS = ["row", "rest", "many", "scrolls", "on", "disabled", "placed"] as const;
 /** One of them can be there in another way as well. */
 export const FROM_THE_END = "scrolls from the end";
 /** Every word but the kinds and the places. # is a number, @ the name of a state or an address. */
@@ -188,6 +188,7 @@ export const sayFacts = (box: Said, short: Shorten): string =>
   SAYS.map((say) => say(box, short))
     .filter((said) => said !== "")
     .join(", ");
+const asItIs: Shorten = (address) => address;
 /** What is different now: "120 wide (was 90 wide), rest, no longer many". */
 export function sayNews(before: Facts, after: Facts, short: Shorten): string {
   const [news, gone]: [string[], string[]] = [[], []];
@@ -196,6 +197,10 @@ export function sayNews(before: Facts, after: Facts, short: Shorten): string {
     say === saySize && !(hasBoth(before) && hasBoth(after)) ? [sayWide, sayHigh] : [say],
   );
   for (const say of all) {
+    // To make an address short, somebody looks through the whole page. Mostly it's still the same one, and then nobody has to.
+    if (say(before, asItIs) === say(after, asItIs)) {
+      continue;
+    }
     const [was, is] = [say(before, short), say(after, short)];
     if (was !== is && is === "") {
       gone.push(was);

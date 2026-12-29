@@ -313,10 +313,16 @@ test("whoever wants less motion gets everything at once, and so does paper", asy
   expect(await onTheirWay.count()).toBe(0);
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await page.clock.runFor(1000);
-  // Whoever has asked for it before hears of it a bit later, and so does this app.
-  const calm = await page.evaluateHandle(() => matchMedia("(prefers-reduced-motion: reduce)"));
+  // Whoever has asked for it before hears of it a bit later. So does this app, and draws once more then.
+  const calm = await page.evaluateHandle(() => {
+    const query = matchMedia("(prefers-reduced-motion: reduce)");
+    const heard = new Promise<boolean>((done) => {
+      query.addEventListener("change", ({ matches }) => done(matches), { once: true });
+    });
+    return { heard };
+  });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect.poll(() => calm.evaluate(({ matches }) => matches)).toBe(true);
+  expect(await calm.evaluate(({ heard }) => heard)).toBe(true);
   await pictures(page);
   await set(page, { rows: NAMES.slice(2) });
   await page.clock.runFor(1000);

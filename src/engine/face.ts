@@ -3,6 +3,7 @@
 import { isObject, type Part } from "#engine/given";
 import { type Cell, isFace } from "#engine/page";
 import type { Rect } from "#engine/shape";
+import { sketchOf } from "#engine/sketch";
 import type { Letters } from "#skin/skin";
 
 /** What code gave to a picture, with nothing left open. */
@@ -17,7 +18,10 @@ export interface Face {
   /** The drawing says that its box is too large for one. So it has no address here. */
   readonly isLarge: boolean;
 }
-/** Nothing comes back for a picture that code says nothing about. That one stays a cross. */
+/**
+ * Nothing comes back for a picture that code says nothing about. That one stays a cross. One that code draws by itself has no
+ * address and no letter.
+ */
 export function faceOf({ given, words }: Part, cell: Cell): Face | undefined {
   const own = given[cell.at];
   if (!isFace(cell) || !isObject(own)) {
@@ -30,9 +34,10 @@ export function faceOf({ given, words }: Part, cell: Cell): Face | undefined {
   const says = words[cell.at] ?? "";
   const address = typeof src === "string" && src !== "" ? src : undefined;
   const isLarge = address !== undefined && isTooLarge(...cell.size);
+  const first = typeof letter === "string" ? letter : says;
   return {
     src: isLarge ? undefined : address,
-    ...{ says, letter: typeof letter === "string" ? letter : says },
+    ...{ says, letter: sketchOf({ given } as Part, cell) ? "" : first },
     ...{ isWhole: fit === "whole", isLarge },
   };
 }

@@ -65,6 +65,21 @@ export function lend(element: Element, hasRing: boolean): boolean {
   }
   return hasIt;
 }
+/**
+ * Gives the focus something to wait at, right behind an element that isn't there for a while. From here, Tab goes on as it would
+ * from that. A screen reader says the same name, and nobody can press it. It's gone as soon as somebody has gone on.
+ */
+export function waitBehind(element: Element, says: string): Element {
+  const spot = document.createElement("i");
+  spot.tabIndex = -1;
+  spot.style.cssText = "position:absolute;outline:none";
+  spot.setAttribute("role", "note");
+  spot.setAttribute("aria-label", says);
+  element.after(spot);
+  focusFirst([spot], false);
+  spot.addEventListener("blur", () => spot.remove(), { once: true });
+  return spot;
+}
 /** Marks all that stands in a field, so the first letter replaces it. In one with many lines, somebody goes on at the end. */
 export function markAll(field: FieldElement): void {
   const { length } = field.value;
@@ -80,8 +95,8 @@ export function* outwards(element: Element | null, root: Element): Generator<Ele
     yield now;
   }
 }
-/** Finds what isn't there right now. */
-export const GONE = "[hidden],dialog:not([open])";
+/** Finds what isn't there right now. The last one is a box that code gives a place, and right now it has none. */
+export const GONE = "[hidden],dialog:not([open]),[data-away]";
 /** Whether an element isn't on the page any more, or hidden there. */
 export const isGone = (element: Element): boolean =>
   !element.isConnected || element.closest(GONE) !== null;

@@ -104,7 +104,10 @@ export class Hands {
     });
     on("input", ({ target }) => this.type(target));
     on("keydown", (event) => this.key(event));
-    on("pointerdown", (event) => this.touch(event));
+    on("pointerdown", (event) => {
+      this.touch(event);
+      this.point(event);
+    });
     for (const name of ["pointerdown", "mousedown"] as const) {
       on(name, (event) => this.keepField(event));
     }
@@ -117,6 +120,7 @@ export class Hands {
     on("pointerleave", () => {
       this.mouse = null;
       this.over(null);
+      this.point();
     });
     this.look();
     on("focusin", ({ target }) => this.focus(target, true));
@@ -132,7 +136,13 @@ export class Hands {
       this.leaving.wait();
     });
     for (const name of ["pointerup", "pointercancel"] as const) {
-      window.addEventListener(name, (event) => this.letGo(event), { signal });
+      const letGo = (event: PointerEvent): void => {
+        this.letGo(event);
+        if (event.pointerType === "touch") {
+          this.point();
+        }
+      };
+      window.addEventListener(name, letGo, { signal });
     }
     // When nothing has the focus, a key goes to the whole document.
     const everywhere = (event: KeyboardEvent): void => {
@@ -154,6 +164,11 @@ export class Hands {
     this.mouse = place;
     this.again = 0;
     this.stage.touch({ mouse: this.mouse ?? undefined });
+    this.point(event);
+  }
+  /** Whoever draws by themselves hears where a hand is. A finger is only somewhere while it's down. */
+  private point(event?: PointerEvent): void {
+    this.stage.twin.faces?.sketched.point(event);
   }
   /**
    * What the mouse is on, and what somebody holds down. It may have rested on a box since before this page was ours, or since

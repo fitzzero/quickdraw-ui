@@ -1,17 +1,18 @@
 // A picture is put together, and some things in it have come toward the hand. Each of them gets a place of its own there,
 // and so does everything on it: words, faces and buttons. So all of that goes along, and while a thing only leans, no
 // shape on the page is made anew.
-import type { Hand, Pose, Shot, Spot } from "#engine/flesh";
+import type { Hand, Mouse, Pose, Shot, Spot } from "#engine/flesh";
 import { type Part, rectOf } from "#engine/given";
 import type { Cell } from "#engine/page";
 import { PLACE, type Places } from "#engine/places";
 import { SHAPE, type Shapes } from "#engine/shape";
-import { onto, placed, stanceOf } from "#solid/lean";
+import { backFrom, onto, placed, stanceOf } from "#solid/lean";
+import { carriesWords, type Turn, turnedBetween, turnedPose } from "#solid/turned";
 
 /** How far a box has come, in pixels of the page, and by how many degrees it leans at most. */
 export type Come = readonly [rises: number, leans: number];
 /** What a hand does right now, and what isn't at rest by that. */
-export interface Doing extends Pick<Hand, "mouse" | "much"> {
+export interface Doing extends Pick<Hand, "mouse" | "much" | "isFlat" | "way"> {
   /** Those boxes of a part, by their numbers. */
   readonly comeOf: (part: Part) => ReadonlyMap<number, Come> | undefined;
 }
@@ -19,15 +20,23 @@ export interface Doing extends Pick<Hand, "mouse" | "much"> {
 export interface Posed extends Spot {
   readonly pose: Pose;
 }
-/** A thing that has come, where one sees it in the window. */
-interface Up {
-  /** Counted from the corner of the window. */
-  readonly pose: Pose;
+/** What a thing can stand on: the page, or another one that has come. */
+interface Ground {
+  /** Where one sees it, counted from the corner of the window. The page itself lies flat in there. */
+  readonly pose: Pose | undefined;
   readonly light: number;
-  /** How far down its middle is. By that, all of its words go equally far. */
-  readonly middle: number;
+  /** 1 when it stands turned, or something does that it's on, and 2 when that's so much that its words have to lie on it. */
+  readonly turned: number;
+  /** The way back to where the last thing below it that stands turned would lie flat. */
+  readonly back: Pose | undefined;
   /** What cuts it off lies flat in the window. These are the four sides of that. */
   readonly clip: readonly number[];
+}
+/** A thing that has come. */
+interface Up extends Ground {
+  readonly pose: Pose;
+  /** How far down its middle is. By that, all of its words go equally far. */
+  readonly middle: number;
   /** Its row in the table of places, once something is found that stands on it. */
   row?: number;
   /** For each place on it the one that stands for that now. */
@@ -45,24 +54,23 @@ export function raise({ shapes, places, parts }: Shot, hand: Doing): readonly Po
   const known = new Map<Part, Things>();
   /** The same by the places that a part has in the table. */
   const homes: Things[] = [];
-  for (const { part, first, home } of parts) {
+  for (const [k, { part, first, home }] of parts.entries()) {
     // The rows of a list go along with whatever that is in.
     const around = home && known.get(home.part)?.[home.at];
-    const come = hand.comeOf(part);
-    if (around || come?.size) {
-      const { cells, scrollers } = part.list;
+    const come = comeIn(part, hand);
+    if (around || come.length > 0) {
+      const { cells } = part.list;
       const things = cells.map(() => around);
-      // The outer ones come first, because what is on them goes along.
-      for (const [at, own] of [...(come ?? [])].sort(([one], [other]) => one - other)) {
+      for (const [at, [own, turn]] of come) {
         const { end, place } = cells[at] as Cell;
         const from = places.data.subarray((first + place) * PLACE);
-        const [up, pose] = stand({ part, at, from, around: things[at] }, own, hand);
+        const [up, pose] = stand({ part, at, from, around: things[at], turn }, own, hand);
         things.fill(up, at, end);
         raised.push({ part, at, pose });
       }
       known.set(part, things);
-      for (let place = 0; place <= scrollers.length; place++) {
-        homes[first + place] = things;
+      for (let place = first; place < (parts[k + 1]?.first ?? places.count); place++) {
+        homes[place] = things;
       }
     }
   }
@@ -72,37 +80,70 @@ export function raise({ shapes, places, parts }: Shot, hand: Doing): readonly Po
   return raised;
 }
 
+/** All in a part that isn't at rest, and by how much each of them stands turned. */
+type Coming = readonly (readonly [at: number, readonly [own: Come, turn: Turn | undefined]])[];
+/** The outer ones come first, because what is on them goes along. */
+function comeIn(part: Part, { comeOf, isFlat, way }: Doing): Coming {
+  const come = comeOf(part);
+  const turned = isFlat ? undefined : turnedBetween(way?.listOf(part), part.list, way?.part ?? 1);
+  if (!come?.size && !turned?.size) {
+    return [];
+  }
+  const all = new Set([...(come?.keys() ?? []), ...(turned?.keys() ?? [])]);
+  return [...all]
+    .filter((at) => part.isThere[at])
+    .sort((one, other) => one - other)
+    .map((at) => [at, [come?.get(at) ?? AT_REST, turned?.get(at)]]);
+}
+const AT_REST: Come = [0, 0];
+
 interface Thing {
   readonly part: Part;
   readonly at: number;
   /** The row of the table that says where its part is. */
   readonly from: Float32Array;
-  /** What it stands on, if that has come as well. */
-  readonly around: Up | undefined;
+  /** What it stands on, when that isn't the page. */
+  readonly around: Ground | undefined;
+  /** By how much it stands turned itself. */
+  readonly turn: Turn | undefined;
 }
 /** Where one sees a thing now, in the window and beside its own middle. */
 function stand(
-  { part, at, from, around }: Thing,
+  { part, at, from, around, turn }: Thing,
   [rises, leans]: Come,
   { mouse, much }: Doing,
 ): readonly [Up, Pose] {
-  const [left = 0, top = 0, , size = 1] = from;
+  const [left, top, , size, ...clip] = from.subarray(0, 8) as unknown as Row;
+  const on = around ?? { pose: undefined, light: 0, turned: 0, back: undefined, clip };
   const [{ wide, high, ...own }, scale] = [rectOf(part, at), Math.abs(size)];
   const [x, y] = [left + (own.x + wide / 2) * scale, top + (own.y + high / 2) * scale];
   const { thick = 0 } = (part.list.cells[at] as Cell).look;
-  const { pose, light } = stanceOf(
+  const near = mouse && through(on.back, mouse);
+  const { pose: leaning, light } = stanceOf(
     { wide, high, thick, rises: rises * much, leans: leans * much },
-    mouse && [(mouse[0] - x) / scale, (mouse[1] - y) / scale],
+    near && [(near[0] - x) / scale, (near[1] - y) / scale],
   );
+  const pose = turn ? onto(turnedPose(turn), leaning) : leaning;
   const there = placed(pose, [x, y], scale);
+  const now = on.pose ? onto(on.pose, there) : there;
   const up: Up = {
-    pose: around ? onto(around.pose, there) : there,
-    light: light + (around?.light ?? 0),
-    middle: y,
-    clip: around?.clip ?? [...from.subarray(4, 8)],
-    places: new Map(),
+    ...on,
+    ...{ pose: now, light: light + on.light, middle: y, places: new Map() },
+    ...(turn && { turned: Math.max(on.turned, carriesWords(turn) ? 2 : 1), back: backFrom(now) }),
   };
   return [up, pose];
+}
+/** Where a part is, as the table of places says it. */
+type Row = readonly [left: number, top: number, round: number, scale: number, ...clip: number[]];
+
+/** Where the mouse would be if nothing stood turned. */
+function through(back: Pose | undefined, [x, y]: Mouse): Mouse {
+  if (!back) {
+    return [x, y];
+  }
+  const [a = 1, b = 0, c = 0, d = 0, e = 1, f = 0, g = 0, h = 0, i = 1] = back;
+  const by = g * x + h * y + i;
+  return [(a * x + b * y + c) / by, (d * x + e * y + f) / by];
 }
 
 /** Everything that stands on a thing gets its place there. */
@@ -122,10 +163,10 @@ function placeOn(up: Up, place: number, places: Places): number {
     return known;
   }
   if (up.row === undefined) {
-    const { pose, light, middle, clip } = up;
+    const { pose, light, middle, clip, turned } = up;
     up.row = places.add(0, 0, 1, EVERYWHERE);
     const cut = places.add(0, 0, 1, EVERYWHERE);
-    const all = [...pose.slice(0, 3), light, ...pose.slice(3, 6), 0, ...pose.slice(6), middle];
+    const all = [...pose.slice(0, 3), light, ...pose.slice(3, 6), turned, ...pose.slice(6), middle];
     // Only now, because a full table gives its numbers to a larger one with the next place.
     places.data.set(all, up.row * PLACE);
     places.data.set(clip, cut * PLACE);
@@ -141,6 +182,11 @@ function placeOn(up: Up, place: number, places: Places): number {
     }
   }
   data[at + 9] = up.row;
+  // What the place around it cuts off lies on the thing as well, unless that lies flat in the window.
+  const around = data[at + 10] ?? 0;
+  const goesOn = around > 0 ? placeOn(up, around, places) : 0;
+  // The table can be another one by now.
+  places.data[at + 10] = goesOn;
   up.places.set(place, own);
   return own;
 }

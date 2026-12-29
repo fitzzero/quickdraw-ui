@@ -1,4 +1,4 @@
-// One page, three looks. Each of them has to be the same page: with the same boxes at the same places to each other,
+// One page, four looks. Each of them has to be the same page: with the same boxes at the same places to each other,
 // and everything on it does what it did before. And nobody should notice who draws it.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import {

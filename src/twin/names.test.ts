@@ -18,6 +18,8 @@ import {
   toggle,
 } from "#draw/index";
 import { type Cells, prepare } from "#engine/page";
+import { chart } from "#chart/chart";
+import { sketch } from "#sketch/index";
 import { bones } from "#skin/bones";
 import { withoutNames } from "#skin/skin";
 import { write } from "#twin/write";
@@ -197,6 +199,20 @@ it("says a list without words in which somebody can press something, however dee
     );
   expect(page()["Week, all"]).toBe('div role="list" aria-label="Week" aria-hidden="true"');
   expect(page(nothing)["Week, all"]).toBe('div role="list" aria-label="Week"');
+});
+
+it("always says what somebody can use in what code draws, also right beside the same words", () => {
+  const Home = drawing({ Home: screen({ Power: title, Chart: picture, Level: picture }) });
+  const { Chart, Level } = heard(
+    fill(Home, "Home", {
+      Power: "Power",
+      Chart: chart({ says: "Power", most: 1, from: 0, step: 60, lanes: [] }),
+      Level: sketch("", () => undefined),
+    }),
+  );
+  expect(Chart).toBe('div aria-label="Power" role="group"');
+  // This one says itself that nobody has to hear of it.
+  expect(Level).toBe("div");
 });
 
 it("says nothing of a name that only says what a box is", () => {

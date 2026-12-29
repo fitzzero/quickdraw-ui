@@ -3,6 +3,7 @@ import { type Part, typedIn } from "#engine/given";
 import { highWith } from "#engine/lines";
 import type { Cell } from "#engine/page";
 import type { Full, Letters } from "#skin/skin";
+import { lying } from "#web/angles";
 import type { FieldElement } from "#web/focus";
 import type { Spot, Twin } from "#web/twin";
 
@@ -118,8 +119,13 @@ export class Fields {
     const { root, page } = this.twin;
     const { larger = 1 } = page.skin;
     const all = larger > 1 ? [...root.querySelectorAll<FieldElement>("input,textarea")] : [];
+    if (all.length === 0) {
+      return;
+    }
     // First of all of them, or a browser would lay out the page once more for each.
-    const fits = all.map((field) => Math.max(this.fitOf(field), 1 / larger));
+    const fits = lying(this.twin, () =>
+      all.map((field) => Math.max(this.fitOf(field), 1 / larger)),
+    );
     for (const [k, field] of all.entries()) {
       const by = fits[k] ?? 1;
       const now = by < 1 ? `${Math.floor(by * 100) / 100}` : "";

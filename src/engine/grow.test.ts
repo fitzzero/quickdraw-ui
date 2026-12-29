@@ -146,6 +146,16 @@ it("keeps what stands at the right there, for as long as it's in the same line",
   expect(lay(bar(195), 2).place("Right")).toEqual([0, 50, 390, 40]);
 });
 
+it("keeps what code brings elsewhere in one line, because it only waits there", () => {
+  const page = {
+    Sea: picture.rest,
+    Names: row({ Boat: text("x".repeat(30)).many.placed, Harbour: text("y".repeat(30)).placed }),
+  };
+  const { place, find } = lay(page, 2);
+  expect(find("Names").wraps).toBe(false);
+  expect([place("Sea")[3], place("Names")[3]]).toEqual([750, 40]);
+});
+
 it("keeps the parts of a page beside each other when one of them scrolls", () => {
   const page = {
     Row: row.rest({

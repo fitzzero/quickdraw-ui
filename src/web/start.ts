@@ -1,10 +1,9 @@
 // The way into a page: a page of a drawing, or a screen with a state of its own, in an element of the app.
-import type { Screen } from "#engine/screen";
-import { begin } from "#web/begin";
+import { begin, type Screen } from "#web/begin";
 import { Player } from "#web/play";
-import type { Filled, PlayOptions, Playing } from "#web/playing";
+import type { Filled, Playing, PlayOptions } from "#web/playing";
 
-export type { ShowOptions, PlayOptions, Playing } from "#web/playing";
+export type { Playing, PlayOptions, ShowOptions } from "#web/playing";
 
 /**
  * Shows a page in this element, which has to have a size. A `Screen` has a state of its own, and the
@@ -23,6 +22,8 @@ export function play<S extends object>(
     place: () => player.place(),
     setPlain: (isPlain) => player.setPlain(isPlain),
     wear: (skin) => player.wear(skin),
+    redraw: () => player.faces.sketched.redraw(),
+    setFlat: (isFlat) => player.setFlat(isFlat),
     measure: () => player.measure(),
     close: () => player.close(),
   };

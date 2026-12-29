@@ -4,6 +4,7 @@ import { isPicture } from "#bones/place";
 import { isUsed, speaks } from "#bones/tree";
 import { handsOf, newPart, type Part, rowsOf, take } from "#engine/given";
 import { type Cell, type Cells, isLifted } from "#engine/page";
+import { sketchOf } from "#engine/sketch";
 
 /** Whether there's anything to hear in these words. Without a letter or a number, one only hears what a sign looks like. */
 export const isSpoken = (words = ""): boolean => /[\p{L}\p{N}]/u.test(words.replaceAll("ℹ", ""));
@@ -14,7 +15,7 @@ export const isPlainName = (name: string): boolean =>
   );
 
 /** What a box is called: as code says, or by its own words, or else as in the drawing. */
-export function calledIn({ given, words }: Part, { at, box }: Cell): string {
+export function heardName({ given, words }: Part, { at, box }: Cell): string {
   const { called = words[at] } = handsOf(given[at]);
   return called !== undefined && isSpoken(called) ? called : box.name;
 }
@@ -34,7 +35,7 @@ export function isMute(part: Part, cell: Cell): boolean {
   if (rows) {
     return !hasWords(rows) && !isPressed(part, cell);
   }
-  if (holds || isUsed(box.kind) || canPress(part.given[at])) {
+  if (holds || isUsed(box.kind) || canPress(part.given[at]) || tells(part, cell)) {
     return false;
   }
   const words = part.words[at] ?? "";
@@ -45,6 +46,8 @@ export function isMute(part: Part, cell: Cell): boolean {
   // One that code gives is what somebody has written, such as a message that is nothing but 👍.
   return words.trim() !== "" && words === box.words && !isSpoken(words);
 }
+/** What code draws there can have all of it in words as well, such as a table. */
+const tells = (part: Part, cell: Cell): boolean => sketchOf(part, cell)?.table !== undefined;
 const canPress = (given: unknown): boolean => typeof handsOf(given).onPress === "function";
 /** Whether a row can have anything to say. */
 const hasWords = ({ cells }: Cells): boolean =>

@@ -9,13 +9,13 @@ import {
   GROUND,
   groundOf,
   mix,
-  mixColor,
   type Numbers,
   numbersOf,
   LINE,
   put,
   THICK,
 } from "#flesh/numbers";
+import { mixColor } from "#skin/mix";
 import { type Color, type Paper, type Settled, SWITCH } from "#skin/skin";
 
 /** A box and the state that it goes to, or has reached. */

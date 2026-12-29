@@ -11,6 +11,7 @@ What one sees is a picture, but real HTML lies on top of it. The keyboard, a scr
 - **The focus is always somewhere:** on the title of [the next page](pages.md#from-one-page-to-the-next-and-back), and [where one goes on](code.md#where-the-focus-goes) when something goes away.
 - **A note on top of the page is read out once,** such as "Saved" or "Reconnecting…". It comes when whatever is said right now is over. That's for a box [that lies on top](drawing.md#what-lies-on-top) and only says something, with one or two buttons at most. A dialog and a menu take the focus instead.
 - **So is what others write in a chat,** which is a list that [scrolls from the end](drawing.md#lists-states-and-what-scrolls). Nobody hears their own message, older ones that come in above, or a chat that has just been loaded. One that somebody is still writing comes as soon as it's quiet for half a second, and then what is added to it.
+- **What code draws by itself is there as well:** [a chart](charts.md) is a table, [a scene](scenes.md) is a list of buttons, and the names in both are boxes like any other.
 - **What somebody has set on their device counts:** less motion, by day or by night, [larger letters, and colors of their own](#larger-letters-other-colors-another-language).
 
 ## Which name one hears
@@ -52,5 +53,5 @@ An app does nothing for any of these.
 
 - **All letters count from the size that somebody has set,** in their browser or on their iPhone, also when they do it while the page is open. Usually that's 16 pixels, and all sizes of a look are meant for that. A box grows with its words then, also where the drawing says how high it is, a row in which they have no room goes on in the next line, and a page that gets too high scrolls, or a part of it beside a list that does. A picture stays as large as it is. So nothing is cut off, at twice the size and in all looks of ours. Making the whole page larger, with Ctrl and +, works as everywhere.
 - **On Android, Chrome only says so to a page that asks for it,** with one line in its HTML: `<meta name="text-scale" content="scale" />`.
-- **In colors of somebody's own,** as with a contrast theme, the browser draws the page. There's an edge around each button, field and box on top, and one sees what is chosen and what nobody can use.
+- **In colors of somebody's own,** as with a contrast theme, the browser draws the page. There's an edge around each button, field and box on top, and one sees what is chosen and what nobody can use. A chart and a scene keep the colors of the look, for the day or for the night, whichever goes with theirs.
 - **Somebody can have the page translated,** or read aloud by an extension that marks each word. From then on, the browser draws it, with whatever stands there. What code changes after that still comes in. And a note or a message gets read out as one sees it.

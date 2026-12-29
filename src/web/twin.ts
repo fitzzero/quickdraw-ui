@@ -39,7 +39,7 @@ import { newIn, writeWords } from "#web/words";
 /** So many rows of a long list stand on paper at most. */
 const PRINT_MOST = 2000;
 
-export type { Spot } from "#engine/given";
+export type { Part, Spot } from "#engine/given";
 /** What is different on a page now, and has to be drawn. */
 export interface Change {
   readonly parts: Set<Part>;

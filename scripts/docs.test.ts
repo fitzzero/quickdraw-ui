@@ -220,6 +220,48 @@ describe("the code on a page", () => {
        import type { Filled } from "@fitzzero/quickdraw-ui/draw";
        declare const [element, dinner]: readonly [HTMLElement, Filled];`,
     ],
+    "docs/charts.md": [
+      "demo/charts",
+      `import type { Chart, Lane as Row } from "@fitzzero/quickdraw-ui/chart";
+       import { button, drawing, each, fill, picture, row, screen, text } from "@fitzzero/quickdraw-ui/draw";
+       import type { Setter } from "@fitzzero/quickdraw-ui/engine";
+       interface Now { readonly path: readonly string[]; readonly view: object }
+       declare const [lanes, history]: readonly [readonly Row[], Chart];
+       declare const lanesIn: (path: readonly string[]) => readonly Row[];
+       declare const [state, set]: readonly [Now, Setter<Now>];
+       const Power = drawing({
+         Power: screen({
+           At: text("13:10").example,
+           Front: button("Front"),
+           History: picture.rest,
+           Lane: button.many.placed,
+           Mark: text.many.placed,
+         }),
+       });
+       const Focus = drawing({
+         Focus: screen({ Stage: row({ Lane: button.many.placed, Mark: text.many.placed }) }),
+       });`,
+    ],
+    "docs/scenes.md": [
+      "demo/harbour",
+      `import { box, button, column, drawing, fill, type Filled, row, screen, text } from "@fitzzero/quickdraw-ui/draw";
+       import type { Plot as Place, Tower } from "@fitzzero/quickdraw-ui/scene";
+       interface Work extends Pick<Tower, "id" | "name" | "kind" | "on"> {
+         readonly tons: number;
+         readonly power: number;
+       }
+       interface State { readonly work: readonly Work[]; readonly chosen: string | undefined }
+       declare const [plots, towers]: readonly [readonly Place[], readonly Tower[]];
+       const Harbour = drawing({
+         Overview: screen({
+           Front: button("Front"),
+           Stage: column.rest({
+             Words: row({ Thing: button.many.placed, Plot: text.many.placed }),
+             Air: box.rest,
+           }),
+         }),
+       });`,
+    ],
     "docs/short-text.md": [
       "demo/board",
       `import { writeFileSync } from "node:fs";
@@ -280,7 +322,8 @@ describe("the code on a page", () => {
 
   it.each([...DOCS, "README.md"])("compiles: %s", (path) => {
     const [folder, known] = KNOWN[path] ?? ["demo/dinner", ""];
-    const [code, app] = [codeOn(read(path)), appOn(read(path))];
+    // Whatever takes something for granted is no whole app.
+    const [code, app] = [codeOn(read(path)), KNOWN[path] ? undefined : appOn(read(path))];
     if (app) {
       expect(compile(folder, app.drawing)).toEqual([]);
       expect(compile(folder, app.main, app.drawing)).toEqual([]);

@@ -1,6 +1,6 @@
 // The tree: one drawing as plain data. Layout, painter, board and running code read nothing
 // else. Every notation is written from it and read back into it.
-import { remembered } from "#bones/remembered";
+import { onPage } from "#bones/on-page";
 
 /** The parts of a back end. */
 export const BACK_END = ["service", "database", "files", "queue", "job", "external"] as const;
@@ -98,6 +98,8 @@ export interface Facts {
   readonly near?: readonly Near[];
   /** In degrees. Above zero its front looks to your left. */
   readonly turned?: number;
+  /** Where one sees it, code says that draws on the same page, such as a name in a chart. */
+  readonly placed?: true;
   /** The address of the part it repeats. */
   readonly same?: string;
   /** It's there only in this state of the box around it, or when all of these hold. */
@@ -157,19 +159,7 @@ export interface Entry {
  * A box at the top and everything in it, each box before what is inside it. Worked out once,
  * so after a change only the page it was made on costs anything again.
  */
-export const entriesOf = remembered((top): readonly Entry[] => {
-  const found: Entry[] = [];
-  const walk = (box: Box, parent?: Entry): void => {
-    const path = parent ? `${parent.path}.${box.name}` : box.name;
-    const entry: Entry = { box, path, ...(parent && { parent }) };
-    found.push(entry);
-    for (const kid of box.inside ?? []) {
-      walk(kid, entry);
-    }
-  };
-  walk(top);
-  return found;
-});
+export const entriesOf = (top: Box): readonly Entry[] => onPage(top).all();
 
 /** Every box in the order it's written. So its number is its place in this list. */
 export const entries = (tree: Tree): readonly Entry[] =>
@@ -188,6 +178,9 @@ export function isSame(a: unknown, b: unknown): boolean {
   }
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
     return false;
+  }
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((one, k) => isSame(one, b[k]));
   }
   const keys = Object.keys(a);
   if (keys.length !== Object.keys(b).length) {

@@ -188,6 +188,18 @@ it("takes each row for a note where a whole list lies on top, unless one can pre
   expect(notes()).toEqual([]);
 });
 
+it("takes no words for a note that code puts into a chart", () => {
+  const Page = drawing({
+    Home: screen({
+      Chart: picture.rest,
+      Words: row.over("Chart").at("top left")({ Time: text.many.placed }),
+    }),
+  });
+  const { show, notes } = run(Page);
+  show({ Chart: { src: undefined, says: "Tides" }, Time: each(["Noon"], (says) => says) });
+  expect(notes()).toEqual([]);
+});
+
 const Chat = drawing({
   Home: screen({
     Lines: column.rest.scrollsFromTheEnd({

@@ -1,9 +1,8 @@
 // Rectangles on a page, measured across (0) and down (1) by the same functions.
 import type { Way } from "#bones/place";
-import type { Rect } from "#engine/shape";
+import type { Point, Rect } from "#engine/shape";
 
-export type { Rect, Way };
-export type Point = readonly [x: number, y: number];
+export type { Point, Rect, Way };
 /** A thin line from one point to another, and what stands beside it. */
 export type Span = readonly [x: number, y: number, toX: number, toY: number, says?: string];
 const BOTH = [0, 1] as const;

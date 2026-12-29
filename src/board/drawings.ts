@@ -13,10 +13,11 @@ const OTHERS = [...TOPS, "Page.Box", "Box", "Page.Row.Box", "Home.List", "Nobody
 /** A box with any facts at all, whether they go together or not. */
 function oddBox(dice: Dice, name: string, deep: number): Box {
   const other = (): string => dice.pick(OTHERS);
-  const some: readonly (readonly [often: number, facts: () => Facts])[] = [
+  const some: readonly (readonly [often: number, facts: (thrown: number) => Facts])[] = [
     [0.35, () => ({ kind: dice.pick(KINDS) })],
     [0.25, () => ({ words: dice.pick(["Hello", "", "A long line of words", "x"]) })],
-    [0.3, () => ({ row: true })],
+    // Code gives some of them a place. That's the same throw, so every other drawing is still the one that it was.
+    [0.3, (thrown) => ({ row: true, ...(thrown < 0.06 && { placed: true }) })],
     [0.3, () => ({ wide: dice.pick([1, 40, 390, 5000]) })],
     [0.3, () => ({ high: dice.pick([1, 40, 844, 5000]) })],
     [0.1, () => ({ many: true })],
@@ -31,7 +32,10 @@ function oddBox(dice: Dice, name: string, deep: number): Box {
     [0.08, () => ({ near: [{ side: dice.pick(SIDES), to: other() }] })],
     [0.25, () => ({ onlyIn: dice.pick(["empty", "full"]) })],
   ];
-  const facts = some.flatMap(([often, one]) => (dice.next() < often ? [one()] : []));
+  const facts = some.flatMap(([often, one]) => {
+    const thrown = dice.next();
+    return thrown < often ? [one(thrown)] : [];
+  });
   const names = dice.shuffle(NAMES).slice(0, deep === 0 ? 0 : dice.below(4));
   const inside = names.map((one) => oddBox(dice, one, deep - 1));
   return Object.assign({ name }, ...facts, inside.length > 0 && { inside }) as Box;

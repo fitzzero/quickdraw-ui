@@ -136,6 +136,7 @@ const FACT_CHECKS: {
       : `unknown place "${String(v)}"`,
   near: checkNearList,
   turned: checkTurned,
+  placed: (v) => checkTrue("placed", v),
   same: (v) => checkAddress("same", v),
   onlyIn: (v) =>
     isPlainArray(v)

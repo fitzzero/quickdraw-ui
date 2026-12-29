@@ -1,7 +1,7 @@
 // A screen in a skin, made ready to run: one flat list of its boxes, with everything about each
 // that never changes. It's worked out once. The twin, the layout and the painter walk this list
 // and read nothing else.
-import { entryAt, find, partOf, whole } from "#bones/address";
+import { entryAt, find, hasIn, partOf } from "#bones/address";
 import { isUndrawn } from "#bones/names";
 import { type Needed, needs } from "#bones/needs";
 import { isPicture, isSmall, type Sits, sitsAt, type Way } from "#bones/place";
@@ -75,7 +75,10 @@ export interface Cell {
   readonly over?: { readonly drawn: number; readonly free: number } | undefined;
   /** Where nothing is said, a small box in a row stands in the middle. */
   readonly sits: readonly [across: Sits, down: Sits];
-  /** In which box that scrolls it stands: 0 in none, else its number in `scrollers` and one more. */
+  /**
+   * In which box that scrolls it stands: 0 in none, else its number in `scrollers` and one more. Behind those come the boxes
+   * that code gives a place: each has a number for itself and all that is on it.
+   */
   readonly place: number;
   /** A field for many lines: the same number for its words, because those that don't fit roll in it. */
   readonly rolls?: number | undefined;
@@ -133,6 +136,8 @@ export interface Cells {
   readonly scopes: readonly Scope[];
   /** The boxes that scroll, by their number, and the fields in which words can roll. */
   readonly scrollers: readonly number[];
+  /** The boxes that code gives a place, and in which place they are at rest. A row that gets one as a whole isn't here. */
+  readonly placed: readonly { readonly at: number; readonly around: number }[];
   /** Whatever stands at another box, by its number. A menu at a box in another menu comes after that one. */
   readonly standing: readonly number[];
   /** Whether there is any of that, in here or in the rows of a list. */
@@ -161,7 +166,8 @@ export const prepare = (
 export function prepareFor(tree: Tree, screen: string, skin: Skin, code: Needed | null): Page {
   const { box, path } = code?.entry ?? find(tree, screen);
   let count = 0;
-  const book = { tree, skin, paths: pathsOf(tree, skin), next: () => count++ };
+  const hasCode = code !== null;
+  const book = { tree, skin, paths: pathsOf(tree, skin), next: () => count++, hasCode };
   return { screen: path, skin, ...listOf(book, box, code ?? undefined, OUTSIDE) };
 }
 /** Only a skin that names single boxes has to know where they are. */
@@ -173,6 +179,8 @@ interface Book {
   readonly skin: Skin;
   readonly paths: ReadonlyMap<Box, string>;
   readonly next: () => number;
+  /** Without any code, as on a board, nobody gives a box a place, and all of them stand where the layout has them. */
+  readonly hasCode: boolean;
 }
 
 /** The boxes of a screen, or of one row: as they're written, then what lies over what, then in line. */
@@ -180,6 +188,7 @@ function listOf(book: Book, first: Box, code: Needed | undefined, around: Around
   const { nodes, objects, standing } = read(book.tree, first, code);
   const cells: Draft[] = [];
   lineUp(book, cells, nodes[0], { ...around, place: 0 });
+  const placed = book.hasCode ? numberPlaced(cells) : [];
   for (const { at, within } of nodes) {
     const cell = cells[at];
     if (cell) {
@@ -194,10 +203,26 @@ function listOf(book: Book, first: Box, code: Needed | undefined, around: Around
     cells,
     scopes: objects.map(({ up, key, node }) => ({ up, key, cell: node.at })),
     scrollers: cells.filter(hasPlace).map(({ at }) => at),
+    placed,
     standing: standing.map(({ at }) => at),
     hasStanding: standing.length > 0 || cells.some(({ rows }) => rows?.hasStanding),
     reach: Math.max(...cells.map(({ look }) => look.reach ?? 0)),
   };
+}
+/**
+ * Whatever code gives a place has a number for that. So has all that is on it, but for what scrolls in there. Those numbers
+ * come behind the ones of the boxes that scroll.
+ */
+function numberPlaced(cells: readonly Draft[]): Cells["placed"] {
+  const count = cells.filter(hasPlace).length;
+  return cells.filter(isPlaced).map(({ at, end, place: around }, k) => {
+    for (const cell of cells.slice(at, end)) {
+      if (cell.place === around) {
+        cell.place = count + k + 1;
+      }
+    }
+    return { at, around };
+  });
 }
 
 // --- what stands at another box
@@ -272,22 +297,6 @@ const CLOSES = /clos|hid/;
 /** Such as pressing a button. And code can let somebody press each row of a list. */
 const hasSomethingToDo = (tree: Tree, box: Box): boolean =>
   hasIn(tree, box, ({ kind, many }) => isUsed(kind) || (many === true && kind === undefined));
-/** Whether a box is like that, or something in it. It looks into each part once, however often that is repeated. */
-function hasIn(tree: Tree, box: Box, isIt: (box: Box) => boolean): boolean {
-  const seen = new Set<Box>();
-  const look = (one: Box): boolean => {
-    if (isIt(whole(tree, one))) {
-      return true;
-    }
-    const part = partOf(tree, one);
-    if (seen.has(part)) {
-      return false;
-    }
-    seen.add(part);
-    return (part.inside ?? []).some(look);
-  };
-  return look(box);
-}
 
 /** Puts a box into the list, then what is inside of it, and last what lies over it. */
 function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?: Cell): void {
@@ -391,10 +400,15 @@ const isDialogOf = (tree: Tree, part: Box, box: Box, sits: Cell["sits"], parent?
   parent?.box.kind === "screen" && takesOver(box, sits) && canBeUsed(tree, part);
 /** A text or title that stands in the middle of its box centers its lines, too. */
 function lookFor(skin: Skin, seen: Seen, across: Sits): Full {
-  const look = lookOf(skin, seen);
-  const { box, holds } = seen;
+  const { box, holds, depth } = seen;
+  const look = lookIn(lookOf(skin, seen), depth === 0 || box.over !== undefined);
   const isMiddle = !holds && (box.kind === "text" || box.kind === "title") && across === "middle";
   return isMiddle && !look.middle ? { ...look, middle: true } : look;
+}
+/** A whole page is always flat, and so is what lies on top of one, such as a drawer that is a panel on a larger page. */
+function lookIn(look: Full, isFlat: boolean): Full {
+  const { turned, ...flat } = look;
+  return turned && isFlat ? flat : look;
 }
 /**
  * Whether something on top stands in the middle, or all along a side as a drawer does. A toast at an edge, and a
@@ -447,7 +461,7 @@ const sizeOf = (box: Box, { larger = 1 }: Skin, lines = -1): Cell["size"] => {
 /** A list as one box. What the drawing says about a size counts for each of its rows. */
 function wholeList(cell: Cell, rows: Cells, parent: Cell, isWide: boolean): Draft {
   const { along, look } = parent;
-  const { name, onlyIn, rest, over } = cell.box;
+  const { name, onlyIn, rest, over, placed } = cell.box;
   const [across, down] = cell.sits;
   return {
     ...cell,
@@ -457,8 +471,10 @@ function wholeList(cell: Cell, rows: Cells, parent: Cell, isWide: boolean): Draf
       ...(onlyIn !== undefined && { onlyIn }),
       ...(rest && { rest }),
       ...(over !== undefined && { over }),
+      ...(placed && { placed }),
     },
-    pitch: isWide ? pitchOf(cell, parent) : undefined,
+    // Where code puts them, nobody counts how high they are, and all of them are there.
+    pitch: isWide && !placed ? pitchOf(cell, parent) : undefined,
     look: { ...cell.look, ...NOTHING, gap: look.gap },
     along,
     ...{ holds: false, carries: false, scrolls: false, shrinks: false },
@@ -490,6 +506,8 @@ const NOTHING = {
   fill: 0,
   edge: 0,
   crossed: false,
+  // Each of its rows stands at that angle by itself.
+  turned: undefined,
 };
 
 /** Whether what is inside of it can be longer than the box. */
@@ -498,8 +516,18 @@ export const isScroller = ({ scrolls }: Cell): boolean => scrolls;
 export const isHanging = (cell: Cell): boolean =>
   isScroller(cell) && cell.box.scrolls === "from the end";
 /** Whether a box stands in one of those. Then its last rows are the ones that one sees first. */
-export const isInHanging = ({ cells, scrollers }: Cells, { place }: Cell): boolean =>
-  place > 0 && isHanging(cells[scrollers[place - 1] ?? 0] as Cell);
+export function isInHanging(list: Cells, { place }: Cell): boolean {
+  const scroller = scrollerOf(list, place);
+  return scroller !== undefined && isHanging(scroller);
+}
+/** The box that scrolls everything with this place. What code has given a place stands in what that one is in at rest. */
+export function scrollerOf({ cells, scrollers, placed }: Cells, place: number): Cell | undefined {
+  let at = place;
+  while (at > scrollers.length) {
+    at = placed[at - scrollers.length - 1]?.around ?? 0;
+  }
+  return cells[scrollers[at - 1] ?? -1];
+}
 /** Whether it's a field for many lines. When there are more of them than fit, they roll in it. */
 export const isRolling = ({ rolls }: Cell): boolean => rolls !== undefined;
 /** Whether one sees words in it that stand on the page. In a field, somebody types them, and a picture's are only heard. */
@@ -527,6 +555,9 @@ export const isFace = ({ box, holds, needed }: Cell): boolean =>
 export const canBePressed = ({ box, needed }: Cell): boolean =>
   needed !== undefined &&
   (box.kind !== "picture" || needed.own.includes("onPress") || needed.group === "rows");
+/** Whether code gives it a place, and not to the rows of a list, or to one of those as a whole. */
+const isPlaced = ({ box, up, rows }: Cell): boolean =>
+  box.placed === true && up >= 0 && rows === undefined;
 /** Whether it lies over another box. Where many do, that's the whole list and not each row. */
 export const isLifted = ({ box, up }: Cell): boolean => box.over !== undefined && up >= 0;
 /** Whether two boxes stand in the same one. What lies on top of that stands in none. */

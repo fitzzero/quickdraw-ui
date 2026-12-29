@@ -27,7 +27,9 @@ export function letGrow(
   if (isOpen && !isStill(cell)) {
     growDown(cell);
   }
-  cell.wraps = isOpen && cell.along === 0 && speaking.length > 0;
+  // Where code puts what stands in it, that only waits there, and needs no lines.
+  const isWaiting = kids.some(({ box }) => box.placed);
+  cell.wraps = isOpen && cell.along === 0 && speaking.length > 0 && !isWaiting;
   growAcross(skin, cell, speaking);
   if (cell.wraps || (isOpen && cell.along === 1)) {
     keepPictures(cell, kids);
