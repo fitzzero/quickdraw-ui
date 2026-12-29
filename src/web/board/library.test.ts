@@ -168,6 +168,34 @@ it("lets a hand go first, and then lays out whichever has waited longest", () =>
   expect(seen).toEqual(["", "signed out", "loading", "", "signed out", "loading"]);
 });
 
+it("shows what needs two states at once beside the part, and in the part with a press on that", () => {
+  const surface = open(
+    `Side: 280 x 400
+  Room: 40 high, many, only in filled
+  Gray: 40 high, many, only in loading
+  Late: text "The server is slow", only in loading, only in slow
+`,
+    { Side: [0, 1000] },
+  );
+  const all = surface.library?.all ?? [];
+  expect(all.map((one) => [one.look.says, namesIn(one)])).toEqual([
+    ["", ["Side", "Room"]],
+    ["loading", ["Side", "Gray"]],
+    ["loading, slow", ["Side", "Gray", "Late"]],
+  ]);
+  const inPart = (): readonly string[] => namesIn(surface.sheets.all[0] as Sheet);
+  for (const [says, names] of [
+    ["loading, slow", ["Side", "Gray", "Late"]],
+    ["loading", ["Side", "Gray"]],
+    ["", ["Side", "Room"]],
+  ] as const) {
+    press(surface, says);
+    expect(inPart()).toEqual(names);
+    const shown = surface.library?.all.filter(({ isShown }) => isShown) ?? [];
+    expect(saysOf(shown)).toEqual([says]);
+  }
+});
+
 it("shows another part in there as one looks at it right now, and never says that this is another look", () => {
   const bill = `Bill: 200 x 100
   Now: rest

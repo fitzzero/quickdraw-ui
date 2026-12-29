@@ -2,9 +2,9 @@
 // say. That depends on what somebody looks at: which state each box shows, and what lies on top.
 import { isIn, join, nameIn, partAt } from "#bones/address";
 import type { Needed } from "#bones/needs";
-import { type Box, speaks, statesOf, type Tree } from "#bones/tree";
+import { type Box, packedStates, speaks, statesOf, type Tree } from "#bones/tree";
 import type { Rect } from "#board/rect";
-import { type Given, givenFor, NO_STATES, type States } from "#board/states";
+import { type Given, givenFor, isThereIn, NO_STATES, type States } from "#board/states";
 import { newPart, type Part } from "#engine/given";
 import { type Cell, isLifted, type Page, prepareFor, wordsOf } from "#engine/page";
 import type { Skin } from "#skin/skin";
@@ -74,9 +74,11 @@ const nothingFor = (box: Box): Needed => ({
 /** What the board knows about the states of a box. Nothing comes back for one that has none. */
 export const statesAt = ({ given }: Pick<Part, "given">, at: number): Given | undefined =>
   given[at] as Given | undefined;
-/** The state that a box shows, if it shows one. */
-export const stateAt = (part: Pick<Part, "given">, at: number): string | undefined =>
-  statesAt(part, at)?.is;
+/** The state that a box shows, if it shows one, or all that hold there at once. For a new box in there, that's what it says. */
+export function stateAt(part: Pick<Part, "given">, at: number): Box["onlyIn"] {
+  const { is, with: others = [] } = statesAt(part, at) ?? {};
+  return is === undefined ? undefined : packedStates([...others, is]);
+}
 
 function givenOn(tree: Tree, page: Page, states: States): (Given | undefined)[] {
   const paths: string[] = [];
@@ -114,11 +116,11 @@ const ROOMY = 72;
 /** A box can have a state in which nothing is yet. It keeps some room then, for the first thing in there. */
 function withRoom(page: Page, given: readonly (Given | undefined)[]): Page {
   const isEmptied = ({ at, holds }: Cell): boolean => {
-    const is = given[at]?.is;
+    const now = given[at];
     return (
       holds &&
-      is !== undefined &&
-      insideOf(page, at).every(({ box }) => box.onlyIn !== undefined && !statesOf(box).includes(is))
+      now?.is !== undefined &&
+      insideOf(page, at).every(({ box }) => box.onlyIn !== undefined && !isThereIn(now, box))
     );
   };
   return page.cells.some(isEmptied)
@@ -142,8 +144,7 @@ function show(page: Page, part: Part, over: string | undefined): void {
       return up < 0;
     }
     if (!isLifted(cell)) {
-      const now = stateAt(part, up);
-      return box.onlyIn === undefined || (now !== undefined && statesOf(box).includes(now));
+      return box.onlyIn === undefined || isThereIn(statesAt(part, up) ?? {}, box);
     }
     const path = pathOf(page, at);
     const isOver = tops.some((one) => isIn(one, path));
@@ -167,11 +168,13 @@ function topsFor(page: Page, over: string | undefined): readonly string[] {
 }
 /** A state can be nothing but something on top, such as "Connection lost". Then that's what one sees of it. */
 const isAllOfState = (page: Page, part: Part, { within, box }: Cell): boolean => {
-  const now = stateAt(part, within);
+  const states = statesOf(box);
+  const isOfIt = (kid: Cell): boolean => states.every((one) => statesOf(kid.box).includes(one));
   return (
-    now !== undefined &&
-    statesOf(box).includes(now) &&
-    insideOf(page, within).every((kid) => !statesOf(kid.box).includes(now))
+    states.length > 0 &&
+    isThereIn(statesAt(part, within) ?? {}, box) &&
+    !insideOf(page, within).some(isOfIt)
   );
 };
+
 const saysOf = (box: Box): string => box.words ?? (speaks(box.kind) ? box.name : wordsOf(box));

@@ -1,6 +1,6 @@
 // The editor: everything that a drawing says about what is selected, always in the same shape and in the same order. What
 // doesn't fit a kind isn't there. It only shows and asks. What comes of that, whoever has made it knows.
-import type { About } from "#board/about";
+import { type About, hasState } from "#board/about";
 import { isScreen, type Screen, SCREENS } from "#board/screens";
 import type { Doing } from "#web/board/acts";
 import { type Icon, iconOf } from "#web/board/icons";
@@ -225,7 +225,9 @@ export class Layer {
       { id: "row", says: "Row", isOn: isRow === true },
       { id: "column", says: "Column", isOn: isRow === false },
     ]);
-    lines.looks.show((looks?.states ?? []).map((id) => ({ id, says: id, isOn: id === looks?.is })));
+    lines.looks.show(
+      (looks?.states ?? []).map((id) => ({ id, says: id, isOn: hasState(looks ?? {}, id) })),
+    );
     lines.newLook.show("", "New state");
     lines.sizes.forEach((one, way) => one.show(sizes[way as 0 | 1], box.kind));
     if (about.lines) {

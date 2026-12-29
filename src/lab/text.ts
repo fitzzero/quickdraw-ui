@@ -1,10 +1,10 @@
 // All states of a part as text, for whoever can't see a picture, or doesn't want to pay for one. Each is written as a drawing
 // is, but with only what is there in it.
-import { stateNow } from "#board/states";
+import { statesNow } from "#board/states";
 import { join, partOf, whole, writtenAt } from "#bones/address";
 import { withFacts } from "#bones/anew";
 import { writeText } from "#bones/text";
-import type { Box, Tree } from "#bones/tree";
+import { type Box, statesOf, type Tree } from "#bones/tree";
 import { aloneFor, isOtherPart, looksFor } from "#lab/alone";
 import type { Look } from "#lab/looks";
 import { appOf, type Drawings } from "#lab/pieces";
@@ -65,12 +65,12 @@ function seen(within: In, box: Box, { written, path }: Where): Box {
     const { name, wide, high, rest, over } = box;
     return withFacts({ name, same: at }, { wide, high, rest, over, at: box.at });
   }
-  const is = stateNow(tree, look.states, at);
+  const now = statesNow(tree, look.states, at);
   const isThere = (kid: Box): boolean => {
     const { over, onlyIn } = whole(tree, kid);
-    const states = onlyIn === undefined ? [] : [onlyIn].flat();
+    const states = statesOf({ onlyIn });
     const isOpen = over === undefined || look.open.includes(join(at, kid.name));
-    return states.length === 0 ? isOpen : states.every((one) => one === is);
+    return states.length === 0 ? isOpen : states.every((one) => now.includes(one));
   };
   const inside = (partOf(tree, box).inside ?? []).filter(isThere).map((kid) => {
     const { name } = kid;

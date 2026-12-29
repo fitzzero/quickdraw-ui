@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { oddTree, withSame } from "#board/drawings";
 import { Dice } from "#board/robot";
-import { alwaysThere, newState, NO_STATES, stateNow } from "#board/states";
+import { alwaysThere, newState, NO_STATES, statesNow } from "#board/states";
 import { partOf } from "#bones/address";
 import { change } from "#bones/change";
 import { needs } from "#bones/needs";
@@ -22,7 +22,7 @@ const treeOf = (text: string): Tree => {
 /** The state that each of these boxes shows by itself, or that it shows none. */
 type Usual = Readonly<Record<string, string | undefined>>;
 function expectUsual(tree: Tree, usual: Usual): void {
-  const found = Object.keys(usual).map((path) => [path, stateNow(tree, NO_STATES, path)]);
+  const found = Object.keys(usual).map((path) => [path, statesNow(tree, NO_STATES, path)[0]]);
   expect(Object.fromEntries(found)).toEqual(usual);
 }
 
@@ -164,7 +164,7 @@ it("shows no state by itself that code isn't asked for in a page that runs", () 
     const dice = new Dice(seed);
     const tree = withSame(dice, oddTree(dice));
     for (const { path, box } of entries(tree)) {
-      const state = stateNow(tree, NO_STATES, path);
+      const [state] = statesNow(tree, NO_STATES, path);
       if (state !== undefined) {
         expect(needs(tree, path).states, `seed ${seed}: ${path}`).toContain(state);
         shown += 1;
@@ -186,5 +186,5 @@ it("adds nothing to what is always there on the 30 pages of an app", () => {
     return states.length > 0 && states.length < solid.length;
   });
   expect(beside).toHaveLength(20);
-  expect(beside.flatMap(({ path }) => stateNow(tree, NO_STATES, path) ?? [])).toEqual([]);
+  expect(beside.flatMap(({ path }) => statesNow(tree, NO_STATES, path))).toEqual([]);
 });

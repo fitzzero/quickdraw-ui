@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { now } from "#board/follow";
 import { change } from "#bones/lines";
 import { readText, writeText } from "#bones/text";
-import { Trial } from "#twin/trial";
+import { type Look, Trial } from "#twin/trial";
 
 const TEXT = `Home: screen, 390 x 844
   Head: row
@@ -193,6 +193,32 @@ it("begins with the states that one looks at on the board, and shows others when
   // Something is always in one of those, so a second press changes nothing.
   choose("filled");
   expect(looks()).toEqual([["Same list", "[filled]", "empty"]]);
+});
+
+it("shows a state together with the one that something in there needs as well", () => {
+  const { tree } = readText(`Home: screen
+  List
+    Row: text "Ada", only in filled
+    Gray: box, only in loading
+    Late: text "The server is slow", only in loading, only in slow
+`);
+  const says: string[] = [];
+  const begin = { tree, page: "Home", onChange: () => says.push("other"), onSay: () => undefined };
+  const isOf = (trial: Trial): unknown =>
+    (trial.filled().values as { List: { is: unknown } }).List.is;
+  const lookIn = (trial: Trial, name: string): Look | undefined =>
+    trial.looks.flatMap(({ all }) => all).find((one) => one.says === name);
+  const trial = new Trial(begin);
+  expect(isOf(trial)).toEqual(["filled"]);
+  lookIn(trial, "slow")?.choose();
+  expect(isOf(trial)).toEqual(["loading", "slow"]);
+  expect(trial.looks[0]?.all.map((one) => one.isOn)).toEqual([false, true, true]);
+  lookIn(trial, "loading")?.choose();
+  expect(isOf(trial)).toEqual(["loading"]);
+  // Whoever begins it can say one of them, or both.
+  for (const stateOf of [() => "slow", () => ["loading", "slow"]]) {
+    expect(isOf(new Trial({ ...begin, stateOf }))).toEqual(["loading", "slow"]);
+  }
 });
 
 it("changes nothing in the drawing, whatever somebody does", () => {

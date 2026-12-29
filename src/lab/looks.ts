@@ -1,11 +1,11 @@
 // What a part or a page can look like: as usual, and once more for every other state of something in it, and for whatever
 // can lie on top. Never every combination, or nobody would look at all of them.
-import { choose, NO_STATES, seeing, stateNow, type States } from "#board/states";
-import { around, entryAt, nameIn, short, writtenAt } from "#bones/address";
+import { chooseAll, NO_STATES, seeing, type States, statesNow } from "#board/states";
+import { around, entryAt, nameIn, short, whole, writtenAt } from "#bones/address";
 import { USUAL } from "#lab/address";
 import { isUndrawn } from "#bones/names";
 import { type Needed, needs } from "#bones/needs";
-import type { Tree } from "#bones/tree";
+import { isSame, statesTogether, type Tree } from "#bones/tree";
 import { isInState } from "#twin/sample";
 
 export interface Look {
@@ -81,14 +81,18 @@ function guestsOf(within: In, one: Needed, from: Look): readonly Found[] {
   const own = statesOf(within, one, from).map((found) => ({ ...found, isGuest: true }));
   return [...own, ...inside.flatMap((kid) => guestsOf(within, kid, from))];
 }
-function statesOf({ tree }: In, { entry, states }: Needed, from: Look): readonly Found[] {
+/**
+ * Something can be there only while two of them hold, such as the words "The server is slow". So a look isn't one state, but
+ * all that it takes to see something: "loading" for the gray lines, and "loading, slow" for them and these words.
+ */
+function statesOf({ tree }: In, { entry, box }: Needed, from: Look): readonly Found[] {
   const at = writtenAt(tree, entry.path);
-  const usual = stateNow(tree, from.states, at);
-  return states
-    .filter((says) => says !== usual)
-    .map((says) => ({
-      ...{ ...from, says, of: [at], isGuest: false },
-      states: choose(tree, from.states, at, says),
+  const usual = statesNow(tree, from.states, at);
+  return statesTogether((box.inside ?? []).map((kid) => whole(tree, kid)))
+    .filter((all) => !isSame(all, usual))
+    .map((all) => ({
+      ...{ ...from, says: all.join(", "), of: [at], isGuest: false },
+      states: chooseAll(tree, from.states, at, all),
     }));
 }
 const both = (one: States, other: States): States =>
@@ -101,11 +105,11 @@ function merged(tree: Tree, all: readonly Found[], next: Found): readonly Found[
     // Whoever has it as a look of its own gives it the name.
     const [first, second] = one.isGuest ? [next, one] : [one, next];
     const [states, of] = [both(one.states, next.states), [...first.of, ...second.of]];
-    const isSame = [...next.states].every(
-      ([path, { is }]) => (one.states.get(path)?.is ?? is) === is,
+    const isAlike = [...next.states].every(([path, shown]) =>
+      isSame(one.states.get(path) ?? shown, shown),
     );
     // When one sees a box already, that takes no other state.
-    if (isSame && of.every((path) => seeing(tree, states, path) === states)) {
+    if (isAlike && of.every((path) => seeing(tree, states, path) === states)) {
       const together = { ...first, of, states, isGuest: second.isGuest && first.isGuest };
       // It stands where that one is.
       return first === one

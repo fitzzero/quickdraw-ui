@@ -5,7 +5,7 @@ import type { Box, Kind } from "#bones/tree";
 import { nameOf } from "#bones/words";
 import type { Line } from "#board/letters";
 import { statesAt } from "#board/shown";
-import type { Given, Turned } from "#board/states";
+import { type Given, hasState, type Turned } from "#board/states";
 import type { Part } from "#engine/given";
 import { type Cell, isLifted, isRolling } from "#engine/page";
 import type { Rect } from "#engine/shape";
@@ -100,14 +100,15 @@ type Says = Pick<Word, "words" | "turn"> & { readonly isOn?: boolean };
  * All of them: "filled", "loading" and "empty". Where there's no room for that, it's the one that the box shows, and how
  * many there are: "filled" and "1/3", or only "1/3". A press on that shows the next one.
  */
-export function waysToSay({ is, states, canBeNone, isAgain }: Given): readonly (readonly Says[])[] {
+export function waysToSay(given: Given): readonly (readonly Says[])[] {
+  const { is, states, canBeNone, isAgain } = given;
   const at = is === undefined ? -1 : states.indexOf(is);
   const press = (to: string | undefined): Pick<Says, "turn"> =>
     isAgain ? {} : { turn: { to, ...(is !== undefined && to === is && { isShown: true }) } };
   // Another press on the same one shows what is always there, and nothing else.
   const all = states.map(
     (one, k): Says => ({
-      ...{ words: one, isOn: k === at },
+      ...{ words: one, isOn: hasState(given, one) },
       ...press(k === at && canBeNone ? undefined : one),
     }),
   );
