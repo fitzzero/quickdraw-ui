@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "playwright/test";
 import type { App, Sized } from "./any-app";
+import { setLetters, USUAL } from "./letter-size";
 import { LOOKS } from "./looks";
 import { drawnBy, flip, openPage } from "./pages";
 import { expectSame, photoOf } from "./pictures";
@@ -11,22 +12,6 @@ import { quiet } from "./waits";
 
 type Shown = Window & { app: App };
 const TEXT = readFileSync("src/board/app.txt", "utf8");
-/** What a browser has when nobody has said anything, in pixels. */
-const USUAL = 16;
-
-/**
- * Chrome can be told while it runs. For the others, whoever asks for the size of all letters gets it from here: before any code
- * comes, that's the page itself, and then a box beside it that nobody sees. All words have sizes of their own.
- */
-async function setLetters(page: Page, size: number): Promise<void> {
-  if (page.context().browser()?.browserType().name() === "chromium") {
-    const client = await page.context().newCDPSession(page);
-    await client.send("Page.setFontSizes", { fontSizes: { standard: size, fixed: size } });
-  } else {
-    const content = `.qd>[class^=b],[style*="width: 1em"]{font-size:${size}px!important}`;
-    await page.addStyleTag({ content });
-  }
-}
 async function open(page: Page, look?: string): Promise<readonly Sized[]> {
   page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
   await runApp(page, "any-app.ts", [1280, 800], true);
