@@ -169,6 +169,7 @@ export function prepareFor(tree: Tree, screen: string, skin: Skin, code: Needed 
     isShared: false,
     isWide: true,
     isInRow: false,
+    isHeld: false,
   };
   return { screen: path, skin, ...listOf(book, box, code ?? undefined, around) };
 }
@@ -194,6 +195,8 @@ interface Around {
   readonly isWide: boolean;
   /** The boxes around it go from left to right. */
   readonly isInRow: boolean;
+  /** Letters are larger than the drawing knows, and it stands beside something that scrolls. So their row never gets higher. */
+  readonly isHeld: boolean;
 }
 
 /** The boxes of a screen, or of one row: as they're written, then what lies over what, then in line. */
@@ -329,15 +332,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   if (isRolling(cell)) {
     cell.rolls = place;
   }
-  const inner = {
-    depth: around.depth + (cell.isBare ? 0 : 1),
-    place,
-    isInOver: around.isInOver || cell.box.over !== undefined,
-    isInLow: (around.isInLow || isLow(cell)) && !cell.box.scrolls,
-    isShared: false,
-    isWide: isWide || cell.size[0] >= 0,
-    isInRow: cell.along === 0,
-  };
+  const inner = { ...aroundIn(cell, { ...around, place, isWide }), isHeld: holdsAll(book, node) };
   for (const kid of node.inside) {
     lineUp(book, cells, kid, { ...inner, isShared: rests > 1 && kid.whole.rest === true }, cell);
   }
@@ -350,10 +345,29 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   );
   for (const kid of node.over) {
     // What lies over a box that scrolls stays where it is.
-    lineUp(book, cells, kid, { ...inner, place: around.place, isInLow: false }, cell);
+    lineUp(
+      book,
+      cells,
+      kid,
+      { ...inner, place: around.place, isInLow: false, isHeld: false },
+      cell,
+    );
   }
   cell.end = cells.length;
 }
+/** What the boxes in this one get from it. */
+const aroundIn = (cell: Cell, { depth, isInOver, isInLow, isWide, ...around }: Around): Around => ({
+  ...around,
+  depth: depth + (cell.isBare ? 0 : 1),
+  isInOver: isInOver || cell.box.over !== undefined,
+  isInLow: (isInLow || isLow(cell)) && !cell.box.scrolls,
+  isShared: false,
+  isWide: isWide || cell.size[0] >= 0,
+  isInRow: cell.along === 0,
+});
+/** Whether nothing in this row can make it higher, because one of its boxes scrolls. Only larger letters have to know. */
+const holdsAll = ({ skin }: Book, node: Node): boolean =>
+  isLarge(skin) && node.whole.row === true && hasDownScroller(node);
 /** Whether something in a box gets smaller with it: what scrolls, or a box around that. Its own height comes from what is in it. */
 const holdsShrinking = (cell: Draft, { inside }: Node, cells: readonly Draft[]): boolean =>
   !cell.scrolls &&
@@ -400,7 +414,10 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     carries: node.over.length > 0,
     isShared: around.isShared,
     isDialog: isDialogOf(tree, part, box, sits, parent),
-    scrolls: scrollsOf(node, holds, parent ? box.over !== undefined : isPage && isLarge(skin)),
+    scrolls: scrollsOf(
+      ...([node, holds] as const),
+      parent ? box.over !== undefined || around.isHeld : isPage && isLarge(skin),
+    ),
     shrinks: box.scrolls !== undefined && holds && !box.row,
     named: skin.names && namedAt({ ...seen, isWide, isBeside }, isPage),
     sits,
@@ -412,8 +429,8 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
 const isDialogOf = (tree: Tree, part: Box, box: Box, sits: Cell["sits"], parent?: Cell): boolean =>
   parent?.box.kind === "screen" && takesOver(box, sits) && canBeUsed(tree, part);
 /**
- * Without a box in it that scrolls, an overlay scrolls as a whole when the window gets too small. And so does a page with
- * larger letters than the drawing knows. `isWhole` says that it's one of the two.
+ * Without a box in it that scrolls, an overlay scrolls as a whole when the window gets too small. With larger letters than the
+ * drawing knows, so does a page, and a part of it beside another one that scrolls. `isWhole` says that it's one of these.
  */
 const scrollsOf = (node: Node, holds: boolean, isWhole: boolean): boolean =>
   (node.whole.scrolls !== undefined && holds) ||

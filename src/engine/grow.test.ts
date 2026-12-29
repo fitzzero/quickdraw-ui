@@ -159,6 +159,22 @@ it("keeps the parts of a page beside each other when one of them scrolls", () =>
   expect(place("List")).toEqual([290, 0, 110, 800]);
 });
 
+it("lets a part of a page scroll that gets too high beside another one that does", () => {
+  const page = {
+    Head: text("a"),
+    Row: row.rest({
+      Side: column.wide(100)({ Long: text("x".repeat(400)), Last: text("b") }),
+      List: column.rest.scrolls({ Line: text("c") }),
+    }),
+  };
+  expect(lay(page, 1).find("Side").scrolls).toBe(false);
+  const { place, find } = lay(page, 2);
+  expect(place("Row")).toEqual([0, 50, 400, 750]);
+  // 34 lines are 1360 high.
+  expect([place("Side"), find("Side").scrolls]).toEqual([[0, 50, 100, 750], true]);
+  expect(place("Last")[1]).toBeGreaterThan(800);
+});
+
 it("makes what lies on top wider as well, and leaves some of the page to be seen beside it", () => {
   const page = {
     Main: column.rest({ A: text("a") }),
