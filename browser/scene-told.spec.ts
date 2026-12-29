@@ -128,7 +128,12 @@ test("when the page is over, neither the keys nor its buttons call anybody", asy
   const count = (): Promise<number> =>
     page.evaluate(() => (window as unknown as Shown).app.pointed.length);
   const before = await count();
+  /** Which ways a finger still scrolls the page. The element belongs to the app. */
+  const ways = (): Promise<string> =>
+    page.locator("#app").evaluate((one: HTMLElement) => one.style.touchAction);
+  expect(await ways()).toBe("pan-y pinch-zoom");
   await page.evaluate(() => (window as unknown as Shown).app.playing.close());
+  expect(await ways()).toBe("");
   const boat = city(page).getByRole("button", { name: "Boat 5, 2 kilowatts" });
   await boat.focus();
   for (const key of ["ArrowRight", "Shift+ArrowLeft", "f", "Enter"]) {

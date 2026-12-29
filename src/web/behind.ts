@@ -26,8 +26,11 @@ export class Behind {
   /** Its element, for the keys and for a screen reader. */
   group: HTMLElement | undefined;
   private isHeard = false;
+  /** What the app itself says in the style of its element, as long as something else stands there. */
+  private before: string | undefined;
   constructor(page: Page) {
     this.page = page;
+    page.signal.addEventListener("abort", () => this.keepSideways(false), { once: true });
   }
   /** What lies there from here on. When the page itself is another one, somebody calls `stand` after that. */
   lie(sketch: OwnSketch | undefined): void {
@@ -39,8 +42,7 @@ export class Behind {
     const { root, part, ...twin } = this.twin;
     const home = twin.elementAt(part, 0);
     const known = home.querySelector<HTMLElement>(":scope>.qd-behind") ?? undefined;
-    // A finger that goes to the side is for the scene, unless something else lies there.
-    root.style.touchAction = sketch?.isUsed || sketch?.isPointed ? "pan-y pinch-zoom" : "";
+    this.keepSideways(sketch?.isUsed === true || sketch?.isPointed === true);
     if (!sketch?.isUsed) {
       known?.remove();
       this.group = undefined;
@@ -61,6 +63,17 @@ export class Behind {
     if (!this.isHeard) {
       this.isHeard = true;
       this.listen(root);
+    }
+  }
+  /** A finger that goes to the side is for the scene, unless something else lies there. The page's element belongs to the app. */
+  private keepSideways(isOn: boolean): void {
+    const { style } = this.page.twin().root;
+    if (isOn && this.before === undefined) {
+      this.before = style.touchAction;
+      style.touchAction = "pan-y pinch-zoom";
+    } else if (!isOn && this.before !== undefined) {
+      style.touchAction = this.before;
+      this.before = undefined;
     }
   }
   private get twin(): Pick<Twin, "root" | "part" | "elementAt" | "zoom"> {
