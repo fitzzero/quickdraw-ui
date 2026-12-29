@@ -151,7 +151,9 @@ export class Desk implements Sketches {
       return;
     }
     own.live = sketch.open(() => this.call(own));
-    const isSeen = this.behind === sketch && own.room !== undefined && !own.room.isCalm;
+    // Only what somebody sees right now can go. Something from a while ago would have to come back for that.
+    const { seen } = this;
+    const isSeen = this.behind === sketch && seen.has(own) && own.room?.isCalm === false;
     if (isSeen && live.stand && own.live.stand && !own.written) {
       own.passage = new Passage(live, own.live);
     } else {

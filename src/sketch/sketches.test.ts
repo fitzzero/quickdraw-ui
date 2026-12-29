@@ -365,6 +365,41 @@ it("says whether one sees something else behind the page", () => {
   expect([desk.lie(undefined), desk.lie(sky)]).toEqual([false, true]);
 });
 
+it("lets only what one sees right now fly to the next one, and never what was there a while ago", () => {
+  const { desk, part, drawn } = newPage();
+  /** Something with depth. Each is of another kind, so none goes on with another one. */
+  const deep = (name: string, turn: number): Sketch => {
+    const of = {};
+    return {
+      ...{ says: "", kit: KIT, of },
+      open: () => ({
+        take: (next) => (next.of === of ? false : undefined),
+        draw: () => void drawn.push(name),
+        html: () => "",
+        stand: () => ({ turn, above: 20, middle: [50, 50], scale: 1 }),
+      }),
+    };
+  };
+  /** Says how much one sees of the page after each picture. */
+  const see = (behind: Sketch | undefined, time: number): number => {
+    desk.lie(behind);
+    desk.begin(moment(time));
+    desk.shapesIn(part, 0);
+    return desk.much();
+  };
+  const [harbour, power, town] = [deep("harbour", -30), deep("power", 20), deep("town", 0)];
+  see(harbour, 0);
+  // The next page is there at once, and what lies behind it only comes when its server has answered.
+  for (const time of [16, 32, 300]) {
+    expect(see(undefined, time)).toBe(1);
+  }
+  expect([see(power, 316), see(power, 332)]).toEqual([1, 1]);
+  expect(drawn).toEqual(["harbour", "power", "power"]);
+  // But from one that somebody sees, they fly.
+  expect(see(town, 348)).toBeLessThan(1);
+  expect(drawn.at(-1)).toBe("power");
+});
+
 it("knows the sketch of a row that is a picture itself, also while the first page is still being written", () => {
   const { part, make } = newPage();
   const desk = new Desk({
