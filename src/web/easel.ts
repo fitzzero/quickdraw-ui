@@ -26,6 +26,19 @@ async function fetchEngine(): Promise<void> {
   }
 }
 
+/** Somebody can read already that it hasn't come. That's one line, for however many pages and however often they ask. */
+let isTold = false;
+/** The page works without it, so it's no error. But one doesn't see there that something is missing, and nobody else would say so. */
+function tell(why: unknown = ""): void {
+  if (!isTold) {
+    isTold = true;
+    // oxlint-disable-next-line no-console -- That's where somebody looks who wonders why nothing glides.
+    console.warn(
+      `quickdraw-ui: the script that draws hasn't come. The page works on as HTML, and asks again as soon as the browser is online or somebody comes back to this tab. ${String(why)}`,
+    );
+  }
+}
+
 /** The page that is painted on it. */
 export interface Model {
   /** Nobody wants a picture, only HTML. So it is in somebody's own colors, and once somebody else has written into the page. */
@@ -51,8 +64,14 @@ export class Easel {
   constructor(model: Model, signal: AbortSignal) {
     [this.model, this.signal] = [model, signal];
     this.canvas = this.newCanvas(true);
-    // What hasn't come while the line was gone can do so now.
+    // What hasn't come by now gets another chance. Nothing waits for that, and once it's there, nobody asks any more.
     window.addEventListener("online", () => this.start(true), { signal });
+    const again = (): void => {
+      if (!engine && !document.hidden) {
+        this.start();
+      }
+    };
+    document.addEventListener("visibilitychange", again, { signal });
   }
   private newCanvas(isHiddenNow: boolean): HTMLCanvasElement {
     const canvas = document.createElement("canvas");
@@ -123,9 +142,8 @@ export class Easel {
     if (engine) {
       this.tries = 0;
       this.start();
-    } else if (!this.tryAgain() && why !== undefined && !this.signal.aborted) {
-      // One doesn't see that on the page, and nobody else would say so.
-      reportError(why);
+    } else if (!this.tryAgain() && !this.signal.aborted) {
+      tell(why);
     }
   }
   /** What has failed can go well in a moment. Says whether somebody still tries that. */
