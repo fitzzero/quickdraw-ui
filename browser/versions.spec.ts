@@ -36,8 +36,8 @@ test("a board from a newer version is there to look at, and stays as it's kept",
     page.evaluate(() => localStorage.getItem("quickdraw-board"));
   await page.goto("/tried/index.html?empty");
   await page.evaluate((start) => localStorage.setItem("quickdraw-board", start), kept);
+  const board = Board.on(page);
   await page.goto("/board/index.html");
-  const board = await Board.join(page);
   await expect(board.part("say")).toHaveText(LOAD_AGAIN);
   await board.rest();
   expect(await board.names("Tools")).toEqual(["Hand", "Select", "Try"]);
