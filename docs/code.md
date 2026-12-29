@@ -55,6 +55,7 @@ const chats: Screen<State> = {
 ```
 
 - **`show` is called again whenever the state has changed.** The page then changes where something is different, and nowhere else. `show` itself changes nothing and loads nothing: that's for a press, and for `follow`.
+- **When `show` fails, the page goes on with what it has shown last.** The error goes where all errors of a page go, and the next state is shown again. An item that a list can't show costs only its own row.
 - **`set` takes a function.** That one gets what is true at that moment, also when an answer comes late, and gives back only what is new. It runs once for each press.
 - **`follow` is for whatever comes by itself:** a server, a timer that notices a new day, or another tab.
 - **To keep something over a reload,** write it in the function that `set` gets, for instance into `localStorage`, and read it in `start`.

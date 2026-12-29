@@ -1,8 +1,8 @@
 // Runs a page. First it's HTML, which the browser lays out and draws. As soon as the engine can, it draws
 // the same page below, and the HTML stays on top of it, see-through. Without a graphics card, or when
 // it goes away, the HTML is the page.
-import { open, type Opened, type Screen } from "#engine/screen";
 import { Arrival, PageSize, Paper, type Place } from "#web/arrive";
+import { type Begin, begin, type Opened, type Screen } from "#web/begin";
 import { Faces } from "#web/faces";
 import { Hands, type Stage } from "#web/hands";
 import { isHidden, newPainter, type WebPainter } from "#web/painter";
@@ -35,13 +35,6 @@ export function play<S extends object>(
     close: () => player.close(),
   };
 }
-/** Opens a screen. What it gets is called whenever the state has changed. */
-type Begin = (onChange: () => void) => Opened;
-/** A page without a state of its own is a screen that always shows the same. */
-const begin =
-  <S extends object>(page: Filled | Screen<S>): Begin =>
-  (onChange) =>
-    "start" in page ? open(page, onChange) : { show: () => page, close: () => undefined };
 
 /** So many rows of a long list come with each frame in which nothing else happens. */
 const MORE = 6;
@@ -378,6 +371,8 @@ class Player implements Stage {
   }
   /** `time` says that this is a frame of the screen, and when it began. */
   private frame(time?: number): void {
+    // This one has come. So whatever fails in here, the next change gets another one.
+    this.asked = time === undefined ? this.asked : 0;
     this.update();
     const { typed } = this.twin.fields;
     if (typed) {
