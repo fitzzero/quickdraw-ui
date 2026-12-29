@@ -30,6 +30,6 @@ for (const look of ["bones", "quickdraw"] as const) {
       right: left + width,
       bottom: top + height / 2,
     };
-    await expectBoth(page, info, undefined, [bends]);
+    await expectBoth(page, info, undefined, { loose: [bends] });
   });
 }

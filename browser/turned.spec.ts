@@ -243,8 +243,8 @@ test("nobody sees who draws it, and it stands like that before the engine is the
   expect(await cornersOf(panel(page, "On the left"))).toEqual(corners);
   if (browserName !== "webkit") {
     // Without a graphics card, Safari's engine paints an element without its perspective.
-    // Its words are drawn for the angle, and a browser only stretches those that it has. So one or two pixels are paler.
+    // Its words are drawn for the angle, and a browser only stretches those that it has.
     const words = { left: 812, top: 170, right: 1088, bottom: 240 };
-    await expectBoth(page, info, undefined, [words]);
+    await expectBoth(page, info, undefined, { stretched: [words] });
   }
 });
