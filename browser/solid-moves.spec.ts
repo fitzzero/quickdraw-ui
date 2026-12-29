@@ -244,3 +244,29 @@ test("from one look to another, what is up goes down as the sides get thinner, a
     expect(Math.max(...steps)).toBeLessThan(1);
   }
 });
+
+test("when the engine takes over a page, each element is at once where one sees its thing", async ({
+  page,
+}) => {
+  await open(page, { page: "Shop" });
+  await page.evaluate(() => (window as unknown as Hatch).app.plain(true));
+  await set(page, { page: "Notes" });
+  await goTo(page, 412, 460);
+  const [now, glides] = await page.evaluate(() => {
+    const { app } = window as unknown as Hatch;
+    const { prototype } = CSSStyleDeclaration;
+    const { setProperty } = prototype;
+    // Whoever watches a page asks the browser for a place after a picture. Here somebody does as soon as an element has its own.
+    prototype.setProperty = function tell(...all): void {
+      Reflect.apply(setProperty, this, all);
+      document.body.getBoundingClientRect();
+    };
+    app.plain(false);
+    prototype.setProperty = setProperty;
+    return [app.now(), document.getAnimations().length] as const;
+  });
+  expect(now.raised).toHaveLength(2);
+  expectAlong([now]);
+  // A browser would go on with it by its own clock, and our pictures know nothing of that.
+  expect(glides).toBe(0);
+});

@@ -73,6 +73,16 @@ export class Sheets {
     root.classList.remove("still");
   }
   /**
+   * Whatever glides in the style sheets is there. A thing below the mouse has its place in the first picture of the engine already, and
+   * its element would only follow later.
+   */
+  arrive(): void {
+    const { root } = this;
+    root.classList.add("still");
+    root.getBoundingClientRect();
+    root.classList.remove("still");
+  }
+  /**
    * On paper, every box that scrolls opens to its full height, and a browser forgets how far it was. What comes back brings all
    * of them there again.
    */
