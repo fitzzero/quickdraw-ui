@@ -35,18 +35,21 @@ export interface App {
   /** The part that stands at this address in one of the drawings, if it is one. */
   readonly partAt: (file: string, path: string) => Piece | undefined;
 }
+/** Whether these words mean what stands at this address: all of it, or only its page and its name. */
+const isAt = ({ file, tree }: Piece, path: string | undefined, words: string): boolean =>
+  path !== undefined &&
+  [path, short(tree, path, true)].some((one) => words === one || words === `${file}/${one}`);
+/** Whether somebody means the one for a phone, because they name that one. */
+export const isForPhone = (one: Piece, words: string): boolean => isAt(one, one.phone, words);
 /** The first one of these that fits says which one somebody means. */
-const WAYS: readonly ((one: Piece) => string | undefined)[] = [
-  ({ key }) => key,
-  ({ path }) => path,
-  ({ file, name }) => `${file}/${name}`,
-  ({ name }) => name,
-  ({ file, phone }) => phone && `${file}/${phone}`,
-  ({ phone }) => phone,
+const WAYS: readonly ((one: Piece, words: string) => boolean)[] = [
+  ({ key }, words) => key === words,
+  ({ path }, words) => path === words,
+  ({ file, name }, words) => `${file}/${name}` === words,
+  ({ name }, words) => name === words,
+  (one, words) => isAt(one, one.path, words),
+  isForPhone,
 ];
-/** Whether somebody means the one for a phone by these words, because they name that one. */
-export const isForPhone = ({ file, phone }: Piece, words: string): boolean =>
-  phone !== undefined && [phone, `${file}/${phone}`].includes(words);
 const NOTHING = { isPart: false, path: undefined, phone: undefined, pages: [] } as const;
 
 export function appOf(drawings: Drawings): App {
@@ -76,7 +79,15 @@ export function appOf(drawings: Drawings): App {
   );
   return {
     pieces,
-    called: (words) => WAYS.flatMap((way) => pieces.find((one) => way(one) === words) ?? []).at(0),
+    called: (words) => {
+      for (const way of WAYS) {
+        const found = pieces.find((one) => way(one, words));
+        if (found) {
+          return found;
+        }
+      }
+      return undefined;
+    },
     partAt: (file, path) => parts.get(`${homeOf(file, topOf(path))}/${path}`),
   };
 }

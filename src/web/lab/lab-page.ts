@@ -59,17 +59,15 @@ export class LabPage {
    */
   private read(): Asked {
     const asked = askedBy(location.hash);
-    const [first] = this.app.pieces;
-    const own = this.app.called(asked.piece);
-    const start: Asked =
-      asked.piece === "" && first
-        ? { ...asked, piece: first.key, device: this.isPhone ? "phone" : "desk" }
-        : own && isForPhone(own, asked.piece)
-          ? { ...asked, piece: own.key, device: "phone" }
-          : asked;
-    if (start !== asked) {
-      history.replaceState(history.state, "", addressOf(start));
+    const { app, isPhone } = this;
+    const isAnew = asked.piece === "";
+    const own = isAnew ? app.pieces[0] : app.called(asked.piece);
+    if (!own || !(isAnew || isForPhone(own, asked.piece))) {
+      return asked;
     }
+    const device = isPhone || !isAnew ? "phone" : "desk";
+    const start: Asked = { ...asked, piece: own.key, device };
+    history.replaceState(history.state, "", addressOf(start));
     return start;
   }
   private go(): void {

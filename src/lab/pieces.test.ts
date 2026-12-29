@@ -126,12 +126,15 @@ Cart: screen
     "app: part Frame phone.Row, on Frame and Shop",
     "app: part Card, on Shop and Cart",
   ]);
-  // Both addresses lead to it, and so do both names.
+  // Both addresses lead to it, and so do the names by which one would tell the two apart.
   for (const path of ["Frame.Top.Header", "Frame phone.Header"]) {
     expect(app.partAt("app", path)?.key).toBe("app/Frame.Top.Header");
-    expect(app.called(path)?.key).toBe("app/Frame.Top.Header");
-    expect(app.called(`app/${path}`)?.key).toBe("app/Frame.Top.Header");
   }
+  for (const words of ["Header", "Frame.Top.Header", "Frame.Header", "Frame phone.Header"]) {
+    expect(app.called(words)?.key).toBe("app/Frame.Top.Header");
+    expect(app.called(`app/${words}`)?.key).toBe("app/Frame.Top.Header");
+  }
+  expect(app.called("Home.Header")).toBeUndefined();
 });
 it("shows a back end as a whole, and what lies on the board itself also when nobody shows it", () => {
   const app = appOf({
