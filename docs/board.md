@@ -12,6 +12,8 @@ const board = openBoard(element, { wire: alone(), skin: bones });
 
 `alone()` is a board without a server, for one person. It can begin with a drawing as text, or with [what you have kept of a board](#keep-it-without-a-server). For more people, the app writes a `Wire`: [A server for boards](server.md).
 
+**A page that a board fills needs one line of its own:** `html { overscroll-behavior: none; }`. Without it, a finger that pulls a bar to the side goes back in the history, in Chrome on a touch screen, and the board is gone. That's a matter of the page, so the board can't say it by itself.
+
 **A page can be older than its board,** for example in a tab that has been open since yesterday. Then one can only look at the board, and a sign asks to load the page again. Whoever keeps it meanwhile keeps all of it as it was, also what this page doesn't know. The app has nothing to do for that, with or without a server.
 
 What people can do there is on a page of its own: [Drawing by hand](by-hand.md). An app has nothing to do for any of it. It only has to know that trying a page adds one entry to the browser's history, so the back button of a phone leads back to the board and not out of the app.
