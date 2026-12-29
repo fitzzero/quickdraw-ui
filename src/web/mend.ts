@@ -35,7 +35,13 @@ function fill(home: Element, wanted: Element, kept: ReadonlyMap<string, Element>
     const name = nameOf(one);
     const known = name === undefined ? (at && isLike(at, one) ? at : undefined) : kept.get(name);
     if (!known) {
-      home.insertBefore(one, at);
+      const isList = one.matches("ul");
+      // A row of a new list can stand in another one by now. So this one comes empty, and is filled like all others.
+      const own = isList ? (one.cloneNode() as Element) : one;
+      home.insertBefore(own, at);
+      if (isList) {
+        fill(own, one, kept);
+      }
       continue;
     }
     if (known === at) {

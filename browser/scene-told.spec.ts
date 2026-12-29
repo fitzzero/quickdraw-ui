@@ -76,6 +76,30 @@ for (const isPlain of [false, true]) {
     expect(await pointed(page)).toBe("t5");
   });
 
+  test(`a thing that goes to an empty plot is there once${isPlain ? ", without the engine" : ""}`, async ({
+    page,
+  }) => {
+    await open(page, isPlain);
+    const lists = (): Promise<readonly string[]> =>
+      city(page)
+        .locator("ul")
+        .evaluateAll((all) =>
+          all.map(
+            (one) =>
+              `${one.getAttribute("aria-label")}: ${one.querySelectorAll("button").length} of them`,
+          ),
+        );
+    const onPier = TEN.map((one) => ({ ...one, on: "pier" }));
+    await give(page, onPier);
+    expect(await lists()).toEqual(["Pier: 10 of them"]);
+    const next = onPier.map((one) => (one.id === "t5" ? { ...one, on: "hall" } : one));
+    expect((await give(page, next)).at).toBe("Boat 5, 2 kilowatts");
+    expect(await lists()).toEqual(["Pier: 9 of them", "Hall: 1 of them"]);
+    expect(await enter(page)).toEqual(["t5"]);
+    await give(page, onPier);
+    expect(await lists()).toEqual(["Pier: 10 of them"]);
+  });
+
   test(`when their own thing goes, no key presses another one${isPlain ? ", without the engine" : ""}`, async ({
     page,
   }) => {
