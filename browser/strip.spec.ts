@@ -1,7 +1,6 @@
 // What code draws is there whoever draws the page, and it's the same everywhere: as a row of a list, on a panel at an angle, in a
 // list with round corners and behind the page. That also holds when the graphics card goes, and for a finger that goes along it.
 import { expect, type Page, test } from "playwright/test";
-import { expectBoth } from "./looks";
 import { colorsAt, photoOf } from "./pictures";
 import { runApp } from "./run-app";
 import type { App, State } from "./strip-app";

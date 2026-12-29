@@ -12,7 +12,7 @@ import {
   text,
 } from "@fitzzero/quickdraw-ui/draw";
 import type { Setter } from "@fitzzero/quickdraw-ui/engine";
-import { asLook } from "@fitzzero/quickdraw-ui/flesh";
+import { asLook, dress as dressFlat } from "@fitzzero/quickdraw-ui/flesh";
 import { bones, withoutNames } from "@fitzzero/quickdraw-ui/skin";
 import { type Point, type Sketch, sketch } from "@fitzzero/quickdraw-ui/sketch";
 import { dress } from "@fitzzero/quickdraw-ui/solid";
@@ -42,6 +42,7 @@ export interface App {
   readonly pointed: (Point | undefined)[];
   /** This one is drawn with another color, though the page is the same. */
   readonly tint: { ink: number };
+  readonly wear: (look: "bones" | "flat" | "solid" | "turned") => void;
 }
 export const [RED, BLUE, SAND] = [0xe0506eff, 0x4a78f0ff, 0xf3ead2ff];
 const [pressed, pointed]: [string[], (Point | undefined)[]] = [[], []];
@@ -63,15 +64,22 @@ const card = (id: number): Sketch =>
     },
     { key: id, onPoint: (at) => pointed.push(at) },
   );
-const plain = asLook(withoutNames(bones));
-const skin = dress(Page, {
-  ...plain,
-  boxes: {
-    "Home.Body.Panel": { fill: 0xdfe8f7ff, turned: { right: 12 } },
-    "Home.Body.Round": { round: 28, pad: 0, gap: 0 },
-    "Home.Body.Round.Card": { pad: 0, line: 0, round: 0 },
-  },
-});
+const plain = withoutNames(bones);
+const around = {
+  "Home.Body.Round": { round: 28, pad: 0, gap: 0 },
+  "Home.Body.Round.Card": { pad: 0, line: 0, round: 0 },
+} as const;
+/** The same page, drawn by each program that there is. */
+const LOOKS = {
+  // Its boxes have a padding, so its corners have to be rounder to get to what is inside.
+  bones: { ...plain, boxes: { "Home.Body.Round": { round: 120 } } },
+  flat: dressFlat(Page, { ...asLook(plain), boxes: around }),
+  solid: dress(Page, { ...asLook(plain), boxes: around }),
+  turned: dress(Page, {
+    ...asLook(plain),
+    boxes: { ...around, "Home.Body.Panel": { fill: 0xdfe8f7ff, turned: { right: 12 } } },
+  }),
+} as const;
 let set: App["set"] = () => undefined;
 const root = document.getElementById("app") as HTMLElement;
 const playing = play(
@@ -108,8 +116,11 @@ const playing = play(
       );
     },
   },
-  { skin, isPlain: root.dataset["plain"] !== undefined },
+  { skin: LOOKS.turned, isPlain: root.dataset["plain"] !== undefined },
 );
-const app: App = { playing, pressed, pointed, tint, set: (change) => set(change) };
+const app: App = {
+  ...{ playing, pressed, pointed, tint, set: (change) => set(change) },
+  wear: (look) => playing.wear(LOOKS[look]),
+};
 const setPlain = (isPlain: boolean): void => playing.setPlain(isPlain);
 Object.assign(window, { app, setPlain });

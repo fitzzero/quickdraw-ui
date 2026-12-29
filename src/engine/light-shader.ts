@@ -35,7 +35,7 @@ flat out vec4 sizes;
 flat out vec4 seen;
 flat out vec4 cut;
 flat out vec4 wide;
-flat out vec2 looks;
+flat out vec3 looks;
 flat out mat3 back;
 vec4 light(vec4 color, float covers) {
   return vec4(color.abg * color.r, color.r * covers);
@@ -74,7 +74,8 @@ void main() {
   vec4 place = numbers(int(kind.x), 0);
   seen = numbers(int(kind.x), 1);
   vec4 last = numbers(int(kind.x), 2);
-  looks = vec2(last.x, place.z);
+  // How much one sees of it, how round its corners are, and how round those of the place around it.
+  looks = vec3(last.x, place.z, last.z > 0.0 ? numbers(int(last.z), 0).z : 0.0);
   // Whatever has come toward the hand takes all of this along. What cuts that off lies flat in the window.
   mat3 pose = mat3(1.0);
   cut = vec4(-1.0, -1.0, screen + 1.0);
@@ -251,7 +252,7 @@ flat in vec4 sizes;
 flat in vec4 seen;
 flat in vec4 cut;
 flat in vec4 wide;
-flat in vec2 looks;
+flat in vec3 looks;
 flat in mat3 back;
 out vec4 color;
 vec2 unit(vec2 way) {
@@ -291,7 +292,8 @@ void main() {
   vec3 lies = back * vec3(at, 1.0);
   lies /= lies.z;
   float own = clamp(0.5 - outside(lies.xy, seen, looks.y), 0.0, 1.0);
-  color *= own * within(at, cut) * within(lies.xy, wide) * looks.x;
+  own *= looks.z > 0.0 ? clamp(0.5 - outside(lies.xy, wide, looks.z), 0.0, 1.0) : within(lies.xy, wide);
+  color *= own * within(at, cut) * looks.x;
 }`;
 
 /** Draws beams, sheets and lines, whatever draws the boxes around them. */
