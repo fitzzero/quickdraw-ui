@@ -164,5 +164,5 @@ These pages come along with the package, without their pictures, in `node_module
 - [Speed](docs/speed.md): what an app downloads, long lists, and how to measure.
 - [What you can rely on](docs/versions.md): what stays the same in the next version, and two versions at once.
 - [Every name](docs/names.md) that an app can import, and where it comes from.
-- [A whole app that runs on it](https://github.com/fitzzero/quickdraw-chat/tree/dev/apps/web-experimental): several pages, two looks, live data and a router.
+- [A whole app that runs on it](https://github.com/fitzzero/quickdraw-starter/tree/dev/apps/web-experimental): several pages, five looks, live data and a router.
 - [VISION.md](https://github.com/fitzzero/quickdraw-ui/blob/main/VISION.md): the idea, and the road ahead. [CONTRIBUTING.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CONTRIBUTING.md): the folders, and how a change gets in. [Releasing](https://github.com/fitzzero/quickdraw-ui/blob/main/docs/releasing.md): how a release goes. The license is [MIT](LICENSE).
