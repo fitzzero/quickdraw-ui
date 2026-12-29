@@ -1,5 +1,6 @@
 // Whoever can't see a page hears what comes by itself: a note on top of it, and what others write in a chat. A screen reader
-// only says what comes into a place that it knows already. So each page has one from the beginning, and nobody sees it.
+// only says what comes into a place that it knows already. So each page has one from the beginning, and nobody sees it. It
+// stands in a tree of its own that is closed. So whoever looks for "Saved" on the page, as a test does, only finds the note.
 import {
   addedTo,
   besideOf,
@@ -62,7 +63,7 @@ export class Aloud {
   private waiting = "";
   private soon = 0;
   constructor(root: HTMLElement, stage: { readonly twin: Twin }, signal: AbortSignal) {
-    const { place } = this;
+    const [{ place }, home] = [this, document.createElement("div")];
     [this.stage, this.twin] = [stage, stage.twin];
     this.notes = [...notesIn(this.twin.part, this.listAt)];
     this.known = new Set(this.notes.map(plain));
@@ -71,12 +72,13 @@ export class Aloud {
     place.setAttribute("aria-live", "polite");
     place.setAttribute("aria-relevant", "additions");
     // On paper, whatever stands beside the page would get a place there.
-    place.style.cssText =
+    home.style.cssText =
       "position:absolute!important;height:1px!important;width:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap";
-    root.append(place);
+    home.attachShadow({ mode: "closed" }).append(place);
+    root.append(home);
     signal.addEventListener("abort", () => {
       clearTimeout(this.soon);
-      place.remove();
+      home.remove();
     });
   }
   private readonly listAt: ListAt = (part, at) => this.twin.listAt(part, at);

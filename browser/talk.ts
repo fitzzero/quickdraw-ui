@@ -29,7 +29,7 @@ export async function openTalk(
 ): Promise<void> {
   await page.goto(`/talk/index.html?every=0&count=${count}${isPlain ? "&plain" : ""}`);
   if (!isPlain) {
-    await expect(page.locator("canvas")).toBeVisible();
+    await expect(page.locator("#app canvas")).toBeVisible();
   }
 }
 /** Whoever draws the page, it does the same. */

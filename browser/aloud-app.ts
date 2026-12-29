@@ -54,8 +54,6 @@ export interface App {
   readonly set: (change: Partial<State>) => void;
   readonly state: () => State;
   readonly close: () => void;
-  /** All that came into the place for it, one after the other. */
-  readonly said: string[];
 }
 
 let state: State = {
@@ -93,15 +91,6 @@ let playing: Playing | undefined;
 const app: App = {
   play: (isPlain) => {
     playing = play(root, pageNow(), { skin: bones, isPlain });
-    const place = root.querySelector("[role=log]");
-    const watcher = new MutationObserver((changes) => {
-      for (const { addedNodes } of changes) {
-        app.said.push(...[...addedNodes].map(({ textContent }) => textContent ?? ""));
-      }
-    });
-    if (place) {
-      watcher.observe(place, { childList: true });
-    }
   },
   set: (change) => {
     state = { ...state, ...change };
@@ -109,6 +98,5 @@ const app: App = {
   },
   state: () => state,
   close: () => playing?.close(),
-  said: [],
 };
 Object.assign(window, { app });

@@ -4,24 +4,48 @@ import { expect, type Locator, type Page, test } from "playwright/test";
 import type { App, Line, State } from "./aloud-app";
 import { runApp } from "./run-app";
 import { button, draft, messages, openTalk, write } from "./talk";
+import { nothingFor } from "./waits";
 
-type Shown = Window & { app: App };
+type Shown = Window & { app: App; said: readonly string[] };
 const set = (page: Page, change: Partial<State>): Promise<void> =>
   page.evaluate((to) => (window as unknown as Shown).app.set(to), change);
-const said = (page: Page): Promise<readonly string[]> =>
-  page.evaluate(() => (window as unknown as Shown).app.said);
-/** The place that a screen reader listens to. Nobody sees it. */
+/** The place that a screen reader listens to. Nobody sees it, and only here somebody finds it: see `openTrees`. */
 const place = (page: Page): Locator => page.getByRole("log");
+/** It stands in a tree that is closed, so that nobody finds the words of a note twice. From now on, those are open. */
+async function openTrees(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const { attachShadow } = Element.prototype;
+    Element.prototype.attachShadow = function attachOpen(how) {
+      return attachShadow.call(this, { ...how, mode: "open" });
+    };
+  });
+}
+/** From now on, all that comes into that place is kept. */
+const listen = (page: Page): Promise<void> =>
+  place(page).evaluate((log) => {
+    const all: string[] = [];
+    Object.assign(window, { said: all });
+    const watcher = new MutationObserver((changes) => {
+      for (const { addedNodes } of changes) {
+        all.push(...[...addedNodes].map(({ textContent }) => textContent ?? ""));
+      }
+    });
+    watcher.observe(log, { childList: true });
+  });
+const said = (page: Page): Promise<readonly string[]> =>
+  page.evaluate(() => (window as unknown as Shown).said);
 /** It says what comes as soon as it has been quiet for so long. */
 const QUIET = 600;
 
 /** Time only goes by when a test says so. So it knows for certain what somebody has heard by then. */
 async function open(page: Page, before: Partial<State> = {}): Promise<void> {
   page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
+  await openTrees(page);
   await page.clock.install();
   await runApp(page, "aloud-app.ts", [390, 600], true);
   await set(page, before);
   await page.evaluate(() => (window as unknown as Shown).app.play(true));
+  await listen(page);
   await page.clock.pauseAt(Date.now() + 60_000);
 }
 /** What one has heard once it has been quiet again. */
@@ -174,17 +198,9 @@ test("one hears what comes in at the end of a long list, also far away from ther
 });
 
 test("in the chat of the demo, one hears the others and not oneself", async ({ page }) => {
+  await openTrees(page);
   await openTalk(page);
-  await page.evaluate(() => {
-    const all: string[] = [];
-    Object.assign(window, { app: { said: all } });
-    const watcher = new MutationObserver((changes) => {
-      for (const { addedNodes } of changes) {
-        all.push(...[...addedNodes].map(({ textContent }) => textContent ?? ""));
-      }
-    });
-    watcher.observe(document.querySelector("[role=log]") as Element, { childList: true });
-  });
+  await listen(page);
   await write(page, "The boat is here.", "Ben");
   await expect.poll(() => said(page)).toEqual(["Ben, The boat is here."]);
   await draft(page).fill("On my way");
@@ -197,11 +213,27 @@ test("in the chat of the demo, one hears the others and not oneself", async ({ p
   await expect.poll(() => said(page)).toEqual(["Ben, The boat is here.", "Cleo, Bring the lamps."]);
 });
 
+test("whoever looks for the words of a note finds only that one", async ({ page }) => {
+  await runApp(page, "aloud-app.ts", [390, 600], true);
+  await page.evaluate(() => (window as unknown as Shown).app.play(true));
+  await set(page, { note: "Message sent" });
+  await nothingFor(page, QUIET);
+  await expect(page.getByText("Message sent")).toHaveCount(1);
+  expect(
+    await page.locator("#app").evaluate((app) => app.textContent?.split("Message sent")),
+  ).toHaveLength(2);
+});
+
 test("a browser tells a screen reader of that place", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "only Chrome says what it tells one");
-  await open(page);
+  // The tree is closed here, as in every app.
+  page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
+  await page.clock.install();
+  await runApp(page, "aloud-app.ts", [390, 600], true);
+  await page.evaluate(() => (window as unknown as Shown).app.play(true));
+  await page.clock.pauseAt(Date.now() + 60_000);
   await set(page, { note: "Message sent" });
-  await heard(page);
+  await page.clock.runFor(QUIET);
   const client = await page.context().newCDPSession(page);
   const { nodes } = await client.send("Accessibility.getFullAXTree");
   const log = nodes.find(({ role }) => role?.value === "log");

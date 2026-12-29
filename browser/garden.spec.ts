@@ -97,8 +97,8 @@ async function tryDesk(page: Page): Promise<void> {
   await page.mouse.wheel(0, 5000);
   await chat(page, "Who has my drill? 2").click();
   await expect(app(page).getByText("“Who has my drill? 2” would open here.")).toBeVisible();
-  await button(page, "✕").click();
-  await expect(button(page, "✕")).toBeHidden();
+  await button(page, "Close").click();
+  await expect(button(page, "Close")).toBeHidden();
   // One stop for the Tab key, and the arrows go on from there.
   await chat(page, "Garden 2").focus();
   await page.keyboard.press("ArrowDown");
@@ -143,21 +143,21 @@ async function openMenu(page: Page): Promise<void> {
   await button(page, "Sign Out").click();
   await expect(link(page, "Profile")).toBeHidden();
   await expect(app(page).getByText("Ben would be signed out now.")).toBeVisible();
-  await button(page, "✕").click();
+  await button(page, "Close").click();
 }
 /** And on a phone, where the sidebar is a drawer. */
 async function tryPhone(page: Page): Promise<void> {
   await expect(link(page, "Chats")).toBeHidden();
   await makeChat(page);
-  await button(page, "☰").click();
+  await button(page, "Menu").click();
   await expect(link(page, "Chats")).toBeVisible();
   await page.mouse.click(380, 400);
   await expect(link(page, "Chats")).toBeHidden();
-  await button(page, "☰").click();
+  await button(page, "Menu").click();
   await button(page, "Your account").click();
   await button(page, "Sign Out").click();
   await expect(app(page).getByText("Ben would be signed out now.")).toBeVisible();
-  await button(page, "✕").click();
+  await button(page, "Close").click();
   await expect(link(page, "Chats")).toBeHidden();
 }
 async function startAnew(page: Page): Promise<void> {
