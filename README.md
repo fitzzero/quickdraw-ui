@@ -130,7 +130,7 @@ npx vite
 - **`bones` is the plain look,** by day and by night. It draws an edge around a box, but not around one that is [called `Row` or `Column`](docs/drawing.md#names-and-addresses). [Looks](docs/looks.md) says how to write one of your own.
 - **With esbuild,** the second line is `npx esbuild main.ts --bundle --outdir=. --servedir=. --watch=forever`.
 - **In a `tsconfig.json`,** TypeScript 6 and 7 need nothing but `"strict": true`. 5.9 also wants `"module": "esnext"`, `"moduleResolution": "bundler"` and `"target": "es2022"`. If you set `lib`, it has to hold `"ES2022"`, `"DOM"` and `"DOM.Iterable"`.
-- **`^0.3.0` takes fixes,** and never a release that asks something of your app. [CHANGELOG.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CHANGELOG.md) says what each one changes.
+- **`^0.4.0` takes fixes,** and never a release that asks something of your app. [CHANGELOG.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CHANGELOG.md) says what each one changes.
 - **What isn't released yet** comes from GitHub, with the full commit: `npm install --allow-git=root github:fitzzero/quickdraw-ui#<commit>`. That's TypeScript as we write it, without a build, and your bundler compiles it like your own files. pnpm and bun take the same address without the flag.
 
 ## What it can't do yet
@@ -164,5 +164,5 @@ These pages come along with the package, without their pictures, in `node_module
 - [Speed](docs/speed.md): what an app downloads, long lists, and how to measure.
 - [What you can rely on](docs/versions.md): what stays the same in the next version, and two versions at once.
 - [Every name](docs/names.md) that an app can import, and where it comes from.
-- [A whole app that runs on it](https://github.com/fitzzero/quickdraw-chat/tree/dev/apps/web-experimental): several pages, two looks, live data and a router.
+- [A whole app that runs on it](https://github.com/fitzzero/quickdraw-starter/tree/dev/apps/web-experimental): several pages, five looks, live data and a router.
 - [VISION.md](https://github.com/fitzzero/quickdraw-ui/blob/main/VISION.md): the idea, and the road ahead. [CONTRIBUTING.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CONTRIBUTING.md): the folders, and how a change gets in. [Releasing](https://github.com/fitzzero/quickdraw-ui/blob/main/docs/releasing.md): how a release goes. The license is [MIT](LICENSE).

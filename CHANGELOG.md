@@ -2,6 +2,43 @@
 
 What changes for an app that uses this package, the newest first.
 
+## [2026.12.4], version 0.4.0
+
+### In short
+
+- **Whoever can't see a page hears what everything is called,** also a button that shows only ☰. And what comes by itself is read out, such as "Saved" or a new message.
+- **Letters are as large as somebody has set them** in their browser or on their iPhone, and the page makes room for them.
+- **One can have a page translated,** and sees the translation.
+- **Code draws round things with a soft shadow,** and they stay beside their box when somebody scrolls.
+- **The package is on npm:** `npm install @fitzzero/quickdraw-ui`.
+
+### What to change in your app
+
+**The compiler finds nothing this time.** Every name that you can import is still there. And boards are what they were, so it doesn't matter whether a server or its pages get this version first.
+
+**Nobody tells you, but it's different:**
+
+- **Some boxes are called something else in your tests.** `getByRole("button", { name: "☰" })` finds nothing any more, and `{ name: "Open menu" }` does. The same goes for a field that only shows a sign, such as 🔍. A button or a link that holds other boxes is called by the words in it, and no longer like its box: "Service card" is "Service name Manage entries" now. A box that scrolls has no name when it's only called `Column`, and neither has a picture that's only called `Picture` and gets nothing from code. A face beside its own name is no `img` any more.
+- **`play` makes all letters as large as somebody has set them.** So leave out `larger` with the size that the browser says, as `docs/accessibility.md` showed it before, or they get larger twice.
+- **Notes on top of a page, and what others write in a chat, are read out by themselves.** So leave out what your app does for that, such as an element into which it writes "Saved". One would hear it twice.
+- **`rectOf` in a sketch counts what somebody has scrolled.** So leave that out if your code took it off by itself.
+- **Hands go through a sketch that lies `.over` something,** unless it has an `onPoint`. One that is meant to keep them away from the page goes into a column on top: `Cover: column.over("Home")({ Trail: picture.rest })`.
+- **An app downloads about 7 KB more,** also one that uses nothing of what is new: the small app of the README is 86 KB now, compressed, and was 79. One in which code draws gets 3 KB on top of that, and a board is 2 KB more.
+
+### Everything
+
+- **A button, a link or a switch that shows only a sign is called like its box:** `"Open menu": button("☰")` is "Open menu". For the same sign in each row of a list, code says whose it is, and nobody sees that: `{ onPress, called: "Options for Passport" }`. `watch` says so where somebody would only hear "Button 2".
+- **Nobody hears what says nothing:** a sign of the drawing that stands alone, a face right beside its name, and a bar made of small boxes. A unit beside a number is still heard, as in "42 €".
+- **What comes by itself is read out** to whoever can't see it: a note on top of the page, such as "Saved", and what others write in a chat. Nobody hears their own message, or older ones that come in above.
+- **All letters count from the size that somebody has set,** also while the page is open. Boxes grow with their words, a row without room for them goes on in the next line, and a page that gets too high scrolls. So nothing is cut off, at twice the size and in each look of ours. Only in a list of more than 1,000 rows, all of them stay equally high, and a row cuts off what has no room in it. An app writes nothing for any of this. Only Chrome on Android wants to be asked: `<meta name="text-scale" content="scale" />`. `docs/accessibility.md` has all of it.
+- **One can have a page translated,** or read aloud by an extension that marks each word. Before, one saw nothing of that, because the engine drew its own words over it. What the app changes later still comes in.
+- **In a contrast theme, one sees where everything ends,** what is chosen, and what nobody can use.
+- **What code draws can be round, and throw a shadow.** With `deep: 1`, a beam or a line is a tube that light falls on, and a dot is a ball. With `covers: 1`, a `glow` hides what is below it, so it's a soft shadow on a bright page. An SVG draws the same, before the script and on paper.
+- **`rectOf` in a sketch says where one sees a box right now,** also when somebody has scrolled. Before, it left that out, and what stood beside a box slid away from it.
+- **`rectOf("Card", id)` finds the box in the row of an item,** also in a list in the rows of another one.
+- **A sketch can lie `.over` a page, and hands go through it:** a press, a tap and the wheel get to what is below, unless the sketch has an `onPoint`. It also knows the boxes of that page. An image on top goes on covering what is below. `demo/toys` has all of this: something small that crawls over one card and below the next one.
+- **From npm, the package is JavaScript with types.** So Next.js needs no `transpilePackages`, and a server loads `/draw`, `/bones`, `/code` and `/board` without a bundler. From GitHub it's still TypeScript, as before.
+
 ## [2026.12.3], version 0.3.0
 
 ### In short

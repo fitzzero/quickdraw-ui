@@ -161,6 +161,70 @@ for (const scale of SCALES) {
   });
 }
 
+for (const scale of SCALES) {
+  test(`a body of many points is one tube, with ${scale} pixels for each`, async ({ page }) => {
+    const how = { ink: 0xc0c0c0ff, thick: 12, deep: 1 };
+    // Its sides lie on whole pixels. Between two of them, one beam would lie on the soft edge of another.
+    const points = Array.from({ length: 200 }, (_, k): At => [20 + (k * (WIDE - 40)) / 199, 100]);
+    const at = (k: number): At => points[k] ?? [0, 0];
+    const line = await draw(page, [{ line: points, how }], { scale });
+    expect(unevenIn(line)).toBeLessThan(0.01);
+    // So are several beams, when each goes on where the last one ended.
+    const one = await draw(page, [{ from: at(0), to: at(199), how }], { scale });
+    const steps = [0, 50, 90, 140, 199];
+    const beams = steps.slice(1).map((k, n) => ({ from: at(steps[n] ?? 0), to: at(k), how }));
+    const chain = await draw(page, beams, { scale });
+    const most = [line, chain].map(({ light }) =>
+      light.reduce((far, own, k) => Math.max(far, Math.abs(own - (one.light[k] ?? 0))), 0),
+    );
+    expect(Math.max(...most)).toBeLessThan(3);
+  });
+}
+
+for (const scale of SCALES) {
+  test(`a shadow is as dark where its pieces meet as between them, with ${scale} pixels for each`, async ({
+    page,
+  }) => {
+    const [y, wide] = [100.5, WIDE - 40];
+    const how = { ink: 0x000000ff, thick: 0, glow: 14, shine: 0.7, covers: 1 };
+    const pointsOf = (count: number): readonly At[] =>
+      Array.from({ length: count }, (_, k): At => [20 + (k * wide) / (count - 1), y]);
+    // It bends a bit, or it would be one single piece.
+    const line = pointsOf(60).map(([x, own], k): At => [x, own + (k % 2) * 0.6]);
+    const ground = 0xffffffff;
+    const seen = await draw(page, [{ line, how }], { scale, ground });
+    const dark = { ...seen, light: seen.light.map((light) => 255 - light) };
+    expect(unevenIn(dark)).toBeLessThan(0.03);
+    // Right below it, one sees as much of it as it says. Further away, it gets paler.
+    const across = [0, 3, 6, 9, 12, 15].map((far) => 255 - seen.at(210, y + 0.3 + far));
+    expect(Math.abs((across[0] ?? 0) - 0.7 * 255)).toBeLessThan(6);
+    expect(across).toEqual([...across].sort((one, other) => other - one));
+    expect(across.at(-1)).toBe(0);
+  });
+}
+
+test("light falls on a body from the upper left, however large it is", async ({ page }) => {
+  const ink = 0x909090ff;
+  const ball = async (thick: number, deep: number): Promise<(x: number, y: number) => number> => {
+    const middle = [200, 150] as const;
+    const { at } = await draw(page, [{ from: middle, to: middle, how: { ink, thick, deep } }]);
+    // So far from the middle, in parts of the radius.
+    return (x, y) => at(200 + (x * thick) / 2, 150 + (y * thick) / 2);
+  };
+  for (const thick of [12, 40, 120]) {
+    const seen = await ball(thick, 1);
+    expect(seen(-0.36, -0.48)).toBeGreaterThan(200);
+    expect(Math.abs(seen(0, 0) - 0x90)).toBeLessThan(25);
+    expect(seen(0.55, 0.7)).toBeLessThan(70);
+  }
+  // To both sides of the way that the light comes, it's the same.
+  const large = await ball(120, 1);
+  expect(Math.abs(large(0.48, -0.36) - large(-0.48, 0.36))).toBeLessThan(5);
+  // Without it, all of a dot has its own color.
+  const flat = await ball(40, 0);
+  expect([flat(-0.36, -0.48), flat(0, 0), flat(0.55, 0.7)]).toEqual([0x90, 0x90, 0x90]);
+});
+
 test("light adds to what is there, and glass covers it", async ({ page }) => {
   const under = 0x203040ff;
   const square = (x: number) => {

@@ -4,9 +4,10 @@
 // The engine, the twin and the player only know these words. A sketch brings along whatever it takes, as a dressed look does,
 // so an app without one loads none of it.
 import type { Place } from "#bones/tree";
+import type { Scene } from "#engine/frame";
 import { isObject, type Part } from "#engine/given";
 import type { Lights } from "#engine/lights";
-import type { Id } from "#engine/list";
+import type { Id, List } from "#engine/list";
 import { type Cell, isFace } from "#engine/page";
 import type { Program } from "#engine/shader";
 import type { Point, Rect, Shapes } from "#engine/shape";
@@ -55,15 +56,24 @@ export interface Kit {
 export interface Host {
   /** The page with what code gave to it. While the first one is still being written, there's none. */
   readonly page: () => Part | undefined;
-  /** The row of the item with this `id` in a list, by the number of that. */
-  readonly rowWith: (part: Part, at: number, id: Id) => Part | undefined;
-  /** Where a box lies while the engine draws nothing, from the corner of the page. Whoever shows the page has to measure that. */
+  /** The rows of a list, by the number of its box. */
+  readonly listAt: (part: Part, at: number) => Rows | undefined;
+  /**
+   * Where a box lies, from the corner of the page. Whoever shows the page has to measure that. It's for all of them while the engine
+   * draws nothing, and otherwise only for the rows that it hasn't laid out.
+   */
   readonly rectIn?: (part: Part, at: number) => Rect;
   /** Hears what goes wrong in the code of an app. */
   readonly report: (error: unknown) => void;
   /** Asks for the next picture. */
   readonly refresh: () => void;
 }
+export type Rows = Pick<List, "rows" | "idOf" | "isLong">;
+/**
+ * Whoever puts a picture together. They know how far each box is scrolled in it, and lay out the rows of a long list that one
+ * sees.
+ */
+export type Stage = Pick<Scene, "scrolledTo" | "rowsOf">;
 
 /** From where one sees something with depth. Everything that has any understands this, whatever its own space looks like. */
 export interface Stance {
@@ -110,8 +120,13 @@ export interface SketchRoom extends Pick<Rect, "wide" | "high"> {
   readonly place: (name: string, at: Point, how?: Placing) => void;
   /** How large such a box is. Nobody knows that where a browser draws the page, or for one that isn't there. */
   readonly sizeOf: (name: string, id?: Id) => Pick<Rect, "wide" | "high"> | undefined;
-  /** Where any box of the drawing lies, by its name there, for whatever stands behind it. It counts from the same corner. */
-  readonly rectOf: (name: string) => Rect | undefined;
+  /**
+   * Where one sees any box of the drawing right now, by its name there, for whatever is drawn beside it. It counts from the same
+   * corner, and goes along with all that somebody scrolls. So a sketch that has asked is drawn anew when that box is elsewhere.
+   * With the `id` of an item, it's the box with this name in the row of that, or the row itself. That can also stand in a list
+   * in the rows of another one.
+   */
+  readonly rectOf: (name: string, id?: Id) => Rect | undefined;
 }
 /** Where code wants a box. */
 export interface Seat {
@@ -198,8 +213,8 @@ export interface Sketches {
   readonly sketchIn: (part: Part, cell: Cell) => OwnSketch | undefined;
   /** Code has given this to a box, or once more. Says whether one sees that. */
   readonly follow: (part: Part, at: number, sketch: OwnSketch) => boolean;
-  /** Another picture begins. Without anything, the browser draws the page. */
-  readonly begin: (now?: Moment) => void;
+  /** Another picture begins, and this one puts it together. Without anything, the browser draws the page. */
+  readonly begin: (...picture: [now: Moment, stage: Stage] | []) => void;
   /** What one sees in a box in this picture. Only what has changed is drawn anew. */
   readonly shapesIn: (part: Part, at: number) => Shapes | undefined;
   /**
