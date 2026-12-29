@@ -30,7 +30,12 @@ interface More {
   /** What it works out for a shape. It can set `reach`, by which the shape gets larger on all sides. */
   readonly does: string;
 }
-/** Places the four corners of a shape. While it moves, its soft edge needs one pixel more. */
+/**
+ * Places the four corners of a shape. While it moves, its soft edge needs one pixel more. The top bit of its line says that it's
+ * dotted, and no picture is so high that it has that bit. What cuts off the place around it does so here as well, and its own
+ * corners stay where they are. For the round corners of that place, each pixel has to look there. Hardly any shape needs that, so
+ * the row of that place comes along in `share`.
+ */
 export const vertexWith = ({ declares, does }: More): string => `#version 300 es
 precision highp float;
 layout(location = 0) in vec4 shape;
@@ -71,7 +76,6 @@ void main() {
       box.zw = box.xy + floor(shape.zw * scale + 0.5);
     }
   }
-  // The top bit of a line says that it's dotted. No picture is so high that it has that bit.
   vec2 edges = vec2(more.x, more.y & 0x7fffu) / 16.0 * scale;
   sizes = vec4(edges, place.z, float(what) + (more.y > 0x7fffu ? ${GAPS}.0 : 0.0));
   inside = light(fill);
@@ -80,13 +84,11 @@ void main() {
   ${does}
   vec2 side = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   vec2 corner = mix(box.xy, box.zw, side) + (side * 2.0 - 1.0) * reach;
-  // What cuts off the place around it does so here as well. Its own corners stay where they are.
   vec4 most = seen;
   if (last.z > 0.0) {
     vec4 around = texelFetch(places, ivec2(1, int(last.z)), 0);
     around = still == 1.0 ? floor(around + HALF) : around;
     most = vec4(max(seen.xy, around.xy), min(seen.zw, around.zw));
-    // For its round corners, each pixel has to look there. Hardly any shape needs that, so its row comes along in here.
     share += texelFetch(places, ivec2(0, int(last.z)), 0).z > 0.0 ? last.z * 2.0 : 0.0;
   }
   point = clamp(corner, most.xy, max(most.xy, most.zw));

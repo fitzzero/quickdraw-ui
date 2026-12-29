@@ -465,11 +465,12 @@ export class Player implements Stage {
   wear(skin: Skin): void {
     this.update();
     const { twin, sheets, picture, page, arrival } = this;
+    const { painter } = this.easel;
     // Two looks know the same way when one can glide into the other, also if only one of them has things that lean.
     const isKin = skin.flesh?.newChange === this.skin.flesh?.newChange;
     const goesOn = this.isDrawn && isKin && !this.calm.matches;
-    if (goesOn) {
-      picture?.leave(this.now(performance.now()));
+    if (goesOn && painter) {
+      picture?.leave(this.now(performance.now()), painter);
     }
     // What one sees goes on from here to the other skin, and whatever was on its way is part of that.
     picture?.gliding.rest();

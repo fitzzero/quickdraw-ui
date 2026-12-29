@@ -24,6 +24,8 @@ export class Index {
   private readonly homes: Home[] = [];
   private readonly firsts: ReadonlyMap<Part, number>;
   private readonly nth: number[] = [];
+  /** Where each line of words, or picture, says which piece it is. */
+  readonly letters: number[] = [];
   constructor({ shapes, places, parts }: Shot) {
     [this.shapes, this.places] = [shapes, places];
     this.firsts = new Map(parts.map(({ part, first }) => [part, first]));
@@ -40,6 +42,9 @@ export class Index {
         const { boxes, words, lights } = this.ownOf(shape);
         const all = isBox(kind) ? boxes : kind >= BEAM ? lights : words;
         this.nth[shape] = all.push(shape) - 1;
+        if (all === words) {
+          this.letters.push(shape * SHAPE + 4);
+        }
       }
     }
   }

@@ -32,6 +32,11 @@ export const SHEET = 11;
 export const LINK = 12;
 /** Corners and edges are kept in sixteenths of a pixel. */
 export const PARTS = 16;
+/**
+ * No store of pictures has so many rows. So a piece from this one on stands beside the store: a page on its way to another look
+ * still needs it, and others have its place.
+ */
+export const ASIDE = 4096;
 /** With this bit in its line, the edge of a box has gaps. It's free, because no edge is 2,048 pixels thick. */
 export const DOTTED = 0x8000;
 /** With this bit in its thickness, a shape only stands on the edge of a box, as its name does. */

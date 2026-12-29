@@ -30,7 +30,7 @@ export interface Now {
 interface Changing {
   readonly way: Way;
   readonly before: Dresser | undefined;
-  readonly oldest: number;
+  oldest: number;
   /** What the boxes of each part were in that skin. */
   readonly lists: ReadonlyMap<Part, Part["list"]>;
 }
@@ -51,6 +51,8 @@ const isSame = (one: Touched["held"], other: Touched["held"]): boolean =>
   one?.part === other?.part && one?.at === other?.at;
 /** So often a picture begins anew at most. */
 const MOST = 9;
+/** On that way, rows come along that are out of sight by up to a whole window. When there is no room for that, it's so much of one. */
+const NEAR = 1 / 4;
 export class Picture implements Scene {
   /** The rows that are on their way. */
   readonly gliding: Gliding;
@@ -79,6 +81,7 @@ export class Picture implements Scene {
   private change: Changing | undefined;
   /** On that way, every box counts, and also rows that are a bit out of sight. */
   private isWhole = false;
+  private reach = 1;
   /** Somebody wanted less motion when the parts were drawn. */
   private isCalm = false;
   /** Nothing stood turned then. */
@@ -156,13 +159,13 @@ export class Picture implements Scene {
     } else {
       this.layOut(now);
     }
-    const seen = this.onWay(now);
+    const seen = this.onWay(now, painter);
     const shot = seen ?? this.compose(now, false);
     const isMoving = this.moving.size > 0 || this.change !== undefined || this.gliding.isAny;
     const hand = { mouse: this.mouseIn(now), much: 1, isMoving, isFlat: now.isFlat };
     this.raise(shot, hand, seen && change);
     const { shapes, places } = shot;
-    painter.take(pictures.store, pictures.fresh);
+    painter.take(pictures.store, pictures.fresh, this.change !== undefined);
     const size = {
       wide: Math.round(now.wide * this.scale),
       high: Math.round(now.high * this.scale),
@@ -240,7 +243,8 @@ export class Picture implements Scene {
       this.drawn = new WeakMap();
     }
     const page = this.viewOf(now);
-    const more = isWhole || this.gliding.isInRows ? page.clip.bottom : 0;
+    const far = isWhole ? this.reach : Number(this.gliding.isInRows);
+    const more = page.clip.bottom * far;
     const view = { ...page, isMoving: isWhole, more };
     this.own.dresser?.begin(now.time, isWhole, isCalm);
     this.seating.sketches?.begin({ time: now.time, isCalm, isFlat, paper: twin.page.skin.paper });
@@ -253,6 +257,10 @@ export class Picture implements Scene {
     // New letters can push out older ones that this frame has used already. Then it starts again. When that doesn't end,
     // there isn't enough room for all of it, as on a page full of photos.
     for (let round = 0; round < MOST; round++) {
+      if (round > 2 && isWhole && this.reach === 1) {
+        this.reach = NEAR;
+        return this.compose(now, isWhole);
+      }
       if (round > 2) {
         pictures.grow();
       }
@@ -271,21 +279,29 @@ export class Picture implements Scene {
   // --- from one skin to another
 
   /** What one sees on the way there. Nothing, once the page has arrived. */
-  private onWay(now: Now): Shot | undefined {
-    const { change } = this;
-    const seen = change?.way.on(this.compose(now, true), now.time);
-    if (!seen || (change?.oldest ?? 0) < this.pictures.gone) {
-      this.change = undefined;
-      return undefined;
-    }
+  private onWay(now: Now, painter: WebPainter): Shot | undefined {
+    const seen = this.change?.way.on(this.whole(now, painter), now.time);
+    this.change = seen && this.change;
     return seen;
   }
+  /** The page as it is now, with all that nobody sees of it. The painter has all of its letters after that. */
+  private whole(now: Now, painter: WebPainter): Shot {
+    const { change, pictures } = this;
+    const shot = this.compose(now, true);
+    if (change && change.oldest < pictures.gone) {
+      // New letters have taken the place of those that the way still needs. The painter still has them.
+      painter.keep(...change.way.letters);
+      change.oldest = Number.POSITIVE_INFINITY;
+    }
+    painter.take(pictures.store, pictures.fresh, true);
+    return shot;
+  }
   /** Keeps what one sees, so that the page can glide on from there. It still has the old skin on. */
-  leave(now: Now): void {
+  leave(now: Now, painter: WebPainter): void {
     const { flesh } = this.twin.page.skin;
     if (flesh && this.isLaidOut) {
       const before = this.change;
-      const shot = this.compose(now, true);
+      const shot = this.whole(now, painter);
       const seen = before?.way.on(shot, now.time);
       const oldest = Math.min(this.oldest, (seen && before?.oldest) ?? Number.POSITIVE_INFINITY);
       const { dresser } = this.own;

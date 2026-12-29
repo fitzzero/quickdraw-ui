@@ -73,6 +73,7 @@ export class Way implements Change {
   private readonly glides = new Map<Own, boolean>();
   private start: number | undefined;
   part = 0;
+  readonly letters: Change["letters"];
   /** It keeps a copy: whoever drew that picture goes on with the same lists. */
   constructor({ shapes, places, parts }: Shot) {
     const kept = { shapes: new Shapes(shapes.count), places: new Places(), parts: [...parts] };
@@ -80,6 +81,7 @@ export class Way implements Change {
     kept.places.data = places.data.slice();
     kept.places.count = places.count;
     this.from = new Index(kept);
+    this.letters = [kept.shapes.words, this.from.letters];
   }
 
   on(shot: Shot, time: number): Shot | undefined {

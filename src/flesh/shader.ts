@@ -3,7 +3,7 @@
 // graphics card goes over each pixel once. A painter in software goes through the whole program for every pixel,
 // whatever it is. So this says each thing once, for all kinds.
 import { CLIP, CROSS, GAPS, HEAD, type Program, ROUNDED, vertexWith } from "#engine/shader";
-import { MORE, PICTURE, SHAPE } from "#engine/shape";
+import { ASIDE, MORE, PICTURE, SHAPE } from "#engine/shape";
 import { ENDS, FADED, FAR, FAR_REACH, GROUND, RICH, SHADE } from "#flesh/numbers";
 
 /** From here on, a shape's numbers belong to the one behind it, which holds the rest of a box. */
@@ -90,6 +90,10 @@ ${BLUR}`,
   }`,
 });
 
+/**
+ * `far` is one of the lights far behind the page, over what is there already. What is dark has few steps from one color to the next,
+ * and one sees each of them, so a bit of grain hides that.
+ */
 const FRAGMENT = `${HEAD}
 flat in vec4 insideVia;
 flat in vec4 insideTo;
@@ -98,6 +102,12 @@ flat in vec4 rimTo;
 flat in vec4 halo;
 flat in vec4 soft;
 flat in vec2 lies;
+uniform highp sampler2D beside;
+vec4 pick(vec2 at) {
+  return at.y < ${ASIDE}.0
+    ? textureLod(store, at / vec2(textureSize(store, 0)), 0.0)
+    : textureLod(beside, (at - vec2(0.0, ${ASIDE})) / vec2(textureSize(beside, 0)), 0.0);
+}
 vec4 run(vec4 from, vec4 via, vec4 to, float at) {
   float twice = clamp(at, 0.0, 1.0) * 2.0;
   return twice < 1.0 ? mix(from, via, twice) : mix(via, to, twice - 1.0);
@@ -116,7 +126,6 @@ float blurred() {
   vec4 part = 0.5 + 0.5 * sign(inner) * (1.0 - 1.0 / (b * b));
   return (part.x + part.z - 1.0) * (part.y + part.w - 1.0);
 }
-/** One of the lights far behind the page, over what is there already. */
 vec4 far(vec4 light, vec2 middle, vec2 here, vec2 size, vec4 below) {
   vec2 from = here - middle * size;
   float most = length(max(middle, 1.0 - middle) * size) * ${FAR_REACH};
@@ -137,7 +146,7 @@ void main() {
       color = texelFetch(store, ivec2(piece.xy + here), 0);
     } else {
       vec2 at = clamp(piece.xy + here / size * piece.zw, piece.xy + 0.5, piece.xy + piece.zw - 0.5);
-      color = textureLod(store, at / vec2(textureSize(store, 0)), 0.0);
+      color = pick(at);
     }
     if (rim.a > 0.0) {
       color = inside * (rim.a > 0.75 ? 1.0 - color.r : color.r);
@@ -153,7 +162,6 @@ void main() {
     if (sort == ${GROUND}.0) {
       if (sizes.y > 0.0) {
         color = far(rimTo, vec2(${FAR[1].join()}), here, size, far(rim, vec2(${FAR[0].join()}), here, size, color));
-        // What is dark has few steps from one color to the next, and one sees each of them. A bit of grain hides that.
         float grain = fract(52.9829189 * fract(dot(point, vec2(0.06711056, 0.00583715))));
         color.rgb += (grain - 0.5) / 255.0;
       }

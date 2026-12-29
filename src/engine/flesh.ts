@@ -132,6 +132,8 @@ export interface Shot {
 export interface Change {
   /** How far it is, from 0 to 1. */
   readonly part: number;
+  /** The shapes of what one saw, and where in there each line of words says which piece of the store it is. */
+  readonly letters: readonly [list: Uint32Array, all: readonly number[]];
   /** What one sees at this time on the way to that picture. Nothing, once it's there. */
   readonly on: (to: Shot, time: number) => Shot | undefined;
 }
