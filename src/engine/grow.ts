@@ -31,6 +31,7 @@ export function letGrow(
   const isWaiting = kids.some(({ box }) => box.placed);
   cell.wraps = isOpen && cell.along === 0 && speaking.length > 0 && !isWaiting;
   growAcross(skin, cell, speaking);
+  wantWords(skin, cells, cell.wraps ? speaking : []);
   if (cell.wraps || (isOpen && cell.along === 1)) {
     keepPictures(cell, kids);
   }
@@ -42,6 +43,20 @@ export function letGrow(
 function keepPictures({ along }: Cell, kids: readonly Draft[]): void {
   for (const kid of kids.filter(({ box, holds }) => box.rest && isPicture(box.kind) && !holds)) {
     kid.wants = PICTURE_WANTS[along];
+  }
+}
+/**
+ * So does what scrolls in a column that scrolls as a whole: a list would be gone below all that has grown above it. One with a
+ * height of its own doesn't get much higher than that, or one would see nothing else on a phone.
+ */
+export function keepRoom({ larger = 1 }: Skin, cell: Draft): void {
+  const { size, box } = cell;
+  const isGiven = size[1] >= 0;
+  const most = Math.max(box.high ?? 0, LIST_WANTS * 2);
+  const wants = isGiven ? Math.min(size[1], most) : LIST_WANTS * Math.min(2, larger);
+  [cell.shrinks, cell.wants] = [false, Math.round(wants)];
+  if (isGiven) {
+    cell.size = [size[0], cell.wants];
   }
 }
 /** Where the drawing gives a height to what it stands in, that would be too much. So it gets no more than half of that. */
@@ -82,15 +97,32 @@ function growAcross({ larger = 1 }: Skin, cell: Draft, speaking: readonly Draft[
     cell.over = { drawn: cell.size[0], free };
     widen(cell);
   }
-  for (const kid of cell.wraps ? speaking : []) {
-    kid.wants = Math.round((kid.box.kind === "field" ? FIELD_WANTS : WANTS) * larger);
+}
+/** What takes the rest of a line says how much of it has to be there. A title has larger letters than others. */
+function wantWords(
+  { larger = 1 }: Skin,
+  cells: readonly Draft[],
+  speaking: readonly Draft[],
+): void {
+  for (const kid of speaking) {
+    const letters = Math.max(16 * larger, lettersIn(cells.slice(kid.at, kid.end)));
+    kid.wants = Math.round(letters * (kid.box.kind === "field" ? FIELD_WANTS : WANTS));
   }
 }
+/** How large the largest letters in these boxes are. */
+const lettersIn = (cells: readonly Draft[]): number =>
+  Math.max(
+    ...cells.map((cell) =>
+      cell.rows ? lettersIn(cell.rows.cells) : hasWords(cell) ? cell.look.words.size : 0,
+    ),
+  );
 /**
- * So wide is a box at least that takes the rest of a line. In there, most words have room for all of their letters. And what
- * a field says while it's empty can't go on in a second line.
+ * So many times as wide as its letters is a box at least that takes the rest of a line. In there, most words have room for all
+ * of theirs. And what a field says while it's empty can't go on in a second line.
  */
-const [WANTS, FIELD_WANTS] = [6 * 16, 10 * 16];
+const [WANTS, FIELD_WANTS] = [6, 10];
+/** So high is a list at least. There's room for two or three of its rows. */
+const LIST_WANTS = 10 * 16;
 /** So wide and so high is a picture then. It doesn't get larger with the letters. */
 const PICTURE_WANTS = [6 * 16, 10 * 16] as const;
 /** What gets wider on top of something leaves so much of that to be seen. Beside a drawer, a finger has to find it. */

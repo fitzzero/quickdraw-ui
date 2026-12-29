@@ -6,7 +6,7 @@
 // at its number times that, and nobody needs the others for it.
 import type { Each, Item } from "#draw/needs";
 import { newPart, type Part, take } from "#engine/given";
-import type { Cell, Cells } from "#engine/page";
+import { type Cell, type Cells, isLifted } from "#engine/page";
 
 /**
  * So many rows a long list has at a time. A list with no more than that has all of them, and a browser
@@ -22,6 +22,11 @@ const grow = (rows?: Cells): boolean => rows?.cells[0]?.grows === true;
 /** Whether a list has only some of its rows. For that, it has to know where each would stand. */
 export const isLong = ({ pitch = 0, rows }: Pick<Cell, "pitch" | "rows">, count: number): boolean =>
   pitch > 0 && count > (grow(rows) ? MANY : MOST);
+/**
+ * Whether the rows of a list that is even longer cut off what has no room in them, or it would lie on the next one. Where
+ * something can open on top of a row, that would be cut off as well.
+ */
+export const cutsOff = (rows: Cells): boolean => grow(rows) && !rows.cells.some(isLifted);
 /** A row goes for a nearer one only when it's so much farther away. Or two of them would take turns. */
 const SLACK = 16;
 

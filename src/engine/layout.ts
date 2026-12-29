@@ -17,6 +17,7 @@ import {
   type Spans,
 } from "#engine/beside";
 import type { Part } from "#engine/given";
+import { cutsOff } from "#engine/list";
 import {
   cellAt,
   gapsIn,
@@ -123,6 +124,7 @@ export function layOutRow(row: Part, ruler: Ruler, { list, w }: Part, at: number
   row.left = shift(node.cell.sits[0], wide - node.wide);
   layout.need(node);
   layout.place(node, 0, 0, (around.pitch ?? 0) - around.look.gap, true);
+  row.isCut = cutsOff(row.list);
 }
 /**
  * The same only for what stands at another box, such as an open menu. When its button is scrolled, it goes along, and
@@ -299,6 +301,10 @@ class Layout {
     const inside = total ?? (cell.along === 1 ? sum(sizes) + gapsOf(node) : rowHigh(node));
     const needed = cell.look.padY * 2 + this.wordsHigh(node) + inside;
     const isRestDown = takesRest(node, 1);
+    if (isRestDown && cell.holds && cell.wants !== undefined) {
+      // Something scrolls in there. So it only has the room that it gets, whatever is in it.
+      return Math.max(slimmest(cell, 1), cell.wants);
+    }
     const isOpen = cell.rows !== undefined || isRestDown || (isLifted(cell) && cell.holds);
     return isOpen
       ? Math.max(needed, isRestDown ? (cell.wants ?? 0) : 0)
@@ -417,7 +423,7 @@ class Layout {
     isSet: boolean,
   ): void {
     if (cell.rows) {
-      [kid.part.left, kid.part.top] = [left, top];
+      [kid.part.left, kid.part.top, kid.part.isCut] = [left, top, false];
       this.place(kid, 0, 0, high, isSet);
     } else {
       this.place(kid, (part.x[cell.at] ?? 0) + left, (part.y[cell.at] ?? 0) + top, high, isSet);

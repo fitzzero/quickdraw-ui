@@ -209,7 +209,87 @@ it("lets a page scroll that has nothing in it that does", () => {
   const page = { Card: column({ Name: title("a"), Mail: field("b"), Go: button("c") }) };
   const list = { List: column.rest.scrolls({ A: text("a") }) };
   expect([isScroller(page, 1), isScroller(page, 1.25)]).toEqual([false, true]);
-  expect([isScroller(list, 1), isScroller(list, 1.25)]).toEqual([false, false]);
+  expect([isScroller(list, 1), isScroller(list, 1.25)]).toEqual([false, true]);
+  // One that only gets as high as what is in it can't keep any room, so nothing changes for that.
+  const loose = { List: column.scrolls({ A: text("a") }) };
+  expect([isScroller(loose, 1), isScroller(loose, 1.25)]).toEqual([false, false]);
+});
+
+it("lets a page scroll as well when what stands above a list takes nearly all of it, and the list keeps some room", () => {
+  const list = column.rest.scrolls({ Long: text("a").high(2000) });
+  const page = (high: number): Parameters<typeof screen>[0] => ({
+    Head: title("a").high(high),
+    Main: column.rest({ Tile: text("b").high(high), List: list }),
+  });
+  const scrolling = ({ find }: Fixture): readonly boolean[] =>
+    ["Home", "Main", "List"].map((name) => find(name).scrolls);
+  const usual = lay(page(150), 1);
+  expect(usual.place("List")).toEqual([0, 320, 400, 480]);
+  expect(scrolling(usual)).toEqual([false, false, true]);
+  // As long as there's room for all, everything stands as it did.
+  const large = lay(page(150), 1.2);
+  expect(large.place("List")).toEqual([0, 380, 400, 420]);
+  expect(scrolling(large)).toEqual([true, false, true]);
+  // Without that, it would be gone.
+  const huge = lay(page(200), 2);
+  expect(huge.place("List")).toEqual([0, 820, 400, 320]);
+  expect(huge.place("Main")).toEqual([0, 410, 400, 730]);
+  // It gets no higher than that, or one would only see the list on a small phone.
+  expect(lay(page(200), 3).place("List")[3]).toBe(320);
+});
+
+it("does the same with a part beside others, with a row of them, and with a drawer", () => {
+  const list = column.rest.scrolls({ Long: text("a").high(2000) });
+  const Main = column.rest({ Head: title("a").high(300), List: list });
+  const Side = column.wide(100)({ Menu: text("b") });
+  const beside = lay({ Row: row.rest({ Side, Main }) }, 2);
+  expect([beside.place("Row"), beside.place("List")]).toEqual([
+    [0, 0, 400, 800],
+    [110, 610, 290, 320],
+  ]);
+  expect(["Side", "Main"].map((name) => beside.find(name).scrolls)).toEqual([true, true]);
+  const below = lay({ Top: title("a").high(300), Row: row.rest({ Side, List: list }) }, 2);
+  expect(below.place("Row")).toEqual([0, 610, 400, 320]);
+  expect(["Home", "Side"].map((name) => below.find(name).scrolls)).toEqual([true, true]);
+  const Menu = column.wide(280).over("Home").at("left")({ Logo: title("a").high(300), List: list });
+  const drawer = lay({ Text: text("a"), Menu }, 2);
+  expect([drawer.place("Menu")[3], drawer.place("List")[3]]).toEqual([800, 320]);
+  expect(drawer.find("Menu").scrolls).toBe(true);
+});
+
+it("lets one get to what is only there in a state, also when another state has the list", () => {
+  const Head = title("c").high(100);
+  const Missing = column.onlyIn("missing")({ Why: text("a").high(500), Back: button("b") });
+  const shown = (boxes: Parameters<typeof screen>[0]): Fixture => {
+    const tree = drawing({ Home: screen(boxes) });
+    const values = sample(tree, "Home", { "/is": ["missing"] });
+    return layPage(tree, "Home", PHONE, { skin: larger(ROOMY, 2), values });
+  };
+  const line = { Long: text("a").high(2000) };
+  // Here, the whole page does.
+  const page = shown({ Head, List: column.rest.scrolls.onlyIn("full")(line), Missing });
+  expect(["Home", "Missing"].map((name) => page.find(name).scrolls)).toEqual([true, false]);
+  expect(page.place("Back")[1]).toBeGreaterThan(800);
+  // A list that is only as high as its rows keeps no room, so the page can't. Then this part does.
+  const part = shown({ Head, List: column.scrolls.onlyIn("full")(line), Missing });
+  expect(["Home", "Missing"].map((name) => part.find(name).scrolls)).toEqual([false, true]);
+  expect(part.place("Missing")).toEqual([0, 210, 400, 590]);
+});
+
+it("gives a title more room in a line than other words, because its letters are larger", () => {
+  const skin: Skin = { ...ROOMY, kinds: { ...ROOMY.kinds, title: { words: { size: 20 } } } };
+  const place = (by: number, wide: number): readonly number[] => {
+    const Bar = row({ Logo: picture.wide(32).high(32), Name: title("quickdraw").rest });
+    const tree = drawing({ Home: screen({ Bar }) });
+    const room = { wide, high: 800 };
+    return layPage(tree, "Home", room, { skin: larger(skin, by) })
+      .place("Name")
+      .slice(0, 3);
+  };
+  // Beside the logo there are 208, and it wants 240. So it gets a line of its own.
+  expect(place(2, 250)).toEqual([0, 42, 250]);
+  expect(place(2, 282)).toEqual([42, 0, 240]);
+  expect(place(1.5, 250)).toEqual([42, 0, 208]);
 });
 
 it("has more rows of a long list, because each can be as high as its words, but never all of a very long one", () => {

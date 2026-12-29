@@ -15,8 +15,8 @@ import {
   type Side,
   type Tree,
 } from "#bones/tree";
-import { type Around, aroundIn, holdsAll, OUTSIDE, scrollsOf } from "#engine/around";
-import { type Draft, isLarge, letGrow } from "#engine/grow";
+import { type Around, aroundIn, holdsIn, isKeeping, movesOf, OUTSIDE } from "#engine/around";
+import { type Draft, keepRoom, letGrow } from "#engine/grow";
 import { forLong, highWith, longOf } from "#engine/lines";
 import { isIn, isList, type Node, nodeAt, read, standsBeside, wayTo } from "#engine/nodes";
 import { type Full, lookOf, type Seen, type Skin } from "#skin/skin";
@@ -304,7 +304,8 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   node.at = cell.at;
   const isWide = around.isWide && fillsAcross(cell, parent);
   if (parent && isList(node)) {
-    const rows = listOf(book, node.box, node.needed, { ...around, isShared: false, isWide });
+    const inRow = { ...around, isShared: false, isKept: false, isWide };
+    const rows = listOf(book, node.box, node.needed, inRow);
     const list = wholeList(cell, rows, parent, around.isWide);
     cells.push(list);
     letGrow(book.skin, list, rows.cells, [0]);
@@ -319,12 +320,18 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   }
   const inner = {
     ...aroundIn(cell, { ...around, place, isWide }),
-    isHeld: holdsAll(book.skin, node),
+    isHeld: false,
+    isKept: isKeeping(book.skin, cell, around),
   };
   for (const kid of node.inside) {
-    lineUp(book, cells, kid, { ...inner, isShared: rests > 1 && kid.whole.rest === true }, cell);
+    const isHeld = holdsIn(book.skin, node, inner.isKept, kid);
+    const isShared = rests > 1 && kid.whole.rest === true;
+    lineUp(book, cells, kid, { ...inner, isHeld, isShared }, cell);
   }
   cell.shrinks ||= holdsShrinking(cell, node, cells);
+  if (cell.shrinks && around.isKept) {
+    keepRoom(book.skin, cell);
+  }
   letGrow(
     book.skin,
     cell,
@@ -337,7 +344,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
       book,
       cells,
       kid,
-      { ...inner, place: around.place, isInLow: false, isHeld: false },
+      { ...inner, place: around.place, isInLow: false, isKept: false },
       cell,
     );
   }
@@ -369,11 +376,12 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
   const isBeside = parent !== undefined && standsBeside(box);
   const sits = isBeside ? sitsBeside(box) : sitsOf(box, holds, around, parent !== undefined);
   const isWide = fillsAcross({ box, sits }, parent);
+  const up = parent?.at ?? -1;
   return {
     id: book.next(),
     at,
     end: at + 1,
-    up: parent?.at ?? -1,
+    up,
     within: -1,
     box,
     ...lookAndSize(skin, seen, { ...around, across: sits[0] }, isPage),
@@ -384,11 +392,7 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     carries: node.over.length > 0,
     isShared: around.isShared,
     isDialog: isDialogOf(tree, part, box, sits, parent),
-    scrolls: scrollsOf(
-      ...([node, holds] as const),
-      parent ? box.over !== undefined || around.isHeld : isPage && isLarge(skin),
-    ),
-    shrinks: box.scrolls !== undefined && holds && !box.row,
+    ...movesOf(skin, node, around, { up, sits }),
     named: skin.names && namedAt({ ...seen, isWide, isBeside }, isPage),
     sits,
     place: around.place,

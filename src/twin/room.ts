@@ -1,5 +1,6 @@
 // How big a box is in the one around it, and where it sits there, as CSS. The engine says the same in layout.ts.
 import type { Sits, Way } from "#bones/place";
+import { cutsOff } from "#engine/list";
 import { type Cell, isHollow, isLifted, leastOf } from "#engine/page";
 
 const px = (size: number): string => `${size}px`;
@@ -16,6 +17,12 @@ const WORDS = [
 ] as const;
 /** Far more than the 1 of a spacer. */
 const REST = 1_000_000;
+
+/** With larger letters, a row is as high as its words. Only in a very long list, all of them are equally high. */
+export const longRow = ({ pitch, rows, look }: Cell): readonly string[] =>
+  pitch !== undefined && rows?.cells[0]?.grows
+    ? [`height:${px(pitch - look.gap)}`, ...(cutsOff(rows) ? ["overflow:clip"] : [])]
+    : [];
 
 /** How big a box is in the one around it, and where it sits there. */
 export const placeIn = (cell: Cell, around: Cell): readonly string[] =>
@@ -49,12 +56,14 @@ function alongRules(cell: Cell, way: Way, isInLines = false): string[] {
 }
 function restRules(cell: Cell, way: Way, isInLines: boolean): string[] {
   const [, min] = WORDS[way];
-  const { wants = 0, grows } = cell;
+  const { wants = 0, grows, holds } = cell;
   const isWanted = wants > 0 && (isInLines || way === 1);
   // Where the field stands one step further in, it says that itself, and the box around it is as wide as its padding.
   const width = isLoose(cell, way) && !isHollow(cell) ? ["width:0"] : [];
   const least = isWanted ? (way === 0 ? `min(100%,${px(wants)})` : px(wants)) : "0";
-  return [`flex:${REST} 1 0%`, ...(way === 1 && grows ? [] : [`${min}:${least}`]), ...width];
+  // Where a column scrolls, nobody knows how high all of it is. A part of that would be as high as what is in the box.
+  const from = isWanted && way === 1 && holds ? "0px" : "0%";
+  return [`flex:${REST} 1 ${from}`, ...(way === 1 && grows ? [] : [`${min}:${least}`]), ...width];
 }
 /** Neither a line nor a box that grows knows how high it may get. What lies on top does. */
 const isOpen = (cell: Cell, way: Way, isInLines = false): boolean =>

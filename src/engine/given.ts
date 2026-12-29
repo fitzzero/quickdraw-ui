@@ -41,6 +41,8 @@ export interface Part {
   top: number;
   /** Which row it is in its list. It's -1 once the row is gone. */
   number: number;
+  /** All rows of its list are equally high, whatever is in them. So this one cuts off what has no room. */
+  isCut: boolean;
   /** Where one sees a row that is on its way, counted from there. Without it, it has arrived. */
   glide: Glide | undefined;
   /** What stands at a box that is scrolled away, such as a menu whose button nobody sees. So nobody sees it either. */
@@ -65,7 +67,8 @@ export const newPart = (list: Cells): Part => ({
   values: undefined,
   ...{ given: [], isThere: [], words: [] },
   ...{ x: [], y: [], w: [], h: [] },
-  ...{ changes: 0, moves: 0, left: 0, top: 0, number: 0, glide: undefined },
+  ...{ changes: 0, moves: 0, left: 0, top: 0, number: 0 },
+  ...{ isCut: false, glide: undefined },
   ...{ away: new Set(), rowsFor: new Map(), open: new Set() },
 });
 

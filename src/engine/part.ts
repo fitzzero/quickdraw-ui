@@ -43,6 +43,8 @@ export interface Drawn {
   readonly shapes: Shapes;
   /** Where the rows of a list go, or what code draws: before which shape, and in which box. */
   readonly cuts: { readonly before: number; readonly at: number; readonly isSketch?: boolean }[];
+  /** So many of its shapes are the first box itself. All others are in that. */
+  own: number;
   /** The number of its oldest picture of letters. */
   since: number;
   /** How often its boxes had moved by then. It's -1 when it has to be drawn anyway. */
@@ -64,7 +66,7 @@ export function dye(part: Part, at: number, ink: Color | undefined): void {
   part.moves++;
 }
 export const newDrawn = (): Drawn => ({
-  ...{ shapes: new Shapes(), cuts: [], since: 0, moves: -1, heights: NONE },
+  ...{ shapes: new Shapes(), cuts: [], own: 0, since: 0, moves: -1, heights: NONE },
 });
 
 /**
@@ -82,7 +84,7 @@ export function drawPart(
   heights: Heights = NONE,
 ): void {
   drawn.shapes.clear();
-  drawn.cuts.length = 0;
+  [drawn.cuts.length, drawn.own] = [0, 0];
   pen.begin();
   pen.dresser?.open(part);
   const drawing = new Drawing(part, paper, pen, drawn, pressed, heights);
@@ -241,8 +243,15 @@ class Drawing {
         ...{ place, fill, edge, line, round, isCrossed, isDotted },
       });
     }
+    this.end(at);
     if (!holds) {
       pen.write(part, cell, part.inks?.get(at) ?? ink, shapes);
+    }
+  }
+  /** Whatever comes from here on is in this box. */
+  private end(at: number): void {
+    if (at === 0) {
+      this.drawn.own = this.drawn.shapes.count;
     }
   }
   /** What code gives to a picture: that picture, or something that it draws by itself. */

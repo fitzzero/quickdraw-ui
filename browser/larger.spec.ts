@@ -175,12 +175,14 @@ test("a page from a build has these letters as well when it gets another look at
   expect(Math.min(...(await sizes(page)))).toBeGreaterThan(USUAL);
 });
 
-for (const [count, there] of [
-  [300, "all of its rows, each as high as its words"],
-  [1500, "only the rows that one sees, all of them equally high"],
+for (const [count, width, there] of [
+  [300, 390, "all of its rows, each as high as its words"],
+  [1500, 390, "only the rows that one sees, all of them equally high"],
+  // Here, some names need more lines than a row has room for, with whatever font.
+  [1500, 300, "rows that lie on no other one, also when their words have no room"],
 ] as const) {
   test(`a list of ${count} has ${there}`, async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width, height: 844 });
     await openPage(page, `chats/${count} chats`);
     await setLetters(page, USUAL * 2);
     const rows = page.locator(".qd .r>*");
@@ -190,6 +192,7 @@ for (const [count, there] of [
       await expect(rows).toHaveCount(count);
     } else {
       expect(await rows.count()).toBeLessThanOrEqual(200);
+      await expect(rows.first()).toHaveCSS("overflow-y", "clip");
     }
     await page.locator(".qd .v").evaluate((view) => {
       view.scrollTop = view.scrollHeight / 2;

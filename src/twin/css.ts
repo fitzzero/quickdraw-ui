@@ -26,7 +26,7 @@ import { type Color, type Letters, type Off, type Skin, SWITCH } from "#skin/ski
 import { standRules } from "#twin/beside";
 import { css } from "#twin/color";
 import { hintOf, ITSELF, offOf } from "#twin/off";
-import { placeIn } from "#twin/room";
+import { longRow, placeIn } from "#twin/room";
 import { HIGH, SHOWS } from "#twin/shown";
 
 const px = (size: number): string => `${size}px`;
@@ -290,7 +290,8 @@ function scrollerRules(
     ? ["overflow:auto hidden", "overscroll-behavior-x:contain", "scrollbar-width:none"]
     : [
         "overflow:hidden auto",
-        "overscroll-behavior-y:contain",
+        // At its end, whatever keeps some room in a page that scrolls as well lets that go on.
+        `overscroll-behavior-y:${cell.wants === undefined ? "contain" : "auto"}`,
         // The player keeps what one sees in its place, and in every browser the same way.
         "overflow-anchor:none",
         // Otherwise Chrome paints it into the page around it, where a pixel of the page is one of the screen.
@@ -358,9 +359,7 @@ function listRules(me: string, cell: Cell, around: readonly string[]): string {
       `padding-bottom:${px(look.gap)}`,
     ]) +
     // Only the rows of a long list say which one they are. There, all of them are equally high.
-    (cell.pitch !== undefined && cell.rows?.cells[0]?.grows
-      ? rule(`${me}>.r[aria-posinset]>*`, [`height:${px(cell.pitch - look.gap)}`])
-      : "")
+    rule(`${me}>.r[aria-posinset]>*`, longRow(cell))
   );
 }
 
