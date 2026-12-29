@@ -350,7 +350,11 @@ function listRules(me: string, cell: Cell, around: readonly string[]): string {
       "flex-direction:column",
       "contain:layout style",
       `padding-bottom:${px(look.gap)}`,
-    ])
+    ]) +
+    // Only the rows of a long list say which one they are. There, all of them are equally high.
+    (cell.pitch !== undefined && cell.rows?.cells[0]?.grows
+      ? rule(`${me}>.r[aria-posinset]>*`, [`height:${px(cell.pitch - look.gap)}`])
+      : "")
   );
 }
 

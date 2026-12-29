@@ -448,7 +448,7 @@ export class Twin {
       } else if (canChange(cell) && this.say(part, cell, before[cell.at])) {
         change.parts.add(part);
       }
-      if (cell.isDialog && changed.length > 0) {
+      if (cell.isDialog && changed.some((at) => at >= cell.at && at < cell.end)) {
         this.coverOf(part, cell).setAttribute("aria-label", labelOf(part, cell));
       }
     }
@@ -484,7 +484,8 @@ export class Twin {
   tellMenus(row: Part): void {
     for (const cell of row.list.cells) {
       if (cell.menus) {
-        this.say(row, cell);
+        const { "aria-expanded": isOpen, "aria-controls": menu } = saidOf(row, cell);
+        setAll(this.elementAt(row, cell.at), { "aria-expanded": isOpen, "aria-controls": menu });
       }
     }
   }

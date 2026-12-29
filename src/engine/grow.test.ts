@@ -12,7 +12,8 @@ import {
   title,
 } from "#draw/index";
 import { BARE, type Fixture, layPage } from "#engine/fixture";
-import type { Cell } from "#engine/page";
+import { List } from "#engine/list";
+import type { Cells } from "#engine/page";
 import { larger, type Skin } from "#skin/skin";
 import { sample } from "#twin/sample";
 
@@ -159,10 +160,27 @@ it("lets a page scroll that has nothing in it that does", () => {
   expect([isScroller(list, 1), isScroller(list, 1.25)]).toEqual([false, false]);
 });
 
-it("has all rows of a long list, because none is as high as the others any more", () => {
+it("has more rows of a long list, because each can be as high as its words, but never all of a very long one", () => {
   const page = { Chat: row.many.high(50)({ Name: text("a") }) };
-  const pitchOf = (by: number): Cell["pitch"] => lay(page, by).find("Chat").pitch;
-  expect([pitchOf(1), pitchOf(1.5), pitchOf(0.75)]).toEqual([60, undefined, 60]);
+  /** Whether a list with so many only has some of them, and what it says then about how high each is. */
+  const many = (by: number, count: number): readonly [boolean, number] => {
+    const { rows, pitch } = lay(page, by).find("Chat");
+    const list = new List(rows as Cells, pitch);
+    const items = Array.from({ length: count }, (_, id) => id);
+    list.give({ items, row: () => ({}), shared: undefined });
+    return [list.isLong, list.pitch];
+  };
+  expect([many(1, 200), many(1, 201)]).toEqual([
+    [false, 60],
+    [true, 60],
+  ]);
+  // Nobody knows how high they are before they're there. In a longer list, all of them are equally high again.
+  expect([many(1.5, 201), many(1.5, 1000), many(1.5, 1001)]).toEqual([
+    [false, 0],
+    [false, 0],
+    [true, 85],
+  ]);
+  expect(many(0.75, 201)).toEqual([true, 60]);
 });
 
 it("is as it's drawn for whoever wants smaller letters", () => {

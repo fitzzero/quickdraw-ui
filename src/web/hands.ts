@@ -354,6 +354,7 @@ export class Hands {
   private type(target: EventTarget | null): void {
     if (isField(target)) {
       const { value } = target;
+      this.own.write();
       // First whatever the browser has moved for it, and then what code changes.
       this.about(target, (spot) => this.stage.grow(spot));
       this.stage.update();

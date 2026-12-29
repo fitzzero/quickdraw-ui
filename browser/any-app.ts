@@ -31,7 +31,9 @@ export interface App {
   readonly show: (asked: Asked) => void;
   /** Writes it as a build does, long before any code comes, and then lets the code come. */
   readonly write: (asked: Asked) => void;
-  readonly play: () => void;
+  readonly play: (isDrawn?: boolean) => void;
+  /** Puts on the bones with the names of all boxes. */
+  readonly wear: () => void;
   /** What has too little room there. */
   readonly room: () => readonly string[];
   /** Which boxes the engine puts elsewhere than the browser, with letters so many times as large, and how many there are. */
@@ -77,9 +79,10 @@ const app: App = {
     root.className = "qd";
     root.innerHTML = body;
   },
-  play: () => {
-    playing = shown && play(root, shown, { skin, isPlain: true });
+  play: (isDrawn = false) => {
+    playing = shown && play(root, shown, { skin, isPlain: !isDrawn });
   },
+  wear: () => playing?.wear(bones),
   room: () => (shown ? findRoom(root, namesOn(tree, shown.screen, skin)) : []),
   compare: ({ screen, picked = {} }, { wide, high }, by) => {
     const { boxes, differences } = new Comparison(place, larger(skin, by)).of(

@@ -19,7 +19,7 @@
 
 ## Long lists
 
-**Give the rows of a long list a height,** such as `row.many.high(72)`. From 200 rows on, only those around what one sees exist then, so a list of 1,000 costs no more than one of 200. That works for rows below each other. The browser's own search only finds words in rows that exist. For whoever has larger letters, each row can get as high as its words, so all of them exist then.
+**Give the rows of a long list a height,** such as `row.many.high(72)`. From 200 rows on, only those around what one sees exist then, so a list of 1,000 costs no more than one of 200. That works for rows below each other. The browser's own search only finds words in rows that exist. For whoever has larger letters, each row gets as high as its words, so up to 1,000 of them exist then. In a longer list, all rows stay equally high, and are as much higher as the letters are larger.
 
 ## Measure it
 

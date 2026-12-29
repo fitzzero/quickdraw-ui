@@ -14,7 +14,15 @@ import {
   text,
   title,
 } from "#draw/index";
-import { addedTo, type ListAt, newsIn, notesIn, sentenceOf, wordsIn } from "#engine/aloud";
+import {
+  addedTo,
+  type Held,
+  type ListAt,
+  newsIn,
+  notesIn,
+  sentenceOf,
+  wordsIn,
+} from "#engine/aloud";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
 import { List } from "#engine/list";
 import { prepare } from "#engine/page";
@@ -26,10 +34,9 @@ function run(drawn: unknown): {
   readonly show: (values: object) => readonly string[];
   readonly notes: () => readonly string[];
 } {
-  const { list: whole, lists } = {
-    list: newPart(prepare(drawn as Drawing, "Home", bones)),
-    lists: new Map<Part, Map<number, List>>(),
-  };
+  const whole = newPart(prepare(drawn as Drawing, "Home", bones));
+  const lists = new Map<Part, Map<number, List>>();
+  const held: Held = new WeakMap();
   const listAt: ListAt = (part, at) => lists.get(part)?.get(at);
   const fill = (part: Part, values: unknown): void => {
     take(part, values);
@@ -48,7 +55,7 @@ function run(drawn: unknown): {
   return {
     show: (values) => {
       fill(whole, values);
-      return [...newsIn(whole, listAt)].map(({ list, number }) => {
+      return newsIn(whole, listAt, held).map(({ list, number }) => {
         const one = list.rowAt(number);
         return sentenceOf([...(one ? wordsIn(one, listAt) : [])].map(([, words]) => words));
       });
@@ -277,6 +284,34 @@ it("hears a message in the list of its day", () => {
   expect(
     show(days(["Monday", "One"], ["Tuesday", "Two", "Three", "Four"], ["Wednesday", "Five"])),
   ).toEqual(["Wednesday, Five"]);
+});
+
+it("hears each message once, also when something else on the page has changed", () => {
+  const Days = drawing({
+    Home: screen({
+      Topic: title,
+      Days: column.rest.scrollsFromTheEnd({
+        Day: column.many({ Line: column.many({ Says: text }) }),
+      }),
+    }),
+  });
+  const { show } = run(Days);
+  interface Day {
+    readonly id: string;
+    readonly says: readonly string[];
+  }
+  // No row runs again as long as its item is the same.
+  const page = (topic: string, all: readonly Day[]): object => ({
+    Topic: topic,
+    Day: each(all, ({ says }) => ({ Line: each(says, (one) => ({ Says: one })) })),
+  });
+  const first = [{ id: "Monday", says: ["One"] }];
+  const second = [{ id: "Monday", says: ["One", "Two"] }];
+  expect(show(page("A", first))).toEqual([]);
+  expect(show(page("B", first))).toEqual([]);
+  expect(show(page("B", second))).toEqual(["Two"]);
+  expect(show(page("C", second))).toEqual([]);
+  expect(show(page("D", second))).toEqual([]);
 });
 
 it("knows the words of a row that nobody has made yet", () => {

@@ -476,6 +476,10 @@ export class Player implements Stage {
   }
   wear(skin: Skin): void {
     this.update();
+    if (!this.sheets.isInSize) {
+      // A build has written the page for the usual letters, and nobody has brought it in line with those that are wanted.
+      this.follow(this.page);
+    }
     const { twin, sheets, picture, page, arrival } = this;
     // Two looks know the same way when one can glide into the other, also if only one of them has things that lean.
     const isKin = skin.flesh?.newChange === this.skin.flesh?.newChange;

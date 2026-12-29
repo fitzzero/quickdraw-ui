@@ -4,8 +4,10 @@ import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "playwright/test";
 import type { App, Sized } from "./any-app";
 import { LOOKS } from "./looks";
+import { drawnBy, flip, openPage } from "./pages";
 import { expectSame, photoOf } from "./pictures";
 import { runApp } from "./run-app";
+import { quiet } from "./waits";
 
 type Shown = Window & { app: App };
 const TEXT = readFileSync("src/board/app.txt", "utf8");
@@ -21,7 +23,8 @@ async function setLetters(page: Page, size: number): Promise<void> {
     const client = await page.context().newCDPSession(page);
     await client.send("Page.setFontSizes", { fontSizes: { standard: size, fixed: size } });
   } else {
-    await page.addStyleTag({ content: `#app>*{font-size:${size}px!important}` });
+    const content = `.qd>[class^=b],.qd>[style*="1em"]{font-size:${size}px!important}`;
+    await page.addStyleTag({ content });
   }
 }
 async function open(page: Page, look?: string): Promise<readonly Sized[]> {
@@ -142,6 +145,57 @@ test("the engine draws larger letters as the browser does", async ({ page }) => 
     }
   }
 });
+
+test("a page from a build has these letters as well when it gets another look at once", async ({
+  page,
+}) => {
+  const all = await open(page);
+  await setLetters(page, USUAL * 2);
+  const one = all.find(({ screen }) => screen === "Sign in phone");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate((screen) => {
+    const root = document.getElementById("app") as HTMLElement;
+    Object.assign(root.style, { width: "390px", height: "844px" });
+    const { app } = window as unknown as Shown;
+    app.write({ screen });
+    app.play(true);
+    app.wear();
+  }, one?.screen ?? "");
+  await expect(page.locator("#app canvas")).toBeVisible();
+  await quiet(page);
+  const engine = await photoOf(page);
+  await show(page, one as Sized);
+  await expect(page.locator("#app canvas")).toBeHidden();
+  await expectSame(page, test.info(), { html: await photoOf(page), engine });
+  expect(Math.min(...(await sizes(page)))).toBeGreaterThan(USUAL);
+});
+
+for (const [count, there] of [
+  [300, "all of its rows, each as high as its words"],
+  [1500, "only the rows that one sees, all of them equally high"],
+] as const) {
+  test(`a list of ${count} has ${there}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openPage(page, `chats/${count} chats`);
+    await setLetters(page, USUAL * 2);
+    const rows = page.locator(".qd .r>*");
+    // A chat is drawn 72 pixels high.
+    await expect.poll(() => rows.first().evaluate((one) => one.clientHeight)).toBe(144);
+    if (count === 300) {
+      await expect(rows).toHaveCount(count);
+    } else {
+      expect(await rows.count()).toBeLessThanOrEqual(200);
+    }
+    await page.locator(".qd .v").evaluate((view) => {
+      view.scrollTop = view.scrollHeight / 2;
+    });
+    await quiet(page);
+    const engine = await photoOf(page);
+    await flip(page);
+    await drawnBy(page, "HTML");
+    await expectSame(page, test.info(), { html: await photoOf(page), engine });
+  });
+}
 
 test("a page that a build has written has these letters before its code comes", async ({
   page,

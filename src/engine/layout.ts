@@ -113,14 +113,16 @@ export function layOut(
 }
 /**
  * The same for one row of a long list, which is the box `at` of a part. The page doesn't need that. So it's
- * enough to do it for the rows that somebody sees.
+ * enough to do it for the rows that somebody sees. All of them are equally high, whatever is in them.
  */
 export function layOutRow(row: Part, ruler: Ruler, { list, w }: Part, at: number): void {
   const [layout, wide] = [new Layout(ruler), w[at] ?? 0];
-  const node = layout.rowOf(row, cellAt(list, at));
+  const around = cellAt(list, at);
+  const node = layout.rowOf(row, around);
   layout.widen(node, layout.widthAcross(node, wide));
   row.left = shift(node.cell.sits[0], wide - node.wide);
-  layout.place(node, 0, 0, layout.need(node), true);
+  layout.need(node);
+  layout.place(node, 0, 0, (around.pitch ?? 0) - around.look.gap, true);
 }
 /**
  * The same only for what stands at another box, such as an open menu. When its button is scrolled, it goes along, and

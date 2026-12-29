@@ -1,6 +1,7 @@
 // What somebody hears without having asked, because they can't see it come: a note on top of a page, such as "Message sent",
 // and what others write in a chat. Every player asks here what that is, and says it in its own way.
 import { isUsed } from "#bones/tree";
+import type { Item } from "#draw/needs";
 import { handsOf, type Part } from "#engine/given";
 import { isMute, isSpoken } from "#engine/heard";
 import { idOf, type List } from "#engine/list";
@@ -124,32 +125,53 @@ export interface Come {
   readonly list: List;
   readonly number: number;
 }
-/** What has come into the lists that open at their end, as a chat does, with the last change of a page. */
-export function* newsIn(part: Part, listAt: ListAt, isInside = false): Generator<Come> {
-  for (const cell of part.list.cells) {
-    const { at, rows } = cell;
-    const list = rows && listAt(part, at);
-    if (!list) {
-      continue;
-    }
+/** What each list held when somebody looked last. */
+export type Held = WeakMap<List, readonly Item[]>;
+/**
+ * What has come into the lists that open at their end, as a chat does, since somebody looked last. The first look at a list only
+ * says what it holds. A row runs again only when its item is another one, so no list can say by itself whether that was now.
+ */
+export function newsIn(part: Part, listAt: ListAt, held: Held, isInside = false): readonly Come[] {
+  const lists = part.list.cells.flatMap((cell) => {
+    const list = cell.rows && listAt(part, cell.at);
+    return list ? [{ cell, list, before: held.get(list) }] : [];
+  });
+  const found = lists.flatMap(({ cell, list, before }): readonly Come[] => {
+    const { at, up, rows } = cell;
     const isChat = isInside || isInHanging(part.list, cell);
-    const news = isChat
-      ? list.news.filter((number) => !hasComeOver(part, listAt, cell, number))
-      : [];
-    yield* news.map((number) => ({ part, at, list, number }));
+    // All lists in the same box belong together. A message can only have come over from another one, once a server has it.
+    const beside = (): readonly Item[] =>
+      lists.flatMap((one) => (one.cell.up === up ? (one.before ?? []) : []));
+    const isOther = isChat && before !== undefined && before !== list.all;
+    const news = isOther ? newOnes(list.all, before, beside()) : [];
     // The messages of one day can be a list in the row of that day.
-    for (const row of rows.cells.some((one) => one.rows) ? list.rows : []) {
-      yield* news.includes(row.number) ? [] : newsIn(row, listAt, isChat);
-    }
+    const inside = rows?.cells.some((one) => one.rows) ? list.rows : [];
+    return [
+      ...news.map((number) => ({ part, at, list, number })),
+      ...inside.flatMap((row) => newsIn(row, listAt, held, isChat)),
+    ];
+  });
+  for (const { list } of lists) {
+    held.set(list, list.all);
   }
+  return found;
 }
-/** All lists in the same box belong together. */
+/**
+ * The numbers of those that are new and stand behind one from before. Whatever stands before all of them is older. Without any
+ * of them, it's another list, or it has only been loaded now. But a single one can also be the first that somebody writes.
+ */
+function newOnes(
+  all: readonly Item[],
+  before: readonly Item[],
+  beside: readonly Item[],
+): readonly number[] {
+  const [own, known] = [new Set(before.map(idOf)), new Set(beside.map(idOf))];
+  const first = all.findIndex((item) => own.has(idOf(item)));
+  if (first < 0 && (before.length > 0 || all.length !== 1)) {
+    return [];
+  }
+  return all.flatMap((item, number) => (number > first && !known.has(idOf(item)) ? [number] : []));
+}
+/** All lists in the same box. */
 export const besideOf = (part: Part, listAt: ListAt, { up }: Cell): readonly List[] =>
   part.list.cells.flatMap((one) => (one.up === up && one.rows && listAt(part, one.at)) || []);
-/** Whether it stood in another list before, as a message does until a server has it. Then it's still the same. */
-function hasComeOver(part: Part, listAt: ListAt, cell: Cell, number: number): boolean {
-  const item = listAt(part, cell.at)?.all[number];
-  return (
-    item !== undefined && besideOf(part, listAt, cell).some((list) => list.hasLost(idOf(item)))
-  );
-}

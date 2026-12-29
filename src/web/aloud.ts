@@ -4,6 +4,7 @@ import {
   addedTo,
   besideOf,
   type Come,
+  type Held,
   type ListAt,
   newsIn,
   notesIn,
@@ -21,8 +22,8 @@ const QUIET = 500;
 const STAYS = 7000;
 /** So many messages one hears at most, when a lot of them come at once. Those are the last ones. */
 const MOST = 10;
-/** And so many of one's own can be on their way to a server. */
-const AWAY = 5;
+/** So long one's own can be on its way to a server and back. After that, the same words are somebody else's. */
+const AWAY = 30_000;
 
 /** Something that somebody else has written. */
 interface Message {
@@ -34,11 +35,15 @@ interface Message {
 }
 /** What somebody has written themselves. */
 interface Sent {
-  readonly field: FieldElement;
-  /** What stood in there when they pressed something. */
   readonly words: string;
+  readonly until: number;
   /** The message that this has become. */
   id?: Id;
+}
+/** Somebody has pressed something, and these words stood in the field that they came from. */
+interface Draft {
+  readonly field: FieldElement;
+  readonly words: string;
 }
 
 export class Aloud {
@@ -49,7 +54,9 @@ export class Aloud {
   /** The notes on the page right now, and those that one has heard already, or that were there from the beginning. */
   private notes: readonly string[];
   private readonly known: Set<string>;
+  private readonly held: Held = new WeakMap();
   private messages: readonly Message[] = [];
+  private draft: Draft | undefined;
   private sent: readonly Sent[] = [];
   /** All that is still to say, as soon as it's quiet. */
   private waiting = "";
@@ -59,6 +66,7 @@ export class Aloud {
     [this.stage, this.twin] = [stage, stage.twin];
     this.notes = [...notesIn(this.twin.part, this.listAt)];
     this.known = new Set(this.notes.map(plain));
+    newsIn(this.twin.part, this.listAt, this.held);
     place.setAttribute("role", "log");
     place.setAttribute("aria-live", "polite");
     place.setAttribute("aria-relevant", "additions");
@@ -73,20 +81,28 @@ export class Aloud {
   }
   private readonly listAt: ListAt = (part, at) => this.twin.listAt(part, at);
 
-  /** Somebody comes from this field and presses something. Nobody has to hear their own words when those come back. */
-  press(field: FieldElement | undefined): void {
+  /**
+   * Somebody comes from this field and presses something, or without it, they write on. When a press empties the field, its words
+   * are away, and nobody has to hear their own when those come back.
+   */
+  press(field?: FieldElement): void {
     const words = field?.value.trim();
-    if (field && words) {
-      this.sent = [...this.sent, { field, words }].slice(-AWAY);
-    }
+    this.draft = field && words ? { field, words } : undefined;
   }
   /** The page has changed. `isOwn` says that all of it belongs to a press. */
   look(isOwn: boolean): void {
     const { twin } = this.stage;
-    const { listAt, known } = this;
+    const { draft, held, known, listAt } = this;
+    const now = performance.now();
+    this.sent = this.sent.filter(({ until }) => now < until);
+    if (draft?.field.value === "") {
+      this.sent = [...this.sent, { words: draft.words, until: now + AWAY }];
+      this.draft = undefined;
+    }
+    const news = newsIn(twin.part, listAt, held);
     if (twin === this.twin) {
-      const news = [...newsIn(twin.part, listAt)].filter((come) => !this.isMine(come) && !isOwn);
-      const fresh = news.map(({ part, at, list, number }): Message => {
+      const others = news.filter((come) => !this.isMine(come) && !isOwn);
+      const fresh = others.map(({ part, at, list, number }): Message => {
         const id = idOf(list.all[number] ?? number);
         return { home: { part, at }, id, said: new Map() };
       });
@@ -96,9 +112,9 @@ export class Aloud {
       [this.twin, this.messages] = [twin, []];
     }
     this.notes = [...notesIn(twin.part, listAt)];
-    const now = new Set(this.notes.map(plain));
+    const there = new Set(this.notes.map(plain));
     for (const note of known) {
-      if (!now.has(note)) {
+      if (!there.has(note)) {
         known.delete(note);
       }
     }
@@ -111,11 +127,7 @@ export class Aloud {
     const isThere = (id?: Id): boolean =>
       id !== undefined && beside.some((one) => one.numberOf(id) >= 0);
     const says = this.wordsOf(list, number).map(([, words]) => words.trim());
-    // What still stands in the field, nobody has sent.
-    const own = this.sent.find(
-      ({ field, words, id }) =>
-        says.includes(words) && field.value.trim() !== words && !isThere(id),
-    );
+    const own = this.sent.find(({ words, id }) => says.includes(words) && !isThere(id));
     if (own) {
       own.id = idOf(list.all[number] ?? number);
     }

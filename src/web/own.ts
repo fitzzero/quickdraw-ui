@@ -59,6 +59,10 @@ export class Own {
   settle(): void {
     this.aloud.look(this.isNow);
   }
+  /** Somebody writes in a field. So whatever they have pressed before hasn't taken any words from there. */
+  write(): void {
+    this.aloud.press();
+  }
 }
 /** The page as it is now, and what brings it in line with its state. */
 interface Stage {

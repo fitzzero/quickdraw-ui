@@ -487,8 +487,7 @@ function wholeList(cell: Cell, rows: Cells, parent: Cell, isWide: boolean): Draf
       ...(rest && { rest }),
       ...(over !== undefined && { over }),
     },
-    // Where larger letters let each row grow, none is as high as the others.
-    pitch: isWide && !rows.cells[0]?.grows ? pitchOf(cell, parent) : undefined,
+    pitch: isWide ? pitchOf(cell, parent) : undefined,
     look: { ...cell.look, ...NOTHING, gap: look.gap },
     along,
     ...{ holds: false, carries: false, scrolls: false, shrinks: false },

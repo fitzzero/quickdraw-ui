@@ -2,7 +2,7 @@
 // for each box, and that helps where its words are only a sign, such as ☰. Every player asks here, and whatever watches a page.
 import { isPicture } from "#bones/place";
 import { isUsed, speaks } from "#bones/tree";
-import { handsOf, type Part, rowsOf } from "#engine/given";
+import { handsOf, newPart, type Part, rowsOf, take } from "#engine/given";
 import { type Cell, type Cells, isLifted } from "#engine/page";
 
 /** Whether there's anything to hear in these words. Without a letter or a number, one only hears what a sign looks like. */
@@ -25,8 +25,9 @@ export const isToldInside = ({ list, isThere, words }: Part, { at, end }: Cell):
     .some((one) => isThere[one.at] && (one.rows ? hasWords(one.rows) : isSpoken(words[one.at])));
 
 /**
- * Whether nobody hears of a box: of a sign in the drawing that stands there alone, of a face right beside its name, and of
- * small boxes that only show how much there is of something. What somebody can use is never one of them.
+ * Whether nobody hears of a box: of a sign in the drawing that stands there alone, of a picture whose name says nothing or
+ * stands right beside it, and of small boxes that only show how much there is of something. What somebody can use is never one
+ * of them.
  */
 export function isMute(part: Part, cell: Cell): boolean {
   const { at, box, holds, rows } = cell;
@@ -38,9 +39,8 @@ export function isMute(part: Part, cell: Cell): boolean {
   }
   const words = part.words[at] ?? "";
   if (isPicture(box.kind)) {
-    return words.trim() === ""
-      ? isPlainName(box.name) || isInNamed(part, cell)
-      : isBesideName(part, cell, words.trim());
+    // One that somebody has drawn can say something, as a green dot does that is called "Online".
+    return words.trim() === "" ? isPlainName(box.name) : isBesideName(part, cell, words.trim());
   }
   // One that code gives is what somebody has written, such as a message that is nothing but 👍.
   return words.trim() !== "" && words === box.words && !isSpoken(words);
@@ -55,25 +55,32 @@ const hasWords = ({ cells }: Cells): boolean =>
       isPicture(box.kind) ||
       (rows !== undefined && hasWords(rows)),
   );
-/** Whether somebody can press one of the rows. Only asked for those without any words, and these give away nothing else. */
+/**
+ * Whether somebody can press one of the rows, or something in them. Only asked for those without any words, and nothing else
+ * gives it away. What a row shows only comes from its item and from what all rows share. So as long as those stay the same,
+ * nobody has to ask again.
+ */
 function isPressed(part: Part, cell: Cell): boolean {
+  const { rows } = cell;
   const { items = [], row, shared } = rowsOf(part, cell) ?? {};
-  try {
-    return items.some((item) => canPress(row?.(item as never, shared as never)));
-  } catch {
-    // An item that nobody has expected. The page says so where it makes that row.
-    return true;
+  const known = pressed.get(items);
+  if (!rows || !row || (known && known.shared === shared)) {
+    return known?.is === true;
   }
+  const is = items.some((item) => {
+    const one = newPart(rows);
+    try {
+      take(one, row(item as never, shared as never));
+    } catch {
+      // An item that nobody has expected. The page says so where it makes that row.
+      return true;
+    }
+    return rows.cells.some((kid) => canPress(one.given[kid.at]) || isPressed(one, kid));
+  });
+  pressed.set(items, { shared, is });
+  return is;
 }
-/** A picture that only somebody has drawn, in a button that says what it does. */
-function isInNamed(part: Part, cell: Cell): boolean {
-  const around = part.list.cells[cell.up];
-  if (!around || isLifted(cell)) {
-    return false;
-  }
-  const isButton = isUsed(around.box.kind) || canPress(part.given[around.at]);
-  return (isButton && isToldInside(part, around)) || isInNamed(part, around);
-}
+const pressed = new WeakMap<object, { readonly shared: unknown; readonly is: boolean }>();
 /** Whether the box before a picture or behind it says the same: itself, or by a text in it. */
 function isBesideName(
   { list: { cells }, isThere, words }: Part,

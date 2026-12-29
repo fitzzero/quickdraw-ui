@@ -185,6 +185,20 @@ it("says nothing of small boxes that only show how much there is of something", 
   });
 });
 
+it("says a list without words in which somebody can press something, however deep", () => {
+  const Year = drawing({ Home: screen({ Week: row.many({ Day: box.many.wide(10) }) }) });
+  const page = (onPress?: () => void): Readonly<Record<string, string>> =>
+    heard(
+      fill(Year, "Home", {
+        Week: each([1, 2], (week) => ({
+          Day: each([1, 2], (day) => (week === 2 && day === 2 ? { onPress } : {})),
+        })),
+      } as never),
+    );
+  expect(page()["Week, all"]).toBe('div role="list" aria-label="Week" aria-hidden="true"');
+  expect(page(nothing)["Week, all"]).toBe('div role="list" aria-label="Week"');
+});
+
 it("says nothing of a name that only says what a box is", () => {
   const Plain = drawing({
     Home: screen({
@@ -208,7 +222,7 @@ it("calls a card that one can press by what stands in it", () => {
     Home: screen({
       Card: button.many.column({ Icon: picture, Name: title, About: text }),
       Close: button.row({ Cross: picture }),
-      Open: row.many({ Icon: picture, Says: text }),
+      Open: row.many({ Icon: picture, Says: text, Online: picture }),
     }),
   });
   const page = (name: string): Readonly<Record<string, string>> =>
@@ -221,8 +235,8 @@ it("calls a card that one can press by what stands in it", () => {
     );
   expect(page("Users")).toMatchObject({
     ...{ Card: "button", Name: "h2", Open: 'div role="button"' },
-    // Somebody has drawn that to look at. It's no name of anything.
-    Icon: 'div aria-hidden="true"',
+    // This one is only to look at. But the other one says that somebody is there.
+    ...{ Icon: 'div aria-hidden="true"', Online: 'div aria-label="Online" role="img"' },
     // And where nothing else says it, its box does.
     ...{ Close: 'button aria-label="Close"', Cross: 'div aria-label="Cross" role="img"' },
   });
