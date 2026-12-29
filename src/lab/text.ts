@@ -7,7 +7,7 @@ import { writeText } from "#bones/text";
 import { type Box, statesOf, type Tree } from "#bones/tree";
 import { aloneFor, isOtherPart, looksFor } from "#lab/alone";
 import type { Look } from "#lab/looks";
-import { appOf, type Drawings } from "#lab/pieces";
+import { appOf, type Drawings, isForPhone } from "#lab/pieces";
 
 export interface StateAsText {
   /** What one calls it, such as "signed out". */
@@ -29,7 +29,7 @@ export function statesAsText(
   if (!piece) {
     return [];
   }
-  const alone = aloneFor(piece, device);
+  const alone = aloneFor(piece, isForPhone(piece, name) ? "phone" : device);
   const isOther = (path: string): boolean => isOtherPart(app, piece, path);
   return looksFor(app, piece, alone).map((look) => ({
     says: look.says || "as usual",

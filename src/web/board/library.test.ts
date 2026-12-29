@@ -246,10 +246,10 @@ it("says how many there are when there is no room for them, and each press shows
     rest(surface);
   }
   expect(seen).toEqual([
-    [["3 looks"], "Me"],
+    [["3 states"], "Me"],
     [["signed out, 2 of 3", "2 of 3"], "In"],
     [["loading, 3 of 3", "3 of 3"], "Wait"],
-    [["3 looks"], "Me"],
+    [["3 states"], "Me"],
   ]);
   // Once somebody has made room, they are there, and nothing stands beside the name any more.
   surface.make([], { places: { Shop: [2000, 0] } });

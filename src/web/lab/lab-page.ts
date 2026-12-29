@@ -3,7 +3,7 @@
 import { addressOf, type Asked, askedBy } from "#lab/address";
 import { aloneFor, looksFor } from "#lab/alone";
 import { type Look, wordsOf } from "#lab/looks";
-import { type App, appOf, type Piece } from "#lab/pieces";
+import { type App, appOf, isForPhone, type Piece } from "#lab/pieces";
 import { Around } from "#web/lab/around";
 import type { Now, Open } from "#web/lab/now";
 import type { LabOptions } from "#web/lab/options";
@@ -53,15 +53,23 @@ export class LabPage {
     this.watcher.observe(host);
   }
 
-  /** Whoever comes without an address gets the first part, on such a device as theirs. From then on, that's in the address. */
+  /**
+   * Whoever comes without an address gets the first part, on such a device as theirs. And whoever asks for a page or a part by
+   * the name that it has on a phone gets it there. From then on, that's in the address.
+   */
   private read(): Asked {
     const asked = askedBy(location.hash);
     const [first] = this.app.pieces;
-    if (asked.piece !== "" || !first) {
-      return asked;
+    const own = this.app.called(asked.piece);
+    const start: Asked =
+      asked.piece === "" && first
+        ? { ...asked, piece: first.key, device: this.isPhone ? "phone" : "desk" }
+        : own && isForPhone(own, asked.piece)
+          ? { ...asked, piece: own.key, device: "phone" }
+          : asked;
+    if (start !== asked) {
+      history.replaceState(history.state, "", addressOf(start));
     }
-    const start: Asked = { ...asked, piece: first.key, device: this.isPhone ? "phone" : "desk" };
-    history.replaceState(history.state, "", addressOf(start));
     return start;
   }
   private go(): void {

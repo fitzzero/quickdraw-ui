@@ -40,8 +40,8 @@ With Shift you take several pages, sentences or boxes one after another, or you 
 <img src="pictures/looks-of-a-part.webp" width="520" alt="The sidebar of a garden on a board. Beside it stand four smaller pictures of it: as usual, loading, failed, and signed out. That one has a ring around it, and the sidebar itself shows it: at its lower end stands &quot;Sign in&quot;." />
 
 - **A press on one of them shows it in the part itself,** so you can draw in that state. That's only in your own window, as with every state.
-- **They never lie on anything, and nothing makes room for them.** With a page in the way, they go below the part. Where there is no room either, "9 looks" stands beside its name, and each press on that shows the next one.
-- **"Looks of the parts" behind the three dots at the lower left** turns them off, for you alone.
+- **They never lie on anything, and nothing makes room for them.** With a page in the way, they go below the part. Where there is no room either, "9 states" stands beside its name, and each press on that shows the next one.
+- **"States of the parts" behind the three dots at the lower left** turns them off, for you alone.
 
 ## Arrows
 

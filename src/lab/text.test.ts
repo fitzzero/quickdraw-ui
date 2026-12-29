@@ -73,6 +73,28 @@ it("takes the page for a phone when somebody asks for that, and finds a part by 
   expect(byKey).toBe(byName);
   expect(statesAsText({ chats: CHATS }, "Nobody")).toEqual([]);
 });
+it("takes the part of the page for a phone when somebody asks for that, or names that one", () => {
+  const app = read(`Frame: screen
+  Bar: row
+    Back: link "Back"
+Frame phone: screen
+  Bar: row
+    Open: button "Open"
+Home: screen
+  Bar: same as Frame.Bar
+Home phone: screen
+  Bar: same as Frame phone.Bar
+`);
+  const [desk, phone] = [{ on: "desk" }, { on: "phone" }] as const;
+  const [wide, narrow] = [desk, phone].map((how) => textOf({ app }, "Bar", how));
+  expect([wide, narrow].map((one) => one?.includes("Back"))).toEqual([true, false]);
+  expect(narrow).toContain('"Open": button');
+  for (const name of ["Frame phone.Bar", "app/Frame phone.Bar"]) {
+    expect(textOf({ app }, name)).toBe(narrow);
+  }
+  expect(textOf({ app }, "Frame.Bar", phone)).toBe(narrow);
+  expect(textOf({ app }, "Home phone", desk)).toBe(textOf({ app }, "Home", phone));
+});
 it("writes nothing that a drawing couldn't say, for each look of a whole app", () => {
   const drawings = { app: read(readFileSync("src/board/app.txt", "utf8")) };
   for (const { key } of appOf(drawings).pieces) {
