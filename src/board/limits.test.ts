@@ -162,6 +162,15 @@ describe("a stroke that takes too long", () => {
     expect(room.start().text).toContain("Box 4");
   });
 
+  it("isn't one with a few changes, also when the whole machine has stood still meanwhile", () => {
+    let time = 0;
+    const room = new Room(start, () => (time += 5000));
+    expect(take(room, ...many.slice(0, 5)).wrong).toEqual([]);
+    expect(take(room, ...many.slice(5, 11)).wrong).toEqual([
+      expect.stringContaining("too much in one go"),
+    ]);
+  });
+
   it("is no matter where nobody else waits for an answer", async () => {
     const wire = alone(start, slow().now);
     const { n } = await wire.send({ id: "much", page: wire.page, at: 0, changes: many });

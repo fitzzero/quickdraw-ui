@@ -226,6 +226,8 @@ function goOn(run: Run, line: number, mapped: Change): AppliedStep {
   };
 }
 
+/** So few changes are never too many. When they take that long, the whole machine has stood still, and nobody can help it. */
+const FEW = 5;
 /** Transports and executes a stroke in `Room.take` across `missedMoves` and held-box refusals. */
 export function takeRoomChanges(
   tree: Tree,
@@ -252,7 +254,7 @@ export function takeRoomChanges(
   const asked: Change[] = [];
   const run = new Run(tree);
   for (const [index, raw] of changes.entries()) {
-    if (isLate()) {
+    if (index >= FEW && isLate()) {
       return { answer: change(tree, []), held, beside: undefined, isLate: true };
     }
     const map: MapAddress = (addr) => transportAt(index, addr, priors, missed, applied);
