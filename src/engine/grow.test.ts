@@ -103,6 +103,24 @@ it("leaves a sidebar as wide as it is, whether the row around it can go on or no
   }
 });
 
+it("leaves a sidebar as wide as it is with a column around it as well, unless that has a width of its own", () => {
+  const Details = column.wide(100)({ Name: text("a"), Many: text("b").wide(40) });
+  const Main = column.rest({ C: text("c") });
+  const inside = (boxes: Parameters<typeof screen>[0], by: number): readonly unknown[] => {
+    const { place } = lay(boxes, by, { wide: 600, high: 800 });
+    return ["Main", "Details", "Many"].map((name) => place(name)[2]);
+  };
+  // Twice as wide, it would take that from the main part. Only words need theirs wherever they are.
+  const loose = { Row: row.rest({ Main, Around: column({ Details }) }) };
+  expect([inside(loose, 1), inside(loose, 2)]).toEqual([
+    [490, 100, 40],
+    [490, 100, 80],
+  ]);
+  // In here, there's room for it, and nobody else has to give any.
+  const wide = { Row: row.rest({ Main, Around: column.wide(250)({ Details }) }) };
+  expect(inside(wide, 2)).toEqual([340, 200, 80]);
+});
+
 it("gives a box that takes the rest enough room for a word, or a line of its own", () => {
   const page = {
     Bar: row({
@@ -255,6 +273,20 @@ it("does the same with a part beside others, with a row of them, and with a draw
   const drawer = lay({ Text: text("a"), Menu }, 2);
   expect([drawer.place("Menu")[3], drawer.place("List")[3]]).toEqual([800, 320]);
   expect(drawer.find("Menu").scrolls).toBe(true);
+});
+
+it("gives what stands in the middle beside a list no more than the room that this one keeps", () => {
+  const list = column.rest.scrolls({ Long: text("a").high(2000) });
+  const Details = column.wide(100).at("middle")({ Why: text("b").high(400) });
+  const page = { Top: title("a").high(300), Row: row.rest({ List: list, Details }) };
+  const { place, find } = lay(page, 2);
+  // With all of its words, it would be 800 high. So they scroll in there, and it lies over nothing.
+  expect([place("Row"), place("Details"), place("Why")]).toEqual([
+    [0, 610, 400, 320],
+    [300, 610, 100, 320],
+    [300, 610, 100, 800],
+  ]);
+  expect(find("Details").scrolls).toBe(true);
 });
 
 it("lets one get to what is only there in a state, also when another state has the list", () => {

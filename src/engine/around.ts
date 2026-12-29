@@ -15,6 +15,8 @@ export interface Around {
   readonly isWide: boolean;
   /** The boxes around it go from left to right. */
   readonly isInRow: boolean;
+  /** Whatever gets wider in the box around it takes that room from others, which stand beside that box in a row. */
+  readonly isTaking: boolean;
   /** Letters are larger than the drawing knows, and it stands beside something that scrolls. So their row never gets higher. */
   readonly isHeld: boolean;
   /** The column around it scrolls as a whole, or stands in one that does. So what scrolls in there keeps some room. */
@@ -23,7 +25,7 @@ export interface Around {
 /** Nothing is around a page. */
 export const OUTSIDE: Around = {
   ...{ depth: 0, place: 0, isWide: true, isHeld: false, isKept: false },
-  ...{ isInOver: false, isInLow: false, isShared: false, isInRow: false },
+  ...{ isInOver: false, isInLow: false, isShared: false, isInRow: false, isTaking: false },
 };
 /** A row lower than this has room for two lines of text, but not for names and wide margins. */
 const LOW = 100;
@@ -42,7 +44,11 @@ export const aroundIn = (
   isShared: false,
   isWide: isWide || cell.size[0] >= 0,
   isInRow: cell.along === 0,
+  isTaking: cell.along === 0 || (takesByItself(cell, around) && around.isTaking),
 });
+/** Whether a box is as wide as what is in it, and not as wide as somebody has drawn it, or as others leave room for. */
+const takesByItself = ({ size, box }: Cell, { isInRow }: Pick<Around, "isInRow">): boolean =>
+  size[0] < 0 && !(isInRow && box.rest === true);
 /**
  * Whether a box gets no higher than its room, because another one beside it scrolls. In a row, that goes for all of them. In a
  * column that doesn't scroll as a whole, it does for one that is only there in a state: in that one, nothing else may scroll.

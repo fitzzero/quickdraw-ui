@@ -10,12 +10,16 @@ export type Draft = { -readonly [K in keyof Cell]: Cell[K] };
 
 export const isLarge = ({ larger = 1 }: Skin): boolean => larger > 1;
 
-/** Tells a box what it may do now. `inside` says which of the cells stand in it: they know that already. */
+/**
+ * Tells a box what it may do now. `inside` says which of the cells stand in it: they know that already. With `isTaking`, whatever
+ * gets wider in it takes that room from others.
+ */
 export function letGrow(
   skin: Skin,
   cell: Draft,
   cells: readonly Draft[],
   inside: readonly number[],
+  isTaking: boolean,
 ): void {
   if (!isLarge(skin)) {
     return;
@@ -30,7 +34,7 @@ export function letGrow(
   // Where code puts what stands in it, that only waits there, and needs no lines.
   const isWaiting = kids.some(({ box }) => box.placed);
   cell.wraps = isOpen && cell.along === 0 && speaking.length > 0 && !isWaiting;
-  growAcross(skin, cell, speaking);
+  growAcross(skin, cell, speaking, isTaking);
   wantWords(skin, cells, cell.wraps ? speaking : []);
   if (cell.wraps || (isOpen && cell.along === 1)) {
     keepPictures(cell, kids);
@@ -83,14 +87,21 @@ function growDown(cell: Draft): void {
   }
 }
 /** What the drawing says about a width is for letters of the usual size, too. */
-function growAcross({ larger = 1 }: Skin, cell: Draft, speaking: readonly Draft[]): void {
+function growAcross(
+  { larger = 1 }: Skin,
+  cell: Draft,
+  speaking: readonly Draft[],
+  isTaking: boolean,
+): void {
   const widen = (one: Draft): void => {
     const [wide, high] = one.size;
     one.size = [wide < 0 ? wide : Math.round(wide * larger), high];
   };
-  // In a row, whatever gets wider takes that room from the others. So a sidebar stays as it is, on every page. Only words
-  // themselves need more there, such as a number in a table.
-  const wider = speaking.filter(({ holds }) => cell.along === 1 || (cell.wraps && !holds));
+  // In a row, whatever gets wider takes that room from the others. So a sidebar stays as it is, on every page, also with a
+  // column around it. Only words themselves need more there, such as a number in a table.
+  const wider = speaking.filter(({ holds }) =>
+    cell.along === 1 ? !isTaking || !holds : cell.wraps && !holds,
+  );
   wider.forEach(widen);
   if (cell.box.over !== undefined && cell.up >= 0 && (speaking.length > 0 || hasWords(cell))) {
     const free = cell.sits[1] === "fill" ? BESIDE_DRAWER : BESIDE;

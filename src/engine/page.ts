@@ -308,7 +308,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
     const rows = listOf(book, node.box, node.needed, inRow);
     const list = wholeList(cell, rows, parent, around.isWide);
     cells.push(list);
-    letGrow(book.skin, list, rows.cells, [0]);
+    letGrow(book.skin, list, rows.cells, [0], around.isTaking);
     return;
   }
   cells.push(cell);
@@ -332,19 +332,15 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   if (cell.shrinks && around.isKept) {
     keepRoom(book.skin, cell);
   }
-  letGrow(
-    book.skin,
-    cell,
-    cells,
-    node.inside.map(({ at }) => at),
-  );
+  const kids = node.inside.map(({ at }) => at);
+  letGrow(book.skin, cell, cells, kids, inner.isTaking);
   for (const kid of node.over) {
     // What lies over a box that scrolls stays where it is.
     lineUp(
       book,
       cells,
       kid,
-      { ...inner, place: around.place, isInLow: false, isKept: false },
+      { ...inner, place: around.place, isInLow: false, isKept: false, isTaking: false },
       cell,
     );
   }

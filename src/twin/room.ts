@@ -78,13 +78,14 @@ function acrossRules(cell: Cell, way: Way, isInLines?: boolean): string[] {
   if (given >= 0) {
     return givenAcross(cell, way, { isDown, least, most });
   }
-  const width = isLoose(cell, way) ? [sits === "fill" ? "width:100%" : `width:${px(least)}`] : [];
+  const isWide = isLoose(cell, way) && sits === "fill";
   const filled =
     isDown && sits === "fill" ? ["flex:1 1 0%", ...(least > 0 ? [] : [`${min}:0`])] : [];
   return [
     ...(sits === "fill" ? filled : [...most, ...(isDown ? downRules(sits) : [])]),
-    ...width,
-    ...(least > 0 ? [`${min}:${px(least)}`] : []),
+    ...(isLoose(cell, way) ? [`width:${px(least)}`] : []),
+    // The other way round, Chrome would make a box that is as wide as what is in it as wide as the widest of all letters.
+    ...(isWide ? ["min-width:100%"] : least > 0 ? [`${min}:${px(least)}`] : []),
     ...(isDown ? [] : [`align-self:${SIDE[sits]}`]),
   ];
 }

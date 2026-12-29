@@ -409,7 +409,10 @@ class Layout {
     for (const [k, kid] of kids.entries()) {
       const size = sizes[k] ?? 0;
       const left = padX + shift(kid.cell.sits[0], room - kid.wide);
-      this.put(node, kid, left, top + shift(kid.side, spare), size, isHeld(kid) || isSetInside);
+      // What keeps some room in a page that scrolls has that much, whatever is in it.
+      const isKept = kid.cell.holds && kid.cell.wants !== undefined && takesRest(kid, 1);
+      const isOwn = isSetInside || isHeld(kid) || isKept;
+      this.put(node, kid, left, top + shift(kid.side, spare), size, isOwn);
       top += size + gap;
     }
   }

@@ -28,6 +28,8 @@ const SOME = [300, 1000];
 /** How many random screens. A test can ask for others: `?screens=2000&from=1`. */
 const wanted = new URLSearchParams(location.search);
 const SCREENS = Number(wanted.get("screens") ?? 2000);
+/** Some more by name, such as those that were different once: `?screens=0&also=347,978`. */
+const ALSO = (wanted.get("also") ?? "").split(",").filter(Boolean).map(Number);
 /** How many of them have a menu at one of their boxes, each in five windows: `?screens=0&menus=200`. */
 const MENUS = Number(wanted.get("menus") ?? 200);
 const FROM = Number(wanted.get("from") ?? 1);
@@ -79,7 +81,7 @@ function* work(comparison: Comparison): Generator<void> {
     add(key, comparison.of(drawing, screen, sample(drawing, screen), wide, high));
     yield;
   }
-  for (let seed = FROM; seed < FROM + SCREENS; seed++) {
+  for (const seed of [...Array.from({ length: SCREENS }, (_, k) => FROM + k), ...ALSO]) {
     // Every second one has lists in it, and every third one is a wide screen.
     const tree = randomTree(seed, seed % 2 === 0);
     const [wide, high] = seed % 3 === 0 ? [900, 600] : [390, 844];
