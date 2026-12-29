@@ -1,8 +1,24 @@
 {
   "name": "@fitzzero/quickdraw-ui",
-  "version": "0.0.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Draw an interface first, then run the drawing",
+  "keywords": [
+    "accessibility",
+    "agents",
+    "canvas",
+    "collaboration",
+    "drawing",
+    "prototype",
+    "ui",
+    "webgl",
+    "whiteboard",
+    "wireframe"
+  ],
+  "homepage": "https://fitzzero.github.io/quickdraw-ui/",
+  "bugs": {
+    "url": "https://github.com/fitzzero/quickdraw-ui/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -12,6 +28,7 @@
     "src",
     "!src/**/*.test.ts",
     "docs/*.md",
+    "!docs/releasing.md",
     "garden/README.md"
   ],
   "type": "module",
@@ -49,10 +66,11 @@
     "browsers": "playwright install",
     "size": "node scripts/size.ts",
     "site": "node scripts/site.ts",
+    "package": "bun scripts/package.ts",
     "look": "bun scripts/look.ts",
     "pictures": "bun scripts/pictures.ts",
     "changes": "node scripts/changes.ts",
-    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run size && bun run site",
+    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run size && bun run site && bun run package",
     "postprepare": "husky && conveyor-skills link"
   },
   "devDependencies": {
