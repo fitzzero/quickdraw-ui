@@ -141,7 +141,8 @@ const FACT_CHECKS: {
     isPlainArray(v)
       ? v.length < 2
         ? "onlyIn as a list needs at least 2 states"
-        : checkList(v, MAX_NOT, `onlyIn can list at most ${MAX_NOT} states`, checkState)
+        : (checkList(v, MAX_NOT, `onlyIn can list at most ${MAX_NOT} states`, checkState) ??
+          (new Set(v).size < v.length ? "onlyIn says the same state twice" : undefined))
       : checkState(v),
 };
 

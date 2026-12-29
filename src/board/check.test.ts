@@ -243,6 +243,7 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
       baseSent([{ do: "add", box: { name: "x\\", kind: "button", words: "x\\" } }]),
       baseSent([{ do: "rename", box: "Home", name: "x\\" }]),
       baseSent([{ do: "set", box: "Home", facts: { onlyIn: "bad\u2028state" } }]),
+      baseSent([{ do: "set", box: "Home.Save", facts: { onlyIn: ["empty", "full", "empty"] } }]),
       baseSent([{ do: "connect", arrow: { from: "A", to: "B", does: "bad\u2028arrow" } }]),
       baseSent([{ do: "set", box: "Home", facts: { wide: 1e21 } }]),
       baseSent([{ do: "set", box: "Home", facts: { high: MAX_SIZE + 1 } }]),

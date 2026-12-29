@@ -8,4 +8,5 @@
 - **Whoever changes a remark has their name above the new words,** also an agent. Until now, the name of whoever had said the old ones stayed there. An agent can still say for whom it speaks, with another name in `by`.
 - **All letters of a board count,** and it has 500,000 of them at most: also those of remarks, states and addresses, and of the pages that have a place. A board that has more already stays as it is, and only gets no larger.
 - **A `TalkRoom` looks at each word before anybody hears it.** `say` and `change` reject what isn't a word, or one with more than 10,000 letters or 50 boxes, and the error says why. `talks.say(who, word)` gives the reason back.
+- **A stroke can't say the same state twice in `onlyIn`** any more. Nobody could tell the two apart, and only one of them came back from a stored board.
 - **To change:** in what `room.since(n)` gives back, `moved` only has the topmost box as well. So `now(address, moved)` says where a box is, and `moved.get(address)` doesn't always.
