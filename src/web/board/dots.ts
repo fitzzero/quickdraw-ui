@@ -1,7 +1,7 @@
 // The dots of the board. They say that it moves, and how far one is away. Near a hand that draws or carries something,
 // they are brighter.
 import type { Pane, View } from "#board/view";
-import { Shapes } from "#engine/shape";
+import { putDots, Shapes } from "#engine/shape";
 import type { Color } from "#skin/skin";
 import { Glow } from "#web/board/glow";
 import { faded } from "#web/board/ink";
@@ -46,7 +46,7 @@ function fill(shapes: Shapes, step: number, { wide, high }: Pane, color: Color):
   shapes.clear();
   for (let top = 0; top < high + step; top += step) {
     const row = { x: -SIZE, y: top - SIZE, wide: wide + step + SIZE * 2, high: SIZE * 2 };
-    shapes.dots(row, { place: 0, fill: color, size: SIZE, step });
+    putDots(shapes, row, { place: 0, fill: color, size: SIZE, step });
   }
 }
 export class Dots {
@@ -83,7 +83,8 @@ export class Dots {
     const [left, top] = [glow.at[0] - first.x - FAR, glow.at[1] - first.y - FAR];
     const light = faded(hand, glow.share * BRIGHT);
     bright.clear();
-    bright.dots(
+    putDots(
+      bright,
       { x: left, y: top, wide: FAR * 2, high: FAR * 2 },
       { place: 0, fill: light, size: SIZE, step, isLight: true },
     );

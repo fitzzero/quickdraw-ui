@@ -94,6 +94,22 @@ it("goes from the angle in one look to that in another, step by step", () => {
   expect(turnedBetween(undefined, flat, 1)).toBe(turnedBetween(flat, flat, 0.5));
 });
 
+it("goes on from the angle that one sees when a wave comes before the last look has arrived", () => {
+  const [plain, other] = [{}, { round: 9 }].map((Left) =>
+    listOf(dress(Page, { ...LOOK, boxes: { Left } })),
+  ) as [Cells, Cells];
+  /** Right after somebody has pressed. */
+  const startsAt = (before: Cells, list: Cells, isWave: boolean): number =>
+    turnedBetween(before, list, 0, isWave).get(at)?.[0] ?? 0;
+  turnedBetween(turned, plain, 1 / 3);
+  expect(startsAt(plain, other, true)).toBeCloseTo(6);
+  // Today's glide begins as if that look had arrived.
+  expect(startsAt(plain, other, false)).toBe(0);
+  // Once it has, nothing of the one before it is left.
+  turnedBetween(undefined, plain, 1);
+  expect(startsAt(plain, other, true)).toBe(0);
+});
+
 it("carries its words from four degrees on, whichever way it looks", () => {
   expect(carriesWords(turnOf({ right: 3, up: 3 }))).toBe(false);
   expect(

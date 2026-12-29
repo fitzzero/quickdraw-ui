@@ -289,6 +289,23 @@ const Right: OwnLook = { ...Left, turned: { left: 9 } };
 
 `page.wear(evening)` puts another skin on an open page. From one look to another, that takes 300 ms, and nothing jumps. What somebody has typed and opened stays, and so does the place they have scrolled to. Whoever wants less motion gets it at once. So does everybody when the letters get another size, as with `page.wear(larger(evening, 1.5))`.
 
+With `from`, the new look comes as a wave from where somebody has pressed. What is close to that changes first, and after 0.9 seconds all of it has. A press in a drawing doesn't say where it was, but the window does, right before that:
+
+```ts
+import type { Skin } from "@fitzzero/quickdraw-ui/skin";
+import type { Playing } from "@fitzzero/quickdraw-ui/web";
+
+let from: readonly [x: number, y: number] | undefined;
+// With the keyboard, nobody presses anywhere, and everything changes at the same time.
+const listen = ({ detail, clientX, clientY }: MouseEvent): void => {
+  from = detail > 0 ? [clientX, clientY] : undefined;
+};
+addEventListener("click", listen, true);
+export const change = (page: Playing, look: Skin): void => page.wear(look, { from });
+```
+
+Whoever presses again before all of it has arrived goes on from what one sees then.
+
 `page.show(next, { skin })` brings another look along with the next page, in the same picture.
 
 `withFar(evening, { from, to })` from `/flesh` is the same look with another light far behind the page, such as one for the time of day. With `page.wear`, an open page glides there.

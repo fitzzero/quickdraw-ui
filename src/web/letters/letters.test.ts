@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Places } from "#engine/places";
-import { AWAY, BOX, CLIP, FRAGMENT } from "#engine/shader";
+import { AWAY, CLIP, COVERED, CROSS, FILLED, FRAGMENT } from "#engine/shader";
 import { SHAPE, Shapes } from "#engine/shape";
 import type { Letters as FontLetters } from "#skin/skin";
 import { rungOf } from "#web/letters/atlas";
@@ -67,7 +67,7 @@ describe("units and font probes", () => {
     expect(rungOf(600)).toBe(8);
 
     // Both fragment programs get box SDF, stroke, cross, and round-clip math from one place.
-    for (const shared of [AWAY, BOX, CLIP]) {
+    for (const shared of [AWAY, COVERED, CROSS, FILLED, CLIP]) {
       expect(FRAGMENT.includes(shared)).toBe(true);
       expect(BOARD_FRAGMENT.includes(shared)).toBe(true);
     }

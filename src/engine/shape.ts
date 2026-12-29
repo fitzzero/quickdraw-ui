@@ -34,6 +34,11 @@ export const LINK = 12;
 export const GLOW = 13;
 /** Corners and edges are kept in sixteenths of a pixel. */
 export const PARTS = 16;
+/**
+ * No store of pictures has so many rows. So a piece from this one on stands beside the store: a page on its way to another look
+ * still needs it, and others have its place.
+ */
+export const ASIDE = 4096;
 /** With this bit in its line, the edge of a box has gaps. It's free, because no edge is 2,048 pixels thick. */
 export const DOTTED = 0x8000;
 /** With this bit in its thickness, a shape only stands on the edge of a box, as its name does. */
@@ -149,13 +154,6 @@ export class Shapes {
       this.words[at + 8] = mask.isOnWhite ? 255 : 128;
     }
   }
-  /** All dots that stand in this box, as one shape. */
-  dots({ x, y, wide, high }: Rect, { place, fill, size, step, isLight }: Dotted): void {
-    const at = this.next(x, y, wide, high, place, DOTS);
-    // A small mistake would add up from dot to dot. So both are kept as they are.
-    [this.floats[at + 4], this.floats[at + 6]] = [step, size];
-    [this.words[at + 7], this.words[at + 8]] = [fill, isLight ? 1 : 0];
-  }
   /** Copies shapes that didn't change. Their places are counted from `place` on. */
   copy(from: Shapes, start: number, end: number, place: number): void {
     this.grow(end - start);
@@ -227,3 +225,14 @@ const kindOf = ({ isCrossed, isSoft }: Paint): number =>
   isSoft ? SOFT : isCrossed ? CROSSED : BOX;
 /** Two whole numbers below 65,536 in one. */
 export const pair = (low: number, high: number): number => ((low & 0xffff) | (high << 16)) >>> 0;
+/** All dots that stand in this box, as one shape. Only a board has those, so no other page loads this. */
+export function putDots(
+  shapes: Shapes,
+  { x, y, wide, high }: Rect,
+  { place, fill, size, step, isLight }: Dotted,
+): void {
+  const at = shapes.next(x, y, wide, high, place, DOTS);
+  // A small mistake would add up from dot to dot. So both are kept as they are.
+  [shapes.floats[at + 4], shapes.floats[at + 6]] = [step, size];
+  [shapes.words[at + 7], shapes.words[at + 8]] = [fill, isLight ? 1 : 0];
+}
