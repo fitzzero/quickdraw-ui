@@ -85,3 +85,25 @@ test("where the browser draws the page, all of them change with it", async ({ pa
   expect((await seen(page))[0]).toBe("#2aa87c");
 });
 
+test("without a graphics card, and while a program isn't ready, the browser has all of them", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(frames(page)).toHaveCount(0);
+  const before = await seen(page);
+  await page.evaluate(() => {
+    const card = document.querySelector("canvas")?.getContext("webgl2");
+    const lose = card?.getExtension("WEBGL_lose_context");
+    Object.assign(window, { giveBack: () => lose?.restoreContext() });
+    lose?.loseContext();
+  });
+  await expect(page.locator("canvas")).toBeHidden();
+  await expect(frames(page)).toHaveCount(ALL);
+  expect(await seen(page)).toEqual(before);
+  // They go on with the page there as well.
+  await set(page, { level: 0.25 });
+  await expect(page.getByRole("img", { name: "Meter, 25 %" })).toBeVisible();
+  await drawn(page);
+  expect((await svgIn(page, "Chart 2"))[1]).toBe(20);
+});
+

@@ -291,6 +291,8 @@ export class Player implements Stage {
           this.picture = undefined;
         }
         this.turn(false);
+        // What code draws gets its HTML in the next frame, and that's before the browser shows the page.
+        this.refresh();
       },
     };
     return new Easel(model, this.over.signal);
