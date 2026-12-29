@@ -81,6 +81,45 @@ describe("a name with an arrow in it, as an answer says it", () => {
     });
   });
 
+  it("is no name where these lines bring both ends, or where one end fits two boxes", () => {
+    const text = 'Home: screen\n  Checkout "→" Paid\n';
+    const pages = "add Checkout: screen\nadd Paid: screen\n";
+    for (const [line, ...says] of [
+      ["add Checkout → Paid: pays", "new arrow Checkout -> Paid: pays"],
+      ["Checkout → Paid", "new arrow Checkout -> Paid"],
+      // Files are a kind of box as well.
+      ["add Checkout → Paid: files", "new arrow Checkout -> Paid: files"],
+      [
+        "add Checkout → Paid\nremove Checkout → Paid",
+        ...["new arrow Checkout -> Paid", "the arrow Checkout -> Paid is gone"],
+      ],
+    ] as const) {
+      const told = tell(pages + line, text);
+      expect(told).toEqual(done("new Checkout: screen", "new Paid: screen", ...says));
+    }
+    const twice = `${text}  Save\n  Save "→" Paid\n\nShop: screen\n  Save\n\nPaid: screen\n\nHome.Save -> Paid\n`;
+    for (const line of ["add Save → Paid: pays", "Save → Paid", "remove Save → Paid"]) {
+      const wrong = ['"Save" fits 2 boxes: Home.Save, Shop.Save'];
+      expect(tell(line, twice)).toEqual({ did: [], wrong });
+    }
+  });
+
+  it("is no name where an arrow misses an end, so nobody gets a page in its place", () => {
+    const text = 'Home: screen\n  Checkout "→" Paid\n\nPaid: screen\n';
+    const arrow = "Checkout → Paid";
+    for (const line of [`add ${arrow}: pays`, `add ${arrow}: "pays"`, `add ${arrow}`, arrow]) {
+      expect(tell(line, text)).toEqual({ did: [], wrong: ['no box is called "Checkout"'] });
+    }
+  });
+
+  it("is one where a box goes into it, also beside pages that are called like its ends", () => {
+    const text = `${TEXT}\nCheckout: screen\n\nPaid: screen\n`;
+    for (const about of ["", ": button", ": 40 high"]) {
+      const says = `new New${about}, in Checkout → Paid`;
+      expect(tell(`add Checkout → Paid.New${about}`, text)).toEqual(done(says));
+    }
+  });
+
   it("stays in a sentence as somebody has written it", () => {
     for (const [open, close] of ['""', "“”", "„“", "‘’"] as const) {
       const said = `${open}See Checkout → Paid first${close}`;
