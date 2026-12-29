@@ -293,7 +293,7 @@ export interface Full {
   /** So much one sees of its side. */
   readonly thick?: number;
   /** By so many degrees it stands turned. */
-  readonly turned?: Turned;
+  readonly turned?: Turned | undefined;
 }
 /** A halo with its color. How much of that one sees says how strong it is. */
 export interface Shine {

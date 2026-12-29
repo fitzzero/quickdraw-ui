@@ -2,7 +2,7 @@
 // colors run, with a shadow or light around them, and what a page lies on. A box is one shape with all of that, so a
 // graphics card goes over each pixel once. A painter in software goes through the whole program for every pixel,
 // whatever it is. So this says each thing once, for all kinds.
-import { CLIPS, CROSS, GAPS, HEAD, type Program, vertexWith } from "#engine/shader";
+import { CLIP, CROSS, GAPS, HEAD, type Program, ROUNDED, vertexWith } from "#engine/shader";
 import { MORE, PICTURE, SHAPE } from "#engine/shape";
 import { ENDS, FADED, FAR, FAR_REACH, GROUND, RICH, SHADE } from "#flesh/numbers";
 
@@ -173,7 +173,8 @@ ${CROSS}
       color += halo * blurred() * (1.0 - body);
     }
   }
-${CLIPS}
+${ROUNDED}
+${CLIP}
 }`;
 
 export const PROGRAM: Program = {
