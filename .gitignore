@@ -24,3 +24,6 @@ test-results/
 # Claude Code's local files
 .claude/settings.local.json
 .claude/worktrees/
+
+# What npm gets, as `bun run package` makes it
+/npm/

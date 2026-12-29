@@ -71,7 +71,7 @@ export class Ink implements Pen {
   }
 
   /** Set by whoever draws the pages: what stands behind a box that can be there any number of times. */
-  behind: Pen["behind"];
+  behind?: NonNullable<Pen["behind"]>;
   /** A part used again says so with its edge. */
   isDotted({ box }: Cell): boolean {
     return box.same !== undefined;

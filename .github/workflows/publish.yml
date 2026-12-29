@@ -1,0 +1,120 @@
+name: Publish
+
+# Sends the package to npm with each release: https://www.npmjs.com/package/@fitzzero/quickdraw-ui
+# `main` only changes with a release. Whoever cut it has given it a number, and what npm has already never goes out again.
+#
+# npm lets this file publish, by its name, and there is no token in this repository. So whoever gives the file another name
+# tells npm as well: see docs/releasing.md. For the same reason, everything here is pinned by its commit.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One after the other, and never half of one.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Is this version new? Until somebody has published the package by hand once, the answer is no, and all stays green.
+  ask:
+    # By hand, one can choose any branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.npm.outputs.version }}
+      is-new: ${{ steps.npm.outputs.is-new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - id: npm
+        run: node scripts/on-npm.ts
+
+  # Makes the package and tries it. No cache: what another run has left behind never gets into it.
+  package:
+    needs: ask
+    if: needs.ask.outputs.is-new == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+
+      - run: bun install --frozen-lockfile --ignore-scripts
+
+      - run: bun run package
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm
+          path: npm
+          if-no-files-found: error
+          retention-days: 7
+
+  # Only this job may publish, and none of our code runs in it.
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # With this, npm knows which workflow asks, and signs where the package comes from.
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # As in .nvmrc, which isn't here.
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm
+          path: npm
+
+      # Older ones don't know how to publish without a token.
+      - name: Is this npm 11.5.1 or newer?
+        run: |
+          current="$(npm --version)"
+          echo "npm $current"
+          printf '%s\n' 11.5.1 "$current" | sort --version-sort --check
+
+      - run: |
+          npm publish ./npm --access public --provenance || {
+            echo '::error::npm did not take it. "When Publish is red" in docs/releasing.md says what to do.'
+            exit 1
+          }
+
+  tag:
+    needs: [ask, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.ask.outputs.version }}
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA"

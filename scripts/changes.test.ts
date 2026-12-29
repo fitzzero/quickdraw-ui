@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const SCRIPT = resolve("scripts/changes.ts");
 const OLD =
@@ -21,6 +21,7 @@ beforeEach(() => {
   git(["init", "--quiet", "--initial-branch=release/2026.12.2"]);
   write("CHANGELOG.md", OLD);
   write("changes/README.md", "What goes in here.\n");
+  write("package.json", '{\n  "name": "ours",\n  "version": "0.3.0"\n}\n');
 });
 afterEach(() => rmSync(folder, { recursive: true }));
 
@@ -43,6 +44,15 @@ const run = (...args: readonly string[]): string =>
     stdio: "pipe",
   });
 const log = (): string => readFileSync(join(folder, "CHANGELOG.md"), "utf8");
+/** Cuts a release out of one change with these lines. Gives its number, which stands in two places. */
+function cut(release: string, lines: string): string | undefined {
+  write("changes/one.md", lines);
+  run(release);
+  const [, number] =
+    /"version": "(.+)"/.exec(readFileSync(join(folder, "package.json"), "utf8")) ?? [];
+  expect(log()).toContain(`## [${release}], version ${number}\n\n${lines}`);
+  return number;
+}
 
 it("puts what is new under the release, the newest first, and takes the files away", () => {
   merge(10, "changes/bars.md", "- **Bars.** They came first.\n");
@@ -52,7 +62,7 @@ it("puts what is new under the release, the newest first, and takes the files aw
 
 The newest first.
 
-## [2026.12.2]
+## [2026.12.2], version 0.3.0
 
 - **Arrows.** They came last.
 - \`head\` is gone.
@@ -75,7 +85,7 @@ The newest first.
   write("changes/next.md", "- **Next.** For the next one.\n");
   run("2026.12.3");
   expect(log()).toContain(
-    "\n\n## [2026.12.3]\n\n- **Next.** For the next one.\n\n## [2026.12.2]\n\n- **Late",
+    "\n\n## [2026.12.3], version 0.3.1\n\n- **Next.** For the next one.\n\n## [2026.12.2], version 0.3.0\n\n- **Late",
   );
 });
 
@@ -85,6 +95,49 @@ it("says nothing twice, in the log or in the files that wait for it", () => {
   const lines = texts.flatMap((path) => readFileSync(path, "utf8").split("\n"));
   const says = lines.filter((line) => line.startsWith("- "));
   expect(says.filter((line, k) => says.indexOf(line) !== k)).toEqual([]);
+});
+
+describe("the number of a release", () => {
+  const FIX = "- **Bars.** They are thinner.\n";
+  const ASKS = "- **Bars.** They are gone.\n- **To change:** write `lines` for `bars`.\n";
+  beforeEach(() => merge(10, "bars.ts", "export const bars = 3;\n"));
+
+  it("goes up in the middle when an app has to change something, and else at the end", () => {
+    // The first one is what stands in package.json, whatever is in it.
+    expect(cut("2026.12.3", ASKS)).toBe("0.3.0");
+    expect(cut("2026.12.4", FIX)).toBe("0.3.1");
+    expect(cut("2026.12.5", ASKS)).toBe("0.4.0");
+    expect(cut("2027.1.1", FIX)).toBe("0.4.1");
+  });
+  it("goes up once for a release, also when more comes into it later", () => {
+    cut("2026.12.3", FIX);
+    expect(cut("2026.12.4", FIX)).toBe("0.3.1");
+    expect(cut("2026.12.4", "- **Dots.** One more.\n")).toBe("0.3.1");
+    expect(cut("2026.12.4", ASKS)).toBe("0.4.0");
+    expect(cut("2026.12.4", "- **Lines.** The last one.\n")).toBe("0.4.0");
+    expect(log().match(/2026\.12\.4/g)).toHaveLength(1);
+  });
+  it("counts, and doesn't compare letters", () => {
+    write("package.json", '{ "version": "0.9.9" }');
+    cut("2026.12.3", FIX);
+    expect(cut("2026.12.4", FIX)).toBe("0.9.10");
+    expect(cut("2026.12.5", FIX)).toBe("0.9.11");
+    expect(cut("2026.12.6", ASKS)).toBe("0.10.0");
+  });
+  it("is the one that somebody has written into package.json, when that is higher", () => {
+    cut("2026.12.3", FIX);
+    write("package.json", '{ "version": "1.0.0" }');
+    expect(cut("2026.12.4", ASKS)).toBe("1.0.0");
+    // From there on, `^1.0.0` takes everything up to 2.0.0.
+    expect(cut("2026.12.5", FIX)).toBe("1.0.1");
+    expect(cut("2026.12.6", ASKS)).toBe("2.0.0");
+  });
+  it("is the name of each release, once package.json has a name there", () => {
+    write("package.json", '{ "version": "2026.12.3" }');
+    expect(cut("2026.12.3", FIX)).toBe("2026.12.3");
+    expect(cut("2026.12.4", ASKS)).toBe("2026.12.4");
+    expect(cut("2027.1.1", FIX)).toBe("2027.1.1");
+  });
 });
 
 it("asks which release it is when nobody says so", () => {
