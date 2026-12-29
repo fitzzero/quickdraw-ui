@@ -62,6 +62,21 @@ it("is a flat plan from right above", () => {
   expect(wide / deep).toBeCloseTo(WIDE / DEEP, 2);
 });
 
+it("leaves more room around the floor for larger names", () => {
+  const low = { x: 0, y: 0, wide: 900, high: 300 };
+  const roomWith = (name: number): readonly [above: number, below: number] => {
+    const gaze = new Gaze(FRONT);
+    gaze.move(low, true, name);
+    const { y, high } = floorIn(gaze.eye(false));
+    return [y, low.high - y - high];
+  };
+  const [above, below] = roomWith(0);
+  expect(roomWith(22)).toEqual([above, below]);
+  const large = roomWith(44);
+  expect(large[0] / above).toBeCloseTo(2, 1);
+  expect(large[1] / below).toBeCloseTo(2, 1);
+});
+
 it("never gets so low that a roof is above the eye", () => {
   const gaze = new Gaze({ around: 10, above: 2 });
   gaze.move(ROOM, true);

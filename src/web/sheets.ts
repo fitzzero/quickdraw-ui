@@ -2,9 +2,10 @@
 // so there can be one page in each. A build may have put them there already.
 import type { Filled } from "#draw/fill";
 import { type Page, prepare } from "#engine/page";
-import { inDark, inLight, type Skin } from "#skin/skin";
+import { inDark, inLight, larger, type Skin } from "#skin/skin";
 import { MADE, madeBy } from "#twin/made";
-import { sheetHtml, sheetsOf } from "#twin/write";
+import { sheetHtml, sheetsOf } from "#twin/sheets";
+import { LetterSize } from "#web/letter-size";
 
 /** The page that is in an element already. Before 0.3, it didn't say who has made it. */
 const THERE = `:scope > [${MADE}],:scope > .b0`;
@@ -14,13 +15,36 @@ export class Sheets {
   readonly night = matchMedia("(prefers-color-scheme: dark)");
   private readonly root: HTMLElement;
   private readonly home: Document | ShadowRoot;
-  constructor(root: HTMLElement) {
+  readonly letters: LetterSize;
+  /** These sheets are for letters so many times as large as usual. Those from a build are always for the usual ones. */
+  private by = 1;
+  /** `onLetters` comes when somebody may want others. */
+  constructor(root: HTMLElement, onLetters: () => void) {
     this.root = root;
     this.home = root.getRootNode() as Document | ShadowRoot;
+    this.letters = new LetterSize(root, onLetters);
   }
-  /** The page in the side of the skin that the browser takes right now. */
-  pageIn({ drawing, screen }: Filled, skin: Skin): Page {
-    return prepare(drawing, screen, this.night.matches ? inDark(skin) : inLight(skin));
+  /** Whether they're for letters as large as somebody wants them right now. */
+  get isInSize(): boolean {
+    return this.by === this.letters.by;
+  }
+  /**
+   * Whether this page only needs other colors and sizes for another skin. With letters of another size, others of its boxes
+   * scroll, and what is in those stands one step further in. And a build has written it for the usual ones.
+   */
+  keeps({ skin: now }: Page, skin: Skin): boolean {
+    return this.isInSize && (now.larger ?? 1) === (skin.larger ?? 1) * this.by;
+  }
+  /** These are for nobody any more. So the page is written anew with the next state that it shows. */
+  drop(): void {
+    this.by = 0;
+  }
+  /**
+   * The page in the side of the skin that the browser takes right now, and for the letters of these sheets. `by` is for
+   * whoever is about to write others.
+   */
+  pageIn({ drawing, screen }: Filled, skin: Skin, by = this.by): Page {
+    return prepare(drawing, screen, sized(this.night.matches ? inDark(skin) : inLight(skin), by));
   }
   /**
    * Hands on the page that somebody begins to play. One that is in the element already goes with its sheets when another
@@ -44,13 +68,20 @@ export class Sheets {
   }
   /** Writes the sheets for a page, unless they're there. They hold both sides of the skin. */
   open({ drawing, screen }: Filled, skin: Skin): void {
-    if (this.find("data-qd").length > 0) {
+    const [there] = this.find("data-qd");
+    if (there) {
+      // Those that a page has left behind say for which letters they are, unless it's for the usual ones.
+      this.by = Number(there.dataset["qd"]) || 1;
       return;
     }
     const { home } = this;
     const made = document.createElement("template");
-    const page = prepare(drawing, screen, skin);
+    this.by = this.letters.by;
+    const page = prepare(drawing, screen, sized(skin, this.by));
     made.innerHTML = sheetsOf(page, drawing, sheetHtml).join("");
+    if (this.by !== 1) {
+      made.content.firstElementChild?.setAttribute("data-qd", `${this.by}`);
+    }
     (home instanceof Document ? home.head : home).append(made.content);
   }
   /** The same page puts on another skin. */
@@ -92,3 +123,4 @@ export class Sheets {
     }
   }
 }
+const sized = (skin: Skin, by: number): Skin => (by === 1 ? skin : larger(skin, by));

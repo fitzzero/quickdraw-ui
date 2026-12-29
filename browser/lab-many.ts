@@ -16,11 +16,11 @@ const part = (at: number): string => `Part ${at}: row
   Wait: text "One moment", only in busy
 `;
 const { tree } = readText(lines(30, page) + lines(90, part));
-/** Each page that somebody lays out gets a shadow root of its own, and so does the lab itself. */
+/** Each page that somebody lays out gets an open shadow root of its own, and so does the lab itself. */
 let laid = 0;
 const { attachShadow } = Element.prototype;
 Element.prototype.attachShadow = function count(how): ShadowRoot {
-  laid++;
+  laid += how.mode === "open" ? 1 : 0;
   return attachShadow.call(this, how);
 };
 const element = document.getElementById("app") as HTMLElement;

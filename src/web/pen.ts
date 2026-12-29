@@ -16,7 +16,7 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
   const readLong = newReader(twin, ruler.bar);
   const face = facePen(twin, pictures);
 
-  const writeField = (part: Part, cell: Cell, own: Color, shapes: Shapes): void => {
+  const writeField = (part: Part, cell: Cell, color: Color, shapes: Shapes): void => {
     const field = twin.fields.elementAt(part, cell.at);
     // The one with the focus shows its words by itself, with the cursor in them.
     if (field.matches(":focus")) {
@@ -29,7 +29,7 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
     // It shows what it asks for, in a color for that. No other color glides to this one, as in the style sheets.
     const isDead = isOff(cell, part.given[cell.at]) && hasOffInk(cell);
     const hint = isDead ? look.off.ink : skin.paper.hint;
-    const ink = isEmpty ? hint : own;
+    const ink = isEmpty ? hint : color;
     if (isRolling(cell) && !(isEmpty && upTo !== undefined)) {
       const typed = readLong(part, cell);
       const spot = { x: x + padX + typed.inset, y: y + padY + typed.first * letters.line };
@@ -38,9 +38,10 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
     }
     // This is one line, whatever stands in the drawing. In a field that grows, it's the first one.
     const words = (isEmpty ? field.placeholder : field.value).replaceAll(/[\r\n]/g, "");
+    const own = isEmpty ? { ...letters, size: letters.size * twin.fields.hintBy(field) } : letters;
     const top = isRolling(cell) ? padY : (high - letters.line) / 2;
     const spot = { x: x + padX, y: y + top, place: rolls, room: wide - padX * 2 };
-    pictures.put({ words, letters, ink }, spot, shapes);
+    pictures.put({ words, letters: own, ink }, spot, shapes);
   };
   const writeWords = (part: Part, cell: Cell, ink: Color, shapes: Shapes): void => {
     const { padX, padY, lead, words: letters } = cell.look;

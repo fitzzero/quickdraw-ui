@@ -2,7 +2,7 @@
 import type { Id } from "#engine/list";
 import type { Point, Rect } from "#engine/shape";
 import type { Heard, Live, SketchRoom, OwnSketch, Stance } from "#engine/sketch";
-import { FRONT, Gaze, HOME } from "#scene/gaze";
+import { FRONT, Gaze, HOME, nameHigh } from "#scene/gaze";
 import type { SceneOptions, SceneStand } from "#scene/given";
 import { type Doing, Hands } from "#scene/hands";
 import { hasOtherThings, isOwn, looksOther, type Own } from "#scene/own";
@@ -111,7 +111,8 @@ export class Living implements Live, Doing {
     const isAtOnce = room.isCalm || !last;
     this.room = room;
     this.look(room, isAtOnce);
-    gaze.move(area, isAtOnce || last.wide !== room.wide || last.high !== room.high);
+    const isOther = isAtOnce || last.wide !== room.wide || last.high !== room.high;
+    gaze.move(area, isOther, nameHigh(given, room));
     shown.follow(given, room, this.isOld);
     this.isOld = false;
     const isFlying = gaze.advance(after, room.isCalm ? NOWHERE : this.leanIn(room));

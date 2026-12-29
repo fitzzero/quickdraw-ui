@@ -14,6 +14,7 @@ import {
 } from "#draw/index";
 import { type Page, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
+import { larger } from "#skin/skin";
 import { colors, hands, sizes } from "#twin/css";
 import { SHOWS } from "#twin/shown";
 
@@ -247,4 +248,27 @@ it("lets scrollers shrink inside a capped dialog, and treats a dialog's height a
   expect(ruleFor(ask, "Ask")).toContain("max-height:min(480px,100%)");
   expect(ruleFor(ask, "Ask")).not.toContain("height:480px");
   expect(ruleFor(ask, "Choices")).toContain("flex:0 1 auto;min-height:0");
+});
+
+it("lets a row go on in a new line with larger letters, and a height be only the least", () => {
+  const tree = drawing({
+    Home: screen({
+      Bar: row.high(64)({ Rank: text("1").wide(40), Name: text("Ada").rest, Go: button("Go") }),
+      Side: column.wide(280).over("Home").at("left")({ Menu: text("Menu") }),
+    }),
+  });
+  const ruleIn = (by: number, name: string): string =>
+    ruleFor(prepare(tree, "Home", larger(bones, by)), name);
+  expect(ruleIn(1, "Bar")).toContain("flex:none;height:64px;");
+  expect(ruleIn(1, "Bar")).not.toContain("wrap");
+  expect(ruleIn(2, "Bar")).toContain("flex:none;min-height:128px;");
+  expect(ruleIn(2, "Bar")).toContain("flex-direction:row;flex-wrap:wrap;");
+  expect(ruleIn(1, "Name")).toContain("min-width:0");
+  expect(ruleIn(2, "Name")).toContain("min-width:min(100%,192px)");
+  // Neither is wider than all of the row.
+  for (const name of ["Rank", "Go"]) {
+    expect(ruleIn(1, name), name).toContain("flex:none;");
+    expect(ruleIn(2, name), name).toContain("flex:none;max-width:100%;");
+  }
+  expect(ruleIn(2, "Side")).toContain("width:560px;max-width:min(100%,max(280px,100% - 56px))");
 });

@@ -3,6 +3,7 @@
 import type { Program } from "#engine/shader";
 import { isHidden, newPainter, type WebPainter } from "#web/painter";
 
+export { Foreign } from "#web/foreign";
 export type { WebPainter } from "#web/painter";
 
 /** So many times it tries a fresh canvas when a busy browser refuses WebGL2 at first. */
@@ -10,7 +11,7 @@ const [TRIES, PAUSE] = [4, 250];
 
 /** The page that is painted on it. */
 export interface Model {
-  /** Nobody wants a picture, only HTML. */
+  /** Nobody wants a picture, only HTML. So it is once somebody else has written into that. */
   readonly isPlain: () => boolean;
   readonly program: () => Program | undefined;
   /** There's a new painter. */
