@@ -2,9 +2,10 @@
 // same as a part which is on the board already. And what the board says about the same box on other pages.
 import { type Alike, alikeTo, giveThem } from "#board/alike";
 import { canLift, lift } from "#board/lift";
+import { tiedAsSeen } from "#board/ties";
 import { Work } from "#board/work";
 import type { Change } from "#bones/act";
-import { entryAt } from "#bones/address";
+import { entryAt, nameIn } from "#bones/address";
 import { entries, isForPages, type Tree } from "#bones/tree";
 
 /** A part on the board, and the box that shows it in its old place. */
@@ -19,6 +20,8 @@ export interface AllMade {
   readonly made: readonly Made[];
   /** What stood in a box that shows another one's part now is in there: from the old address to the new one. */
   readonly moved: ReadonlyMap<string, string>;
+  /** Those that could be parts, but something on a page would stand elsewhere then. */
+  readonly stays: readonly string[];
 }
 export const canLiftSome = (tree: Tree, paths: readonly string[]): boolean =>
   paths.some((path) => canLift(tree, path));
@@ -26,12 +29,12 @@ export const canLiftSome = (tree: Tree, paths: readonly string[]): boolean =>
 export function liftAll(tree: Tree, paths: readonly string[]): AllMade {
   const work = new Work(tree);
   const made: Made[] = [];
+  const stays: string[] = [];
   const moved = new Map<string, string>();
   for (const { path } of entries(tree).filter((one) => paths.includes(one.path))) {
     const at = work.nowAt(path);
     const twin = canLift(work.tree, at) ? twinOf(work.tree, at) : undefined;
-    if (twin !== undefined) {
-      giveThem(work, twin, [at]);
+    if (twin !== undefined && showsTwin(work, twin, at)) {
       moved.set(at, twin);
       made.push({ part: twin, from: at, ...(entryAt(tree, twin) && { wasThere: true }) });
       work.given.set(path, twin);
@@ -42,10 +45,29 @@ export function liftAll(tree: Tree, paths: readonly string[]): AllMade {
       lifted.changes.forEach((one) => work.do(one));
       made.push({ part: lifted.part, from: at });
       work.given.set(at, lifted.part);
+    } else if (canLift(work.tree, at)) {
+      stays.push(path);
     }
   }
-  return work.isStuck ? { changes: [], made: [], moved } : { changes: work.changes, made, moved };
+  return work.isStuck
+    ? { changes: [], made: [], moved, stays }
+    : { changes: work.changes, made, moved, stays };
 }
+/**
+ * Lets a box show the part that says the same. When its page shows that one already, what stands at a box in here could go to the
+ * one in there. Then nothing happens, and this box gets a part of its own.
+ */
+function showsTwin(work: Work, twin: string, at: string): boolean {
+  const next = new Work(work.tree);
+  giveThem(next, twin, [at]);
+  if (next.isStuck || tiedAsSeen(work.tree, next.tree).length > 0) {
+    return false;
+  }
+  next.changes.forEach((one) => work.do(one));
+  return true;
+}
+export const saysStays = (path: string): string =>
+  `"${nameIn(path)}" stays in its page. Something stands at a box in there, and the page shows that box twice.`;
 /** The part on the board that says the same as this box. */
 function twinOf(tree: Tree, path: string): string | undefined {
   const own = entryAt(tree, path);

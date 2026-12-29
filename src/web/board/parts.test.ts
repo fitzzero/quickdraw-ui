@@ -133,6 +133,29 @@ Shop: screen, 390 x 844
   expect(surface.copy.shown.boxes).toHaveLength(4);
 });
 
+it("leaves a box in its page when a menu at a button in there would go elsewhere, and says why", () => {
+  const { surface, asked, said } = open(`Home: screen, 390 x 844
+  First: same as Home.Second
+  Second: row
+    More: button
+  Menu: over Home, below More
+    Leave: button
+  Foot: row
+    Go: button
+`);
+  const before = textOf(surface);
+  surface.pick("Home.Second");
+  makeParts(surface);
+  const WHY =
+    '"Second" stays in its page. Something stands at a box in there, and the page shows that box twice.';
+  expect([textOf(surface), said, asked()]).toEqual([before, [WHY], undefined]);
+  // The others are parts all the same.
+  surface.take(["Home.Second", "Home.Foot"]);
+  makeParts(surface);
+  expect(said).toEqual([WHY, WHY]);
+  expect(textOf(surface)).toContain("  Foot: same as Foot\n");
+});
+
 it("leaves a page as it is while somebody else is at work in it, and asks once more for that one", () => {
   const { surface, asked, said } = open();
   surface.pick("Home.Card");
