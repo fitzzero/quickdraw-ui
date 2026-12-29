@@ -342,7 +342,7 @@ it("writes the last rows where a page opens at the end of its list", () => {
 });
 
 it("follows the device when the skin knows the dark", () => {
-  const both = write(said(), bones).head;
+  const { head: both, sheets } = write(said(), bones);
   expect(both.match(/<style[^>]*>/g)).toEqual([
     "<style data-qd>",
     '<style data-qd media="not all and (prefers-color-scheme:dark)">',
@@ -350,10 +350,21 @@ it("follows the device when the skin knows the dark", () => {
     '<style data-qd data-colors media="not all and (prefers-color-scheme:dark)">',
     '<style data-qd data-colors media="(prefers-color-scheme:dark)">',
   ]);
-  const light = write(said(), inLight(bones)).head;
-  expect(light.match(/<style[^>]*>/g)).toEqual([
+  // As data, they're the same ones in the same order.
+  expect(sheets.map(({ rules: _rules, ...about }) => about)).toEqual([
+    ...[{}, { when: "day" }, { when: "night" }],
+    ...[
+      { when: "day", isColors: true },
+      { when: "night", isColors: true },
+    ],
+  ]);
+  const inside = [...both.matchAll(/<style[^>]*>\n([^]*?)\n<\/style>/g)].map(([, rules]) => rules);
+  expect(sheets.map(({ rules }) => rules)).toEqual(inside);
+  const light = write(said(), inLight(bones));
+  expect(light.head.match(/<style[^>]*>/g)).toEqual([
     "<style data-qd>",
     "<style data-qd>",
     "<style data-qd data-colors>",
   ]);
+  expect(light.sheets.map(({ when }) => when)).toEqual([undefined, undefined, undefined]);
 });

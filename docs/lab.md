@@ -86,7 +86,7 @@ for (const { says, text } of statesAsText({ dinner: Dinner }, "Dinner")) {
 }
 ```
 
-That's each state as [short text](short-text.md), with only what is there in it. It's about a fifth as long as the same in HTML. `statesAsText(drawings, "Home", "phone")` is for the page on a phone. Where a part stands in there that is a part of its own, the text says `same as`, and one asks for that one by its name.
+That's each state as [short text](short-text.md), with only what is there in it. It's about a fifth as long as the same in HTML. `statesAsText(drawings, "Home", { on: "phone" })` is for the page on a phone. Where a part stands in there that is a part of its own, the text says `same as`, and one asks for that one by its name.
 
 ## What it doesn't show
 

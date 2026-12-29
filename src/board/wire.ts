@@ -159,7 +159,7 @@ export interface Word {
   /** By the server's clock, in milliseconds since 1970. */
   readonly when: number;
 }
-/** What people and agents say to each other, beside the drawing. */
+/** What people and agents say to each other, beside the drawing. As in a `Wire`, whatever comes later is optional. */
 export interface Talk {
   /** All threads, at first and each time that one is new or has changed. The one with the newest word comes first. */
   threads(heard: (threads: readonly Thread[]) => void): () => void;
@@ -178,7 +178,7 @@ export interface Talk {
   change(thread: string, to: { readonly title?: string; readonly isDone?: boolean }): Promise<void>;
 }
 
-/** The board's only door to the outside. An app writes it once. */
+/** The board's only door to the outside. An app writes it once. So whatever comes in here later is optional. */
 export interface Wire {
   /** The name of this open page. Its strokes, its hand and its undo go by it. */
   readonly page: string;

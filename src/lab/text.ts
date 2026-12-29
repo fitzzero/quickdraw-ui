@@ -5,7 +5,6 @@ import { join, partOf, whole, writtenAt } from "#bones/address";
 import { withFacts } from "#bones/anew";
 import { writeText } from "#bones/text";
 import type { Box, Tree } from "#bones/tree";
-import type { Asked } from "#lab/address";
 import { aloneFor, isOtherPart, looksFor } from "#lab/alone";
 import type { Look } from "#lab/looks";
 import { appOf, type Drawings } from "#lab/pieces";
@@ -23,7 +22,7 @@ export interface StateAsText {
 export function statesAsText(
   drawings: Drawings,
   name: string,
-  device: Asked["device"] = "desk",
+  { on: device = "desk" }: { readonly on?: "desk" | "phone" | undefined } = {},
 ): readonly StateAsText[] {
   const app = appOf(drawings);
   const piece = app.called(name);

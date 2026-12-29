@@ -106,4 +106,5 @@ writeFileSync("drawing.ts", writeCode(tree));
 - **`text` is the board as text,** such as `start().text` of [a `Room`](server.md#on-the-server-a-room). Ctrl+C on a board copies its pages as such a text, too.
 - **`wrong` says what couldn't be read,** and in which line. That isn't in the drawing then, so look at it first.
 - **A small name gets a capital letter:** `save` on the board is `Save` in the file, where small words are those of `fill`. Arrows, places and parts go along. For whatever else names a box, `addressInCode(tree, "Home.save")` from `/code` says how it's called there: for the steps of a walk, a note, or a look.
+- **For a package that isn't called ours,** such as a copy of it, there's `writeCode(tree, { from: "./draw" })`.
 - **Back again,** `readCode(ts, code)` reads such a file, with `import ts from "typescript"`. It gives a `tree` and `wrong` as well, and never runs anything in the file. `writeText(tree)` is a board again.

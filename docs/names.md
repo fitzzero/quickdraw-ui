@@ -164,6 +164,7 @@ What an app can import, and through which door. The door is what stands behind t
 /skin       Skin            type
 /skin       withoutNames    function
 /solid      dress           function
+/twin       Sheet           type
 /twin       write           function
 /twin       Written         type
 /unstable   BoardRuler      type

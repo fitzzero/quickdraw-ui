@@ -205,6 +205,7 @@ const html = `<head>${head}</head><body><div id="app" class="qd">${body}</div></
 
 It has to be what `show` says for the first state, in the same skin. `write` needs no browser, and there is no script in what it writes.
 
+- **`sheets` are the same style sheets as `head`, but as data,** for whoever writes their elements themselves, for instance with another `media`. Each has its `rules`, and says with `when` whether it's only for the day or the night. Its element needs `data-qd`, and `data-colors` as well where `isColors` is true. By that, `play` finds it.
 - **Whatever one sees stays.** A picture that the browser has loaded already is there until the engine draws it itself.
 - **So does what somebody has typed.** Code hears of it with `onType` as soon as it's there.
 - **After a reload, the page begins where somebody was:** `play(element, chats, { skin: bones, at: history.state })`, with what `page.place()` has said before. Whoever has scrolled, pressed or typed before the script came stays where they are.

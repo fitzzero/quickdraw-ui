@@ -46,7 +46,7 @@ export default dress(Drawing, {
 });
 ```
 
-- **A color is `0xRRGGBBAA`,** and all sizes are pixels.
+- **A color is `0xRRGGBBAA`,** and all sizes are pixels. The compiler only knows that it's a number. So `0xffb454`, without the last two digits, is one as well: a green that one can see through.
 - **`kinds`** says how all buttons look, and **`boxes`** is for a single box, by its name.
 - **In the bones, a box in a box has a darker ground.** `depths: [0]` takes that away from all of them.
 - **A look can't ask for a state.** So what looks different in one is a box of its own, such as `Late: text("Water it today").onlyIn("late")`, and gets its own line in `boxes`.
