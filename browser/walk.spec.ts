@@ -4,7 +4,7 @@ import { expect, type Locator, type Page, test } from "playwright/test";
 import { WALK } from "../demo/board/walk";
 import { Board, middleOf, openDrawn } from "./board";
 import { countIn, type Counts, now, PICTURE } from "./counts";
-import { focus, nothingFor } from "./waits";
+import { enter, nothingFor } from "./waits";
 
 interface Rect {
   readonly x: number;
@@ -64,8 +64,7 @@ async function hold(page: Page, key: string): Promise<void> {
 
 test("keys alone go through a drawing, back, and to the board again", async ({ page }) => {
   await open(page);
-  await focus(start(page));
-  await page.keyboard.press("Enter");
+  await enter(start(page));
   await expect(count(page)).toHaveText("1 of 9");
   await expect(words(page)).toHaveText(/^Ada and Ben have the same chat open/);
   // Nothing else is around the board.
