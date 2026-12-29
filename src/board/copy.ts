@@ -16,7 +16,7 @@ import {
 import { wrongMake } from "#board/check";
 import { refusedAnswer } from "#board/limits";
 import { type MakeOptions, makingOf } from "#board/making";
-import { isNewer, LOAD_AGAIN } from "#board/stored";
+import { isNewer, shownOf, whyOld } from "#board/stored";
 import { type Moved, now } from "#board/stroke";
 import {
   type AppliedStep,
@@ -28,6 +28,7 @@ import {
   droppedOfMine,
   EMPTY_TREE,
   idFor,
+  isStillTaken,
   KEEP,
   keepPending,
   lostBoxSentence,
@@ -39,6 +40,7 @@ import {
   pushDroppedPriors,
   readStartTree,
   rememberIds,
+  renumbered,
   replayPendingUnit,
   runOf,
   sameAsShownHead,
@@ -56,6 +58,8 @@ import { type Answer, change } from "#bones/change";
 type Tree = Answer["tree"];
 
 const isStill = (path: string): string => path;
+/** So often a stroke goes out with other names. A page that is out there never asks a server the same without end. */
+const MOST_TRIES = 100;
 
 /** A page's local view of a shared board. */
 export class Copy {
@@ -116,7 +120,7 @@ export class Copy {
    */
   open(said: Start): string | undefined {
     this.came = isStill;
-    const start = startFor(this.page, said);
+    const start = startFor(this.page, shownOf(said));
     const wasOpened = this.opened;
     const oldN = this.n;
     const rolledBack =
@@ -161,7 +165,7 @@ export class Copy {
 
   /** Performs one local stroke at once and queues it as its own unit for the server. */
   make(changes: readonly Change[], beside?: Beside, options: MakeOptions = {}): Answer {
-    const bad = this.isOld ? LOAD_AGAIN : wrongMake(changes, beside, options.undoes);
+    const bad = whyOld(this) ?? wrongMake(changes, beside, options.undoes);
     const { answer, made } =
       bad === undefined
         ? makingOf(this, changes, beside, options)
@@ -225,15 +229,18 @@ export class Copy {
     if (answer.moved.size > 0) {
       this.movedSince.push(answer.moved);
     }
-    const patched = tryFastForeignHear(
-      oldSure,
-      this.sure,
-      answer.moved,
-      stroke,
-      this.mine,
-      this.alreadyInSure,
-      this.shown,
-    );
+    // On a page that is too old for its board, one doesn't see all that waits. So nothing there takes the short way.
+    const patched = this.isOld
+      ? undefined
+      : tryFastForeignHear(
+          oldSure,
+          this.sure,
+          answer.moved,
+          stroke,
+          this.mine,
+          this.alreadyInSure,
+          this.shown,
+        );
     if (patched) {
       this.shown = patched;
       this.came = (path) => now(path, answer.moved);
@@ -245,21 +252,20 @@ export class Copy {
   /** Handles the answer to `send(sent)`, including a retried stroke already in `sure`. */
   ack(id: string, reply: Reply): string | undefined {
     this.came = isStill;
-    if (reply.isTaken) {
+    const target = this.mine.find((one) => one.id === id);
+    if (reply.isTaken && (target?.tries ?? 0) < MOST_TRIES) {
       return this.refused(id, true);
     }
     if (reply.n === undefined) {
-      const target = this.mine.find((one) => one.id === id);
-      const fallback = missingAddNotice(reply, target?.tracked);
-      return this.refused(id, false) ?? fallback;
+      const [why] = reply.isTaken ? reply.wrong : [missingAddNotice(reply, target?.tracked)];
+      return this.refused(id, false) ?? why;
     }
     if (reply.n <= this.n) {
       const popped = this.popMineById(id);
       return popped ? this.reconcile([], [], []) : undefined;
     }
-    const found = this.mine.find((one) => one.id === id);
-    if (found) {
-      found.confirmedN = reply.n;
+    if (target) {
+      target.confirmedN = reply.n;
     }
     if (this.inFlight?.id === id) {
       this.acknowledged = true;
@@ -269,11 +275,8 @@ export class Copy {
 
   /** Nothing of this stroke was done. When a name was taken, it goes again with the next free name. */
   refused(id: string, isTaken: boolean): string | undefined {
-    const sentAt = this.inFlight?.id === id ? this.inFlight.at : undefined;
     if (isTaken) {
-      this.clearInFlight(id);
-      this.requeueTaken(id, sentAt);
-      return this.reconcile([], [], []);
+      return this.taken(id);
     }
     const dropped = droppedOfMine(this.mine, id);
     if (this.inFlight && dropped.has(this.inFlight.id)) {
@@ -293,10 +296,13 @@ export class Copy {
     }
   }
 
-  private requeueTaken(id: string, sentAt: number | undefined): void {
+  /** The same stroke goes out once more, with other names. */
+  private taken(id: string): string | undefined {
     const found = this.mine.find((one) => one.id === id);
+    const sent = this.inFlight?.id === id ? this.inFlight : undefined;
+    this.clearInFlight(id);
     if (!found) {
-      return;
+      return this.reconcile([], [], []);
     }
     const nextId = `${this.page}:${this.session}:${++this.count}`;
     const kind = this.ownKinds.get(id);
@@ -304,10 +310,16 @@ export class Copy {
       this.ownKinds.delete(id);
       this.ownKinds.set(nextId, kind);
     }
-    found.id = nextId;
-    if (sentAt !== undefined && this.n <= sentAt) {
-      this.waitAfterTaken = sentAt;
+    [found.id, found.tries] = [nextId, (found.tries ?? 0) + 1];
+    const why = this.reconcile([], [], []);
+    if (this.isOld && isStillTaken(found, sent)) {
+      found.tracked = renumbered(found.tracked, this.sure);
+      return this.reconcile([], [], []);
     }
+    if (!this.isOld && sent && this.n <= sent.at) {
+      this.waitAfterTaken = sent.at;
+    }
+    return why;
   }
 
   /** Whether there is something that this page could take back, or do again. */
@@ -377,7 +389,7 @@ export class Copy {
   }
 
   private hearOwnConfirmed(stroke: Stroke, answer: Answer): string | undefined {
-    if (sameAsShownHead(this.mine[0], stroke)) {
+    if (!this.isOld && sameAsShownHead(this.mine[0], stroke)) {
       const beforeCount = this.mine.length;
       this.popMineById(stroke.id);
       if (this.mine.length === 0) {
@@ -511,6 +523,7 @@ export class Copy {
         external,
         sureStepsCount,
         lostContainers,
+        this.isOld,
       );
       tree = applyReplayedPending(
         this.page,

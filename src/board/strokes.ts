@@ -2,10 +2,11 @@
 // show at once. The wire gets one after another. When the line breaks on the way, the same stroke goes again
 // once the whole board has come again, and the server knows it by its number. So it's never there twice.
 import { type Change, isKnown } from "#bones/act";
+import { change } from "#bones/change";
 import { wrongMake } from "#board/check";
 import { Copy } from "#board/copy";
 import { type Moved, now } from "#board/follow";
-import { LOAD_AGAIN, type Newer } from "#board/stored";
+import { type Newer, whyOld } from "#board/stored";
 import { isAboutGone } from "#board/sync";
 import type { Answer, Beside, Sent, Start, Stroke, Wire } from "#board/wire";
 
@@ -103,9 +104,12 @@ export class Strokes {
    * Whether this version can do what somebody else has done. A page that is too old for its board looks closer, so nothing
    * gets into its drawing that it doesn't know.
    */
-  private canRepeat({ changes, beside }: Stroke): boolean {
-    const isRead = !this.copy.isOld || wrongMake(changes, beside) === undefined;
-    return changes.every(isKnown) && isRead;
+  private canRepeat({ n, changes, beside }: Stroke): boolean {
+    const { copy } = this;
+    if (!copy.isOld || n <= copy.n) {
+      return changes.every(isKnown);
+    }
+    return (wrongMake(changes, beside) ?? change(copy.sure, changes).wrong[0]) === undefined;
   }
   /**
    * Does something that can be taken back. Says whether all of it could be done. With `whole`, it's all or
@@ -133,7 +137,7 @@ export class Strokes {
       this.say(`Stays, because somebody has worked on it since: ${stays.join(", ")}`);
     } else if (!did) {
       const nothing = isRedo ? "There is nothing to do again." : "There is nothing to take back.";
-      this.say(this.isOld ? LOAD_AGAIN : nothing);
+      this.say(whyOld(this.copy) ?? nothing);
     }
     this.settleOwn(moved);
   }

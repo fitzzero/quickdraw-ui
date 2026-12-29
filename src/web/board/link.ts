@@ -1,6 +1,6 @@
 // The line to the server, as far as somebody at the board has to know about it: whether they may draw, that nothing gets
 // through right now, and that their page is too old for this board.
-import { LOAD_AGAIN } from "#board/stored";
+import { whyOld } from "#board/stored";
 import type { Wire } from "#board/wire";
 import type { Panel } from "#web/board/panel";
 import type { Surface } from "#web/board/surface";
@@ -23,7 +23,8 @@ export class Link {
   /** What the app says about it. Whoever has a page that is too old may only look, whatever that is. */
   private canDraw = true;
   private wasDown = false;
-  private wasOld = false;
+  /** What the sign says about a page that is too old. */
+  private wasOld: string | undefined;
   private timer = 0;
 
   constructor(wire: Wire, surface: Surface, panel: Panel, heard: Heard) {
@@ -40,15 +41,16 @@ export class Link {
     const { hasCome, isOld, isWaiting } = surface.strokes;
     this.level();
     if (isOld) {
-      if (!this.wasOld) {
+      const why = whyOld(surface.strokes.copy);
+      if (this.wasOld !== why) {
         clearTimeout(this.timer);
         // It stands there until somebody does that, or until a server comes that can read the board.
-        panel.keep(LOAD_AGAIN);
+        panel.keep(why);
       }
-      [this.wasOld, this.wasDown] = [true, true];
+      [this.wasOld, this.wasDown] = [why, true];
       return;
     }
-    this.wasOld = false;
+    this.wasOld = undefined;
     const isDown = !this.isUp || isWaiting;
     if (!hasCome || isDown === this.wasDown) {
       return;

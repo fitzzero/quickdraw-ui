@@ -1,7 +1,7 @@
 // A whole board as it's stored, and read again: maybe by another version. A number says which words it can have in it. So an
 // older version leaves it alone, and doesn't store it without those that it can't read.
 export { type Done, doneIn, doneSaid, keyOf } from "#board/ids";
-import { unknownBeside } from "#board/check";
+import { knownBeside, unknownBeside } from "#board/check";
 import type { Start } from "#board/wire";
 import { readText, type WrongLine, writeText } from "#bones/text";
 import type { Tree } from "#bones/tree";
@@ -14,6 +14,16 @@ export const KNOWS = 1;
 
 /** What somebody reads whose page is too old for its board, or whose server is. */
 export const LOAD_AGAIN = "A newer version has drawn this board. Load this page again.";
+/** The same as long as something waits that is only on this page. Whoever loads it again would lose that. */
+export const LEAVE_OPEN =
+  "A newer version has drawn this board. Leave this page open until it has sent what you have drawn.";
+
+/** What somebody reads on a page that is too old for its board. `mine` is what still waits there. */
+export const whyOld = (page: {
+  readonly isOld: boolean;
+  readonly mine: readonly unknown[];
+}): string | undefined =>
+  page.isOld ? (page.mine.length > 0 ? LEAVE_OPEN : LOAD_AGAIN) : undefined;
 
 /**
  * Comes to a page in the place of the board when a newer version has written that than the one that the server has. The
@@ -39,6 +49,30 @@ export class NewerBoard extends Error implements Newer {
 
 /** Whether a newer version has written this board. When its number isn't one, nobody knows, and then it's better to say so. */
 export const isNewer = ({ words = 0 }: Pick<Start, "words">): boolean => !(Number(words) <= KNOWS);
+
+/**
+ * What a page takes of a board. When a newer version has written that, the page only looks at it. So it takes what it needs for
+ * that, and as far as it knows its shape.
+ */
+export function shownOf(start: Start): Start {
+  if (!isNewer(start)) {
+    return start;
+  }
+  const { n, text, beside, words, done, from, since, moved, runs }: Start = start;
+  const own = {
+    ...{ n, text: typeof text === "string" ? text : "", beside: knownBeside(beside) },
+    ...(words !== undefined && { words }),
+  };
+  // All of these say together what has happened while the page was away.
+  return [done, moved, runs].every((one) => one === undefined || Array.isArray(one))
+    ? {
+        ...own,
+        ...{ ...(done && { done }), ...(from && { from: Object(from) }) },
+        ...{ ...(moved && { moved }), ...(runs && { runs }) },
+        ...(since !== undefined && { since }),
+      }
+    : own;
+}
 
 /** What a room makes of a stored board. */
 export interface Read extends Pick<Start, "original"> {

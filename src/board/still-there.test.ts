@@ -1,11 +1,15 @@
 // What somebody has drawn is still there, or can come back.
 import { describe, expect, it } from "vitest";
 import type { Change } from "#bones/act";
+import { entryAt } from "#bones/address";
 import { entries } from "#bones/tree";
 import { Copy } from "#board/copy";
 import { Room } from "#board/room";
-import { clone } from "#board/shaky";
-import type { Sent } from "#board/wire";
+import { clone, Way } from "#board/shaky";
+import { KNOWS, LEAVE_OPEN, LOAD_AGAIN, whyOld } from "#board/stored";
+import { Strokes } from "#board/strokes";
+import { rest } from "#board/table";
+import type { Sent, Start } from "#board/wire";
 
 const ada = { id: "ada", name: "Ada" };
 const ben = { id: "ben", name: "Ben" };
@@ -15,6 +19,183 @@ const words = (box: string, says: string): readonly Change[] => [
 const add = (name: string, into = "Home"): readonly Change[] => [
   { do: "add", into, box: { name } },
 ];
+
+describe("what waits on a page that is older than its board", () => {
+  const BEGIN = 'Home: screen\n  Title: title "Hi"\n  Volume: button "Loud"\n  Panel\n  Drawer\n';
+  /** A newer server has made a slider of the button. Only that one knows what this is. */
+  const aSlider = (text: string): string => text.replace("Volume: button", "Volume: slider");
+  /** And here it has written the name of a box in a way that nobody knew before. So this page doesn't see that box. */
+  const unread = (text: string): string => text.replace(/^ {2}(Panel|Side)$/m, "  $1/");
+  async function backAt(
+    drawn: readonly (readonly Change[])[],
+    meanwhile: readonly Change[] = [],
+    view = aSlider,
+  ) {
+    const newer = (one: Room): Start => {
+      const { text, ...start } = one.start();
+      return { ...start, text: view(text), words: KNOWS + 1 };
+    };
+    const [room, way] = [new Room({ n: 0, text: BEGIN, beside: {} }, () => 0), new Way("Ada")];
+    const signs: (string | undefined)[] = [];
+    const page: Strokes = new Strokes(way, {
+      say: () => {},
+      settle: () => signs.push(whyOld(page.copy)),
+    });
+    way.follow = (heard) => {
+      way.heard = heard;
+      if (way.isUp) {
+        queueMicrotask(() => heard(clone(newer(room))));
+      }
+      return () => {};
+    };
+    page.open();
+    way.heard(room.start());
+    drawn.forEach((changes) => page.make(changes));
+    way.broken.shift()?.();
+    await rest();
+    room.take({ id: "b1", page: "b", at: 0, changes: meanwhile }, ben);
+    way.isUp = true;
+    way.heard(clone(newer(room)));
+    for (let turn = 0; turn < 20; turn++) {
+      const sent = way.there.shift() as Sent | undefined;
+      if (sent) {
+        const before = room.n;
+        const { stroke, ...answer } = room.take(sent, ada);
+        if (stroke && stroke.n > before) {
+          way.heard(clone(stroke));
+        }
+        way.tell(sent.id, { n: stroke?.n, ...answer });
+        way.back.shift()?.();
+      }
+      // eslint-disable-next-line no-await-in-loop -- The next one only goes after that.
+      await rest();
+    }
+    return { room, page, signs };
+  }
+
+  it.each([
+    ["behind another one", [words("Home.Title", "Hello"), words("Home.Volume", "Very loud")]],
+    ["the first one", [words("Home.Volume", "Very loud"), words("Home.Title", "Hello")]],
+  ])("goes out as it was drawn, also what this page can't do itself: %s", async (_, drawn) => {
+    const { room, page, signs } = await backAt([...drawn, add("Mine")]);
+    expect(room.start().text).toBe(
+      'Home: screen\n  Title: title "Hello"\n  Volume: button "Very loud"\n  Panel\n  Drawer\n  Mine\n',
+    );
+    expect(page.copy.mine).toEqual([]);
+    // Nobody shall load a page again that still has something.
+    expect(signs).toContain(LEAVE_OPEN);
+    expect(signs.at(-1)).toBe(LOAD_AGAIN);
+  });
+
+  it("follows names that others have taken or given meanwhile", async () => {
+    const drawn = [add("Mine", "Home.Panel"), add("In it", "Home.Panel.Mine")];
+    const { room } = await backAt(
+      [...drawn, words("Home.Volume", "Very loud")],
+      [...add("Mine", "Home.Panel"), { do: "rename", box: "Home.Panel", name: "Side" }],
+    );
+    expect(room.start().text).toContain(
+      'Volume: button "Very loud"\n  Side\n    Mine\n    Mine 2\n      In it\n  Drawer\n',
+    );
+  });
+
+  it("follows a box that this page itself has moved, although it doesn't see it any more", async () => {
+    const drawn: readonly (readonly Change[])[] = [
+      [{ do: "move", box: "Home.Volume", into: "Home.Panel" }],
+      [{ do: "rename", box: "Home.Panel.Volume", name: "Sound" }],
+      words("Home.Panel.Sound", "Very loud"),
+      [{ do: "move", box: "Home.Panel.Sound", into: "Home.Drawer" }],
+    ];
+    const { room } = await backAt(drawn, [{ do: "rename", box: "Home.Drawer", name: "Side" }]);
+    expect(room.start().text).toContain('  Panel\n  Side\n    Sound: button "Very loud"\n');
+  });
+
+  it("gives a box the next number where it can't read who has the name", async () => {
+    const drawn: readonly (readonly Change[])[] = [
+      add("Box", "Home.Panel"),
+      [{ do: "set", box: "Home.Panel.Box", facts: { wide: 40 } }],
+      [{ do: "move", box: "Home.Title", into: "Home.Panel" }],
+      words("Home.Panel.Title", "Hello"),
+      [{ do: "move", box: "Home.Panel.Title", into: "Home.Drawer" }],
+    ];
+    const meanwhile = [
+      ...[...add("Box", "Home.Panel"), ...add("Box 2", "Home.Panel")],
+      ...[...add("Title", "Home.Panel"), ...add("Title", "Home.Drawer")],
+      { do: "rename", box: "Home.Panel", name: "Side" } as const,
+    ];
+    const { room, page } = await backAt(drawn, meanwhile, unread);
+    expect(page.copy.mine).toEqual([]);
+    expect(entries(room.tree).map(({ path }) => path)).toEqual([
+      ...["Home", "Home.Volume", "Home.Side"],
+      ...["Home.Side.Box 3", "Home.Side.Box", "Home.Side.Box 2", "Home.Side.Title"],
+      ...["Home.Drawer", "Home.Drawer.Title 2", "Home.Drawer.Title"],
+    ]);
+    expect(entryAt(room.tree, "Home.Side.Box 3")?.box.wide).toBe(40);
+    expect(entryAt(room.tree, "Home.Drawer.Title 2")?.box.words).toBe("Hello");
+  });
+
+  it("goes by what the server has done of a stroke, also where this page can't do it", async () => {
+    // Somebody has taken the drawer away. So of the first one, only the new box comes, and the title stays where it was.
+    const drawn: readonly (readonly Change[])[] = [
+      [{ do: "move", box: "Home.Title", into: "Home.Drawer" }, ...add("New", "Home.Volume")],
+      [{ do: "move", box: "Home.Panel", into: "Home.Drawer.Title" }],
+    ];
+    const { room } = await backAt(drawn, [{ do: "remove", box: "Home.Drawer" }], unread);
+    expect(entries(room.tree).map(({ path }) => path)).toEqual([
+      ...["Home", "Home.Title", "Home.Title.Panel", "Home.Volume", "Home.Volume.New"],
+    ]);
+  });
+
+  it("never asks a server the same without end", () => {
+    const page = new Copy("a", { n: 0, text: BEGIN, beside: {}, words: KNOWS });
+    page.make(add("Mine"));
+    page.make(add("Yours"));
+    page.open({ n: 0, text: BEGIN, beside: {}, words: KNOWS + 1 });
+    const names: unknown[] = [];
+    let said: string | undefined;
+    for (let sent = page.next(); sent && names.length < 200; sent = page.next()) {
+      const [one] = sent.changes;
+      names.push(one?.do === "add" && one.box.name);
+      // This server says so to whatever comes.
+      said = page.ack(sent.id, { isTaken: true, wrong: ["that name is there already"] }) ?? said;
+    }
+    expect(names.slice(0, 3)).toEqual(["Mine", "Mine 2", "Mine 3"]);
+    expect([names.length, page.mine.length]).toEqual([200, 1]);
+    expect(said).toBe("that name is there already");
+  });
+
+  it("shows a newer board whose other things have another shape by then", () => {
+    const strange = {
+      ...{ n: 4, text: BEGIN, words: KNOWS + 1, moved: { packed: "abc" }, done: 5, runs: "x" },
+      beside: {
+        places: { Home: { x: 1 }, Panel: [1, 2] },
+        notes: [
+          ...[{ id: "a", draws: [1], at: [1, 2] }, { id: "b", says: "Hi", mood: "calm" }, 7],
+          { id: "c", says: "First", step: { n: 1, looks: ["Home"], turns: "slowly" } },
+        ],
+      },
+    } as unknown as Start;
+    const page = new Copy("a", strange);
+    expect([page.isOld, [...page.places.keys()], [...page.notes.keys()]]).toEqual([
+      ...[true, ["Panel"], ["b", "c"]],
+    ]);
+    // What this version knows of a step is still a step.
+    expect(page.notes.get("c")?.step).toEqual({ n: 1, looks: ["Home"] });
+    for (const board of [{ text: { packed: "abc" } }, { beside: "abc" }, { beside: null }]) {
+      expect(new Copy("a", { ...strange, ...board } as unknown as Start).isOld).toBe(true);
+    }
+  });
+
+  it("doesn't take somebody else's stroke for its own there", () => {
+    const page = new Copy("a", { n: 0, text: BEGIN, beside: {}, words: KNOWS });
+    page.make(add("Mine"));
+    const { id } = page.next() as Sent;
+    const start = { n: 1, text: BEGIN, beside: {}, since: 0, done: [id], words: KNOWS + 1 };
+    page.open({ ...start, from: { 1: "b" } });
+    expect(page.mine).toHaveLength(1);
+    page.open({ ...start, from: {} });
+    expect(page.mine).toEqual([]);
+  });
+});
 
 describe("what somebody takes back", () => {
   const steps = (count: number): readonly string[] =>

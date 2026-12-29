@@ -1,8 +1,23 @@
 // Carries addresses in waiting or multi-change strokes back through earlier own steps, forward
 // through what others did on the board, and forward again through own steps as they stand now.
-import { fit } from "#board/fit";
+export {
+  type AppliedStep,
+  type PriorStep,
+  priorOfDone,
+  type TrackedChange,
+  trackedOfDid,
+} from "#board/steps";
 import { besideAfter } from "#board/beside";
+import { asIfDone, goesOf } from "#board/by-half";
+import { fit } from "#board/fit";
 import { type MapAddress, mapChange, mapNote, type Moved, now } from "#board/follow";
+import {
+  type AppliedStep,
+  type PriorStep,
+  priorOfDone,
+  type TrackedChange,
+  trackedOfDid,
+} from "#board/steps";
 import type { Beside, Note } from "#board/wire";
 import { act, attempt, type Change, type Did } from "#bones/act";
 import { around, entryAt, isIn, join, nameIn } from "#bones/address";
@@ -12,51 +27,14 @@ import type { Box, Tree } from "#bones/tree";
 const GONE = "\0";
 const EMPTY_MOVED: Moved = new Map();
 
-export interface PriorStep {
-  readonly added?: string;
-  readonly inv?: Moved;
-}
-
-export interface AppliedStep {
-  readonly added?: string;
-  readonly moved?: Moved;
-  /** True when `added` is already in `sure` coordinates and only needs post-`sure` steps. */
-  readonly fromSure?: true;
-}
-
-export interface TrackedChange {
-  readonly change: Change;
-  readonly prior?: PriorStep | undefined;
-}
-
 export interface ReconciledUnit {
+  /** What goes to the server: all that was done here, and on a page that is too old for its board also what only the server can. */
+  readonly goes: readonly Change[];
   readonly tracked: TrackedChange[];
   readonly did: readonly Did[];
   readonly moved: Moved;
   readonly beside?: Beside | undefined;
 }
-
-export function priorOfDone(done: Change): PriorStep | undefined {
-  if (done.do === "add") {
-    return { added: join(done.into ?? "", done.box.name) };
-  }
-  if (done.do === "rename") {
-    const to = join(around(done.box), done.name);
-    return to === done.box ? undefined : { inv: new Map([[to, done.box]]) };
-  }
-  if (done.do === "move") {
-    const into = done.into ?? around(done.box);
-    if (isIn(into, done.box)) {
-      return undefined;
-    }
-    const to = join(into, nameIn(done.box));
-    return to === done.box ? undefined : { inv: new Map([[to, done.box]]) };
-  }
-  return undefined;
-}
-
-export const trackedOfDid = (did: readonly Did[]): TrackedChange[] =>
-  did.map(({ done }) => ({ change: done, prior: priorOfDone(done) }));
 
 function applyMovesRange(
   address: string,
@@ -342,6 +320,23 @@ interface ReplayAccumulator {
   readonly wrong: string[];
   /** All that it wants to do, whether that can be done or not. */
   readonly asked: Change[];
+  /**
+   * This page can't read all of the board. So whatever it can't do there goes to the server as it was drawn, because that one
+   * knows what the box really is.
+   */
+  readonly isOld: boolean;
+  readonly goes: Change[];
+}
+
+/** Whether this page can't do a change, and only because it reads the board by half. */
+const isForServer = (
+  { isOld }: ReplayAccumulator,
+  { did, wrong }: Pick<Answer, "did" | "wrong">,
+): boolean => isOld && did.length === 0 && wrong.length > 0;
+function leaveToServer(acc: ReplayAccumulator, one: Change): void {
+  acc.goes.push(one);
+  acc.nextTracked.push(...trackedOfDid([{ done: one, back: [], says: "" }]));
+  acc.applied.push(asIfDone(one));
 }
 
 function addedPathOfFit(mapped: Change, did: readonly Did[]): string | undefined {
@@ -365,7 +360,7 @@ function replayOneItem(acc: ReplayAccumulator, item: TrackedChange): void {
     acc.applied.push({});
     return;
   }
-  if (mapped.do === "add" && mapped.into && !entryAt(acc.here, mapped.into)) {
+  if (mapped.do === "add" && mapped.into && !entryAt(acc.here, mapped.into) && !acc.isOld) {
     acc.lostContainers.push(nameIn(mapped.into));
     acc.wrong.push(`no box is called "${mapped.into}"`);
     acc.applied.push({});
@@ -373,6 +368,10 @@ function replayOneItem(acc: ReplayAccumulator, item: TrackedChange): void {
   }
   acc.asked.push(mapped);
   const fitted = fit(acc.here, [mapped]);
+  if (isForServer(acc, fitted)) {
+    leaveToServer(acc, mapped);
+    return;
+  }
   acc.wrong.push(...fitted.wrong.map(({ what }) => what));
   if (fitted.did.length === 0) {
     acc.applied.push({});
@@ -380,7 +379,9 @@ function replayOneItem(acc: ReplayAccumulator, item: TrackedChange): void {
   }
   acc.here = fitted.tree;
   acc.allDid.push(...fitted.did);
-  acc.nextTracked.push(...trackedOfDid(fitted.did));
+  const goes = acc.isOld ? goesOf(mapped, fitted.did) : trackedOfDid(fitted.did);
+  acc.goes.push(...goes.map(({ change: own }) => own));
+  acc.nextTracked.push(...goes);
   composeMoved(acc.unitMoved, fitted.moved);
   const added = addedPathOfFit(mapped, fitted.did);
   acc.applied.push({
@@ -407,6 +408,7 @@ export function replayPendingUnit(
   external: readonly Moved[],
   sureStepsCount: number,
   lostContainers: string[],
+  isOld = false,
 ): { readonly tree: Tree; readonly unit: ReconciledUnit; readonly whyNot?: string | undefined } {
   const acc: ReplayAccumulator = {
     here: tree,
@@ -420,6 +422,8 @@ export function replayPendingUnit(
     lostContainers,
     wrong: [],
     asked: [],
+    isOld,
+    goes: [],
   };
   const first = applied.length;
   for (const item of tracked) {
@@ -427,7 +431,7 @@ export function replayPendingUnit(
   }
   if (whole && acc.wrong.length > 0) {
     applied.fill({}, first);
-    return { tree, unit: { tracked, did: [], moved: EMPTY_MOVED }, whyNot: acc.wrong[0] };
+    return { tree, unit: { tracked, did: [], goes: [], moved: EMPTY_MOVED }, whyNot: acc.wrong[0] };
   }
   const nextBeside =
     beside &&
@@ -441,6 +445,7 @@ export function replayPendingUnit(
     unit: {
       tracked: acc.nextTracked,
       did: acc.allDid,
+      goes: acc.goes,
       moved: acc.unitMoved,
       ...(nextBeside && { beside: nextBeside }),
     },

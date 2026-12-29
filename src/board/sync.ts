@@ -1,4 +1,5 @@
 // Reconnection, two-server stroke-id handoff, and confirmed-head / foreign-stroke fast paths.
+export { renumbered } from "#board/by-half";
 export { sameAsShownHead, tryFastForeignHear } from "#board/fast";
 export { idFor, startFor } from "#board/ids";
 export { coveredSinceOf, doneIdAt, KEEP, runOf } from "#board/room";
@@ -37,7 +38,7 @@ import type { Answer, Beside, Sent, Start } from "#board/wire";
 import type { Change, Did } from "#bones/act";
 import { nameIn } from "#bones/address";
 import { readText } from "#bones/text";
-import type { Tree } from "#bones/tree";
+import { isSame, type Tree } from "#bones/tree";
 
 export const EMPTY_TREE: Tree = { boxes: [], arrows: [] };
 export const AWAY_TOO_LONG =
@@ -157,8 +158,14 @@ export interface Pending {
   readonly whole?: true;
   readonly kind?: "undo" | "redo";
   confirmedN?: number;
+  /** How often the server has said that a name in it is taken. */
+  tries?: number;
   live?: HistoryEntry | undefined;
 }
+
+/** Whether a stroke would go out with the same names again that the server has just refused. */
+export const isStillTaken = ({ changes }: Pending, sent: Sent | undefined): boolean =>
+  sent !== undefined && isSame(changes, sent.changes);
 
 /** Collects a refused stroke and every queued undo or redo that depends on it. */
 export function droppedOfMine(mine: readonly Pending[], id: string): ReadonlySet<string> {
@@ -240,7 +247,7 @@ export function applyReplayedPending(
   const changedBeside = applyBeside(unit.beside, places, notes);
   one.tracked = unit.tracked;
   if (inFlightId !== one.id) {
-    one.changes = doneOf({ did: unit.did });
+    one.changes = unit.goes;
     if (unit.beside) {
       one.beside = unit.beside;
     } else if (!changedBeside) {

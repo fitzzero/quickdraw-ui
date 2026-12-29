@@ -6,7 +6,7 @@ import { readText, writeText } from "#bones/text";
 import { Copy } from "#board/copy";
 import { Room } from "#board/room";
 import { clone, Way } from "#board/shaky";
-import { KNOWS, LOAD_AGAIN, NewerBoard } from "#board/stored";
+import { KNOWS, LEAVE_OPEN, LOAD_AGAIN, NewerBoard } from "#board/stored";
 import { Strokes } from "#board/strokes";
 import { rest } from "#board/table";
 import { alone, type Beside, type Sent, type Start } from "#board/wire";
@@ -253,7 +253,7 @@ describe("a page", () => {
     await serve(room, way);
     expect(room.start().text).toMatch(/One\n {2}Two\n {2}Hers\n$/);
     expect([page.copy.mine.length, isLeft]).toEqual([0, true]);
-    expect(said).toEqual([LOAD_AGAIN]);
+    expect(said).toEqual([LEAVE_OPEN]);
   });
 
   it("keeps what was drawn when the server is too old for the board, until a newer one comes", async () => {
@@ -282,7 +282,7 @@ describe("a page", () => {
     expect(page.make(add("Three"))).toBe(true);
     await serve(room, way);
     expect(room.start().text).toMatch(/One\n {2}Two\n {2}Three\n$/);
-    expect(said).toEqual([LOAD_AGAIN]);
+    expect(said).toEqual([LEAVE_OPEN]);
     expect(isLeft).toBe(false);
   });
 

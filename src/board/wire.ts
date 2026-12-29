@@ -2,7 +2,7 @@
 // clock, so a test, a server, a web page and iOS all speak the same words.
 import type { Span } from "#board/rect";
 import { Room } from "#board/room";
-import { isNewer, KNOWS, LOAD_AGAIN, type Newer } from "#board/stored";
+import { isNewer, KNOWS, LOAD_AGAIN, type Newer, shownOf } from "#board/stored";
 import { TalkRoom } from "#board/talk-room";
 import type { Change } from "#bones/act";
 
@@ -246,7 +246,7 @@ interface Table {
 export function alone(start: string | Start = "", now: () => number = () => 0): Alone {
   const kept = typeof start === "string" ? { n: 0, text: start, beside: {} } : start;
   const newer = isNewer(kept) ? kept : undefined;
-  const room = new Room(newer ? { ...newer, words: KNOWS } : kept, now);
+  const room = new Room(newer ? { ...shownOf(newer), words: KNOWS } : kept, now);
   // Nobody else waits for this one.
   room.patience = Infinity;
   const talks = new TalkRoom(room, now);
