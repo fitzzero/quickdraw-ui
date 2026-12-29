@@ -95,7 +95,7 @@ const face = { src: person.photo, says: person.name };
 
 - **The picture fills its box,** cut to the round corners of that. With `fit: "whole"` one sees all of it.
 - **Until it has come, and with `src: null`, the first letter of `says` stands there.** So nobody ever sees a hole, and nothing moves when it comes.
-- **`says` is also what a screen reader says.** With `""`, the picture is only there for the eye. Beside a name, write `letter: person.name` in its place: one sees the letter, and nobody hears the name twice.
+- **`says` is also what a screen reader says.** With `""`, the picture is only there for the eye. Right beside a text with the same name, nobody hears that twice.
 - **A logo that one sees through** gets `letter: ""` as well. Otherwise its letter shows behind it in the HTML of a build, until the page runs.
 - **A server on another address** has to allow that a page draws its pictures: `Access-Control-Allow-Origin`.
 - **How large it can be** is one of the things that [it can't do yet](../README.md#what-it-cant-do-yet).
