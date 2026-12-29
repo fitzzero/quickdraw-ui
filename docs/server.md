@@ -39,6 +39,7 @@ import { type Answer, type Hand, Room, type Sent, type Who } from "@fitzzero/qui
 
 const room = new Room(kept, Date.now);
 
+// Your server has asked before this whether they may draw here, and whether `sent.page` is theirs.
 function onStroke(sent: Sent, who: Who): Answer {
   const before = room.n;
   const { stroke, ...answer } = room.take(sent, who);
@@ -57,6 +58,7 @@ function onHand(hand: Hand, who: Who, page: string): void {
 
 - **Whoever comes gets `room.start()` first.** That's the whole board as plain data. Keep the same somewhere from time to time, with all that is in it, and begin with it after a restart.
 - **`room.take` looks at each stroke before it does it.** What isn't one, it refuses. So nobody has to check what comes from outside.
+- **What it can't know, your server asks first:** may this person draw on this board, and is `sent.page` theirs? A page can change what it holds itself, and takes back its own strokes. So keep the name that a page has said when it came, and take nothing from that connection with another one. The same goes for the `page` of a hand.
 - **A board can get so large, and no larger:** 2,000 boxes on a page, 10,000 with all that its parts repeat, and 100,000 on all pages together. It has 500,000 letters at most: all names, words, states and addresses in the drawing, and all remarks beside it. A stroke that goes beyond that is refused, and says why. Taking something away always works.
 - **A stroke that takes longer than a second is refused as a whole,** because nobody else gets an answer from your server meanwhile. `room.patience` is that time in milliseconds, so with many boards on one server, say less: `room.patience = 200`.
 - **`room.hold` hears what a hand does,** and gives back what the others may hear of it: nothing when it isn't one. As long as somebody types in a box, nobody can take that away. `room.leave(page)` is for whoever has gone, and a page that says nothing for four seconds lets go as well.
