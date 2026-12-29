@@ -85,9 +85,10 @@ export interface ChartOptions {
 
 /** With one number that is none, a chart still shows all others. Values that aren't numbers are gaps in their lane anyway. */
 export function soundOf(given: ChartOptions): ChartOptions {
-  const { most, from, step } = given;
+  const { most, from, step, view } = given;
   return {
     ...given,
+    ...(view && { view: soundView(view) }),
     ...{ most: amountIn(most), from: numberOr(from, 0) },
     step: isNumber(step) && step > 0 ? step : 1,
   };

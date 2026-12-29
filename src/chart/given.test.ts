@@ -87,3 +87,14 @@ it("takes whatever isn't a number for a gap, and shows all others", () => {
   expect(JSON.stringify(own.marks.items)).not.toContain("NaN");
   expect(levelsOf(given)).toHaveLength(4);
 });
+
+it("reads the last value, and has no plane, when nobody knows the moment", () => {
+  const given = givenOf(lanesWith(2, diceWith(8)));
+  const usual = chart(given);
+  for (const wrong of [Number.NaN, Number.POSITIVE_INFINITY, null, "12"] as unknown as number[]) {
+    for (const view of [{ at: wrong }, { at: wrong, last: wrong, window: [wrong, 600] as const }]) {
+      const { reads, marks } = chart({ ...given, view });
+      expect([reads, marks.items], String(wrong)).toEqual([usual.reads, usual.marks.items]);
+    }
+  }
+});
