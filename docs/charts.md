@@ -174,7 +174,7 @@ const tile = chart({
 ## What nobody has to do
 
 - **For whoever can't see it,** a chart is a table with a row for each lane and a column for each time. A screen reader goes through that.
-- **Before its script, on paper and without a graphics card,** it's the front as an SVG. One can still press, point and type there. On paper, and until the script comes, its words stand in their row.
+- **Before its script, on paper and without a graphics card,** it's the front as an SVG. One can still press, point and type there. On paper, and until the script comes, its words stand in their row. Behind a page, only these are on paper, and the chart isn't.
 - **`page.setFlat(true)` turns every chart to its front,** with whatever a look has [turned](looks.md#panels-at-an-angle), and `false` brings back their depth.
 - **More than the most** goes on above the scale, up to a tenth. `reads` says the real number.
 - **Names never lie on each other.** Where lines end close together, a thin line leads to each name. A name is cut after 18 letters. When there's no room for all of them, the last ones aren't there, but the chosen one always is.

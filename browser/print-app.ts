@@ -11,7 +11,9 @@ import {
   row,
   screen,
   text,
+  title,
 } from "@fitzzero/quickdraw-ui/draw";
+import { scene } from "@fitzzero/quickdraw-ui/scene";
 import { bones, withoutNames } from "@fitzzero/quickdraw-ui/skin";
 import { sketch } from "@fitzzero/quickdraw-ui/sketch";
 import { write } from "@fitzzero/quickdraw-ui/twin";
@@ -25,12 +27,20 @@ const Pages = drawing({
       Words: row.high(24)({ Lane: button.many.placed, Mark: text.many.placed }),
     }),
   }),
+  Behind: screen({
+    Title: title("Power"),
+    Stage: column.rest({ Names: row({ Lane: button.many.placed, Mark: text.many.placed }) }),
+  }),
+  Harbour: screen({
+    Place: title("Harbour"),
+    Stage: column.rest({ Things: row({ Thing: button.many.placed, Plot: text.many.placed }) }),
+  }),
   Meters: screen({
     Meter: row.many({ Name: text, Level: picture.wide(80).high(10) }),
     Sky: picture.rest,
   }),
 });
-export type Name = "Power" | "Meters";
+export type Name = "Power" | "Behind" | "Wall" | "Harbour" | "Meters";
 export interface App {
   readonly show: (name: Name) => void;
   /** The same page as a build writes it, with nothing in it that runs. */
@@ -45,16 +55,36 @@ const line = (says: string) =>
     pen.beam([0, high / 2], [wide, high / 2], { ink: paper.ink, thick: 4 }),
   );
 function pageOf(name: Name): Filled {
+  const day = { lanes, most: 32, unit: "kW", from: 0, step: 300 };
   if (name === "Meters") {
-    return fill(Pages, "Meters", {
-      Meter: each(["Gate", "Shed"], (id) => ({ Name: id, Level: line(`${id}, all of it`) })),
-      Sky: line("The sky"),
-    });
+    // Nothing on this page has a place of its own. So what lies behind it is on the paper as well.
+    return fill(
+      Pages,
+      "Meters",
+      {
+        Meter: each(["Gate", "Shed"], (id) => ({ Name: id, Level: line(`${id}, all of it`) })),
+        Sky: line("The sky"),
+      },
+      { behind: line("") },
+    );
   }
-  const history = chart({
-    says: "Power of the last 24 hours",
-    ...{ lanes, most: 32, unit: "kW", from: 0, step: 300 },
-  });
+  if (name === "Behind") {
+    const behind = chart({ says: "Power of the last 24 hours", ...day, within: "Stage" });
+    return fill(Pages, "Behind", { Lane: behind.names, Mark: behind.marks }, { behind });
+  }
+  if (name === "Wall") {
+    // It has all of the page. So a build can draw it already, and its names stand in their row until a script comes.
+    const behind = chart({ says: "Power of the last 24 hours", ...day });
+    return fill(Pages, "Behind", { Lane: behind.names, Mark: behind.marks }, { behind });
+  }
+  if (name === "Harbour") {
+    const things = ["Crane", "Shed", "Gate"].map((id, n) => ({
+      ...{ id, name: id, floor: 4, high: 2 + n * 2, says: `${id}, ${2 + n * 2} kilowatts` },
+    }));
+    const behind = scene({ says: "What is there", things, most: 8, within: "Stage" });
+    return fill(Pages, "Harbour", { Thing: behind.names, Plot: behind.plots }, { behind });
+  }
+  const history = chart({ says: "Power of the last 24 hours", ...day });
   return fill(Pages, "Power", {
     ...{ History: history, Lane: history.names, Mark: history.marks },
     ...{ At: history.reads.says, Front: history.turn },

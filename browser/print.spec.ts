@@ -92,3 +92,43 @@ test("a page that a build wrote has them on paper as well, as high as they usual
   // Only the one for the light that somebody has is there.
   await expect(page.locator(".qd-sketch:visible")).toHaveCount(1);
 });
+
+/** Every frame in which a browser shows what code draws, and one can see it. */
+const frames = (page: Page): Locator =>
+  page.locator(".qd-sketch").filter({ has: page.locator("svg:visible") });
+for (const name of ["Behind", "Harbour"] as const) {
+  const [says, named] = name === "Behind" ? ["a chart", "Boats"] : ["a scene", "Shed"];
+  test(`${says} behind a page isn't on paper, because its names only stand in their rows there`, async ({
+    page,
+  }) => {
+    await show(page, name);
+    const button = page.getByRole("button", { name: named, exact: true });
+    await begin(page);
+    await expect(frames(page)).toHaveCount(0);
+    await expect(button).toBeVisible();
+    await end(page);
+    await expect(page.locator("canvas")).toBeVisible();
+    // Where the browser draws, it's there on the screen and gone on paper.
+    await show(page, name, true);
+    await expect(frames(page)).toHaveCount(1);
+    await begin(page);
+    await expect(frames(page)).toHaveCount(0);
+    await end(page);
+    await expect(frames(page)).toHaveCount(1);
+  });
+}
+test("the same goes for a page that a build wrote, and that nothing runs in", async ({ page }) => {
+  await show(page, "Wall");
+  const html = await page.evaluate(() => (window as unknown as Shown).app.written("Wall"));
+  await page.setContent(html);
+  await expect(frames(page)).toHaveCount(1);
+  await page.emulateMedia({ media: "print" });
+  await expect(frames(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Boats" })).toBeVisible();
+});
+test("and what gives no box a place is there, also behind a page", async ({ page }) => {
+  await show(page, "Meters");
+  await begin(page);
+  await expect(frames(page)).toHaveCount(4);
+  await end(page);
+});

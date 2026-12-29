@@ -195,7 +195,7 @@ const mapOf = (boats: readonly Boat[], open: (boat: Boat) => void): Filled =>
 - **A sketch knows the boxes beside it,** in the same page or the same row, and all that is in them.
 - **`sizeOf("Boat", id)` says how large one is.** So two names never have to lie on each other.
 - **`rectOf("Side")` says where any other box lies,** so a sketch behind a page can stay beside it.
-- **On paper, and before the script comes, they stand in their row.** Nobody can measure anything there. So that row has its room in the page. Whoever wants none for it lets it lie `.over` something.
+- **On paper, and before the script comes, they stand in their row.** Nobody can measure anything there. So that row has its room in the page. Whoever wants none for it lets it lie `.over` something. And a sketch behind the page that has such boxes isn't on paper at all, or each of them would lie on the wrong thing.
 
 ## Menus and dialogs
 

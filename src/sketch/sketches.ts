@@ -18,7 +18,7 @@ import {
   sketchOf,
 } from "#engine/sketch";
 import { Passage } from "#sketch/passage";
-import { rectAmong, seatAmong, Seats, sizeAmong } from "#sketch/seats";
+import { rectAmong, seatAmong, Seats, sizeAmong, placesAny } from "#sketch/seats";
 
 /** One of them, with what it looked like the last time. */
 interface Own {
@@ -46,7 +46,7 @@ interface Written {
   readonly room: Seen;
   readonly isPlaced: boolean;
   readonly turn: number;
-  readonly html: string;
+  readonly html: string | undefined;
 }
 const isSame = (one: Seen, other: Seen): boolean =>
   one.wide === other.wide &&
@@ -261,9 +261,13 @@ export class Desk implements Sketches {
     rectIn: NonNullable<Host["rectIn"]>,
   ): Pick<Room, keyof typeof AT_REST> {
     const find = rectAmong(part, at, (box) => rectIn(part, box));
+    const sizeOf = sizeAmong(this.host, part, at, rectIn);
     return {
       place: (name, point, how) => seats.take(name, point, how),
-      sizeOf: sizeAmong(this.host, part, at, rectIn),
+      sizeOf: (name, id) => {
+        seats.names.add(name);
+        return sizeOf(name, id);
+      },
       rectOf: (name) => {
         const rect = find(name);
         asked.set(name, rect);
@@ -322,21 +326,33 @@ export class Desk implements Sketches {
       own.written.isPlaced === isPlaced &&
       !this.isElsewhere(own, part, at, rectIn);
     if (!own.written || !isRight || !isSame(own.written.room, room)) {
-      let html = "";
-      own.seats.clear();
-      own.asked.clear();
-      try {
-        const { rectOf, ...boxes } =
-          rectIn === NOWHERE ? AT_REST : this.among(own, part, at, rectIn);
-        html = own.live.html({ ...room, ...AT_REST, rectOf, ...(isPlaced && boxes) });
-      } catch (error) {
-        this.host.report(error);
-      }
+      const html = this.stillOf(own, [part, at], room, isPlaced);
       own.written = { room, turn, isPlaced, html };
       // Its boxes are where the browser shows them now, or nowhere. So the engine draws it anew once it's back.
       own.room = undefined;
     }
     return own.written.html;
+  }
+  private stillOf(
+    own: Own,
+    [part, at]: readonly [Part, number],
+    room: Seen,
+    isPlaced: boolean,
+  ): string | undefined {
+    const { rectIn = NOWHERE } = this.host;
+    let html = "";
+    own.seats.clear();
+    own.asked.clear();
+    try {
+      const boxes = rectIn === NOWHERE ? AT_REST : this.among(own, part, at, rectIn);
+      html = own.live.html({ ...room, ...boxes });
+    } catch (error) {
+      this.host.report(error);
+    }
+    // On paper, the names of what lies behind a page stand in their rows, and each would lie on the wrong thing. So they are
+    // there alone.
+    const isWrong = !isPlaced && this.isPage(part, at) && placesAny(part, own.seats.names);
+    return isWrong ? undefined : html;
   }
 }
 /** Somebody can ask for the same picture twice, and "as soon as you can" means the next one. */

@@ -10,10 +10,14 @@ import type { Host, Placing, Room, Seat } from "#engine/sketch";
 /** All that one sketch says about that. */
 export class Seats {
   private readonly all = new Map<string, Omit<Seat, "by">>();
+  /** What the boxes are called that it brings somewhere, or that it has only asked how large they are. */
+  readonly names = new Set<string>();
   clear(): void {
     this.all.clear();
+    this.names.clear();
   }
   take(name: string, at: Point, { id, from, much = 1 }: Placing = {}): void {
+    this.names.add(name);
     const part = (way: 0 | 1): number => PART[sitsAt(from, way)];
     this.all.set(keyOf(name, id), { at, from: [part(0), part(1)], much });
   }
@@ -28,6 +32,11 @@ const keyOf = (name: string, id: Id | undefined): string =>
 
 /** What a box is called in the object of `fill` that it stands in. */
 const nameOf = ({ needed, box }: Cell): string => needed?.key ?? box.name;
+/** Whether one of these names belongs to a box of the page that code gives a place. */
+export const placesAny = ({ list, isThere }: Part, names: ReadonlySet<string>): boolean =>
+  list.cells.some(
+    (cell) => cell.box.placed && isThere[cell.at] === true && names.has(nameOf(cell)),
+  );
 /** Whether an object of `fill` stands in another one, or is that. */
 function isWithin({ scopes }: Cells, own: number, outer: number): boolean {
   let at = own;

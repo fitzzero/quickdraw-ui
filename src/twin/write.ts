@@ -7,6 +7,7 @@ import type { Tree } from "#bones/tree";
 import { isLong } from "#engine/list";
 import { type Cell, type Page, prepare } from "#engine/page";
 import { inDark, type Skin } from "#skin/skin";
+import { placesAny } from "#sketch/seats";
 import { colors, hands, sizes } from "#twin/css";
 import {
   FIRST,
@@ -42,17 +43,19 @@ export function write({ drawing, screen, values, behind }: Filled, skin: Skin): 
   const page = prepare(drawing, screen, skin);
   const part = newPart(page);
   take(part, values);
+  // On paper, no name stands where what lies behind the page wants it.
+  const paper = behind ? "\n@media print{.qd .on-screen{display:none}}" : "";
   const sheets = sheetsOf(
     page,
     drawing,
     (rules, when, isColors): Sheet => ({
-      ...{ rules, ...(when && { when }), ...(isColors && { isColors }) },
+      ...{ rules: rules + paper, ...(when && { when }), ...(isColors && { isColors }) },
     }),
   );
   const stills: Stills = (one, cell) => {
     const isPage = one === part && cell.up < 0;
     const own = isPage ? behind : sketchOf(one, cell);
-    const still = own ? stillOf(own, isPage ? undefined : cell, skin) : "";
+    const still = own ? stillOf(own, isPage ? part : cell, skin) : "";
     return own && isPage ? still + groupHtml(own) : still;
   };
   return {
@@ -66,22 +69,28 @@ const [SIZE, WINDOW] = [100, [1280, 800]] as const;
 /** Nothing is on its way there. And nobody knows yet who reads it, so what has depth has that. */
 const STILL = { isCalm: true, isFlat: false } as const;
 /**
- * The first moment of what code draws, in its box or behind the page. A skin that knows day and night gets one of each, and a
+ * The first moment of what code draws, in this box or behind this page. A skin that knows day and night gets one of each, and a
  * browser shows the right one.
  */
-function stillOf(sketch: Sketch, cell: Cell | undefined, skin: Skin): string {
+function stillOf(sketch: Sketch, home: Cell | Part, skin: Skin): string {
   const sides = skin.dark
     ? ([
         [skin, " by-day"],
         [inDark(skin), " by-night"],
       ] as const)
     : ([[skin, ""]] as const);
-  const [[wide, high], { usual = [SIZE, SIZE] }] = [cell?.size ?? WINDOW, sketch];
+  const [cell, { usual = [SIZE, SIZE] }] = ["list" in home ? undefined : home, sketch];
+  const [wide, high] = cell?.size ?? WINDOW;
   const size = { wide: wide < 0 ? usual[0] : wide, high: high < 0 ? usual[1] : high };
+  const names = new Set<string>();
+  const ask = (name: string): undefined => void names.add(name);
+  const boxes = { ...AT_REST, place: ask, sizeOf: ask };
   return sides
     .map(([{ paper }, when]) => {
-      const html = sketch.open().html({ ...size, ...AT_REST, paper, time: 0, ...STILL });
-      return frameHtml(html, !cell, cell && highOf(cell, size.high), when);
+      const html = sketch.open().html({ ...size, ...boxes, paper, time: 0, ...STILL });
+      const isOnScreen = "list" in home && placesAny(home, names);
+      const as = `${when}${isOnScreen ? " on-screen" : ""}`;
+      return frameHtml(html, !cell, cell && highOf(cell, size.high), as);
     })
     .join("");
 }

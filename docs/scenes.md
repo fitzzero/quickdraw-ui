@@ -101,6 +101,8 @@ It leans a few degrees toward the mouse, and then it rests. New numbers leave th
 
 A screen reader has all things as a list of buttons, plot by plot, with what `says` says. The arrows, the mouse and that list all lead to the same `onPoint` and `onPress`.
 
+On paper, there are only the names of a scene that lies behind a page. They stand in their row there, and none of them would be at its thing.
+
 ## From one page to the next
 
 When both pages have something behind them, a scene or [a chart](charts.md), one flies from the first to the second. What stood there sinks into the floor, the camera goes over, and what comes rises out of the same floor. An app does nothing for that: it only [shows the next page](pages.md#from-one-page-to-the-next-and-back).
