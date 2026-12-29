@@ -255,7 +255,8 @@ The page then says what is wrong with it, and what to do. Each thing comes once,
 
 - **Why it stays blank:** a number where text belongs, a value that code forgets or a server leaves out, an array without `each`, an element without a height, or a second page in the same document.
 - **Why nobody can use something:** a field without `onType`, a button without words, a menu that nobody can close.
-- **What costs too much, or looks wrong:** rows that run for nothing, a picture that one doesn't see, a style sheet that reaches in.
+- **What costs too much, or looks wrong:** rows that run for nothing, a picture that one doesn't see, a style sheet that reaches in, or a box that covers a [chart](charts.md) or a [scene](scenes.md) behind the page.
+- **Which numbers are none:** a lane of a chart or a thing in a scene with `NaN`, or a lane that goes below 0.
 
 It says nothing while data is on its way: `each` takes `undefined` for its items until then. Leave `watch` out of what you ship. Without it, no app loads any of this.
 

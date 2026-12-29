@@ -244,7 +244,7 @@ describe("the code on a page", () => {
     ],
     "docs/scenes.md": [
       "demo/harbour",
-      `import { button, drawing, fill, type Filled, screen, text } from "@fitzzero/quickdraw-ui/draw";
+      `import { box, button, column, drawing, fill, type Filled, row, screen, text } from "@fitzzero/quickdraw-ui/draw";
        import type { Plot as Place, Tower } from "@fitzzero/quickdraw-ui/scene";
        interface Work extends Pick<Tower, "id" | "name" | "kind" | "on"> {
          readonly tons: number;
@@ -255,8 +255,10 @@ describe("the code on a page", () => {
        const Harbour = drawing({
          Overview: screen({
            Front: button("Front"),
-           Thing: button.many.placed,
-           Plot: text.many.placed,
+           Stage: column.rest({
+             Words: row({ Thing: button.many.placed, Plot: text.many.placed }),
+             Air: box.rest,
+           }),
          }),
        });`,
     ],

@@ -60,32 +60,50 @@ const overview = ({ work, chosen }: State, open: (id: string | number) => void):
 
 A scene lies behind the page, in the room of the box that `within` names. So panels can stand around it, and cover a bit of it. It can also be in a box of its own: give it to a `picture`, and leave `within` out.
 
-| What a scene gets    | What it's for                                                                                                                                                                                |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `things`             | What stands there. `floor` says how much of its plot each one takes, and `high` how high it is, up to `most`                                                                                 |
-| `name`, `says`       | A thing's name is above it, and `says` is what somebody hears who can't see it                                                                                                               |
-| `kind`, `calls`      | `kind` says its color. With `calls`, somebody should look at it: it gets the color that is only for that, a light on it blinks three times and stays on, and its name is always there        |
-| `plots`              | Pieces of the floor. Their `size` counts in the same unit as the `floor` of a thing, so what is left empty is free. A thing stands `on` one of them. Without any, all things share one floor |
-| `grows`              | Without it, four times as much is twice as high, so one also sees what is small beside something large. With `"even"`, twice as much is twice as high                                        |
-| `stand`              | From where one looks, in degrees: so far `around` to its right side, and from so far `above`. When it changes, the camera flies there                                                        |
-| `canTurn`            | A hand can pull it around                                                                                                                                                                    |
-| `chosen`             | This one is lit, and all others are pale                                                                                                                                                     |
-| `named`              | So many of the highest things have a name while nobody points at any. Without it, that's four                                                                                                |
-| `onPoint`, `onPress` | Which thing somebody is at, with the mouse or with the keys, and which one they press                                                                                                        |
-| `words`              | What the two boxes for its names are called, when that isn't `Thing` and `Plot`                                                                                                              |
+**In the bones, one doesn't see it yet.** There, every box has a fill and an edge, and what lies behind a page is below all of them. So a look takes both away from the boxes that stand in the room of the scene:
 
-What comes back is what a page or a picture takes, and beside it `names` and `plots`, as rows for the two boxes, and `turn` for a button that turns it to its front, and back. In a look, [`placed`](looks.md#where-a-look-says-something) is for all of its names, and [its colors](looks.md#colors-for-charts) are those of a chart.
+```ts
+import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
+import { bones, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+
+const start = asLook(withoutNames(bones));
+const clear = { fill: 0, edge: 0 };
+const look = dress(Harbour, {
+  ...start,
+  name: "Harbour",
+  boxes: { Stage: clear, Words: clear, Air: clear },
+});
+```
+
+A hand gets to a thing wherever no box with a fill or an edge lies over it. [`watch`](code.md#while-you-develop) names those that cover most of a scene.
+
+| What a scene gets    | What it's for                                                                                                                                                                                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `things`             | What stands there. `floor` says how much of its plot each one takes, and `high` how high it is, up to `most`                                                                                                                                                              |
+| `name`, `says`       | A thing's name is above it, and `says` is what somebody hears who can't see it                                                                                                                                                                                            |
+| `kind`, `calls`      | `kind` says its color. With `calls`, somebody should look at it: it gets the color that is only for that, a light on it blinks three times and stays on, and its name is always there                                                                                     |
+| `plots`              | Pieces of the floor. Their `size` counts in the same unit as the `floor` of a thing, so what is left empty is free. A thing stands `on` one of them. Without any, all things share one floor. With `says`, somebody who can't see it hears something else than the `name` |
+| `grows`              | Without it, twice as much is twice as high. With `"root"`, four times as much is only twice as high. So one also sees what is small beside something large, but can't read any more how much larger that is                                                               |
+| `stand`              | From where one looks, in degrees: so far `around` to its right side, and from so far `above`. When it changes, the camera flies there                                                                                                                                     |
+| `canTurn`            | A hand can pull it around                                                                                                                                                                                                                                                 |
+| `chosen`             | This one is lit, and all others are pale                                                                                                                                                                                                                                  |
+| `named`              | So many of the highest things have a name while nobody points at any. Without it, that's four                                                                                                                                                                             |
+| `onPoint`, `onPress` | Which thing somebody is at, with the mouse or with the keys, and which one they press                                                                                                                                                                                     |
+| `words`              | What the two boxes for its names are called, when that isn't `Thing` and `Plot`                                                                                                                                                                                           |
+
+What comes back is what a page or a picture takes, and beside it `names` and `marks`, as rows for the two boxes `Thing` and `Plot`, and `turn` for a button that turns it to its front, and back. In a look, [`placed`](looks.md#where-a-look-says-something) is for all of its names, and [its colors](looks.md#colors-for-charts) are those of a chart.
 
 ## How to read it
 
-1. **Two numbers at one glance:** how much floor something takes, and how high it is. A look at the empty floor says how much is still free.
+1. **Two numbers at one glance:** how much floor something takes, and how high it is. The same number takes as much floor on every plot. So one can compare all of them, and a look at the empty floor says how much is still free. A plot that is exactly full is covered to four fifths: the rest are the alleys.
 2. **What stands in front covers what is behind it.** Small plots stand in front of large ones, and at first the high things get the places at the back. So hardly anything hides anything.
 3. **Everything keeps its place.** Numbers change, things come and go, and nobody else moves for that, as long as there is room. What is gone leaves its outline for a minute. When it comes back in that time, it stands there again.
 4. **Numbers flow.** A thing glides to its new size, a new one rises out of the floor, and one that is gone sinks into it.
 5. **No number has to be read off the side of something.** It stands beside the scene in full, as in the list on that page.
-6. **From right above it's a flat plan.** That's its front. A phone, and whoever wants less motion, begin there.
+6. **From right above it's a flat plan.** That's its front. A phone, and whoever wants less motion, begin there. How high something is, the color of its roof says there: it goes evenly from pale, for what is as low as the floor, to the full color of its kind, for the most that there can be.
+7. **A plot that is too full says so.** Its edge and its name have the look's color for an alarm, and a screen reader says "Pier: 38 of 32, too full". Only there things are smaller than their numbers say, all of them by the same part, and none is left out.
 
-When there are more things than the floor has room for, all of them get smaller by the same part, and none is left out.
+What is nearly nothing is still 7 pixels wide, so that one sees it. And what isn't a number, such as `NaN`, counts as 0. [`watch`](code.md#while-you-develop) names it, and all other things are there as usual.
 
 ## How to move in it
 
