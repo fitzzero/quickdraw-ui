@@ -17,7 +17,7 @@ import {
   TEXT,
   withShift,
 } from "./several";
-import { quiet } from "./waits";
+import { PATIENT, quiet } from "./waits";
 
 test.use({ viewport: DESK, contextOptions: { reducedMotion: "reduce" } });
 
@@ -119,7 +119,7 @@ test("a frame takes every page and sentence that it touches, and with Shift some
   await expect(board.part("say")).toHaveText("Hold Space to move the board.");
   await board.press(await nameOf(board, "Home"));
   await page.keyboard.press("Escape");
-  await expect(board.part("say.on")).toHaveCount(0, { timeout: 10_000 });
+  await expect(board.part("say.on")).toHaveCount(0, PATIENT);
   await board.pull(free, there);
   await isNothing(board);
   await expect(board.part("say.on")).toHaveCount(0);

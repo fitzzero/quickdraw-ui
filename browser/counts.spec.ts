@@ -3,18 +3,8 @@
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Setter, State } from "../demo/team/main";
 import { middleOf, openDrawn } from "./board";
-import {
-  costs,
-  countIn,
-  type Counted,
-  layoutsOf,
-  NOTHING,
-  now,
-  PATIENT,
-  PICTURE,
-  rests,
-} from "./counts";
-import { focus, nothingFor, quiet } from "./waits";
+import { costs, countIn, type Counted, layoutsOf, NOTHING, now, PICTURE, rests } from "./counts";
+import { focus, nothingFor, PATIENT, quiet, stretch } from "./waits";
 
 type Hatch = Window & { set: Setter<State> };
 
@@ -546,12 +536,8 @@ test.describe("on a phone", () => {
 
   test("a finger that begins to swipe holds down nothing", async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "Only Chrome lets a test move a finger");
-    // The player waits a moment before a finger counts. Ten times that, and no busy machine gets between.
-    await page.addInitScript(() => {
-      const wait = window.setTimeout.bind(window);
-      window.setTimeout = ((then: () => void, time = 0) =>
-        wait(then, time > 0 && time < 100 ? time * 10 : time)) as typeof window.setTimeout;
-    });
+    // The player waits a moment before a finger counts.
+    await stretch(page, 1, 99);
     // The chat is at the top at once then, and nothing but the finger is counted.
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openChats(page);

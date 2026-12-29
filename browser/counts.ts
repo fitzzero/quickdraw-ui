@@ -1,6 +1,6 @@
 // Counts what a page does: its pictures, its frames and what it writes. Those numbers are the same on every machine.
 import { expect, type Page } from "playwright/test";
-import { nothingFor } from "./waits";
+import { nothingFor, PATIENT } from "./waits";
 
 export interface Counts {
   /** Pictures that were drawn. */
@@ -97,8 +97,6 @@ export async function costs(
   await nothingFor(page, 200);
   expect(await since()).toMatchObject(wanted);
 }
-/** A busy machine can take that long for what is done in half a second elsewhere. */
-export const PATIENT = { timeout: 20_000 };
 /** Waits until no frame runs anymore, or nothing is written. */
 export async function rests(page: Page, what: keyof Counts = "frames"): Promise<void> {
   let before = -1;

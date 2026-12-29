@@ -3,6 +3,7 @@
 import { expect, type Locator, test } from "playwright/test";
 import { Board, keyboardOf } from "./board";
 import { field, item, layer, lineOf, named, PLACES, TEXT } from "./editor";
+import { nothingFor } from "./waits";
 
 const DESK = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 780 };
@@ -215,7 +216,7 @@ test("a finger that rests on a box asks the same", async ({ page, browserName })
   const before = await board.kept();
   await board.down(at);
   await board.move(at, [at[0], at[1] + 160]);
-  await page.waitForTimeout(700);
+  await nothingFor(page, 700);
   await expect(board.part("popup")).toBeHidden();
   await board.up();
   expect(await board.kept()).not.toEqual(before);

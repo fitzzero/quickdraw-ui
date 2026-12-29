@@ -27,6 +27,29 @@ export const go = (page: Page, name: Name, at?: unknown, more: Going = {}): Prom
     name,
     { at, ...more },
   ] as const);
+/**
+ * Goes to the chats, and they only come so many milliseconds later. By the clock of the page, because it waits for them by that
+ * one as well. Says what is in the list until then.
+ */
+export const goAhead = (
+  page: Page,
+  at: Place,
+  chats: readonly Chat[],
+  after: number,
+): Promise<string> =>
+  page.evaluate(
+    ([place, all, wait]) =>
+      new Promise((then) => {
+        const shop = window as unknown as Shop;
+        shop.go("Chats", { at: place });
+        setTimeout(() => {
+          const words = document.querySelector('[aria-label="List"]')?.textContent ?? "";
+          shop.set(all);
+          then(words);
+        }, wait);
+      }),
+    [at, chats, after] as const,
+  );
 export const set = (page: Page, chats: readonly Chat[] | undefined): Promise<void> =>
   page.evaluate((all) => (window as unknown as Shop).set(all), chats);
 export const link = (page: Page, name: Name): Promise<void> =>

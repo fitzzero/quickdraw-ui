@@ -3,7 +3,7 @@
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Note, Room, Sent, Stroke, Who } from "#board/index";
 import { Board, keyboardOf } from "./board";
-import { enter, nothingFor } from "./waits";
+import { enter, nothingFor, PATIENT } from "./waits";
 
 interface Seats {
   readonly seats: readonly {
@@ -149,7 +149,7 @@ for (const hand of HANDS) {
     // For him, it's only a folded corner. For her it is one soon, and a press on that reads it.
     await expect(his).toBeHidden();
     expect(await isAt(ben, "Booking.Day")).toBe(true);
-    await expect(answer).toBeHidden({ timeout: LONG + 6000 });
+    await expect(answer).toBeHidden(PATIENT);
     await press(ada, ada.part("remarks"));
     await expect(answer).toBeVisible();
     // Nobody has pressed on the board since then, and the keys are for it again.

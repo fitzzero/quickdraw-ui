@@ -10,17 +10,17 @@ import {
   expectSoon,
   goAside,
   goTo,
-  PATIENT,
   QUICK,
   setPlain,
   SIZES,
 } from "./looks";
 import { expectFaces } from "./pictures";
+import { PATIENT } from "./waits";
 
 // Both pictures are kept when they differ, and a trace would take longer than the test.
 test.use({ ...QUICK, trace: "off" });
 // On a slow machine, all the pictures of a change take the painter in software a while.
-test.setTimeout(120_000);
+test.slow();
 
 async function openGarden(page: Page, look: string): Promise<Locator> {
   await page.setViewportSize(SIZES.desk);

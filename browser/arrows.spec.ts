@@ -5,6 +5,7 @@ import { arrowName } from "#bones/address";
 import { readText, writeText } from "#bones/text";
 import { Board } from "./board";
 import { colorsAt } from "./pictures";
+import { nothingFor, PATIENT, quiet } from "./waits";
 
 type Point = readonly [x: number, y: number];
 /** Not larger than it has to be, because CI has no graphics card. */
@@ -332,7 +333,7 @@ test("arrows that an agent has just drawn show for a while, wherever they are", 
   }, pairs);
   await expect.poll(seen).toEqual([true, true, true]);
   // They go by themselves, and stay in the drawing.
-  await expect.poll(seen, { timeout: 20_000 }).toEqual([false, false, false]);
+  await expect.poll(seen, PATIENT).toEqual([false, false, false]);
   expect(await board.arrows()).toHaveLength(3);
   expect(board.errors).toEqual([]);
 });
@@ -441,9 +442,9 @@ test("moving the view looks for no way again, and at rest nothing runs", async (
   const frames = (): Promise<number> =>
     tab.evaluate(() => (window as unknown as { counts: { frames: number } }).counts.frames);
   // Letters get sharp a moment after the last step of zooming.
-  await tab.waitForTimeout(600);
+  await quiet(tab);
   const before = await frames();
-  await tab.waitForTimeout(700);
+  await nothingFor(tab, 700);
   expect(await frames()).toBe(before);
   expect(board.errors).toEqual([]);
 });

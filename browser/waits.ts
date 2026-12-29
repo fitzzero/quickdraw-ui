@@ -12,6 +12,27 @@ import { expect, type Frame, type Locator, type Page } from "playwright/test";
 export const nothingFor = (page: Page, milliseconds: number): Promise<void> =>
   page.waitForTimeout(milliseconds);
 
+/**
+ * For what takes a while on a quick machine as well, such as all rows of a long list, or a sentence that goes after some
+ * seconds. For all else, playwright.config.ts says when a test gives up. Nobody waits that long for what does come.
+ */
+export const PATIENT = { timeout: 60_000 };
+
+/**
+ * A page waits for some things only so long, and a busy machine can take longer than that for one turn of the wheel. So from
+ * now on, what it puts off for `from` to `to` milliseconds takes ten times as long, and a hand has the time to come first.
+ */
+export async function stretch(page: Page, from: number, to: number): Promise<void> {
+  const slower = ([least, most]: readonly [number, number]): void => {
+    const wait = window.setTimeout.bind(window);
+    window.setTimeout = ((then: () => void, time = 0) =>
+      wait(then, time >= least && time <= most ? time * 10 : time)) as typeof window.setTimeout;
+  };
+  // In the page that comes next, and in the one that is there already.
+  await page.addInitScript(slower, [from, to] as const);
+  await page.evaluate(slower, [from, to] as const);
+}
+
 /** Longer than a board waits after the last step of the wheel, until it draws its letters sharp and its bubbles look around. */
 const REST = 160;
 /**
