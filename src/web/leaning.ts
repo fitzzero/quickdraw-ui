@@ -3,7 +3,9 @@
 // go along. As soon as a thing is at rest, its element says nothing about all that any more.
 //
 // Whoever asks where a box is wants to know where it is at rest. So they ask while everything lies flat.
-import type { Pose, Raised, Stance } from "#engine/flesh";
+import type { Raised, Stance } from "#engine/flesh";
+import { matrixOf } from "#twin/matrix";
+import { lying } from "#web/angles";
 import { hasMarks } from "#web/focus";
 import type { Twin } from "#web/twin";
 
@@ -47,7 +49,7 @@ export class Leaning {
   /** Does something while everything lies flat, such as asking the browser where boxes are. */
   flat<T>(then: () => T): T {
     const stand = this.lie();
-    const result = then();
+    const result = lying(this.twin, then);
     stand();
     return result;
   }
@@ -71,6 +73,3 @@ function say({ style }: HTMLElement, stance?: Stance): void {
   style.transform = stance ? matrixOf(stance.there) : "";
   style.setProperty("--qd-back", stance ? matrixOf(stance.back) : "");
 }
-/** The same nine numbers for a browser, which has one row and one column more, and counts from the middle as well. */
-const matrixOf = ([a, b, c, d, e, f, g, h, i]: Pose): string =>
-  `matrix3d(${[a, d, 0, g, b, e, 0, h, 0, 0, 1, 0, c, f, 0, i].join()})`;

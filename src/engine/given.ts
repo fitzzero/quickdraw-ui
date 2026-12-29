@@ -3,6 +3,7 @@
 import type { Each, Field, Press, Toggle } from "#draw/needs";
 import { type Cell, type Cells, isRolling, type Scope, wordsOf } from "#engine/page";
 import type { Rect } from "#engine/shape";
+import type { Color } from "#skin/skin";
 import { isUsed, statesOf } from "#bones/tree";
 
 /** How far something is from its place, in pixels of the page, and how much one sees of it, from 0 to 1. */
@@ -51,6 +52,8 @@ export interface Part {
   readonly rowsFor: Map<number, readonly Part[]>;
   /** The menus outside of this row that are open for it right now, by their numbers on the page. */
   readonly open: Set<number>;
+  /** The words of these boxes have a color from code. */
+  inks?: Map<number, Color>;
 }
 export const newPart = (list: Cells): Part => ({
   list,

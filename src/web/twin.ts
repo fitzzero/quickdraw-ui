@@ -37,6 +37,7 @@ import { Sight } from "#web/still";
 const PRINT_MOST = 2000;
 
 export type { Spot } from "#engine/flesh";
+export type { Part } from "#engine/given";
 /** What is different on a page now, and has to be drawn. */
 export interface Change {
   readonly parts: Set<Part>;

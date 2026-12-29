@@ -1,11 +1,11 @@
 import { expect, it } from "vitest";
-import { column, drawing, row, screen, text } from "#draw/index";
+import { column, drawing, picture, row, screen, text } from "#draw/index";
 import { BARE, type Fixture, layPage } from "#engine/fixture";
 import { Composer, type Scene, type View } from "#engine/frame";
 import type { Part } from "#engine/given";
 import { drawPart, newDrawn, type Pen } from "#engine/part";
 import { PLACE } from "#engine/places";
-import { SHAPE } from "#engine/shape";
+import { SHAPE, Shapes } from "#engine/shape";
 import type { Skin } from "#skin/skin";
 
 const pen: Pen = {
@@ -52,7 +52,7 @@ const view = (scale: number, more: Partial<View> = {}): View => ({
   clip: { left: 0, top: 0, right: 300 * scale, bottom: 200 * scale, round: 0 },
   ...more,
 });
-/** The rows of the table of places. The painter gets four numbers at a time, so there's nothing in the last three. */
+/** The rows of the table of places, but for the last three: those are for what leans, and for what code draws. */
 const tableOf = ({ places }: Composer): readonly (readonly number[])[] =>
   Array.from({ length: places.count }, (_, k) => [
     ...places.data.subarray(k * PLACE, (k + 1) * PLACE - 3),
@@ -199,4 +199,139 @@ it("draws the list with the highest row over all others in its box", () => {
   rowOf("Message", 1).glide = on(3);
   rowOf("Menu", 1).glide = on(-1);
   expect(order()).toBe("CDABEF");
+});
+
+it("shows all of its ground while a page still comes, and what lies behind it", () => {
+  const Home = drawing({ Home: screen({ Says: text("Hello").high(40) }) });
+  const skin: Skin = {
+    ...BARE,
+    kinds: { screen: { fill: 0x112233ff }, text: { fill: 0x445566ff } },
+  };
+  const home = layPage(Home, "Home", { wide: 300, high: 200 }, { skin, values: {} });
+  /** How much one sees of each shape, by its color. */
+  const seenIn = (much: number, isComing: boolean): Record<string, number> => {
+    const composer = new Composer({
+      rowsOf: home.rowsAt,
+      scrolledTo: () => 0,
+      drawnOf: (one) => {
+        const now = newDrawn();
+        const isSketched = (part: Part, { at }: { readonly at: number }): boolean =>
+          part === home.part && at === 0;
+        drawPart(one, skin.paper, { ...pen, isSketched }, now, -1);
+        return now;
+      },
+      sketchedIn: () => {
+        const own = new Shapes();
+        own.box({ x: 1, y: 2, wide: 3, high: 4 }, { place: 0, fill: 0x778899ff });
+        return own;
+      },
+    });
+    composer.add(home.part, view(1, { much }), isComing);
+    const { shapes, places } = composer;
+    return Object.fromEntries(
+      Array.from({ length: shapes.count }, (_, k) => {
+        const place = (shapes.words[k * SHAPE + 5] ?? 0) & 0xffff;
+        const fill = (shapes.words[k * SHAPE + 7] ?? 0).toString(16);
+        return [fill, places.data[place * PLACE + 8] ?? Number.NaN];
+      }),
+    );
+  };
+  const [ground, behind, words] = ["112233ff", "778899ff", "445566ff"];
+  const coming = seenIn(0.25, true);
+  expect([ground, behind, words].map((one) => coming[one])).toEqual([1, 1, 0.25]);
+  // A page that is about to go, as in a dialog that fades, goes with all of it.
+  const going = seenIn(0.25, false);
+  expect([ground, behind, words].map((one) => going[one])).toEqual([0.25, 0.25, 0.25]);
+});
+
+it("gives what code draws a place at the corner of its box, before those of the rows", () => {
+  const Meters = drawing({
+    Home: screen({
+      Chart: picture.high(40),
+      List: column
+        .high(100)
+        .scrolls({ Barrel: row.many.high(50)({ Level: picture.wide(60).high(10) }) }),
+      Late: picture.high(30),
+    }),
+  });
+  const skin: Skin = { ...BARE, kinds: { picture: { round: 4 } } };
+  const barrels = { items: [1, 2, 3], row: () => ({}) };
+  const home = layPage(
+    Meters,
+    "Home",
+    { wide: 300, high: 200 },
+    { skin, values: { Barrel: barrels } },
+  );
+  const asked: (readonly [Part, number])[] = [];
+  const composer = new Composer({
+    rowsOf: home.rowsAt,
+    scrolledTo: (part) => (part === home.part ? 45 : 0),
+    drawnOf: (one) => {
+      const now = newDrawn();
+      drawPart(
+        one,
+        skin.paper,
+        {
+          ...pen,
+          isSketched: ({ list }, { at }) =>
+            list.cells[at]?.box.kind === "picture" || one === home.part,
+        },
+        now,
+        -1,
+      );
+      return now;
+    },
+    sketchedIn: (part, at) => {
+      asked.push([part, at]);
+      const own = new Shapes();
+      own.box({ x: 1, y: 2, wide: 3, high: 4 }, { place: 0, fill: 0x01010100 + at });
+      return own;
+    },
+  });
+  composer.add(home.part, view(2));
+  const table = tableOf(composer);
+  const [chart, late] = ["Chart", "Late"].map((name) => home.place(name));
+  // The page, what scrolls in it, then what lies behind the page, and both of its pictures. They end where their boxes do.
+  expect(table.slice(2, 5)).toEqual([
+    [0, 0, 0, 2, 0, 0, 600, 400, 1],
+    [
+      0,
+      (chart?.[1] ?? 0) * 2,
+      8,
+      2,
+      0,
+      (chart?.[1] ?? 0) * 2,
+      600,
+      ((chart?.[1] ?? 0) + 40) * 2,
+      1,
+    ],
+    [0, (late?.[1] ?? 0) * 2, 8, 2, 0, (late?.[1] ?? 0) * 2, 600, ((late?.[1] ?? 0) + 30) * 2, 1],
+  ]);
+  // Whatever cuts off the place around each of them does so there as well.
+  const around = (k: number): number => composer.places.data[k * PLACE + 10] ?? Number.NaN;
+  expect([2, 3, 4, 6, 8, 10].map(around)).toEqual([0, 0, 0, 5, 7, 9]);
+  // One has scrolled by 45, so of the first row one only sees 5 pixels, and its picture stands above that.
+  const [first, second, third] = home.rowsAt(home.part, home.find("Barrel").at);
+  const names = new Map([
+    [home.part, "page"],
+    [first, "first"],
+    [second, "second"],
+    [third, "third"],
+  ]);
+  expect(asked.map(([part, at]) => [names.get(part), part.list.cells[at]?.box.name])).toEqual([
+    ["page", "Home"],
+    ["page", "Chart"],
+    ["page", "Late"],
+    ["second", "Level"],
+    ["third", "Level"],
+  ]);
+  // It has a place all the same, so all others stay the same ones.
+  expect(table).toHaveLength(2 + 3 + 3 * 2);
+  // What lies behind the page comes right after its own box, and before all others.
+  const fills = Array.from({ length: composer.shapes.count }, (_, k) => [
+    (composer.shapes.words[k * SHAPE + 5] ?? 0) & 0xffff,
+    composer.shapes.words[k * SHAPE + 7],
+  ]);
+  expect(fills[0]).toEqual([2, 0x01010100]);
+  expect(fills).toContainEqual([3, 0x01010100 + home.find("Chart").at]);
 });

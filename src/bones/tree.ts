@@ -98,6 +98,8 @@ export interface Facts {
   readonly near?: readonly Near[];
   /** In degrees. Above zero its front looks to your left. */
   readonly turned?: number;
+  /** Where one sees it, code says that draws on the same page, such as a name in a chart. */
+  readonly placed?: true;
   /** The address of the part it repeats. */
   readonly same?: string;
   /** It's there only in this state of the box around it, or when all of these hold. */

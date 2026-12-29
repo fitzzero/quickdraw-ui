@@ -1,10 +1,11 @@
 // What a picture has more once something in it has come toward the hand. Without any browser: every letter is 8 pixels wide.
 import { expect, it } from "vitest";
-import { button, column, drawing, field, row, screen, text } from "#draw/index";
+import { button, column, drawing, field, picture, row, screen, text } from "#draw/index";
 import { type Fixture, layPage } from "#engine/fixture";
-import type { Shot } from "#engine/flesh";
+import type { Pose, Shot } from "#engine/flesh";
 import { Composer } from "#engine/frame";
 import type { Part } from "#engine/given";
+import { Lights } from "#engine/lights";
 import { drawPart, newDrawn, type Pen } from "#engine/part";
 import { PLACE } from "#engine/places";
 import { PICTURE, SHAPE } from "#engine/shape";
@@ -12,9 +13,11 @@ import { asLook } from "#flesh/dress";
 import { Tailor } from "#flesh/dresser";
 import { kindOf } from "#flesh/numbers";
 import { bones } from "#skin/bones";
-import type { Skin } from "#skin/skin";
+import type { Degrees, Skin } from "#skin/skin";
 import { dress } from "#solid/dress";
-import { type Come, raise } from "#solid/raise";
+import { onto } from "#solid/lean";
+import { type Come, type Doing, raise } from "#solid/raise";
+import { turnedPose, turnOf } from "#solid/turned";
 
 const Page = drawing({
   Home: screen({
@@ -31,18 +34,22 @@ const Page = drawing({
 });
 const WHITE = 0xffffffff;
 const { paper, words } = asLook(bones);
-const skin: Skin = dress(Page, {
+const LOOK = {
   ...{ name: "x", words, paper: { ...paper, depths: [0] }, behind: { fill: WHITE } },
   kinds: {
     ...{ button: { fill: WHITE, thick: 4 }, field: { fill: WHITE }, screen: { pad: 0 } },
   },
   many: { fill: WHITE, thick: 6 },
-});
+} as const;
+const skin: Skin = dress(Page, LOOK);
+/** The same, with the list as a panel that stands at an angle. */
+const turnedBy = (right: Degrees): Skin =>
+  dress(Page, { ...LOOK, boxes: { Cards: { turned: { right } } } });
 const PHONE = { wide: 400, high: 500 };
 const nothing = (): void => undefined;
-const newPage = (): Fixture =>
+const newPage = (on: Skin = skin): Fixture =>
   layPage(Page, "Home", PHONE, {
-    skin,
+    skin: on,
     values: {
       Save: nothing,
       Card: {
@@ -72,15 +79,17 @@ const pen: Pen = {
   ...{ name: nothing, begin: nothing, oldest: () => 0, gone: () => 0 },
 };
 /** The picture of a page that is scrolled so far. */
-function shoot({ part, rowsAt, find }: Fixture, by = 0): Shot {
+function shoot({ part, rowsAt, find }: Fixture, by = 0, sketched?: Lights): Shot {
   const dresser = new Tailor(skin.paper);
   dresser.begin(0, false);
   const parts: Shot["parts"][number][] = [];
   const homes = new Map<Part, Shot["parts"][number]["home"]>();
   const composer: Composer = new Composer({
+    sketchedIn: () => sketched,
     drawnOf: (one) => {
       const drawn = newDrawn();
-      drawPart(one, skin.paper, { ...pen, dresser }, drawn, -1);
+      const isSketched: Pen["isSketched"] = (_, { box }) => box.name === "Look" && !!sketched;
+      drawPart(one, skin.paper, { ...pen, dresser, isSketched }, drawn, -1);
       parts.push({ part: one, first: composer.places.count, home: homes.get(one) });
       return drawn;
     },
@@ -105,14 +114,19 @@ const rowIn = ({ places }: Shot, at: number): readonly number[] => [
   ...places.data.subarray(at * PLACE, (at + 1) * PLACE),
 ];
 type Comes = readonly (readonly [part: Part, all: Readonly<Record<number, Come>>])[];
-const lift = (shot: Shot, comes: Comes, much = 1): ReturnType<typeof raise> => {
+const lift = (
+  shot: Shot,
+  comes: Comes,
+  much = 1,
+  hand: Partial<Doing> = {},
+): ReturnType<typeof raise> => {
   const known = new Map(
     comes.map(([part, all]) => [
       part,
       new Map(Object.entries(all).map(([at, come]) => [Number(at), come] as const)),
     ]),
   );
-  return raise(shot, { comeOf: (part) => known.get(part), mouse: undefined, much });
+  return raise(shot, { comeOf: (part) => known.get(part), mouse: undefined, much, ...hand });
 };
 /** The part of the shapes that belongs to a part of the page. */
 const own = (shot: Shot, before: ReturnType<typeof placesIn>, part: Part): readonly number[] => {
@@ -238,4 +252,126 @@ it("cuts a thing off the same way, however full the table of places is by then",
     const there = rowIn(shot, placesIn(shot)[face]?.[1] ?? 0)[9] ?? 0;
     expect(rowIn(shot, there + 1).slice(0, 4), `${count} places`).toEqual([0, 40, 400, 500]);
   }
+});
+
+it("takes along what code draws on a thing, at its own place", () => {
+  const Shown = drawing({
+    Home: screen({
+      Cards: column.rest.scrolls({
+        Card: column.many.high(200)({ Name: text, Look: picture.high(60) }),
+      }),
+    }),
+  });
+  const values = {
+    Card: { items: [1, 2], row: (id: number) => ({ Name: `Card ${id}` }), shared: undefined },
+  };
+  const page = layPage(Shown, "Home", PHONE, { skin, values });
+  const [first, second] = page.rowsAt(page.part, page.find("Card").at) as [Part, Part];
+  const { at } = page.find("Look", first);
+  const lights = new Lights();
+  lights.tag = at;
+  lights.line(
+    [
+      [0, 0],
+      [10, 5],
+      [20, 0],
+    ],
+    { ink: 0xff0000ff },
+  );
+  const shot = shoot(page, 0, lights);
+  const before = placesIn(shot);
+  /** Its own place in a row comes right after the one of that row. */
+  const [placeIn, otherIn] = [first, second].map(
+    (card) => (shot.parts.find(({ part }) => part === card)?.first ?? 0) + 1,
+  ) as [number, number];
+  expect(before.filter(([, place]) => place === placeIn)).toHaveLength(3);
+  lift(shot, [[first, { 0: [8, 0] }]]);
+  const after = placesIn(shot);
+  const moved = before.flatMap(([, place], k) => (place === placeIn ? [after[k]?.[1] ?? 0] : []));
+  expect(new Set(moved).size).toBe(1);
+  // It stands where it did, on the same thing as the words beside it.
+  const [now, was] = [rowIn(shot, moved[0] ?? 0), rowIn(shot, placeIn)];
+  expect(now.slice(0, 4)).toEqual(was.slice(0, 4));
+  expect(now[9]).toBeGreaterThan(0);
+  const beside = before.findIndex(([, place]) => place === placeIn - 1);
+  expect(rowIn(shot, after[beside]?.[1] ?? 0)[9]).toBe(now[9]);
+  // What cuts off its row lies flat in the window. So nothing of that is left on the thing.
+  const around = now[10] ?? 0;
+  expect([was[10], around > (was[10] ?? 0)]).toEqual([placeIn - 1, true]);
+  expect(rowIn(shot, around).slice(4, 8)).toEqual([-100_000, -100_000, 100_000, 100_000]);
+  // The other one stays where it is.
+  expect(after.filter(([, place]) => place === otherIn)).toHaveLength(3);
+});
+
+/** How each shape stands: 0 flat, 1 turned, with its words upright, and 2 with its words on it. */
+const standsOf = (shot: Shot): readonly number[] =>
+  placesIn(shot).map(([, place]) => {
+    const pose = rowIn(shot, place)[9] ?? 0;
+    return pose === 0 ? 0 : (rowIn(shot, pose)[7] ?? 0);
+  });
+it("lets a panel stand at its angle with all that is on it, also the rows of its lists and what is in those", () => {
+  for (const [degrees, stands] of [
+    [9, 2],
+    [3, 1],
+  ] as const) {
+    const page = newPage(turnedBy(degrees));
+    const { part, find, rowsAt } = page;
+    const cards = rowsAt(part, find("Cards").at + 1);
+    const tags = cards.flatMap((card) => rowsAt(card, find("Tags", card).at + 1));
+    const shot = shoot(page);
+    const before = placesIn(shot);
+    const isSeen = (one: Part): boolean => shot.parts.some((each) => each.part === one);
+    const on = [...cards, ...tags].filter(isSeen).flatMap((one) => own(shot, before, one));
+    const raised = lift(shot, []);
+    expect(raised.map(({ at }) => at)).toEqual([find("Cards").at]);
+    const all = standsOf(shot);
+    expect(on.length).toBeGreaterThan(20);
+    expect(new Set(on.map((shape) => all[shape]))).toEqual(new Set([stands]));
+    // The button above it is a thing by itself, and lies flat.
+    const save = before.flatMap(([tag, place], shape) =>
+      place === 0 && tag === find("Save").at ? [shape] : [],
+    );
+    expect(new Set(save.map((shape) => all[shape]))).toEqual(new Set([0]));
+  }
+});
+it("lies flat when somebody wants that, and is on its way between two looks", () => {
+  const page = newPage(turnedBy(9));
+  const degreesAt = (hand: Partial<Doing>): number => {
+    const [one] = lift(shoot(page), [], 1, hand);
+    // How much nearer one side is, says by how much it stands turned.
+    return (Math.asin((one?.pose[6] ?? 0) * 1500) * 180) / Math.PI;
+  };
+  expect(lift(shoot(page), [], 1, { isFlat: true })).toEqual([]);
+  expect(degreesAt({})).toBeCloseTo(9, 3);
+  const before = newPage().part.list;
+  expect(degreesAt({ way: { part: 1 / 3, listOf: () => before } })).toBeCloseTo(3, 3);
+});
+it("brings a row toward the mouse as if the panel lay flat, and all of that at its angle", () => {
+  const [page, plain] = [newPage(turnedBy(9)), newPage()];
+  const comes = ({ part, find, rowsAt }: Fixture): Comes => {
+    const [, card] = rowsAt(part, find("Cards").at + 1) as [Part, Part];
+    return [[card, { 0: [8, 4] }]];
+  };
+  // Where the mouse is on the row while that lies flat, and where one sees the same spot on the panel.
+  const [x, y] = [330, 300];
+  const [flat] = lift(shoot(plain), comes(plain), 1, { mouse: [x, y] });
+  const [panel] = lift(shoot(page), []);
+  const [a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 1] = placedAt(panel?.pose);
+  const by = g * x + h * y + i;
+  const mouse = [(a * x + b * y + c) / by, (d * x + e * y + f) / by] as const;
+  expect(Math.hypot(mouse[0] - x, mouse[1] - y)).toBeGreaterThan(3);
+  const raised = lift(shoot(page), comes(page), 1, { mouse });
+  expect(raised).toHaveLength(2);
+  // The row says only what it does itself, so that its element can say the same on the one of the panel.
+  raised[1]?.pose.forEach((one, k) => expect(one).toBeCloseTo(flat?.pose[k] ?? 0, 4));
+});
+/** The panel on the page: it's 400 wide and 460 high, below a button of 40. */
+const placedAt = (pose: Pose = []): Pose => {
+  const [x, y] = [200, 40 + 460 / 2];
+  return onto(onto([1, 0, x, 0, 1, y, 0, 0, 1], pose), [1, 0, -x, 0, 1, -y, 0, 0, 1]);
+};
+it("turns a panel around its own middle, by as much as its look says", () => {
+  const [one] = lift(shoot(newPage(turnedBy(9))), []);
+  const turned = turnedPose(turnOf({ right: 9 }));
+  one?.pose.forEach((each, k) => expect(each).toBeCloseTo(turned[k] ?? 0, 8));
 });

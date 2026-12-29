@@ -110,7 +110,8 @@ element.addEventListener("click", (event) => {
 ```
 
 - **Whoever goes on begins at the start of the next page,** with the focus on its title. In a list that scrolls from the end, that's its last entry. What both pages have stays where it is, such as the list in a sidebar.
-- **Whoever goes back is where they were,** at the same row and with the same thing in focus, because the app keeps `page.place()` with the address. That's plain data. The rows can come up to two seconds later, and others can have come above them.
+- **Whoever goes back is where they were,** at the same row and with the same thing in focus, because the app keeps `page.place()` with the address. That's plain data. The rows can come up to two seconds later, and others can have come above them. It also says from where they looked at [a scene](scenes.md) or a chart behind the page.
+- **When both pages have a scene or a chart behind them, one flies** [from the first to the second](scenes.md#from-one-page-to-the-next).
 - **The engine leaves a link to the browser,** so one that nobody takes loads the whole page anew. An app that has several pages takes the press itself, as the last lines do. `element` is the one that `play` got, also in a shadow root.
 - **The address keeps all of the link,** also what stands behind `?` and `#`. `pageAt` only gets the path here. An app that shows something else for another `?` hands on `location.search` as well.
 - **Only a plain press is yours,** and so is Enter. With Ctrl, Shift or the middle button, somebody wants the page in another tab or window. That, a download and a link to another origin are the browser's.

@@ -2,6 +2,7 @@
 // again would only be a second opinion.
 import type { Part } from "#engine/given";
 import type { Ruler } from "#engine/layout";
+import { scrollerOf } from "#engine/page";
 import { inContext, RIGHT_TO_LEFT } from "#web/context";
 import { hasCursor } from "#web/focus";
 import type { Twin } from "#web/twin";
@@ -98,16 +99,15 @@ export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
  */
 export function placeAt(twin: Twin, part: Part, at: number): readonly number[] {
   const { zoom } = twin;
-  const { cells, scrollers } = part.list;
+  const { list } = part;
   const from = twin.elementAt(part, 0).getBoundingClientRect();
   const rect = twin.elementAt(part, at).getBoundingClientRect();
   const place = [rect.left - from.left, rect.top - from.top, rect.width, rect.height];
   let [left = 0, top = 0, wide = 0, high = 0] = place.map((size) => size / zoom);
-  for (let inside = cells[at]?.place ?? 0; inside > 0; ) {
-    const scroller = scrollers[inside - 1] ?? 0;
-    const { scrollLeft, scrollTop } = twin.scrollerAt(part, scroller);
+  const { place: first = 0 } = list.cells[at] ?? {};
+  for (let one = scrollerOf(list, first); one; one = scrollerOf(list, one.place)) {
+    const { scrollLeft, scrollTop } = twin.scrollerAt(part, one.at);
     [left, top] = [left + scrollLeft, top + scrollTop];
-    inside = cells[scroller]?.place ?? 0;
   }
   return [left, top, wide, high];
 }

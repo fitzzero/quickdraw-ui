@@ -1,7 +1,7 @@
 // Menus at their buttons, used like a person uses them: with the mouse, a finger and the keyboard. Most of it once with
 // the engine and once without, because nobody should notice who draws.
 import { expect, type Locator, type Page, test } from "playwright/test";
-import type { Playing } from "#web/play";
+import type { Playing } from "#web/playing";
 import { Board } from "./board";
 import { APART, expectAt, menu, placeOf } from "./menus";
 import { expectSame } from "./pictures";

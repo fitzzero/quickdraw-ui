@@ -46,7 +46,7 @@ export function forSwitch({ boxes: _boxes, ...skin }: Skin): Skin {
     boxes: {
       "Switch.Looks": { ...over, pad: 6, gap: 4, round: 28 },
       "Switch.Looks.Look": {
-        ...{ ...link, ...NOTHING, pad: [8, 18], high: 44, round: 22, middle: true },
+        ...{ ...link, ...NOTHING, pad: [8, 12], high: 44, round: 22, middle: true },
         ...{ words: one?.words ?? {}, ...(one?.on && { on: one.on }) },
         more: { ...NONE, ...link?.more, ...(one?.more?.on && { on: one.more.on }) },
       },

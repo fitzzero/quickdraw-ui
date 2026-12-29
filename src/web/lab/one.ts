@@ -3,7 +3,7 @@
 import type { Filled } from "#draw/fill";
 import { prepare } from "#engine/page";
 import type { Skin } from "#skin/skin";
-import { play, type Playing } from "#web/play";
+import { play, type Playing } from "#web/start";
 import { Room } from "#web/try/long";
 
 export interface Item {

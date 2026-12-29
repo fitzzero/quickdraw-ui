@@ -2,8 +2,8 @@
 // pieces in place of others. What is the same for a whole thing is only worked out for its corners, and never for each
 // pixel. And whatever is thick is still one shape, so a graphics card goes over each pixel once.
 import type { Program } from "#engine/shader";
-import { PICTURE, SHAPE } from "#engine/shape";
-import { FADED, MORE, RICH, SHADE, STANDS } from "#flesh/numbers";
+import { MORE, PICTURE, SHAPE } from "#engine/shape";
+import { FADED, RICH, SHADE, STANDS } from "#flesh/numbers";
 import { PROGRAM as FLAT } from "#flesh/shader";
 
 /** This text, with each second piece in place of the first one. All of them have to be in there. */
@@ -39,7 +39,7 @@ const STANDS_OUT = `  if (leans > 0 && what != ${MORE}u) {
     if (still == 1.0) {
       cut = floor(cut + HALF);
     }
-    if (what == ${PICTURE}u && rim.a > 0.0) {
+    if (what == ${PICTURE}u && rim.a > 0.0 && down.w < 2.0) {
       // Words go along as they are, by whole pixels. So they stay as sharp as at rest. And all that begin at the same place
       // from the left go equally far, or one line would tremble beside another.
       vec3 from = vec3(box.x, away.w, 1.0);
@@ -49,14 +49,16 @@ const STANDS_OUT = `  if (leans > 0 && what != ${MORE}u) {
       corner += by.xy;
       seen += by;
       seen = vec4(max(seen.xy, cut.xy), min(seen.zw, cut.zw));
+      most = seen;
     } else {
       if (what == ${PICTURE}u) {
-        // A photo leans like everything else. So it's between two pixels everywhere, also at its edges.
+        // A photo leans like everything else, and so do words on something that stands turned. So they're between two pixels
+        // everywhere, also at their edges.
         sizes.w = ${FADED}.0;
-        inside = vec4(1.0);
+        inside = rim.a > 0.0 ? inside : vec4(1.0);
       }
       cut.zw = max(cut.xy, cut.zw);
-      corner = clamp(corner + side * 2.0 - 1.0, seen.xy, max(seen.xy, seen.zw));
+      corner = clamp(corner + side * 2.0 - 1.0, most.xy, max(most.xy, most.zw));
       vec2 ends = rowsAt(corner.x, cut, down.xyz, away.xyz);
       corner.y = clamp(corner.y, ends.x, ends.y);
       ends = columnsAt(corner.y, cut, across.xyz, away.xyz);
@@ -68,13 +70,14 @@ const STANDS_OUT = `  if (leans > 0 && what != ${MORE}u) {
       seen.xz = vec2(max(seen.x, ends.x), min(seen.z, ends.y));
       point = corner;
       vec3 to = vec3(corner, 1.0) * pose;
-      lighter = across.w + (1.0 - to.z) * ${NEARER}.0;
+      // What stands turned has the colors that it would have when it lay flat. A browser draws it like that, too.
+      lighter = across.w + (down.w > 0.0 ? 0.0 : (1.0 - to.z) * ${NEARER}.0);
       lighter *= lighter < 0.0 ? 0.5 : 1.0;
       gl_Position = vec4(to.xy / screen * vec2(2.0, -2.0) + vec2(-1.0, 1.0) * to.z, 0.0, to.z);
       return;
     }
   }`;
-const POINT = "  point = clamp(corner, seen.xy, max(seen.xy, seen.zw));";
+const POINT = "  point = clamp(corner, most.xy, max(most.xy, most.zw));";
 const VERTEX = rewrite(FLAT.vertex, [
   [
     "flat out vec2 lies;",
@@ -134,7 +137,29 @@ const SIDE = `    color.rgb += lighter * color.a * (0.35 + color.rgb);
     if (rest > 0.0 && halo.a > 0.0) {
       color += halo * blurred() * rest;
     }`;
+/**
+ * Words on something that stands turned are drawn finer than the screen is. So each pixel looks at four points of them, or
+ * their edges would get steps. These are as far apart as there are more of them than pixels. So where both are the same, as on
+ * the way to another look, they're one, and the words stay as sharp as they are.
+ */
+const AT_ONCE = "color = textureLod(store, at / vec2(textureSize(store, 0)), 0.0);";
+const FOUR = `vec2 one = 1.0 / vec2(textureSize(store, 0));
+      if (rim.a > 0.0 && !isWhole) {
+        vec2 across = dFdx(at);
+        vec2 down = dFdy(at);
+        across *= 0.5 - 0.5 / max(1.0, length(across));
+        down *= 0.5 - 0.5 / max(1.0, length(down));
+        // Right behind the edge of a piece, the next one begins.
+        vec2 most = abs(across) + abs(down) + 0.5;
+        at = clamp(at, piece.xy + most, piece.xy + piece.zw - most);
+        color = textureLod(store, (at + across + down) * one, 0.0) + textureLod(store, (at + across - down) * one, 0.0);
+        color += textureLod(store, (at - across + down) * one, 0.0) + textureLod(store, (at - across - down) * one, 0.0);
+        color *= 0.25;
+      } else {
+        color = textureLod(store, at * one, 0.0);
+      }`;
 const FRAGMENT = rewrite(FLAT.fragment, [
+  [AT_ONCE, FOUR],
   ["flat in vec2 lies;", "flat in vec2 lies;\nflat in float thick;\nin float lighter;"],
   [
     `    color *= body;
@@ -148,6 +173,6 @@ const FRAGMENT = rewrite(FLAT.fragment, [
 export const PROGRAM: Program = {
   vertex: VERTEX,
   fragment: FRAGMENT,
-  inputs: [...(FLAT.inputs ?? []), [(SHAPE + STANDS) * 4, false]],
+  inputs: [...(FLAT.inputs ?? []), [(SHAPE + STANDS) * 4, "halves"]],
   covers: FLAT,
 };

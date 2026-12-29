@@ -1,5 +1,5 @@
-// One page, three looks. The looks are files in garden/, and this page knows nothing about them but their names. In
-// the address: `?look=office` begins with that one, also with one that isn't among the three. `?plain` leaves the
+// One page, four looks. The looks are files in garden/, and this page knows nothing about them but their names. In
+// the address: `?look=office` begins with that one, also with one that isn't among the four. `?plain` leaves the
 // page to the browser, `?count=1000` is for more chats, and `?text=1.5` for larger words.
 import { watch } from "@fitzzero/quickdraw-ui/checks";
 import type { Filled } from "@fitzzero/quickdraw-ui/draw";
@@ -31,10 +31,10 @@ export interface Hatch {
 }
 
 const asked = new URLSearchParams(location.search);
-const THREE = ["bones", "office", "quickdraw"];
+const FOUR = ["bones", "office", "quickdraw", "night"];
 const COUNT = Number(asked.get("count") ?? 24);
 const first = asked.get("look") ?? "bones";
-const files = THREE.includes(first) ? THREE : [...THREE, first];
+const files = FOUR.includes(first) ? FOUR : [...FOUR, first];
 
 /** Every file in garden/ is a look, so whoever adds one tells nobody. The board's own ink is one, too. */
 const load = async (file: string): Promise<Skin> => {
@@ -127,8 +127,8 @@ async function start(root: HTMLElement, bar: HTMLElement): Promise<void> {
     dress: async (file, by) => {
       const look = larger(await load(file), by);
       if (!choices.includes(look.name)) {
-        // One that isn't among the three has the fourth place on the switch.
-        choices[THREE.length] = look.name;
+        // One that isn't among the four has the fifth place on the switch.
+        choices[FOUR.length] = look.name;
       }
       dress(look);
     },

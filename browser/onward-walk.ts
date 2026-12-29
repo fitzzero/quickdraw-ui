@@ -22,6 +22,7 @@ const isOpen = (): boolean => document.querySelector("dialog[open]") !== null;
 const LENT = '[style*="outline"],[tabindex="-1"]:not(.v,.w,dialog,[data-press])';
 /** These bring a field, and nobody has to press anything else to type into it. */
 const BRINGS = ["Edit", "Rename", "Add", "Add one", "Write"];
+const SPOTS = ["North", "South", "West"];
 const STOPS = 'button:enabled,a[href],input,textarea,[tabindex="0"]';
 /** What somebody presses with. In Safari, the mouse gives no button the focus. A screen reader only says that it's a press. */
 const HANDS = ["mouse", "Safari's mouse", "finger", "reader"] as const;
@@ -105,7 +106,7 @@ class Walk {
       ...{ is: "shown", draft: "", why: "", people: this.people, menu: null, sure: null },
       ...{ news: false, thanks: false, step: 0, isWriting: false, canStop: false },
       ...{ find: "", say: "", isSending: false, things: ["Tea"].slice(this.below(2)) },
-      ...{ lines: 9, isAsking: false },
+      ...{ lines: 9, isAsking: false, spots: SPOTS },
       ...{ closesLast: this.below(2) === 0, listens: this.below(2) === 0, isOff: false },
     });
   }
@@ -332,6 +333,8 @@ class Walk {
       ...[{ is: "shown" } as const, { is: "changing", draft: id } as const],
       ...[{ news: at < 3 }, { menu: null }, { sure: null }, { isOff: at < 2 }],
       ...[{ step: at % 3 }, { step: 0 }, { things: ["Tea", "Milk"].slice(at % 3) }, { things: [] }],
+      // Code takes the place of some buttons, or gives it back. That's so with the next picture.
+      ...[{ spots: SPOTS.slice(at % 4) }, { spots: SPOTS.slice(0, at % 4) }],
     ]);
     this.people = change?.people ?? people;
     this.story.push(`other ${JSON.stringify(change).slice(0, 80)}`);

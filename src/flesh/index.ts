@@ -1,8 +1,12 @@
-export { asLook, dress } from "#flesh/dress";
+export { asLook, dress, withFar } from "#flesh/dress";
 export type {
   Behind,
   BoxLook,
+  Degrees,
+  OwnLook,
+  Turned,
   DarkLook,
+  Far,
   Halo,
   LookPaper,
   Run,

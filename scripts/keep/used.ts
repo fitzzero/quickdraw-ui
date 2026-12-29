@@ -269,4 +269,12 @@ export const USED: readonly Drawn[] = [
     ...{ since: "1", id: "b5", by: ben, behind: 1, isAfterStart: true },
     changes: [{ do: "rename", box: "Home.Dishes", name: "Menu" }],
   },
+  {
+    // Where one of these stands, only code knows. The other one is back where the drawing has it.
+    ...{ since: "1", id: "a9", by: ada },
+    changes: [
+      put("Room", box("Sign", { kind: "text", words: "Table 4", placed: true })),
+      { do: "set", box: "Room.Table", facts: {}, not: ["placed"] },
+    ],
+  },
 ];

@@ -20,8 +20,10 @@ import {
 } from "#draw/index";
 import { type Cells, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
-import { inLight } from "#skin/skin";
+import { inDark, inLight, type Skin } from "#skin/skin";
+import { css } from "#twin/color";
 import { choices, type Picked, sample } from "#twin/sample";
+import { sketch } from "#sketch/sketch";
 import { write } from "#twin/write";
 
 const bodyOf = (filled: Filled): string => write(filled, bones).body;
@@ -371,4 +373,57 @@ it("follows the device when the skin knows the dark", () => {
     "<style data-qd data-colors>",
   ]);
   expect(light.sheets.map(({ when }) => when)).toEqual([undefined, undefined, undefined]);
+});
+
+it("shows what code draws before any code of the page has come, by day and by night", () => {
+  const Meters = drawing({
+    Home: screen({
+      Barrel: row.many({ Name: text, Level: picture.wide(80).high(10) }),
+      Sky: picture,
+    }),
+  });
+  const meter = (says: string) =>
+    sketch(says, (pen, { wide, high, paper }) =>
+      pen.beam([0, high / 2], [wide, high / 2], { ink: paper.ink }),
+    );
+  const values = {
+    Barrel: each(["Gate", "Shed"], (id) => ({ Name: id, Level: meter(`${id}, 40 % full`) })),
+    Sky: meter(""),
+  };
+  const behind = sketch("", (pen, { wide, high }) =>
+    pen.beam([wide / 2, high / 2], [wide / 2, high / 2], { ink: 0xff0000ff, thick: 0, glow: 90 }),
+  );
+  const page = fill(Meters, "Home", values, { behind });
+  const { head, body } = write(page, bones);
+  // A screen reader hears its words, and nothing at all when it has none.
+  expect(tagOf(body, "Gate, 40 % full")).toContain('role="img"');
+  expect(body.match(/data-picture="there"/g)).toHaveLength(3);
+  expect(body.match(/role="img"/g)).toHaveLength(2);
+  // It's as large as the drawing says, or else it stretches.
+  expect(body.match(/viewBox="0 0 80 10"/g)).toHaveLength(4);
+  expect(body.match(/viewBox="0 0 100 100"/g)).toHaveLength(2);
+  const inks = [inLight(bones), inDark(bones)].map(({ paper }) => css(paper.ink));
+  const [day, night] = [body.split("by-day").length - 1, body.split("by-night").length - 1];
+  expect([day, night]).toEqual([4, 4]);
+  expect(inks.map((ink) => body.split(`stroke="${ink}"`).length - 1)).toEqual([3, 3]);
+  expect(head).toContain(".by-night{display:none}");
+  expect(head).toContain(".by-day{display:none}");
+  // Behind the page means below all of its boxes, and above the ground. In the bones, that belongs to the page itself.
+  expect(body.match(/--qd-deep:-1/g)).toHaveLength(2);
+  expect(tagOf(body, "isolation:isolate")).toContain("main");
+  const { screen: own } = bones.kinds;
+  const clear: Skin = { ...bones, kinds: { ...bones.kinds, screen: { ...own, fill: 0 } } };
+  expect(write(page, clear).body).not.toContain("isolation");
+});
+
+it("says of what code draws that a finger is for it, when it wants to know where that is", () => {
+  const Sky = drawing({ Home: screen({ Sun: picture, Moon: picture }) });
+  const values = {
+    Sun: sketch("The sun", () => undefined, { onPoint: () => undefined }),
+    Moon: sketch("The moon", () => undefined),
+  };
+  const { body, head } = write(fill(Sky, "Home", values), bones);
+  expect(tagOf(body, "The sun")).toContain("data-pointed");
+  expect(tagOf(body, "The moon")).not.toContain("data-pointed");
+  expect(head).toContain("[data-pointed]){touch-action:pan-y}");
 });

@@ -3,10 +3,10 @@ import { button, column, drawing, link, picture, row, screen, text } from "#draw
 import { type Fixture, layPage } from "#engine/fixture";
 import type { Spot } from "#engine/flesh";
 import type { Part } from "#engine/given";
-import { Shapes } from "#engine/shape";
+import { MORE, Shapes } from "#engine/shape";
 import { asLook, dress } from "#flesh/dress";
 import { Tailor } from "#flesh/dresser";
-import { GROUND, kindOf, MORE, type Numbers, read } from "#flesh/numbers";
+import { GROUND, kindOf, type Numbers, read } from "#flesh/numbers";
 import { bones } from "#skin/bones";
 
 const Page = drawing({

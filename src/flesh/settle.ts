@@ -1,5 +1,6 @@
 // What a look says about a box, for each state that the box can be in, with nothing left open.
-import { endOf, flatOf, seenOf } from "#flesh/numbers";
+import { endOf, flatOf } from "#flesh/numbers";
+import { seenOf } from "#skin/mix";
 import type {
   Color,
   Full,

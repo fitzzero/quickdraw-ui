@@ -1,14 +1,13 @@
 import { expect, it } from "vitest";
-import { Shapes } from "#engine/shape";
+import { MORE, Shapes } from "#engine/shape";
 import {
   canSee,
+  farAt,
   flatOf,
   GROUND,
   groundOf,
   kindOf,
   mix,
-  mixColor,
-  MORE,
   type Numbers,
   numbersOf,
   put,
@@ -17,6 +16,7 @@ import {
   SHADE,
   THICK,
 } from "#flesh/numbers";
+import { mixColor } from "#skin/mix";
 import type { Settled } from "#skin/skin";
 
 const NOTHING = { far: 0, soft: 0, ink: 0 };
@@ -121,4 +121,21 @@ it("lets colors that only one of them has come and go in turn", () => {
   expect(PARTS.map((part) => seen(0xffffffff, 0, part))).toEqual([255, 128, 0, 0]);
   expect(PARTS.map((part) => seen(0, 0xffffffff, part))).toEqual([0, 0, 0, 128]);
   expect(PARTS.map((part) => seen(0xff, 0xffffffff, part))).toEqual([255, 255, 255, 255]);
+});
+
+it("keeps the two lights far behind a page, and lets them come and go with that", () => {
+  const [from, to] = [0x5f8df52e, 0xb04cc824];
+  const [bare, lit] = [
+    groundOf({ fill: 0x111111ff }),
+    groundOf({ fill: 0x111111ff, far: { from, to } }),
+  ];
+  const shapes = new Shapes(1);
+  put(shapes, RECT, 0, lit, GROUND);
+  // The colors of an edge, which the ground doesn't have, and a line that says that they are there.
+  expect(read(shapes, 0).slice(3, 6)).toEqual([from, 0, to]);
+  const half = mix(bare, lit, 0.5);
+  expect([half[3], half[5]]).toEqual([0x5f8df517, 0xb04cc812]);
+  expect(mix(lit, bare, 1)).toEqual(bare);
+  // Each of them ends where nothing is left of it, and begins with all of it.
+  expect([farAt(0), farAt(0.5), farAt(1)]).toEqual([1, 0.5625, 0]);
 });

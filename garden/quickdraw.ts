@@ -61,6 +61,9 @@ export default dress(YourChats, {
     mark: 0x7c4dff80,
     names: 0xaab4daff,
     depths: [NONE],
+    things: { words: 0x649efdff, photos: 0x8a5cecff, calls: 0x76daf5ff, rest: 0x787b95ff },
+    order: [0xb5ecffff, 0x7449daff],
+    alarm: 0xffc27dff,
   },
   kinds: {
     screen: { pad: 12, gap: 12 },
@@ -126,6 +129,15 @@ export default dress(YourChats, {
     },
   },
   many: { pad: [8, 12] },
+  placed: {
+    // The name of a thing can lie on its roof, in the full color of that. So each has the color of the page behind it.
+    ...{ pad: [0, 8], high: 22, wide: 0, round: 11, line: 0, fill: 0x121321cc },
+    ...{ glow: "none", shadow: "none", light: NONE, thick: 0 },
+    words: { size: 13, weight: 500, line: 18 },
+    hover: { fill: 0x21273fcc, ink: 0xffffffff, glow: "none" },
+    press: { fill: 0x2c3757cc, glow: "none" },
+    on: { fill: 0x3c2a7acc, ink: 0xffffffff, glow: "none" },
+  },
   over: {
     pad: 24,
     gap: 18,

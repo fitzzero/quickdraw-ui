@@ -9,15 +9,17 @@ import { TIE } from "#engine/places";
 /** A kind has four bits. So this is what a painter adds to it for a dotted edge. */
 export const GAPS = 16;
 
+/** Four floats, two whole numbers with a sign, or a color. */
+export type Holds = "floats" | "halves" | "color";
 /** What a painter runs on the graphics card. */
 export interface Program {
   readonly vertex: string;
   readonly fragment: string;
   /**
-   * More that it reads for each shape, from the seventh input on: at which byte, and whether that's a color or two
-   * numbers. A shape has 40 bytes, so everything from there on belongs to the one behind it.
+   * More that it reads for each shape, from the seventh input on: at which byte, and what that is. A shape has 40 bytes, so
+   * everything from there on belongs to the one behind it.
    */
-  readonly inputs?: readonly (readonly [byte: number, isColor: boolean])[];
+  readonly inputs?: readonly (readonly [byte: number, holds: Holds])[];
   /** It also draws everything that this one does. So whoever has it needn't wait for the other one. */
   readonly covers?: Program;
 }
@@ -47,7 +49,7 @@ flat out vec4 piece;
 flat out vec4 inside;
 flat out vec4 rim;
 flat out vec4 sizes;
-flat out float much;
+flat out float share;
 vec4 light(vec4 color) {
   return vec4(color.abg * color.r, color.r);
 }
@@ -56,7 +58,8 @@ void main() {
   uint what = kind.y & 15u;
   vec4 place = texelFetch(places, ivec2(0, kind.x), 0);
   seen = texelFetch(places, ivec2(1, kind.x), 0);
-  much = texelFetch(places, ivec2(2, kind.x), 0).x;
+  vec4 last = texelFetch(places, ivec2(2, kind.x), 0);
+  share = last.x;
   float scale = abs(place.w);
   float still = step(0.0, place.w);
   box = place.xyxy + vec4(shape.xy, shape.xy + shape.zw) * scale;
@@ -77,7 +80,16 @@ void main() {
   ${does}
   vec2 side = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   vec2 corner = mix(box.xy, box.zw, side) + (side * 2.0 - 1.0) * reach;
-  point = clamp(corner, seen.xy, max(seen.xy, seen.zw));
+  // What cuts off the place around it does so here as well. Its own corners stay where they are.
+  vec4 most = seen;
+  if (last.z > 0.0) {
+    vec4 around = texelFetch(places, ivec2(1, int(last.z)), 0);
+    around = still == 1.0 ? floor(around + HALF) : around;
+    most = vec4(max(seen.xy, around.xy), min(seen.zw, around.zw));
+    // For its round corners, each pixel has to look there. Hardly any shape needs that, so its row comes along in here.
+    share += texelFetch(places, ivec2(0, int(last.z)), 0).z > 0.0 ? last.z * 2.0 : 0.0;
+  }
+  point = clamp(corner, most.xy, max(most.xy, most.zw));
   gl_Position = vec4(point / screen * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
 }`;
 export const VERTEX = vertexWith({ declares: "", does: "" });
@@ -123,6 +135,15 @@ export const CLIP = `  if (sizes.z > 0.0) {
     color *= clamp(0.5 - away(seen, sizes.z), 0.0, 1.0);
   }
   color *= much;`;
+/** On a page, what code draws also ends at the round corners of the place around it. This comes before that. */
+export const ROUNDED = `  float much = share;
+  if (share > 1.5) {
+    int row = int(share * 0.5);
+    much -= float(row) * 2.0;
+    vec4 its = texelFetch(places, ivec2(0, row), 0);
+    vec4 around = texelFetch(places, ivec2(1, row), 0);
+    color *= clamp(0.5 - away(its.w > 0.0 ? floor(around + ${0.5 + TIE}) : around, its.z), 0.0, 1.0);
+  }`;
 
 /** What a pixel knows of its shape. */
 export const HEAD = `#version 300 es
@@ -134,8 +155,9 @@ flat in vec4 piece;
 flat in vec4 inside;
 flat in vec4 rim;
 flat in vec4 sizes;
-flat in float much;
+flat in float share;
 uniform highp sampler2D store;
+uniform highp sampler2D places;
 out vec4 color;
 ${AWAY}`;
 
@@ -160,6 +182,7 @@ void main() {
   } else {
 ${BOX}
   }
+${ROUNDED}
 ${CLIP}
 }`;
 /** All that the bones need. */

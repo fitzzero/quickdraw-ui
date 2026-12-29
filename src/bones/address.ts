@@ -193,3 +193,20 @@ export function writtenIn(tree: Tree, seen: string): string | undefined {
   }
   return entryAt(tree, path) ? path : undefined;
 }
+
+/** Whether a box is like that, or something in it. It looks into each part once, however often that is repeated. */
+export function hasIn(tree: Tree, box: Box, isIt: (box: Box) => boolean): boolean {
+  const seen = new Set<Box>();
+  const look = (one: Box): boolean => {
+    if (isIt(whole(tree, one))) {
+      return true;
+    }
+    const part = partOf(tree, one);
+    if (seen.has(part)) {
+      return false;
+    }
+    seen.add(part);
+    return (part.inside ?? []).some(look);
+  };
+  return look(box);
+}

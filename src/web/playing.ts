@@ -6,6 +6,7 @@ import type { Skin } from "#skin/skin";
 import type { PagePlace } from "#web/place";
 
 export type { Filled } from "#draw/fill";
+export type { Begin, Opened } from "#web/begin";
 export type { Skin } from "#skin/skin";
 export interface PlayOptions {
   readonly skin: Skin;
@@ -21,6 +22,11 @@ export interface PlayOptions {
   readonly isPlain?: boolean | undefined;
   /** Called when the engine takes over, and when it lets go. */
   readonly onDrawn?: ((isDrawn: boolean) => void) | undefined;
+  /**
+   * Nothing stands `turned`, whatever the look says. On a phone, on paper and for whoever wants less motion, that's so anyway.
+   * `setFlat` changes it later.
+   */
+  readonly isFlat?: boolean | undefined;
   /** Says what is wrong while somebody develops: `watch(console.warn)`. Leave it out of what you ship. */
   readonly checks?: Checks | undefined;
 }
@@ -42,6 +48,13 @@ export interface Playing {
    * skins are dressed and the engine draws, everything glides to where it belongs now.
    */
   readonly wear: (skin: Skin) => void;
+  /**
+   * Draws all that code draws by itself once more, also what lies behind the page, and nothing else. That's for numbers that
+   * flow in outside of any state. Whoever says `every` can call this as often as they like.
+   */
+  readonly redraw: () => void;
+  /** Lays everything flat that a look has turned, or lets it stand as it did. */
+  readonly setFlat: (isFlat: boolean) => void;
   /** For whoever makes the page bigger or smaller from outside. A browser tells nobody about that. */
   readonly measure: () => void;
   /** Ends it, and the state of its screen. The page stays in its element, as HTML that nobody looks after. */

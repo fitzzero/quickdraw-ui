@@ -26,6 +26,7 @@ const LENT = [
   "high",
   "thick",
   "turned",
+  "placed",
   "rest",
   "many",
   "scrolls",
