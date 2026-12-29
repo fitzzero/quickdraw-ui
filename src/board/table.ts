@@ -22,7 +22,7 @@ export class Table {
 
   /** `settled` hears it when a page shows something else, and where each box is then. */
   constructor(dice: Dice, start: Start, settled: (page: Strokes, to: Follow) => void = () => {}) {
-    [this.dice, this.room] = [dice, new Room(start)];
+    [this.dice, this.room] = [dice, new Room(start, () => 0)];
     this.pages = this.ways.map((way) => {
       const page: Strokes = new Strokes(way, {
         say: () => {},
@@ -43,13 +43,13 @@ export class Table {
       way.there.unshift(clone(sent));
     }
     const before = this.room.n;
-    const { stroke, isTaken, wrong } = this.room.take(sent, way.who);
+    const { stroke, ...answer } = this.room.take(sent, way.who);
     if (stroke && stroke.n > before) {
       for (const one of this.ways.filter(({ isUp }) => isUp)) {
         one.back.push(() => one.heard(clone(stroke)));
       }
     }
-    way.tell(sent.id, { ...(stroke && { n: stroke.n }), ...(isTaken && { isTaken }), wrong });
+    way.tell(sent.id, { n: stroke?.n, ...answer });
   }
   hear(k: number): void {
     this.ways[k]?.back.shift()?.();
@@ -66,7 +66,7 @@ export class Table {
   }
   /** The server starts again with all that it has kept. */
   restart(): void {
-    this.room = new Room(clone(this.room.start()));
+    this.room = new Room(clone(this.room.start()), () => 0);
     for (const way of this.ways) {
       way.cut(true);
     }

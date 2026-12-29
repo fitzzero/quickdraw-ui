@@ -8,6 +8,7 @@ import { type Cell, type Page, prepare } from "#engine/page";
 import { inDark, type Skin } from "#skin/skin";
 import { colors, hands, sizes } from "#twin/css";
 import { FIRST, firstOf, pageHtml, rowHtml } from "#twin/html";
+import { MADE, madeBy } from "#twin/made";
 
 export interface Written {
   /** Its style sheets. A page shows nothing before it has them, so they come first. */
@@ -27,7 +28,8 @@ export interface Sheet {
   readonly isColors?: true;
 }
 
-export function write({ drawing, screen, values }: Filled, skin: Skin): Written {
+export function write(filled: Filled, skin: Skin): Written {
+  const { drawing, screen, values } = filled;
   const page = prepare(drawing, screen, skin);
   const part = newPart(page);
   take(part, values);
@@ -38,10 +40,11 @@ export function write({ drawing, screen, values }: Filled, skin: Skin): Written 
       ...{ rules, ...(when && { when }), ...(isColors && { isColors }) },
     }),
   );
+  const made = ` ${MADE}="${madeBy(filled)}"`;
   return {
     head: sheets.map(({ rules, when, isColors }) => sheetHtml(rules, when, isColors)).join(""),
     sheets,
-    body: pageHtml(page, part, rowsHtml),
+    body: pageHtml(page, part, rowsHtml).replace(/^<\w+/, (tag) => tag + made),
   };
 }
 type Make<T> = (rules: string, when?: Sheet["when"], isColors?: true) => T;

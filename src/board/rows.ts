@@ -4,6 +4,7 @@ import { arrange } from "#board/arrange";
 import type { ActiveNote } from "#board/beside";
 import { linesOf } from "#board/letters";
 import { center, end, meet, type Point, type Rect, spanOf } from "#board/rect";
+import { saidAs } from "#bones/names";
 import type { Tree } from "#bones/tree";
 
 export interface Size {
@@ -115,9 +116,10 @@ export function clusterRows(spots: readonly Spot[]): readonly RowCluster[] {
 
 export const sayRows = (rows: readonly BoardRow[]): string =>
   rows
-    .map(({ says, pages }) =>
-      says === undefined ? pages.join(", ") : `${JSON.stringify(says)}: ${pages.join(", ")}`,
-    )
+    .map(({ says, pages }) => {
+      const all = pages.map(saidAs).join(", ");
+      return says === undefined ? all : `${JSON.stringify(says)}: ${all}`;
+    })
     .join("\n");
 
 function attachNotes(

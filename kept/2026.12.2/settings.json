@@ -1,0 +1,35 @@
+{
+  "start": {
+    "n": 0,
+    "text": "Settings: screen, 390 x 844\n  Tabs: row\n    \"Mine\": button, on\n    \"Team\": button\n    \"Bills\": button, disabled\n  \"Sounds\": title\n  \"Mute\": switch, on\n  Loud: switch \"Louder at night\"\n  \"Buzz\": switch, on, disabled\n  \"Blink\": switch, disabled\n  Name: row\n    Hint: text \"For owners only\"\n    Team: field \"Team name\", rest, disabled\n  About: field \"A few words about you\", 4 lines\n  Rest: rest\n  Menu: row\n    \"Home\": link\n    \"You\": link, on\n    \"Shop\": link, disabled\n",
+    "beside": { "places": {}, "notes": [] },
+    "since": 0,
+    "moved": [],
+    "done": [],
+    "runs": [[0, "8dyuj0"]]
+  },
+  "boxes": {
+    "Settings": { "kind": "screen", "wide": 390, "high": 844 },
+    "Settings.Tabs": { "row": true },
+    "Settings.Tabs.Mine": { "kind": "button", "on": true, "words": "Mine" },
+    "Settings.Tabs.Team": { "kind": "button", "words": "Team" },
+    "Settings.Tabs.Bills": { "kind": "button", "disabled": true, "words": "Bills" },
+    "Settings.Sounds": { "kind": "title", "words": "Sounds" },
+    "Settings.Mute": { "kind": "toggle", "on": true, "words": "Mute" },
+    "Settings.Loud": { "kind": "toggle", "words": "Louder at night" },
+    "Settings.Buzz": { "kind": "toggle", "on": true, "disabled": true, "words": "Buzz" },
+    "Settings.Blink": { "kind": "toggle", "disabled": true, "words": "Blink" },
+    "Settings.Name": { "row": true },
+    "Settings.Name.Hint": { "kind": "text", "words": "For owners only" },
+    "Settings.Name.Team": { "kind": "field", "words": "Team name", "rest": true, "disabled": true },
+    "Settings.About": { "kind": "field", "words": "A few words about you", "lines": 4 },
+    "Settings.Rest": { "rest": true },
+    "Settings.Menu": { "row": true },
+    "Settings.Menu.Home": { "kind": "link", "words": "Home" },
+    "Settings.Menu.You": { "kind": "link", "on": true, "words": "You" },
+    "Settings.Menu.Shop": { "kind": "link", "disabled": true, "words": "Shop" }
+  },
+  "arrows": [],
+  "pins": [],
+  "strokes": []
+}

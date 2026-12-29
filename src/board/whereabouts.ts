@@ -1,5 +1,6 @@
 // Where somebody is on a board: what they have just drawn, or what their hand is about. An agent has no hand to
 // speak of, so only its strokes say where it is. And the view in which one sees that.
+export { knownHand } from "#board/check";
 import { now as addressNow } from "#board/follow";
 import { common, end, meet, type Point, type Rect, spanOf } from "#board/rect";
 import { avoidDie, clearIn, lookAt, onPane, type Pane, rectOnPane, type View } from "#board/view";

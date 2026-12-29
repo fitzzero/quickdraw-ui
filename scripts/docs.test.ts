@@ -231,14 +231,21 @@ describe("the code on a page", () => {
     ],
     "docs/server.md": [
       "demo/together",
-      `import type { Start, Stroke } from "@fitzzero/quickdraw-ui/board";
+      `import type { Start } from "@fitzzero/quickdraw-ui/board";
        declare const line: {
          on: <T>(what: string, heard: (item: T) => void) => () => void;
          ask: (what: string, item: unknown) => Promise<Answer>;
          tell: (what: string, item: unknown) => void;
        };
        declare const kept: Start | undefined;
-       declare const everybody: readonly { tell: (what: string, stroke: Stroke) => void }[];
+       declare const everybody: readonly { tell: (what: string, item: unknown) => void }[];
+       interface Stored {
+         read: () => Promise<Start | undefined>;
+         write: (board: Start) => Promise<void>;
+       }
+       declare const database: {
+         transaction: (run: (board: Stored) => Promise<void>) => Promise<void>;
+       };
        declare const room: Room;
        declare const onStroke: (sent: Sent, who: Who) => Answer;`,
     ],
@@ -361,7 +368,7 @@ describe("an app outside of this repository", () => {
        import { type Board, openBoard } from "@fitzzero/quickdraw-ui/web/board";
        import { type Tried, tryPage } from "@fitzzero/quickdraw-ui/web/try";
        import Drawing from "./drawing";
-       export const [wire, room, read] = [alone(), new Room(), readText("")];
+       export const [wire, room, read] = [alone(), new Room(undefined, Date.now), readText("")];
        export const talks = new TalkRoom(room, Date.now);
        export const took = (sent: Sent, who: Who) => [room.take(sent, who), room.since(0), room.undo("")];
        export const lines = (hand: Hand) => [hand.lines, hand.at, hand.draft];

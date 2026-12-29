@@ -45,6 +45,7 @@
 | `src/unstable`  | What only the starter borrows from the inside of a board. No app can rely on it.             |
 | `demo`          | [The lab](docs/lab.md#the-lab-of-this-repository), a board, small apps, and test pages.      |
 | `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                       |
+| `kept`          | Boards that real versions have written. [Every later one has to read them](kept/README.md).  |
 | `scripts`       | Sizes, speed, pictures, checks, the log, the public page, and the package for npm.           |
 | `changes`       | What the next release changes for an app, in one file for each pull request.                 |
 | `glance`        | A test, run by hand: do agents understand a drawing from its text alone?                     |

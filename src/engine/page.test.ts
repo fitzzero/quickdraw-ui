@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { find } from "#bones/address";
+import { readText } from "#bones/text";
 import type { Tree } from "#bones/tree";
 import {
   box,
@@ -397,4 +398,45 @@ it("puts the lines of a text or a title in the middle when the box sits in the m
     false,
     false,
   ]);
+});
+
+/** Parts that each show the next one eight times. All of that together would be 37,449 boxes. */
+const DEEP = [
+  "Home: screen",
+  ...[1, 2, 3, 4, 5].flatMap((level) => [
+    ...(level === 1 ? [] : [`Part ${level}`]),
+    ...Array.from({ length: 8 }, (_, k) => `  Show ${k}: same as ${`Part ${level + 1}`}`),
+  ]),
+  'Part 6: button "Go"',
+].join("\n");
+
+it("shows as much of a page as a computer has room for, however often its parts repeat others", () => {
+  const { tree, wrong } = readText(DEEP);
+  expect(wrong).toEqual([]);
+  const page = pageOf(tree, "Home");
+  expect(page.cells).toHaveLength(20_000);
+  expect(page.cells.at(-1)?.box.kind).toBe("button");
+});
+
+it("looks into each part once when it asks whether somebody can use something", () => {
+  const { tree } = readText(
+    `${DEEP}\nAsk: screen\n  Sure: over Ask, middle\n    All: same as Home`,
+  );
+  // A button counts how often somebody asks what it is.
+  let asked = 0;
+  const boxes = tree.boxes.map((one) => {
+    if (one.name !== "Part 6") {
+      return one;
+    }
+    const { kind: _kind, ...others } = one;
+    return Object.defineProperty(others, "kind", {
+      enumerable: true,
+      get: () => (asked++, "text"),
+    });
+  }) as Tree["boxes"];
+  const page = pageOf({ ...tree, boxes }, "Ask");
+  expect(page.cells).toHaveLength(20_000);
+  expect(cell(page, "Sure").isDialog).toBe(false);
+  // Each box on the page asks a few times for itself. Without that rule, 32,768 come on top.
+  expect(asked).toBeLessThan(20_000 * 8);
 });

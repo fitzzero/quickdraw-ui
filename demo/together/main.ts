@@ -11,8 +11,8 @@ const people: readonly Who[] = [
 ];
 const query = new URLSearchParams(location.search);
 const text = query.get("in") ?? "";
-const room = new Room({ n: 0, text, beside: {} });
-const table = { room, talks: new TalkRoom(room, () => Date.now()) };
+const room = new Room({ n: 0, text, beside: {} }, Date.now);
+const table = { room, talks: new TalkRoom(room, Date.now) };
 const seats: Seat[] = [];
 for (const who of people) {
   seats.push(new Seat(table, seats, who));

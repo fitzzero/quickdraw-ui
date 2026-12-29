@@ -1,0 +1,2 @@
+- **A page goes on when `show` fails once,** for example because a server has said something that an app didn't expect. It keeps what it has shown last, the error goes where all errors of a page go, and the next state is shown again. Until now, a page could stand still from then on.
+- **A `null` among the items of a list costs its own row,** and no longer the whole list.

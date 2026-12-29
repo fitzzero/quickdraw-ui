@@ -13,6 +13,7 @@ import { firstLine } from "#board/split-lines";
 import { doneOf } from "#board/stroke";
 import type { Beside, Sent, Who } from "#board/wire";
 import { change } from "#bones/lines";
+import { saidAs } from "#bones/names";
 import { PAGE } from "#bones/page";
 import { readText, writeText } from "#bones/text";
 import { type Box, equal, type Tree } from "#bones/tree";
@@ -135,7 +136,7 @@ function makeBoard(text = "", beside: Beside = {}, heights: Record<string, numbe
       ),
     };
   }
-  const room = new Room({ n: 0, text, beside: startBeside });
+  const room = new Room({ n: 0, text, beside: startBeside }, () => 0);
   const copy = new Copy("p1");
   copy.open(room.start());
   let seq = 0;
@@ -271,6 +272,24 @@ describe("tellBoard and rowsOf", () => {
       ].join("\n"),
     );
     assertApart(b.lies());
+  });
+
+  it("reads the names of pages as it has said them, whatever is in those", () => {
+    const names = ["Checkout → Paid", "“Sale”", "The „new“ one"];
+    const page = { kind: "screen", wide: 390, high: 844 } as const;
+    const boxes = names.map((name): Box => ({ name, ...page }));
+    const b = makeBoard(writeText({ boxes, arrows: [] }));
+    b.run(`line up "1 Buy": ${names.map(saidAs).join(", ")}`);
+    expect(rowsOf(b.lies())).toEqual([{ says: "1 Buy", pages: names }]);
+    const said = sayRows(rowsOf(b.lies()));
+    b.run(`line up ${said}`);
+    expect(sayRows(rowsOf(b.lies()))).toBe(said);
+    b.run(`rename ${saidAs("Checkout → Paid")}: Done → home\nset ${saidAs("“Sale”")}: 400 wide`);
+    expect(b.copy.shown.boxes.map(({ name, wide }) => [name, wide])).toEqual([
+      ["Done → home", 390],
+      ["“Sale”", 400],
+      ["The „new“ one", 390],
+    ]);
   });
 
   it("keeps a row's heading when its first page moves away, unless another page blocks it", () => {

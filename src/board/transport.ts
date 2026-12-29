@@ -1,62 +1,40 @@
 // Carries addresses in waiting or multi-change strokes back through earlier own steps, forward
 // through what others did on the board, and forward again through own steps as they stand now.
-import { fit } from "#board/fit";
+export {
+  type AppliedStep,
+  type PriorStep,
+  priorOfDone,
+  type TrackedChange,
+  trackedOfDid,
+} from "#board/steps";
 import { besideAfter } from "#board/beside";
+import { asIfDone, goesOf } from "#board/by-half";
+import { fit } from "#board/fit";
 import { type MapAddress, mapChange, mapNote, type Moved, now } from "#board/follow";
+import {
+  type AppliedStep,
+  type PriorStep,
+  priorOfDone,
+  type TrackedChange,
+  trackedOfDid,
+} from "#board/steps";
 import type { Beside, Note } from "#board/wire";
-import type { Change, Did } from "#bones/act";
+import { act, attempt, type Change, type Did } from "#bones/act";
 import { around, entryAt, isIn, join, nameIn } from "#bones/address";
-import { type ChangedTree, change } from "#bones/change";
+import { type ChangedTree, change, Run } from "#bones/change";
 import type { Box, Tree } from "#bones/tree";
 
 const GONE = "\0";
 const EMPTY_MOVED: Moved = new Map();
 
-export interface PriorStep {
-  readonly added?: string;
-  readonly inv?: Moved;
-}
-
-export interface AppliedStep {
-  readonly added?: string;
-  readonly moved?: Moved;
-  /** True when `added` is already in `sure` coordinates and only needs post-`sure` steps. */
-  readonly fromSure?: true;
-}
-
-export interface TrackedChange {
-  readonly change: Change;
-  readonly prior?: PriorStep | undefined;
-}
-
 export interface ReconciledUnit {
+  /** What goes to the server: all that was done here, and on a page that is too old for its board also what only the server can. */
+  readonly goes: readonly Change[];
   readonly tracked: TrackedChange[];
   readonly did: readonly Did[];
   readonly moved: Moved;
   readonly beside?: Beside | undefined;
 }
-
-export function priorOfDone(done: Change): PriorStep | undefined {
-  if (done.do === "add") {
-    return { added: join(done.into ?? "", done.box.name) };
-  }
-  if (done.do === "rename") {
-    const to = join(around(done.box), done.name);
-    return to === done.box ? undefined : { inv: new Map([[to, done.box]]) };
-  }
-  if (done.do === "move") {
-    const into = done.into ?? around(done.box);
-    if (isIn(into, done.box)) {
-      return undefined;
-    }
-    const to = join(into, nameIn(done.box));
-    return to === done.box ? undefined : { inv: new Map([[to, done.box]]) };
-  }
-  return undefined;
-}
-
-export const trackedOfDid = (did: readonly Did[]): TrackedChange[] =>
-  did.map(({ done }) => ({ change: done, prior: priorOfDone(done) }));
 
 function applyMovesRange(
   address: string,
@@ -117,6 +95,11 @@ export function transportAt(
 
 const isGone = (address: string | undefined): boolean =>
   address !== undefined && address.includes(GONE);
+/**
+ * Whether a sentence says that a box isn't there any more. A server asks that about its own sentences, for `isGone`. A page
+ * asks it about those of a server that doesn't say `isGone` yet, and that goes with the next version.
+ */
+export const isAboutGone = (what: string): boolean => /no box is called/.test(what);
 
 function cleanBoxPointers(box: Box): Box {
   const over = isGone(box.over) ? undefined : box.over;
@@ -233,40 +216,18 @@ function singleRoomChange(
     : { wanted: [], held: [why], beside: undefined };
 }
 
-function stepRoomChange(
-  current: Tree,
-  mapped: Change | undefined,
-  needStepTree: boolean,
-  heldWhy: (box: string) => string | undefined,
-  wanted: Change[],
-  held: string[],
-  applied: AppliedStep[],
-): Tree {
-  if (!mapped) {
-    applied.push({});
-    return current;
-  }
-  const why = whyHeld(current, mapped, heldWhy);
-  if (why !== undefined) {
-    held.push(why);
-    applied.push({});
-    return current;
-  }
-  wanted.push(mapped);
-  if (!needStepTree) {
-    applied.push({});
-    return current;
-  }
-  const step = change(current, [mapped]);
-  const done = step.did[0]?.done;
-  const added = done?.do === "add" ? join(done.into ?? "", done.box.name) : undefined;
-  applied.push({
-    ...(added !== undefined && { added }),
-    ...(step.moved.size > 0 && { moved: step.moved }),
-  });
-  return step.tree;
+/** Does the next change of a stroke, and says what the others behind it have to know about that. */
+function goOn(run: Run, line: number, mapped: Change): AppliedStep {
+  const [step] = run.go([line, (current) => attempt(() => act(current, mapped))]);
+  const moved = step?.moved();
+  return {
+    ...(step?.done.do === "add" && { added: join(step.done.into ?? "", step.done.box.name) }),
+    ...(moved && moved.size > 0 && { moved }),
+  };
 }
 
+/** So few changes are never too many. When they take that long, the whole machine has stood still, and nobody can help it. */
+const FEW = 5;
 /** Transports and executes a stroke in `Room.take` across `missedMoves` and held-box refusals. */
 export function takeRoomChanges(
   tree: Tree,
@@ -274,11 +235,14 @@ export function takeRoomChanges(
   beside: Beside | undefined,
   missed: readonly Moved[],
   heldWhy: (box: string) => string | undefined,
+  isLate: () => boolean,
 ): {
   readonly answer: ChangedTree;
   /** Who has a box in hand that this would take away. The answer comes without these changes. */
   readonly held: readonly string[];
   readonly beside: Beside | undefined;
+  /** It has taken too long. So nobody should use the rest, and the tree is still what it was. */
+  readonly isLate?: true;
 } {
   if (changes.length <= 1 && missed.length === 0 && !beside) {
     const { wanted, ...fast } = singleRoomChange(tree, changes[0], heldWhy);
@@ -286,18 +250,21 @@ export function takeRoomChanges(
   }
   const priors = changes.map(priorOfDone);
   const applied: AppliedStep[] = [];
-  const wanted: Change[] = [];
   const held: string[] = [];
   const asked: Change[] = [];
-  let current = tree;
+  const run = new Run(tree);
   for (const [index, raw] of changes.entries()) {
+    if (index >= FEW && isLate()) {
+      return { answer: change(tree, []), held, beside: undefined, isLate: true };
+    }
     const map: MapAddress = (addr) => transportAt(index, addr, priors, missed, applied);
     const mapped = sanitizeMappedChange(mapChange(raw, map));
+    const why = mapped && whyHeld(run.tree, mapped, heldWhy);
     asked.push(...(mapped ? [mapped] : []));
-    const needStepTree = index + 1 < changes.length || beside !== undefined;
-    current = stepRoomChange(current, mapped, needStepTree, heldWhy, wanted, held, applied);
+    held.push(...(why === undefined ? [] : [why]));
+    applied.push(mapped && why === undefined ? goOn(run, asked.length - held.length, mapped) : {});
   }
-  const answer = change(tree, wanted);
+  const answer = run.answer();
   const nextBeside = beside && transportBesideAt(changes.length, beside, priors, missed, applied);
   return {
     ...{ answer, held },
@@ -355,6 +322,23 @@ interface ReplayAccumulator {
   readonly wrong: string[];
   /** All that it wants to do, whether that can be done or not. */
   readonly asked: Change[];
+  /**
+   * This page can't read all of the board. So whatever it can't do there goes to the server as it was drawn, because that one
+   * knows what the box really is.
+   */
+  readonly isOld: boolean;
+  readonly goes: Change[];
+}
+
+/** Whether this page can't do a change, and only because it reads the board by half. */
+const isForServer = (
+  { isOld }: ReplayAccumulator,
+  { did, wrong }: Pick<ChangedTree, "did" | "wrong">,
+): boolean => isOld && did.length === 0 && wrong.length > 0;
+function leaveToServer(acc: ReplayAccumulator, one: Change): void {
+  acc.goes.push(one);
+  acc.nextTracked.push(...trackedOfDid([{ done: one, back: [], says: "" }]));
+  acc.applied.push(asIfDone(one));
 }
 
 function addedPathOfFit(mapped: Change, did: readonly Did[]): string | undefined {
@@ -378,7 +362,7 @@ function replayOneItem(acc: ReplayAccumulator, item: TrackedChange): void {
     acc.applied.push({});
     return;
   }
-  if (mapped.do === "add" && mapped.into && !entryAt(acc.here, mapped.into)) {
+  if (mapped.do === "add" && mapped.into && !entryAt(acc.here, mapped.into) && !acc.isOld) {
     acc.lostContainers.push(nameIn(mapped.into));
     acc.wrong.push(`no box is called "${mapped.into}"`);
     acc.applied.push({});
@@ -386,6 +370,10 @@ function replayOneItem(acc: ReplayAccumulator, item: TrackedChange): void {
   }
   acc.asked.push(mapped);
   const fitted = fit(acc.here, [mapped]);
+  if (isForServer(acc, fitted)) {
+    leaveToServer(acc, mapped);
+    return;
+  }
   acc.wrong.push(...fitted.wrong.map(({ what }) => what));
   if (fitted.did.length === 0) {
     acc.applied.push({});
@@ -393,7 +381,9 @@ function replayOneItem(acc: ReplayAccumulator, item: TrackedChange): void {
   }
   acc.here = fitted.tree;
   acc.allDid.push(...fitted.did);
-  acc.nextTracked.push(...trackedOfDid(fitted.did));
+  const goes = acc.isOld ? goesOf(mapped, fitted.did) : trackedOfDid(fitted.did);
+  acc.goes.push(...goes.map(({ change: own }) => own));
+  acc.nextTracked.push(...goes);
   composeMoved(acc.unitMoved, fitted.moved);
   const added = addedPathOfFit(mapped, fitted.did);
   acc.applied.push({
@@ -420,6 +410,7 @@ export function replayPendingUnit(
   external: readonly Moved[],
   sureStepsCount: number,
   lostContainers: string[],
+  isOld = false,
 ): { readonly tree: Tree; readonly unit: ReconciledUnit; readonly whyNot?: string | undefined } {
   const acc: ReplayAccumulator = {
     here: tree,
@@ -433,6 +424,8 @@ export function replayPendingUnit(
     lostContainers,
     wrong: [],
     asked: [],
+    isOld,
+    goes: [],
   };
   const first = applied.length;
   for (const item of tracked) {
@@ -440,7 +433,7 @@ export function replayPendingUnit(
   }
   if (whole && acc.wrong.length > 0) {
     applied.fill({}, first);
-    return { tree, unit: { tracked, did: [], moved: EMPTY_MOVED }, whyNot: acc.wrong[0] };
+    return { tree, unit: { tracked, did: [], goes: [], moved: EMPTY_MOVED }, whyNot: acc.wrong[0] };
   }
   const nextBeside =
     beside &&
@@ -454,6 +447,7 @@ export function replayPendingUnit(
     unit: {
       tracked: acc.nextTracked,
       did: acc.allDid,
+      goes: acc.goes,
       moved: acc.unitMoved,
       ...(nextBeside && { beside: nextBeside }),
     },

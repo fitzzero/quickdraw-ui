@@ -15,11 +15,11 @@ export const backOf = ({ did }: { readonly did: readonly Did[] }): Change[] =>
   [...did].reverse().flatMap(({ back }) => back);
 
 /** Where an address points after others have renamed or moved boxes. The longest part counts. */
-export function now(address: string, moved: Moved): string {
-  if (moved.size === 0) {
-    return address;
-  }
-  let path = address;
+export const now = (address: string, moved: Moved): string =>
+  moved.size === 0 ? address : nowBy(address, address, moved);
+/** The same by this part of the address, or by what is around it. */
+function nowBy(address: string, part: string, moved: Moved): string {
+  let path = part;
   while (path !== "") {
     const to = moved.get(path);
     if (to !== undefined) {
@@ -43,6 +43,17 @@ export function now(address: string, moved: Moved): string {
  */
 export const onlyThere = (moved: Moved): Moved =>
   new Map([...moved].filter(([, to]) => nameIn(to) !== ""));
+
+/**
+ * The same boxes in fewer lines. What only went along with the box around it needs none, because `now` finds it by that one.
+ * So a page is one line when it gets another name, whatever is in it.
+ */
+export function topmost(moved: Moved): Moved {
+  const both = [moved, onlyThere(moved)];
+  return new Map(
+    [...moved].filter(([was, to]) => both.some((map) => nowBy(was, around(was), map) !== to)),
+  );
+}
 
 /** A box with every address anew that it, or something in it, points to. */
 export const mapBox = (box: Box, map: MapAddress): Box => ({

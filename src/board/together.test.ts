@@ -242,7 +242,7 @@ type DownMessage =
 
 function runOneRound(d: Dice, fewNames: boolean, withRestarts: boolean, stats: Stats): void {
   const startTree = randomTree(d, 4);
-  let room = new Room({ n: 0, text: writeText(startTree), beside: {} });
+  let room = new Room({ n: 0, text: writeText(startTree), beside: {} }, () => 0);
   const pages = PEOPLE.map((who) => new Copy(who.id, room.start()));
   const up: { readonly who: Who; readonly sent: Sent }[][] = pages.map(() => []);
   const down: DownMessage[][] = pages.map(() => []);
@@ -340,7 +340,7 @@ function runOneRound(d: Dice, fewNames: boolean, withRestarts: boolean, stats: S
   };
   const restartServer = (): void => {
     const saved = JSON.parse(JSON.stringify(room.start())) as Start;
-    room = new Room(saved);
+    room = new Room(saved, () => 0);
     stats.restarts++;
     if (d.chance(0.25)) {
       return;
@@ -351,7 +351,7 @@ function runOneRound(d: Dice, fewNames: boolean, withRestarts: boolean, stats: S
         up[k] = [];
       }
       const notice = page.open(JSON.parse(JSON.stringify(room.start())) as Start);
-      expect(notice ?? "").not.toMatch(/went back|400 strokes/);
+      expect(notice ?? "").not.toMatch(/went back|Too much has changed/);
       const retry = page.retry();
       if (retry) {
         up[k]?.push({ who: PEOPLE[k] as Who, sent: retry });
@@ -587,11 +587,14 @@ function runOwnerRounds(
   const violations = new Map<string, number>();
 
   for (let round = 0; round < rounds; round++) {
-    const room = new Room({
-      n: 0,
-      text: "Home: screen, 390 x 844, 1 thick\n  Head: 2 thick\n  List: 3 thick\n",
-      beside: {},
-    });
+    const room = new Room(
+      {
+        n: 0,
+        text: "Home: screen, 390 x 844, 1 thick\n  Head: 2 thick\n  List: 3 thick\n",
+        beside: {},
+      },
+      () => 0,
+    );
     const pages = PEOPLE.map((who) => new Copy(who.id, room.start()));
     const up: Sent[][] = [[], [], []];
     const down: (
