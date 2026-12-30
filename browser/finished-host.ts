@@ -35,10 +35,14 @@ export class Host {
       const heard = await fetch(this.api + url);
       return [heard.status, "a.json", await heard.text()];
     }
+    const isThere = (file: string): boolean => existsSync(file) && statSync(file).isFile();
     const file = join(this.folder, url === "/" ? "index.html" : url);
-    const isThere = existsSync(file) && statSync(file).isFile();
-    const name = isThere ? file : join(this.folder, "404.html");
-    return [isThere ? 200 : 404, name, readFileSync(name)];
+    if (isThere(file)) {
+      return [200, file, readFileSync(file)];
+    }
+    // An app with one page has none, and a browser may ask for an icon that it doesn't have.
+    const instead = join(this.folder, "404.html");
+    return [404, instead, isThere(instead) ? readFileSync(instead) : ""];
   }
   async start(): Promise<void> {
     this.site = await begin(this.server);

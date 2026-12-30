@@ -13,7 +13,7 @@ For whoever brings `dev` to `main`. An app needs nothing of this, so the package
 
 A merge without a new number sends nothing to npm.
 
-**`bun run package` makes what npm gets,** in `npm/`: JavaScript and types for each file of `src`, with the sources and the pages for apps beside them. Then it packs that as npm does, and takes it into an empty app outside of this repository. There the small app of the README gets built, the compiler reads all types, and plain Node loads every part. From GitHub, an app still gets the sources alone.
+**`bun run package` makes what npm gets,** in `npm/`: JavaScript and types for each file of `src`, with the sources and the pages for apps beside them. Then it packs that as npm does, and takes it into an empty app outside of this repository. There the small app of the README gets built, the compiler reads all types, plain Node loads every part, and the program shows the app of [docs/develop.md](develop.md) and makes finished files of it. From GitHub, an app still gets the sources alone, and the program makes itself out of them each time.
 
 ## The number
 

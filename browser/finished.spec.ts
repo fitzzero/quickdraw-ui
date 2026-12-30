@@ -1,4 +1,4 @@
-// The app of docs/develop.md, as somebody copies it into an empty folder: while they write it, and once it's finished.
+// The apps of the docs, as somebody copies them into an empty folder: while they write one, and once it's finished.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "playwright/test";
@@ -10,7 +10,7 @@ import { PATIENT } from "./waits";
 
 test.use({ viewport: { width: 900, height: 600 } });
 
-const FILES = filesOn(readFileSync("docs/develop.md", "utf8"));
+const on = (page: string): Readonly<Record<string, string>> => filesOn(readFileSync(page, "utf8"));
 /** Where the docs have the server. On this computer, that can be somebody else's. */
 const PORT = "4000";
 
@@ -20,7 +20,7 @@ let api = "";
 let words: readonly string[] = [];
 test.beforeAll(async () => {
   api = await freeAddress();
-  const files = Object.entries(FILES).map(
+  const files = Object.entries(on("docs/develop.md")).map(
     ([name, text]) => [name, text.replace(PORT, new URL(api).port)] as const,
   );
   copy = new Copy(Object.fromEntries(files));
@@ -33,6 +33,8 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => copy.end());
 
+/** What draws the page has come as well. Whoever leaves before that hears from Firefox that a script is missing. */
+const isDrawn = (page: Page): Promise<void> => expect(page.locator("canvas").first()).toBeVisible();
 /** Goes to each page, and back. */
 async function goAround(page: Page, site: string): Promise<void> {
   const [title, soup] = [page.getByRole("heading"), page.getByText("Cut all of it, and boil it.")];
@@ -54,8 +56,7 @@ async function goAround(page: Page, site: string): Promise<void> {
   await expect(soup).toBeVisible();
   await page.goBack();
   await expect(title).toHaveText("What do we eat tonight?");
-  // What draws the page has come as well.
-  await expect(page.locator("canvas").first()).toBeAttached();
+  await isDrawn(page);
 }
 async function goNowhere(page: Page, site: string): Promise<void> {
   expect((await page.goto(`${site}/dish/1/of/yours`))?.status()).toBe(404);
@@ -96,7 +97,7 @@ test("the finished files work at any host that sends the 404.html", async ({ pag
   const asked: string[] = [];
   page.on("request", (request) => asked.push(new URL(request.url()).pathname));
   await page.goto(host.site);
-  await expect(page.locator("canvas").first()).toBeAttached();
+  await isDrawn(page);
   // Whatever the HTML names ahead is what the script asks for. So nobody loads it twice.
   const scripts = asked.filter((path) => path.startsWith("/assets/"));
   expect([scripts.length, new Set(scripts).size]).toEqual([3, 3]);
@@ -104,4 +105,43 @@ test("the finished files work at any host that sends the 404.html", async ({ pag
   await goNowhere(page, host.site);
   expect(mistakes).toEqual([]);
   host.stop();
+});
+
+test("the small app of the README works as well, with a lab beside it", async ({ page }) => {
+  const { "lab.ts": lab = "", "lab.html": html = "" } = on("docs/lab.md");
+  // docs/lab.md says that this is all that changes with our program.
+  const beside = { "lab.ts": lab, "public/lab.html": html.replace('"lab.js"', '"../lab.js"') };
+  const small = new Copy({ ...on("README.md"), ...beside });
+  const reader = new Reader(page);
+  const works = async (site: string): Promise<void> => {
+    await page.goto(site);
+    await page.getByRole("textbox").fill("Pancakes");
+    await page.getByRole("textbox").press("Enter");
+    await expect(page.getByText("Pancakes")).toBeVisible();
+    await isDrawn(page);
+    expect([reader.mistakes, reader.told]).toEqual([[], []]);
+  };
+  const hasLab = async (address: string): Promise<void> => {
+    await page.goto(address);
+    await expect(page.getByRole("link", { name: /^Dinner/ }).first()).toBeVisible();
+  };
+  try {
+    await small.start();
+    await works(small.site);
+    small.save("drawing.ts", "What do we eat tonight?", "Who is hungry?");
+    await expect(reader.title("Who is hungry?")).toBeVisible();
+    await isDrawn(page);
+    await hasLab(`${small.site}/lab`);
+    await small.build();
+    const host = new Host(join(small.folder, "dist"), api);
+    await host.start();
+    await hasLab(`${host.site}/lab.html`);
+    expect(reader.mistakes).toEqual([]);
+    reader.told.length = 0;
+    await works(host.site);
+    await expect(reader.title("Who is hungry?")).toBeVisible();
+    host.stop();
+  } finally {
+    await small.end();
+  }
 });

@@ -1,4 +1,5 @@
 // The words of the program. What they do has tests of its own, and browser/develop.spec.ts starts all of it as somebody does.
+import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App, SEVERAL } from "#node/fixture";
@@ -33,6 +34,9 @@ it("says which words it has", async () => {
     ]);
   }
   expect(await says("--version")).toEqual([0, "log: 1.2.3"]);
+  // The page for apps has the same ones.
+  const [, help] = await says("--help");
+  expect(readFileSync("docs/develop.md", "utf8")).toContain(help.replace("log: ", ""));
 });
 it("refuses what it doesn't know, so each of these can mean something one day", async () => {
   const wrong: readonly (readonly [words: string, why: string])[] = [

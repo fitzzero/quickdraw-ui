@@ -18,7 +18,7 @@ import { build } from "esbuild";
 import ts from "typescript";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Compiler } from "./compiler";
-import { appOn, blocksIn, codeOn } from "./examples";
+import { appOn, blocksIn, codeOn, filesOn } from "./examples";
 import { namesOn, PAGE } from "./names/doors";
 import { pack } from "./package/pack";
 import { weigh } from "./size/weigh";
@@ -26,6 +26,7 @@ import { weigh } from "./size/weigh";
 // The compiler reads some hundred files here, and npm copies as many.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
+type Paths = Readonly<Record<string, string>>;
 const read = (path: string): string => readFileSync(path, "utf8");
 const README = read("README.md");
 const DOCS = readdirSync("docs")
@@ -127,8 +128,32 @@ describe("the small app", () => {
   });
   it("takes 60 lines, with the commands that start it", () => {
     const lines = [drawing, main, html, start].join("").trimEnd().split("\n");
-    expect(start).toContain("npx vite");
+    expect(start).toContain("npx quickdraw-ui dev");
     expect(lines.length).toBeLessThanOrEqual(60);
+  });
+});
+
+describe("the app with several pages", () => {
+  const files = filesOn(read("docs/develop.md"));
+
+  it("has nothing but these files, and fewer than 60 lines of code beside its drawing", () => {
+    expect(Object.keys(files)).toEqual([
+      "package.json",
+      "src/drawing.ts",
+      "src/app.ts",
+      "server.ts",
+    ]);
+    const code = [files["src/app.ts"], files["server.ts"]].join("");
+    const lines = code.split("\n").filter((line) => line.trim() !== "");
+    expect(read("docs/develop.md")).toContain(`${lines.length} lines of code beside its drawing`);
+    expect(lines.length).toBeLessThan(60);
+  });
+  it("needs nothing that the package doesn't have", () => {
+    const { scripts } = JSON.parse(files["package.json"] ?? "") as { scripts: Paths };
+    const { bin } = JSON.parse(read("package.json")) as { bin: Paths };
+    const programs = Object.values(scripts).map((line) => line.split(" ")[0] ?? "");
+    expect([...new Set(programs)]).toEqual(Object.keys(bin));
+    expect(Object.values(bin).filter((path) => !PACKED.includes(path))).toEqual([]);
   });
 });
 

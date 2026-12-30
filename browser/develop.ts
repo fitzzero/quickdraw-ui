@@ -18,9 +18,9 @@ export class Reader {
     });
     page.on("pageerror", ({ message }) => this.mistakes.push(message));
     page.on("console", (message) => {
-      // Neither is about the page: what a graphics card in software says of itself, and a word for Android's keyboard that Safari
-      // doesn't know.
-      if (!/WebGL|GPU stall|GL Driver|interactive-widget/.test(message.text())) {
+      // None of these is about the page: what a graphics card in software says of itself, a word for Android's keyboard that Safari
+      // doesn't know, and what Firefox thinks of somebody who goes from one port of this computer to another.
+      if (!/WebGL|GPU stall|GL Driver|interactive-widget|bounce tracker/.test(message.text())) {
         this.told.push(`${message.type()}: ${message.text()}`);
       }
     });

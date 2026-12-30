@@ -101,7 +101,7 @@ const dinner: Screen<State> = {
 play(document.getElementById("app") as HTMLElement, dinner, { skin: withoutNames(bones) });
 ```
 
-`index.html` has an element with a size. It asks for `main.js`, and your bundler makes that out of `main.ts`:
+`index.html` has an element with a size. It asks for `main.js`, and that gets made out of `main.ts`:
 
 ```html
 <!doctype html>
@@ -119,16 +119,18 @@ play(document.getElementById("app") as HTMLElement, dinner, { skin: withoutNames
 Then start it, and open the address that it says:
 
 ```bash
-npm install @fitzzero/quickdraw-ui
-npx vite
+npm install @fitzzero/quickdraw-ui esbuild
+npx quickdraw-ui dev
 ```
+
+Change a word in one of these files, and the open page has it. `npx quickdraw-ui build` makes finished files. [One command for an app](docs/develop.md) has all of that, and an app with several pages and a server.
 
 - **In a folder that lies in another project,** `npm init -y` comes first. Otherwise npm takes the package into that one.
 - **The package has several doors,** and none is called `@fitzzero/quickdraw-ui` alone. Most apps need these four: `/draw` for the drawing and for what its boxes hold, `/engine` for the types of a page with a state, `/skin` for the plain look, and `/web` to run it. With several pages, that's `/web/pages`. [Every name](docs/names.md) says where the others come from.
 - **Change a word in `drawing.ts`,** and the compiler says what `main.ts` has to give now: in your editor, or with `npx -p typescript tsc --noEmit main.ts`. Once your folder has a `tsconfig.json`, leave the name of the file away there. [The words of a drawing](docs/drawing.md) and [code for it](docs/code.md) have everything that can stand in the two.
 - **Letters are as large as somebody has set them,** in their browser or on their iPhone. For Chrome on Android, the page asks for that with `text-scale`.
 - **`bones` is the plain look,** by day and by night. It draws an edge around a box, but not around one that is [called `Row` or `Column`](docs/drawing.md#names-and-addresses). [Looks](docs/looks.md) says how to write one of your own.
-- **With esbuild,** the second line is `npx esbuild main.ts --bundle --outdir=. --servedir=. --watch=forever`.
+- **You have a bundler already?** Then keep it, and leave `esbuild` out of the first line. With Vite, the second one is `npx vite`, and with esbuild alone `npx esbuild main.ts --bundle --outdir=. --servedir=. --watch=forever`.
 - **In a `tsconfig.json`,** TypeScript 6 and 7 need nothing but `"strict": true`. 5.9 also wants `"module": "esnext"`, `"moduleResolution": "bundler"` and `"target": "es2022"`. If you set `lib`, it has to hold `"ES2022"`, `"DOM"` and `"DOM.Iterable"`.
 - **`^0.5.0` takes fixes,** and never a release that asks something of your app. [CHANGELOG.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CHANGELOG.md) says what each one changes.
 - **What isn't released yet** comes from GitHub, with the full commit: `npm install --allow-git=root github:fitzzero/quickdraw-ui#<commit>`. That's TypeScript as we write it, without a build, and your bundler compiles it like your own files. pnpm and bun take the same address without the flag.
@@ -151,6 +153,7 @@ These pages come along with the package, without their pictures, in `node_module
 - [The words of a drawing](docs/drawing.md): boxes, sizes, places, lists, states and menus.
 - [Code for it](docs/code.md): what each box gets, a page with a state, lists, fields, pictures, menus, and tests.
 - [Several pages](docs/pages.md): an address for each, the way there and back, and what all of them share.
+- [One command for an app](docs/develop.md): it shows the app while you write it, and makes finished files. With a whole app to copy.
 - [Data from a server](docs/data.md): a list that is on its way, one that can't come, and "Try again".
 - [Several languages](docs/languages.md): one drawing, and the words of each language in code.
 - [Whoever can't see the page](docs/accessibility.md): what comes by itself, which names one hears, and what an app has to say. Also for larger letters, other colors, and a page that somebody has translated.
