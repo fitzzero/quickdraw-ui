@@ -1,4 +1,5 @@
 // Asks the server that develops as a browser does, for each line of the list of answers in docs/develop.md.
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer, request as ask, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -358,6 +359,28 @@ it.concurrent("what an app says itself counts from the moment on in which it's t
   await made();
   const all = Array.from(now.files.values(), (one) => new TextDecoder().decode(one));
   expect(all.filter((one) => one.includes("https://api.test"))).not.toEqual([]);
+});
+it.concurrent("a page already has the policy that it's going to have, and one hears of what that stops", async (test) => {
+  const { app, now, says, save } = await newApp(test, {
+    ...SEVERAL,
+    "index.html": `<!doctype html><div id="app"></div><script>let own = 1;</script>`,
+  });
+  const { text } = await says("/");
+  // All that this program itself puts into the page is data, and a file.
+  const hash = createHash("sha256").update("let own = 1;").digest("base64");
+  expect(text).toMatch(/^<!doctype html>\s*<meta http-equiv="Content-Security-Policy"/);
+  expect(text).toContain(
+    `content="script-src 'self' 'sha256-${hash}'; object-src 'none'; base-uri 'none'"`,
+  );
+  save("index.html", "<div", `<div onclick="go()"`);
+  await now.live.now();
+  expect(now.live.mistake).toContain(
+    `index.html: a browser won't take <div onclick="go()" id="app">`,
+  );
+  app.write("index.html", `<!doctype html><title>One</title><p>Only words</p><div id="app"></div>`);
+  now.saved("index.html");
+  await now.live.now();
+  expect(now.live.mistake).toBeUndefined();
 });
 it.concurrent("an app of one page has only its HTML, and each change of its code loads it", async (test) => {
   const { made, save, next, says } = await newApp(test, {

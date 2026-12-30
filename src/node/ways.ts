@@ -3,7 +3,7 @@
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Plugin } from "esbuild";
-import { DEVELOPS, type Esbuild, Mistake, OPTIONS, type Values } from "#node/esbuild";
+import { DEVELOPS, type Esbuild, lineFor, Mistake, OPTIONS, type Values } from "#node/esbuild";
 import type { Ground } from "#node/html";
 import { heardFrom, wrongIn } from "#node/thread";
 import type { Ahead } from "#web/pages/ahead";
@@ -127,4 +127,18 @@ export async function pagesIn(
 ): Promise<Said & { readonly pages: readonly OnePage[] }> {
   const { pages, ...said } = await ask(asked, app, later);
   return { ...said, pages: pages.map((page) => onePage(asked.folder, app, page)) };
+}
+/** One line for each reason why a page has no title. The same one can stand behind several, such as when it's in what all of them share. */
+export function untitledIn(pages: readonly OnePage[], app: string): readonly string[] {
+  const whys = new Map<string, readonly string[]>();
+  for (const { path = "nowhere", wrong } of pages) {
+    if (wrong) {
+      const why = lineFor(wrong, app);
+      whys.set(why, [...(whys.get(why) ?? []), path]);
+    }
+  }
+  return [...whys].map(
+    ([why, paths]) =>
+      `${why}. So the HTML of ${paths.join(", ")} has no title until its script runs`,
+  );
 }

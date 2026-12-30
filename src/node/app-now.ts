@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { Bundles, type Made as Bundled, nameFor, withLately } from "#node/bundles";
 import { type Esbuild, type Given, KNOWN, lineFor, MAIN, type Values } from "#node/esbuild";
 import { environmentIn, findIn, type Found, PLACES, valuesOf } from "#node/found";
-import { askedIn, htmlOf, withFirst } from "#node/html";
+import { askedIn, guarded, htmlOf, withFirst } from "#node/html";
 import { withoutEnding } from "#node/lists";
 import { isHalfWritten, Live } from "#node/live";
 import { type Said, saidIn } from "#node/ways";
@@ -167,7 +167,9 @@ export class AppNow {
       const empty = "<!doctype html><title>One moment</title><body></body>";
       return { html: withFirst(empty, first), isPage: true };
     }
-    return { html: withFirst(htmlNow(made.of, last), first), isPage: way !== undefined };
+    // The same policy as in the finished files, so nobody hears only then that it stops something.
+    const html = guarded(withFirst(htmlNow(made.of, last), first));
+    return { html, isPage: way !== undefined };
   }
 }
 const htmlNow = (of: string, { own: { at }, found, said }: All): string =>

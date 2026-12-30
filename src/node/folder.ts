@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -25,6 +26,11 @@ export function refuseOthers(to: string, name: string): void {
       `${name}/ has something in it, but no index.html. So that isn't from here, and it stays. Take it away first`,
     );
   }
+}
+/** What the app says itself in one of the two lists. */
+export function ownList(folder: string, name: string): string {
+  const file = join(folder, PUBLIC, name);
+  return existsSync(file) ? readFileSync(file, "utf8") : "";
 }
 /** Whether that goes out as it is. An HTML file is a page, and what stands in one of the lists comes together with ours. */
 const isCopied = (file: string, lists: readonly string[]): boolean =>

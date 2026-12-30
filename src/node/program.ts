@@ -1,14 +1,10 @@
 // The words that somebody writes behind `quickdraw-ui`. docs/develop.md has them, and each of them is a promise.
 import { realpathSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { AppNow, hearsWith } from "#node/app-now";
-import { behind } from "#node/behind";
-import { buildApp, type Weight } from "#node/build";
-import { Develop } from "#node/develop";
+import { buildApp } from "#node/build";
+import { develop } from "#node/dev";
 import { type Esbuild, linesFor } from "#node/esbuild";
-import { isHere, listen } from "#node/listening";
-import { MOMENT } from "#node/live";
-import { Watching } from "#node/watching";
+import type { Weight } from "#node/finished";
 
 export interface Asked {
   readonly esbuild: Esbuild;
@@ -77,54 +73,6 @@ function read(words: readonly string[]): Said {
   }
 }
 
-/** From now on, each change is in a build as soon as nobody has saved anything for a moment. One line says how that went. */
-function follow(app: AppNow, folder: string): void {
-  let timer: NodeJS.Timeout | undefined;
-  /** When the first of these was saved. */
-  let begun: number | undefined;
-  let before: string | undefined;
-  const bring = async (): Promise<void> => {
-    const [since, at] = [Date.now(), begun ?? performance.now()];
-    const isFirst = begun === undefined;
-    begun = undefined;
-    const { isOpen } = app.live;
-    await app.live.now();
-    const { last, mistake, saved } = app.live;
-    if (mistake !== undefined && mistake !== before) {
-      console.error(mistake);
-    } else if (mistake === undefined && !isFirst) {
-      const took = Math.round(performance.now() - at);
-      console.log(`${saved}: ${isOpen ? "on the page" : "ready"} after ${took} ms`);
-    }
-    before = mistake;
-    watching.look([...(last?.own.inputs ?? []), ...(last?.packages.inputs ?? [])], since);
-  };
-  const soon = (): void => {
-    begun ??= performance.now();
-    clearTimeout(timer);
-    timer = setTimeout(() => void bring().catch(console.error), MOMENT);
-  };
-  const watching = new Watching(folder, (file) => {
-    if (app.saved(file)) {
-      soon();
-    }
-  });
-  watching.look();
-  void bring().catch(console.error);
-}
-async function develop({ esbuild, folder, version }: Asked, asked: Said): Promise<void> {
-  const app = new AppNow({ esbuild, folder, environment: process.env });
-  const hears = hearsWith(esbuild);
-  const theirs = asked.server && behind(asked.server);
-  const own = new Develop({ app, hears: () => hears, folder, behind: theirs });
-  const { host = "", port = "" } = asked.server ?? {};
-  const { addresses } = await listen(
-    { ...asked, theirs: isHere(host) ? Number(port || 80) : undefined },
-    { answer: (request, response) => own.answer(request, response), open: theirs?.open },
-  );
-  console.log(`quickdraw-ui ${version} shows the app at ${addresses.join(" and ")}`);
-  follow(app, folder);
-}
 const inKb = (size: number): string => `${size.toFixed(1)} KB`;
 /** One line for each page, or a single one when all of them are as large. */
 function sizesOf(pages: readonly Weight[]): readonly string[] {
@@ -152,7 +100,7 @@ export async function run(asked: Asked): Promise<number> {
       return 0;
     }
     if (said.word === "dev") {
-      await develop({ ...asked, folder }, said);
+      await develop({ ...asked, ...said, folder });
       return 0;
     }
     if (said.word === "build") {

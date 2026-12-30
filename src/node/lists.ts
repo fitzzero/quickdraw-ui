@@ -1,7 +1,7 @@
 // Two lists beside the files of a finished app say what a host does with them: `_redirects` which address has which page, and `_headers`
 // what a browser may do with each file. They are in the words that Cloudflare and Netlify read, and our own server reads the same two
 // (answers.ts). So one place says it, and an app adds its own lines in files of the same names in `public`.
-import { MADE_IN } from "#node/found";
+import { MADE_IN, PUBLIC } from "#node/found";
 import { hasWord, type Reader, readerOf, SITE } from "#node/reader";
 import { nameOf, partsOf, waysOf } from "#web/pages/address";
 
@@ -90,18 +90,23 @@ export function redirectsFor(
 
 /** Cloudflare reads so many lines with a word in them. From the first of these on, all others count as well. */
 const MOST = 100;
-/** Lines that count for nothing: nobody can do what the first ones say, and Cloudflare leaves out the others without a word. */
-export function unreadIn(redirects: string): {
-  readonly wrong: readonly string[];
-  readonly tooMany: readonly string[];
-} {
-  const [lines, isRead] = [linesOf(redirects), (line: string) => redirectOf(line) !== undefined];
-  const all = lines.filter(isRead);
-  const first = all.findIndex((line) => hasWord(redirectOf(line)?.from ?? ""));
-  return {
-    wrong: lines.filter((line) => !isRead(line)),
-    tooMany: first < 0 ? [] : all.slice(first + MOST),
-  };
+/** Lines that count for nothing, and why: nobody can do what some of them say, and Cloudflare leaves out others without a word. */
+export function unreadIn(redirects: string): readonly string[] {
+  const lines = linesOf(redirects).map((line) => [line, redirectOf(line)] as const);
+  const wrong = lines.flatMap(([line, says]) => (says ? [] : [line]));
+  const all = lines.flatMap(([, says]) => says ?? []);
+  const first = all.findIndex(({ from }) => hasWord(from));
+  const tooMany = first < 0 ? [] : all.slice(first + MOST);
+  const [next] = tooMany;
+  return [
+    // All others are ours, and those are right.
+    ...wrong.map((line) => `${PUBLIC}/${REDIRECTS}: no host can do what this says: ${line}`),
+    ...(next
+      ? [
+          `${REDIRECTS}: Cloudflare reads ${MOST} lines from the first one on that has a ":" or a "*", and leaves out the last ${tooMany.length}. That begins with "${lineOf(next)}"`,
+        ]
+      : []),
+  ];
 }
 
 // --- what a browser may do with a file

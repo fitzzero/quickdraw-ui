@@ -49,14 +49,18 @@ it("says which lines count for nothing", () => {
     ...["/a http://elsewhere.test/", "/a //elsewhere.test/", "/a https://:b.elsewhere.test/"],
   ];
   const right = ["/a /b", "/a /b 301 # moved", "/a https://elsewhere.test:8080/:b?c#d 308"];
-  expect(unreadIn([...wrong, ...right].join("\n"))).toEqual({ wrong, tooMany: [] });
+  expect(unreadIn([...wrong, ...right].join("\n"))).toEqual(
+    wrong.map((line) => `public/_redirects: no host can do what this says: ${line}`),
+  );
   // Cloudflare counts from the first line with a word on.
   const [plain, open] = [50, 98].map((count, one) =>
     Array.from({ length: count }, (_, k) => `/${"ab"[one]}${k}${one ? "/:c" : ""} /d 301`),
   ) as [string[], string[]];
   const all = [...plain, ...open, "/e /f 301", "/g/:a /h 301"];
-  expect(unreadIn(all.join("\n")).tooMany).toEqual([]);
-  expect(unreadIn([...all, "/i /j 301"].join("\n")).tooMany).toEqual(["/i /j 301"]);
+  expect(unreadIn(all.join("\n"))).toEqual([]);
+  expect(unreadIn([...all, "/i /j", "/k /l 301"].join("\n"))).toEqual([
+    `_redirects: Cloudflare reads 100 lines from the first one on that has a ":" or a "*", and leaves out the last 2. That begins with "/i /j 302"`,
+  ]);
 });
 
 it("a browser keeps what has its content in its name, and only our own site shows the app in a frame", () => {

@@ -186,7 +186,7 @@ Write `"/week?at": () => import("./week")` in the place of the page, and in that
 - **`app` has a file of its own then,** `export const app = pages(...)`, because every page takes it from there for its links. `main.ts` only calls `app.play`.
 - **While you develop with [our program](develop.md#when-you-save-a-file),** a page with a file of its own changes in the open window, and everything that somebody has typed or opened there stays.
 - **While it's on its way, one can use the page before it.** After a second, `here.goingTo` has the address that somebody is going to, for a bar that says so.
-- **After a new version of your app, the files of the old one are gone.** Then the address is loaded for real, but only once a server answers. That asks for the address and the app's own scripts past the browser's cache, so a strict policy needs `connect-src 'self'`. When the first page lacks its code, that's tried five times, in about a minute. If it still doesn't come, `play` says why, so an app can tell somebody.
+- **After a new version of your app, the files of the old one are gone.** Then the address is loaded for real, but only once a server answers. That asks for the address and for the app's own scripts and style sheets past the browser's cache, so a strict policy needs `connect-src 'self'`. When the first page lacks its code, that's tried five times, in about a minute. If it still doesn't come, `play` says why, so an app can tell somebody.
 - **A mistake in the code of a page keeps that one away,** and the page before it stays. The console says why.
 
 ## From one page to the next, and back
