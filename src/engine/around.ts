@@ -1,5 +1,5 @@
 // What a box gets from those around it, and whether it scrolls as a whole because of them.
-import { statesOf } from "#bones/tree";
+import { isUsed, statesOf } from "#bones/tree";
 import { isLarge } from "#engine/grow";
 import { isList, type Node } from "#engine/nodes";
 import type { Cell } from "#engine/page";
@@ -21,11 +21,14 @@ export interface Around {
   readonly isHeld: boolean;
   /** The column around it scrolls as a whole, or stands in one that does. So what scrolls in there keeps some room. */
   readonly isKept: boolean;
+  /** It stands in a button or a link, and that's one thing. So nobody can use anything in there by itself. */
+  readonly isInUsed: boolean;
 }
 /** Nothing is around a page. */
 export const OUTSIDE: Around = {
   ...{ depth: 0, place: 0, isWide: true, isHeld: false, isKept: false },
   ...{ isInOver: false, isInLow: false, isShared: false, isInRow: false, isTaking: false },
+  isInUsed: false,
 };
 /** A row lower than this has room for two lines of text, but not for names and wide margins. */
 const LOW = 100;
@@ -35,9 +38,10 @@ const isLow = ({ along, size: [, high], box }: Cell): boolean =>
 /** What the boxes in this one get from it. */
 export const aroundIn = (
   cell: Cell,
-  { depth, isInOver, isInLow, isWide, ...around }: Around,
+  { depth, isInOver, isInLow, isWide, isInUsed, ...around }: Around,
 ): Around => ({
   ...around,
+  isInUsed: isInUsed || isUsed(cell.box.kind),
   depth: depth + (cell.isBare ? 0 : 1),
   isInOver: isInOver || cell.box.over !== undefined,
   isInLow: (isInLow || isLow(cell)) && !cell.box.scrolls,

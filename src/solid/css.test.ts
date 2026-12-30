@@ -18,6 +18,7 @@ import { bones } from "#skin/bones";
 import type { Skin, WholeLook } from "#skin/skin";
 import { dress } from "#solid/dress";
 import { colors, hands, sizes } from "#twin/css";
+import { ITSELF } from "#twin/off";
 
 const Page = drawing({
   Home: screen({
@@ -211,10 +212,11 @@ it("leaves a picture and a box that scrolls where they are when somebody presses
   const own = { fill: 0x204060ff, thick: 4, press: { rises: -3 } } as const;
   const skin = dress(Page, { ...LOOK, kinds: { picture: own }, boxes: { Shelf: own } });
   for (const name of ["Face", "Shelf"]) {
-    const pressed = saysOf(skin, name, ":where([data-press]:active)");
+    const held = `:where([data-press]:active${ITSELF})`;
+    const pressed = saysOf(skin, name, held);
     expect(pressed, name).toContain("background-color");
     expect(pressed, name).not.toContain("transform");
-    expect(saysOf(skin, name, ":where([data-press]:active)::after"), name).not.toContain("inset");
+    expect(saysOf(skin, name, `${held}::after`), name).not.toContain("inset");
   }
 });
 

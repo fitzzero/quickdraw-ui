@@ -7,7 +7,15 @@ import { hasBox } from "#engine/colors";
 import { faceOf, letterIn } from "#engine/face";
 import { heardName, isMute, isPlainName, isSpoken, isToldInside, isUnit } from "#engine/heard";
 import { isLong } from "#engine/list";
-import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf, typedIn } from "#engine/given";
+import {
+  handsOf,
+  holdsMore,
+  isOff,
+  isOn,
+  type Part,
+  rowsOf as itemsOf,
+  typedIn,
+} from "#engine/given";
 import { type OwnSketch, sketchOf } from "#engine/sketch";
 import {
   type Cell,
@@ -168,9 +176,9 @@ const MARKS: Readonly<Record<string, string>> = {
 export const clean = (text: string): string =>
   text.replace(/[&<>"]/g, (mark) => MARKS[mark] ?? mark);
 /** An address that a link can lead to. One such as `javascript:` would run whatever stands in it. */
-const isSafe = (to: string): boolean => {
-  const scheme = /^\s*([^/?#]*?):/.exec(to)?.[1];
-  return scheme === undefined || /^(https?|mailto|tel)$/i.test(scheme);
+export const isSafe = (to: string): boolean => {
+  const scheme = /^([^/?#:]*):/.exec(to)?.[1];
+  return scheme === undefined || /^\s*(https?|mailto|tel)$/i.test(scheme);
 };
 
 function boxHtml(writing: Writing, cell: Cell): string {
@@ -513,13 +521,13 @@ function isShown(part: Part, cell: Cell, says: string | undefined): boolean {
 }
 /** Whether a box can be pressed that is no button, and what somebody hears of any other one beside its words. */
 function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes {
-  const { at, holds, holdsUsed, up } = cell;
+  const { at, holds, up } = cell;
   const canPress = typeof handsOf(part.given[at]).onPress === "function";
   const isSilent = isMute(part, cell);
   const isImage = !isSilent && isShown(part, cell, says === "" ? undefined : says);
   const isTold = holds ? isToldInside(part, cell) : !isDrawn(cell) && name === says;
-  // Nobody would find a button inside of a button.
-  const isButton = canPress && !holdsUsed;
+  // Nobody would find a button inside of a button, and a link neither.
+  const isButton = canPress && !holdsMore(part, cell);
   return {
     ...labelIf(isImage || (isButton && !isTold), name),
     role: isButton ? "button" : isImage ? "img" : undefined,

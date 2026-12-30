@@ -130,14 +130,14 @@ interface When {
 }
 /** The states of a box beside the one that it's in most of the time. Each counts more than those before it. */
 function statesOf(cell: Cell, states: States): readonly When[] {
-  const { box, holds, holdsUsed } = cell;
+  const { box, holds } = cell;
   const isLive = isUsed(box.kind);
   if (!isLive && !canBePressed(cell)) {
     return [];
   }
   const { hover, press, both, on, off } = states;
   const [me, ms] = [isLive ? "" : "[data-press]", states.ms[1]];
-  const held = `${me}:active${holdsUsed && !isLive ? ITSELF : ""}`;
+  const held = `${me}:active${isLive ? "" : ITSELF}`;
   // Whoever types into a field doesn't hold it down, and nobody chooses one.
   const isField = box.kind === "field" && !holds;
   return [

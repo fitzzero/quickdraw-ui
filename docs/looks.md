@@ -181,7 +181,7 @@ No box gets another size or place below the mouse. Whatever `rises` only looks n
 
 ### Words that stand out
 
-Code can let [some words of a text stand out](code.md#words-that-stand-out): bold ones, and bits of code. `marks` says what those look like:
+Code can let [some words of a text stand out](code.md#words-that-stand-out): bold ones, bits of code, and links. `marks` says what those look like:
 
 ```ts
 import type { WholeLook } from "@fitzzero/quickdraw-ui/flesh";
@@ -189,6 +189,7 @@ import type { WholeLook } from "@fitzzero/quickdraw-ui/flesh";
 const marks: WholeLook["marks"] = {
   bold: { weight: 700 },
   code: { font: "ui-monospace, Menlo, Consolas, monospace", size: 13, fill: 0x2155c41f, round: 4 },
+  link: { ink: 0x2155c4ff, hover: { ink: 0x1b47a6ff } },
 };
 ```
 
@@ -197,7 +198,9 @@ const marks: WholeLook["marks"] = {
 - **Whatever it doesn't say is as in the words around them.** Only code has a font and a ground of its own then: a bit of the color of its words, so one can read it on whatever it lies on. `fill: 0` takes that away.
 - **`size` is meant beside the letters of the page.** In a larger title, code is as much larger. And no line gets higher by it.
 - **Bold words never get thinner** than those around them.
-- **In `dark`,** it only has the colors: `ink` and `fill`.
+- **A link has a line below it,** in its own color. `under: false` takes that away. Not everybody can tell two colors apart, so then it needs something else that one sees, such as another `weight`. On paper, and in colors of somebody's own, it always has its line.
+- **`hover` is for a link that the mouse is on, or a finger:** another `ink`, a `fill`, and `under`. Nothing gets another size there.
+- **In `dark`,** it only has the colors: `ink` and `fill`, also in `hover`.
 
 ### A switch
 

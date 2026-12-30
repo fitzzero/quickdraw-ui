@@ -193,6 +193,11 @@ const MISTAKES: readonly Mistake[] = [
     `Dinner.Sure.Yes: none of its words stands out, because a button is one thing. ${READ}`,
   ],
   [
+    "a link that is all of a text",
+    { ...RIGHT, Question: link("What do we eat?", "/dinner"), Count: words(link("One", "/1")) },
+    'Dinner.Question: nobody can press it, because a link with an address goes among other words: `words("See ", link("the plan", "/plans/7"))`. Alone, it\'s a `link` in the drawing',
+  ],
+  [
     "a field without a value, and a press without words",
     { ...RIGHT, Idea: { onType: go }, Note: { onPress: go } },
     "Dinner.Idea: without `value`, nobody sees what they type",
@@ -201,6 +206,20 @@ const MISTAKES: readonly Mistake[] = [
 ];
 it.each(MISTAKES)("names %s", (_, values, ...said) => {
   expect(saidOf(values)).toEqual(said);
+});
+
+it("names a link in the words of a button, and none in those of a row", () => {
+  const Shop = drawing({
+    Shop: screen({ Buy: button.row({ Offer: text }), Card: row.to("Shop")({ What: text }) }),
+  });
+  const said: string[] = [];
+  const page = newPart(prepare(Shop, "Shop", bones));
+  const says = words("Tea, ", link("more", "/tea"));
+  take(page, { Buy: { says: "Buy", onPress: go }, Offer: says, Card: go, What: says });
+  watcher((what) => said.push(what)).part(page);
+  expect(said).toEqual([
+    "Shop.Buy.Offer: nobody can press a link in its words, because it stands in a button or a link, and that's one thing",
+  ]);
 });
 
 it("names a page to which code gives nothing at all, and one without its state", () => {

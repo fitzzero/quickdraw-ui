@@ -88,6 +88,11 @@ it("knows what somebody has added to their words", () => {
   expect(addedTo("Thinking…", "Low tide is at 13:20.")).toBe("Low tide is at 13:20.");
   expect(addedTo("Low tide…", "Low tide is at 13:20.")).toBe(" is at 13:20.");
   expect(addedTo("Low tide...", "Low tide is at…")).toBe(" is at…");
+  // A mark that only ends now has been a sign before. From there on, one hears all of it.
+  expect(addedTo("Run `bun", "Run bun dev", true)).toBe("bun dev");
+  expect(addedTo("Run `bun", "Run bun dev")).toBe("");
+  expect(addedTo("Low tide", "Low tide is at 13:20.", true)).toBe(" is at 13:20.");
+  expect(addedTo("See [it](/a", "See it", true)).toBe("it");
   // A sign that it's not there yet is nothing to hear.
   for (const [before, now] of [
     ["", "…"],

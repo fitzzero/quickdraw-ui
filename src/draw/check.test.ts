@@ -8,6 +8,7 @@ import { IS_SMALL, isSmall } from "#bones/names";
 import { type Needed, needs, type Own } from "#bones/needs";
 import { type Box, entries, isUsed, type Tree } from "#bones/tree";
 import * as every from "#draw/index";
+import { AMONG } from "#draw/sentences";
 import { Compiler, type Said } from "../../scripts/compiler";
 
 const IMPORT = `import { ${Object.keys(every).join(", ")}, type Fill, type Words } from "@fitzzero/quickdraw-ui/draw";\n`;
@@ -154,6 +155,18 @@ const mistakes: readonly Mistake[] = [
     "Home: screen({\n  Save: 5,\n}),",
     2,
     "Type 'number' is not assignable to type 'AnyBox'.",
+  ],
+  [
+    "a link that says where it leads",
+    `Nav: link("Home", "/home"),`,
+    1,
+    `Property '[drawn]' is missing in type 'Linked<"${AMONG}">' but required in type 'Drawn<`,
+  ],
+  [
+    "a link with a number for its words, and then nobody speaks of its address",
+    "Nav: link(7),",
+    1,
+    "Argument of type 'number' is not assignable to parameter of type 'string'.",
   ],
   [
     "a state with a box instead of boxes",
@@ -598,6 +611,9 @@ it("takes words that stand out for a text and a title", () => {
     `(): Fill<typeof Plans, "Open"> => ({ says: words("See ", bold("plan 7")), onPress: go })`,
     `(says: string | Words): Fill<typeof Plans, "Message"> => ({ Says: says, Mine: code("4faeec6"), is: null })`,
     `(): Words => words()`,
+    `(): Fill<typeof Plans, "Intro"> => words("See ", link("the plan", "/plans/7"), ", or ", link(code("undo"), go))`,
+    `(can: boolean): Fill<typeof Plans, "Name"> => bold(link(words("Plan ", bold("7")), can ? go : null))`,
+    `(all: readonly { name: string; to: string }[]): Words => words(...all.map(({ name, to }) => link(name, to)))`,
   ];
   const lines = all.map((one, at) => `export const one${at} = ${one};`);
   expect(check(PLANS + lines.join("\n"))).toEqual([]);
@@ -620,6 +636,15 @@ it.each([
   ["Intro", `{ html: "<b>x</b>", says: "x" }`, "Object literal may only specify known properties"],
   ["Intro", `code(words("a", bold("b")))`, "Argument of type 'Words' is not assignable to"],
   ["Intro", `words("Plan ", 7)`, "Argument of type 'number' is not assignable to"],
+  // A link with an address is only a part of a text, and the compiler says where it goes.
+  [
+    "Intro",
+    `link("Plan 7", "/plans/7")`,
+    `Type 'Linked<"${AMONG}">' is not assignable to type 'string`,
+  ],
+  ["Home", `link("Home", "/")`, `Type 'Linked<"${AMONG}">' is missing the following properties`],
+  ["Intro", `code(link("x", "/x"))`, `Argument of type 'Linked<"${AMONG}">' is not assignable to`],
+  ["Intro", `words(link("x", 7))`, "Argument of type '7' is not assignable to parameter of type"],
   ["Intro", "7", "Type 'number' is not assignable to type 'string | Words"],
 ])("refuses these words for %s: %s", (box, value, says) => {
   const [first, ...others] = check(

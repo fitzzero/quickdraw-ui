@@ -158,6 +158,9 @@ describe("how large something is", () => {
   const MARKED = `${SMALL}
     import { bold, code, words } from "@fitzzero/quickdraw-ui/draw";
     console.log(words(bold("one"), code("two")));`;
+  const TYPED = `${MARKED}
+    import { marked } from "@fitzzero/quickdraw-ui/marks";
+    console.log(marked("**one**"));`;
   const BOARD = `
     import { alone } from "@fitzzero/quickdraw-ui/board";
     import { bones } from "@fitzzero/quickdraw-ui/skin";
@@ -186,6 +189,7 @@ describe("how large something is", () => {
     ["a dressed look", "docs/speed.md", /adds about (\S+) KB/, dressed("flesh"), SMALL, 1.5],
     ["with a thickness", "docs/speed.md", /(\S+) KB more/, dressed("solid"), dressed("flesh"), 1.5],
     ["words that stand out", "docs/speed.md", /in a text\*\* add about (\S+) KB/, MARKED, SMALL, 1],
+    ["what people type", "docs/speed.md", /#what-people-type\) (\S+) KB more/, TYPED, MARKED, 1],
     ["a board", "docs/speed.md", /\*\*A board\*\* is about (\S+) KB/, BOARD, "", 12],
     ["the lab", "docs/lab.md", /The lab is about (\S+) KB/, LAB, "", 5],
   ])("%s: %s says it", async (_, page, says, code, without, room) => {
@@ -232,6 +236,7 @@ describe("the code on a page", () => {
        declare const [id, set]: readonly [number, Sets<{ open: number | null }>];
        declare const [page, pageAt]: readonly [Playing, (address: string) => Filled];
        declare const [element, home]: readonly [HTMLElement, HTMLElement];
+       declare const undo: () => void;
        declare const chats: Page<State>;
        declare const first: Fill<typeof Drawing, "Chats">;
        declare const expect: (what: string) => { toContain: (words: string) => void };
@@ -425,8 +430,9 @@ describe("an app outside of this repository", () => {
       file,
       `import { change, find, readText } from "@fitzzero/quickdraw-ui/bones";
        import { alone, forAgent, type Hand, type Lies, Room, type Sent, stepsOf, TalkRoom, tellBoard, type Who, type Wire } from "@fitzzero/quickdraw-ui/board";
-       import { each, fill } from "@fitzzero/quickdraw-ui/draw";
+       import { each, fill, link, words } from "@fitzzero/quickdraw-ui/draw";
        import { open, type Screen } from "@fitzzero/quickdraw-ui/engine";
+       import { marked } from "@fitzzero/quickdraw-ui/marks";
        import { statesAsText } from "@fitzzero/quickdraw-ui/lab";
        import { asLook } from "@fitzzero/quickdraw-ui/flesh";
        import { bones, INKS, inked } from "@fitzzero/quickdraw-ui/skin";
@@ -446,6 +452,8 @@ describe("an app outside of this repository", () => {
        export const [written, text] = [write(page, bones), statesAsText({ Drawing }, "Dinner")];
        export const opened = <S extends object>(screen: Screen<S>) => open(screen, () => undefined);
        export const look = [asLook(bones), INKS, inked];
+       export const undo = link("Undo", () => undefined);
+       export const says = [marked("**Gone.**"), words("Gone. ", undo)];
        export const shown = (one: Playing, board: Board, tried: Tried) => [one.place(), board.where(""), tried.at()];
        export const shows = [play, openBoard, tryPage];
        export { Drawing };`,

@@ -21,7 +21,7 @@ export class Foreign {
   constructor(root: HTMLElement, shown: Shown, onCome: () => void) {
     this.shown = shown;
     this.watcher = new MutationObserver((changes) => {
-      if (!this.isHere && changes.some(({ target }) => this.isOther(target))) {
+      if (!this.isHere && this.hasOther(changes)) {
         this.come();
         onCome();
       }
@@ -36,16 +36,26 @@ export class Foreign {
     this.isHere = true;
     this.shown.twin.isForeign = true;
   }
-  /** Whether a box says something else than the page. Something in it has changed, or in an element that others have put there. */
-  private isOther(changed: Node): boolean {
+  /**
+   * Whether a box says something else than the page. Something in it has changed, or in an element that others have put there. A text can
+   * have thousands of pieces, and all of them can be new. So each box is only looked at once.
+   */
+  private hasOther(changes: readonly MutationRecord[]): boolean {
     const { twin } = this.shown;
-    for (let node: Node | null = changed; node && node !== twin.root; node = node.parentNode) {
-      const spot = node instanceof Element ? twin.boxAt(node) : undefined;
-      if (spot) {
-        return !this.isOurs(spot);
+    const seen = new Set<Node>();
+    return changes.some(({ target }) => {
+      for (let node: Node | null = target; node && node !== twin.root; node = node.parentNode) {
+        if (seen.has(node)) {
+          return false;
+        }
+        seen.add(node);
+        const spot = node instanceof Element ? twin.boxAt(node) : undefined;
+        if (spot) {
+          return !this.isOurs(spot);
+        }
       }
-    }
-    return false;
+      return false;
+    });
   }
   private isOurs({ part, at }: Spot): boolean {
     const isSaid = showsWords(part.list.cells[at] as Cell);
@@ -58,15 +68,20 @@ export class Foreign {
    */
   private isMixed(part: Part): boolean {
     const { twin } = this.shown;
-    return part.list.cells.some(({ at, rows }) => {
+    return part.list.cells.some((cell) => {
+      const { at, rows } = cell;
       if (rows) {
         return twin.rowsAt(part, at).some((row) => this.isMixed(row));
       }
-      const element = twin.elementAt(part, at);
-      if (this.isOurs({ part, at }) || isMixed(element)) {
-        return !this.isOurs({ part, at });
+      const [element, words, marks] = [twin.elementAt(part, at), part.words[at], part.marks[at]];
+      const isOurs = this.isOurs({ part, at });
+      if (!isOurs && isMixed(element, words)) {
+        return true;
       }
-      writeWords(element, part.words[at], part.marks[at]);
+      if (!isOurs || (marks?.hasLinks && showsWords(cell))) {
+        // By now, a link with the same words can lead elsewhere.
+        writeWords(element, words, marks);
+      }
       return false;
     });
   }

@@ -121,6 +121,7 @@ What an app can import, and through which door. The door is what stands behind t
 /draw       job             function
 /draw       link            function
 /draw       Link            type
+/draw       Linked          type
 /draw       model           function
 /draw       Page            type
 /draw       Part            type
@@ -134,6 +135,7 @@ What an app can import, and through which door. The door is what stands behind t
 /draw       same            function
 /draw       Says            type
 /draw       SaysField       type
+/draw       SaysLink        type
 /draw       SaysTurned      type
 /draw       SaysUsed        type
 /draw       screen          function
@@ -169,6 +171,8 @@ What an app can import, and through which door. The door is what stands behind t
 /lab        Drawings        type
 /lab        StateAsText     type
 /lab        statesAsText    function
+/marks      marked          function
+/marks      Words           type
 /scene      Plot            type
 /scene      scene           function
 /scene      Scene           type
@@ -211,6 +215,7 @@ What an app can import, and through which door. The door is what stands behind t
 /skin       isDark          function
 /skin       larger          function
 /skin       Letters         type
+/skin       LinkMark        type
 /skin       Look            type
 /skin       Looks           type
 /skin       Mark            type

@@ -16,6 +16,7 @@ export const hintOf = (field: string, cell: Cell): string =>
   `${field}${isHollow(cell) ? " " : ""}::placeholder`;
 /**
  * While somebody presses something in a box, only that is held down. A browser also says so of words, and pressing those
- * presses the box.
+ * presses the box. As long as there is nothing else in it that one can press, the box is a button.
  */
-export const ITSELF = ":not(:has(:is(button,a,input,textarea,[data-press]):active))";
+export const ITSELF =
+  ":is([role=button],:not(:has(:is(button,a,input,textarea,[data-press]):active)))";

@@ -507,9 +507,8 @@ const inState = ({ look: { line } }: Cell, { fill, edge, ink }: Off): string[] =
 /** Another box that somebody can press. While they press something in it, only that one looks like it. */
 const pressRule = (me: string, cell: Cell): string => {
   const { fill, pressed } = cell.look;
-  const others = cell.holdsUsed ? ITSELF : "";
   return canBePressed(cell) && pressed !== fill
-    ? rule(`${me}[data-press]:active${others}`, [`background:${css(pressed)}`])
+    ? rule(`${me}[data-press]:active${ITSELF}`, [`background:${css(pressed)}`])
     : "";
 };
 /** A toggle has no box around it, only its switch and its words. */

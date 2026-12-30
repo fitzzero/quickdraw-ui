@@ -151,6 +151,14 @@ test("nobody hears their own message, whenever it comes back, and by whatever id
   await add(page, line(9, "One"));
   await add(page, line(10, "Two"), line(11, "Three", "Ben"));
   expect((await heard(page)).slice(1)).toEqual(["Ben, Three"]);
+  // One types marks, and the message has none any more.
+  await field.fill("**Low tide** at `13:20`");
+  await field.press("Enter");
+  await expect(field).toHaveValue("");
+  const marked = { ...line(12, "**Low tide** at `13:20`"), hasMarks: true };
+  await add(page, marked);
+  await add(page, { ...marked, id: 13, name: "Cleo" });
+  expect((await heard(page)).slice(2)).toEqual(["Cleo, Low tide at 13:20"]);
 });
 
 test("nobody hears their own message that comes back while its words still stand in the field", async ({
@@ -226,6 +234,27 @@ test("one hears a message that is still being written as a whole, and then what 
   expect((await heard(page)).slice(3)).toEqual(["Bring a lamp."]);
 });
 
+test("one hears an answer with marks to its end, also when somebody has stopped in the middle of one", async ({
+  page,
+}) => {
+  await open(page);
+  const { lines } = await page.evaluate(() => (window as unknown as Shown).app.state());
+  const writes = (says: string): Promise<void> =>
+    set(page, { lines: [...lines, { ...line(3, says, "Ada's agent"), hasMarks: true }] });
+  // Until it ends, a mark is a sign like any other. After that, it's gone, and the words from before stand there otherwise.
+  await writes("Run `bun");
+  expect(await heard(page)).toEqual(["Ada's agent, Run `bun"]);
+  await writes("Run `bun dev`. See [the pl");
+  expect((await heard(page)).slice(1)).toEqual(["bun dev. See [the pl"]);
+  await writes("Run `bun dev`. See [the plan](/plans/7) for **all of it**.");
+  expect((await heard(page)).slice(2)).toEqual(["the plan for all of it."]);
+  await writes("Run `bun dev`. See [the plan](/plans/7) for **all of it**. Bye.");
+  expect((await heard(page)).slice(3)).toEqual(["Bye."]);
+  // Other words, and not more of them, are nothing new.
+  await writes("Run `bun dev`. See [the plan](/plans/8) for **most of it**. Bye.");
+  expect(await heard(page)).toHaveLength(4);
+});
+
 /** As the translator of a browser does it: it puts elements of its own around all words, also around those that come later. */
 function translate(): void {
   const app = document.getElementById("app") as HTMLElement;
@@ -283,10 +312,13 @@ test("in the chat of the demo, one hears the others and not oneself", async ({ p
   await listen(page);
   await write(page, "The boat is here.", "Ben");
   await expect.poll(() => said(page)).toEqual(["Ben, The boat is here."]);
-  await draft(page).fill("On my way");
+  // Nobody sees the marks that somebody has typed. It's still their own.
+  await draft(page).fill("On my way to **the gate**, see https://a.example/map");
   await draft(page).press("Enter");
   // It goes from one list to another once the server has it.
-  await expect(messages(page).getByRole("listitem").last()).toHaveText(/On my way\s*Sent$/);
+  await expect(messages(page).getByRole("listitem").last()).toHaveText(
+    /On my way to the gate, see https:\/\/a\.example\/map\s*Sent$/,
+  );
   await button(page, "Older messages").click();
   await expect(messages(page).getByRole("listitem")).toHaveCount(112);
   await write(page, "Bring the lamps.", "Cleo");

@@ -31,10 +31,10 @@ export interface Lines {
   /** A line ended because there was no more room, and not because the words say so. */
   readonly isBroken: boolean;
   readonly isRtl: boolean;
-  /** Only where some of the words stand out. Whoever has read those draws them as well, piece by piece. */
+  /** Only where some of the words stand out. Whoever has read those draws them as well, piece by piece. A hand can be on a link in them. */
   readonly put?: (
     pictures: Pictures,
-    how: { readonly look: Full; readonly ink: Color },
+    how: { readonly look: Full; readonly ink: Color; readonly lit?: Element | undefined },
     spot: Spot,
     shapes: Shapes,
   ) => void;

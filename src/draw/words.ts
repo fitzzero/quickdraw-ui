@@ -1,7 +1,9 @@
 // The words of a drawing as types. Each one hands on a chain that knows a bit more. So the
 // compiler knows every box, and an editor lists only the words that fit.
 import type { Kind, Place } from "#bones/tree";
+import type { Press } from "#draw/needs";
 import type {
+  AMONG,
   HOLDS_NOTHING,
   NOTHING_OWN,
   SAY_WHICH,
@@ -9,6 +11,8 @@ import type {
   TWIN,
   WORDS_FIRST,
 } from "#draw/sentences";
+import type { Linked } from "#engine/linked";
+import type { Words as Written } from "#engine/marks";
 
 /** What a box starts with. A "part" repeats another box. */
 type Start = Kind | "box" | "row" | "column" | "part";
@@ -201,6 +205,16 @@ export interface Says<K extends Start> extends Words<K, never, false>, Turns<K, 
 export interface SaysUsed<K extends Start> extends Says<K>, Usable<K, never, false> {}
 export interface SaysTurned<K extends Start> extends SaysUsed<K>, Turned<K, never, false> {}
 export interface SaysField extends SaysUsed<"field">, Lined<never, false> {}
+/** Some of the words that code gives to a text. */
+interface Among {
+  /**
+   * A link in a text: `words("See ", link("the plan", "/plans/7"))`. It leads to an address, or in the place of that, a function says
+   * what a press does. An address that would run something, such as `javascript:`, leaves only the words.
+   */
+  (says: string | Written, to: string | Press): Linked<typeof AMONG>;
+}
+/** The same for a link, which can also stand in a text. That comes last, or the compiler would speak of it whatever is wrong with a box. */
+export interface SaysLink extends SaysTurned<"link">, Among {}
 /** A part used again. */
 export interface Part<F extends string> extends Words<"part", F, false> {
   (nothing: typeof NOTHING_OWN): Part<F>;

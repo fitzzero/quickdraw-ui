@@ -6,6 +6,7 @@ import { asLook, dress } from "#flesh/dress";
 import { bones } from "#skin/bones";
 import type { WholeLook } from "#skin/skin";
 import { colors } from "#twin/css";
+import { ITSELF } from "#twin/off";
 import { SHOWS } from "#twin/shown";
 
 const Page = drawing({
@@ -86,7 +87,7 @@ it("only lets something happen where somebody can do something", () => {
   const rules = rulesOf("Card", look);
   // Whether a row can be pressed is up to code.
   expect(saysOf(rules, ":where([data-press]:hover)")).toContain("#000020ff");
-  expect(saysOf(rules, ":where([data-press]:active)")).toContain("#000030ff");
+  expect(saysOf(rules, `:where([data-press]:active${ITSELF})`)).toContain("#000030ff");
   expect(rulesOf("Hint", { kinds: { text: { hover: { fill: 0x20ff } } } })).toHaveLength(1);
 });
 
@@ -112,7 +113,7 @@ it("draws the edge of a picture over it, in each state, and only where somebody 
   expect(saysOf(way ?? [], ":where([data-press]:hover)::after")).toMatch(
     /\{background:url\(.*\);box-shadow:none\}$/,
   );
-  expect(saysOf(way ?? [], ":where([data-press]:active)::after")).toMatch(
+  expect(saysOf(way ?? [], `:where([data-press]:active${ITSELF})::after`)).toMatch(
     /\{background:none;box-shadow:none\}$/,
   );
   // When its picture comes, its fill goes at once, and doesn't fade.

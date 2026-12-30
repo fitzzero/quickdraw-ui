@@ -69,9 +69,12 @@ it("says all that somebody has put in, however it's cut", () => {
     const one = cut(SAYS, () => dice.next()) as OwnWords;
     expect(one.says).toBe(SAYS);
     expect(one.stretches.map(({ says }) => says).join("")).toBe(SAYS);
-    // Two that stand side by side never look the same, or there would be one too many.
-    const looks = one.stretches.map(({ isBold, isCode }) => `${isBold === true}${isCode === true}`);
-    expect(looks.some((look, k) => look === looks[k + 1])).toBe(false);
+    // Two that stand side by side are never the same, or there would be one too many.
+    const isTwice = one.stretches.some(({ isBold, isCode, to }, k) => {
+      const next = one.stretches[k + 1];
+      return next && isBold === next.isBold && isCode === next.isCode && to === next.to;
+    });
+    expect(isTwice).toBe(false);
     expect(one.stretches.some(({ says }) => says === "")).toBe(false);
   }
 });

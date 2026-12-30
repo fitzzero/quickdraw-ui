@@ -8,6 +8,7 @@ import {
   column,
   drawing,
   field,
+  link,
   type Drawn,
   model,
   picture,
@@ -255,6 +256,16 @@ it("refuses small names where no compiler has read the file", () => {
       `  home.Bar.hint: ${why}`,
       `  home.Bar.value: ${why}`,
     ].join("\n"),
+  );
+});
+
+it("says what stands there that is no box, such as a link that knows where it leads", () => {
+  // @ts-expect-error: the compiler does as well
+  const draw = (): Tree => drawing({ Home: screen({ Nav: link("Home", "/home"), Save: "Save" }) });
+  const why =
+    "it's no box, as text(words) or link(words) is. And where a link leads, only code says";
+  expect(draw).toThrow(
+    ["Mistakes in this drawing:", `  Home.Nav: ${why}`, `  Home.Save: ${why}`].join("\n"),
   );
 });
 

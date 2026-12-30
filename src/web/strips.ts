@@ -1,11 +1,11 @@
 // Words of which some stand out, as pieces of a line: where each of them stands, asked from the browser as for all others (`ruler.ts`),
 // and how they become shapes. Only the engine needs this. But it comes along with such words (`marks-kit.ts`), and not with the engine,
 // or an app without any would load it as well.
-import type { OwnWords, Stretch } from "#engine/marks";
+import type { OwnWords, Stretch, Under } from "#engine/marks";
 import type { Rect } from "#engine/shape";
 import type { Color, Letters } from "#skin/skin";
 import { inContext, RIGHT_TO_LEFT } from "#web/context";
-import type { Words } from "#web/pictures";
+import type { Pictures, Words } from "#web/pictures";
 import type { Line, Lines, readText } from "#web/ruler";
 
 /** Some words of one stretch that stand beside each other in a line. `nth` says which stretch. */
@@ -74,6 +74,7 @@ export function read(
   }
   addPatches(rows, home, nodes, room);
   const isMixed = RIGHT_TO_LEFT.test(words);
+  const hasLetters = ({ from, to }: Strip): boolean => words.slice(from, to).trim() !== "";
   const strips = rows.map(({ all }) => stripsOf(all, isMixed ? room : undefined));
   let joins = isMixed ? undefined : NOWHERE;
   const { isRtl } = room;
@@ -82,10 +83,11 @@ export function read(
     lines: rows.map(({ middle, left, right }) => ({
       ...{ from: 0, to: 0, x: left, wide: right - left, middle },
     })),
-    put: (pictures, { look, ink }, { x, y, place }, shapes) => {
+    put: (pictures, { look, ink, lit }, { x, y, place }, shapes) => {
       const { stretches, kit } = marks;
+      const isLit = (nth: number): boolean => lit?.contains(nodes[nth] ?? null) === true;
       const lettersOf = ({ nth }: Pick<Strip, "nth">): readonly [Letters, Color] =>
-        kit.lettersOf(look, stretches[nth] as Stretch, ink);
+        kit.lettersOf(look, stretches[nth] as Stretch, ink, isLit(nth));
       joins ??= joinsIn(words, strips.flat(), (strip, some) => {
         const [[letters], said] = [lettersOf(strip), sayIt(words, strip, isRtl, some)];
         return Math.abs(pictures.wideOf(said.words, letters, said.isRtl) - strip.wide);
@@ -93,13 +95,27 @@ export function read(
       for (const [k, { patches }] of rows.entries()) {
         const top = y + k * look.words.line;
         for (const { nth, tag, ...rect } of patches) {
-          const { fill, round } = kit.patchOf(look, stretches[nth] as Stretch, tag, ink);
+          const { fill, round } = kit.patchOf(
+            look,
+            stretches[nth] as Stretch,
+            tag,
+            ink,
+            isLit(nth),
+          );
           if (fill % 256 > 0) {
             shapes.box({ ...rect, x: x + rect.x, y: top + rect.y }, { place, fill, round });
           }
         }
+        // The line below a link lies below its letters, and goes on below a space.
+        for (const { nth, x: left, wide } of strips[k] ?? []) {
+          const under = kit.underOf(look, stretches[nth] as Stretch, ink, isLit(nth));
+          if (under) {
+            const [down, high] = belowIn(pictures, look.words, under);
+            shapes.box({ x: x + left, y: top + down, wide, high }, { place, fill: under.ink });
+          }
+        }
         // Each strip is a picture of its own, in its own letters.
-        for (const strip of strips[k] ?? []) {
+        for (const strip of (strips[k] ?? []).filter(hasLetters)) {
           const [letters, own] = lettersOf(strip);
           const line = { ...sayIt(words, strip, isRtl, joins), letters, ink: own, on: look.words };
           pictures.put(line, { x: x + strip.x, y: top, place }, shapes);
@@ -107,6 +123,16 @@ export function read(
       }
     },
   };
+}
+/** How far down in its line of the text the one below a link begins, and how thick it is: as many whole pixels of the screen everywhere. */
+function belowIn(
+  pictures: Pictures,
+  letters: Letters,
+  { thick, far }: Under,
+): readonly [down: number, high: number] {
+  const { scale } = pictures;
+  const [down, high] = [far, thick].map((size) => Math.round(size * scale)) as [number, number];
+  return [(pictures.baseOf(letters) + down) / scale, Math.max(1, high) / scale];
 }
 function roomIn(home: HTMLElement, zoom: number): Room {
   const { direction, paddingLeft, paddingTop, paddingBottom, lineHeight } = getComputedStyle(home);
@@ -134,8 +160,13 @@ function addPatches(
   const { zoom, left, line } = room;
   // All lines stand in the middle of what is there.
   const top = room.top + Math.max(0, room.high - rows.length * line) / 2;
+  // Texts and elements come in the same order. With thousands of them, nobody may look through all texts for each element.
+  let nth = 0;
   for (const element of home.querySelectorAll("*")) {
-    const [nth, tag] = [nodes.findIndex((node) => element.contains(node)), element.localName];
+    while (nth < nodes.length - 1 && !element.contains(nodes[nth] as Text)) {
+      nth++;
+    }
+    const tag = element.localName;
     for (const rect of element.getClientRects()) {
       const k = rows.findIndex((one) => isIn(one, middleOf(rect) / zoom, room));
       const row = rows[k];
@@ -153,9 +184,10 @@ const stripsOf = (all: readonly Own[], room: Room | undefined): readonly Strip[]
   all.flatMap(({ nth, node, before, line }, k) => {
     // Where another one goes on behind it, all of its room counts. At the end of a line, nobody sees that.
     const own = k < all.length - 1 ? { ...line, to: node.length } : line;
-    return (room ? piecesOf(node, own, room) : [own])
-      .filter(({ from, to }) => node.data.slice(from, to).trim() !== "")
-      .map((one) => ({ ...one, from: before + one.from, to: before + one.to, nth }));
+    return (room ? piecesOf(node, own, room) : [own]).map((one) => ({
+      ...one,
+      ...{ from: before + one.from, to: before + one.to, nth },
+    }));
   });
 /**
  * Where a line is read from both sides, others can stand between words that follow each other. So each piece that stands alone goes to its

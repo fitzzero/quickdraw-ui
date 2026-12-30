@@ -91,6 +91,8 @@ export class Twin {
   private isUsedAnew = true;
   /** Others write into this page as well, such as a translator. So of all that it says, only what is new gets written. */
   isForeign = false;
+  /** The link in a text that a hand is on. It's no box, so it looks otherwise by itself. */
+  lit: Element | undefined;
   /** How much room there is above a row, for others that aren't there. */
   private readonly rooms = new WeakMap<Part, number>();
   /** What one saw before the change that is going on. */
@@ -465,7 +467,8 @@ export class Twin {
     this.turn(this.coverOf(part, cell), part.isThere[cell.at] === true);
     if (showsWords(cell)) {
       const { at } = cell;
-      writeWords(this.elementAt(part, at), part.words[at], part.marks[at]);
+      const isOther = writeWords(this.elementAt(part, at), part.words[at], part.marks[at]);
+      this.isUsedAnew ||= isOther;
     }
   }
   /** Lets a box come or go. */
