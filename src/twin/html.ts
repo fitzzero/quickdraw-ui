@@ -3,10 +3,10 @@
 // browser, so a build or a server can use it too.
 import { isPicture, type Sits } from "#bones/place";
 import { isUsed, type Kind } from "#bones/tree";
+import { hasBox } from "#engine/colors";
 import { faceOf, letterIn } from "#engine/face";
 import { heardName, isMute, isPlainName, isSpoken, isToldInside, isUnit } from "#engine/heard";
 import { handsOf, isOff, isOn, type Part, typedIn } from "#engine/given";
-import { hasBox } from "#engine/part";
 import { sketchOf } from "#engine/sketch";
 import {
   type Cell,

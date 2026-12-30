@@ -3,13 +3,13 @@
 // one has come. The browser says so. Until then, and when none comes, the HTML shows the same letter as the engine.
 import type { Checks } from "#engine/checks";
 import { faceOf, isTooLarge } from "#engine/face";
-import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
+import { type OwnSketch, type Sketch, sketchOf } from "#engine/sketch";
 import { imageHtml, imageOf, namesOf } from "#twin/html";
 import { type Loaded, loadedFrom } from "#web/loaded";
 import { setAll } from "#web/rows";
-import { type Host, Sketched } from "#web/sketched";
-import type { Twin } from "#web/twin";
+import type { Host, Sketched } from "#web/sketched";
+import type { Change, Part, Twin } from "#web/twin";
 import type { WebWatcher } from "#web/watcher";
 
 /** What is known about an address. Without anything else, its picture is on its way. */
@@ -29,8 +29,9 @@ const WAITING = "[data-picture=coming],[data-picture=shown]";
 export class Faces {
   /** Whoever wants to know why one of them doesn't come. */
   readonly checks: WebWatcher | undefined;
-  /** What code draws by itself, in place of a picture. */
-  readonly sketched: Sketched;
+  /** Who looks after what code draws by itself. They come along with the first sketch, so on a page without any, there's nobody. */
+  sketched: Sketched | undefined;
+  private readonly host: Host;
   private readonly root: HTMLElement;
   private readonly onCome: () => void;
   private readonly known = new Map<string, Known>();
@@ -53,7 +54,31 @@ export class Faces {
   /** `onCome` hears that a box can show something else now than before. Then somebody has to `look`. */
   constructor(root: HTMLElement, onCome: () => void, checks: Checks | undefined, host: Host) {
     [this.root, this.onCome, this.checks] = [root, onCome, checks as WebWatcher | undefined];
-    this.sketched = new Sketched(host);
+    this.host = host;
+  }
+
+  // --- what code draws by itself
+
+  /** Whoever looks after them, from the first sketch on. */
+  private sketchedBy(sketch: Sketch | undefined): Sketched | undefined {
+    const { kit } = (sketch ?? {}) as Partial<OwnSketch>;
+    if (!this.sketched && kit?.player) {
+      this.sketched = new (kit.player as typeof Sketched)(this.host, kit);
+      this.sketched.begin(this.host.light);
+    }
+    return this.sketched;
+  }
+  /** What lies behind the page from here on. */
+  lie(behind: Sketch | undefined, change?: Change): void {
+    this.sketchedBy(behind)?.lie(behind, change);
+  }
+  /** The page is there. `at` says where somebody was on it before. */
+  stand(at: Parameters<Sketched["stand"]>[0]): void {
+    this.sketched?.stand(at);
+  }
+  /** Code has given something to this box. Says whether it draws that by itself. */
+  private isSketched(part: Part, cell: Cell, box: HTMLElement): boolean {
+    return this.sketchedBy(sketchOf(part, cell))?.follow(part, cell, box) === true;
   }
 
   // --- by their address
@@ -150,8 +175,9 @@ export class Faces {
     const { src } = faceOf(part, cell) ?? {};
     if (src === undefined) {
       // What code draws by itself is there at once.
-      const isDrawn = this.sketched.follow(part, cell, box);
-      return setAll(box, { "data-picture": isDrawn ? "there" : undefined });
+      return setAll(box, {
+        "data-picture": this.isSketched(part, cell, box) ? "there" : undefined,
+      });
     }
     const { loaded, isClosed, isLost } = this.knownAt(box, src);
     const isLarge = this.isLargeAt(box, cell);
@@ -229,7 +255,7 @@ export class Faces {
   /** From here on, the browser shows each of them by itself, once it's there. */
   close(): void {
     this.isOver = true;
-    this.sketched.close();
+    this.sketched?.close();
     this.watcher.disconnect();
     this.known.clear();
     for (const box of this.root.querySelectorAll(WAITING)) {

@@ -9,7 +9,8 @@ type Paths = Readonly<Record<string, string>>;
 export interface Manifest {
   readonly name: string;
   readonly version: string;
-  readonly imports: Paths;
+  /** Behind one of these names, the compiler can find another file than whoever runs it. */
+  readonly imports: Readonly<Record<string, string | Paths>>;
   readonly exports: Paths;
 }
 
@@ -22,13 +23,20 @@ const isSource = (path: string): boolean => path.endsWith(".ts");
 /** What the compiler makes of a source: src/draw/index.ts, or src/*.ts for all of them. */
 const built = (source: string, ending: ".js" | ".d.ts"): string =>
   source.replace(/^(\.\/)?src\/(.+)\.ts$/, `$1dist/$2${ending}`);
-const mapped = (paths: Paths, to: (path: string) => unknown): object =>
-  Object.fromEntries(Object.entries(paths).map(([name, path]) => [name, to(path)]));
+const mapped = <P>(
+  paths: Readonly<Record<string, P>>,
+  to: (path: P, name: string) => unknown,
+): object =>
+  Object.fromEntries(Object.entries(paths).map(([name, path]) => [name, to(path, name)]));
 
 /** Our package.json, with what the compiler has made behind each name. */
 const manifestFrom = (ours: Manifest): object => ({
   ...Object.fromEntries(Object.entries(ours).filter(([name]) => !OURS.includes(name))),
-  imports: mapped(ours.imports, (path) => built(path, ".js")),
+  imports: mapped(ours.imports, (path) =>
+    typeof path === "string"
+      ? built(path, ".js")
+      : mapped(path, (file, who) => built(file, who === "types" ? ".d.ts" : ".js")),
+  ),
   exports: mapped(ours.exports, (path) =>
     isSource(path) ? { types: built(path, ".d.ts"), default: built(path, ".js") } : path,
   ),
@@ -61,7 +69,11 @@ export function makePackage(folder: string): Manifest {
   // First all that an app gets from GitHub.
   const files = pack(".", "--dry-run").files.map(({ path }) => path);
   files.forEach((path) => cpSync(path, join(folder, path)));
-  compile(folder, Object.values(ours.exports).filter(isSource));
+  // Behind some names in `imports`, the compiler doesn't find by itself what runs there.
+  const others = Object.values(ours.imports).flatMap((paths) =>
+    typeof paths === "string" ? [] : Object.values(paths),
+  );
+  compile(folder, [...Object.values(ours.exports), ...others].filter(isSource));
   const isNeeded = (path: string): boolean =>
     isSource(path) && existsSync(join(folder, built(path, ".js")));
   files

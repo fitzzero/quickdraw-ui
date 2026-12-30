@@ -7,7 +7,7 @@ import type { Point } from "#engine/shape";
 import type { Seat, Sketches } from "#engine/sketch";
 import { css } from "#twin/color";
 import { lying } from "#web/angles";
-import { tell, toldOf } from "#web/seating";
+import { tell, toldOf } from "#web/told";
 import type { Twin } from "#web/twin";
 
 /** A box that code gives a place, with who draws around it. */

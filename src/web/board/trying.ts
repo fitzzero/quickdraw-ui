@@ -62,6 +62,8 @@ export class Trying {
     part.catch(() => {
       this.part = undefined;
     });
+    // So that the engine draws that page from the beginning, also when the line is gone by then. Without it, the browser does.
+    import("#web/engine").catch(() => undefined);
     return part;
   }
 

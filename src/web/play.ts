@@ -6,7 +6,7 @@ import { Arrival, PageSize, Paper, type PagePlace } from "#web/arrive";
 import { Easel, Foreign, type WebPainter } from "#web/easel";
 import { Faces } from "#web/faces";
 import { Hands, type Stage } from "#web/hands";
-import { type Now, Picture, type Touched } from "#web/picture";
+import type { Now, Picture, Touched } from "#web/picture";
 import type { Begin, Filled, Opened, Playing, PlayOptions, ShowOptions, Skin } from "#web/playing";
 import { Sheets } from "#web/sheets";
 import { type Follow, stay } from "#web/stay";
@@ -80,7 +80,7 @@ export class Player implements Stage {
     this.opened = start(this.outdate);
     this.page = this.sheets.begin(this.opened.show());
     this.twin = this.open(this.page);
-    this.faces.sketched.stand(options.at);
+    this.faces.stand(options.at);
     root.prepend(this.easel.canvas);
     this.hands = new Hands(root, this, this.over.signal);
     this.hands.tops.settle(true);
@@ -88,7 +88,7 @@ export class Player implements Stage {
     this.arrive(false);
     this.hands.tops.stand();
     this.hands.catchUp(this.over.signal);
-    this.faces.sketched.show(false, performance.now(), this.angles.isFlat);
+    this.faces.sketched?.show(false, performance.now(), this.angles.isFlat);
     this.foreign = new Foreign(root, this, () => {
       this.faces.checks?.others(this.twin.part);
       this.frame();
@@ -100,20 +100,14 @@ export class Player implements Stage {
     this.paper = new Paper(this.sheets, this.faces, turn, this.over.signal);
     this.listen();
     this.watcher.observe(root);
-    // The browser shows the HTML first, so nobody waits for the engine to see words.
-    requestAnimationFrame(() =>
-      setTimeout(() => {
-        this.faces.checks?.begin(this.twin.part, this.root);
-        this.easel.start();
-      }),
-    );
+    this.easel.prepare(() => this.faces.checks?.begin(this.twin.part, root));
   }
 
   // --- the page
 
   private open(page: Filled): Twin {
     this.sheets.open(page, this.skin);
-    this.faces.sketched.lie(page.behind);
+    this.faces.lie(page.behind);
     const shown = this.sheets.pageIn(page, this.skin);
     const twin = new Twin(this.root, shown, page.values, this.faces);
     twin.zoom = this.size.zoom;
@@ -197,14 +191,14 @@ export class Player implements Stage {
     let change: Change | undefined;
     if (isSame) {
       change = twin.follow(page.values, arrival.rest.look(this));
-      this.faces.sketched.lie(page.behind, change);
+      this.faces.lie(page.behind, change);
       this.picture?.follow(change);
     } else if (isHere) {
       this.redraw(page, to);
     } else {
       this.write(page);
     }
-    this.faces.sketched.stand(at);
+    this.faces.stand(at);
     if (this.hands.settle()) {
       this.ask();
     }
@@ -299,9 +293,9 @@ export class Player implements Stage {
 
   private newEasel(): Easel {
     const model = {
-      isPlain: () => this.isPlain || this.foreign.isHere,
+      isPlain: () => this.isPlain || this.foreign.isHere || this.forced.matches,
       program: () => this.skin.flesh?.program,
-      begin: () => this.faces.sketched.begin(this.light),
+      begin: () => this.faces.sketched?.begin(this.light),
       frame: () => this.frame(),
       repaint: () => this.drawNow(),
       pause: () => {
@@ -343,7 +337,7 @@ export class Player implements Stage {
   private draw(isOther = true): void {
     [this.isDue, this.isOther] = [true, this.isOther || isOther];
     const { faces, twin, hands } = this;
-    if (this.isDrawn || twin.isLong || hands.tops.isStanding || faces.sketched.own) {
+    if (this.isDrawn || twin.isLong || hands.tops.isStanding || faces.sketched) {
       this.ask();
     }
   }
@@ -392,7 +386,7 @@ export class Player implements Stage {
       this.paint(painter, at);
     }
     this.turn(canDraw);
-    this.faces.sketched.show(canDraw, at, this.angles.isFlat, this.paper.isNow);
+    this.faces.sketched?.show(canDraw, at, this.angles.isFlat, this.paper.isNow);
     this.hands.onward.seat();
     if (isWaiting || this.isDue) {
       this.ask();
@@ -410,7 +404,7 @@ export class Player implements Stage {
     // The mouse may be on something else by then, and that is one more picture.
     this.isDue = picture.draw(painter, this.now(at), () => this.hands.lookAgain()) || this.isDue;
     const { checks, sketched } = this.faces;
-    checks?.picture(this.twin.part, picture.placeOf, sketched.lies);
+    checks?.picture(this.twin.part, picture.placeOf, sketched?.lies);
   }
   /** Whatever is on its way goes on, and then the mouse is on another row. Nothing gets stuck where it was. */
   private glide(time: number): void {
@@ -451,7 +445,7 @@ export class Player implements Stage {
     const made = `${density} ${twin.zoom}`;
     if (!this.picture || this.made !== made) {
       this.picture?.close();
-      this.picture = new Picture(twin, density, this.touched);
+      this.picture = this.easel.newPicture(twin, density, this.touched);
       this.made = made;
     }
     this.size.fit(this.easel.canvas, density * twin.zoom);
@@ -546,7 +540,7 @@ export class Player implements Stage {
       root.addEventListener(name, faces.take, { signal, capture: true });
     }
     sheets.night.addEventListener("change", () => this.changeSkin(), { signal });
-    forced.addEventListener("change", () => this.frame(), { signal });
+    forced.addEventListener("change", () => this.setPlain(this.isPlain), { signal });
     calm.addEventListener("change", () => this.stand(), { signal });
     document.fonts.addEventListener("loadingdone", () => this.onFonts(), { signal });
   }

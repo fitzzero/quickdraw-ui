@@ -51,6 +51,11 @@ export interface Kit {
   readonly program: Program;
   /** Somebody who looks after them. */
   readonly newSketches: (host: Host) => Sketches;
+  /**
+   * What a player needs for them beside that, and only that player knows what it is: in a browser, it's `Sketched`. So whoever has no
+   * sketch loads none of it.
+   */
+  readonly player?: unknown;
 }
 /** Whoever runs the page that they are on. */
 export interface Host {

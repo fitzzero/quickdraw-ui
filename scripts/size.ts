@@ -1,17 +1,12 @@
 // What an app downloads for each part, minified and compressed: against its budget in size-limits.json, and
 // against what it was where this branch left `dev`. In CI, the summary of the job has it as a table.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
-import { build, type Plugin } from "esbuild";
+import type { BuildOptions, Plugin } from "esbuild";
+import { type Size, weigh } from "./size/weigh";
 
-/** In KB. */
-interface Size {
-  readonly minified: number;
-  readonly compressed: number;
-}
 type Sizes = ReadonlyMap<string, Size>;
 
 /** What an app that only shows pages in the bones never loads: tools, looks with more than flat colors, and what code draws. */
@@ -27,36 +22,47 @@ const withoutLater: Plugin = {
       kind === "dynamic-import" ? { path, external: true } : undefined,
     ),
 };
+const SMALL = "demo/dinner";
+/** What a page of quickdraw-starter takes, with a look whose things one can press. */
+const STARTER = `
+export { box, button, column, drawing, each, field, fill, link, picture, row, same, screen, text, title, toggle } from "@fitzzero/quickdraw-ui/draw";
+export { INKS, inDark, inLight, ink, inked, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+export { dress } from "@fitzzero/quickdraw-ui/solid";
+export { play } from "@fitzzero/quickdraw-ui/web";`;
 
 const read = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
-/** All that this repository has in a folder, by the names under which an app imports it. */
+/**
+ * All that this repository has in a folder, by the names under which an app imports it. And two whole apps, as a bundler splits them:
+ * what comes before their page runs, and what comes after that.
+ */
 async function sizesIn(folder: string): Promise<Sizes> {
   const { exports } = read(join(folder, "package.json")) as { exports: Record<string, string> };
   const parts = Object.entries(exports).filter(([, file]) => file.endsWith(".ts"));
   const core = parts.filter(([name]) => !TOOLS.has(name));
   const all = core.map(([, file], at) => `export * as e${at} from "${file}";`);
+  const asEntry = (contents: string): BuildOptions => ({
+    stdin: { contents, resolveDir: folder, loader: "ts" },
+  });
+  const partOf = async (code: string): Promise<Size> => {
+    const { first } = await weigh({ ...asEntry(code), plugins: [withoutLater] });
+    return first;
+  };
   const codes = [
     ...parts.map(([name, file]) => [name.slice(2), `export * from "${file}";`] as const),
     ["all", all.join("\n")] as const,
   ];
-  const sizes = codes.map(async ([name, code]) => [name, await measure(code, folder)] as const);
-  return new Map(await Promise.all(sizes));
-}
-async function measure(contents: string, resolveDir: string): Promise<Size> {
-  const result = await build({
-    stdin: { contents, resolveDir, loader: "ts" },
-    bundle: true,
-    minify: true,
-    format: "esm",
-    target: "es2022",
-    write: false,
-    plugins: [withoutLater],
-  });
-  const code = result.outputFiles[0]?.contents ?? new Uint8Array();
-  return {
-    minified: code.byteLength / 1024,
-    compressed: gzipSync(code, { level: 9 }).byteLength / 1024,
-  };
+  const apps: readonly (readonly [name: string, app: BuildOptions])[] = [
+    ["small app", { entryPoints: [join(folder, SMALL, "main.ts")] }],
+    ["starter's page", asEntry(STARTER)],
+  ];
+  const sizes = await Promise.all([
+    ...codes.map(async ([name, code]) => [[name, await partOf(code)] as const]),
+    ...apps.map(async ([name, app]) => {
+      const { first, later } = await weigh(app);
+      return [[name, first] as const, [`${name}, later`, later] as const];
+    }),
+  ]);
+  return new Map(sizes.flat());
 }
 /** The same where this branch left `dev`. */
 async function sizesBefore(): Promise<Sizes> {
@@ -66,6 +72,8 @@ async function sizesBefore(): Promise<Sizes> {
     const files = ["package.json", "src"];
     const input = execFileSync("git", ["archive", base.trim(), ...files], { maxBuffer: 2 ** 28 });
     execFileSync("tar", ["-x", "-C", folder], { input });
+    // The same app on both sides, so that only what the package brings can be another size.
+    cpSync(SMALL, join(folder, SMALL), { recursive: true });
     return await sizesIn(folder);
   } finally {
     rmSync(folder, { recursive: true });
@@ -105,7 +113,7 @@ const rows = [...now].map(([name, { minified, compressed }]) => ({
 }));
 
 const line = (...cells: readonly string[]): string =>
-  cells.map((cell, at) => (at === 0 ? cell.padEnd(12) : cell.padStart(12))).join("");
+  cells.map((cell, at) => (at === 0 ? cell.padEnd(22) : cell.padStart(12))).join("");
 console.log(line("part", "minified", "compressed", "since dev", "budget"));
 for (const { name, minified, compressed, more, budget, wrong } of rows) {
   console.log(`${line(name, minified, compressed, more, budget)}  ${wrong}`.trimEnd());

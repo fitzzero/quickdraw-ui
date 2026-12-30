@@ -2,6 +2,81 @@
 
 What changes for an app that uses this package, the newest first.
 
+## [2026.12.6], version 0.5.0
+
+### In short
+
+- **A page downloads up to a third less before it works,** and on a slow phone, its first picture comes sooner than with any version that has a number. An app writes nothing for that.
+- **What draws the page comes right behind it.** Until then, the browser shows the page, and one can do everything on it. Nobody sees when the engine takes over.
+
+### What to change in your app
+
+**Most apps change nothing but the number:** `^0.4.0` doesn't take this version by itself, so write `^0.5.0`. Every name that you can import is still there.
+
+**Two rare setups change something:**
+
+- **You build with Rollup alone, and into one file,** with `file` or with `format: "iife"`? Add `inlineDynamicImports: true` to `output`. Or let it make two scripts, with `format: "es"` and a `dir` instead of the `file`. Rollup refuses to build until then.
+- **Your server adds something to the address of the first script,** such as `?v=2`, and you build with Vite or Rollup? Leave that away, or your app runs twice.
+
+**What you may notice all the same:**
+
+- **There is one more script.** Whoever lists the files of an app by hand, such as for a service worker, adds it there.
+- **Whoever listens to `vite:preloadError` hears of it** when that script doesn't come. An app that loads itself anew then does so here, too, although the page would work on without it.
+- **On a slow phone, rows begin to glide a moment later than before,** because what draws them comes last. A page can name that script in its HTML with a `modulepreload`, and `docs/speed.md` has the lines for it.
+
+**An app downloads less before it works, and nearly as much as before in total,** compressed:
+
+|                                               | 0.4.1  | Now, first | Now, later |
+| --------------------------------------------- | ------ | ---------- | ---------- |
+| The small app of the README                   | 86 KB  | 58 KB      | 27 KB      |
+| An app with a look whose things one can press | 103 KB | 78 KB      | 24 KB      |
+| The lab                                       | 117 KB | 92 KB      | 24 KB      |
+
+A board needs the engine at once, so it's as large as before.
+
+### Everything
+
+- **A page loads up to a third less before it's there and works.** The small app of the README is 58 KB, compressed, and was 86. What draws the page comes right behind that, in a script of its own with 27 KB. Until then, the browser shows the page as HTML, and one can do everything on it. Nobody sees when the engine takes over, and when its script never comes, the page goes on as it is. Most apps write nothing for that: Vite, webpack, Rollup and Next.js make a second script of it by themselves. `docs/speed.md` says how esbuild and bun do, and how a page can save a trip.
+- **An app in which code draws nothing loads nothing for that any more.** Before, every app had the half of it that speaks with the browser. Now that comes along with the first sketch, chart or scene.
+- **To change:** when you build with Rollup alone and into one file, with `file` or with `format: "iife"`, write `inlineDynamicImports: true` beside that. Before, one of these was enough, and now Rollup refuses to build without it. With `format: "es"` and a `dir` instead of the `file`, it makes two scripts. Vite, webpack, esbuild and bun need nothing.
+- **To change:** when your server adds something to the address of the first script, such as `?v=2`, and you build with Vite or Rollup, leave that away. The second script asks for the first one without it, so a browser would load that twice, and your app would run twice. With Vite, the files of each version have names of their own, so nobody gets an old one. With Rollup alone, they do with `entryFileNames: "[name]-[hash].js"`.
+
+## [2026.12.5], version 0.4.1
+
+### In short
+
+- **Another look runs over the page like a wave,** from where somebody has pressed. And it glides on every phone, where it was often one hard cut before.
+- **An app says in which light one sees its board,** by day or at night, for example with a switch of its own.
+- **What nobody can use right now can lie lower,** in a look with things that one can press, and it comes up by itself as soon as one can.
+- **A dozen small things are right now,** in the lab, on a board and between two looks.
+
+### What to change in your app
+
+**Nothing.** An app with `^0.4.0` gets this version by itself, and every name that you can import is still there.
+
+**Two things that you may notice all the same:**
+
+- **`statesAsText` can say something else,** when a drawing has something that needs two states at once: what was only "slow" is "loading, slow" now, with all that is there then. So a test that compares this text may want a new one.
+- **A page that a board fills goes better with one more line,** `html { overscroll-behavior: none; }`. Nothing breaks without it, but in Chrome on a touch screen, a pull to the side can still leave the board.
+
+**An app downloads as much as before:** the small app of the README is 86 KB, compressed. A board is about 1 KB more, and the lab about 2.
+
+### Everything
+
+- **An app says in which light one sees its board.** With a switch for the night, give `openBoard` a `light: "day"` or `"night"`, and turn it with `board.setLight` while the board is open. A page that somebody tries goes along, and so does what a browser draws by itself, such as a scrollbar. Without it, the board goes with the device, as before.
+- **What nobody can use right now can lie lower,** in a look from `/solid`: `off: { rises: -3 }`. "Send" lies low while the field is empty, and with the first letter it comes up by itself.
+- **What stands out goes along to another look,** also from one look in `/solid` to the next. A box below the mouse, or one that lies low, jumped there by a few pixels, while all else glided.
+- **What needs two states at once has a picture, too,** in the lab, beside a part on the board, and in `statesAsText`: the words "The server is slow" stand below "loading, slow". Before, nobody saw them there.
+- **A part for a desk and the same one for a phone are one entry in the lab,** such as `Frame.Header` and `Frame phone.Header`. "Width" shows both, and either name finds it.
+- **The lab and the board say "states" on the screen,** as the docs and the addresses do: "9 states" and "States of the parts". A look is what dresses a whole app.
+- **Making a part out of a box never changes how a page looks.** Now and then, something that stands at a box would have gone elsewhere, or a box would have got another width. Where a drawing can't say it otherwise, the board leaves that box in its page, and says why.
+- **A finger that goes on while a board is busy pulls a box,** and no longer opens the menu. And when a newer server takes over, the tools are back in the same moment as one may draw again.
+- **A pull to the side can't leave a board,** when its page says `html { overscroll-behavior: none; }`. In Chrome on a touch screen, it went back in the history. `docs/board.md` has that line now.
+- **A title that says nothing yet is never the main one of its page,** for whoever can't see it. The first one that says something is.
+- **`change(tree, [null])` from `/bones` no longer throws,** and neither does `[undefined]`. They come back as mistakes in `wrong`, and all other changes are done.
+- **Another look glides on every screen.** On a phone with three pixels each way for each one of the page, and on any page full of words, it was often one hard cut, because the letters of both looks had no room beside each other. Now the graphics card keeps those of the first one apart, as long as the page still needs them. At rest, a page takes no more memory than before, and one so full that its letters nearly had no room even takes less: each change of looks made the room for them twice as large, and it stayed like that.
+- **Another look can come as a wave from where somebody has pressed:** `page.wear(evening, { from: [x, y] })`. What is close to that changes first, and what a page lies on takes on its new color as a circle that grows from there. After 0.9 seconds all of it has arrived. Without `from`, everything still glides at the same time. `docs/looks.md` says how an app knows the place.
+
 ## [2026.12.4], version 0.4.0
 
 ### In short
