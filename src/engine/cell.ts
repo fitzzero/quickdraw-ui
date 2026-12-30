@@ -4,7 +4,7 @@ import { hasIn, partOf } from "#bones/address";
 import { isUndrawn } from "#bones/names";
 import { isSmall, type Sits, sitsAt } from "#bones/place";
 import { type Box, isUsed, type Tree } from "#bones/tree";
-import { type Around, movesOf } from "#engine/around";
+import { type Around, inkFor, movesOf } from "#engine/around";
 import type { Draft } from "#engine/grow";
 import { lookAndSize, namedAt, NO_SIZE, NOTHING } from "#engine/looks";
 import { type Node, standsBeside } from "#engine/nodes";
@@ -54,6 +54,7 @@ export function cellOf(book: Book, node: Node, at: number, around: Around, paren
     isBare,
     holdsUsed: holdsUsed(tree, node),
     isInUsed: around.isInUsed,
+    inkFrom: inkFor(skin, seen, looks.look, around),
     carries: node.over.length > 0,
     isShared: around.isShared,
     isDialog: isDialogOf(tree, part, box, sits, parent),

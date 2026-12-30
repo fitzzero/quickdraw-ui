@@ -1,0 +1,1 @@
+- **Words in a button that is on can be read.** A `text` or a `title` in a `button.row`, in a link or in a row that somebody has chosen has the ink of that box while it's on or off. In the bones, they were black on black. What a look says about the ink of one such box still counts more, and so does a box in between with a fill of its own.
