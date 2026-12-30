@@ -14,6 +14,7 @@ import {
   screen,
   text,
 } from "@fitzzero/quickdraw-ui/draw";
+import { change } from "@fitzzero/quickdraw-ui/bones";
 import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
@@ -44,8 +45,13 @@ const Shop = drawing({
     Sure: column.over("Order").at("middle")({ Role: choice("Role"), Done: button("Done") }),
   }),
 });
+/** Somebody has changed the drawing while its page is open. */
+const { tree: Changed } = change(Shop, [
+  { do: "set", box: "Order.Size", facts: { high: 60 } },
+]) as unknown as { readonly tree: typeof Shop };
 type Id = string | number;
 export interface State {
+  readonly isChanged: boolean;
   readonly size: Id | null;
   readonly options: readonly Option[] | undefined;
   /** What code does with what somebody chooses: it takes that, or leaves it as it is, or nobody can choose while a server thinks. */
@@ -104,7 +110,7 @@ const ShirtRow = (
 const order: Screen<State> = {
   start: () => ({
     ...{ size: null, options: SIZES, does: "take", wrong: false, open: null, role: null, name: "" },
-    color: null,
+    ...{ color: null, isChanged: false },
     ...{ shirts: ["Ada", "Ben", "Cleo"], fits: { Cleo: "Wide" }, fittings: ["Slim", "Wide", 46] },
   }),
   show: ({ size, options, does, wrong, shirts, open, role, color, name, ...more }, set) => {
@@ -128,7 +134,7 @@ const order: Screen<State> = {
       hear("closed");
       set(() => ({ open: null }));
     };
-    return fill(Shop, "Order", {
+    return fill(more.isChanged ? Changed : Shop, "Order", {
       More: () => set((now) => ({ open: now.open === "menu" ? null : "menu" })),
       Ask: () => set(() => ({ open: "dialog" })),
       Name: {
@@ -157,9 +163,9 @@ play(
   {
     ...order,
     // The one that a page gets is the one that a test takes as well.
-    show: (state, change) => {
-      set = change;
-      return order.show(state, change);
+    show: (state, setter) => {
+      set = setter;
+      return order.show(state, setter);
     },
   },
   {
@@ -168,7 +174,7 @@ play(
   },
 );
 const app: App = {
-  set: (change) => set?.(change),
+  set: (next) => set?.(next),
   heard: () => heard.splice(0),
   said,
   answer: () => {

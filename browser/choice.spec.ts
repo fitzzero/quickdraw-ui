@@ -340,6 +340,39 @@ always("a page with many long lists has all of them, but not at once", async (pa
   await expectWords(chosen, "Size 0");
 });
 
+always("a long list stays the same one when somebody changes the drawing", async (page) => {
+  const fittings = Array.from({ length: 50 }, (_, k) => ({ id: k, says: `Size ${k}` }));
+  const fit = list(page, "Ada's fit");
+  await set(page, { shirts: [] });
+  await expect(page.locator(".r")).toHaveCount(0);
+  const kept = await page.evaluate(
+    async (all) => {
+      const { app } = window as unknown as Shown;
+      const listNow = (): Element | null => document.querySelector(".r select");
+      const show = async (more: Partial<State>): Promise<void> => {
+        app.set(() => more);
+        await new Promise((then) => {
+          requestAnimationFrame(() => setTimeout(then));
+        });
+      };
+      await show(all);
+      const before = listNow();
+      // The rest of its options is still to come, for the page before and for this one. And by then, something else is chosen.
+      await show({ isChanged: true });
+      await show({ fits: { Ada: 44 } });
+      return before !== null && before === listNow();
+    },
+    { fittings, shirts: ["Ada"], fits: { Ada: 7 } },
+  );
+  expect(kept).toBe(true);
+  await expect(fit.locator("option")).toHaveCount(51);
+  await expectWords(fit, "Size 44");
+  await focus(fit);
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => heard(page)).toEqual(["Ada 45"]);
+  await expectWords(fit, "Size 45");
+});
+
 always("whatever a server sends for an option is only text", async (page) => {
   const evil = '<img src=x onerror="document.title=1">';
   const options = [
