@@ -301,8 +301,10 @@ test("a page of another version or drawing goes with its sheets, and is written 
   page,
 }) => {
   /** All that the page says, its sheets, and where its boxes are. */
-  const seen = (): Promise<unknown> =>
-    page.evaluate(() => {
+  const seen = async (): Promise<unknown> => {
+    // On a page that runs, most of a long list only comes a moment after the page.
+    await expect(page.locator("#app option")).toHaveCount(16);
+    return page.evaluate(() => {
       const boxes = [...document.querySelectorAll("#app > .b0, #app > .b0 *")];
       return {
         sheets: [...document.querySelectorAll("style[data-qd]")].map((one) => one.textContent),
@@ -310,6 +312,7 @@ test("a page of another version or drawing goes with its sheets, and is written 
         places: boxes.map((one) => JSON.stringify(one.getBoundingClientRect())),
       };
     });
+  };
   await open(page);
   const made = await page.locator("#app > .b0").getAttribute("data-made");
   const [version = "", drawing = ""] = made?.split("-") ?? [];

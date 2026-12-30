@@ -402,6 +402,10 @@ export class Player implements Stage {
     const picture = this.pictureNow();
     // The mouse may be on something else by then, and that is one more picture.
     this.isDue = picture.draw(painter, this.now(at), () => this.hands.lookAgain()) || this.isDue;
+    if (!this.isDrawn) {
+      // With its own colors, the browser lays a button that nobody can use lower. So they go before anybody asks where a box is.
+      this.sheets.color(false);
+    }
     const { checks, sketched } = this.faces;
     checks?.picture(this.twin.part, picture.placeOf, sketched?.lies);
   }

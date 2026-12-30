@@ -374,6 +374,22 @@ test("where the browser draws, that ring goes around the side as well, and a thi
   }
 });
 
+test("whoever watches the page hears nothing wrong when the engine takes over from the browser", async ({
+  page,
+}) => {
+  await open(page, { isShut: true });
+  // Each picture looks at one box, and then it's the turn of the next. "New" is off, and the browser draws that lower itself.
+  await page.evaluate(() => {
+    const { app } = window as unknown as Hatch;
+    for (let round = 0; round < 40; round++) {
+      app.plain(true);
+      app.plain(false);
+    }
+  });
+  expect((await pictures(page)).length).toBeGreaterThanOrEqual(40);
+  expect(await said(page)).toEqual([]);
+});
+
 test("the lines of a field go along by whole pixels, and so do marked words and the cursor", async ({
   page,
   browserName,

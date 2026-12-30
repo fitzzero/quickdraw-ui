@@ -1,4 +1,0 @@
-- **One can choose out of a list.** `choice("Choose a size")` is a field in which one chooses, and doesn't type. Code gives it `{ value, options, onChoose }`, and a press opens the list that the device has for that: a wheel on an iPhone, the browser's own list on a computer. So it works with keys alone as well, and whoever can't see it hears what they know. `docs/drawing.md` and `docs/code.md` have all of it.
-- **A label, a hint and a mistake belong to a choice as to a field,** with `.for("Size")`, `.onlyIn("wrong")` and `wrong`.
-- **A look needs no new line for it.** A choice looks like its fields, until `kinds` says something else about a `choice`.
-- **On a board, "Choice" stands behind "More",** and a field can become one. In the lab and while one tries a page, there is something to choose from without any code. An older version doesn't open a board that this one has stored, so bring your server to this version before its pages, as always.
