@@ -9,26 +9,25 @@ import type { Part, Spot } from "#engine/given";
 import { type Id, idOf, type List } from "#engine/list";
 import type { Cell } from "#engine/page";
 import {
-  ASKED,
   BAR,
   countOf,
   filledBy,
   LEAST,
   type Lined,
+  linedAt,
   linedIn,
   measuredTracks,
   type RowsAt,
-  SHARE,
   SHARES,
   TRACKS,
   WANTS,
 } from "#twin/table";
 import { indexOf, isInCell, rowsSay, sortOf } from "#twin/roles";
 import { barOf } from "#web/bar";
+import { type Asked, type Sizes, sizesOf, widest, widthsOf } from "#web/row-sizes";
 import { setAll } from "#web/rows";
 import type { Twin } from "#web/twin";
 
-type Sizes = readonly number[];
 /** What was found out about a row, by its columns. Below zero, nothing is there. */
 interface Row {
   /** By this, one knows whether it still says the same. */
@@ -53,6 +52,8 @@ interface Known {
   made: readonly unknown[];
   /** What its element says about them. */
   written: readonly string[];
+  /** It has less room than its columns want. So how narrow each of them can get counts as well. */
+  isNarrow: boolean;
   /** The table is wider than its place. */
   isCut: boolean;
 }
@@ -74,7 +75,7 @@ export class Tables {
     this.twin = twin;
   }
   /** Another table has come. */
-  add(part: Part, { at }: Cell): void {
+  begin(part: Part, { at }: Cell): void {
     this.all.set(part, (this.all.get(part) ?? new Map<number, Known>()).set(at, newKnown()));
   }
   /** A long table says how many rows it has, and which of them each one is that is there. */
@@ -153,17 +154,59 @@ export class Tables {
       this.bar = barOf(this.twin);
       this.twin.root.style.setProperty(BAR, `${this.bar}px`);
     }
-    const all = tables.map((table) => [table, this.rowsIn(table, isWhole)] as const);
-    // First everything is written, and then everything is asked. Or the browser would lay out the page for each table.
-    const fresh = all.flatMap(([table, rows]) => this.freshIn(table, rows));
-    for (const [k, most] of this.sizesOf(fresh, "max-content").entries()) {
-      const { known, row, says } = fresh[k] as Fresh;
+    for (const table of tables) {
+      const rows = this.rowsIn(table, isWhole);
+      this.ask(table, this.freshIn(table, rows));
+      this.settle(table, rows, isOnPaper);
+    }
+  }
+  /**
+   * Somebody scrolls, and may see a row of a long list for the first time, with a word that is wider than all before. Nothing else
+   * in the table is new then. So nobody looks at all of its rows, or it would cost more the further one gets.
+   */
+  look(): void {
+    for (const table of this.tables()) {
+      const { known } = table;
+      const seen = [...known.past.keys()].flatMap((list) => list.seen);
+      const rows = seen
+        .filter((row) => !known.rows.has(row))
+        .flatMap((row): readonly Lined[] => [
+          ...linedAt(row, row.list.cells[0] as Cell, this.rowsAt),
+        ]);
+      if (rows.length > 0) {
+        this.add(table, rows);
+      }
+    }
+  }
+  /** These rows count from now on as well. */
+  private add(table: Table, rows: readonly Lined[]): void {
+    const { known } = table;
+    const { most, counts } = known.measured;
+    const own = filledBy(rows, this.rowsAt).counts;
+    if ([...own].some(([list, count]) => count > (counts.get(list) ?? 0))) {
+      // One of them has more columns than all others so far.
+      this.fit();
+      return;
+    }
+    this.ask(table, this.freshIn(table, rows, counts));
+    this.pastOf(known, rows);
+    const isWider = rows.some(([row, { at }]) =>
+      known.rows
+        .get(row)
+        ?.get(at)
+        ?.most.some((size, nth) => size > (most[nth] ?? -1)),
+    );
+    if (isWider || known.isNarrow) {
+      this.settle(table, this.rowsIn(table, false), false);
+    }
+  }
+  /** Asks the browser how wide these rows are, and keeps that. */
+  private ask({ known }: Table, fresh: readonly Fresh[]): void {
+    for (const [k, most] of widthsOf(this.twin, fresh, known.measured.counts).entries()) {
+      const { row, says } = fresh[k] as Fresh;
       if (most) {
         keep(known, row, { says, most, least: undefined });
       }
-    }
-    for (const [table, rows] of all) {
-      this.settle(table, rows, isOnPaper);
     }
   }
   /** All that are there right now. One in a row goes with it. */
@@ -192,8 +235,11 @@ export class Tables {
     return home && this.twin.listAt(home.part, home.at);
   }
   /** Those of these rows that nobody has measured yet, or that say something else by now. */
-  private freshIn({ part, at, known }: Table, rows: readonly Lined[]): readonly Fresh[] {
-    const { counts } = filledBy(rows, this.rowsAt);
+  private freshIn(
+    { part, at, known }: Table,
+    rows: readonly Lined[],
+    counts = filledBy(rows, this.rowsAt).counts,
+  ): readonly Fresh[] {
     if (!isSame(counts, known.measured.counts)) {
       // A list in a row has another number of columns. So all that stands behind it is in other ones.
       const { style } = this.twin.elementAt(part, at);
@@ -206,7 +252,7 @@ export class Tables {
       const says = this.saidIn(row);
       return known.rows.get(row[0])?.get(row[1].at)?.says === says
         ? []
-        : [{ known, row, says, isThere: filledBy([row], this.rowsAt, counts).isThere }];
+        : [{ row, says, isThere: filledBy([row], this.rowsAt, counts).isThere }];
     });
   }
   /** What a row says, as something short that is another one when it says anything else. */
@@ -223,32 +269,6 @@ export class Tables {
     const saidOf = (row: Part): string =>
       row.list.cells.map((cell) => this.saidBy(row, cell)).join("\t");
     return rows ? this.twin.rowsAt(part, at).map(saidOf).join("\r") : `${part.words[at] ?? ""}.`;
-  }
-  /** How wide the things in these rows want to be, or how narrow they can get. Nothing for a row that nobody shows. */
-  private sizesOf(
-    rows: readonly Pick<Fresh, "row" | "isThere">[],
-    want: "max-content" | "min-content",
-  ): readonly (Sizes | undefined)[] {
-    const asked = rows.map(({ row: [part, { at, lined }], isThere }) => {
-      const element = this.twin.elementAt(part, at);
-      const before = lined?.steps.length ?? 0;
-      const columns = isThere.map(() => want).join(" 0px ");
-      element.style.gridTemplateColumns = `${"0px ".repeat(before)}${columns}`;
-      element.style.setProperty(SHARE, ASKED);
-      return { element, isThere, before };
-    });
-    const sizes = asked.map(({ element, isThere, before }) => {
-      const tracks = getComputedStyle(element)
-        .gridTemplateColumns.split(" ")
-        .map(Number.parseFloat);
-      const own = isThere.map((is, nth) => (is ? up(tracks[before + nth * 2] ?? Number.NaN) : -1));
-      return own.some(Number.isNaN) ? undefined : own;
-    });
-    for (const { element } of asked) {
-      element.style.gridTemplateColumns = "";
-      element.style.removeProperty(SHARE);
-    }
-    return sizes;
   }
   /** Tells a table its columns. */
   private settle(table: Table, rows: readonly Lined[], isOnPaper: boolean): void {
@@ -273,6 +293,7 @@ export class Tables {
     const wants = { most, least: most.map(() => 0), counts };
     const wanted = wantedBy(wants, says, gap) + edges;
     const isNarrow = isOnPaper || wanted > room;
+    known.isNarrow = isNarrow;
     known.measured = isNarrow ? { ...wants, least: this.leastOf(known, rows, all) } : wants;
     const least = isNarrow ? leastBy(known.measured, says, gap) + edges : 0;
     const written = [measuredTracks(known.measured, says, gap), `${least}px`, `${wanted}px`];
@@ -297,7 +318,7 @@ export class Tables {
       }
       return own && !own.least ? [{ row, own, isThere: own.most.map((size) => size >= 0) }] : [];
     });
-    for (const [k, least] of this.sizesOf(open, "min-content").entries()) {
+    for (const [k, least] of sizesOf(this.twin, open, "min-content").entries()) {
       const { own } = open[k] ?? {};
       if (own) {
         own.least = least;
@@ -330,15 +351,13 @@ export class Tables {
     return [...past.values()].flatMap(({ rows: seen }) => [...seen.values()]);
   }
 }
-/** A row that has to be measured. */
-interface Fresh {
-  readonly known: Known;
-  readonly row: Lined;
-  readonly isThere: readonly boolean[];
+/** A row that has to be measured, because nobody has done that yet, or it says something else by now. */
+interface Fresh extends Asked {
   readonly says: string | number;
 }
 const newKnown = (): Known => ({
-  ...{ rows: new WeakMap(), past: new Map(), made: [], written: [], isCut: false },
+  ...{ rows: new WeakMap(), past: new Map(), made: [], written: [] },
+  ...{ isNarrow: false, isCut: false },
   measured: { most: [], least: [], counts: new Map() },
 });
 function keep({ rows }: Known, [part, { at }]: Lined, own: Row): void {
@@ -346,14 +365,3 @@ function keep({ rows }: Known, [part, { at }]: Lined, own: Row): void {
 }
 const isSame = (one: ReadonlyMap<number, number>, other: ReadonlyMap<number, number>): boolean =>
   one.size === other.size && [...one].every(([list, count]) => other.get(list) === count);
-function widest(all: readonly Sizes[]): number[] {
-  const sizes: number[] = [];
-  for (const one of all) {
-    for (const [nth, size] of one.entries()) {
-      sizes[nth] = Math.max(sizes[nth] ?? -1, size);
-    }
-  }
-  return sizes;
-}
-/** A browser says a size with a few digits, and counts in 64ths of a pixel. With a bit less than that, a word has no room. */
-const up = (size: number): number => Math.ceil(size * 64 - 0.05) / 64;

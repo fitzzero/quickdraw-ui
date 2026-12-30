@@ -222,7 +222,7 @@ test("a press on a head sorts the rows, and the head says which way", async ({ p
   await expect(sorted).toHaveAttribute("aria-sort", "ascending");
   await expect(boats(page).getByRole("row").nth(1)).toContainText("5.0 m");
   // The sign takes no room. So no head has got wider or narrower by it.
-  const widths = (lines: Lines): readonly number[] => lines.head.slice(2).map(([, wide]) => wide);
+  const widths = (all: Lines): readonly number[] => all.head.slice(2).map(([, wide]) => wide);
   expect(widths(await linesOf(boats(page)))[1]).toBe(widths(before)[1]);
   await head(page, "Length").click();
   await expect(sorted).toHaveAttribute("aria-sort", "descending");

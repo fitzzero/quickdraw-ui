@@ -204,7 +204,8 @@ export function* linedIn(part: Part, around: Cell, rowsAt: RowsAt): Generator<Li
     }
   }
 }
-function* linedAt(part: Part, cell: Cell, rowsAt: RowsAt): Generator<Lined> {
+/** The same for a box in it, and all that is in there. */
+export function* linedAt(part: Part, cell: Cell, rowsAt: RowsAt): Generator<Lined> {
   const [first] = cell.rows?.cells ?? [];
   if (cell.lined) {
     yield [part, cell];

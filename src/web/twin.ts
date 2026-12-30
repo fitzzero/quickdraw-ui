@@ -218,7 +218,7 @@ export class Twin {
         this.give(part, cell, NOTHING);
       }
       if (cell.table) {
-        this.fields.tables.add(part, cell);
+        this.fields.tables.begin(part, cell);
       }
     }
   }
@@ -413,10 +413,7 @@ export class Twin {
         this.longs.delete(list);
       }
     }
-    if (this.isLong) {
-      // Somebody may see a row for the first time, with a word that is wider than all before.
-      this.fields.tables.fit();
-    }
+    this.fields.tables.look();
     this.isUsedAnew ||= this.fields.tables.hasTurned();
     if (this.isUsedAnew) {
       this.isUsedAnew = false;
