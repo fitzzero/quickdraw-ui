@@ -7,7 +7,15 @@ import { withFacts, withInside } from "#bones/anew";
 import { change } from "#bones/change";
 import { forNobody } from "#bones/fields";
 import { writeText, writeWith } from "#bones/text";
-import { type Box, entriesOf, type Entry, isMistake, type Tree, WRONG } from "#bones/tree";
+import {
+  type Box,
+  entriesOf,
+  type Entry,
+  isForPages,
+  isMistake,
+  type Tree,
+  WRONG,
+} from "#bones/tree";
 
 /** The text of a box and all that's in it. Whatever is `same as` something outside of it is spelled out. */
 export const clipOf = (tree: Tree, path: string): string =>
@@ -72,10 +80,13 @@ export function alone(tree: Tree, paths: readonly string[]): Tree {
     return withFacts(one, { onlyIn: isMistake(one) ? WRONG : undefined });
   });
   // On a page that comes along, everything means what is there, also the box that somebody copies. A menu can't stand at the
-  // copy, which lies beside that page. And something can stand at a box of a part that nobody shows here.
-  const there = (address: string): string =>
-    pages.some(({ name }) => isIn(address, name)) ? address : at(address);
-  const others = pages.map((page) => mapBox(onItsOwn(page, page.name, comes), there));
+  // copy, which lies beside that page. And something can stand at a box of a part that nobody shows here, as long as that is one
+  // for any page.
+  const isThere = (address: string): boolean => pages.some(({ name }) => isIn(address, name));
+  const canPoint = (address: string): boolean =>
+    isThere(address) || own.some(({ box, path }) => isForPages(box) && isIn(address, path));
+  const there = (address: string): string => (isThere(address) ? address : at(address));
+  const others = pages.map((page) => mapBox(onItsOwn(page, page.name, canPoint), there));
   const all: Tree = { boxes: [...boxes, ...others], arrows };
   const last = pages.reduce((so, page) => change(so, away(so, page.name).changes).tree, all);
   const { boxes: named, arrows: left } = change(
