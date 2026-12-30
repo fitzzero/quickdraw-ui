@@ -72,11 +72,11 @@ function* sayAll(element: HTMLElement): Generator<string> {
     .filter(
       ({ name, value }) =>
         !["aria-level", "tabindex"].includes(name) &&
-        !(name === "style" && value === "") &&
+        !(name === "style" && (value === "" || isAway)) &&
         !(name === "value" && isField),
     )
     .map(({ name, value }) => {
-      const isOpen = (name === "style" && isAway) || name === "data-picture";
+      const isOpen = name === "data-picture";
       // In which order its style has come together, nobody sees.
       const said = name === "style" ? value.split(/;\s*/).filter(Boolean).sort().join(";") : value;
       return `${name}="${isOpen ? "" : said}"`;
