@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
-import { type Esbuild, Mistake, OPTIONS, type Values } from "#node/esbuild";
+import { DEVELOPS, type Esbuild, Mistake, OPTIONS, type Values } from "#node/esbuild";
 import type { Ground } from "#node/html";
 
 /** What an app says. */
@@ -25,11 +25,11 @@ const ASKS = "quickdraw-ui:asks";
 const asks = (app: string): string => `
 import { parentPort } from "node:worker_threads";
 import { app } from ${JSON.stringify(`./${app}`)};
-import { saidBy } from ${JSON.stringify(join(HOME, "web/pages/pages"))};
+import { toldBy } from ${JSON.stringify(join(HOME, "web/pages/develops"))};
 import { inDark, inLight } from ${JSON.stringify(join(HOME, "skin/skin"))};
-const said = saidBy.get(app);
-if (!said) throw new Error("there is no \`export const app = pages(...)\` in it");
-const { ways, options: { skin, start } } = said;
+const told = toldBy.get(app);
+if (!told) throw new Error("there is no \`export const app = pages(...)\` in it");
+const { ways, options: { skin, start } } = told;
 const here = { path: "/", from: undefined, wide: 0, goingTo: undefined };
 let ground;
 try {
@@ -72,6 +72,7 @@ export async function saidIn(
 ): Promise<Said> {
   const { outputFiles } = await esbuild.build({
     ...{ ...OPTIONS, define, absWorkingDir: folder, outdir: "said", external: ["node:*"] },
+    conditions: DEVELOPS,
     ...{
       sourcemap: "inline",
       sourcesContent: false,

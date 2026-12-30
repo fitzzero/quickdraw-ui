@@ -28,6 +28,11 @@ export const OPTIONS = {
   ...{ assetNames: `${MADE_IN}/[name]-[hash]`, publicPath: "/" },
   loader: Object.fromEntries(FILES.map((end) => [`.${end}`, "file"] as const)),
 } as const satisfies BuildOptions;
+/**
+ * With this, a file takes the place of another one in our package (`#code-of` in package.json). And with a condition of one's own, esbuild
+ * leaves out "module", which it takes by itself otherwise.
+ */
+export const DEVELOPS: string[] = ["quickdraw-ui-develops", "module"];
 
 /** What runs first, when the app doesn't say that itself. It's no file, so it has a name that no file can have. */
 export const MAIN = "quickdraw-ui:main";

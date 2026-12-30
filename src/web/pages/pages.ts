@@ -1,6 +1,7 @@
 // The way into an app of several pages. Nothing here asks a browser before somebody calls `play`. So a build can ask the same app what
 // each of its pages shows at first.
-import { pathWith, searchWith, type Values, type Way, wayOf, waysOf } from "#web/pages/address";
+import { tell } from "#code-of";
+import { pathWith, searchWith, type Values, wayOf, waysOf } from "#web/pages/address";
 import type { Entry } from "#web/pages/code";
 import { goIn, type Going } from "#web/pages/go";
 import type { Coming } from "#web/pages/kept";
@@ -9,12 +10,6 @@ import type { How } from "#web/pages/stage";
 import type { Options } from "#web/pages/turns";
 import { notWhileSaying, saying } from "#web/pages/visit";
 import type { Playing } from "#web/start";
-
-/** What an app has said about its pages, for whoever makes files of it. They ask in Node, before any browser does. */
-export const saidBy = new WeakMap<
-  object,
-  { readonly ways: readonly Way<Entry>[]; readonly options: Options }
->();
 
 /**
  * All pages of an app: which one stands at which address, and what they share. In an address, `[id]` can be anything, and what
@@ -71,6 +66,6 @@ export function pages<Shared extends object, const Address extends `/${string}`>
       };
     },
   };
-  saidBy.set(all, { ways, options: own });
+  tell(all, { ways, options: own });
   return all as unknown as Pages<Shared, Address>;
 }

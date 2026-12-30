@@ -11,7 +11,7 @@ import type {
   OnResolveResult,
   Plugin,
 } from "esbuild";
-import { about, type Esbuild, MAIN, nameOf, OPTIONS, type Values } from "#node/esbuild";
+import { about, DEVELOPS, type Esbuild, MAIN, nameOf, OPTIONS, type Values } from "#node/esbuild";
 import { MADE_IN } from "#node/found";
 
 /** What stands in the place of the address of code that comes later. The page knows where that is by now (src/web/develop/changes.ts). */
@@ -25,8 +25,7 @@ const SETTINGS = {
   outdir: FOLDER,
   entryNames: `${MADE_IN}/[dir]/[name]-[hash]`,
   chunkNames: `${MADE_IN}/[hash]`,
-  // With a condition of one's own, esbuild leaves out "module", which it takes by itself otherwise.
-  conditions: ["quickdraw-ui-develops", "module"],
+  conditions: DEVELOPS,
 } satisfies BuildOptions;
 type Context = BuildContext<{ write: false; metafile: true }>;
 

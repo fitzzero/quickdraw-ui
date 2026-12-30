@@ -4,10 +4,16 @@
 import type { Setter } from "#engine/screen";
 import type { Values } from "#web/pages/address";
 import type { Here } from "#web/pages/around";
-import type { Entry } from "#web/pages/code-of";
+import type { Entry, Told } from "#web/pages/code-of";
 import { type Loose, safely, saying } from "#web/pages/visit";
 
-export type { Entry } from "#web/pages/code-of";
+export type { Entry, Told } from "#web/pages/code-of";
+
+/** What each app has said about its pages. The program asks for it in Node, before any browser does (src/node/ways.ts). */
+export const toldBy = new WeakMap<object, Told>();
+export function tell(app: object, told: Told): void {
+  toldBy.set(app, told);
+}
 
 /** What an app and the first script of its page (src/web/develop/changes.ts) have to say to each other. That script is there first. */
 export interface Develops {
