@@ -1,5 +1,6 @@
 // The way into an app of several pages. Nothing here asks a browser before somebody calls `play`. So a build can ask the same app what
 // each of its pages shows at first.
+import { tell } from "#code-of";
 import { pathWith, searchWith, type Values, wayOf, waysOf } from "#web/pages/address";
 import type { Entry } from "#web/pages/code";
 import { goIn, type Going } from "#web/pages/go";
@@ -65,5 +66,6 @@ export function pages<Shared extends object, const Address extends `/${string}`>
       };
     },
   };
+  tell(all, { ways, options: own });
   return all as unknown as Pages<Shared, Address>;
 }

@@ -5,6 +5,8 @@
 /README.md -export-ignore
 /LICENSE -export-ignore
 
+/bin -export-ignore
+
 /src -export-ignore
 /src/**/*.test.ts export-ignore
 

@@ -4,7 +4,7 @@
   "plugins": ["typescript", "import"],
   "overrides": [
     {
-      // Everything in src but the web player also runs on iOS. tsconfig.shared.json
+      // Everything in src but the web player and the program also runs on iOS. tsconfig.shared.json
       // stops a browser name there, and these rules say what to do instead.
       "files": ["src/**"],
       "rules": {
@@ -54,6 +54,10 @@
               {
                 "group": ["#web/*", "**/web/*", "**/web"],
                 "message": "Shared files never import the web player."
+              },
+              {
+                "group": ["#node/*", "node:*"],
+                "message": "This file also runs on iOS and in a browser, where there is no Node."
               }
             ]
           }
@@ -61,11 +65,29 @@
       }
     },
     {
-      "files": ["src/web/**", "src/**/*.test.ts"],
+      // Only bin/quickdraw-ui.js begins with src/node. Whatever a browser loads has no Node around it.
+      "files": ["src/web/**"],
+      "rules": {
+        "no-restricted-globals": "off",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["#node/*", "node:*"],
+                "message": "This file runs in a browser, where there is no Node."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/node/**", "src/**/*.test.ts"],
       "rules": { "no-restricted-globals": "off", "no-restricted-imports": "off" }
     },
     {
-      "files": ["scripts/**", "glance/**", "browser/**", "demo/**"],
+      "files": ["scripts/**", "glance/**", "browser/**", "demo/**", "src/node/**", "bin/**"],
       "rules": { "no-console": "off" }
     }
   ]
