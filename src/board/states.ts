@@ -6,13 +6,24 @@ import { ownMoveOf } from "#board/since";
 import type { Change } from "#bones/act";
 import { around, entryAt, find, insideOf, isIn, join, whole } from "#bones/address";
 import { cleaned } from "#bones/names";
-import { type Box, isUsed, speaks, statesOf, type Tree } from "#bones/tree";
+import {
+  type Box,
+  isSame,
+  isUsed,
+  speaks,
+  statesIn,
+  statesOf,
+  statesWith,
+  type Tree,
+} from "#bones/tree";
 import { wayTo } from "#engine/nodes";
 
 /** What somebody looks at in one box. */
 export interface Shown {
   /** The state that they have chosen, or `null` for none of them. Without either, the box shows its usual one. */
   readonly is?: string | null;
+  /** The others that hold as well. Without this, it's what the boxes in there need beside that one. */
+  readonly with?: readonly string[];
   /** States in which nobody has drawn anything yet. Only this window knows them. */
   readonly more?: readonly string[];
 }
@@ -32,6 +43,8 @@ export interface Turned {
 export interface Given {
   /** The one that it shows. */
   readonly is: string | undefined;
+  /** Those that hold as well, because something in there needs both. */
+  readonly with?: readonly string[];
   readonly states: readonly string[];
   /** Something is always in there. So the box can also show none of its states. */
   readonly canBeNone: boolean;
@@ -49,10 +62,6 @@ export const isOnTop = (tree: Tree, path: string): boolean => boxAt(tree, path).
 const allIn = (tree: Tree, path: string): readonly Box[] =>
   insideOf(tree, boxAt(tree, path)).map((one) => whole(tree, one));
 
-/** The states that the drawing knows, out of what is written in a box. What lies on top can be one, too. */
-export const statesIn = (all: readonly Box[]): readonly string[] => [
-  ...new Set(all.flatMap(statesOf)),
-];
 /** What takes room in there, and doesn't lie on top. */
 const solidIn = (all: readonly Box[]): readonly Box[] =>
   all.filter(({ over }) => over === undefined);
@@ -98,17 +107,40 @@ function usualIn(all: readonly Box[]): string | undefined {
 /** None of them is nothing that one can choose when nothing is always there. */
 const shownIn = (all: readonly Box[], { is }: Shown = {}): string | undefined =>
   is === null && hasAlways(all) ? undefined : (is ?? usualIn(all));
-/** Which state this box shows to somebody who looks at these. */
-export const stateNow = (tree: Tree, states: States, path: string): string | undefined =>
-  shownIn(allIn(tree, path), states.get(path));
+/** All that hold at once: that one, and whatever it takes beside it. */
+function holdingIn(all: readonly Box[], shown: Shown = {}): readonly string[] {
+  const is = shownIn(all, shown);
+  if (is === undefined || !shown.with) {
+    return is === undefined ? [] : statesWith(all, is);
+  }
+  // Somebody can have called one of them something else since.
+  return statesIn(all).filter((one) => one === is || shown.with?.includes(one));
+}
+/** Which states this box shows to somebody who looks at these. Mostly it's one, or none. */
+export const statesNow = (tree: Tree, states: States, path: string): readonly string[] =>
+  holdingIn(allIn(tree, path), states.get(path));
 /** Nothing comes back for a box without states. `all` is what is written in it. */
 export function givenFor(all: readonly Box[], shown: Shown = {}): Given | undefined {
   const { is, more = [] } = shown;
   const states = new Set([...statesIn(all), ...more, ...(is ? [is] : [])]);
-  return states.size === 0
-    ? undefined
-    : { is: shownIn(all, shown), states: [...states], canBeNone: hasAlways(all) };
+  if (states.size === 0) {
+    return undefined;
+  }
+  const own = shownIn(all, shown);
+  const others = holdingIn(all, shown).filter((one) => one !== own);
+  return {
+    is: own,
+    ...(others.length > 0 && { with: others }),
+    ...{ states: [...states], canBeNone: hasAlways(all) },
+  };
 }
+type Held = Partial<Pick<Given, "is" | "with">>;
+/** Whether a box is in this state now, alone or beside another one. */
+export const hasState = ({ is, with: others = [] }: Held, state: string): boolean =>
+  state === is || others.includes(state);
+/** Whether all states hold that something in it needs. What needs none is always there. */
+export const isThereIn = (held: Held, box: Box): boolean =>
+  statesOf(box).every((state) => hasState(held, state));
 
 /** What a press on the word for a state shows. The one that is shown already goes again, when something is always there. */
 export const turnsTo = ({ is, canBeNone }: Given, state: string): string | undefined =>
@@ -124,19 +156,40 @@ export function choose(tree: Tree, states: States, path: string, is: string | un
   const more = new Set([...before, ...(is === undefined ? [] : [is])]);
   // Whoever wants none of them only has to say so where one shows by itself.
   const isNone = is === undefined && hasAlways(all) && usualIn(all) !== undefined;
-  return keep(
-    states,
-    path,
-    isNone ? null : is,
-    [...more].filter((one) => !known.includes(one)),
-  );
+  const unknown = [...more].filter((one) => !known.includes(one));
+  return keep(states, path, { is: isNone ? null : is, more: unknown });
 }
-function keep(states: States, path: string, is: Shown["is"], more: readonly string[] = []): States {
+/** The same for all of these at once. Where one of them brings the others along anyway, it's enough to say that one. */
+export function chooseAll(
+  tree: Tree,
+  states: States,
+  path: string,
+  all: readonly string[],
+): States {
+  const inside = allIn(tree, path);
+  const wanted = statesIn(inside).filter((one) => all.includes(one));
+  const own = [...wanted].reverse().find((one) => isSame(statesWith(inside, one), wanted));
+  const next = choose(tree, states, path, own ?? all.at(-1));
+  const { is, more } = next.get(path) ?? {};
+  const others = wanted.filter((one) => one !== is);
+  return own === undefined && others.length > 0
+    ? keep(next, path, { is, with: others, more })
+    : next;
+}
+function keep(
+  states: States,
+  path: string,
+  { is, with: others, more = [] }: { readonly [Name in keyof Shown]: Shown[Name] | undefined },
+): States {
   const next = new Map(states);
   if (is === undefined && more.length === 0) {
     next.delete(path);
   } else {
-    next.set(path, { ...(is !== undefined && { is }), ...(more.length > 0 && { more }) });
+    next.set(path, {
+      ...(is !== undefined && { is }),
+      ...(is && others && { with: others }),
+      ...(more.length > 0 && { more }),
+    });
   }
   return next;
 }
@@ -149,13 +202,14 @@ export function seeing(tree: Tree, states: States, path: string): States {
   const paths = [path];
   for (const at of paths) {
     const { onlyIn, over, near = [] } = boxAt(tree, at);
-    const [first] = statesOf({ onlyIn });
+    const needed = statesOf({ onlyIn });
     const home = around(at);
     if (home === "") {
       continue;
     }
-    if (first !== undefined && shownIn(allIn(tree, home), next.get(home)) !== first) {
-      next = choose(tree, next, home, first);
+    const holding = needed.length === 0 ? [] : statesNow(tree, next, home);
+    if (needed.some((one) => !holding.includes(one))) {
+      next = chooseAll(tree, next, home, needed);
     }
     // A menu belongs to its button as well, and stands there.
     const buttons = near.flatMap(({ side, to }) => (wayTo(side) ? to : []));
@@ -192,12 +246,12 @@ interface Near {
  */
 export function tidied(tree: Tree, states: States, near: Near): States {
   let next = states;
-  for (const [path, { is, more }] of states) {
+  for (const [path, { is, with: others, more }] of states) {
     const known = statesIn(allIn(tree, path));
     const isKnown = is === null ? known.length > 0 : is !== undefined && known.includes(is);
     const isNeeded = (more ?? !isKnown) ? isNear(tree, path, near) : true;
     if (!isNeeded || entryAt(tree, path) === undefined) {
-      next = keep(next, path, isKnown ? is : undefined);
+      next = keep(next, path, isKnown ? { is, with: others } : {});
     }
   }
   return next;

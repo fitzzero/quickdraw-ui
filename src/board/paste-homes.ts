@@ -3,12 +3,12 @@ import { clipHere, clipOf } from "#board/clip";
 import { mapBox, now } from "#board/follow";
 import { canHold } from "#board/home";
 import type { Read } from "#board/paste-read";
-import { NO_STATES, stateNow, type States } from "#board/states";
+import { NO_STATES, type States, statesNow } from "#board/states";
 import { around, entryAt, seek } from "#bones/address";
 import type { Where } from "#bones/edit";
 import { pointsOf } from "#bones/resolve";
 import { readRows, rowsIn } from "#bones/text";
-import { type Box, entriesOf, isPart, isSame, type Tree } from "#bones/tree";
+import { type Box, entriesOf, isPart, isSame, packedStates, type Tree } from "#bones/tree";
 
 /** Into which box one goes, last or behind one that is in there. "" is the board itself. */
 export interface Home {
@@ -40,8 +40,8 @@ export function homeFor(tree: Tree, box: Box, read: Read, aim: Aim): Home {
   if (into === undefined || !there) {
     return BOARD;
   }
-  const shownIn = (path: string): string | undefined =>
-    stateNow(tree, aim.states ?? NO_STATES, path);
+  const shownIn = (path: string): Box["onlyIn"] =>
+    packedStates(statesNow(tree, aim.states ?? NO_STATES, path));
   const isCopy = into === aim.behind || isAgain(tree, into, read.raw);
   if (!isCopy && canHold({ box: there, holds: there.inside !== undefined })) {
     return { into, state: shownIn(into) };

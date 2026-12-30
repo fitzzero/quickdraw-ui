@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { button, column, drawing, field, picture, row, screen, text } from "#draw/index";
 import { type Fixture, layPage } from "#engine/fixture";
-import type { Pose, Shot } from "#engine/flesh";
+import type { Come, Pose, Shot } from "#engine/flesh";
 import { Composer } from "#engine/frame";
 import type { Part } from "#engine/given";
 import { Lights } from "#engine/lights";
@@ -16,7 +16,7 @@ import { bones } from "#skin/bones";
 import type { Degrees, Skin } from "#skin/skin";
 import { dress } from "#solid/dress";
 import { onto } from "#solid/lean";
-import { type Come, type Doing, raise } from "#solid/raise";
+import { type Doing, raise } from "#solid/raise";
 import { turnedPose, turnOf } from "#solid/turned";
 
 const Page = drawing({
@@ -236,6 +236,30 @@ it("does all of that only halfway on the way to another look, and is flat where 
   expect([upBy(0) + 0, upBy(0.5), upBy(1)]).toEqual([0, 2.99, 5.96]);
 });
 
+it("goes on from how far a box had come in the look before, and never jumps there", () => {
+  const page = newPage();
+  const { at } = page.find("Save");
+  /** How far it is above its place, by what it was in the look before, and by what it is in this one. */
+  const upBy = (came: Come | undefined, come: Come | undefined, part: number, much = 1): number => {
+    const cameOf = (): ReadonlyMap<number, Come> => new Map(came ? [[at, came]] : []);
+    const way = { part, listOf: () => page.part.list, cameOf };
+    const [one] = lift(shoot(page), come ? [[page.part, { [at]: come }]] : [], much, { way });
+    return Math.round(-(one?.pose[5] ?? 0) * 10) / 10 + 0;
+  };
+  const [low, up]: readonly [Come, Come] = [
+    [-3, 0],
+    [6, 0],
+  ];
+  const parts = [0, 0.5, 1];
+  // It lies low in only one of the two, or in both of them.
+  expect(parts.map((part) => upBy(low, undefined, part))).toEqual([-3, -1.5, 0]);
+  expect(parts.map((part) => upBy(undefined, low, part))).toEqual([0, -1.5, -3]);
+  expect(parts.map((part) => upBy(low, low, part))).toEqual([-3, -3, -3]);
+  expect(parts.map((part) => upBy(low, up, part))).toEqual([-3, 1.5, 6]);
+  // In the next look, nothing stands out at all. So whoever has done that in this one lets it go back.
+  expect(parts.map((part) => upBy(low, low, part, 0))).toEqual([-3, -1.5, 0]);
+});
+
 it("cuts a thing off the same way, however full the table of places is by then", () => {
   const clip = { left: 0, top: 0, right: 1, bottom: 1, round: 0 };
   // It gets a larger one with each 256 places, and that can be in the middle of all this.
@@ -345,6 +369,10 @@ it("lies flat when somebody wants that, and is on its way between two looks", ()
   expect(degreesAt({})).toBeCloseTo(9, 3);
   const before = newPage().part.list;
   expect(degreesAt({ way: { part: 1 / 3, listOf: () => before } })).toBeCloseTo(3, 3);
+  // The same look comes once more, as a wave, and goes on from there.
+  const again = { part: 0, listOf: () => page.part.list };
+  expect(degreesAt({ way: { ...again, wave: [0, 0, 1] } })).toBeCloseTo(3, 3);
+  expect(degreesAt({ way: again })).toBeCloseTo(9, 3);
 });
 it("brings a row toward the mouse as if the panel lay flat, and all of that at its angle", () => {
   const [page, plain] = [newPage(turnedBy(9)), newPage()];

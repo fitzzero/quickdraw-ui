@@ -89,13 +89,17 @@ function isHeard(part: Part, cell: Cell): boolean {
   const { role, "aria-hidden": hidden } = saidOf(part, cell);
   return role === undefined && hidden === undefined;
 }
-/** The first title that is there right now, but for those in what lies on top. Rows are parts of their own. */
+/**
+ * The first title that is there right now and says something, but for those in what lies on top. A name can still be on its way, and
+ * without it, the title that it stands in says nothing. Rows are parts of their own.
+ */
 function mainTitleOf(part: Part): Cell | undefined {
   const { cells } = part.list;
   return cells.find(
     (cell) =>
       isTitle(cell) &&
       part.isThere[cell.at] === true &&
+      isSpoken(part.words[cell.at]) &&
       !isInLifted(cells, cell) &&
       isHeard(part, cell),
   );

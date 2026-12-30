@@ -58,25 +58,18 @@ export class Places {
       this.data = new Float32Array(at * 2);
       this.data.set(before);
     }
-    const { data } = this;
-    data[at] = x;
-    data[at + 1] = y;
-    data[at + 2] = clip.round;
-    data[at + 3] = isMoving ? -scale : scale;
-    data[at + 4] = clip.left;
-    data[at + 5] = clip.top;
-    data[at + 6] = clip.right;
-    data[at + 7] = clip.bottom;
-    data[at + 8] = much;
-    data[at + 9] = 0;
-    data[at + 10] = around;
-    data[at + 11] = 0;
+    const { round, left, top, right, bottom } = clip;
+    const size = isMoving ? -scale : scale;
+    this.data.set([x, y, round, size, left, top, right, bottom, much, 0, around, 0], at);
     return this.count++;
   }
-  /** Takes over a row from another table, whatever it says. */
-  keep({ data }: Places, row: number): void {
-    const own = this.add(0, 0, 1, NOTHING);
-    this.data.set(data.subarray(row * PLACE, (row + 1) * PLACE), own * PLACE);
+  /** Takes over all rows of another table. */
+  copy({ data, count }: Places): void {
+    if (this.data.length !== data.length) {
+      this.data = data.slice();
+    }
+    this.data.set(data);
+    this.count = count;
   }
   /** Whatever has this place is seen through a camera, which gets a row of its own. */
   look(place: number, camera: Camera): void {

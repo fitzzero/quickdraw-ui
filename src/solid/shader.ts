@@ -29,6 +29,11 @@ vec2 columnsAt(float y, vec4 cut, vec3 across, vec3 away) {
  * The place of a thing that has come toward the hand says in which row of the table that stands: how each point goes, how
  * much lighter it is, and where the middle is that all of its words go by. In the row after that stands what cuts it off,
  * flat in the window. What cuts something off on the thing itself, such as a field, stands at its own place, and goes along.
+ *
+ * Words go along as they are, by whole pixels. So they stay as sharp as at rest. And all that begin at the same place from the
+ * left go equally far, or one line would tremble beside another. A photo leans like everything else, and so do words on something
+ * that stands turned. So they're between two pixels everywhere, also at their edges. And whatever stands turned has the colors that
+ * it would have when it lay flat, because a browser draws it like that, too.
  */
 const STANDS_OUT = `  if (leans > 0 && what != ${MORE}u) {
     vec4 across = texelFetch(places, ivec2(0, leans), 0);
@@ -40,8 +45,6 @@ const STANDS_OUT = `  if (leans > 0 && what != ${MORE}u) {
       cut = floor(cut + HALF);
     }
     if (what == ${PICTURE}u && rim.a > 0.0 && down.w < 2.0) {
-      // Words go along as they are, by whole pixels. So they stay as sharp as at rest. And all that begin at the same place
-      // from the left go equally far, or one line would tremble beside another.
       vec3 from = vec3(box.x, away.w, 1.0);
       vec3 to = from * pose;
       vec4 by = floor(to.xy / to.z - from.xy + 0.5).xyxy;
@@ -52,8 +55,6 @@ const STANDS_OUT = `  if (leans > 0 && what != ${MORE}u) {
       most = seen;
     } else {
       if (what == ${PICTURE}u) {
-        // A photo leans like everything else, and so do words on something that stands turned. So they're between two pixels
-        // everywhere, also at their edges.
         sizes.w = ${FADED}.0;
         inside = rim.a > 0.0 ? inside : vec4(1.0);
       }
@@ -70,7 +71,6 @@ const STANDS_OUT = `  if (leans > 0 && what != ${MORE}u) {
       seen.xz = vec2(max(seen.x, ends.x), min(seen.z, ends.y));
       point = corner;
       vec3 to = vec3(corner, 1.0) * pose;
-      // What stands turned has the colors that it would have when it lay flat. A browser draws it like that, too.
       lighter = across.w + (down.w > 0.0 ? 0.0 : (1.0 - to.z) * ${NEARER}.0);
       lighter *= lighter < 0.0 ? 0.5 : 1.0;
       gl_Position = vec4(to.xy / screen * vec2(2.0, -2.0) + vec2(-1.0, 1.0) * to.z, 0.0, to.z);
@@ -118,14 +118,14 @@ ${POINT}`,
 /**
  * Below its face, one sees the side of a thing. It has the colors of its fill and of its edge, so nobody has to say others.
  * It's lighter where it meets the face, and where it ends there's a thin line of light. Glass only looks thick by that: with
- * a lighter side alone, one takes it for an edge. Where a picture lies on the face, the side is all that one sees.
+ * a lighter side alone, one takes it for an edge. Where a picture lies on the face, the side is all that one sees. At its upper
+ * corners, both end at the same line, so there's nothing of it to see beside the soft edge of the face.
  */
 const SIDE = `    color.rgb += lighter * color.a * (0.35 + color.rgb);
     color *= thick < 0.0 ? 0.0 : body;
     float rest = 1.0 - body;
     if (thick != 0.0 && rest > 0.0) {
       float inner = -away(vec4(box.xy, box.z, box.w + abs(thick)), sizes.x);
-      // At its upper corners, both end at the same line, so there's nothing of it to see beside the soft edge of the face.
       float covers = max(0.0, clamp(0.5 + inner, 0.0, 1.0) - body);
       vec4 lit = run(rim, rimVia, rimTo, clamp(0.5 + at.x, 0.0, 1.0));
       vec3 own = insideTo.rgb / max(insideTo.a, 0.001);
@@ -140,23 +140,21 @@ const SIDE = `    color.rgb += lighter * color.a * (0.35 + color.rgb);
 /**
  * Words on something that stands turned are drawn finer than the screen is. So each pixel looks at four points of them, or
  * their edges would get steps. These are as far apart as there are more of them than pixels. So where both are the same, as on
- * the way to another look, they're one, and the words stay as sharp as they are.
+ * the way to another look, they're one, and the words stay as sharp as they are. Right behind the edge of a piece, the next one
+ * begins, so none of the four goes beyond that.
  */
-const AT_ONCE = "color = textureLod(store, at / vec2(textureSize(store, 0)), 0.0);";
-const FOUR = `vec2 one = 1.0 / vec2(textureSize(store, 0));
-      if (rim.a > 0.0 && !isWhole) {
+const AT_ONCE = "color = pick(at);";
+const FOUR = `if (rim.a > 0.0 && !isWhole) {
         vec2 across = dFdx(at);
         vec2 down = dFdy(at);
         across *= 0.5 - 0.5 / max(1.0, length(across));
         down *= 0.5 - 0.5 / max(1.0, length(down));
-        // Right behind the edge of a piece, the next one begins.
         vec2 most = abs(across) + abs(down) + 0.5;
         at = clamp(at, piece.xy + most, piece.xy + piece.zw - most);
-        color = textureLod(store, (at + across + down) * one, 0.0) + textureLod(store, (at + across - down) * one, 0.0);
-        color += textureLod(store, (at - across + down) * one, 0.0) + textureLod(store, (at - across - down) * one, 0.0);
+        color = pick(at + across + down) + pick(at + across - down) + pick(at - across + down) + pick(at - across - down);
         color *= 0.25;
       } else {
-        color = textureLod(store, at * one, 0.0);
+        color = pick(at);
       }`;
 const FRAGMENT = rewrite(FLAT.fragment, [
   [AT_ONCE, FOUR],

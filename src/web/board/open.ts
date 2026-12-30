@@ -4,6 +4,7 @@ import type { Wire } from "#board/wire";
 import type { Ink } from "#skin/ink";
 import type { Skin } from "#skin/skin";
 import { look } from "#web/board/commands";
+import type { Light } from "#web/board/lamp";
 import { remembered } from "#web/board/remember";
 import { Opened } from "#web/board/opened";
 import type { Corners } from "#web/board/panel";
@@ -17,6 +18,8 @@ export interface BoardOptions {
   readonly ink?: Ink | undefined;
   /** Hears each time that it's another one, so that the app can keep its name. */
   readonly onInk?: ((ink: Ink) => void) | undefined;
+  /** In which light one sees all of it, for an app with a switch for the night. Without one, it goes with the device. */
+  readonly light?: Light | undefined;
   /** How much of an edge the app itself lies over, in pixels. Nothing of the board hides behind that. */
   readonly cover?: { readonly top?: number | undefined } | undefined;
   /**
@@ -43,6 +46,8 @@ export interface Board {
   readonly walk: (step?: number) => void;
   /** From now on, all of it is drawn in this ink. */
   readonly setInk: (ink: Ink) => void;
+  /** From now on, one sees it in this light, or without one in that of the device. */
+  readonly setLight: (light?: Light) => void;
   readonly close: () => void;
 }
 export function openBoard(root: HTMLElement, options: BoardOptions): Board {
@@ -61,6 +66,7 @@ export function openBoard(root: HTMLElement, options: BoardOptions): Board {
     where: (at) => whereSeen(surface, at),
     walk: (step) => opened.walking.goTo(step),
     setInk: (ink) => opened.setInk(ink),
+    setLight: (light) => opened.setLight(light),
     close: () => opened.close(),
   };
 }

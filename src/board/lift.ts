@@ -29,7 +29,11 @@ export function canLift(tree: Tree, path: string): boolean {
   const box = path.includes(".") ? entryAt(tree, path)?.box : undefined;
   return box !== undefined && box.same === undefined && !isPart(box.kind) && !isUndrawn(box);
 }
-/** Nothing comes back for what can't become a part. */
+/**
+ * Nothing comes back for what can't become a part. Nor when a page would look different after that: where another box shows this
+ * one as well, a menu at a button in here would go to the button in there. An address means the first of them, and no drawing can
+ * say that it's about the other one.
+ */
 export function lift(tree: Tree, path: string): Lifted | undefined {
   if (!canLift(tree, path)) {
     return undefined;
@@ -37,9 +41,8 @@ export function lift(tree: Tree, path: string): Lifted | undefined {
   const first = goUp(tree, path, []);
   // Somebody else can show a menu from here together with its button, and can't say themselves where it stands. Then the
   // part goes on saying that.
-  const next = first.lost.length > 0 ? goUp(tree, path, first.lost) : first;
-  const { changes, part } = next.lost.length < first.lost.length ? next : first;
-  return { changes, part };
+  const { changes, part, lost } = first.lost.length > 0 ? goUp(tree, path, first.lost) : first;
+  return lost.length > 0 ? undefined : { changes, part };
 }
 /** `says` has the facts about its place that the part goes on saying. Returns those that somebody else needs from it. */
 function goUp(
@@ -64,10 +67,17 @@ function goUp(
   work.do({ do: "add", into, box: shown, place: placeOf(tree, path) });
   leadBack(work, tree, path, part);
   const moved = new Map([[path, part]]);
-  const lost = usersOf(tree, path).flatMap((user) => keep(work, user, anew(tree, user, moved)));
+  const users = usersOf(tree, path).map((user) => [user, anew(tree, user, moved)] as const);
+  const lost = users.flatMap(([user, was]) => {
+    // A page can stand at anything. Where a box on a page stands is looked at once all of them are there.
+    const isPage = !user.path.includes(".");
+    return keep(work, user, was, isPage ? PLACE.filter((fact) => fact !== "onlyIn") : OWN);
+  });
   tiedAsSeen(tree, work.tree).forEach((one) => work.try(one));
+  // A menu can be on a page without its button. It's only as large as what is in it there as well, because it says "below".
+  const alone = users.flatMap(([user, was]) => keep(work, user, was, ["near"]));
   const isLoose = tiedAsSeen(tree, work.tree).length > 0;
-  return { changes: work.changes, part, lost: [...lost, ...(isLoose ? TIES : [])] };
+  return { changes: work.changes, part, lost: [...lost, ...alone, ...(isLoose ? TIES : [])] };
 }
 /**
  * On its page, a press still opens the menu there. So whatever leads to the box from outside leads to its old place. When
@@ -97,11 +107,8 @@ function usersOf(tree: Tree, path: string): readonly Entry[] {
 const anew = (before: Tree, { box }: Entry, moved: ReadonlyMap<string, string>): Box =>
   mapBox({ ...whole(before, box), inside: [] }, (address) => now(address, moved));
 /** What it had from there, and doesn't get any more, it says itself. Returns what it can't say. */
-function keep(work: Work, { path }: Entry, was: Box): readonly Fact[] {
-  const isPage = !path.includes(".");
+function keep(work: Work, { path }: Entry, was: Box, facts: readonly Fact[]): readonly Fact[] {
   const is = whole(work.tree, work.boxAt(path));
-  // A page can stand at anything. Where a box on a page stands is looked at once all of them are there.
-  const facts = isPage ? PLACE.filter((fact) => fact !== "onlyIn") : OWN;
   return facts.filter(
     (fact) =>
       was[fact] !== undefined && is[fact] === undefined && !work.add(path, { [fact]: was[fact] }),

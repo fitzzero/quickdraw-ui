@@ -2,7 +2,7 @@
 // looks at. It names boxes, and never places, sizes or times. So the same walk works in every window, and going back is
 // nothing special: step 5 is what steps 1 to 5 add up to.
 import { followNote, now, onlyThere } from "#board/follow";
-import { choose, isOnTop, NO_STATES, seeing, type States, statesIn } from "#board/states";
+import { choose, isOnTop, NO_STATES, seeing, type States } from "#board/states";
 import type { Note, NoteStep } from "#board/wire";
 import type { Change } from "#bones/act";
 import {
@@ -17,7 +17,7 @@ import {
   writtenIn,
 } from "#bones/address";
 import { change } from "#bones/change";
-import { type Box, isSame, type Tree } from "#bones/tree";
+import { type Box, isSame, statesIn, type Tree } from "#bones/tree";
 
 export interface Step extends NoteStep {
   /** The number of its remark. */

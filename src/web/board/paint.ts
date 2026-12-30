@@ -4,19 +4,23 @@ import { type BoardRuler, newRuler, type Widths } from "#board/letters";
 import { type Ink, inked } from "#skin/ink";
 import { type Color, inDark, inLight, type Skin } from "#skin/skin";
 import type { Measure } from "#web/board/aim";
+import type { Lamp } from "#web/board/lamp";
 import { boardSkin, colorsIn, type Sides, sidesOf, type Tint, tintOf } from "#web/board/tint";
 import { widthsAbove } from "#web/board/titles";
 import { newWidths } from "#web/widths";
 
 export { Inks } from "#web/board/inks";
+export { Lamp } from "#web/board/lamp";
 /** Smaller than this on the screen, nobody can read a line of words, and it becomes a gray bar. */
 export const READABLE = 5;
 
 export interface Paint {
   readonly isDark: boolean;
   readonly skin: Skin;
-  /** The same for the light and for the dark, as a page wears it that somebody tries. */
-  readonly both: Skin;
+  /** What a page wears that somebody tries: both sides of the skin, or only the one for the light that the app says. */
+  readonly worn: Skin;
+  /** For that light, a browser also draws what is its own, such as a scrollbar. Without one, it goes with the page. */
+  readonly scheme: "light" | "dark" | undefined;
   /** What one sees of a slab from the side. */
   readonly sides: Sides;
   readonly tint: Tint;
@@ -37,16 +41,24 @@ const onSheet = (paint: Paint, density: number): Paint => ({
   ...paint,
   ...{ density, tint: { ...paint.tint, ...SHEET } },
 });
+const DAY = { isDark: false, said: undefined } satisfies Pick<Lamp, "isDark" | "said">;
 /** Without an ink, the skin keeps its own colors. */
-export function newPaint(skin: Skin, isDark: boolean, gauge: HTMLElement, ink?: Ink): Paint {
+export function newPaint(
+  skin: Skin,
+  { isDark, said }: Pick<Lamp, "isDark" | "said">,
+  gauge: HTMLElement,
+  ink?: Ink,
+): Paint {
   const both = ink ? inked(ink, skin) : skin;
-  const own = boardSkin(isDark ? inDark(both) : inLight(both));
+  const side = isDark ? inDark(both) : inLight(both);
+  const own = boardSkin(side);
   const wideOf = newWidths();
   const tint = tintOf(own, isDark);
   return {
-    ...{ isDark, skin: own, both, tint, colors: colorsIn(isDark, tint.hand) },
+    ...{ isDark, skin: own, tint, colors: colorsIn(isDark, tint.hand) },
+    ...{ worn: said ? side : both, scheme: said && (isDark ? "dark" : "light") },
     sides: sidesOf(tint, isDark),
-    ...{ gauge, wideOf, light: (density) => onSheet(newPaint(skin, false, gauge, ink), density) },
+    ...{ gauge, wideOf, light: (density) => onSheet(newPaint(skin, DAY, gauge, ink), density) },
     ...{ ruler: newRuler(wideOf), density: window.devicePixelRatio },
   };
 }

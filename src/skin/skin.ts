@@ -187,6 +187,11 @@ export interface TouchLook extends StateLook {
   /** By so many degrees at most, it leans toward the mouse. */
   readonly leans?: number;
 }
+/** What is different while nobody can use it. It never leans, because no hand can press it. */
+export interface OffLook extends StateLook {
+  /** So far it lies lower than at rest: in pixels, and below zero. As soon as one can use it, it comes up by itself. */
+  readonly rises?: number;
+}
 /** What `dress` keeps for whoever draws more than flat colors. */
 export interface More extends StateLook {
   /** While the mouse is on it. */
@@ -194,7 +199,7 @@ export interface More extends StateLook {
   /** While somebody holds it down. */
   readonly press?: TouchLook;
   /** While nobody can use it. */
-  readonly off?: StateLook;
+  readonly off?: OffLook;
   /** It's the button or the link that somebody has chosen, such as the place one is at. */
   readonly on?: StateLook;
 }

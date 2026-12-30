@@ -36,7 +36,7 @@ export const Lab = drawing({
       Head: row.high(52)({
         Title: title("Sidebar").example,
         "This look": text("signed out").example.onlyIn("alone"),
-        All: link("All 9 looks").example.onlyIn("alone"),
+        All: link("All 9 states").example.onlyIn("alone"),
         Room: box.rest,
         "Shown on": button("On 6 pages").example.onlyIn("a part"),
       }),
@@ -62,7 +62,7 @@ export const Lab = drawing({
     }),
     "One look": row.onlyIn("alone")({
       "This look": text("signed out").example.rest,
-      All: link("All 9 looks").example,
+      All: link("All 9 states").example,
     }),
     Looks: box.rest,
     Nav: same("Lab.Nav").over("Lab phone").at("left"),

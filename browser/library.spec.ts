@@ -170,7 +170,7 @@ test("one turns them off in the menu, and they stay off until one wants them aga
   const board = await open(page);
   const turn = async (isOn: boolean): Promise<void> => {
     await board.button("Menu").click();
-    const button = page.getByRole("button", { name: "Looks of the parts" });
+    const button = page.getByRole("button", { name: "States of the parts" });
     await expect(button).toHaveAttribute("aria-pressed", String(isOn));
     await button.click();
   };

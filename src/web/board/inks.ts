@@ -4,6 +4,7 @@ import type { Ink } from "#skin/ink";
 import { INKS } from "#skin/inks";
 import { css } from "#twin/color";
 import type { Below } from "#web/board/foot";
+import type { Lamp } from "#web/board/lamp";
 import { ChipsPart } from "#web/board/layer-chips";
 import { make, STAYS } from "#web/board/layer-parts";
 import type { BoardOptions } from "#web/board/open";
@@ -11,7 +12,7 @@ import type { BoardOptions } from "#web/board/open";
 export class Inks {
   private readonly options: Pick<BoardOptions, "ink" | "onInk" | "skin">;
   private readonly onNew: () => void;
-  private readonly night = matchMedia("(prefers-color-scheme: dark)");
+  private readonly lamp: Lamp;
   private readonly dots: ChipsPart<string>;
   private readonly row: HTMLElement;
   /** The five, and before them one that the app brings along. So one finds back to that. */
@@ -23,9 +24,13 @@ export class Inks {
   private timer = 0;
 
   /** `onNew` hears that all of the board has to be drawn anew. */
-  constructor(options: Pick<BoardOptions, "ink" | "onInk" | "skin">, onNew: () => void) {
+  constructor(
+    options: Pick<BoardOptions, "ink" | "onInk" | "skin">,
+    lamp: Lamp,
+    onNew: () => void,
+  ) {
     const { ink } = options;
-    [this.options, this.onNew, this.chosen] = [options, onNew, ink];
+    [this.options, this.lamp, this.onNew, this.chosen] = [options, lamp, onNew, ink];
     this.all = ink && !INKS.some(({ name }) => name === ink.name) ? [ink, ...INKS] : INKS;
     const byName = new Map(this.all.map((one) => [one.name, one]));
     this.dots = new ChipsPart("Ink", "dots", {
@@ -75,13 +80,13 @@ export class Inks {
   }
   /** Each dot has the color that one's own hand has in that ink. */
   private show(): void {
-    const { all, chosen, night, dots, options } = this;
+    const { all, chosen, lamp, dots, options } = this;
     // The bones have the usual one, also when nobody says so.
     const own = options.skin.paper.board?.hand;
     const now = chosen ?? all.find(({ day }) => day.board.hand === own);
     dots.show(
       all.map((ink) => {
-        const { name, [night.matches ? "night" : "day"]: side } = ink;
+        const { name, [lamp.isDark ? "night" : "day"]: side } = ink;
         const color = css(side.board.hand);
         return { id: name, says: name, means: name, isOn: name === now?.name, color };
       }),

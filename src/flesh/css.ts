@@ -3,7 +3,7 @@
 import { isUsed } from "#bones/tree";
 import type { Css } from "#engine/flesh";
 import { canBePressed, type Cell, hasOffInk, isFace, isScroller } from "#engine/page";
-import { FAR, FAR_REACH, farAt, flatOf } from "#flesh/numbers";
+import { canGlide, FAR, FAR_REACH, farAt, flatOf } from "#flesh/numbers";
 import { faded, seenOf } from "#skin/mix";
 import {
   type Color,
@@ -158,13 +158,13 @@ const boxRules = (me: string, cell: Cell, more: More, gliding: string): string =
   if (!states) {
     return "";
   }
-  const { rest, hover, press, off, ms: times } = states;
+  const { rest, off, ms: times } = states;
   const others = statesOf(cell, states).filter(({ state }) => state !== undefined);
   const isRunning = runsIn([rest, ...others.map(({ state }) => state)]);
   const canShow = isFace(cell);
   const isApart = isScroller(cell) || canShow;
   const way: Way = { look, isRunning, isApart, hasWords: !holds, more };
-  const glides = others.length > 0 && (hover ?? press) ? [gliding, taking(times[0])] : [];
+  const glides = others.length > 0 && canGlide(states) ? [gliding, taking(times[0])] : [];
   const when = ({ is, state = rest, ms, needsMouse }: When): string => {
     const time = ms === undefined ? [] : [taking(ms)];
     // All of them ask for the same, so the last one counts.
@@ -202,7 +202,7 @@ const switchRules = (me: string, cell: Cell, knob: Knob, gliding: string): strin
   if (!states) {
     return "";
   }
-  const { rest, hover, press, ms: times } = states;
+  const { rest, ms: times } = states;
   const others = statesOf(cell, states).filter(({ state }) => state !== undefined);
   const track: Way = {
     look: { line: look.line, round: SWITCH.high / 2, states },
@@ -214,10 +214,10 @@ const switchRules = (me: string, cell: Cell, knob: Knob, gliding: string): strin
     rule(`${me}${where}`, [`color:${css(state.ink)}`, ...more]) +
     rule(`${me}${where}::before`, saysOf(state, track)) +
     rule(`${me}${where}::after`, knobIn(state));
-  const canGlide = (hover ?? press) !== undefined;
+  const glides = canGlide(states);
   return [
-    all("", rest, canGlide ? [gliding, taking(times[0])] : []),
-    canGlide ? rule(`${me}::before,${me}::after`, ["transition:inherit"]) : "",
+    all("", rest, glides ? [gliding, taking(times[0])] : []),
+    glides ? rule(`${me}::before,${me}::after`, ["transition:inherit"]) : "",
     ...others.map(({ is, state = rest, ms, needsMouse }) => {
       const says = all(`:where(${is})`, state, ms === undefined ? [] : [taking(ms)]);
       return needsMouse ? `@media(hover:hover){${says}}` : says;

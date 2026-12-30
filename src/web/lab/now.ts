@@ -26,5 +26,6 @@ export interface Acts {
   readonly turn: (open: Open) => void;
   readonly go: (address: string) => void;
 }
-export const saysLooks = ({ length }: readonly Look[]): string =>
-  length === 1 ? "one look" : `${length} looks`;
+/** Whoever uses the lab knows them as states, also in its address. For them, a look is what dresses a whole app. */
+export const saysStates = ({ length }: readonly Look[]): string =>
+  length === 1 ? "one state" : `${length} states`;

@@ -3,7 +3,7 @@
 // see: a state, or what lies on top.
 import { whole } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
-import { type Box, statesOf, type Tree } from "#bones/tree";
+import { type Box, packedStates, statesOf, statesTogether, type Tree } from "#bones/tree";
 
 /** Something that a page can show in more than one way. */
 export interface Choice {
@@ -49,6 +49,9 @@ function stateOf(tree: Tree, one: Needed, name: string, key: string): readonly C
 export const isInState = (tree: Tree, box: Box): boolean => whole(tree, box).onlyIn !== undefined;
 const isAlwaysInOne = (tree: Tree, { box }: Needed): boolean =>
   (box.inside ?? []).every((one) => isInState(tree, one));
+/** What is written in there, each with what it has from the part that it repeats. */
+export const insideOf = (tree: Tree, { box }: Pick<Needed, "box">): readonly Box[] =>
+  (box.inside ?? []).map((one) => whole(tree, one));
 
 /** What a box gets besides the state that it's in. By their names, those are what `fill` asks for. */
 export type Values = Record<string, unknown>;
@@ -118,9 +121,9 @@ function valueOf(sampling: Sampling, one: Needed, me: Around): unknown {
 }
 /** No list has more of them. */
 const ROWS: readonly number[] = Array.from({ length: 20 }, (_, row) => row);
-/** Each row is in the next one of its states, and one of them is in none. */
+/** Each row is in the next one of its states, or in two that it takes to see something in there, and one of them is in none. */
 function rowOf(sampling: Sampling, one: Needed, { key, at }: Around, row: number): Values {
-  const { states } = one;
+  const states = statesTogether(insideOf(sampling.tree, one)).map(packedStates);
   const all = isAlwaysInOne(sampling.tree, one) ? states : [...states, null];
   const is = states.length > 0 && { is: all[row % all.length] };
   const me = { key, at: `${at}/${row}` };
@@ -132,8 +135,8 @@ function stateNow({ tree, picked, states, inState }: Sampling, one: Needed, key:
   }
   const pick = picked[`${key}/is`];
   const isPicked = pick !== undefined && pick !== true;
-  const first = (one.box.inside ?? [])
-    .map((kid) => statesOf(whole(tree, kid)))
+  const first = insideOf(tree, one)
+    .map((kid) => statesOf(kid))
     .find((all) => all.length > 0);
   const own = isPicked ? pick : inState(one);
   const is = own ?? (isAlwaysInOne(tree, one) ? (first ?? []) : []);

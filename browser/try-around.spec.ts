@@ -316,6 +316,52 @@ test("the page is drawn in the ink of the board, also when that is another one b
   await trying.isBack();
 });
 
+test("the page is in the light that the app says, and so is what stands around it", async ({
+  page,
+}) => {
+  const trying = await Trying.board(page);
+  const turn = (light?: "day" | "night"): Promise<void> =>
+    page.evaluate((to) => {
+      const own = window as unknown as { board: { setLight: (light?: "day" | "night") => void } };
+      own.board.setLight(to);
+    }, light);
+  const css = (color = 0): string => `#${(color >>> 8).toString(16).padStart(6, "0")}`;
+  const { x = 0, y = 0 } = (await page.locator("#board").boundingBox()) ?? {};
+  /** Beside the page, in it, the ground of the small button at its edge, and what a browser draws by itself. */
+  const seen = async (): Promise<readonly (string | undefined)[]> => {
+    const at = (await trying.main.boundingBox()) ?? { x, y };
+    const picture = await page.screenshot();
+    const colors = await colorsAt(page, picture, [
+      [60, 200],
+      [Math.floor(at.x) + 4, Math.floor(at.y) + 200],
+    ]);
+    const around = await trying.back.evaluate((button) => {
+      const own = getComputedStyle(button);
+      return [own.getPropertyValue("--raised"), own.colorScheme];
+    });
+    return [...colors, ...around];
+  };
+  const wanted = (side: "day" | "night", scheme: string): readonly string[] => {
+    const { board, depths } = ink("bone")[side];
+    const raised = `${css(depths[side === "night" ? 1 : 0])}ff`;
+    return [css(board.fill), css(depths[0]), raised, scheme];
+  };
+  // The device says the opposite each time.
+  await page.emulateMedia({ colorScheme: "light" });
+  await turn("night");
+  await trying.start();
+  await expect(page.locator(".over canvas")).toBeVisible();
+  await expect.poll(seen).toEqual(wanted("night", "dark"));
+  await page.emulateMedia({ colorScheme: "dark" });
+  await turn("day");
+  await expect.poll(seen).toEqual(wanted("day", "light"));
+  // Without one, it goes with the device, as always.
+  await turn();
+  await expect.poll(seen).toEqual(wanted("night", "normal"));
+  await trying.back.click();
+  await trying.isBack();
+});
+
 test("when the app closes the board meanwhile, nothing stays either", async ({ page }) => {
   const trying = await Trying.open(page);
   expect(await page.evaluate(() => history.state !== null)).toBe(true);

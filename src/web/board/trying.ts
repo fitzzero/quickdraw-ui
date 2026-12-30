@@ -1,6 +1,6 @@
 // Trying a page that one has drawn. It grows out of its place on the board and lies over all of that, until one goes back to
 // it. Meanwhile the board draws nothing, takes no key, and lets go of the graphics card. After that, it's as it was before.
-import { stateNow } from "#board/states";
+import { statesNow } from "#board/states";
 import { isPart } from "#bones/tree";
 import type { Skin } from "#skin/skin";
 import { Back } from "#web/board/back";
@@ -23,7 +23,7 @@ interface Around {
   readonly stage: Stage;
   /** Whatever still moves on the board is where it belongs. */
   readonly finish: () => void;
-  /** What the board is drawn in right now, for the light and for the dark. */
+  /** What the board is drawn in right now, for the light and for the dark, or for the one that the app says. */
   readonly skin: () => Skin;
   readonly cover: number | undefined;
 }
@@ -97,7 +97,7 @@ export class Trying {
     this.tried = tryPage(this.layer, {
       ...{ tree: surface.copy.shown, page: path, skin: skin(), cover: { top: cover } },
       from: placeSeen(surface, first),
-      stateOf: (at) => stateNow(surface.copy.shown, surface.states, at),
+      stateOf: (at) => statesNow(surface.copy.shown, surface.states, at),
       leastOf: (name) => surface.sheetNamed(name)?.laid.least,
       onThere: () => {
         panel.hide(true);

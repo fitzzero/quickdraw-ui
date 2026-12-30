@@ -2,12 +2,17 @@
 // same few lines: a button under the mouse, and a whole page on its way to another skin.
 import { BOX, CROSSED, DOTTED, MORE, pair, type Rect, SHAPE, type Shapes } from "#engine/shape";
 import { faded, mixColor, seenOf } from "#skin/mix";
-import type { Behind, Color, Full, Run, Settled } from "#skin/skin";
+import type { Behind, Color, Full, Run, Settled, States } from "#skin/skin";
 
 /** Kinds of shapes, beside those of the engine. */
 export const RICH = 5;
 /** What a page lies on. */
 export const GROUND = 7;
+/**
+ * Other colors for it, which come as a wave. In the place of a box, it says where that begins, how far it has come, and over how
+ * many pixels it ends. It lies on what was there before, and only says something together with that.
+ */
+export const WET = 4;
 /** A picture with colors of its own, on its way in or out. */
 export const FADED = 8;
 /** Only the shadow of the box behind it, which has light around it as well. A shape has room for one of the two. */
@@ -27,6 +32,10 @@ const ROUND = 17;
 export const THICK = 18;
 /** The last number of a shape says that, in sixteenths of a pixel. Otherwise, only a board needs it. */
 export const STANDS = 9;
+
+/** Whether a box glides from one state to the next. One that nothing is said about has no way to go. */
+export const canGlide = ({ hover, press, off }: States): boolean =>
+  hover !== undefined || press !== undefined || (off.rises ?? 0) < 0;
 
 const WAYS = {
   down: [0, 1],
@@ -144,7 +153,7 @@ const bytes = (all: Numbers): number =>
 /** Puts a box on the list, or the ground. It takes two shapes, and four with both a shadow and light. */
 export function put(shapes: Shapes, rect: Rect, place: number, all: Numbers, kind = RICH): void {
   // The ground keeps its dots where others have their light.
-  const isLit = kind === GROUND || (kind !== SHADE && seenOf(all[LIGHT]) > 0);
+  const isLit = kind === GROUND || kind === WET || (kind !== SHADE && seenOf(all[LIGHT]) > 0);
   if (isLit && seenOf(all[SHADOW]) > 0) {
     put(shapes, rect, place, onlyShadow(all), SHADE);
   }
@@ -176,18 +185,16 @@ export const kindOf = ({ words }: Shapes, shape: number): number =>
 export const isBox = (kind: number): boolean =>
   kind === RICH || kind === GROUND || kind === BOX || kind === CROSSED;
 /** It belongs to the shape beside it, and says nothing by itself. */
-export const isBeside = (kind: number): boolean => kind === MORE || kind === SHADE;
+export const isBeside = (kind: number): boolean => [MORE, SHADE, WET].includes(kind);
 /** A shadow or light. */
 type Around = readonly [far: number, soft: number, ink: Color];
 const NOTHING: Around = [0, 0, 0];
 /** What lies around the box, as this shape says it. */
-function aroundOf({ words }: Shapes, shape: number): { shadow: Around; light: Around } {
+function aroundOf({ words }: Shapes, shape: number): readonly [shadow: Around, light: Around] {
   const more = (shape + 1) * SHAPE;
   const [[falls, soft], [grows, isLit]] = [halves(words[more + 4]), halves(words[more + 6])];
   const ink = words[more + 7] ?? 0;
-  return isLit > 0
-    ? { shadow: NOTHING, light: [grows, soft, ink] }
-    : { shadow: [falls, soft, ink], light: NOTHING };
+  return isLit > 0 ? [NOTHING, [grows, soft, ink]] : [[falls, soft, ink], NOTHING];
 }
 /** The numbers of a box that is on a list already, also of a flat one. */
 export function read(shapes: Shapes, shape: number): Numbers {
@@ -201,9 +208,9 @@ export function read(shapes: Shapes, shape: number): Numbers {
   }
   const [via = 0, to = 0, edgeVia = 0, edgeTo = 0] = words.subarray(at + SHAPE, at + SHAPE + 4);
   const ways = [0, 8, 16, 24].map((by) => (((words[at + 4] ?? 0) << (24 - by)) >> 24) / STEPS);
-  const { shadow: own, light } = aroundOf(shapes, shape);
-  const hasShade = shape > 1 && kindOf(shapes, shape - 2) === SHADE;
-  const shadow = hasShade ? aroundOf(shapes, shape - 2).shadow : own;
+  const [own, light] = aroundOf(shapes, shape);
+  const [shadow] =
+    shape > 1 && kindOf(shapes, shape - 2) === SHADE ? aroundOf(shapes, shape - 2) : [own];
   return [
     ...[fill, via, to, edge, edgeVia, edgeTo, shadow[2], light[2]],
     ...[...ways, shadow[0], shadow[1], light[0], light[1], line, round],

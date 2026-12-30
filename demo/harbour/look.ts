@@ -155,7 +155,8 @@ export default dress(Harbour, {
     ...{ List: { gap: 2 }, Work: row, What: { gap: 0 }, Name: name, About: small },
     ...{ Uses: { gap: 6 }, Numbers: { gap: 4 }, "Uses power": digits },
     Weighs: { ...digits, ink: QUIET },
-    Foot: { ...pane, pad: [8, 16], gap: 16 },
+    // At least that high: with wide letters, some words go on in a second line.
+    Foot: { ...pane, pad: [8, 16], gap: 16, high: 56 },
     Around: { pad: 0, gap: 0 },
     "Around name": { words: { size: 13, weight: 500, line: 19 } },
     "Around says": small,

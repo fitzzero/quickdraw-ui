@@ -9,6 +9,7 @@ export type {
   Far,
   Halo,
   LookPaper,
+  OffLook,
   Run,
   StateLook,
   TouchLook,

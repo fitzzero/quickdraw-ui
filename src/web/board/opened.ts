@@ -3,7 +3,7 @@ import { Company } from "#web/board/company";
 import { fill, place } from "#web/board/fill";
 import { HandsOn } from "#web/board/hands-on";
 import type { BoardOptions } from "#web/board/open";
-import { Inks, measureOf, newPaint, type Paint } from "#web/board/paint";
+import { Inks, Lamp, measureOf, newPaint, type Paint } from "#web/board/paint";
 import { Panel } from "#web/board/panel";
 import { Stage } from "#web/board/stage";
 import { Surface } from "#web/board/surface";
@@ -19,7 +19,6 @@ export class Opened {
   readonly surface: Surface;
   private readonly options: BoardOptions;
   private readonly over = new AbortController();
-  private readonly night = matchMedia("(prefers-color-scheme: dark)");
   private readonly panel: Panel;
   private readonly stage: Stage;
   private readonly hands: HandsOn;
@@ -27,6 +26,7 @@ export class Opened {
   private readonly trying: Trying;
   readonly walking: Walking;
   private readonly watcher = new ResizeObserver(() => this.resize());
+  private readonly lamp: Lamp;
   private readonly inks: Inks;
   private paint: Paint;
   /** What was on the board when it was opened has come into sight. */
@@ -35,8 +35,9 @@ export class Opened {
   constructor(root: HTMLElement, options: BoardOptions) {
     const { signal } = this.over;
     this.options = options;
+    this.lamp = new Lamp(options.light, () => this.renew(), signal);
     // The mouse can still be on its way when the board closes.
-    this.inks = new Inks(options, () => signal.aborted || this.renew());
+    this.inks = new Inks(options, this.lamp, () => signal.aborted || this.renew());
     const gauge = document.createElement("div");
     this.paint = this.newPaint(gauge);
     this.surface = new Surface(options.wire, this.paint, {
@@ -94,7 +95,7 @@ export class Opened {
     this.stage = new Stage(panel.canvas, surface, parts, this.paint, () => this.before());
     const { stage } = this;
     const finish = (): void => this.finish();
-    const skin = (): Paint["both"] => this.paint.both;
+    const skin = (): Paint["worn"] => this.paint.worn;
     const cover = options.cover?.top;
     this.trying = new Trying({ surface, panel, stage, finish, skin, cover }, signal);
     panel.paint(this.paint);
@@ -104,18 +105,22 @@ export class Opened {
     surface.strokes.open();
     this.watcher.observe(panel.board);
     this.watcher.observe(panel.corner);
-    this.night.addEventListener("change", () => this.renew(), { signal });
     document.fonts.addEventListener("loadingdone", () => this.renew(), { signal });
     if (!this.stage.canDraw) {
       panel.say("This browser has no WebGL2, and the board needs it.");
     }
   }
   private newPaint(gauge: HTMLElement): Paint {
-    return newPaint(this.options.skin, this.night.matches, gauge, this.inks.shown);
+    return newPaint(this.options.skin, this.lamp, gauge, this.inks.shown);
   }
   setInk(ink: NonNullable<BoardOptions["ink"]>): void {
     if (!this.over.signal.aborted) {
       this.inks.set(ink);
+    }
+  }
+  setLight(light: BoardOptions["light"]): void {
+    if (!this.over.signal.aborted) {
+      this.lamp.set(light);
     }
   }
 
@@ -196,6 +201,8 @@ export class Opened {
     }
     const { field, keyboard, editor } = hands;
     this.walking?.walk.check();
+    // It finds out whether one may draw. The editor and the bars ask for that, so it comes before both.
+    company?.check();
     const { element: about } = panel.bars.about;
     const wasHidden = about.hidden;
     surface.angle.stay(() => editor.refresh());
@@ -205,7 +212,6 @@ export class Opened {
       // It only gets to its box with the next picture.
       this.stage?.wake();
     }
-    company?.check();
     panel.question.look();
     const { sheets, sentences, strokes, act, canDraw } = surface;
     const isBusy = field.isOpen || act !== undefined || !strokes.hasCome;

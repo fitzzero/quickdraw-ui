@@ -13,16 +13,16 @@ const Home = drawing({
 /** Its press takes long enough to be looked at. */
 const THING = {
   ...{ fill: 0x336699ff, edge: 0x99ccffff, line: 1, round: 8, high: 40, thick: 6 },
-  ...{ hover: { rises: 3, ms: 5000 }, press: { rises: -4, ms: 5000 } },
+  ...{ hover: { rises: 3, ms: 5000 }, press: { rises: -4, ms: 5000 }, off: { rises: -3 } },
 } as const;
 const skin = dress(Home, {
   ...{ ...asLook(bones), name: "Written", behind: { fill: 0xffffffff } },
   kinds: { screen: { pad: 40, gap: 40 }, button: THING, link: THING },
 });
 
-async function open(page: Page): Promise<void> {
+async function open(page: Page, isOff = false): Promise<void> {
   const { head, body } = write(
-    fill(Home, "Home", { About: "#about", Save: () => undefined }),
+    fill(Home, "Home", { About: "#about", Save: isOff ? null : () => undefined }),
     skin,
   );
   await page.setContent(
@@ -92,6 +92,34 @@ test("whoever wants less motion sees it go in at once, with its side", async ({ 
   const [now] = await stepsOf(save);
   expect((now?.face ?? 0) - (there?.face ?? 0)).toBe(4);
   expect(now?.side).toBeCloseTo(there?.side ?? 0, 1);
+});
+
+test("what nobody can use lies lower, comes up as soon as one can, and is flat on paper", async ({
+  page,
+}) => {
+  await open(page);
+  const save = page.getByRole("button", { name: "Save" });
+  const [{ face, side } = { face: 0, side: 0 }] = await stepsOf(save);
+  await open(page, true);
+  // So it is from the beginning, and nothing glides there.
+  const [low] = await stepsOf(save);
+  expect(await save.evaluate((one) => one.getAnimations().length)).toBe(0);
+  expect((low?.face ?? 0) - face).toBe(3);
+  expect(low?.side).toBeCloseTo(side, 1);
+  await page.emulateMedia({ media: "print" });
+  const [printed] = await stepsOf(save);
+  expect(printed).toEqual({ face, side: face });
+  await page.emulateMedia({ media: "screen" });
+  await stepsOf(save);
+  // Its side ends where it always does, all the way up.
+  await save.evaluate((one: HTMLButtonElement) => (one.disabled = false));
+  const up = await stepsOf(save);
+  const faces = up.map((step) => Math.round((step.face - face) * 100) / 100);
+  expect([faces[0], faces.at(-1)]).toEqual([3, 0]);
+  expect(faces[2]).toBeLessThan(faces[1] ?? 0);
+  for (const step of up) {
+    expect(step.side).toBeCloseTo(side, 1);
+  }
 });
 
 test("on paper, nothing has a side", async ({ page }) => {

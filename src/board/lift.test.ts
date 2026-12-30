@@ -68,6 +68,27 @@ it("does the same with any box of any drawing", () => {
   expect(count).toBeGreaterThan(390);
 });
 
+/** One of its boxes becomes a part in the drawing with this number. */
+function lifting(seed: number): readonly [tree: Tree, path: string] {
+  const dice = new Dice(seed);
+  const tree = withSame(dice, oddTree(dice));
+  return [tree, dice.pick(entries(tree).filter(({ path }) => canLift(tree, path))).path];
+}
+// All of these are from the first 6,000, for which this file would need a minute. In them, a page once looked different.
+it.each([2794, 4061])("lets a page keep what it only had from the box, in drawing %i", (seed) => {
+  const [tree, path] = lifting(seed);
+  expect(lift(tree, path)).toBeDefined();
+  lifted(tree, path);
+});
+it.each([5219, 5457, 5510, 3029, 4469, 4719])(
+  "leaves a box where it is when something at a box in there would go elsewhere, in drawing %i",
+  (seed) => {
+    const [tree, path] = lifting(seed);
+    expect(canLift(tree, path)).toBe(true);
+    expect(lift(tree, path)).toBeUndefined();
+  },
+);
+
 /** The presses that do something else after a box has become a part. */
 const othersAfter = (tree: Tree, path: string): readonly unknown[] =>
   othersIn(tree, change(tree, lift(tree, path)?.changes ?? []).tree);
@@ -249,6 +270,46 @@ Card 2
 Go -> Other: opens
 Other -> Home.Card: back
 `);
+});
+
+it("goes on saying where a menu stands, for a page that shows it without its button", () => {
+  const text = `Home: screen, 390 x 844
+  More: button
+  Menu: over Home, below More
+    Leave: button
+
+Phone: screen, 390 x 844
+  Menu: same as Home.Menu, over Phone
+`;
+  // The page for a phone can't say it: no box stands at a box of another page.
+  expect(textAfter(text, "Home.Menu")).toBe(`Home: screen, 390 x 844
+  More: button
+  Menu: same as Menu, over Home, below More
+
+Phone: screen, 390 x 844
+  Menu: same as Menu, over Phone
+Menu: below More
+  Leave: button
+`);
+});
+
+const CARD = `row, 60 high
+    Who: text "Name"
+    More: button
+`;
+it("makes no part out of a box that its page shows before, when a menu stands at a button in there", () => {
+  const menu = "  Menu: over Home, below More\n    Leave: button\n";
+  const { tree } = readText(
+    `Home: screen, 390 x 844\n  First: same as Home.Second\n  Second: ${CARD}${menu}`,
+  );
+  // In a part, "More" would be the button of the first one.
+  expect(canLift(tree, "Home.Second")).toBe(true);
+  expect(lift(tree, "Home.Second")).toBeUndefined();
+  // The other way round, it stays the same button.
+  const other = `Home: screen, 390 x 844\n  First: ${CARD}  Second: same as Home.First\n${menu}`;
+  expect(textAfter(other, "Home.First")).toContain(
+    "  Second: same as First\n  Menu: over Home, below More",
+  );
 });
 
 it("makes no part out of a page, of something that shows a part already, or of a part of a back end", () => {

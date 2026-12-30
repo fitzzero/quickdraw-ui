@@ -1,23 +1,23 @@
 // A picture is put together, and some things in it have come toward the hand. Each of them gets a place of its own there,
 // and so does everything on it: words, faces and buttons. So all of that goes along, and while a thing only leans, no
 // shape on the page is made anew.
-import type { Hand, Mouse, Pose, Shot, Spot } from "#engine/flesh";
+import type { Come, Hand, Mouse, Pose, Shot, Spot } from "#engine/flesh";
 import { type Part, rectOf } from "#engine/given";
 import type { Cell } from "#engine/page";
 import { PLACE, type Places } from "#engine/places";
 import { SHAPE, type Shapes } from "#engine/shape";
+import { between } from "#flesh/numbers";
 import { backFrom, onto, placed, stanceOf } from "#solid/lean";
 import { carriesWords, type Turn, turnedBetween, turnedPose } from "#solid/turned";
 
-/** How far a box has come, in pixels of the page, and by how many degrees it leans at most. */
-export type Come = readonly [rises: number, leans: number];
 /** What a hand does right now, and what isn't at rest by that. */
 export interface Doing extends Pick<Hand, "mouse" | "much" | "isFlat" | "way"> {
   /** Those boxes of a part, by their numbers. */
   readonly comeOf: (part: Part) => ReadonlyMap<number, Come> | undefined;
 }
-/** A box that has come, and where one sees it. */
+/** A box that has come, how far, and where one sees it. */
 export interface Posed extends Spot {
+  readonly come: Come;
   readonly pose: Pose;
 }
 /** What a thing can stand on: the page, or another one that has come. */
@@ -66,7 +66,7 @@ export function raise({ shapes, places, parts }: Shot, hand: Doing): readonly Po
         const from = places.data.subarray((first + place) * PLACE);
         const [up, pose] = stand({ part, at, from, around: things[at], turn }, own, hand);
         things.fill(up, at, end);
-        raised.push({ part, at, pose });
+        raised.push({ part, at, come: own, pose });
       }
       known.set(part, things);
       for (let place = first; place < (parts[k + 1]?.first ?? places.count); place++) {
@@ -82,18 +82,27 @@ export function raise({ shapes, places, parts }: Shot, hand: Doing): readonly Po
 
 /** All in a part that isn't at rest, and by how much each of them stands turned. */
 type Coming = readonly (readonly [at: number, readonly [own: Come, turn: Turn | undefined]])[];
-/** The outer ones come first, because what is on them goes along. */
-function comeIn(part: Part, { comeOf, isFlat, way }: Doing): Coming {
-  const come = comeOf(part);
-  const turned = isFlat ? undefined : turnedBetween(way?.listOf(part), part.list, way?.part ?? 1);
-  if (!come?.size && !turned?.size) {
+/**
+ * The outer ones come first, because what is on them goes along. On the way from another look, each goes on from how one saw it
+ * there. So what lies low in only one of the two doesn't jump.
+ */
+function comeIn(part: Part, { comeOf, much, isFlat, way }: Doing): Coming {
+  const [come, came, by] = [comeOf(part), way?.cameOf?.(part), way?.part ?? 1];
+  const turned = isFlat
+    ? undefined
+    : turnedBetween(way?.listOf(part), part.list, by, way?.wave !== undefined);
+  if (!come?.size && !came?.size && !turned?.size) {
     return [];
   }
-  const all = new Set([...(come?.keys() ?? []), ...(turned?.keys() ?? [])]);
+  const own = (at: number): Come => {
+    const [[rose, leaned], [rises, leans]] = [came?.get(at) ?? AT_REST, come?.get(at) ?? AT_REST];
+    return [between(rose, rises * much, by), between(leaned, leans * much, by)];
+  };
+  const all = new Set([come, came, turned].flatMap((one) => [...(one?.keys() ?? [])]));
   return [...all]
     .filter((at) => part.isThere[at])
     .sort((one, other) => one - other)
-    .map((at) => [at, [come?.get(at) ?? AT_REST, turned?.get(at)]]);
+    .map((at) => [at, [own(at), turned?.get(at)]]);
 }
 const AT_REST: Come = [0, 0];
 
@@ -111,7 +120,7 @@ interface Thing {
 function stand(
   { part, at, from, around, turn }: Thing,
   [rises, leans]: Come,
-  { mouse, much }: Doing,
+  { mouse }: Doing,
 ): readonly [Up, Pose] {
   const [left, top, , size, ...clip] = from.subarray(0, 8) as unknown as Row;
   const on = around ?? { pose: undefined, light: 0, turned: 0, back: undefined, clip };
@@ -120,7 +129,7 @@ function stand(
   const { thick = 0 } = (part.list.cells[at] as Cell).look;
   const near = mouse && through(on.back, mouse);
   const { pose: leaning, light } = stanceOf(
-    { wide, high, thick, rises: rises * much, leans: leans * much },
+    { wide, high, thick, rises, leans },
     near && [(near[0] - x) / scale, (near[1] - y) / scale],
   );
   const pose = turn ? onto(turnedPose(turn), leaning) : leaning;

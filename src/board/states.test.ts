@@ -4,6 +4,7 @@ import { drop } from "#board/drop";
 import { MEANS } from "#board/fixture";
 import { land } from "#board/land";
 import { type Laid, layPage, numberOf, pathOf, rectOf, statesAt } from "#board/lay";
+import { waysToSay } from "#board/labels";
 import { inHand } from "#web/board/in-hand";
 import type { Rect } from "#board/rect";
 import {
@@ -18,14 +19,13 @@ import {
   NO_STATES,
   seeing,
   type States,
-  statesIn,
   tidied,
 } from "#board/states";
 import type { Change } from "#bones/act";
 import { entryAt, find } from "#bones/address";
 import { change } from "#bones/change";
 import { readText, writeText } from "#bones/text";
-import type { Tree } from "#bones/tree";
+import { statesIn, type Tree } from "#bones/tree";
 
 const treeOf = (text: string): Tree => {
   const { tree, wrong } = readText(text);
@@ -226,6 +226,74 @@ it("knows what one still sees when something is in another state", () => {
   expect(nearestSeen(MENU, states, "Page.List.One.Name")).toBe("Page.List");
   expect(nearestSeen(MENU, states, "Page.List.Hint")).toBe("Page.List.Hint");
   expect(nearestSeen(MENU, NO_STATES, "Page.Menu.Leave")).toBe("Page");
+});
+
+// --- two states at once
+
+const SLOW = treeOf(`Page: screen, 390 x 844
+  List
+    Row: 60 high, many, only in filled
+    Gray: 60 high, many, only in loading
+    Slow: text "The server is slow", only in loading, only in slow
+    Hint: text, only in empty`);
+const LISTS = ["Page", "List"];
+it("shows whatever needs two states together with what needs one of them, as on a page that runs", () => {
+  const shows = (is: string): readonly string[] =>
+    seen(looking(SLOW, choose(SLOW, NO_STATES, "Page.List", is)));
+  expect(shows("loading")).toEqual([...LISTS, "Gray"]);
+  expect(shows("slow")).toEqual([...LISTS, "Gray", "Slow"]);
+  const { page, part } = looking(SLOW, choose(SLOW, NO_STATES, "Page.List", "slow"));
+  const given = statesAt(part, numberOf(page, "Page.List"));
+  expect(given).toMatchObject({ is: "slow", with: ["loading"] });
+  // Both words are lit, and a press on the other one shows that one alone.
+  const [all = []] = given ? waysToSay(given) : [];
+  expect(all.map(({ words, isOn, turn }) => [words, isOn, turn?.isShown])).toEqual([
+    ...[
+      ["filled", false, undefined],
+      ["loading", true, undefined],
+    ],
+    ...[
+      ["slow", true, true],
+      ["empty", false, undefined],
+    ],
+  ]);
+});
+it("finds a box that needs two states, and sees one that needs only one of them already", () => {
+  const states = seeing(SLOW, NO_STATES, "Page.List.Slow");
+  expect([...states]).toEqual([["Page.List", { is: "slow" }]]);
+  expect(seeing(SLOW, states, "Page.List.Gray")).toBe(states);
+  expect(seen(looking(SLOW, seeing(SLOW, states, "Page.List.Hint")))).toEqual([...LISTS, "Hint"]);
+  // Where each of them also stands alone, it says both.
+  const tree = treeOf(`Page: screen
+  New: text, only in unread
+  Quiet: text, only in muted
+  Both: text, only in unread, only in muted`);
+  const both = seeing(tree, NO_STATES, "Page.Both");
+  expect([...both]).toEqual([["Page", { is: "muted", with: ["unread"] }]]);
+  expect(seen(looking(tree, both))).toEqual(["Page", "New", "Quiet", "Both"]);
+  expect(tidied(tree, both, { picked: "Page.New" })).toBe(both);
+  // Somebody else calls one of them something else. The other one still holds.
+  const loud = { do: "set", facts: { onlyIn: "loud" } } as const;
+  const later = done(done(tree, [{ ...loud, box: "Page.New" }]), [{ ...loud, box: "Page.Both" }]);
+  expect(seen(looking(later, both))).toEqual(["Page", "Quiet"]);
+});
+it("draws into both of them, and keeps what lies on top of them", () => {
+  const laid = looking(SLOW, choose(SLOW, NO_STATES, "Page.List", "slow"));
+  const { x, y, wide } = rectAt(laid, "Page.List");
+  const pull = { from: [x + 14, y + 74], to: [x + wide - 14, y + 90], slack: 9 } as const;
+  const [first] = land(laid, pull);
+  const box = first?.changes.find((one) => one.do === "add");
+  expect(box?.do === "add" && box.box.onlyIn).toEqual(["loading", "slow"]);
+  const tree = treeOf(`Page: screen
+  Row: 60 high, only in filled
+  Gray: 60 high, only in loading
+  Slow: text, over Page, bottom, only in loading, only in slow`);
+  const shows = (is: string): readonly string[] =>
+    seen(looking(tree, choose(tree, NO_STATES, "Page", is)));
+  expect([shows("loading"), shows("slow")]).toEqual([
+    ["Page", "Gray"],
+    ["Page", "Gray", "Slow"],
+  ]);
 });
 
 // --- parts used again, and other addresses
