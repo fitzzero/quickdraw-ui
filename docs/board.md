@@ -68,6 +68,14 @@ const board = openBoard(element, {
 });
 ```
 
+**An agent writes the same with one line for each step,** and [`tellBoard`](server.md#an-agent-at-the-board) makes these notes of them:
+
+```
+step 1: "Ada writes something and presses Send.", look at Ada.Write
+step 2: "It's there at once.", show New, look at Ada
+step 3: "Then it goes to the server.", show Door, Send -> Door
+```
+
 - **A step names boxes, and never places, sizes or times.** So the same walk works on a phone and on a desk, and whoever moves a box or gives it another name has nothing to do for the steps.
 - **`shows` is what appears with it:** a box with all that is in it, an arrow such as `"Save -> Done"` by the whole addresses of both, or a state such as `"Ada.List.empty"`. What no step shows is there from the beginning, and a page on which nothing is there yet waits for its first box. A dialog is open while the steps are about it. An arrow comes with its boxes. One that a step names draws itself, once they are there.
 - **`looks` is what the view shows:** boxes, or `""` for the whole board. A single box on a page gets a ring. Without `looks`, the view stays where it is, unless one couldn't see or read there what has just come, or where a new arrow leads.

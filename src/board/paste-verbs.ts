@@ -1,8 +1,10 @@
 // Lines that change a board, as somebody writes them who has read the language once. Which text is meant that way, and
 // what is forgiven: a sentence around them, a capital, an arrow without its verb, and a name that a later line adds.
 import { LISTED } from "#board/paste-read";
+import type { Lies } from "#board/rows";
 import { readSideAxis } from "#board/settle";
-import { splitColonFree } from "#board/split-lines";
+import { noteList, splitColonFree } from "#board/split-lines";
+import { isAboutSteps, removedBy, saysStep } from "#board/walk-lines";
 import { isIn, seek } from "#bones/address";
 import {
   arrowLine,
@@ -59,8 +61,20 @@ const isOn = (tree: Tree, name: string): boolean =>
   typeof seek(tree, bare(name)) === "object" ||
   typeof seek(tree, bare(name).replaceAll(" > ", ".")) === "object";
 
+/** Whether a line is about the walk, and not about a box. */
+export const isStep = (said: string, tree: Tree): boolean =>
+  isAboutSteps(said, (name) => isOn(tree, name));
+
 /** Whether a line surely changes something. Between ``` marks, its verb says enough. */
-export function isChange(said: string, tree: Tree, isMarked: boolean): boolean {
+export function isChange(said: string, { tree, notes }: Lies, isMarked: boolean): boolean {
+  if (!isStep(said, tree)) {
+    return changesBox(said, tree, isMarked);
+  }
+  const isThere = (number: number): boolean =>
+    number <= noteList(notes).filter(({ step }) => step).length;
+  return isMarked || saysStep(said) || isThere(removedBy(said) ?? Infinity);
+}
+function changesBox(said: string, tree: Tree, isMarked: boolean): boolean {
   const { isLower, verb, rest } = verbOf(said);
   if (verb === "") {
     const arrow = /^(?:arrow|connect):?\s+/i.test(said)
@@ -118,7 +132,8 @@ function isProse(row: string): boolean {
   const said = unlisted(row);
   const { isLower, verb } = verbOf(said);
   const parts = split(head(said)[1]).filter((part) => !isInSentence(part));
-  const isLine = (verb !== "" && isLower) || readArrow(said) !== undefined || saysMore(parts);
+  const isLine =
+    saysStep(said) || (verb !== "" && isLower) || readArrow(said) !== undefined || saysMore(parts);
   return !isLine && (LABEL.test(row) || LISTED.test(row) || ENDS.test(said));
 }
 /**
@@ -153,6 +168,9 @@ export function meant(
   tree: Tree,
   pages: ReadonlySet<string>,
 ): string {
+  if (isStep(said, tree)) {
+    return said;
+  }
   const arrow = arrowLine(said, (name) => isOn(tree, name));
   if (arrow !== undefined) {
     return arrow;
@@ -217,12 +235,14 @@ const ROUNDS = 10;
 export function inAnyOrder<T extends { readonly wrong: readonly WrongLine[] }>(
   lines: readonly string[],
   tell: (lines: string) => T,
+  /** Whether a line has to stay where it is. */
+  isFixed: (line: string) => boolean,
 ): T {
   const inOrder = (all: readonly number[]): string => all.map((k) => lines[k]).join("\n");
   let order: readonly number[] = lines.map((_, k) => k);
   let told = tell(inOrder(order));
   for (let round = 0; round < ROUNDS && told.wrong.length > 0; round++) {
-    const next = lateLast(order, inOrder(order), told.wrong);
+    const next = lateLast(order, inOrder(order), told.wrong, isFixed);
     const then = tell(inOrder(next));
     if (then.wrong.length >= told.wrong.length) {
       break;
@@ -237,9 +257,11 @@ function lateLast(
   order: readonly number[],
   text: string,
   wrong: readonly WrongLine[],
+  isFixed: (line: string) => boolean,
 ): readonly number[] {
   const isWrong = new Set(wrong.map(({ line }) => line));
   const late = asksIn(text)
+    .filter(({ said }) => !isFixed(said))
     .map(({ line, below }) => [line, ...below.map((row) => row.line)])
     .filter((own) => own.some((line) => isWrong.has(line)))
     .flat();

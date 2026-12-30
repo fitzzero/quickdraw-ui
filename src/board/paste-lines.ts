@@ -3,7 +3,7 @@ import { tellBoard, type ToldBoard, withNames } from "#board/lines";
 import type { Drawn, Says } from "#board/paste";
 import { mainOf } from "#board/paste-places";
 import { sayWrong } from "#board/paste-read";
-import { clearer, inAnyOrder, isChange, meant, pagesWith } from "#board/paste-verbs";
+import { clearer, inAnyOrder, isChange, isStep, meant, pagesWith } from "#board/paste-verbs";
 import type { Lies } from "#board/rows";
 import { targetAtStep } from "#board/since";
 import { doneOf } from "#board/stroke";
@@ -34,7 +34,7 @@ export function byLines(
   const rows = rowsIn(named).map((row) => ({ ...row, text: unlisted(row.text) }));
   const least = rows.reduce((so, { indent }) => Math.min(so, indent), Infinity);
   const first = rows.filter(({ indent }) => indent === least);
-  if (!first.some((row) => isChange(row.text, tree, isMarked))) {
+  if (!first.some((row) => isChange(row.text, lies, isMarked))) {
     return undefined;
   }
   const lines = named.split("\n");
@@ -50,16 +50,19 @@ export function byLines(
     const drawn = change(tree, told.others);
     return { told, drawn, wrong: [...told.wrong, ...drawn.wrong] };
   };
-  let made = inAnyOrder(lines, tell);
+  // A step comes after all boxes anyway, and two that go after the same one come in the order of their lines.
+  const isFixed = (said: string): boolean => isStep(said, tree);
+  let made = inAnyOrder(lines, tell, isFixed);
   for (let next = moreClearly(lines, made); next; next = moreClearly(next, made)) {
-    made = inAnyOrder(next, tell);
+    made = inAnyOrder(next, tell, isFixed);
   }
   const { told, drawn, wrong } = made;
   if (wrong.length > 0) {
     return { says: sayWrong(text, wrong) };
   }
   const { beside } = told;
-  const words = beside.notes?.find(({ says }) => says !== null)?.id;
+  // A step stands nowhere on the board, so nobody can select it.
+  const words = beside.notes?.find(({ says, step }) => says !== null && !step)?.id;
   const picks = mainOf(drawn.did, drawn.tree) ?? words ?? Object.keys(beside.places ?? {})[0];
   return { changes: doneOf(drawn), beside, ...(picks !== undefined && { picks }) };
 }
