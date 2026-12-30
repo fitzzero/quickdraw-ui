@@ -11,7 +11,8 @@ import type {
   OnResolveResult,
   Plugin,
 } from "esbuild";
-import { about, type Esbuild, MADE_IN, MAIN, nameOf, OPTIONS, type Values } from "#node/esbuild";
+import { about, type Esbuild, MAIN, nameOf, OPTIONS, type Values } from "#node/esbuild";
+import { MADE_IN } from "#node/found";
 
 /** What stands in the place of the address of code that comes later. The page knows where that is by now (src/web/develop/changes.ts). */
 const LATER = "later:";

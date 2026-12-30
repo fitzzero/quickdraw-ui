@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { lineFor } from "#node/esbuild";
 import { App } from "#node/fixture";
-import { sourcesIn, usualHtml, withAddresses, withFirst, withLast } from "#node/html";
+import { findIn, type Found } from "#node/found";
+import { askedIn, sourcesIn, usualHtml, withAddresses, withFirst, withLast } from "#node/html";
 
 let app: App;
 beforeEach(() => {
@@ -28,8 +30,6 @@ it("an HTML file names what a browser gets, and that can be made of TypeScript",
   expect(sources(script("src/old.js"))).toEqual(["src/old.js"]);
   const own = `<link rel="stylesheet" href='../../src/board.css'>\n${script("../../src/board.ts")}`;
   expect(sources(own, "public/board/[id].html")).toEqual(["src/board.css", "src/board.ts"]);
-  // Nobody has it, and esbuild says that better.
-  expect(sources(script("src/none.js"))).toEqual(["src/none.js"]);
 });
 it("what is another site's, stands in `public` or in a remark stays as it is", () => {
   for (const one of [
@@ -46,10 +46,27 @@ it("what is another site's, stands in `public` or in a remark stays as it is", (
     expect(withAddresses(one, "index.html", app.folder, () => "/other")).toBe(one);
   }
 });
-it("a script of the app that is no module says what is missing", () => {
-  expect(() => sources(`<script src="main.js"></script>`)).toThrow(
+it("says where the mistake is when an HTML file asks for something that it can't have", () => {
+  const wrong = (html: string, files: Partial<Found> = {}): string => {
+    app.write("index.html", html);
+    const found = { ...findIn(app.folder), ...files };
+    try {
+      return askedIn(found).join();
+    } catch (error) {
+      return lineFor(error, "somewhere");
+    }
+  };
+  expect(wrong(`<script src="main.js"></script>`)).toBe(
     `index.html: the script "main.js" needs type="module"`,
   );
+  expect(wrong(script("src/none.js"))).toBe(`index.html: nobody has "src/none.js"`);
+  // An app without a file that runs first leaves that to us.
+  const own = { app: "src/app.ts", main: undefined };
+  expect(wrong("<title>Dinner</title>", own)).toBe(
+    `index.html: the pages need an element with id="app"`,
+  );
+  expect(wrong(`<main id='app'></main>`, own)).toBe("");
+  expect(wrong("<title>Dinner</title>", { ...own, main: "main.ts" })).toBe("");
 });
 it("each of them gets the address at which a browser finds it, and everything around it stays", () => {
   const html = `<p>main.js</p><script\n  type="module" src="main.js" async></script>`;

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
-import { type Esbuild, OPTIONS, type Values } from "#node/esbuild";
+import { type Esbuild, Mistake, OPTIONS, type Values } from "#node/esbuild";
 import type { Ground } from "#node/html";
 
 /** What an app says. */
@@ -17,14 +17,6 @@ export interface Said {
 }
 /** So long an app may take to say it, in milliseconds. */
 const PATIENCE = 10_000;
-/** A mistake in the app's own code, where it is. It looks like one of esbuild's. */
-export class Mistake extends Error {
-  readonly errors: readonly unknown[];
-  constructor(text: string, file: string, line: number) {
-    super(text);
-    this.errors = [{ text, location: { file, line } }];
-  }
-}
 
 /** This package, as this very program has it: src/ or dist/. */
 const HOME = resolve(import.meta.dirname, "..");
@@ -55,7 +47,7 @@ import(require("node:worker_threads").workerData);`;
 const ONLY_THERE =
   /\b(?:document|window|location|history|matchMedia|(?:local|session)Storage|HTMLElement|customElements|requestAnimationFrame) is not defined|'(?:get|set|remove)Item'/;
 /** What is wrong, and where in the app's own code. A package can have found it, and then it's whoever has called that. */
-function mistakeOf(error: unknown, folder: string): unknown {
+function mistakeOf(error: unknown, folder: string, app: string): Mistake {
   const { message, stack = "" } = error as Error;
   const places = [...stack.matchAll(/\(?((?:file:\/\/)?\/?[^\s()]+):(\d+):\d+\)?$/gm)];
   const own = places.flatMap(([, path = "", line]) => {
@@ -64,22 +56,20 @@ function mistakeOf(error: unknown, folder: string): unknown {
     const isOwn = !/^(?:\.\.|[\w-]+:)|node_modules/.test(file);
     return isOwn ? [[file, Number(line)] as const] : [];
   });
-  const [file, line] = own[0] ?? [];
+  const [file = app, line] = own[0] ?? [];
   const why = ONLY_THERE.test(message)
     ? `${message}. This file also runs without a browser, so that belongs into src/main.ts`
     : message;
-  return file === undefined || line === undefined
-    ? new Error(why)
-    : new Mistake(why, file.replaceAll("\\", "/"), line);
+  return new Mistake(why, file.replaceAll("\\", "/"), line);
 }
 
-/** Runs this code once, in a thread of its own, and hears what it says. */
-async function heard<T>(
+/** Which pages the app in this file has. It throws when there's a mistake in what runs before anybody goes to one. */
+export async function saidIn(
   esbuild: Esbuild,
   folder: string,
-  contents: string,
+  app: string,
   define: Values,
-): Promise<T> {
+): Promise<Said> {
   const { outputFiles } = await esbuild.build({
     ...{ ...OPTIONS, define, absWorkingDir: folder, outdir: "said", external: ["node:*"] },
     ...{
@@ -87,7 +77,7 @@ async function heard<T>(
       sourcesContent: false,
       sourceRoot: pathToFileURL(join(folder, "said/")).href,
     },
-    stdin: { contents, resolveDir: folder, sourcefile: ASKS, loader: "js" },
+    stdin: { contents: asks(app), resolveDir: folder, sourcefile: ASKS, loader: "js" },
     plugins: [
       {
         // The code of a page comes only when somebody goes there, so nobody needs it for this.
@@ -110,11 +100,11 @@ async function heard<T>(
   });
   let timer: NodeJS.Timeout | undefined;
   try {
-    return await new Promise<T>((then, fail) => {
+    return await new Promise((then, fail) => {
       thread.once("message", then);
-      thread.once("error", (error) => fail(mistakeOf(error, folder)));
-      thread.once("exit", () => fail(new Error("it waits for something that never comes")));
-      timer = setTimeout(fail, PATIENCE, new Error("it never comes to an end"));
+      thread.once("error", (error) => fail(mistakeOf(error, folder, app)));
+      thread.once("exit", () => fail(new Mistake("it waits for something that never comes", app)));
+      timer = setTimeout(fail, PATIENCE, new Mistake("it never comes to an end", app));
     });
   } finally {
     clearTimeout(timer);
@@ -122,10 +112,3 @@ async function heard<T>(
     rmSync(own, { recursive: true, force: true });
   }
 }
-/** Which pages the app in this file has. It throws when there's a mistake in what runs before anybody goes to one. */
-export const saidIn = (
-  esbuild: Esbuild,
-  folder: string,
-  app: string,
-  define: Values,
-): Promise<Said> => heard<Said>(esbuild, folder, asks(app), define);

@@ -1,8 +1,9 @@
 // The HTML around the pages of an app. Most apps write none, and then it's made here. And what an HTML file asks for by the name of its
 // source, it gets by the name that a build has given to that.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
-import { PUBLIC } from "#node/found";
+import { MAIN, Mistake } from "#node/esbuild";
+import { type Found, PUBLIC } from "#node/found";
 
 /** The color of the ground by day, and at night. */
 export type Ground = readonly [day: string, night: string];
@@ -81,9 +82,12 @@ function sourceIn(tag: string, html: string, folder: string): string | undefined
     if (file === undefined || file.startsWith(`${PUBLIC}/`)) {
       return undefined;
     }
-    throw new Error(`${html}: the script "${says}" needs type="module"`);
+    throw new Mistake(`the script "${says}" needs type="module"`, html);
   }
-  return file ?? (isThere(`${PUBLIC}/${named}`) ? undefined : named);
+  if (file === undefined && !isThere(`${PUBLIC}/${named}`)) {
+    throw new Mistake(`nobody has "${says}"`, html);
+  }
+  return file;
 }
 /** All files of the app that this HTML asks for: scripts and style sheets. `file` is where it stands. */
 export const sourcesIn = (html: string, file: string, folder: string): readonly string[] =>
@@ -114,3 +118,38 @@ export const withFirst = (html: string, first: string): string =>
 /** Puts something at the end of the head. */
 export const withLast = (html: string, last: string): string =>
   withAt(html, last, placeOf(html, /<\/head\b|<body\b|<div\b/i));
+
+/** What the HTML files of an app ask for. What its pages begin with isn't in there, because an HTML can also leave that to us. */
+export function askedIn({ folder, app, main, html, documents }: Found): readonly string[] {
+  const read = (file: string): string => readFileSync(join(folder, file), "utf8");
+  const isOurs = html !== undefined && app !== undefined && main === undefined;
+  if (isOurs && !/\sid\s*=\s*["']?app\b/i.test(read(html))) {
+    throw new Mistake('the pages need an element with id="app"', html);
+  }
+  const files = [...(html === undefined ? [] : [html]), ...documents.map(({ entry }) => entry)];
+  const all = files.flatMap((file) => sourcesIn(read(file), file, folder));
+  return [...new Set(all.filter((file) => app === undefined || file !== main))];
+}
+/** What one has to know for the HTML of an app. */
+export interface Around {
+  readonly found: Found;
+  readonly ground: Ground | undefined;
+  /** Where a browser finds what begins with this file. What runs first in the app is at `MAIN`. */
+  readonly at: ReadonlyMap<string, string>;
+}
+/** An HTML file as a browser gets it. Without `of`, it's the one around the pages of the app. */
+export function htmlOf(of: string, { found, ground, at }: Around): string {
+  const { folder, html, main } = found;
+  const file = of || html;
+  const first = of === "" ? at.get(MAIN) : undefined;
+  // An HTML of the app's own can name what runs first, and that's still for ours to begin.
+  const addressOf = (source: string): string | undefined =>
+    first !== undefined && source === main ? first : at.get(source);
+  const text =
+    file === undefined
+      ? usualHtml(folder, ground)
+      : withAddresses(readFileSync(join(folder, file), "utf8"), file, folder, addressOf);
+  return first === undefined || text.includes(`"${first}"`)
+    ? text
+    : withLast(text, `  <script type="module" src="${first}"></script>\n  `);
+}

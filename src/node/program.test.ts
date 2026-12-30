@@ -58,6 +58,19 @@ it("refuses what it doesn't know, so each of these can mean something one day", 
     expect(text, words).toContain("quickdraw-ui build ");
   }
 });
+it("makes finished files, and says how large they are or what is wrong", async () => {
+  const [ended, text] = await says("build");
+  expect([ended, text]).toEqual([
+    0,
+    expect.stringMatching(/^log: A page needs \d+\.\d KB, and \d+\.\d KB come later\.$/),
+  ]);
+  app.write("src/dish.ts", "export default {\n;");
+  app.write("src/home.ts", `import "./none";`);
+  expect(await says("build")).toEqual([
+    1,
+    `error: src/dish.ts:2: Expected identifier but found ";"\nsrc/home.ts:1: Could not resolve "./none"`,
+  ]);
+});
 it("says in one line when there's no app to show", async () => {
   app.remove("src");
   const [ended, text] = await says("dev");

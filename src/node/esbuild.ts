@@ -1,13 +1,19 @@
 // What all builds of an app have in common, whether somebody is still writing it or it's finished: the settings of esbuild, and one line
 // for each mistake. No app sets any of this.
-import type { BuildFailure, BuildOptions, Message, Plugin } from "esbuild";
+import type { BuildFailure, BuildOptions, Plugin } from "esbuild";
+import { type Environment, MADE_IN } from "#node/found";
 
 export type Esbuild = typeof import("esbuild");
 /** What stands in the code in the place of each value of the environment. */
 export type Values = Readonly<Record<string, string>>;
+/** An app, and who builds it. */
+export interface Given {
+  readonly esbuild: Esbuild;
+  readonly folder: string;
+  /** What is set outside of the app's own list of values. */
+  readonly environment: Environment;
+}
 
-/** Where all that is made lies. Its names say what is in a file, so a browser may keep each for good. */
-export const MADE_IN = "assets";
 /** What the code gets the address of, when it imports one. */
 const FILES = [
   ...["avif", "gif", "ico", "jpeg", "jpg", "png", "svg", "webp"],
@@ -49,23 +55,36 @@ export const about = (folder: string, main: string): Plugin => ({
   },
 });
 
-const isFailure = (error: unknown): error is BuildFailure =>
+/** A mistake that esbuild can't find. It says its place as those do that esbuild finds. */
+export class Mistake extends Error {
+  readonly errors: readonly Said[];
+  constructor(text: string, file: string, line?: number) {
+    super(text);
+    this.errors = [{ text, location: { file, line } }];
+  }
+}
+/** What we need of a message. */
+interface Said {
+  readonly text: string;
+  readonly location: { readonly file: string; readonly line?: number | undefined } | null;
+}
+const isFailure = (error: unknown): error is Pick<BuildFailure, "errors"> | Mistake =>
   error instanceof Error && "errors" in error && Array.isArray(error.errors);
 const inOneLine = (words: string): string => words.replaceAll(/\s+/g, " ").trim();
 /** What esbuild says, in one line with the file. `where` is the best guess when that doesn't say which one. */
-export function lineOf(
-  { location, text }: Pick<Message, "location" | "text">,
-  where: string,
-): string {
+export function lineOf({ location, text }: Said, where: string): string {
   if (location?.file.startsWith(`${OURS}:`)) {
     // Nobody has written that one. It only takes `app` out of the app's own file.
     return `${where}: there is no \`export const app = pages(...)\` in it`;
   }
-  return `${location ? `${location.file}:${location.line}` : where}: ${inOneLine(text)}`;
+  const { file = where, line } = location ?? {};
+  return `${file}${line === undefined ? "" : `:${line}`}: ${inOneLine(text)}`;
 }
-/** Why it doesn't work, in one line. */
-export function lineFor(error: unknown, where: string): string {
-  const [first] = isFailure(error) ? error.errors : [];
+/** Why it doesn't work: one line for each mistake. */
+export function linesFor(error: unknown, where: string): readonly string[] {
+  const all: readonly Said[] = isFailure(error) ? error.errors : [];
   const text = error instanceof Error ? error.message : String(error);
-  return first ? lineOf(first, where) : `${where}: ${inOneLine(text)}`;
+  return all.length > 0 ? all.map((one) => lineOf(one, where)) : [`${where}: ${inOneLine(text)}`];
 }
+/** Only the first of them. */
+export const lineFor = (error: unknown, where: string): string => linesFor(error, where)[0] ?? "";

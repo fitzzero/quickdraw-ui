@@ -1,0 +1,107 @@
+// The app of docs/develop.md, as somebody copies it into an empty folder: while they write it, and once it's finished.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, type Page, test } from "playwright/test";
+import { filesOn } from "../scripts/examples";
+import { Reader } from "./develop";
+import { Copy } from "./develop-copy";
+import { freeAddress, Host } from "./finished-host";
+import { PATIENT } from "./waits";
+
+test.use({ viewport: { width: 900, height: 600 } });
+
+const FILES = filesOn(readFileSync("docs/develop.md", "utf8"));
+/** Where the docs have the server. On this computer, that can be somebody else's. */
+const PORT = "4000";
+
+let copy: Copy;
+let api = "";
+/** What stands behind `quickdraw-ui dev` in the app's own package.json. */
+let words: readonly string[] = [];
+test.beforeAll(async () => {
+  api = await freeAddress();
+  const files = Object.entries(FILES).map(
+    ([name, text]) => [name, text.replace(PORT, new URL(api).port)] as const,
+  );
+  copy = new Copy(Object.fromEntries(files));
+  const { scripts } = JSON.parse(copy.read("package.json")) as { scripts: Record<string, string> };
+  expect(scripts).toEqual({ dev: `quickdraw-ui dev ${api}`, build: "quickdraw-ui build" });
+  words = [api];
+  copy.serve("server.ts");
+  const asks = async (): Promise<number> => (await fetch(`${api}/api/dishes`)).status;
+  await expect.poll(() => asks().catch(() => 0), PATIENT).toBe(200);
+});
+test.afterAll(() => copy.end());
+
+/** Goes to each page, and back. */
+async function goAround(page: Page, site: string): Promise<void> {
+  const [title, soup] = [page.getByRole("heading"), page.getByText("Cut all of it, and boil it.")];
+  const press = (name: string): Promise<void> =>
+    page.getByRole("link", { name, exact: true }).click();
+  await page.goto(site);
+  await expect(title).toHaveText("What do we eat tonight?");
+  await expect(page).toHaveTitle("Dishes");
+  await press("Soup");
+  await expect(soup).toBeVisible();
+  await expect(page).toHaveTitle("Soup");
+  await expect(page).toHaveURL(`${site}/dish/1`);
+  // As whoever gets this address from somebody.
+  await page.reload();
+  await expect(soup).toBeVisible();
+  await press("About");
+  await expect(title).toHaveText("We are hungry");
+  await page.goBack();
+  await expect(soup).toBeVisible();
+  await page.goBack();
+  await expect(title).toHaveText("What do we eat tonight?");
+  // What draws the page has come as well.
+  await expect(page.locator("canvas").first()).toBeAttached();
+}
+async function goNowhere(page: Page, site: string): Promise<void> {
+  expect((await page.goto(`${site}/dish/1/of/yours`))?.status()).toBe(404);
+  await expect(page.getByRole("heading")).toHaveText("There is nothing here");
+  await expect(page).toHaveTitle("Not found");
+}
+
+test("the app of the docs works while somebody writes it", async ({ page }) => {
+  await copy.start(...words);
+  const reader = new Reader(page);
+  await goAround(page, copy.site);
+  expect((await page.goto(`${copy.site}/dish/2`))?.status()).toBe(200);
+  const pancakes = page.getByText("Stir it, fry it, and turn it once.");
+  await expect(pancakes).toBeVisible();
+  // One word in the drawing, and it's there at once.
+  copy.save("src/drawing.ts", `link("About")`, `link("Us")`);
+  await expect(reader.link("Us")).toBeVisible();
+  await expect(pancakes).toBeVisible();
+  // `button` isn't one of the words that this file imports.
+  copy.save("src/drawing.ts", `link("Us")`, `button("Us")`);
+  await expect(reader.line).toHaveText("src/drawing.ts:4: button is not defined");
+  await expect(reader.link("Us")).toBeVisible();
+  copy.save("src/drawing.ts", `button("Us")`, `link("We")`);
+  await expect(reader.link("We")).toBeVisible();
+  await expect(reader.line).toHaveCount(0);
+  await expect(pancakes).toBeVisible();
+  expect([reader.mistakes, reader.told]).toEqual([[], []]);
+  await goNowhere(page, copy.site);
+  await copy.takeBack();
+  await copy.stop();
+});
+
+test("the finished files work at any host that sends the 404.html", async ({ page }) => {
+  expect(await copy.build()).toMatch(/^A page needs \d+\.\d KB, and \d+\.\d KB come later\.\n$/);
+  const host = new Host(join(copy.folder, "dist"), api);
+  await host.start();
+  const { mistakes } = new Reader(page);
+  const asked: string[] = [];
+  page.on("request", (request) => asked.push(new URL(request.url()).pathname));
+  await page.goto(host.site);
+  await expect(page.locator("canvas").first()).toBeAttached();
+  // Whatever the HTML names ahead is what the script asks for. So nobody loads it twice.
+  const scripts = asked.filter((path) => path.startsWith("/assets/"));
+  expect([scripts.length, new Set(scripts).size]).toEqual([3, 3]);
+  await goAround(page, host.site);
+  await goNowhere(page, host.site);
+  expect(mistakes).toEqual([]);
+  host.stop();
+});

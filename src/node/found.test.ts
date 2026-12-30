@@ -35,6 +35,10 @@ it("says what is missing in a folder without an app", () => {
   const { folder } = appWith({ "src/main.ts": "" });
   expect(() => findIn(folder)).toThrow(`There is no app in ${folder}. It needs a src/app.ts`);
 });
+it("nobody's own files stand where a browser keeps everything for good", () => {
+  const { folder } = appWith({ ...SEVERAL, "public/assets/logo.png": "" });
+  expect(() => findIn(folder)).toThrow("public/assets needs another name");
+});
 it("a value from outside counts more than one that somebody has written down", () => {
   const { folder } = appWith({ ".env": "PUBLIC_API=http://here\nPUBLIC_NAME='Two words' # why\n" });
   expect(environmentIn(folder, { PUBLIC_API: "http://there" })).toEqual({

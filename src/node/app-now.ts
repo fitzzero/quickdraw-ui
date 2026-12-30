@@ -1,11 +1,10 @@
 // An app as its files are now, for whoever develops it: its code, the HTML around its pages, and what an open page knows of the two. All
 // of that is made in memory, and nothing of it is ever a file. Which address gets what, develop.ts says.
-import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Bundles, type Made as Bundled, nameFor, withLately } from "#node/bundles";
-import { type Esbuild, KNOWN, lineFor, MAIN, type Values } from "#node/esbuild";
-import { type Environment, environmentIn, findIn, type Found, PLACES, valuesOf } from "#node/found";
-import { sourcesIn, usualHtml, withAddresses, withFirst, withLast } from "#node/html";
+import { type Esbuild, type Given, KNOWN, lineFor, MAIN, type Values } from "#node/esbuild";
+import { environmentIn, findIn, type Found, PLACES, valuesOf } from "#node/found";
+import { askedIn, htmlOf, withFirst } from "#node/html";
 import { isHalfWritten, Live } from "#node/live";
 import { type Said, saidIn } from "#node/ways";
 import { type Way, waysOf, wordsIn } from "#web/pages/address";
@@ -20,12 +19,6 @@ interface All extends Bundled {
   /** Nothing, for an app without pages. */
   readonly said: Said | undefined;
   readonly ways: readonly Way<string>[];
-}
-export interface Developing {
-  readonly esbuild: Esbuild;
-  readonly folder: string;
-  /** What is set outside of the app's own list of values. */
-  readonly environment: Environment;
 }
 /** What runs first in a page. What the app says there itself comes after that, because our script in the page has to know the app first. */
 export function mainFor({ app, main }: Pick<Found, "app" | "main">): string {
@@ -47,13 +40,13 @@ export class AppNow {
   readonly live: Live<All>;
   /** What is at each address, also what was in a build before this one. */
   readonly files = new Map<string, Uint8Array>();
-  private readonly about: Developing;
+  private readonly about: Given;
   private bundles: Bundles | undefined;
   /** What this one is for. For something else, there's a new one. */
   private bundlesFor = "";
 
   /** It throws when there's no app in this folder. */
-  constructor(about: Developing) {
+  constructor(about: Given) {
     this.about = about;
     const { app, html = "" } = findIn(about.folder);
     this.live = new Live({
@@ -67,7 +60,8 @@ export class AppNow {
     const { esbuild, folder, environment } = this.about;
     const found = findIn(folder);
     const values = valuesOf(environmentIn(folder, environment), "development");
-    const about = { begins: beginsOf(found), main: mainFor(found) };
+    const begins = [...(found.app === undefined ? [] : [MAIN]), ...askedIn(found)];
+    const about = { begins, main: mainFor(found) };
     const says = JSON.stringify([about, values]);
     if (!this.bundles || says !== this.bundlesFor) {
       await this.bundles?.close();
@@ -136,22 +130,6 @@ export class AppNow {
 
   // --- what a page gets
 
-  /** An HTML file as it is now, with the addresses of what it asks for. Without `of`, it's the one around the pages of the app. */
-  private htmlOf(of: string, { own: { at }, found, said }: All): string {
-    const { folder, html, main } = found;
-    const file = of || html;
-    const first = of === "" ? at.get(MAIN) : undefined;
-    // An HTML of the app's own can name what runs first, and that's still for ours to begin.
-    const addressOf = (source: string): string | undefined =>
-      first !== undefined && source === main ? first : at.get(source);
-    const text =
-      file === undefined
-        ? usualHtml(folder, said?.ground)
-        : withAddresses(readFileSync(join(folder, file), "utf8"), file, folder, addressOf);
-    return first === undefined || text.includes(`"${first}"`)
-      ? text
-      : withLast(text, `<script type="module" src="${first}"></script>\n  `);
-  }
   /**
    * What a page knows of its code. `of` is the document that it is, if it's none of the app's pages. Its HTML says what it can't begin
    * without, so when that is another one, it has to load anew.
@@ -161,7 +139,7 @@ export class AppNow {
     const isThere = last?.found.documents.some(({ entry }) => entry === of) === true;
     const document = isThere ? of : "";
     const about = {
-      ...{ of: document, root: last ? nameFor(this.htmlOf(document, last)) : "" },
+      ...{ of: document, root: last ? nameFor(htmlNow(document, last)) : "" },
       later: Object.fromEntries(last?.own.at ?? []),
       ...(mistake !== undefined && { mistake }),
     };
@@ -185,21 +163,14 @@ export class AppNow {
       return { html: withFirst(empty, first), isPage: true };
     }
     const isPage = last.said ? fits(last.ways, path) !== undefined : path === "/";
-    const html = withFirst(this.htmlOf(made.of, last), first);
+    const html = withFirst(htmlNow(made.of, last), first);
     return { html, isPage: isPage || document !== undefined };
   }
 }
+const htmlNow = (of: string, { own: { at }, found, said }: All): string =>
+  htmlOf(of, { found, ground: said?.ground, at });
 const fits = <T>(ways: readonly Way<T>[] = [], pathname: string): Way<T> | undefined =>
   ways.find((way) => wordsIn(way, { pathname, search: "" }));
-/** What the pages begin with, and each document of its own. What runs first in the app is asked for by `MAIN`, also when an HTML names it. */
-function beginsOf({ folder, app, main, html, documents }: Found): readonly string[] {
-  const files = [...(html === undefined ? [] : [html]), ...documents.map(({ entry }) => entry)];
-  const all = files.flatMap((file) =>
-    sourcesIn(readFileSync(join(folder, file), "utf8"), file, folder),
-  );
-  const theirs = all.filter((file) => app === undefined || file !== main);
-  return [...(app === undefined ? [] : [MAIN]), ...new Set(theirs)];
-}
 /** The first script of each page, src/web/develop/changes.ts. */
 export async function hearsWith(esbuild: Esbuild): Promise<string> {
   const { outputFiles } = await esbuild.build({

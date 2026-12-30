@@ -31,6 +31,8 @@ export const GOING: Files = Object.fromEntries(
 /** Whoever has started it can be gone all of a sudden, and nobody would stop it then. */
 const ENDS_WITH_US = `data:text/javascript,const own = process.ppid; setInterval(() => process.ppid === own || process.exit(), 1000).unref()`;
 
+const PROGRAM = "node_modules/@fitzzero/quickdraw-ui/bin/quickdraw-ui.js";
+
 export class Copy {
   readonly folder = realpathSync(mkdtempSync(join(tmpdir(), "quickdraw-develop-")));
   /** Where one opens it. */
@@ -39,6 +41,8 @@ export class Copy {
   said = "";
   private readonly was = new Map<string, string | undefined>();
   private program: ChildProcess | undefined;
+  /** The app's own server, when it has one in its folder. */
+  private server: ChildProcess | undefined;
   /** The number of the app as it is without any change. */
   private first = "";
 
@@ -64,17 +68,21 @@ export class Copy {
     mkdirSync(dirname(this.at(file)), { recursive: true });
     writeFileSync(this.at(file), text);
   }
+  /** Runs a file in the app's folder, and hears all that it says. */
+  private run(file: string, ...words: readonly string[]): ChildProcess {
+    const all = ["--import", ENDS_WITH_US, this.at(file), ...words];
+    const program = spawn(process.execPath, all, { cwd: this.folder });
+    program.stdout.on("data", (data: Buffer) => (this.said += String(data)));
+    program.stderr.on("data", (data: Buffer) => (this.said += String(data)));
+    return program;
+  }
   /** Comes back once it runs. When it runs already, it ends first, and has the same address afterwards. */
   async start(...words: readonly string[]): Promise<void> {
     await this.stop();
     const port = this.site === "" ? "0" : new URL(this.site).port;
-    const bin = this.at("node_modules/@fitzzero/quickdraw-ui/bin/quickdraw-ui.js");
-    const all = ["--import", ENDS_WITH_US, bin, "dev", ...words, "--port", port];
-    const program = spawn(process.execPath, all, { cwd: this.folder });
-    this.program = program;
     const before = this.said.length;
-    program.stdout.on("data", (data: Buffer) => (this.said += String(data)));
-    program.stderr.on("data", (data: Buffer) => (this.said += String(data)));
+    const program = this.run(PROGRAM, "dev", ...words, "--port", port);
+    this.program = program;
     // It says where one opens it, or why it doesn't run.
     const says = (): string => this.said.slice(before);
     await expect
@@ -98,7 +106,22 @@ export class Copy {
   }
   async end(): Promise<void> {
     await this.stop();
+    this.server?.kill();
     rmSync(this.folder, { recursive: true, force: true });
+  }
+  /** Starts the server that lies in the app's folder. */
+  serve(file: string): void {
+    this.server = this.run(file);
+  }
+  /** Makes finished files, and comes back with what the program says about them. */
+  async build(): Promise<string> {
+    const before = this.said.length;
+    const [ended] = (await once(this.run(PROGRAM, "build"), "close")) as readonly unknown[];
+    const said = this.said.slice(before);
+    if (ended !== 0) {
+      throw new Error(`The program ends with ${String(ended)}: ${said}`);
+    }
+    return said;
   }
   /** What a page would hear by now. */
   async made(): Promise<Made> {

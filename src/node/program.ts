@@ -3,8 +3,9 @@ import { realpathSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { AppNow, hearsWith } from "#node/app-now";
 import { behind } from "#node/behind";
+import { buildApp } from "#node/build";
 import { Develop } from "#node/develop";
-import { type Esbuild, lineFor } from "#node/esbuild";
+import { type Esbuild, linesFor } from "#node/esbuild";
 import { listen } from "#node/listening";
 import { MOMENT } from "#node/live";
 import { Watching } from "#node/watching";
@@ -123,6 +124,13 @@ async function develop({ esbuild, folder, version }: Asked, asked: Said): Promis
   console.log(`quickdraw-ui ${version} shows the app at ${addresses.join(" and ")}`);
   follow(app, folder);
 }
+async function build({ esbuild, folder }: Asked): Promise<void> {
+  const { first, later, doubts } = await buildApp({ esbuild, folder, environment: process.env });
+  doubts.forEach((line) => console.warn(line));
+  const inKb = (size: number): string => `${size.toFixed(1)} KB`;
+  const after = later > 0 ? `, and ${inKb(later)} come later` : "";
+  console.log(`A page needs ${inKb(first)}${after}.`);
+}
 
 /** Does what somebody has asked for, and says with which number the program ends. While it listens, it doesn't end by itself. */
 export async function run(asked: Asked): Promise<number> {
@@ -137,6 +145,10 @@ export async function run(asked: Asked): Promise<number> {
       await develop({ ...asked, folder }, said);
       return 0;
     }
+    if (said.word === "build") {
+      await build({ ...asked, folder });
+      return 0;
+    }
     if (said.word === undefined || said.word === "help") {
       console.log(HELP);
       return 0;
@@ -144,7 +156,8 @@ export async function run(asked: Asked): Promise<number> {
     throw new Unclear(`"${said.word}" is none of its words`);
   } catch (error) {
     const isUnclear = error instanceof Unclear;
-    console.error(isUnclear ? `${error.message}.\n\n${HELP}` : lineFor(error, "quickdraw-ui"));
+    const lines = isUnclear ? [`${error.message}.\n`, HELP] : linesFor(error, "quickdraw-ui");
+    console.error(lines.join("\n"));
     return 1;
   }
 }

@@ -19,6 +19,8 @@ export interface Found {
 }
 export type Environment = Readonly<Record<string, string | undefined>>;
 
+/** Where all that is made lies. Its names say what is in a file, so a browser may keep each for good. */
+export const MADE_IN = "assets";
 /** What goes to a browser as it is. */
 export const PUBLIC = "public";
 /** Values that somebody has written down, for this folder only. */
@@ -47,6 +49,11 @@ function documentsIn(folder: string): Found["documents"] {
 export function findIn(folder: string): Found {
   const first = (names: readonly string[]): string | undefined =>
     names.find((name) => existsSync(join(folder, name)));
+  if (existsSync(join(folder, PUBLIC, MADE_IN))) {
+    throw new Error(
+      `${PUBLIC}/${MADE_IN} needs another name. What we make stands at /${MADE_IN}, and a browser keeps all of that for good`,
+    );
+  }
   const [app, html] = [first(APP), first(HTML)];
   if (app === undefined && html === undefined) {
     throw new Error(
