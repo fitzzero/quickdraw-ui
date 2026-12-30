@@ -5,9 +5,12 @@ import { now } from "#board/follow";
 import { ownMoveOf } from "#board/since";
 import type { Change } from "#bones/act";
 import { around, entryAt, find, insideOf, isIn, join, whole } from "#bones/address";
+import { pointingInto } from "#bones/edit";
+import { canHaveLabel } from "#bones/fields";
 import { cleaned } from "#bones/names";
 import {
   type Box,
+  isMistake,
   isSame,
   isUsed,
   speaks,
@@ -15,6 +18,7 @@ import {
   statesOf,
   statesWith,
   type Tree,
+  WRONG,
 } from "#bones/tree";
 import { wayTo } from "#engine/nodes";
 
@@ -50,6 +54,8 @@ export interface Given {
   readonly canBeNone: boolean;
   /** It stands in a part that is used again. So one chooses its state in that part, and not here. */
   readonly isAgain?: boolean;
+  /** For a field: something is wrong with it right now. Code says it by the same word. */
+  readonly wrong?: true;
 }
 
 // --- what a box shows
@@ -58,9 +64,19 @@ const boxAt = (tree: Tree, path: string): Box =>
   whole(tree, entryAt(tree, path)?.box ?? { name: "" });
 /** Whether a box lies on top of its page. Where it's a part used again, that part can say so. */
 export const isOnTop = (tree: Tree, path: string): boolean => boxAt(tree, path).over !== undefined;
-/** What is written in the box at this address. */
-const allIn = (tree: Tree, path: string): readonly Box[] =>
-  insideOf(tree, boxAt(tree, path)).map((one) => whole(tree, one));
+/** What is written in the box at this address, or what can be wrong with it when it's a field. */
+function allIn(tree: Tree, path: string): readonly Box[] {
+  const box = boxAt(tree, path);
+  return canHaveLabel(box)
+    ? fieldWith(pointingInto(tree, path).flatMap((one) => (one.box.for === path ? one.box : [])))
+    : insideOf(tree, box).map((one) => whole(tree, one));
+}
+/**
+ * These texts are for a field. It has one more state as soon as one of them says what is wrong with it, and that's an addition: the
+ * field itself is always there.
+ */
+export const fieldWith = (texts: readonly Box[]): readonly Box[] =>
+  texts.some(isMistake) ? [{ name: "" }, { name: "", onlyIn: WRONG }] : [];
 
 /** What takes room in there, and doesn't lie on top. */
 const solidIn = (all: readonly Box[]): readonly Box[] =>
@@ -202,11 +218,14 @@ export function seeing(tree: Tree, states: States, path: string): States {
   const paths = [path];
   for (const at of paths) {
     const box = boxAt(tree, at);
-    const { over, near = [] } = box;
+    const { over, near = [], for: field = "" } = box;
     const needed = statesOf(box);
     const home = around(at);
     if (home === "") {
       continue;
+    }
+    if (isMistake(box) && !statesNow(tree, next, field).includes(WRONG)) {
+      next = choose(tree, next, field, WRONG);
     }
     const holding = needed.length === 0 ? [] : statesNow(tree, next, home);
     if (needed.some((one) => !holding.includes(one))) {
@@ -215,7 +234,7 @@ export function seeing(tree: Tree, states: States, path: string): States {
     // A menu belongs to its button as well, and stands there.
     const buttons = near.flatMap(({ side, to }) => (wayTo(side) ? to : []));
     const below = (over === undefined ? [] : [over, ...buttons]).map((one) => find(tree, one).path);
-    const others = [home, ...below];
+    const others = [home, ...below, ...(isMistake(box) ? [field] : [])];
     paths.push(...others.filter((one) => !paths.includes(one)));
   }
   return next;

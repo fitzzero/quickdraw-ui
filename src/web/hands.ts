@@ -4,7 +4,7 @@
 // then, and a screen reader says what it finds there.
 import { type Hands as Given, handsOf } from "#engine/given";
 import type { Point, Touched } from "#web/dressed";
-import { type FieldElement, fieldIn, isField, isMarked, outwards } from "#web/focus";
+import { type FieldElement, fieldIn, isField, isMarked, outwards, usedAt } from "#web/focus";
 import { Leaving } from "#web/leaving";
 import { Onward } from "#web/onward";
 import { Own } from "#web/own";
@@ -73,6 +73,8 @@ export class Hands {
   /** What a finger or the mouse went down on last. */
   private down: Down | undefined;
   private isDown = false;
+  /** Somebody has pressed the label of this. A browser presses it right after that. */
+  private labelled: Element | undefined;
   /** Somebody has used a finger last. So the keys that they press are those of a phone. */
   private isFinger = false;
   /** What had the focus when the key went down that somebody presses right now. */
@@ -244,14 +246,15 @@ export class Hands {
 
   private click(event: MouseEvent): void {
     const { target, detail } = event;
-    const { tops, down } = this;
+    const { tops, down, labelled } = this;
     const element = this.pressedBy(event);
     this.down = undefined;
-    // Enter and Space press nowhere, and neither does a screen reader.
-    tops.isByKey = detail === 0;
     if (!(target instanceof Element)) {
       return;
     }
+    // Enter and Space press nowhere, and neither does a screen reader. By a label, Safari says the same.
+    tops.isByKey = detail === 0 && target !== labelled;
+    this.labelled = usedAt(target);
     const front = tops.front();
     const before = front && tops.openedBy(front);
     // With the mouse, somebody can mark words in a row. That's no press.
@@ -275,7 +278,9 @@ export class Hands {
     const isStill = detail > 0 && hand && far(hand, [clientX, clientY]) < STILL;
     const hasGone = element?.isConnected && place && far(place, placeOf(element)) >= 1;
     const pressed = isStill && hasGone ? element : target;
-    return pressed instanceof Element ? pressed.closest(PRESSED) : undefined;
+    const used = pressed instanceof Element ? usedAt(pressed) : undefined;
+    // What a label is for gets a press of its own right after this one.
+    return used?.contains(pressed as Element) && used.matches(PRESSED) ? used : undefined;
   }
   private press(element: Element): void {
     this.tops.pressed = element;
@@ -313,23 +318,27 @@ export class Hands {
    */
   private keepField(event: MouseEvent): void {
     const { target, type } = event;
-    const button = target instanceof Element && !isField(target) ? target.closest(PRESSED) : null;
-    const isKept = type === "mousedown" ? this.isFinger : button?.matches(":disabled");
-    if (button && isKept && fieldIn(this.root)) {
+    const [field, used] = [fieldIn(this.root), target instanceof Element ? usedAt(target) : null];
+    const isKept = type === "mousedown" ? this.isFinger : used?.matches(":disabled");
+    // Nor does a press on the label of the field that has it.
+    const isOwn = used === field && target !== field;
+    if (field && (isOwn || (isKept && used?.matches(PRESSED)))) {
       event.preventDefault();
     }
   }
   /** While somebody holds something down, the mouse is on nothing else, wherever it goes. In a browser, that's the same. */
   private over(target: EventTarget | null): void {
     const held = this.isDown ? this.down?.element : undefined;
+    const isIt = (one: Element): boolean => !held || one.contains(held) || one === usedAt(held);
     const inside = target instanceof Element ? [...outwards(target, this.root)] : [];
-    const found = inside.filter(
-      (element) => element.matches(HOVERED) && (!held || element.contains(held)),
-    );
+    // On a label, it's also on what that is for.
+    const all = new Set([usedAt(inside[0]) ?? [], inside].flat());
+    const found = [...all].filter((element) => element.matches(HOVERED) && isIt(element));
     this.stage.touch({ hovered: found.flatMap((element) => this.spotOf(element) ?? []) });
   }
   private held(): Spot | undefined {
-    return this.stage.twin.boxAt(this.down?.element.closest(PRESSED));
+    const used = usedAt(this.down?.element);
+    return used?.matches(PRESSED) ? this.stage.twin.boxAt(used) : undefined;
   }
   private letGo({ type, pointerType }: PointerEvent): void {
     const { stage } = this;

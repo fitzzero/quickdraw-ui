@@ -2,7 +2,7 @@
 // compiler refuses most of that. But a dev server asks none, and a server can send something else than its type says. Only what watches a
 // page loads this.
 import type { Needed, Own } from "#bones/needs";
-import { isUsed } from "#bones/tree";
+import { isMistake, isUsed } from "#bones/tree";
 import { handsOf, isMarked, isObject, type Part, placeIn } from "#engine/given";
 import { canSort, type Cell } from "#engine/page";
 import { tableKit } from "#engine/table-kit";
@@ -48,6 +48,7 @@ export function whyBlank(part: Part, cell: Cell): string | undefined {
   return (
     whyNoText(cell, needed, value) ??
     whatLacks(cell, needed, value) ??
+    whyUnsaid(part, cell, value) ??
     (isLost ? UNSORTED : undefined)
   );
 }
@@ -79,6 +80,20 @@ function whyNoText({ box }: Cell, { own }: Needed, value: unknown): string | und
     ? undefined
     : `nobody can type in it, because its \`value\` is ${kindOf(typed)}. Give it text, such as \`\${count}\``;
 }
+/** Why nobody gets to know what is wrong with a field, although code says it. */
+function whyUnsaid({ list }: Part, { box, texts = [] }: Cell, value: unknown): string | undefined {
+  const wrong: unknown = handsOf(value).wrong ?? false;
+  if (typeof wrong !== "string") {
+    return typeof wrong === "boolean"
+      ? undefined
+      : `${UNSAID} its \`wrong\` is ${kindOf(wrong)}. Give it text, or \`true\``;
+  }
+  const hasText = texts.some((at) => isMistake((list.cells[at] as Cell).box));
+  return hasText || wrong.trim() === ""
+    ? undefined
+    : `${UNSAID} no text in the drawing is there for that, such as \`text("…").for("${box.name}").onlyIn("wrong")\``;
+}
+const UNSAID = "nobody gets to know what is wrong with it, because";
 function kindOf(value: unknown): string {
   if (value === null) {
     return "null";

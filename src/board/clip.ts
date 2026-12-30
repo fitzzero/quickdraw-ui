@@ -5,8 +5,9 @@ import { mapBox, now } from "#board/follow";
 import { entriesIn, entryAt, isIn, whole } from "#bones/address";
 import { withFacts, withInside } from "#bones/anew";
 import { change } from "#bones/change";
+import { forNobody } from "#bones/fields";
 import { writeText, writeWith } from "#bones/text";
-import { type Box, entriesOf, type Entry, type Tree } from "#bones/tree";
+import { type Box, entriesOf, type Entry, isMistake, type Tree, WRONG } from "#bones/tree";
 
 /** The text of a box and all that's in it. Whatever is `same as` something outside of it is spelled out. */
 export const clipOf = (tree: Tree, path: string): string =>
@@ -64,14 +65,12 @@ export function alone(tree: Tree, paths: readonly string[]): Tree {
   const arrows = tree.arrows
     .filter(({ from, to }) => comes(from) && comes(to))
     .map((arrow) => ({ ...arrow, from: at(arrow.from), to: at(arrow.to) }));
-  // Nothing is around it here, so there is no state that it could be there for.
+  // Nothing is around it here, so there is no state that it could be there for, but that of a field that comes along.
   // And what is outside of it can only be seen by the old addresses: a page can have a box with its own name.
-  const boxes = own.map(({ box, path }, k) =>
-    withFacts(
-      { ...mapBox(onItsOwn(box, path, isOwn), at), name: first[k] ?? box.name },
-      { onlyIn: undefined },
-    ),
-  );
+  const boxes = own.map(({ box, path }, k) => {
+    const one = { ...mapBox(onItsOwn(box, path, isOwn), at), name: first[k] ?? box.name };
+    return withFacts(one, { onlyIn: isMistake(one) ? WRONG : undefined });
+  });
   // On a page that comes along, everything means what is there, also the box that somebody copies. A menu can't stand at the
   // copy, which lies beside that page. And something can stand at a box of a part that nobody shows here.
   const there = (address: string): string =>
@@ -98,8 +97,12 @@ export function alone(tree: Tree, paths: readonly string[]): Tree {
     arrows: left,
   };
 }
-/** What lies over something that isn't here lies over all of this, and beside something that isn't here is nothing. */
-function onItsOwn(box: Box, top: string, isHere: (address: string) => boolean, isTop = true): Box {
+/**
+ * What lies over something that isn't here lies over all of this, and beside something that isn't here is nothing. Nor is a text for
+ * a field that isn't.
+ */
+function onItsOwn(all: Box, top: string, isHere: (address: string) => boolean, isTop = true): Box {
+  const box = all.for === undefined || isHere(all.for) ? all : forNobody(all);
   const { over, near, inside = [] } = box;
   const isOut = over !== undefined && !isHere(over);
   const beside = near?.filter(({ to }) => isHere(to));

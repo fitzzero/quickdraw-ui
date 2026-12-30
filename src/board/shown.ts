@@ -1,11 +1,19 @@
 // The boxes of one page on a board: their numbers and their addresses, which of them are there right now, and what they
 // say. That depends on what somebody looks at: which state each box shows, and what lies on top.
 import { isIn, join, nameIn, partAt } from "#bones/address";
-import { type Box, packedStates, speaks, statesOf, type Tree } from "#bones/tree";
+import { type Box, isMistake, packedStates, speaks, statesOf, type Tree, WRONG } from "#bones/tree";
 import type { Rect } from "#board/rect";
-import { type Given, givenFor, isThereIn, NO_STATES, type States } from "#board/states";
+import {
+  fieldWith,
+  type Given,
+  givenFor,
+  hasState,
+  isThereIn,
+  NO_STATES,
+  type States,
+} from "#board/states";
 import { type Says, saysOf as saidIn, startOf } from "#engine/columns";
-import { newPart, type Part } from "#engine/given";
+import { isWrong, newPart, type Part } from "#engine/given";
 import { type Cell, isLifted, type Page, prepareFor, wordsOf } from "#engine/page";
 import * as boxes from "#engine/table";
 import { bringTables, type Table } from "#engine/table-kit";
@@ -117,12 +125,17 @@ function givenOn(tree: Tree, page: Page, states: States): (Given | undefined)[] 
     }
   }
   const given: (Given | undefined)[] = [];
-  for (const { at } of page.cells) {
-    const all = inside[at] ?? [];
+  for (const { at, texts = [] } of page.cells) {
+    const all = inside[at] ?? fieldWith(texts.map((one) => cellAt(page, one).box));
     const shown = states.size > 0 ? states.get(writtenAt(at)) : undefined;
     const own = shown || all.some(({ onlyIn }) => onlyIn) ? givenFor(all, shown) : undefined;
     if (own) {
-      given[at] = isAgain(page, at) ? { ...own, isAgain: true } : own;
+      const isField = texts.length > 0 && hasState(own, WRONG);
+      given[at] = {
+        ...own,
+        ...(isField && { wrong: true }),
+        ...(isAgain(page, at) && { isAgain: true }),
+      };
     }
   }
   return given;
@@ -163,12 +176,14 @@ function show(page: Page, part: Part, over: string | undefined): void {
     if (up < 0 || !isShown(up)) {
       return up < 0;
     }
+    const isMeant = !isMistake(box) || isWrong(part.given[cell.field ?? -1]);
     if (!isLifted(cell)) {
-      return box.onlyIn === undefined || isThereIn(statesAt(part, up) ?? {}, box);
+      return box.onlyIn === undefined || (isMeant && isThereIn(statesAt(part, up) ?? {}, box));
     }
     const path = pathOf(page, at);
     const isOver = tops.some((one) => isIn(one, path));
-    return isOver || (isShown(within) && isAllOfState(page, part, cell));
+    const isIt = isMistake(box) ? isMeant : isAllOfState(page, part, cell);
+    return isOver || (isShown(within) && isIt);
   };
   for (const { at, box, holds } of page.cells) {
     isThere[at] = isShown(at);

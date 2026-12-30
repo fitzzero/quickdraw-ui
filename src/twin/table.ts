@@ -404,7 +404,7 @@ function tableRules({ cells }: Cells, table: Cell): string {
     ...rules,
   ].join("");
 }
-const WORDS = ":is(h1,h2,p,span,button,a)";
+const WORDS = ":is(h1,h2,p,label,span,button,a)";
 const OUTSIDE: Lines = [1, 1];
 /** In a grid, each of these would be a row of its own. So the box behind it has all the room that is left, and stands at the end. */
 const noSpacers = (around: string): string =>

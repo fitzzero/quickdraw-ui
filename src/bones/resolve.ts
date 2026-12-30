@@ -19,6 +19,7 @@ import {
   saidStates,
   sayLines,
   speaks,
+  statesOf,
   type Tree,
 } from "#bones/tree";
 
@@ -231,11 +232,12 @@ function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   }
 }
 /** A state is one of the box around it. A box at the top has none around it, so it's always there. */
-function* wrongOnlyIn({ name, onlyIn }: Box, around: Box | undefined): Generator<Mistake> {
-  const states = saidStates({ onlyIn });
-  const always = `"${name}" isn't in any box, so it can't be there only sometimes`;
-  const why =
-    states.length === 0 ? undefined : around ? states.map(wrongState).find(Boolean) : always;
+function* wrongOnlyIn(box: Box, around: Box | undefined): Generator<Mistake> {
+  const { name, onlyIn } = box;
+  const isAlone = !around && statesOf(box).length > 0;
+  const why = isAlone
+    ? `"${name}" isn't in any box, so it can't be there only sometimes`
+    : saidStates(box).map(wrongState).find(Boolean);
   if (why !== undefined) {
     yield [why, { onlyIn }];
   }

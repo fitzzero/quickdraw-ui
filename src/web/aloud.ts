@@ -7,12 +7,15 @@ import {
   type Come,
   type Held,
   type ListAt,
+  mistakesIn,
   newsIn,
   notesIn,
   sentenceOf,
   type Words,
   wordsIn,
 } from "#engine/aloud";
+import type { Part } from "#engine/given";
+import { heardName } from "#engine/heard";
 import { type Id, idOf, type List } from "#engine/list";
 import type { FieldElement } from "#web/focus";
 import type { Spot, Twin } from "#web/twin";
@@ -35,6 +38,12 @@ interface Message {
   readonly said: Map<string, string>;
 }
 type Note = readonly Words[];
+/** Something that is wrong by now, and that nobody has heard yet. */
+interface Fault {
+  readonly says: Words;
+  /** Somebody was in that field when it came. */
+  readonly isHere: boolean;
+}
 /** What somebody has written themselves. */
 interface Sent {
   readonly words: string;
@@ -60,6 +69,9 @@ export class Aloud {
   private readonly known: Set<string>;
   private readonly held: Held = new WeakMap();
   private messages: readonly Message[] = [];
+  /** All that is wrong right now, by the page or the row that it's in. */
+  private wrong: ReadonlyMap<Part, readonly Words[]>;
+  private faults: readonly Fault[] = [];
   private draft: Draft | undefined;
   private sent: readonly Sent[] = [];
   /** All that is still to say, as soon as it's quiet. */
@@ -71,6 +83,7 @@ export class Aloud {
     this.notes = [...notesIn(this.twin.part, this.listAt)];
     this.known = new Set(this.notes.map(plain));
     newsIn(this.twin.part, this.listAt, this.held);
+    this.wrong = this.wrongNow();
     place.setAttribute("role", "log");
     place.setAttribute("aria-live", "polite");
     place.setAttribute("aria-relevant", "additions");
@@ -122,6 +135,7 @@ export class Aloud {
       this.hear(own.id === undefined ? [] : [draft.same]);
       own.id ??= draft.same.id;
     }
+    this.fault();
     this.notes = [...notesIn(twin.part, listAt)];
     const there = new Set(this.notes.map(plain));
     for (const note of known) {
@@ -130,6 +144,39 @@ export class Aloud {
       }
     }
     this.wait();
+  }
+  private wrongNow(): ReadonlyMap<Part, readonly Words[]> {
+    const { part } = this.twin;
+    return new Map(part.list.hasMistakes ? mistakesIn(part, this.listAt) : []);
+  }
+  /** Finds what has gone wrong since somebody looked last. In a page or a row that has only come now, it was so before. */
+  private fault(): void {
+    const { wrong } = this;
+    this.wrong = this.wrongNow();
+    const isIn = (all: readonly Words[] = [], [name, words]: Words): boolean =>
+      all.some(([one, said]) => one === name && said === words);
+    const news = [...this.wrong].flatMap(([part, all]) => {
+      const before = wrong.get(part);
+      return before ? all.filter((one) => !isIn(before, one)) : [];
+    });
+    this.faults = [
+      ...this.faults.filter(({ says }) => isIn(this.wrong.get(says[2]), says)),
+      ...news.map((says) => ({ says, isHere: this.isIn(says) })),
+    ];
+  }
+  /** Whether somebody is in the field of such a text right now. */
+  private isIn([, , part, at]: Words): boolean {
+    const { field = -1 } = part.list.cells[at] ?? {};
+    return this.twin.fields.elementAt(part, field).matches(":focus");
+  }
+  /** Whoever has gone into that field since then has heard all about it. And whoever was in there knows which one it is. */
+  private aboutFault({ says, isHere }: Fault): readonly string[] {
+    const [, , part, at] = says;
+    const field = part.list.cells[part.list.cells[at]?.field ?? -1];
+    if (this.isIn(says)) {
+      return isHere ? [this.seen(says)] : [];
+    }
+    return [field ? heardName(part, field) : "", this.seen(says)];
   }
   private hear(all: readonly Message[]): void {
     this.messages = [...this.messages, ...all].slice(-MOST);
@@ -178,11 +225,12 @@ export class Aloud {
     for (const message of messages) {
       this.nowIn(message).forEach(([name, words]) => message.said.set(name, words));
     }
-    this.waiting = "";
+    [this.waiting, this.faults] = ["", []];
   }
   private left(): readonly string[] {
     const notes = this.notes.filter((note) => !this.known.has(plain(note)));
     const all = [
+      ...this.faults.map((one) => this.aboutFault(one)),
       ...notes.map((note) => note.map((one) => this.seen(one))),
       ...this.messages.map((one) => this.restOf(one)),
     ];

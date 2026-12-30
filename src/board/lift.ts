@@ -23,11 +23,12 @@ export interface Lifted {
 }
 /**
  * Whether a box can become a part. A page stands on the board itself, and one that shows a part has it already. A row that
- * nobody drew would be a box from then on, so it needs a name first.
+ * nobody drew would be a box from then on, so it needs a name first. And a text for a field is only for that one.
  */
 export function canLift(tree: Tree, path: string): boolean {
   const box = path.includes(".") ? entryAt(tree, path)?.box : undefined;
-  return box !== undefined && box.same === undefined && !isPart(box.kind) && !isUndrawn(box);
+  const isApart = box !== undefined && (box.same ?? box.for) === undefined;
+  return isApart && !isPart(box.kind) && !isUndrawn(box);
 }
 /**
  * Nothing comes back for what can't become a part. Nor when a page would look different after that: where another box shows this
