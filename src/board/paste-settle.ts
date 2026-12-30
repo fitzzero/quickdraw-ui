@@ -4,20 +4,32 @@ import { freeName } from "#board/fit";
 import { now } from "#board/follow";
 import { lookOn, type Read } from "#board/paste-read";
 import type { Change } from "#bones/act";
-import { isIn, join, nameIn } from "#bones/address";
+import { entryAt, isIn, join, nameIn, whole } from "#bones/address";
 import { none, withFacts, withInside } from "#bones/anew";
-import { listIn } from "#bones/edit";
+import { listIn, pointingInto } from "#bones/edit";
+import { canHaveLabel, forNobody } from "#bones/fields";
 import { pointsOf, type Seek, whyNoRest } from "#bones/resolve";
-import { type Box, type Near, statesOf, type Tree } from "#bones/tree";
+import {
+  type Box,
+  type Entry,
+  isMistake,
+  type Near,
+  packedStates,
+  saidStates,
+  statesOf,
+  type Tree,
+  WRONG,
+} from "#bones/tree";
 
 /** Knows where each box of the text is on the board after this, and what it can say about its place there. */
 export class Settler {
   private readonly text: Read;
   private readonly moved: ReadonlyMap<string, string>;
   private readonly look: Seek;
+  private readonly tree: Tree;
 
   constructor(tree: Tree, text: Read, moved: ReadonlyMap<string, string>) {
-    [this.text, this.moved, this.look] = [text, moved, lookOn(tree)];
+    [this.tree, this.text, this.moved, this.look] = [tree, text, moved, lookOn(tree)];
   }
   /** The address on the board of a box in the text, or of one that was there before. */
   at(address: string): string {
@@ -36,7 +48,10 @@ export class Settler {
       said !== undefined && statesOf({ onlyIn: said }).every((one) => known.has(one))
         ? said
         : undefined;
-    const onlyIn = isOwn ? (state ?? written) : (written ?? state);
+    const there = isOwn ? (state ?? written) : (written ?? state);
+    // What is wrong with a field that comes along is there with that one.
+    const all = [...saidStates({ onlyIn: there }), ...(isMistake(box) ? [WRONG] : [])];
+    const onlyIn = packedStates(all);
     const canRest = !box.rest || !home || whyNoRest(box, home) === undefined;
     const own = withFacts(box, {
       ...(onlyIn !== undefined && { onlyIn }),
@@ -50,11 +65,31 @@ export class Settler {
     const path = this.at(was);
     const over = box.over ?? loose.over;
     const near = [...(box.near ?? []), ...(loose.near ?? [])];
-    return withFacts(box, {
+    const address = box.for ?? loose.for;
+    const field = address === undefined ? undefined : this.field(box, address, path);
+    const text = address === undefined ? box : { ...box, for: field ?? address };
+    return withFacts(field === undefined ? forNobody(text) : text, {
       ...(over !== undefined && { over: this.under(over, path) }),
       ...(near.length > 0 && { near: this.beside(near, path) }),
       ...(box.same !== undefined && { same: this.at(box.same) }),
     });
+  }
+  /**
+   * The field on its page that a text is for. When the same text is there already, this one is a copy of that, and for nobody: one
+   * would hear the name of that field twice.
+   */
+  private field(box: Box, address: string, path: string): string | undefined {
+    const [to, own] = [this.found(address, path), entryAt(this.text.tree, address)];
+    if (to === undefined) {
+      return undefined;
+    }
+    // One of the text comes along. Any other one is on the board already.
+    const tree = own ? this.text.tree : this.tree;
+    const field = own ?? entryAt(tree, to);
+    const isTwin = ({ box: one }: Entry): boolean =>
+      one.for === to && one.words === box.words && isMistake(one) === isMistake(box);
+    const isCopy = !own && pointingInto(tree, to).some(isTwin);
+    return field && canHaveLabel(whole(tree, field.box)) && !isCopy ? to : undefined;
   }
   /** What it stands beside there, or nothing at all. */
   private beside(near: readonly Near[], path: string): readonly Near[] | undefined {

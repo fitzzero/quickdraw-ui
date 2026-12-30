@@ -1,7 +1,7 @@
 // What somebody hears who can't see the page: what a box is called, and which boxes say nothing at all. A drawing has a name
 // for each box, and that helps where its words are only a sign, such as ☰. Every player asks here, and whatever watches a page.
 import { isPicture } from "#bones/place";
-import { isUsed, speaks } from "#bones/tree";
+import { isMistake, isUsed, speaks } from "#bones/tree";
 import { handsOf, newPart, type Part, rowsOf, take } from "#engine/given";
 import { type Cell, type Cells, isLifted } from "#engine/page";
 import { sketchOf } from "#engine/sketch";
@@ -15,10 +15,29 @@ export const isPlainName = (name: string): boolean =>
     name,
   );
 
-/** What a box is called: as code says, or by its own words, or else as in the drawing. */
-export function heardName({ given, words }: Part, { at, box }: Cell): string {
-  const { called = words[at] } = handsOf(given[at]);
-  return called !== undefined && isSpoken(called) ? called : box.name;
+/** Whether a text is the label of its field: it stands before that, and it isn't there only while something is wrong. */
+export const isLabel = ({ at, field = -1, box }: Cell): boolean => at < field && !isMistake(box);
+/** The texts for a field that say something right now: its labels, and all others, such as a hint or what is wrong with it. */
+export function textsFor(
+  { list: { cells }, isThere, words }: Part,
+  { texts = [] }: Cell,
+): readonly [labels: readonly Cell[], others: readonly Cell[]] {
+  const all = texts
+    .filter((at) => isThere[at] === true && isSpoken(words[at]))
+    .map((at) => cells[at] as Cell);
+  return [all.filter(isLabel), all.filter((one) => !isLabel(one))];
+}
+/** What a box is called: as code says, or by its label, or by its own words, or else as in the drawing. */
+export function heardName(part: Part, cell: Cell): string {
+  const { at, box, texts } = cell;
+  const [own, labels] = [part.words[at] ?? "", texts ? textsFor(part, cell)[0] : []];
+  const { called = own } = handsOf(part.given[at]);
+  if (labels.length > 0 && called === own) {
+    // The words of a field are only an example of what stands there.
+    const more = box.kind !== "field" && isSpoken(own) ? [own] : [];
+    return [...labels.map((one) => part.words[one.at]), ...more].join(" ");
+  }
+  return isSpoken(called) ? called : box.name;
 }
 /** Whether what stands in a box says something. Then nobody has to say it for the box once more. */
 export const isToldInside = ({ list, isThere, words }: Part, { at, end }: Cell): boolean =>

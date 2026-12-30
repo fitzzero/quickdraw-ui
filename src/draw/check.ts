@@ -64,14 +64,16 @@ type Wrong<N extends string> =
   | (N extends `${string}${"." | ":" | "," | "/" | "->" | '"'}${string}`
       ? `${N}: ${typeof HAS_A_MARK}`
       : never);
-/** A slash before the address says that the box stands beside the other one. */
+/** A slash before the address says that the box stands beside the other one, and a colon that it's a text for a field. */
 type Own<N extends string, B> =
   B extends Drawn<unknown, infer F, unknown>
     ? F extends `near ${infer A}`
       ? `${N} -> /${A}`
-      : F extends `${"over" | "to" | "same as"} ${infer A}`
-        ? `${N} -> ${A}`
-        : never
+      : F extends `for ${infer A}`
+        ? `${N} -> :${A}`
+        : F extends `${"over" | "to" | "same as"} ${infer A}`
+          ? `${N} -> ${A}`
+          : never
     : never;
 
 /** An address with whatever it leaves out between its names. */
@@ -86,16 +88,54 @@ type Outer<M, All = M> = M extends string
     ? M
     : never
   : never;
-type Lost<P, Q> = Q extends `${infer From} -> ${infer A}`
+type Lost<P, Q, W> = Q extends `${infer From} -> ${infer A}`
   ? A extends `/${infer B}`
     ? Missed<P, From, B> | Beside<Outer<Fits<P, B>>, From, B>
-    : Missed<P, From, A>
+    : A extends `:${infer B}`
+      ? NoField<Filled<W>, From, B>
+      : Missed<P, From, A>
   : Q;
 type Missed<P, From extends string, A extends string> = [Fits<P, A>] extends [never]
   ? `${From} -> ${A}: there is no such box`
   : [Outer<Fits<P, A>>] extends [never]
     ? `${From} -> ${A}: two boxes are called that`
     : never;
+/** The addresses of everything that a text can be for. What a part is that is used again, only running code knows. */
+type Filled<B> =
+  B extends Drawn<unknown, unknown, infer In>
+    ? {
+        [N in keyof In]: Broken<In[N]> extends true
+          ? never
+          :
+              | (In[N] extends Drawn<"field" | "toggle" | "part"> ? Text<N> : never)
+              | `${Text<N>}.${Filled<In[N]>}`;
+      }[keyof In]
+    : never;
+/** The address of the box around another one. */
+type Around<A, Before extends string = ""> = A extends `${infer N}.${infer R}`
+  ? Around<R, Before extends "" ? N : `${Before}.${N}`>
+  : Before;
+/** The fields with that name that are the nearest to a text: in the same box, or in one around it. */
+type Nearest<P, Home, A extends string> = Home extends ""
+  ? Fits<P, A>
+  : [Fits<Extract<P, `${Home & string}.${string}`>, A>] extends [never]
+    ? Nearest<P, Around<Home>, A>
+    : Fits<Extract<P, `${Home & string}.${string}`>, A>;
+type NoField<P, From extends string, A extends string> = A extends P
+  ? never
+  : [Fits<P, A>] extends [never]
+    ? `${From} -> ${A}: there is no such field or switch${Known<P>}`
+    : [Outer<Nearest<P, Around<From>, A>>] extends [never]
+      ? `${From} -> ${A}: two of them are called that`
+      : never;
+/** Which ones there are. */
+type Known<P> = [P] extends [never] ? "" : `, only ${Listed<LastOf<P>>}`;
+type LastOf<A> = A extends `${string}.${infer R}` ? LastOf<R> : A;
+type Listed<U, So extends string = ""> = [U] extends [never]
+  ? So
+  : One<U> extends infer L extends string
+    ? Listed<Exclude<U, L>, So extends "" ? L : `${L}, ${So}`>
+    : So;
 type Beside<Other, From extends string, A extends string> = From extends `${Text<Other>}.${string}`
   ? `${From} -> ${A}: ${typeof IS_INSIDE}`
   : never;
@@ -112,7 +152,7 @@ type Missing<L extends string> = { readonly [M in L]: true };
 
 type Whole<D> = Drawn<"whole", never, D>;
 /** The boxes as they are, or the sentence that says what is wrong with them. */
-export type Right<D, L = Lost<Paths<Whole<D>>, Points<Whole<D>>>> = {
+export type Right<D, L = Lost<Paths<Whole<D>>, Points<Whole<D>>, Whole<D>>> = {
   [N in keyof D]: [Mine<L, Text<N>>] extends [never] ? D[N] : Missing<Text<One<Mine<L, Text<N>>>>>;
 };
 /** The boxes at the top: screens, or the parts of a back end. */

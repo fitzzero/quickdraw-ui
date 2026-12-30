@@ -31,9 +31,11 @@ export function sizesOf(look: Full): object {
     pressed: _pressed,
     off: _off,
     on: _on,
+    // Its edge gets thicker, and that's a size.
+    wrong: { line: wrong },
     ...sizes
   } = look;
-  return sizes;
+  return { ...sizes, wrong };
 }
 
 /** How far apart two colors are for the eye, as WCAG counts it. */

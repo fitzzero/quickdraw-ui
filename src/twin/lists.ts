@@ -1,8 +1,9 @@
 // What a list says to whoever can't see it, and how many of its rows a page begins with. When those are the rows of a table, or stand
 // in its columns, the table says all of that (roles.ts).
+import type { Item } from "#draw/needs";
 import { isOn, type Part, rowsOf } from "#engine/given";
 import { isMute } from "#engine/heard";
-import { isLong } from "#engine/list";
+import { idOf, isLong, keyIn } from "#engine/list";
 import { type Cell, type Cells, isInHanging } from "#engine/page";
 import { tableKit } from "#engine/table-kit";
 
@@ -28,6 +29,9 @@ export const isLinedUp = ({ rows, column }: Cell): boolean => {
   const [first] = rows?.cells ?? [];
   return (column ?? first?.lined ?? first?.isBetween) !== undefined;
 };
+
+/** The key of a row, for whoever has no list but only its items. */
+export const keyOf = (home: Part, item: Item): string => keyIn(home, idOf(item));
 
 /** So many rows of a long list are in a page as text: more than most screens show at once. */
 export const FIRST = 24;

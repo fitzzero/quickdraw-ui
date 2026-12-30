@@ -32,7 +32,7 @@ export interface Shades {
   readonly names: Color;
   readonly ink: Color;
   /** What somebody can press. Its edge is all that says so. */
-  readonly press: Required<Omit<Colors, "off" | "on">>;
+  readonly press: Required<Omit<Colors, "off" | "on" | "wrong">>;
   /** The tab that one is on. */
   readonly on: Omit<Off, "edge">;
   /** What nobody can use right now. */
@@ -61,7 +61,8 @@ function sideOf({ own = {}, ...shades }: Shades): Side {
     ...{ service: drawn, database: drawn, files: drawn, queue: drawn, job: drawn, external: drawn },
     button: { ...press, off, on: isOn },
     link: { fill: NONE, edge: press.edge, ink: press.ink, off: { ...off, fill: NONE }, on: isOn },
-    field: open,
+    // There's no color for what is wrong. So its thicker edge is as strong as the words.
+    field: { ...open, wrong: { fill: ground, edge: ink, ink } },
     toggle: { ...open, pressed: press.pressed },
   };
   const paper = { ground, board, shade, ink, hint: names, ring: hand, mark: pale(hand) };

@@ -4,6 +4,7 @@ import type * as TypeScript from "typescript";
 import { IS_SMALL, isSmall } from "#bones/names";
 import { inOrder } from "#bones/resolve";
 import type { ReadLines, WrongLine } from "#bones/text";
+import { TAKES } from "#bones/takes";
 import { type Arrow, type Box, PLACES, type Tree } from "#bones/tree";
 import { nearestOf } from "#bones/words";
 import * as words from "#draw/draw";
@@ -56,13 +57,16 @@ const NUMBER = (value: unknown): boolean => typeof value === "number";
 const WORDS = (value: unknown): boolean => typeof value === "string";
 const SIDE = (value: unknown): boolean => value === "left" || value === "right";
 const PLACE = (value: unknown): boolean => PLACES.some((place) => place === value);
-const TAKES: Readonly<Record<string, Spec>> = Object.assign(Object.create(null), {
+const TYPED = (value: unknown): boolean => TAKES.some((takes) => takes === value);
+const VALUES: Readonly<Record<string, Spec>> = Object.assign(Object.create(null), {
   wide: { min: 1, checks: [NUMBER] },
   high: { min: 1, checks: [NUMBER] },
   lines: { min: 1, checks: [NUMBER] },
   linesUpTo: { min: 1, checks: [NUMBER] },
   thick: { min: 1, checks: [NUMBER] },
   over: { min: 1, checks: [WORDS] },
+  for: { min: 1, checks: [WORDS] },
+  takes: { min: 1, checks: [TYPED] },
   at: { min: 1, checks: [PLACE] },
   onlyIn: { min: 1, checks: [WORDS] },
   turned: { min: 2, checks: [NUMBER, SIDE] },
@@ -232,7 +236,7 @@ class Reader {
     if (values.includes(undefined)) {
       return from;
     }
-    const spec = Object.hasOwn(TAKES, name) ? TAKES[name] : undefined;
+    const spec = Object.hasOwn(VALUES, name) ? VALUES[name] : undefined;
     const bad = spec ? values.findIndex((one, at) => spec.checks[at]?.(one) !== true) : -1;
     if (bad !== -1 || (spec && values.length < spec.min)) {
       const culprit = bad === -1 ? undefined : given[bad];

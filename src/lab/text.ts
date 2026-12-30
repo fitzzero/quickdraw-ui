@@ -4,7 +4,7 @@ import { statesNow } from "#board/states";
 import { join, partOf, whole, writtenAt } from "#bones/address";
 import { withFacts } from "#bones/anew";
 import { writeText } from "#bones/text";
-import { type Box, statesOf, type Tree } from "#bones/tree";
+import { type Box, isMistake, statesOf, type Tree, WRONG } from "#bones/tree";
 import { aloneFor, isOtherPart, looksFor } from "#lab/alone";
 import type { Look } from "#lab/looks";
 import { appOf, type Drawings, isForPhone } from "#lab/pieces";
@@ -67,10 +67,11 @@ function seen(within: In, box: Box, { written, path }: Where): Box {
   }
   const now = statesNow(tree, look.states, at);
   const isThere = (kid: Box): boolean => {
-    const { over, onlyIn } = whole(tree, kid);
-    const states = statesOf({ onlyIn });
-    const isOpen = over === undefined || look.open.includes(join(at, kid.name));
-    return states.length === 0 ? isOpen : states.every((one) => now.includes(one));
+    const own = whole(tree, kid);
+    const states = statesOf(own);
+    const isOpen = own.over === undefined || look.open.includes(join(at, kid.name));
+    const isMeant = !isMistake(own) || statesNow(tree, look.states, own.for ?? "").includes(WRONG);
+    return isMeant && (states.length === 0 ? isOpen : states.every((one) => now.includes(one)));
   };
   const inside = (partOf(tree, box).inside ?? []).filter(isThere).map((kid) => {
     const { name } = kid;
@@ -79,16 +80,16 @@ function seen(within: In, box: Box, { written, path }: Where): Box {
   const { inside: _inside, ...facts } = all;
   return { ...facts, name: box.name, ...(inside.length > 0 && { inside }) };
 }
-/** Whatever lies over another one, or stands at it, still does, unless that one isn't there. */
+/** Whatever lies over another one, stands at it or is for it still does so, unless that one isn't there. */
 function placed(box: Box, places: In["places"]): Box {
-  const { over, near = [], inside } = box;
+  const { over, near = [], for: field, inside } = box;
   const beside = near.flatMap(({ to, ...one }) => {
     const now = places.get(to);
     return now === undefined ? [] : [{ ...one, to: now }];
   });
   return {
     ...withFacts(box, {
-      over: over && places.get(over),
+      ...{ over: over && places.get(over), for: field && places.get(field) },
       near: beside.length > 0 ? beside : undefined,
     }),
     ...(inside && { inside: inside.map((kid) => placed(kid, places)) }),

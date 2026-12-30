@@ -3,7 +3,16 @@
 import type { Change } from "#bones/act";
 import { entryAt, isIn, whole } from "#bones/address";
 import { pointingInto } from "#bones/edit";
-import { type Box, entries, type Entry, isSame, type Kind, speaks, type Tree } from "#bones/tree";
+import {
+  type Box,
+  entries,
+  type Entry,
+  type Facts,
+  isSame,
+  type Kind,
+  speaks,
+  type Tree,
+} from "#bones/tree";
 import { mapBox } from "#board/follow";
 import { isGiven } from "#board/labels";
 import { ledAlike } from "#board/led-alike";
@@ -186,7 +195,9 @@ function empty(work: Work, path: string): void {
   }
 }
 /** With these, a box holds on to another one. */
-const HOLDS = ["over", "near", "same"] as const;
+const HOLDS = ["over", "near", "same", "for"] as const;
+const heldBy = (box: Box): Facts =>
+  Object.fromEntries(HOLDS.flatMap((fact) => (box[fact] === undefined ? [] : [[fact, box[fact]]])));
 /** Whoever has something from in there has it from the part now, and arrows begin and end there. */
 function leadToPart(work: Work, part: string, path: string): void {
   const inPart = (address: string): string =>
@@ -194,9 +205,9 @@ function leadToPart(work: Work, part: string, path: string): void {
   // Whatever stands at the box itself, or leads to it, means its place on this page.
   const inside = (address: string): string => (address === path ? address : inPart(address));
   for (const { path: at, box: user } of pointingInto(work.tree, path)) {
-    const { over, near, same } = mapBox(user, inside);
-    if (!isIn(at, path) && !isSame([over, near, same], [user.over, user.near, user.same])) {
-      work.set(at, { ...(over && { over }), ...(near && { near }), ...(same && { same }) });
+    const [is, was] = [mapBox(user, inside), user].map(heldBy);
+    if (is && !isIn(at, path) && !isSame(is, was)) {
+      work.set(at, is);
     }
   }
   const { arrows } = work.tree;

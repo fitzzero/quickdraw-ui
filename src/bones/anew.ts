@@ -29,12 +29,16 @@ export function withFacts(box: Box, facts: Changed): Box {
 /** The box with other boxes in it. */
 export const withInside = (box: Box, inside: readonly Box[]): Box =>
   withFacts(box, { inside: inside.length === 0 ? undefined : inside });
-/** The box with every address in it written anew. */
-export const withAddresses = (box: Box, anew: (address: string) => string): Box =>
+/** The box with every address in it written anew. `isField` says that a text is for that one. */
+export const withAddresses = (
+  box: Box,
+  anew: (address: string, isField?: boolean) => string,
+): Box =>
   withFacts(box, {
     ...(box.over !== undefined && { over: anew(box.over) }),
     ...(box.near && { near: box.near.map((one) => ({ ...one, to: anew(one.to) })) }),
     ...(box.same !== undefined && { same: anew(box.same) }),
+    ...(box.for !== undefined && { for: anew(box.for, true) }),
   });
 
 type Boxes = readonly Box[];

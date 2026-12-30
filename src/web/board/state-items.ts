@@ -37,8 +37,10 @@ export function statesOfPicked(surface: Surface, field: Pick<Field, "ask">): Ite
   );
   const always = itemFor("Always there", "always", () => surface.make(alwaysThere(picked)));
   return {
-    ...{ icon: "states", says: "States", isSlim: true, isOff: !isHome && !isLate, isList: true },
-    opens: [...(isHome ? [...states, news] : []), ...(isLate ? [always] : [])],
+    ...{ icon: "states", says: "States", isSlim: true, isList: true },
+    isOff: !isHome && !isLate && states.length === 0,
+    // Nobody can draw anything in a field. It only has the state of a text that says what is wrong with it.
+    opens: [...states, ...(isHome ? [news] : []), ...(isLate ? [always] : [])],
   };
 }
 /** Somebody has typed how the new state is called. What was in the box goes along in the same step, and then it's empty. */

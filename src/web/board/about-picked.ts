@@ -1,5 +1,6 @@
 // Everything there is to say about the selected box right now: what the drawing says about it, and what the board knows besides.
 import { aboutBox, thereIn } from "#board/about";
+import { aboutField } from "#board/adjust-field";
 import { canStandAt } from "#board/adjust-place";
 import { othersOf } from "#web/board/changes";
 import type { AboutBox } from "#web/board/layer";
@@ -18,6 +19,7 @@ export function aboutPicked(surface: Surface): AboutBox | undefined {
   return about && there
     ? {
         ...{ about, remark: remarkOf(surface, picked)?.says ?? "", part: partOfPicked(surface) },
+        field: laid && aboutField(laid, picked),
         canStand: (spots) => canStandAt(there, spots),
         ...{ hasOthers: othersOf(surface) !== undefined, made: asPart(surface) },
       }

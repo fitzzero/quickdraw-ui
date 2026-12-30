@@ -5,6 +5,7 @@ import type { Change } from "#bones/act";
 import { around, entriesIn, entryAt, isIn, join, nameIn, whole } from "#bones/address";
 import { change } from "#bones/change";
 import { listIn, pointingInto } from "#bones/edit";
+import { forNobody } from "#bones/fields";
 import {
   type Arrow,
   type Box,
@@ -12,6 +13,7 @@ import {
   type Entry,
   type Facts,
   isForPages,
+  isMistake,
   isSame,
   type Tree,
 } from "#bones/tree";
@@ -181,10 +183,10 @@ function pour(work: Work, part: string, { path: home, box: user }: Entry): void 
   letGo(work, part);
   // They go one by one, and none can lie over another one that is still there, or stand beside it.
   const tied = entriesIn(work.tree, part).filter(
-    ({ path, box }) => path !== part && (box.over !== undefined || box.near),
+    ({ path, box }) => path !== part && (box.over ?? box.near ?? box.for) !== undefined,
   );
   for (const { path } of tied) {
-    work.set(path, {}, ["over", "near"]);
+    work.set(path, {}, ["over", "near", "for"]);
   }
   work.set(home, {}, ["same", ...LENT]);
   work.set(home, ownOf(before, home));
@@ -201,21 +203,26 @@ function pour(work: Work, part: string, { path: home, box: user }: Entry): void 
   connect(work, arrows, new Map([[part, home]]));
 }
 /** What a part says that nobody else can say who repeats it. In another box, it can't be a screen with words. */
-function ownOf({ kind, words, example, on, disabled, lines, row }: Box, home: string): Facts {
+function ownOf(box: Box, home: string): Facts {
+  const { kind, words, example, on, disabled, lines, takes, row } = box;
   const isBox = kind === "screen" && home.includes(".");
   const says = {
     ...{ ...(kind && { kind }), ...(words !== undefined && { words }) },
     ...{ ...(example && { example }), ...(on && { on }), ...(disabled && { disabled }) },
-    ...(lines !== undefined && { lines }),
+    ...{ ...(lines !== undefined && { lines }), ...(takes && { takes }) },
   };
   return { ...(!isBox && says), ...(row && { row }) };
 }
-/** In its new home, a box of a part lies over the same one as before. If that isn't there, over the page. */
+/** In its new home, a box of a part lies over the same one as before. If that isn't there, over the page. And a text is for its field. */
 function tie(work: Work, { path, box }: Entry, part: string, home: string): void {
   const moved = new Map([[part, home]]);
   const near = (box.near ?? []).filter(({ to }) => isIn(to, part));
   const over = box.over !== undefined && isIn(box.over, part) ? now(box.over, moved) : pageOf(home);
+  if (box.for !== undefined && !isIn(box.for, part)) {
+    untie(work, now(path, moved));
+  }
   work.set(now(path, moved), {
+    ...(box.for !== undefined && isIn(box.for, part) && { for: now(box.for, moved) }),
     ...(box.over !== undefined && { over }),
     ...(near.length > 0 && { near: near.map((one) => ({ ...one, to: now(one.to, moved) })) }),
   });
@@ -239,7 +246,10 @@ function moveTo(work: Work, from: string, { path: home, box: user }: Entry): voi
   // Whatever lies over the old one, or stands beside it, does so with the new one.
   for (const { path, box } of pointingInto(work.tree, home)) {
     const near = box.near?.map((one) => (one.to === home ? { ...one, to: here } : one));
-    work.set(path, { ...(box.over === home && { over: here }), ...(near && { near }) });
+    work.set(path, {
+      ...{ ...(box.over === home && { over: here }), ...(box.for === home && { for: here }) },
+      ...(near && { near }),
+    });
   }
   work.do({ do: "remove", box: home });
   work.do({ do: "rename", box: here, name: user.name });
@@ -277,23 +287,31 @@ function tieAgain(work: Work, before: Tree): void {
   for (const { path, box } of all) {
     const [was, at] = [whole(before, box), work.nowAt(path)];
     const is = entryAt(work.tree, at)?.box;
-    if (is && (was.over !== undefined || was.near)) {
-      const here = (address: string): readonly string[] => {
-        const to = work.nowAt(address);
+    if (is && (was.over ?? was.near ?? was.for) !== undefined) {
+      const here = (address: string | undefined): readonly string[] => {
+        const to = address === undefined ? "" : work.nowAt(address);
         return pageOf(to) === pageOf(at) && entryAt(work.tree, to) ? [to] : [];
       };
       const says = whole(work.tree, is);
-      const [over = says.over] = was.over === undefined ? [] : here(was.over);
+      const [over = says.over] = here(was.over);
       const near = (was.near ?? []).flatMap((one) => here(one.to).map((to) => ({ ...one, to })));
       const facts = {
         ...(over !== undefined && over !== says.over && { over }),
         ...(near.length > 0 && !isSame(near, says.near) && { near }),
+        ...fieldAgain(was, says, here(was.for)),
       };
       if (Object.keys(facts).length > 0) {
         work.try({ do: "set", box: at, facts });
       }
     }
   }
+}
+/** A text is for its field once more. And when it says what is wrong with that, it's there for that again. */
+function fieldAgain(was: Box, is: Box, [field = is.for]: readonly string[]): Facts {
+  const { onlyIn } = isMistake(was) ? was : is;
+  return field === undefined || field === is.for
+    ? {}
+    : { for: field, ...(onlyIn !== undefined && { onlyIn }) };
 }
 /** A box says these facts, as far as they go together, and whether it takes the rest. */
 function say(work: Work, path: string, facts: Facts, rest: true | undefined): void {
@@ -318,8 +336,10 @@ function loosen(work: Work, part: string): readonly string[] {
 }
 /** What lay over something in this box from outside lies over the one around it now, and nothing stands beside it. */
 function letGo(work: Work, gone: string): void {
-  for (const { path } of pointingInto(work.tree, gone)) {
-    if (!isIn(path, gone)) {
+  for (const { path, box } of pointingInto(work.tree, gone)) {
+    // Nothing can be wrong any more with a field that isn't there. So what says that goes along.
+    const isLost = isMistake(box) && isIn(box.for ?? "", gone);
+    if (!isIn(path, gone) && !(isLost && work.try({ do: "remove", box: path }))) {
       const under = around(gone) || (path.includes(".") ? pageUnder(work.tree, path, gone) : "");
       forget(work, path, (to) => isIn(to, gone), under);
     }
@@ -337,7 +357,10 @@ function pageUnder(tree: Tree, path: string, gone: string): string {
 }
 /** What a box says about those that are gone for it isn't true any more. Says whether it lay over one of them. */
 function forget(work: Work, path: string, isGone: (to: string) => boolean, over = ""): boolean {
-  const { near = [], over: under = "" } = work.boxAt(path);
+  const { near = [], over: under = "", for: field } = work.boxAt(path);
+  if (field !== undefined && isGone(field)) {
+    untie(work, path);
+  }
   const stays = near.filter(({ to }) => !isGone(to));
   const isOver = under !== "" && isGone(under);
   const not: (keyof Facts)[] = [];
@@ -350,6 +373,13 @@ function forget(work: Work, path: string, isGone: (to: string) => boolean, over 
   const isLess = stays.length > 0 && stays.length < near.length;
   work.set(path, { ...(isOver && over && { over }), ...(isLess && { near: stays }) }, not);
   return isOver;
+}
+/** From now on, this text is for no field. */
+function untie(work: Work, path: string): void {
+  const [box, { onlyIn }] = [work.boxAt(path), forNobody(work.boxAt(path))];
+  const isElse = onlyIn !== undefined && !isSame(onlyIn, box.onlyIn);
+  const isAlways = onlyIn === undefined && box.onlyIn !== undefined;
+  work.set(path, isElse ? { onlyIn } : {}, isAlways ? ["for", "onlyIn"] : ["for"]);
 }
 /** The arrows that begin or end at exactly this box. */
 const arrowsAt = ({ arrows }: Tree, path: string): readonly Arrow[] =>

@@ -4,6 +4,7 @@ import { entryAt, isIn, short } from "#bones/address";
 import { type Change, change, type Where } from "#bones/index";
 import { saidAs } from "#bones/names";
 import { resolve } from "#bones/resolve";
+import { TAKES } from "#bones/takes";
 import { readText, sayArrow, sayBox, writeText } from "#bones/text";
 import {
   type Arrow,
@@ -66,8 +67,13 @@ class Dice {
   }
 }
 
-/** `paths` are the boxes that it can point to. */
-function randomFacts(dice: Dice, part: number, paths: readonly string[] = []): Facts {
+/** `paths` are the boxes that it can point to, and `fields` those that a text can be for. */
+function randomFacts(
+  dice: Dice,
+  part: number,
+  paths: readonly string[] = [],
+  fields: readonly string[] = paths,
+): Facts {
   const size = (): number => dice.upTo(900);
   const near = (): Facts["near"] =>
     dice.some(dice.upTo(2), () => ({
@@ -89,9 +95,11 @@ function randomFacts(dice: Dice, part: number, paths: readonly string[] = []): F
     ...[(): Facts => ({ kind: dice.pick(KINDS.slice(1)) }), (): Facts => ({ kind: "service" })],
     ...[(): Facts => ({ kind: dice.pick(["button", "text"]), words: dice.pick(WORDS) })],
     ...[(): Facts => ({ kind: "text", words: dice.pick(WORDS), example: true })],
-    ...[(): Facts => ({ table: true })],
+    ...[(): Facts => ({ table: true }), (): Facts => ({ kind: "field", takes: dice.pick(TAKES) })],
   ];
+  const text = (): Facts => ({ kind: "text", for: dice.pick(fields.length > 0 ? fields : paths) });
   const pointing: readonly (() => Facts)[] = [
+    ...[text, (): Facts => ({ ...text(), onlyIn: dice.pick(["wrong", ["empty", "wrong"]]) })],
     () => ({ over: dice.pick(paths) }),
     () => ({ near: near() ?? [] }),
     () => ({ same: dice.pick(paths) }),
@@ -115,20 +123,28 @@ function randomTree(dice: Dice, names: readonly string[]): Tree {
     });
   const { boxes: list } = inOrder({ boxes: boxes(0), arrows: [] });
   const paths = entries({ boxes: list, arrows: [] }).map(({ path }) => path);
+  const fields = fieldsIn({ boxes: list, arrows: [] });
   const pointing = (all: readonly Box[]): readonly Box[] =>
     all.map((box) => {
-      const { over, near, same } = randomFacts(dice, 0.12, paths);
+      const { over, near, same, for: field } = randomFacts(dice, 0.12, paths, fields);
       const isPlain = !box.kind && !box.row && !box.inside;
+      const isWrong = field !== undefined && dice.next() < 0.4;
       const points = {
         ...(over && { over }),
         ...(near && { near }),
         ...(isPlain && same && { same }),
+        ...(!box.kind && field && { kind: "text" as const, for: field }),
+        ...(!box.kind && isWrong && { onlyIn: "wrong" }),
       };
       return { ...box, ...points, ...(box.inside && { inside: pointing(box.inside) }) };
     });
   const arrows = dice.some(dice.upTo(5) - 1, () => randomArrow(dice, paths));
   return inOrder({ boxes: pointing(list), arrows });
 }
+const fieldsIn = (tree: Tree): readonly string[] =>
+  entries(tree).flatMap(({ path, box }) =>
+    box.kind === "field" || box.kind === "toggle" ? [path] : [],
+  );
 const randomArrow = (dice: Dice, paths: readonly string[]): Arrow => ({
   from: dice.pick(paths),
   to: dice.pick(paths),
@@ -149,14 +165,14 @@ function randomChange(dice: Dice, tree: Tree): Change {
   const beside = (entryAt(tree, into)?.box.inside ?? []).map((one) => `${into}.${one.name}`);
   const neighbor = dice.pick([...beside, ...beside, dice.pick(paths)]);
   const place = dice.pick<Where>(["first", "last", { after: neighbor }, { before: neighbor }]);
-  const facts = randomFacts(dice, 0.08, paths);
+  const facts = randomFacts(dice, 0.08, paths, fieldsIn(tree));
   const [page = ""] = into.split(".", 1);
   const near = paths.filter((path) => isIn(path, page));
   const inside = dice.next() < 0.4 ? [] : randomInside(dice, near, 0);
   const not = dice.some(dice.upTo(3) - 1, () =>
     dice.pick([
       ...(["row", "rest", "wide", "high", "kind", "over", "near", "same", "at"] as const),
-      ...(["words", "example", "lines", "placed"] as const),
+      ...(["words", "example", "lines", "placed", "for", "takes", "onlyIn"] as const),
     ]),
   );
   const arrow = dice.pick([randomArrow(dice, paths), ...tree.arrows]);

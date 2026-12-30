@@ -87,9 +87,9 @@ const BASE = [
   ":where(.qd textarea){display:block;resize:none;overflow:hidden auto;scrollbar-width:thin;white-space:pre-wrap;overflow-wrap:anywhere}",
   // What the engine draws.
   ".qd>canvas{position:absolute;left:0;top:0;pointer-events:none}",
-  ":where(.qd h1,.qd h2,.qd p,.qd span:not(.in),.qd button,.qd a){white-space:pre-wrap;overflow-wrap:anywhere;text-decoration:none;color:inherit}",
+  ":where(.qd h1,.qd h2,.qd p,.qd label,.qd span:not(.in),.qd button,.qd a){white-space:pre-wrap;overflow-wrap:anywhere;text-decoration:none;color:inherit}",
   ".qd [hidden]{display:none!important}",
-  ".qd button,.qd a,.qd [data-press]{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}",
+  ".qd button,.qd a,.qd label,.qd [data-press]{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}",
   // A finger that goes up or down scrolls the page, and all others are for what lies below it.
   ".qd :is([data-used],[data-pointed]){touch-action:pan-y}.qd [data-used]{-webkit-user-select:none;user-select:none}",
   // An iPhone shows what nobody can use half as strong. Here the skin says how it looks.

@@ -51,23 +51,25 @@ function readWith(text: string, look: Seek): Read {
   return { raw: boxes, tree, loose, wrong, isTwisted };
 }
 /**
- * What can't be only because nobody knows yet where a box goes: the state in which a box at the top is there, and
- * what it lies over or stands beside. The same for a box in it, when that's one on the board.
+ * What can't be only because nobody knows yet where a box goes: the state in which a box at the top is there, what it lies over
+ * or stands beside, and the field that it's for. The same for a box in it, when that's one on the board.
  */
 function looseIn(
   { box, gone }: Lost,
   look: (address: string) => Entry | string,
 ): Facts | undefined {
-  const { over, near, onlyIn } = (gone ?? {}) as Facts;
-  const to = over ?? near?.[0]?.to;
+  const { over, near, onlyIn, for: field } = (gone ?? {}) as Facts;
+  const to = over ?? near?.[0]?.to ?? field;
   const isTop = !box.includes(".");
   if (to === undefined) {
     return isTop && onlyIn !== undefined ? { onlyIn } : undefined;
   }
   const found = look(to);
   const isFromBoard = typeof found === "object" && found.path.startsWith("/");
-  const facts = over === undefined ? near && { near } : { over };
-  return isTop || isFromBoard ? facts : undefined;
+  const facts = { ...(over !== undefined && { over }), ...(near && { near }) };
+  return isTop || isFromBoard
+    ? { ...facts, ...(field !== undefined && { for: field }) }
+    : undefined;
 }
 /** Finds a box in the text, or else on the board. There, a whole address says more than a short one in the text. */
 export function lookOn(tree: Tree): Seek {

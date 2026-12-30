@@ -71,7 +71,8 @@ export function weightBefore(before: Tree, after: Tree, moved: Moved): number {
       if (!still.has(box)) {
         const path = into + box.name;
         const next = entryAt(after, now(path, moved))?.box;
-        const points = (box.near?.length ?? 0) + (box.over ? 1 : 0) + (box.same ? 1 : 0);
+        const { near = [], over, same, for: field } = box;
+        const points = near.length + [over, same, field].filter(Boolean).length;
         sum +=
           next === undefined || next === box
             ? 0

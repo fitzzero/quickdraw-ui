@@ -1,7 +1,7 @@
 // What the editor asks for: a change of the selected box, or another of its states. While somebody only thinks about it, the
 // board shows what it would be like.
 import { changesForAll } from "#board/about-all";
-import { changesFor } from "#board/adjust";
+import { addedBy, changesFor } from "#board/adjust";
 import { numberOf, statesAt } from "#board/lay";
 import { turnsTo } from "#board/states";
 import type { Ask } from "#web/board/layer-lines";
@@ -64,8 +64,9 @@ export function set(surface: Surface, ask: Ask): void {
     const one = sheet && path !== undefined ? changesFor(sheet.laid, path, ask) : [];
     const changes = all.length > 0 ? changesForAll(all, ask) : one;
     if (changes.length > 0 && surface.make(changes)) {
-      // What lies on top of a page now, or doesn't any more, stays in sight.
-      surface.take(surface.names);
+      const added = addedBy(changes);
+      // What lies on top of a page now, or doesn't any more, stays in sight. And whoever has added a text writes it next.
+      surface.take(added === undefined ? surface.names : [added]);
     }
   }
   surface.ears.wake();

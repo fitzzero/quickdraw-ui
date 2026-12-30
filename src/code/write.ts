@@ -1,6 +1,16 @@
 // Writes a drawing as typed code, the way the formatter leaves it.
 import { short } from "#bones/address";
-import { type Box, entries, type Lines, type Side, statesOf, type Tree } from "#bones/tree";
+import { shortFor } from "#bones/fields";
+import {
+  type Box,
+  entries,
+  isMistake,
+  type Lines,
+  saidStates,
+  type Side,
+  type Tree,
+  WRONG,
+} from "#bones/tree";
 import { named } from "#code/names";
 
 const BESIDE: Readonly<Record<Side, string>> = {
@@ -27,7 +37,8 @@ const fact = (value: string | number | undefined, word: string): Word[] =>
   value === undefined ? [] : [say(word, value)];
 const linesWord = (lines: Lines | undefined): Word[] =>
   typeof lines === "object" ? fact(lines.upTo, "linesUpTo") : fact(lines, "lines");
-type Shorten = (path: string, screen?: boolean) => string;
+/** `label` is a text, and the path that of the field that it's for. */
+type Shorten = (path: string, screen?: boolean, label?: Box) => string;
 
 function startWord(box: Box, way: "row" | "column" | undefined, shorten: Shorten): Word {
   if (box.same !== undefined) {
@@ -51,9 +62,12 @@ function chainOf(box: Box, shorten: Shorten): Word[] {
   const way = box.row ? "row" : box.inside?.length ? "column" : undefined;
   const { near = [], turned } = box;
   const over = box.over === undefined ? undefined : shorten(box.over);
+  const field = box.for === undefined ? undefined : shorten(box.for, false, box);
   return [
     startWord(box, way, shorten),
     ...flag(box.example, "example"),
+    ...fact(field, "for"),
+    ...fact(box.takes, "takes"),
     ...wayWord(box, way),
     ...flag(box.rest, "rest"),
     ...flag(box.many, "many"),
@@ -76,7 +90,11 @@ function chainOf(box: Box, shorten: Shorten): Word[] {
 
 const canBeStateKey = (state: string | undefined): state is string =>
   state !== undefined && !/^\d+$/.test(state) && !(state in {});
-const firstState = (box: Box): string | undefined => statesOf(box)[0];
+/** The state by which a box stands among others. That something is wrong with a field, each of its texts says by itself. */
+function firstState(box: Box): string | undefined {
+  const [first] = saidStates(box);
+  return first === WRONG && isMistake(box) ? undefined : first;
+}
 
 /** Whether everything inside is there only in a state, and those of one state stand together. */
 function inStates(kids: readonly Box[]): boolean {
@@ -180,16 +198,19 @@ export function writeCode(
   { from = "@fitzzero/quickdraw-ui/draw" }: { readonly from?: string | undefined } = {},
 ): string {
   const { tree } = named(raw);
-  const shorten: Shorten = (path, screen = false) => short(tree, path, screen);
+  const all = new Map(entries(tree).map((entry) => [entry.box, entry]));
+  const shorten: Shorten = (path, screen = false, label = undefined) => {
+    const entry = label && all.get(label);
+    return entry ? shortFor(tree, path, entry) : short(tree, path, screen);
+  };
   const used = new Set(["drawing"]);
-  const paths = new Map(entries(tree).map((entry) => [entry.box, entry.path]));
   /** One box with everything inside it. `state` is the one that a line around it names. */
   const lines = (box: Box, depth: number, state?: string): string[] => {
     const pad = "  ".repeat(depth);
     const kids = box.inside ?? [];
     const grouped = inStates(kids);
-    const arrows = tree.arrows.filter((arrow) => arrow.from === paths.get(box));
-    const ownStates = statesOf(box).filter((one) => one !== state);
+    const arrows = tree.arrows.filter((arrow) => arrow.from === all.get(box)?.path);
+    const ownStates = saidStates(box).filter((one) => one !== state);
     const chain = [
       ...chainOf(box, shorten),
       ...ownStates.map((one) => say("onlyIn", one)),

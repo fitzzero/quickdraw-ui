@@ -2,9 +2,10 @@
 // talking and for the board. A repository keeps a drawing as typed code.
 import { short, wrongLevel } from "#bones/address";
 import { withFacts } from "#bones/anew";
+import { shortFor } from "#bones/fields";
 import { ARROW, HAS_A_MARK, nameSaid, saidAs, wrongName } from "#bones/names";
 import { inOrder, type Lost } from "#bones/resolve";
-import { type Arrow, type Box, entries, entriesOf, type Tree } from "#bones/tree";
+import { type Arrow, type Box, entries, entriesOf, type Entry, type Tree } from "#bones/tree";
 import {
   bare,
   head,
@@ -22,15 +23,22 @@ import {
 
 /** A drawing as short text. What `readText` makes of it says the same. */
 export const writeText = (tree: Tree): string =>
-  writeWith(tree, (address, withScreen) => short(tree, address, withScreen));
-/** The same with other addresses than the shortest ones. */
-export function writeWith(tree: Tree, shorten: Shorten): string {
-  const say: Shorten = (address, withScreen) => saidAs(shorten(address, withScreen));
-  const lines = entries(tree).flatMap(({ box, path, parent }, k) => {
+  writeWith(tree, (address, withScreen, from) =>
+    from ? shortFor(tree, address, from) : short(tree, address, withScreen),
+  );
+/** The same with other addresses than the shortest ones. `from` is the text whose field that is. */
+export function writeWith(
+  tree: Tree,
+  shorten: (address: string, withScreen?: boolean, from?: Entry) => string,
+): string {
+  const lines = entries(tree).flatMap((entry, k) => {
+    const { box, path, parent } = entry;
+    const say: Shorten = (address, withScreen, isField) =>
+      saidAs(shorten(address, withScreen, isField ? entry : undefined));
     const line = "  ".repeat(path.split(".").length - 1) + sayBox(box, say);
     return box.kind === "screen" && !parent && k > 0 ? ["", line] : [line];
   });
-  const arrows = tree.arrows.map((arrow) => sayArrow(arrow, say));
+  const arrows = tree.arrows.map((arrow) => sayArrow(arrow, (address) => saidAs(shorten(address))));
   return [...lines, ...(arrows.length > 0 ? ["", ...arrows] : []), ""].join("\n");
 }
 /** A box as its line says it. When its name is also what it says, it stands there once, in quotes. */
