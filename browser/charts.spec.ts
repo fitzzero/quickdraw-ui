@@ -6,7 +6,7 @@ import { type Counted, countIn, rests } from "./counts";
 import { colorsAt, photoOf } from "./pictures";
 import { runApp } from "./run-app";
 import { drawn } from "./talk";
-import { nothingFor, PATIENT, stops } from "./waits";
+import { focus, nothingFor, PATIENT, stops } from "./waits";
 
 type Shown = Window & { app: App };
 const SIZE = { width: 900, height: 520 };
@@ -169,7 +169,8 @@ test("the wheel looks closer, but in a page that scrolls it only does with the f
   // Some browsers glide there.
   await stops(page.locator(".v"));
   expect((await now(page)).view.window).toBeUndefined();
-  await chart(page).focus();
+  // After a plain focus, Safari still moves the page a moment later, and that would look like the wheel.
+  await focus(chart(page));
   const before = await top();
   await page.mouse.wheel(0, -200);
   await expect.poll(async () => (await now(page)).view.window).toBeDefined();
