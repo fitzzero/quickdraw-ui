@@ -11,6 +11,7 @@ export {
   inLight,
   larger,
   type Letters,
+  type LinkMark,
   type Look,
   type Looks,
   type Mark,

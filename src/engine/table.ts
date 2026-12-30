@@ -203,7 +203,7 @@ export function belowOf(
   node: Node,
   id: number,
   at: number,
-  { place }: Around,
+  { place, isInUsed }: Around,
   { at: up, look }: Cell,
 ): Draft {
   const { padX, padY, gap, edge } = look;
@@ -217,7 +217,7 @@ export function belowOf(
   return {
     ...{ id, at, end: at + 1, up, within: up, box: node.whole },
     ...{ along: 1, holds: true, isBare: true, holdsUsed: false, carries: false, isShared: false },
-    ...{ isDialog: false, scrolls, shrinks, isBetween: true },
+    ...{ isDialog: false, scrolls, shrinks, isBetween: true, isInUsed },
     ...{ size: NO_SIZE, sits: ["fill", "fill"], place, scope: node.scope },
     // Its scroll bar has the color of the edge around it.
     ...(scrolls

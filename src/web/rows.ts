@@ -63,7 +63,8 @@ function hasStop(twin: Twin, part: Part, from = 0, to = part.list.cells.length):
 function canUse(part: Part, cell: Cell): boolean {
   const { at, box, holds } = cell;
   if (!isUsed(box.kind)) {
-    return typeof handsOf(part.given[at]).onPress === "function";
+    const { onPress } = handsOf(part.given[at]);
+    return typeof onPress === "function" || part.marks[at]?.hasLinks === true;
   }
   const { href, disabled } = saidOf(part, cell);
   return box.kind === "link"
