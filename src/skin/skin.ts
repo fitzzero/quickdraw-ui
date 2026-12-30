@@ -466,7 +466,9 @@ function sortOf({ paper }: Skin, { box, holds, isBare, depth, isInLow, isInOver 
 const bit = (is: boolean | undefined, value: number): number => (is ? value : 0);
 function newLook(skin: Skin, seen: Seen): Full {
   const { box, holds, depth } = seen;
-  const { ink, depths } = skin.paper;
+  const { ink, depths, mark } = skin.paper;
+  // Somebody can choose one of these, and one has to see that. When a skin says nothing about it, it has the color of marked words.
+  const isRow = box.many === true && box.kind === undefined;
   const looks = looksOf(skin, seen);
   const start = { ...PLAIN, ink, fill: depths[Math.min(depth, depths.length - 1)] ?? 0 };
   const { pad, more: _more, marks: _marks, ...look } = Object.assign(start, ...looks) as Said;
@@ -484,9 +486,12 @@ function newLook(skin: Skin, seen: Seen): Full {
     }),
     pressed: look.pressed ?? look.fill,
     off: look.off ?? look,
-    on: look.on ?? { fill: look.pressed ?? look.fill, edge: look.edge, ink: look.ink },
+    on: look.on ?? {
+      fill: look.pressed ?? (isRow ? mark : look.fill),
+      ...{ edge: look.edge, ink: look.ink },
+    },
   };
-  return skin.flesh?.settle(full, looks, skin.paper) ?? full;
+  return skin.flesh?.settle(full, looks, skin.paper, isRow) ?? full;
 }
 
 type Named<T> = Readonly<Record<string, T | undefined>>;

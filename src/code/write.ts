@@ -34,7 +34,7 @@ function startWord(box: Box, way: "row" | "column" | undefined, shorten: Shorten
     return say("same", shorten(box.same, true));
   }
   if (box.kind === undefined) {
-    return say(way ?? "box");
+    return say(box.table ? "table" : (way ?? "box"));
   }
   return say(box.kind, box.words);
 }

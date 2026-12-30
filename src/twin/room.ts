@@ -2,6 +2,7 @@
 import type { Sits, Way } from "#bones/place";
 import { cutsOff } from "#engine/list";
 import { type Cell, isHollow, isLifted, leastOf } from "#engine/page";
+import { tableKit } from "#engine/table-kit";
 
 const px = (size: number): string => `${size}px`;
 
@@ -25,14 +26,23 @@ export const longRow = ({ pitch, rows, look }: Cell): readonly string[] =>
     : [];
 
 /** How big a box is in the one around it, and where it sits there. */
-export const placeIn = (cell: Cell, around: Cell): readonly string[] =>
-  cell.stands
-    ? []
-    : ([0, 1] as const).flatMap((way) =>
-        !isLifted(cell) && around.along === way
-          ? alongRules(cell, way, around.wraps)
-          : acrossRules(cell, way, around.wraps),
-      );
+export function placeIn(cell: Cell, around: Cell): readonly string[] {
+  if (cell.stands) {
+    return [];
+  }
+  if (cell.column) {
+    // In a table, it stands in its column as in any other one, and in its row as in any other one.
+    const across = acrossRules(cell, 0).map((says) => says.replace(/^align-self/, "justify-self"));
+    const place = tableKit().sheet?.placeInRow(cell, around) ?? [];
+    return [...place, ...across, ...acrossRules(cell, 1)];
+  }
+  const rules = ([0, 1] as const).flatMap((way) =>
+    !isLifted(cell) && around.along === way
+      ? alongRules(cell, way, around.wraps)
+      : acrossRules(cell, way, around.wraps),
+  );
+  return [...rules, ...(tableKit().sheet?.coverOf(cell) ?? [])];
+}
 /** A browser gives a field a width of its own, which no drawing knows about. */
 const isLoose = ({ box }: Cell, way: Way): boolean => box.kind === "field" && way === 0;
 
@@ -41,26 +51,37 @@ function alongRules(cell: Cell, way: Way, isInLines = false): string[] {
   if (cell.box.rest) {
     return restRules(cell, way, isInLines);
   }
-  const [size, min, max] = WORDS[way];
+  const [, , max] = WORDS[way];
   const [given, shrinks] = [cell.size[way], way === 1 && cell.shrinks];
-  const flex = [
-    `flex:${shrinks ? "0 1 auto" : "none"}`,
+  const gives = way === 0 && !isInLines ? cell.gives : undefined;
+  return [
+    `flex:${shrinks || gives ? "0 1 auto" : "none"}`,
     ...(isInLines ? [`${max}:100%`] : []),
     ...(given >= 0 ? [sizeRule(cell, way, px(given))] : []),
+    // In a table, a browser would count only its longest word otherwise, although all of them stand in one line.
+    ...(gives === false ? ["width:max-content"] : []),
+    ...leastRules(cell, way),
   ];
-  const least = given >= 0 ? 0 : leastOf(cell, way);
-  if (least > 0) {
-    return [...flex, `${isLoose(cell, way) ? size : min}:${px(least)}`];
-  }
-  return shrinks ? [...flex, `${min}:0`] : flex;
 }
+/** How small it can get. What gives way does so until nothing is left of it, unless its look says otherwise. */
+function leastRules(cell: Cell, way: Way): readonly string[] {
+  const [size, min] = WORDS[way];
+  const least = cell.size[way] >= 0 ? 0 : leastOf(cell, way);
+  if (least > 0) {
+    return [`${isLoose(cell, way) ? size : min}:${px(least)}`];
+  }
+  return way === 1 && cell.shrinks ? [`${min}:0`] : [];
+}
+/** What scrolls below the head of a table is larger than its place. */
+const beyond = (cell: Cell, way: Way): number => tableKit().sheet?.beyond(cell, way) ?? 0;
 function restRules(cell: Cell, way: Way, isInLines: boolean): string[] {
   const [, min] = WORDS[way];
   const { wants = 0, grows, holds } = cell;
   const isWanted = wants > 0 && (isInLines || way === 1);
   // Where the field stands one step further in, it says that itself, and the box around it is as wide as its padding.
   const width = isLoose(cell, way) && !isHollow(cell) ? ["width:0"] : [];
-  const least = isWanted ? (way === 0 ? `min(100%,${px(wants)})` : px(wants)) : "0";
+  const own = (isWanted ? wants : 0) + beyond(cell, way);
+  const least = own > 0 ? (way === 0 ? `min(100%,${px(own)})` : px(own)) : "0";
   // Where a column scrolls, nobody knows how high all of it is. A part of that would be as high as what is in the box.
   const from = isWanted && way === 1 && holds ? "0px" : "0%";
   return [`flex:${REST} 1 ${from}`, ...(way === 1 && grows ? [] : [`${min}:${least}`]), ...width];

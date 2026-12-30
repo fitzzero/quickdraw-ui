@@ -6,8 +6,14 @@ import { isUsed } from "#bones/tree";
 import { handsOf, isMarked, isObject, type Part, placeIn } from "#engine/given";
 import { isLinked } from "#engine/linked";
 import type { OwnWords } from "#engine/marks";
-import type { Cell } from "#engine/page";
+import { canSort, type Cell } from "#engine/page";
+import { tableKit } from "#engine/table-kit";
 
+/** The word `table` brings that along, and a drawing that comes as a text has none. */
+const LOOSE =
+  "its rows don't line up, because nobody has brought along what a table needs. Take its drawing from `drawing({ … })`, or show it with `tryPage`. And an app may only have one copy of this package";
+const UNSORTED =
+  "nobody sees that the rows are sorted by it, because only a box in the head of a table can say that";
 const BARE =
   "one sees no rows, because code gives a bare array. Write `each(items, (item) => ({ … }))`";
 const ALONE =
@@ -27,7 +33,10 @@ const WITHOUT: Readonly<Partial<Record<Own, string>>> = {
  */
 export function whyBlank(part: Part, cell: Cell): string | undefined {
   const { list, given, isThere } = part;
-  const { at, up, rows, needed } = cell;
+  const { at, up, rows, needed, box } = cell;
+  if (box.table && !tableKit().boxes) {
+    return LOOSE;
+  }
   // A list without rows isn't there either, so for that the box around it counts.
   if (!needed || !asks(needed) || isThere[rows ? up : at] !== true) {
     return undefined;
@@ -39,7 +48,12 @@ export function whyBlank(part: Part, cell: Cell): string | undefined {
   if (rows) {
     return Array.isArray(value) ? BARE : undefined;
   }
-  return whyNoText(cell, needed, value) ?? whatLacks(cell, needed, value);
+  const isLost = handsOf(value).sorted !== undefined && !canSort(cell);
+  return (
+    whyNoText(cell, needed, value) ??
+    whatLacks(cell, needed, value) ??
+    (isLost ? UNSORTED : undefined)
+  );
 }
 const asks = ({ isOptional, group, own, states, inside }: Needed): boolean =>
   !isOptional && (group === "rows" || own.length + states.length + inside.length > 0);

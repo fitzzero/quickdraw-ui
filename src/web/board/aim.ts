@@ -1,5 +1,6 @@
 // What a hand would take or do at a point of the window. A finger needs more room around everything than a
 // mouse.
+import { edgesOf } from "#board/columns";
 import type { Lettering } from "#board/labels";
 import { center, end, holds, other, type Point, type Rect, size, start } from "#board/rect";
 import { type Aim, signUnder, turnAt, type Turned, under, wordUnder } from "#board/under";
@@ -11,6 +12,9 @@ import type { Surface } from "#web/board/surface";
 import { statesAmong, titleAt, titlesOn, type WideOf } from "#web/board/titles";
 
 export { seenRect };
+/** What the ring of a selected box goes around, and what one pulls. In a table, a box has all of its column in there. */
+export const ringRect = (surface: Surface, path: string, page?: string): Rect | undefined =>
+  seenRect(surface, path, page, edgesOf);
 export type { Turned };
 /** Everything here in pixels of the window. */
 export interface Reach {
@@ -235,7 +239,7 @@ const OUT = 18;
 export function dotAt(surface: Surface): Point | undefined {
   const { picked, view, pane, dot, act, canTake } = surface;
   const isThere = dot > 0 && canTake && !act && picked !== undefined;
-  const rect = isThere ? seenRect(surface, picked) : undefined;
+  const rect = isThere ? ringRect(surface, picked) : undefined;
   if (!rect) {
     return undefined;
   }
@@ -255,7 +259,7 @@ export function edgesAt(
   { into, grip, rim }: Pick<Reach, "into" | "grip" | "rim">,
 ): readonly Grip[] {
   const { picked, view } = surface;
-  const rect = picked === undefined ? undefined : seenRect(surface, picked);
+  const rect = picked === undefined ? undefined : ringRect(surface, picked);
   if (!rect) {
     return [];
   }

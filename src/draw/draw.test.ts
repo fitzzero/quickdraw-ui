@@ -16,6 +16,7 @@ import {
   same,
   screen,
   service,
+  table,
   text,
   title,
   toggle,
@@ -38,6 +39,10 @@ it("turns every word into its fact", () => {
       Bell: title.above("Ask").below("Menu", 4),
       Who: text("Ada").example.rest,
       Log: column.scrollsFromTheEnd({ Line: text.many }),
+      Runs: table.rest.scrolls({
+        Heads: row({ Name: title("Name") }),
+        Run: row.many({ Name: text }),
+      }),
     }),
     Map: screen.behind("Home", 400).turned(30, "left"),
     Back: screen.turned(45, "right"),
@@ -88,6 +93,13 @@ it("turns every word into its fact", () => {
         {
           ...{ name: "Log", scrolls: "from the end" },
           inside: [{ name: "Line", kind: "text", many: true }],
+        },
+        {
+          ...{ name: "Runs", table: true, rest: true, scrolls: true },
+          inside: [
+            { name: "Heads", row: true, inside: [{ name: "Name", kind: "title", words: "Name" }] },
+            { name: "Run", row: true, many: true, inside: [{ name: "Name", kind: "text" }] },
+          ],
         },
       ],
     },
@@ -190,6 +202,16 @@ it("says which box it is when words don't go together", () => {
     // @ts-expect-error: a row is a row
     row.column,
     "a box is a row or a column, not both",
+  );
+  refuse(
+    // @ts-expect-error: the rows of a table stand below each other
+    table.row,
+    "a box is a row or a column, not both",
+  );
+  refuse(
+    // @ts-expect-error: a table says nothing itself, only what is in it does
+    table("Runs"),
+    '"Save" says something, so it needs a kind, such as text or button',
   );
   refuse(
     // @ts-expect-error: without words there is no example

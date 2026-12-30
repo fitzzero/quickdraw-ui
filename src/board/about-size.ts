@@ -3,17 +3,28 @@ import { isPicture, type Way } from "#bones/place";
 import { canHaveLines, whyNoRest } from "#bones/resolve";
 import { type Box, isPart, type Kind, mostOf, speaks } from "#bones/tree";
 import { isSmallCell } from "#board/again";
+import { columnOf } from "#board/columns";
 import type { Home } from "#board/home";
-import { type Kid, type Laid, type Least, leastOf, rectOf } from "#board/lay";
+import {
+  hasContent,
+  isAsTable,
+  type Kid,
+  type Laid,
+  type Least,
+  leastOf,
+  rectOf,
+} from "#board/lay";
 import { other, size } from "#board/rect";
 import { longOf } from "#engine/lines";
 import type { Cell } from "#engine/page";
 
+export { columnOf, type Stood } from "#board/columns";
 /**
  * What makes a box as large as it is in one direction. Only a field is as high as its lines, and only a part on the board can
- * be as large as on the first page that shows it.
+ * be as large as on the first page that shows it. In a table, all that is about the column: a number, the rest, or else its widest
+ * row. A box with a width of its own there can also go without that, and be as wide as its column again.
  */
-export type By = "number" | "content" | "lines" | "rest" | "fill" | "page";
+export type By = "number" | "content" | "lines" | "rest" | "fill" | "page" | "rows" | "column";
 /** The words for that. Wherever people read why something is so large, it's one of these. */
 export function saysBy(by: By, kind?: Kind, page = ""): string {
   switch (by) {
@@ -27,6 +38,10 @@ export function saysBy(by: By, kind?: Kind, page = ""): string {
       return "takes the rest";
     case "fill":
       return "fills";
+    case "rows":
+      return "as its rows";
+    case "column":
+      return "as its column";
     default:
       return "";
   }
@@ -49,22 +64,38 @@ export interface There {
   readonly home?: Home;
   readonly kid?: Kid;
 }
-/** Whether it has a size by itself. An empty box and a picture have none. */
-export const hasContent = ({ box: { kind }, holds }: Cell): boolean =>
-  holds || speaks(kind) || isPart(kind);
-
 export function sizedIn(laid: Laid, there: There, way: Way): Sized {
   const { cell } = there;
+  const inTable = way === 0 ? sizedInTable(laid, cell) : undefined;
+  if (inTable) {
+    return inTable;
+  }
   const now = Math.round(size(rectOf(laid.part, cell.at), way));
-  const by = byIn(there, way);
+  const by = way === 1 && isByLines(there) ? "lines" : byRoom(there, way);
   const could = (["number", "page", "content", "lines", "fill", "rest"] as const).filter(
     (one) => one === by || couldBy(there, way, one),
   );
   const page = there.least?.page?.[way];
   return { now, by, could, ...(page !== undefined && { page }) };
 }
-export const byIn = (there: There, way: Way): By =>
-  way === 1 && isByLines(there) ? "lines" : byRoom(there, way);
+/** How wide something in a table is follows from its column, and that's the same for all boxes in there. */
+function sizedInTable(laid: Laid, cell: Cell): Sized | undefined {
+  const column = columnOf(laid, cell);
+  const now = Math.round((column?.rect ?? rectOf(laid.part, cell.at)).wide);
+  if (column) {
+    const { says, canFollow, canRest } = column;
+    const by = says === "rest" ? "rest" : says === undefined ? "rows" : "number";
+    const could = (["number", "rows", "rest"] as const).filter(
+      (one) => one === by || one === "number" || (one === "rows" ? canFollow : canRest),
+    );
+    return { now, by, could };
+  }
+  if (cell.column) {
+    return { now, by: cell.size[0] >= 0 ? "number" : "column", could: ["number", "column"] };
+  }
+  // A row is as wide as all of them, whatever it says.
+  return isAsTable(cell) ? { now, by: "fill", could: ["fill"] } : undefined;
+}
 function byRoom({ cell, box, home, least }: There, way: Way): By {
   if (home?.along === way && cell.box.rest) {
     return "rest";
@@ -88,7 +119,7 @@ function couldOnBoard({ box, least }: There, way: Way, by: By): boolean {
   const grows = !isShown && (way === 0 ? isPart(box.kind) : box.kind !== "screen");
   return by === "number" || (by === "page" ? isShown : by === "content" && grows);
 }
-function couldBy(there: There, way: Way, by: By): boolean {
+function couldBy(there: There, way: Way, by: Exclude<By, "rows" | "column">): boolean {
   const { cell, home } = there;
   if (cell.up < 0) {
     return couldOnBoard(there, way, by);

@@ -12,103 +12,21 @@ import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
 import { now } from "#board/follow";
 import { Dice } from "#board/robot";
-import { join, nameIn } from "#bones/address";
+import { nameIn } from "#bones/address";
 import { SIDES } from "#bones/tree";
-import { prepare } from "#engine/page";
 import { Trial } from "#twin/trial";
-import { randomMenu, randomTree, withFaces } from "../same/random";
+import { randomMenu, randomTable, randomTree, withFaces } from "../same/random";
+import { type Elements, Room } from "./room";
 
 const PAGE = "Page";
 const nothing = (): void => undefined;
-
-/** A room for one page, out of sight, but laid out. */
-class Room {
-  readonly page = document.createElement("div");
-  private readonly host = document.createElement("div");
-  private readonly root = this.host.attachShadow({ mode: "open" });
-  constructor() {
-    this.host.style.cssText = "position:fixed;left:0;top:0;visibility:hidden;pointer-events:none";
-    this.page.style.cssText = "width:390px;height:844px";
-    this.root.append(this.page);
-    document.body.append(this.host);
-  }
-  /** What one would see and hear there, element by element. */
-  get says(): readonly string[] {
-    const sheets = [...this.root.querySelectorAll("style[data-qd]")];
-    return [
-      ...[...this.page.querySelectorAll<HTMLElement>(":scope>:not(canvas)")].flatMap((one) => [
-        ...sayAll(one),
-      ]),
-      ...sheets.flatMap(({ outerHTML }) => outerHTML.split("\n")),
-    ];
-  }
-  /**
-   * The elements of all boxes by their addresses, but for lists and what is in their rows. What lies on top has one more
-   * around it, and a field for many lines has one in it.
-   */
-  elements(tree: Tree, page: string): Elements {
-    const { cells } = prepare(tree, page, bones);
-    const pathOf = (at: number): string => {
-      const { within = -1, box } = cells[at] ?? {};
-      return within < 0 || !box ? page : join(pathOf(within), box.name);
-    };
-    return new Map(
-      cells.flatMap(({ id, at, rows }) => {
-        const element = this.page.querySelector(`.b${id}`);
-        const own =
-          element && !rows
-            ? [
-                element,
-                element.closest(`.o:has(>.b${id})`),
-                element.querySelector(":scope>textarea"),
-              ]
-            : [];
-        return own.length > 0 ? [[pathOf(at), own.filter((one) => one !== null)] as const] : [];
-      }),
-    );
-  }
-  empty(): void {
-    this.root.replaceChildren(this.page);
-    this.page.replaceChildren();
-  }
-  leave(): void {
-    this.host.remove();
-  }
-}
-
-/**
- * Which row Tab goes to depends on what somebody did before, so that isn't in here. Neither is where a menu stood that
- * nobody sees right now, nor whether a picture has come already.
- */
-function* sayAll(element: HTMLElement): Generator<string> {
-  const isAway = element.style.visibility === "hidden";
-  const about = [...element.attributes]
-    .filter(
-      ({ name, value }) =>
-        !["aria-level", "tabindex"].includes(name) && !(name === "style" && value === ""),
-    )
-    .map(({ name, value }) => {
-      const isOpen = (name === "style" && isAway) || name === "data-picture";
-      return `${name}="${isOpen ? "" : value}"`;
-    });
-  const words = [...element.childNodes].flatMap((node) => (node instanceof Text ? node.data : []));
-  yield [tagOf(element), ...about.sort(), ...words.filter((one) => one !== "")].join(" ");
-  for (const kid of element.children) {
-    yield* sayAll(kid as HTMLElement);
-  }
-  yield `end of ${tagOf(element)}`;
-}
-/** Which title is the main one, a new page says with its tag, and one that has changed in `aria-level`. */
-const tagOf = (element: Element): string => {
-  const level = element.getAttribute("aria-level");
-  return level !== null && element.matches("h1,h2") ? `H${level}` : element.tagName;
-};
 
 const FACTS: readonly Facts[] = [
   ...[{ row: true as const }, { scrolls: true as const }, { many: true as const }],
   ...[{ rest: true as const }, { on: true as const }, { high: 70 }, { wide: 120 }],
   ...[{ at: "right" as const }, { words: "Something else" }, { over: PAGE }],
   ...[{ onlyIn: "one" }, { onlyIn: "two" }, { kind: "field" as const }, { kind: "text" as const }],
+  ...[{ table: true as const }],
   ...[
     { kind: "field" as const, lines: 3 },
     { kind: "field" as const, lines: { upTo: 4 } },
@@ -116,7 +34,8 @@ const FACTS: readonly Facts[] = [
 ];
 /** What a box can lose without another one in its place. */
 const LOSES = new Set([
-  ...["wide", "high", "lines", "row", "rest", "scrolls", "many", "at", "onlyIn", "over", "near"],
+  ...["wide", "high", "lines", "row", "table", "rest", "scrolls", "many", "at", "onlyIn", "over"],
+  "near",
 ]);
 const canLose = (fact: string): fact is keyof Facts => LOSES.has(fact);
 /** Something that somebody could do to a drawing. Not all of it is possible. */
@@ -150,7 +69,6 @@ function anyChange(tree: Tree, dice: Dice): Change {
 /** Any title can become the main one, and keeps its element. */
 const isAlike = (one: Element, other: Element): boolean =>
   one.tagName === other.tagName || [one, other].every((title) => title.matches("h1,h2"));
-type Elements = ReadonlyMap<string, readonly Element[]>;
 /** How many boxes have kept their elements, and which of them have got another one although they are still there. */
 function compare(
   before: Elements,
@@ -176,8 +94,9 @@ export interface Redrawn {
 export function redraw(seed: number, steps: number): Redrawn {
   const [dice, open, fresh] = [new Dice(seed), new Room(), new Room()];
   const [wrong, done]: [string[], string[]] = [[], []];
-  // Every other drawing has a menu that stands at one of its boxes.
-  let [tree, stayed] = [(seed % 2 === 0 ? randomMenu : randomTree)(seed, true), 0];
+  // Some have a menu that stands at one of their boxes, and some a table.
+  const make = [randomMenu, randomTree, randomTable, randomTree][seed % 4] ?? randomTree;
+  let [tree, stayed] = [make(seed, true), 0];
   const trial = new Trial({ tree, page: PAGE, onChange: nothing, onSay: nothing });
   const filled = () => withFaces(trial.filled());
   const playing = play(open.page, filled(), { skin: bones, isPlain: true });

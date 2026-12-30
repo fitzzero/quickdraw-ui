@@ -15,7 +15,7 @@ import type { Linked } from "#engine/linked";
 import type { Words as Written } from "#engine/marks";
 
 /** What a box starts with. A "part" repeats another box. */
-type Start = Kind | "box" | "row" | "column" | "part";
+type Start = Kind | "box" | "row" | "column" | "table" | "part";
 /** What can be on. */
 type Turning = "button" | "link" | "toggle";
 /** What shows words. */
@@ -157,7 +157,7 @@ interface Holds<K extends Start, F extends string> {
   /** What is inside in each of its states: `.states({ empty: { ... }, filled: { ... } })`. */
   states<const S extends States>(states: NoTwins<S>): Drawn<K, F, InStates<S>>;
 }
-/** A row or a column: it holds boxes. */
+/** A row, a column or a table: it holds boxes. */
 export interface Holder<K extends Start, F extends string = never>
   extends Words<K, F, true>, Holds<K, F> {}
 
@@ -173,7 +173,9 @@ interface Turns<K extends Start, F extends string> {
  * nothing more is said about the rest of the chain.
  */
 type Instead<V, Sentence> = V extends Sentence ? V : Sentence;
-type NoWords<K> = K extends "box" | "row" | "column" ? typeof SAYS_NOTHING : typeof WORDS_FIRST;
+type NoWords<K> = K extends "box" | "row" | "column" | "table"
+  ? typeof SAYS_NOTHING
+  : typeof WORDS_FIRST;
 type NoBoxes<K> = K extends "box" ? typeof HOLDS_NOTHING : typeof SAY_WHICH;
 
 /** A box that holds nothing. */

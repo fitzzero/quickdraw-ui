@@ -3,7 +3,7 @@ import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Rect } from "#engine/shape";
 import type { Moment, Sketches } from "#engine/sketch";
-import { frameOf, highOf, isApart } from "#twin/html";
+import { frameOf, highOf, isApart } from "#twin/frame";
 import { lying } from "#web/angles";
 import { letGo, placeAll, type Told } from "#web/placing";
 import { setAll } from "#web/rows";

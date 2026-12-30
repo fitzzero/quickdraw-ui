@@ -2,8 +2,8 @@
 // logic of a row on the board itself.
 import type { Change } from "#bones/act";
 import type { Kind, Lines } from "#bones/tree";
-import type { By, Flag } from "#board/about";
-import { flagged, inRow, lined } from "#board/adjust-how";
+import type { By, Flag, Order } from "#board/about";
+import { flagged, inOrder, lined } from "#board/adjust-how";
 import { filled, placed, type Spot } from "#board/adjust-place";
 import { sized } from "#board/adjust-size";
 import { asExample, onlyIn } from "#board/adjust-state";
@@ -16,7 +16,8 @@ export type Want =
   | { readonly do: "place"; readonly to: readonly [across: Spot, down: Spot] }
   /** All of the room it's in. */
   | { readonly do: "fill" }
-  | { readonly do: "row"; readonly isRow: boolean }
+  /** How the boxes in it follow each other. */
+  | { readonly do: "order"; readonly to: Order }
   /** So many lines for whoever writes into a field. */
   | { readonly do: "lines"; readonly to: Lines }
   /** The other way round than it is. */
@@ -35,8 +36,8 @@ export function changesFor(laid: Laid, path: string, want: Want): readonly Chang
       return placed(laid, path, want.to);
     case "fill":
       return filled(laid, path);
-    case "row":
-      return inRow(laid, path, want.isRow);
+    case "order":
+      return inOrder(laid, path, want.to);
     case "lines":
       return lined(laid, path, want.to);
     case "flag":

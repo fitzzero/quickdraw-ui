@@ -3,7 +3,7 @@
 import { isInTheWay } from "#engine/colors";
 import type { Point } from "#engine/shape";
 import type { OwnSketch } from "#engine/sketch";
-import { groupOf } from "#twin/html";
+import { groupOf } from "#twin/frame";
 import { listenTo, listenToKeys } from "#web/fingers";
 import { focusFirst } from "#web/focus";
 import { setAll } from "#web/rows";

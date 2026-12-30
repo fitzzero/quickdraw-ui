@@ -13,6 +13,7 @@ What one sees is a picture, but real HTML lies on top of it. The keyboard, a scr
 - **So is what others write in a chat,** which is a list that [scrolls from the end](drawing.md#lists-states-and-what-scrolls). Nobody hears their own message, older ones that come in above, or a chat that has just been loaded. One that somebody is still writing comes as soon as it's quiet for half a second, and then what is added to it.
 - **Words that [stand out in a text](code.md#words-that-stand-out)** are heard like those around them, in one go, and so are the ones in a note or in a chat.
 - **A link in a text** is one for whoever listens, and a stop for Tab with a ring of its own. In a row that one can press, the row is no button any more then, or nobody would find the link in it.
+- **[A table](drawing.md#tables) is a table,** with its rows, its heads and its cells. A long one says how many rows it has, and which one each of them is. The head of a column says which way the rows are sorted, and the row that somebody has chosen says that it's the current one, as in every list. In a table whose rows one can press, the arrow keys go from row to row, as in a list. When nothing in it can be used and it's wider than its place, it's a stop for Tab itself, and the arrow keys scroll it.
 - **What code draws by itself is there as well:** [a chart](charts.md) is a table, [a scene](scenes.md) is a list of buttons, and the names in both are boxes like any other.
 - **What somebody has set on their device counts:** less motion, by day or by night, [larger letters, and colors of their own](#larger-letters-other-colors-another-language).
 
@@ -25,6 +26,7 @@ What one sees is a picture, but real HTML lies on top of it. The keyboard, a scr
 | A picture                              | What `says` says. With `""`, or right beside the same words, nobody hears of it. Without anything from code, like its box |
 | A text that is only a sign, such as 🏆 | Nobody hears of one that stands in the drawing. One that code gives can be a message, so that's read out                  |
 | A list                                 | Like its box, such as "Dish". With `{ ...each(dishes, DishRow), says: "Dishes" }`, code gives it a better name            |
+| A table                                | Like its box                                                                                                              |
 | A dialog                               | Like the first title in it. Without one, like its box                                                                     |
 | A box that scrolls                     | Like its box                                                                                                              |
 

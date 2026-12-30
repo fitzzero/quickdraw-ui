@@ -23,10 +23,15 @@ export interface Around {
   readonly isKept: boolean;
   /** It stands in a button or a link, and that's one thing. So nobody can use anything in there by itself. */
   readonly isInUsed: boolean;
+  /**
+   * The box around it is a table, or stands in one and has rows of it inside. Or it's such a row. Or it stands in one of those
+   * itself, however deep.
+   */
+  readonly isAmong: "rows" | "cells" | "words" | undefined;
 }
 /** Nothing is around a page. */
 export const OUTSIDE: Around = {
-  ...{ depth: 0, place: 0, isWide: true, isHeld: false, isKept: false },
+  ...{ depth: 0, place: 0, isWide: true, isHeld: false, isKept: false, isAmong: undefined },
   ...{ isInOver: false, isInLow: false, isShared: false, isInRow: false, isTaking: false },
   isInUsed: false,
 };
@@ -48,7 +53,18 @@ export const aroundIn = (
   isShared: false,
   isWide: isWide || cell.size[0] >= 0,
   isInRow: cell.along === 0,
-  isTaking: cell.along === 0 || (takesByItself(cell, around) && around.isTaking),
+  // A row of a table gets as wide as its columns need, and takes nothing from any box.
+  isTaking:
+    cell.lined === undefined &&
+    (cell.along === 0 || (takesByItself(cell, around) && around.isTaking)),
+  isAmong:
+    cell.table || cell.isBetween
+      ? "rows"
+      : cell.lined
+        ? "cells"
+        : around.isAmong && around.isAmong !== "rows"
+          ? "words"
+          : undefined,
 });
 /** Whether a box is as wide as what is in it, and not as wide as somebody has drawn it, or as others leave room for. */
 const takesByItself = ({ size, box }: Cell, { isInRow }: Pick<Around, "isInRow">): boolean =>
@@ -67,8 +83,12 @@ export function holdsIn(skin: Skin, node: Node, isKept: boolean, kid: Node): boo
 }
 
 /** Whether what scrolls in this column keeps some room, because the column scrolls as a whole, or one around it does. */
-export const isKeeping = (skin: Skin, { along, box, scrolls }: Cell, { isKept }: Around): boolean =>
-  isLarge(skin) && along === 1 && box.scrolls === undefined && (scrolls || isKept);
+export const isKeeping = (
+  skin: Skin,
+  { along, box, scrolls, table }: Cell,
+  { isKept }: Around,
+): boolean =>
+  isLarge(skin) && along === 1 && box.scrolls === undefined && ((scrolls && !table) || isKept);
 
 /**
  * Whether a box scrolls, and whether it gets lower when there's too little room. Without a box in it that scrolls, an overlay

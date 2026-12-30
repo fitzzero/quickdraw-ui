@@ -3,22 +3,22 @@
 import type { Filled } from "#draw/fill";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
 import { AT_REST, type OwnSketch, placesAny, sketchOf } from "#engine/sketch";
-import { isLong } from "#engine/list";
 import { type Cell, prepare } from "#engine/page";
 import { inDark, type Skin } from "#skin/skin";
+import { frameHtml, groupHtml, highOf } from "#twin/frame";
 import {
+  type Ahead,
   FIRST,
   firstOf,
-  frameHtml,
-  groupHtml,
-  highOf,
+  indexOf,
   pageHtml,
+  roomBefore,
   rowHtml,
   type RowsOf,
-  type Stills,
 } from "#twin/html";
 import { MADE, madeBy } from "#twin/made";
 import { type Sheet, sheetHtml, sheetsAhead } from "#twin/sheets";
+import { bringThem } from "#twin/table-kit";
 
 export interface Written {
   /** Its style sheets. A page shows nothing before it has them, so they come first. */
@@ -30,21 +30,22 @@ export interface Written {
 }
 
 export function write(filled: Filled, skin: Skin): Written {
+  bringThem();
   const { drawing, screen, values, behind } = filled;
   const page = prepare(drawing, screen, skin);
   const part = newPart(page);
   take(part, values);
-  const stills: Stills = (one, cell) => {
+  const still: Ahead["still"] = (one, cell) => {
     const isPage = one === part && cell.up < 0;
     const own = isPage ? (behind as OwnSketch | undefined) : sketchOf(one, cell);
-    const still = own ? stillOf(own, isPage ? part : cell, skin) : "";
-    return own && isPage ? still + groupHtml(own) : still;
+    const text = own ? stillOf(own, isPage ? part : cell, skin) : "";
+    return own && isPage ? text + groupHtml(own) : text;
   };
-  const made = ` ${MADE}="${madeBy(filled)}"`;
   // Whether some words stand out is only known once all rows are there. All such words have the same kit.
-  const marks: Part["marks"] = [];
-  const body = pageHtml(page, part, rowsWith(stills, marks), stills);
-  marks.push(...part.marks);
+  const marks = [...part.marks];
+  const ahead = { still, rowsAt: rowsOnce(marks) };
+  const made = ` ${MADE}="${madeBy(filled)}"`;
+  const body = pageHtml(page, part, rowsWith(ahead), ahead);
   const sheets = sheetsAhead(page, drawing, behind !== undefined, marks.find(Boolean)?.kit);
   return {
     head: sheets.map(({ rules, when, isColors }) => sheetHtml(rules, when, isColors)).join(""),
@@ -82,34 +83,47 @@ function stillOf(sketch: OwnSketch, home: Cell | Part, skin: Skin): string {
     })
     .join("");
 }
-/** All words in the rows of which some stand out go into `marks`. */
-const rowsWith = (stills: Stills, marks: Part["marks"]): RowsOf => {
-  const rowsHtml: RowsOf = (list, part) => rowsIn(list, part, rowsHtml, stills, marks);
+const rowsWith = (ahead: Ahead): RowsOf => {
+  const rowsHtml: RowsOf = (list, part) => {
+    const count = rowsOf(part, list)?.items?.length ?? 0;
+    const index = indexOf(part, list);
+    return ahead
+      .rowsAt(part, list)
+      .map((row, k) => {
+        const room = k === 0 ? roomBefore(list, row, count) : 0;
+        return rowHtml(row, rowsHtml, list, count, { room, index, ahead });
+      })
+      .join("");
+  };
   return rowsHtml;
 };
-function rowsIn(
-  list: Cell,
-  part: Part,
-  rowsHtml: RowsOf,
-  stills: Stills,
-  marks: Part["marks"],
-): string {
+/**
+ * The rows that the page has of each list. The player adds the others. A table wants to know all of them before it's written. All words in
+ * them of which some stand out go into `marks`.
+ */
+function rowsOnce(marks: Part["marks"]): Ahead["rowsAt"] {
+  const known = new WeakMap<Part, Map<number, readonly Part[]>>();
+  return (part, list) => {
+    const lists = known.get(part) ?? new Map<number, readonly Part[]>();
+    known.set(part, lists);
+    const rows = lists.get(list.at) ?? makeRows(part, list, marks);
+    lists.set(list.at, rows);
+    return rows;
+  };
+}
+function makeRows(part: Part, list: Cell, marks: Part["marks"]): readonly Part[] {
   const given = rowsOf(part, list);
-  if (!given?.items || !list.rows) {
-    return "";
+  const { rows } = list;
+  if (!given?.items || !rows || !part.isThere[list.at]) {
+    return [];
   }
   const { items, row, shared } = given;
-  const one = newPart(list.rows);
-  // The player adds the others.
   const from = firstOf(part.list, list, items.length);
-  const room = isLong(list, items.length) ? from * (list.pitch ?? 0) : 0;
-  return items
-    .slice(from, from + FIRST)
-    .map((item, k) => {
-      take(one, row(item as never, shared as never));
-      marks.push(...one.marks);
-      one.number = from + k;
-      return rowHtml(one, rowsHtml, list, items.length, k === 0 ? room : 0, stills);
-    })
-    .join("");
+  return items.slice(from, from + FIRST).map((item, k) => {
+    const one = newPart(rows);
+    take(one, row(item as never, shared as never));
+    marks.push(...one.marks);
+    one.number = from + k;
+    return one;
+  });
 }

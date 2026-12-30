@@ -13,6 +13,7 @@ import {
   row,
   same,
   screen,
+  table,
   text,
   title,
   toggle,
@@ -22,6 +23,7 @@ import { watcher } from "#engine/checks";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
 import { List } from "#engine/list";
 import { prepare } from "#engine/page";
+import { bringTables, tableKit } from "#engine/table-kit";
 import { bones } from "#skin/bones";
 
 const Dinner = drawing({
@@ -235,4 +237,48 @@ it("names a page to which code gives nothing at all, and one without its state",
     "Lamps: it stays blank, because code gives nothing for it. `fill` needs an object with its values",
     "Lamps: without `is`, one sees nothing that is only there in a state. For none of them, write `is: null`",
   ]);
+});
+
+it("names a box that says how the rows are sorted, but isn't in the head of a table", () => {
+  const Runs = drawing({
+    Runs: screen({
+      Runs: table({
+        Heads: row({ Who: button("Who"), When: text }),
+        Run: row.many({ Name: text }),
+      }),
+      Other: button("Other"),
+    }),
+  });
+  const said: string[] = [];
+  const checks = watcher((what) => said.push(what));
+  const page = newPart(prepare(Runs, "Runs", bones));
+  const sorted = { onPress: go, sorted: "up" };
+  const values = { Who: sorted, When: { says: "When", sorted: "down" }, Run: each([], () => ({})) };
+  take(page, { ...values, Other: go });
+  checks.part(page);
+  expect(said).toEqual([]);
+  take(page, { ...values, Other: sorted });
+  checks.part(page);
+  expect(said).toEqual([
+    "Runs.Other: nobody sees that the rows are sorted by it, because only a box in the head of a table can say that",
+  ]);
+});
+
+it("names a table when nobody has brought along what it needs", () => {
+  const { boxes } = tableKit();
+  bringTables({ boxes: undefined });
+  try {
+    const Runs = drawing({ Runs: screen({ Runs: table({ Run: row({ Who: text("Ada") }) }) }) });
+    const said: string[] = [];
+    const page = newPart(prepare(Runs, "Runs", bones));
+    take(page, {});
+    watcher((what) => said.push(what)).part(page);
+    expect(said).toEqual([
+      expect.stringContaining(
+        "Runs.Runs: its rows don't line up, because nobody has brought along",
+      ),
+    ]);
+  } finally {
+    bringTables({ boxes });
+  }
 });

@@ -35,12 +35,13 @@ const sheetOf = (all: readonly string[]): string => all.filter((one) => one !== 
  * take the room at the end of a line for a box of its own, unless there is a picture that nobody sees.
  *
  * Where a line ends in them, the text around them says. A page has a rule for each `a`, and with that one, a link would still end a line
- * while the ruler wants to know how wide all of the text is in one (`inOnePiece`).
+ * while the ruler wants to know how wide all of the text is in one (`inOnePiece`), and a column of a table would be narrower than the
+ * longest word in it.
  *
  * A ring stands outside of a link, also in what scrolls: there is no room for it between the letters. A link that is a box has the class
  * of that, such as `b12`.
  */
-const BASE = `.qd :is(b,code,a:not([class^=b])){line-height:0;white-space:inherit;background-image:linear-gradient(#0000,#0000);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+const BASE = `.qd :is(b,code,a:not([class^=b])){line-height:0;white-space:inherit;overflow-wrap:inherit;background-image:linear-gradient(#0000,#0000);-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .qd code{text-transform:none}
 .qd a:not([class^=b]):focus-visible{outline-offset:1px}`;
 const LINE = "text-decoration-line:underline";

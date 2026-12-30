@@ -14,6 +14,7 @@ import {
   placeOf,
   summed,
 } from "./compare";
+import { resize } from "./written";
 
 /** In so many windows, one after the other. */
 const WINDOWS = 5;
@@ -35,7 +36,7 @@ export function compareMenus(
   const all: Difference[] = [];
   for (const room of rooms) {
     const says = `${room.wide} x ${room.high}`;
-    comparison.resize(room.wide, room.high);
+    resize(twin.root, room.wide, room.high);
     stands.settle(twin);
     layOut(twin.part, ruler, room);
     all.push(...menusIn(twin, says));

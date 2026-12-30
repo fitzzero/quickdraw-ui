@@ -1,6 +1,6 @@
 // Everything that one sees over the pages, and what a hand is about to do.
 import type { Letters } from "#skin/skin";
-import { dotAt, seenRect } from "#web/board/aim";
+import { dotAt, ringRect, seenRect } from "#web/board/aim";
 import type { Field } from "#web/board/field";
 import { faded } from "#web/board/ink";
 import { markArrows } from "#web/board/mark-arrows";
@@ -25,7 +25,7 @@ export function mark(
   markArrows(over, surface, field, words);
   const { hand } = over.tint;
   for (const { box, page } of showing?.ghosts ?? []) {
-    const rect = box?.includes(".") ? seenRect(surface, box, page) : undefined;
+    const rect = box?.includes(".") ? ringRect(surface, box, page) : undefined;
     if (rect) {
       over.box(rect, { edge: hand, fill: faded(hand, 0.14), line: 2, round: 7 * over.view.zoom });
     }

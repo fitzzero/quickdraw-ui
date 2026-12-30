@@ -101,6 +101,20 @@ it("lets what nobody can use lie lower, and never higher", () => {
   expect(states?.off).toMatchObject({ ink: 0x50ff, rises: 0 });
 });
 
+it("gives a row that somebody has chosen the color of marked words, unless the look says how it looks", () => {
+  const MARK = 0x5599ff40;
+  const onIn = (look: Partial<WholeLook>, box: Partial<Seen["box"]>): unknown =>
+    lookOf(skinOf({ paper: { ...PAPER, mark: MARK }, ...look }), seen(box)).on.fill;
+  expect(onIn({}, { row: true, many: true })).toBe(MARK);
+  // Nobody can choose one that isn't one of many.
+  expect(onIn({}, { row: true })).not.toBe(MARK);
+  // Without words of its own, it looks as if somebody held it down, like everything else.
+  expect(onIn({ many: { press: { fill: 0x20ff } } }, { row: true, many: true })).toBe(0x20ff);
+  expect(onIn({ many: { on: { fill: 0x30ff } } }, { row: true, many: true })).toBe(0x30ff);
+  // A button or a link is something that every look speaks about.
+  expect(onIn({ kinds: { button: { fill: 0x10ff } } }, { kind: "button" })).toBe(0x10ff);
+});
+
 it("says how far one can see something of a box", () => {
   const reach = (look: object): Full["reach"] =>
     lookOf(skinOf({ kinds: { button: look } }), seen({ kind: "button" })).reach;

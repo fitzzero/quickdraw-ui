@@ -145,6 +145,18 @@ const mistakes: readonly Mistake[] = [
     "Property 'column' does not exist on type 'Holder<\"row\", never>'.",
   ],
   [
+    "a table that is a row too",
+    "Runs: table.row({ Save: button }),",
+    1,
+    "Property 'row' does not exist on type 'Holder<\"table\", never>'.",
+  ],
+  [
+    "a table that says something",
+    'Runs: table("Runs"),',
+    1,
+    `Argument of type '"Runs"' is not assignable to parameter of type '"${SAYS_NOTHING}"'.`,
+  ],
+  [
     "a screen in a screen",
     "Home: screen({\n  Map: screen,\n}),",
     2,
@@ -388,6 +400,7 @@ it.each([
   ['screen("Home").', `${FACTS} states row`],
   ["service.row.", `${FACTS} states`],
   ["column.", `${FACTS} states`],
+  ["table.", `${FACTS} states`],
   ["screen.", `${FACTS} states row`],
   ['same("Menu").', FACTS],
   // After its boxes there is nothing more to say.
@@ -682,10 +695,53 @@ it.each<[what: string, code: string, says: string]>([
   [
     "the same for one of many",
     'export const one = (): Fill<typeof Team, "Photos"> => ({ src });',
-    "Type '{ src: string; }' is not assignable to type '{ onPress?: Press; } | ",
+    "Type '{ src: string; }' is not assignable to type '{ onPress?: Press; on?: boolean; } | ",
   ],
 ])("refuses %s", (_, code, says) => {
   const [first, ...others] = check(TEAM_PAGE + code);
+  expect(first?.says.slice(0, says.length)).toBe(says);
+  expect(others).toEqual([]);
+});
+const RUNS = `const Runs = drawing({
+  Runs: screen({
+    List: table.rest.scrolls({
+      Heads: row({ Name: button("Name"), Started: button("Started").wide(90), Extra: button.many }),
+      Run: row.many({ Name: text, Started: text, Extra: text.many }),
+    }),
+    Next: text("Name"),
+  }),
+});
+const go = (): void => undefined;
+const Cell = (says: string): Fill<typeof Runs, "Run.Extra"> => says;
+const Extra = each(["Branch", "Commit"], Cell);
+`;
+it("takes columns, the one that a table is sorted by, and the row that somebody has chosen", () => {
+  const Head = `(name: string): Fill<typeof Runs, "Heads.Extra"> => ({ onPress: go, says: name, sorted: "up" })`;
+  const Run = `(name: string): Fill<typeof Runs, "Run"> =>
+    ({ onPress: go, on: name === "Build", Name: name, Started: "14:02", Extra })`;
+  const Plain = `(): Fill<typeof Runs, "Run"> => ({ Name: "Build", Started: "14:02", Extra })`;
+  const heads = (Name: string): string => `fill(Runs, "Runs", { Name: ${Name}, Started: go,
+    Extra: each(["Branch", "Commit"], Head), Run: each(["Build"], Run) });`;
+  const all = [
+    `const Head = ${Head};\nconst Run = ${Run};\nexport const Plain = ${Plain};`,
+    `const by: "down" | undefined = undefined;`,
+    ...['{ onPress: go, sorted: "down" }', "{ onPress: go, sorted: by }", "go"].map(heads),
+  ];
+  expect(check(RUNS + all.join("\n"))).toEqual([]);
+});
+it.each<[what: string, code: string, says: string]>([
+  [
+    "a third way to sort",
+    `export const one = (): Fill<typeof Runs, "Heads.Extra"> => ({ onPress: go, says: "", sorted: "off" });`,
+    `Type '"off"' is not assignable to type '"up" | "down" | undefined'.`,
+  ],
+  [
+    "a row that is sorted",
+    `export const one = (): Fill<typeof Runs, "Run"> => ({ Name: "", Started: "", Extra, sorted: "up" });`,
+    "Object literal may only specify known properties, and 'sorted' does not exist in type",
+  ],
+])("refuses %s", (_, code, says) => {
+  const [first, ...others] = check(RUNS + code);
   expect(first?.says.slice(0, says.length)).toBe(says);
   expect(others).toEqual([]);
 });

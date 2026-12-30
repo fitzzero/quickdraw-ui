@@ -4,12 +4,13 @@ import { find, insideOf, join, partOf, whole } from "#bones/address";
 import type { Needed } from "#bones/needs";
 import type { Way } from "#bones/place";
 import type { Box, Entry, Near, Side, Tree } from "#bones/tree";
+import type { Below } from "#engine/table";
 
 /** A box while the list is made. */
 export interface Node {
   readonly box: Box;
   /** The same with all that it has from the part that it repeats. */
-  readonly whole: Box;
+  whole: Box;
   readonly needed: Needed | undefined;
   readonly scope: number;
   /** The one it's written in. */
@@ -23,6 +24,8 @@ export interface Node {
   readonly beside: { readonly near: Near; readonly to: Found }[];
   /** Its number in the list, once it has one. */
   at: number;
+  /** It's what scrolls below the head of a table. No drawing has this box. */
+  readonly below?: Below;
 }
 /** A box on this page. One in the rows of a list is known by that list, and by the names on the way to it in a row. */
 export interface Found {

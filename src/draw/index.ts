@@ -17,6 +17,7 @@ export {
   same,
   screen,
   service,
+  table,
   text,
   title,
   toggle,

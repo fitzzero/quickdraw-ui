@@ -14,18 +14,26 @@ import { type Laid, pathOf, rectOf } from "#board/lay";
 import type { Reading } from "#board/reading";
 import { type Point, size, type Way } from "#board/rect";
 import { Dice, tidyPage, treeOf } from "#board/robot";
-import { randomTree } from "../../demo/same/random";
+import { randomTable, randomTree } from "../../demo/same/random";
 
 vi.setConfig({ testTimeout: 60_000 });
 
 /** How many boxes somebody has drawn. */
 const count = (tree: Tree): number => entries(tree).filter(({ box }) => !isUndrawn(box)).length;
 /** A random page, and a point somewhere on it. */
-function start(seed: number): { laid: Laid; dice: Dice; point: () => Point } {
-  const [laid, dice] = [layFirst(randomTree(seed)), new Dice(seed)];
+function start(
+  seed: number,
+  make: (seed: number) => Tree = randomTree,
+): { laid: Laid; dice: Dice; point: () => Point } {
+  const [laid, dice] = [layFirst(make(seed)), new Dice(seed)];
   const high = laid.part.h[0] ?? 0;
   return { laid, dice, point: () => [dice.from(0, 390), dice.from(0, high)] };
 }
+/** Any boxes, and tables with any boxes in them. */
+const PAGES = [
+  ["on any page", randomTree],
+  ["on a page with a table", randomTable],
+] as const;
 /** Whether the changes can be sent and done, lead to the page that was shown, and can be taken back. */
 function check({ tree }: Laid, { changes, after }: Reading): void {
   expect(wrongMake(changes)).toBeUndefined();
@@ -43,9 +51,9 @@ const picture = ({ page, part }: Laid): string =>
     .map(({ at }) => `${pathOf(page, at)} ${JSON.stringify(rectOf(part, at))}`)
     .join("\n");
 
-it("draws anywhere", () => {
+it.each(PAGES)("draws anywhere %s", (_, make) => {
   for (let seed = 1; seed <= 250; seed++) {
-    const { laid, dice, point } = start(seed);
+    const { laid, dice, point } = start(seed, make);
     for (let k = 0; k < 4; k++) {
       const from = point();
       const to: Point = [from[0] + dice.from(-90, 210), from[1] + dice.from(-90, 210)];
@@ -122,10 +130,10 @@ it("gives everything back when the new box goes again, and with it a row that no
   expect(same / rows).toBeGreaterThan(0.95);
 });
 
-it("carries anything anywhere", () => {
+it.each(PAGES)("carries anything anywhere %s", (_, make) => {
   let carried = 0;
   for (let seed = 1; seed <= 250; seed++) {
-    const { laid, dice, point } = start(seed);
+    const { laid, dice, point } = start(seed, make);
     const { path, box } = dice.pick(entries(laid.tree).slice(1));
     const at = point();
     const rect = { x: at[0] - 40, y: at[1] - 20, wide: 80, high: 40 };
@@ -140,10 +148,10 @@ it("carries anything anywhere", () => {
   expect(carried).toBeGreaterThan(200);
 });
 
-it("cuts anything", () => {
+it.each(PAGES)("cuts anything %s", (_, make) => {
   let cuts = 0;
   for (let seed = 1; seed <= 250; seed++) {
-    const { laid, dice, point } = start(seed);
+    const { laid, dice, point } = start(seed, make);
     const [x, y] = point();
     const high = laid.part.h[0] ?? 0;
     const isAcross = dice.next() < 0.5;

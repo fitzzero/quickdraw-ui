@@ -17,7 +17,8 @@ import { asLook, dress as dressFlat } from "#flesh/dress";
 import { bones } from "#skin/bones";
 import type { Skin, WholeLook } from "#skin/skin";
 import { dress } from "#solid/dress";
-import { colors, hands, sizes } from "#twin/css";
+import { colors, hands } from "#twin/colors";
+import { sizes } from "#twin/css";
 import { ITSELF } from "#twin/off";
 
 const Page = drawing({

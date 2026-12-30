@@ -1,6 +1,7 @@
 // What code gave to a list of boxes: to the page, or to one row. From that follows which boxes are
 // there right now, and what they say.
 import type { Each, Field, Press, Toggle } from "#draw/needs";
+import type { Columns } from "#engine/columns";
 import { isMarked, type OwnWords } from "#engine/marks";
 import { type Cell, type Cells, isRolling, type Scope, wordsOf } from "#engine/page";
 import type { Rect } from "#engine/shape";
@@ -58,6 +59,10 @@ export interface Part {
   readonly open: Set<number>;
   /** The words of these boxes have a color from code. */
   inks?: Map<number, Color>;
+  /** The columns of the tables in here, by the number of their box, as `layOut` found out. */
+  columns?: Map<number, Columns>;
+  /** For a row that stands in a table: the columns of that. */
+  lined?: Columns | undefined;
   /** What code gave to a box in which some of the words stand out. `words` has all of them without that. */
   readonly marks: (OwnWords | undefined)[];
 }
@@ -217,6 +222,7 @@ export interface Hands {
   readonly onEscape?: () => void;
   readonly onLeave?: () => void;
   readonly on?: boolean;
+  readonly sorted?: "up" | "down" | undefined;
   readonly called?: string;
   readonly onToggle?: Toggle["onToggle"];
   readonly onClose?: Press;

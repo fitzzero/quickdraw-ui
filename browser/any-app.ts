@@ -2,6 +2,7 @@
 // drawing, and asks what is there.
 import { readText } from "#bones/text";
 import type { Tree } from "#bones/tree";
+import { bringThem } from "#table-kit";
 import { choices, type Picked, sample } from "#twin/sample";
 import type { Drawing, Filled } from "@fitzzero/quickdraw-ui/draw";
 import { bones, larger, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
@@ -47,6 +48,9 @@ export interface App {
   readonly compare: (asked: Asked, size: Sized, by: number) => readonly [number, ...string[]];
 }
 
+/** What a test hands over is a text. So no word in it has brought along what a table needs. */
+bringThem();
+
 const root = document.getElementById("app") as HTMLElement;
 const place = document.createElement("div");
 document.body.append(place);
@@ -56,6 +60,10 @@ let playing: Playing | undefined;
 let shown: Filled | undefined;
 const pageOf = ({ screen, picked = {} }: Asked): Filled =>
   (shown = { drawing: tree as unknown as Drawing, screen, values: sample(tree, screen, picked) });
+
+/** What stands between a table and its rows has no place of its own before the code comes: all rows share one grid then. */
+const isAroundRows = (one: Element): boolean =>
+  one.closest("[role=table]") !== null && !one.role && one.querySelector("[role=row]") !== null;
 
 const app: App = {
   take: async (text, look) => {
@@ -103,7 +111,8 @@ const app: App = {
     [...root.querySelectorAll("[class^=b]")].flatMap((one) => {
       const { x, y, width, height } = one.getBoundingClientRect();
       const sizes = [x, y, width, height].map((size) => Math.round(size * 10) / 10);
-      return one.checkVisibility() ? [`${one.className}: ${sizes.join(" ")}`] : [];
+      const isSeen = one.checkVisibility() && !isAroundRows(one);
+      return isSeen ? [`${one.className}: ${sizes.join(" ")}`] : [];
     }),
   wear: (by) => playing?.wear(by === undefined ? bones : larger(skin, by)),
   room: () => (shown ? findRoom(root, namesOn(tree, shown.screen, skin)) : []),
