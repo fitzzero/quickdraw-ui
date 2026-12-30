@@ -19,6 +19,8 @@ import { saidIn } from "#node/ways";
 
 const TO = "dist";
 const HTML = "index.html";
+/** Some publish this folder from a branch of its own. All that they have ever published can be in there, and nowhere else yet. */
+const GIT = ".git";
 
 /** Somebody's compiled server can lie there. So nobody empties a folder in which there is something, but no page. */
 function refuseOthers(to: string): void {
@@ -33,7 +35,7 @@ function refuseOthers(to: string): void {
 function put(to: string, files: ReadonlyMap<string, string | Uint8Array>): void {
   mkdirSync(to, { recursive: true });
   // The old page only goes when the new one takes its place. So whoever ends this in the middle can just begin again.
-  const old = readdirSync(to).filter((name) => name !== HTML);
+  const old = readdirSync(to).filter((name) => name !== HTML && name !== GIT);
   old.forEach((name) => rmSync(join(to, name), { recursive: true }));
   for (const [file, contents] of files) {
     mkdirSync(dirname(join(to, file)), { recursive: true });

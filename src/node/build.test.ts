@@ -169,10 +169,13 @@ it("a folder with something else in it stays", async () => {
   // One of ours is emptied, also when somebody has put something into it.
   app.write("dist/index.html", "old");
   app.write("dist/assets/main-OLD.js", "old");
+  app.write("dist/.git/HEAD", "ref: refs/heads/pages");
   await build();
   expect(made()).not.toEqual(expect.arrayContaining(["server.js"]));
   expect(made().filter((file) => file.includes("OLD"))).toEqual([]);
   expect(text("index.html")).not.toBe("old");
+  // Whoever publishes the folder with git keeps what they have published.
+  expect(text(".git/HEAD")).toBe("ref: refs/heads/pages");
 });
 it("with a mistake it says all of them, and what was there before stays", async () => {
   begin(SEVERAL);

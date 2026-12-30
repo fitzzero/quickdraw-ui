@@ -54,7 +54,9 @@ export function behind(address: URL, patience = PATIENCE): Behind {
         // What somebody sends along goes only once, so nobody can try that again.
         const isAgain = request.method === "GET" || request.method === "HEAD";
         const go = (): void => {
-          const asked = to(request);
+          const { "transfer-encoding": inPieces } = request.headers;
+          // Node only says so by itself for some methods, and DELETE is none of them. That server couldn't read what comes then.
+          const asked = to(request, inPieces && !isAgain ? { "transfer-encoding": "chunked" } : {});
           const goes = (): void => void asked.destroy();
           response.once("close", goes);
           asked.on("error", ({ code }: NodeJS.ErrnoException) => {

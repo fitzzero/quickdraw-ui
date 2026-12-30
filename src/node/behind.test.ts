@@ -118,6 +118,12 @@ it("hands on what somebody asks and what comes back, each of it as it was", asyn
   ]);
   expect(sent).toBe("some words");
 });
+it("whatever comes in pieces arrives whole, also where Node doesn't expect any", async () => {
+  for (const method of ["DELETE", "POST"]) {
+    const { status } = await says(method, "/x", { "transfer-encoding": "chunked" }, "some words");
+    expect([method, status, sent]).toEqual([method, 404, "some words"]);
+  }
+});
 it("whoever stands in front of ours has said the name already", async () => {
   await says("GET", "/x", {
     host: "localhost:3000",

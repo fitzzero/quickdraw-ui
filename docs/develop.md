@@ -190,7 +190,7 @@ When your server is away for a moment, as with `node --watch` after each change,
 - **`/api` still leads to your server,** and that's a rule at your host.
 - **`public/board/[id].html` is a file with that name.** Your host has to know that it stands at every such address.
 - **With a mistake, it says all of them and ends with 1,** and what was in `dist` stays as it was.
-- **It empties `dist` before it writes,** but only when there's an `index.html` in it. If something else lies there, such as a server that you've compiled, it says so and stops.
+- **It empties `dist` before it writes,** but only when there's an `index.html` in it. If something else lies there, such as a server that you've compiled, it says so and stops. A `.git` in there stays, for whoever publishes the folder with git.
 
 ## What it doesn't do
 
