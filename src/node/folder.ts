@@ -5,27 +5,47 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { NOT_FOUND } from "#node/answers";
 import { PUBLIC } from "#node/found";
+import { HEADERS } from "#node/lists";
 
+/** Where finished files are, when nobody says otherwise. */
+export const TO = "dist";
 /** By one of these, one sees that a folder has an app in it. */
-const PAGES = ["index.html", NOT_FOUND];
+const PAGES = ["index.html", NOT_FOUND, HEADERS];
 /** Some publish this folder from a branch of its own. All that they have ever published can be in there, and nowhere else yet. */
 export const GIT = ".git";
 
-/** Somebody's compiled server can lie there. So nobody empties a folder in which there is something, but no page. */
-export function refuseOthers(to: string, name: string): void {
-  const there = existsSync(to) ? readdirSync(to) : [];
-  if (there.length > 0 && !PAGES.some((page) => there.includes(page))) {
+const isIn = (folder: string, path: string): boolean => {
+  const way = relative(folder, path);
+  return way !== ".." && !way.startsWith(`..${sep}`) && !isAbsolute(way);
+};
+/**
+ * Where that folder is, when a build may empty it. `dist` can hold somebody's compiled server, and any other name can be a slip. So in
+ * that one there has to be a page, and in all others the list that only a build writes.
+ */
+export function placeFor(folder: string, to: string): string {
+  const named = resolve(folder, to);
+  const home = existsSync(named) ? realpathSync(named) : named;
+  if (isIn(home, folder) || isIn(join(folder, PUBLIC), home)) {
     throw new Error(
-      `${name}/ has something in it, but no index.html. So that isn't from here, and it stays. Take it away first`,
+      `The app itself lies in "${to}", and finished files need a folder for them alone: --to www`,
     );
   }
+  const there = existsSync(home) ? readdirSync(home) : [];
+  const marks = relative(folder, named) === TO ? PAGES : [HEADERS];
+  if (there.length > 0 && !marks.some((name) => there.includes(name))) {
+    throw new Error(
+      `${to} has something in it that isn't from here, so it stays. Take it away first, or name another folder: --to www`,
+    );
+  }
+  return home;
 }
 /** What the app says itself in one of the two lists. */
 export function ownList(folder: string, name: string): string {

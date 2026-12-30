@@ -64,3 +64,15 @@ export function htmlsOf(
   }
   return { files, pages: weights };
 }
+/** With one page that needs more than that, there's nothing finished. A line for each of them says so. */
+export function refuseHeavy(pages: readonly Weight[], atMost: number): void {
+  // As somebody reads it, or they would see "80.0 KB, and 80 is the most".
+  const heavy = pages.filter(({ first }) => Number(first.toFixed(1)) > atMost);
+  if (heavy.length > 0) {
+    const errors = heavy.map(({ page, first }) => ({
+      text: `${page} needs ${first.toFixed(1)} KB before it works, and --at-most says ${atMost}`,
+      location: null,
+    }));
+    throw Object.assign(new Error("Too large"), { errors });
+  }
+}

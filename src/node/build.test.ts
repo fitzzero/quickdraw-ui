@@ -295,7 +295,7 @@ it.concurrent("a folder with something else in it stays", async (test) => {
     "dist/server.js": "compiled",
   });
   expect(await app.mistakes()).toEqual([
-    "quickdraw-ui: dist/ has something in it, but no index.html. So that isn't from here, and it stays. Take it away first",
+    "quickdraw-ui: dist has something in it that isn't from here, so it stays. Take it away first, or name another folder: --to www",
   ]);
   expect(app.made()).toEqual(["server.js"]);
   // One of ours is emptied, also when somebody has put something into it.

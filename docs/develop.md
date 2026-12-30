@@ -145,10 +145,15 @@ Each of these has one place, and by standing there it counts:
 ## The words of the program
 
 ```
-quickdraw-ui dev [http://localhost:4000]   shows the app, and each change by itself. That address answers what isn't the app's
-  --port 3000                              this port and no other
-  --host                                   also for a phone in the same network, and behind a proxy
-quickdraw-ui build                         makes finished files, in dist/
+quickdraw-ui dev [http://localhost:4000]     shows the app, and each change by itself. That address answers what isn't the app's
+  --port 3000                                this port and no other
+  --host                                     also for a phone in the same network, and behind a proxy
+quickdraw-ui build                           makes finished files, in dist/
+  --to www                                   in this folder
+  --at-most 80                               only when no page needs more KB than that before it works
+quickdraw-ui start [http://localhost:4000]   sends the finished files. That address answers what isn't the app's
+  --port 3000                                this port, and not the one that PORT says
+  --from www                                 out of this folder
 ```
 
 Without `--port`, it's 3000, or the next one that is free.
