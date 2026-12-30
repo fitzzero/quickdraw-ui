@@ -1,6 +1,6 @@
 # Data from a server
 
-A list can be on its way. It can fail to come, and it can have nothing in it. Draw all of that as [states](drawing.md#lists-states-and-what-scrolls), and code only says which one it is. This page waits for its dishes. When they don't come, it says so, and one can try again.
+A list can be on its way. It can fail to come, and it can have nothing in it. Draw all of that as [states](drawing.md#lists-states-and-what-scrolls), and code only says which one it is. This page waits for its dishes. When they don't come, it says so, and one can try again. [A list from a server](parts.md#a-list-from-a-server) has the same to take, with a picture, a link and a button in each row.
 
 ```ts
 import { button, column, drawing, row, screen, text, title } from "@fitzzero/quickdraw-ui/draw";

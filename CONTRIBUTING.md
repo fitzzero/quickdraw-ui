@@ -48,7 +48,7 @@
 | `src/web/pages` | Several pages: which one stands at an address, the way there and back, and code for later.   |
 | `src/web/lab`   | The lab in the browser: a list, some switches and the looks. All but the looks is a drawing. |
 | `src/unstable`  | What only the starter borrows from the inside of a board. No app can rely on it.             |
-| `demo`          | [The lab](docs/lab.md#the-lab-of-this-repository), a board, small apps, and test pages.      |
+| `demo`          | [The lab](docs/lab.md#the-lab-of-this-repository), a board, apps, parts to take, test pages. |
 | `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                       |
 | `kept`          | Boards that real versions have written. [Every later one has to read them](kept/README.md).  |
 | `scripts`       | Sizes, speed, pictures, checks, the log, the public page, and the package for npm.           |

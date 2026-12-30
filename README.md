@@ -148,6 +148,7 @@ npx vite
 
 These pages come along with the package, without their pictures, in `node_modules/@fitzzero/quickdraw-ui/docs`. So whoever builds your app always has the ones that fit it.
 
+- [Parts to take](docs/parts.md): a list from a server, a question, a menu, the frame of an app and five more, each with all of its code. Look there before you draw one yourself. [All of them run on a page](https://fitzzero.github.io/quickdraw-ui/parts/).
 - [The words of a drawing](docs/drawing.md): boxes, sizes, places, lists, states and menus.
 - [Code for it](docs/code.md): what each box gets, a page with a state, lists, fields, pictures, menus, and tests.
 - [Several pages](docs/pages.md): an address for each, the way there and back, and what all of them share.

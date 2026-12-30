@@ -198,6 +198,8 @@ export default drawing({
 - **Anywhere else it's only a box on top,** such as a note at the lower edge: `row.over("Letters").at("bottom middle")`. Whoever can't see a note [hears it](accessibility.md#what-comes-by-itself).
 - **It's never larger than the window,** and on a phone, that ends where the keys begin. When there is too little room, the boxes in it that scroll get smaller first, so its title and its buttons stay in sight. Without such a box, all of it scrolls. A height is the most that it can have: `column.high(400).over("Letters")` is lower when less is in it.
 
+[A question](parts.md#a-question), [a dialog with a field](parts.md#something-new) and [a menu](parts.md#a-menu) are there to take, with the code behind them.
+
 <img src="pictures/on-top.webp" width="824" alt="The same page twice: with a menu open below its button, and with a dialog in the middle, below which the page is darker." />
 
 ```ts
