@@ -1,10 +1,10 @@
-// What stands in the picture where somebody types or chooses something: their words, the chosen ones, or what the drawing asks for there. All
-// of that comes from the element, because the browser has it first.
+// What stands in the picture where somebody types something: their words, or what the drawing asks for there. Both come from the element,
+// because the browser has them first. Where somebody chooses something, whatever the word `choice` has brought along draws that.
 import { isOff, type Part, rectOf } from "#engine/given";
 import { type Cell, hasOffInk, isRolling } from "#engine/page";
 import type { Pen } from "#engine/part";
 import type { Shapes } from "#engine/shape";
-import { type Color, SIGN, type Skin } from "#skin/skin";
+import type { Color, Skin } from "#skin/skin";
 import type { Pictures } from "#web/pictures";
 import type { WebRuler } from "#web/ruler";
 import type { Twin } from "#web/twin";
@@ -48,23 +48,14 @@ export function fieldPen(
     const spot = { x: x + padX, y: y + top, place: rolls, room: wide - padX - end };
     pictures.put({ words, letters: own, ink }, spot, shapes);
   };
-  /** The words of the chosen one, in one line that ends before the sign. There's no cursor, so the browser never shows them itself. */
-  const writeChoice = (part: Part, cell: Cell, color: Color, shapes: Shapes): void => {
-    const { options, selectedIndex: now = 0 } =
-      twin.fields.choices?.elementAt({ part, at: cell.at }) ?? {};
-    const { look, place } = cell;
-    const { padX, tail, words: letters } = look;
-    const { x, y, wide, high } = rectOf(part, cell.at);
-    const top = y + (high - letters.line) / 2;
-    const line = { words: options?.[now]?.text ?? "", letters };
-    const spot = { x: x + padX, y: top, place, room: wide - padX * 2 - tail };
-    pictures.put({ ...line, ink: now > 0 ? color : hintInk(part, cell) }, spot, shapes);
-    const middle = x + wide - padX - SIGN.wide / 2;
-    const left = middle - pictures.wideOf(SIGN.says, letters) / 2;
-    pictures.put({ words: SIGN.says, letters, ink: color }, { x: left, y: top, place }, shapes);
-  };
   return {
-    write: (part, cell, ink, shapes) =>
-      (cell.box.kind === "choice" ? writeChoice : writeField)(part, cell, ink, shapes),
+    write: (part, cell, ink, shapes) => {
+      if (cell.box.kind === "choice") {
+        const inks = { ink, hint: hintInk(part, cell) };
+        twin.fields.choices?.draw([part, cell], inks, pictures, shapes);
+      } else {
+        writeField(part, cell, ink, shapes);
+      }
+    },
   };
 }
