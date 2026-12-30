@@ -3,16 +3,14 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Bundles, type Made as Bundled, nameFor, withLately } from "#node/bundles";
-import { type Esbuild, KNOWN, lineFor, MADE_IN, MAIN, type Values } from "#node/esbuild";
+import { type Esbuild, KNOWN, lineFor, MAIN, type Values } from "#node/esbuild";
 import { type Environment, environmentIn, findIn, type Found, PLACES, valuesOf } from "#node/found";
 import { sourcesIn, usualHtml, withAddresses, withFirst, withLast } from "#node/html";
 import { isHalfWritten, Live } from "#node/live";
 import { type Said, saidIn } from "#node/ways";
 import { type Way, waysOf, wordsIn } from "#web/pages/address";
-import type { Made } from "#web/develop/changes";
+import { CHANGES, type Made, MADE_ID } from "#web/develop/made";
 
-/** Where an open page waits for the next change. */
-export const CHANGES = `/${MADE_IN}/changes`;
 /** So many files stay that aren't in the last build. A page can be loading right now, but nobody needs those of yesterday. */
 const BEFORE = 2000;
 
@@ -179,7 +177,7 @@ export class AppNow {
     )[0];
     const made = this.made(document?.entry ?? "");
     const json = JSON.stringify(made).replaceAll("<", "\\u003c");
-    const first = `<script id="quickdraw-ui-made" type="application/json">${json}</script>
+    const first = `<script id="${MADE_ID}" type="application/json">${json}</script>
     <script src="${CHANGES}.js"></script>\n    `;
     if (last === undefined) {
       // Nothing has ever worked, so there's only the mistake to see.

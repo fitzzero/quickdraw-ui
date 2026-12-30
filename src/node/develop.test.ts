@@ -4,11 +4,11 @@ import { createServer, request as ask, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import * as esbuild from "esbuild";
 import { afterAll, beforeAll, describe, expect, it, type TestContext, vi } from "vitest";
-import { AppNow, CHANGES, hearsWith } from "#node/app-now";
+import { AppNow, hearsWith } from "#node/app-now";
 import type { Behind } from "#node/behind";
 import { Develop } from "#node/develop";
 import { App, SEVERAL } from "#node/fixture";
-import type { Made } from "#web/develop/changes";
+import { CHANGES, type Made } from "#web/develop/made";
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 

@@ -4,11 +4,12 @@ import { existsSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join, sep } from "node:path";
-import { type AppNow, CHANGES } from "#node/app-now";
+import type { AppNow } from "#node/app-now";
 import type { Behind } from "#node/behind";
 import { MADE_IN } from "#node/esbuild";
 import { PUBLIC } from "#node/found";
 import { typeOf } from "#node/types";
+import { CHANGES } from "#web/develop/made";
 
 /** So long a page waits at most, in milliseconds. Then it asks again, because whoever stands in between gives up at some time. */
 const PATIENCE = 20_000;
