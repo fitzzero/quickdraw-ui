@@ -59,10 +59,10 @@ test("a screen reader hears a toolbar, and the arrows go along it", async ({ pag
   await expect(board.part("tip")).toHaveText(/^Pull draws a box/);
   // A tool that is chosen in "More" shows there.
   await enter(tools.getByRole("button", { name: "More" }));
-  await at("Link");
+  await at("Choice");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
-  await board.expectTool("Switch");
+  await board.expectTool("Link");
   await expect(board.panel).toHaveCount(0);
   expect(board.errors).toEqual([]);
 });
