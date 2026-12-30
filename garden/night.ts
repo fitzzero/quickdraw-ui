@@ -63,6 +63,13 @@ export default dress(YourChats, {
       ...{ pad: [0, 16], high: 48, round: 14, line: 1, words: { size: 16 } },
       ...{ fill: 0xffffffcc, edge: 0x6d7599ff, hover: { edge: 0x4d5474ff } },
     },
+    toggle: {
+      ...{ high: 44, line: 1, words: { weight: 500 }, fill: 0xffffffcc, edge: 0x6d7599ff },
+      hover: { edge: 0x4d5474ff },
+      press: { fill: 0xe4e8f8ff },
+      on: { fill: 0x2b3050ff, edge: 0xffffffff },
+      off: { fill: NONE, edge: 0x9ba2c0ff, ink: QUIET },
+    },
   },
   many: { pad: [8, 14] },
   placed: {
@@ -138,6 +145,12 @@ export default dress(YourChats, {
         on: { fill: 0xc9d2f71f, ink: nightText },
       },
       field: { fill: 0x12131dcc, edge: 0x676f98ff, hover: { edge: 0x9fa9d1ff } },
+      toggle: {
+        ...{ fill: 0x12131dcc, edge: 0x7f88b3ff, hover: { edge: 0x9fa9d1ff } },
+        press: { fill: 0x262b42ff },
+        on: { fill: 0xc9d2f7ff, edge: 0x3a4164ff },
+        off: { fill: NONE, edge: 0x4d5474ff, ink: nightQuiet },
+      },
     },
     placed: {
       fill: 0x161722cc,
