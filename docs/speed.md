@@ -13,7 +13,7 @@
 
 ## What comes behind the page
 
-**First, the browser shows the page as HTML, and all of it works.** One can press, type, scroll, open a menu, and have it read out. Then comes the script that draws: the painter, its letters, the layout of the engine, and the rows that glide. An app writes nothing for that.
+**First, the browser shows the page as HTML, and all of it works.** One can press, type, scroll, open a menu, and have it read out. Then comes the script that draws: the painter, its letters, the layout of the engine, and the rows that glide. Most apps write nothing for that.
 
 - **Nobody sees when it comes.** The browser draws every look as well, with its light and its shadows. And whoever does something in that moment goes on with it: a word that is half there, a finger on the glass, an open menu, the focus, and where somebody has scrolled to.
 - **Until then, nothing glides.** A row goes to its new place at once, and nothing comes toward the mouse.
@@ -23,7 +23,7 @@
 - **When all of it has to be one classic script,** as with `format: "iife"`, Vite and esbuild put it together by themselves. Rollup alone refuses until you say `inlineDynamicImports: true`.
 - **`script-src 'self'` is enough** for a page with a strict policy.
 - **It's one more file.** Whoever lists the files of an app by hand, such as for a service worker, adds it there.
-- **The first script keeps the address that the bundler gave it.** With Vite and Rollup, the second one takes what both need from there. When a server adds something to that address, such as `?v=2`, a browser loads it as another file, and the app runs twice. That's so for every script that an app loads later.
+- **The first script keeps the address that the bundler gave it.** With Vite and Rollup, the second one takes what both need from there. When a server adds something to that address, such as `?v=2`, a browser loads it as another file, and the app runs twice. So leave that away. With Vite, the files of each version have names of their own anyway, and with Rollup alone they do with `entryFileNames: "[name]-[hash].js"`.
 
 ### One trip less
 
