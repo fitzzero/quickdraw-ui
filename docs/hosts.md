@@ -42,7 +42,9 @@ app.use(serve("dist"));
 `serve` gives you a function that takes a request and a response, so Node's own server can call it just as well: [a whole app](develop.md#a-whole-app) has one in eleven lines.
 
 - **It stands last,** because it answers every address: with a page, with a file, or with your `nowhere` and 404. What is no question for a page goes on to `next`, when there is one: a `POST`, and whatever code asks for that isn't there. With `quickdraw-core`, it comes behind `createServer`.
-- **It reads the folder when it starts.** So start your server again after a build. Until then, everybody has all of the version before.
+- **It does what [the two lists](#the-two-lists) say,** also with lines of your own. So an old address leads on here as well. And each page has one address: `/dish/7/` leads to `/dish/7`.
+- **It reads the folder when it starts,** and looks for it where you start your server. After a build, start that again. Until then, everybody has all of the version before.
+- **It needs nothing but Node,** so esbuild can stay in `devDependencies`.
 - **It sends each text compressed,** says to a browser that it has the right one already, and sends a part of a film to whoever wants to begin in its middle.
 - **What your server has said before about a page, it replaces.** With `helmet`, for example, your pages have [our policy](develop.md#what-may-run-on-a-page), and all other answers keep theirs.
 
@@ -83,9 +85,9 @@ USER node
 CMD ["node", "server.ts"]
 ```
 
-- **A file `.dockerignore`** keeps out what doesn't belong in there: `node_modules`, `dist`, `.git` and `.env`.
+- **Two files stand beside it.** `npm ci` wants the `package-lock.json` that `npm install` has written. And a `.dockerignore` keeps out what doesn't belong in there: `node_modules`, `dist`, `.git` and `.env`.
 - **For the pages alone,** leave out `server.ts`, and let the last line be `CMD ["node_modules/.bin/quickdraw-ui", "start"]`. It listens at the port that `PORT` says, or at 3000, and needs no esbuild. When your data comes from another image, put its address behind that: `"start", "http://api:4000"`. So one image is right wherever you start it.
-- **When a host stops an image, everybody should still get their answer.** `quickdraw-ui start` waits for them, for ten seconds at most. A server of your own has to say so itself, or it doesn't even hear the host: `process.once("SIGTERM", () => server.close())`.
+- **When a host stops an image, everybody should still get their answer.** `quickdraw-ui start` waits for them, for ten seconds at most. A server of your own has to say so itself, or it doesn't even hear the host: `process.once("SIGTERM", () => server.close())`. It takes nobody new then, and ends once all others have what they are waiting for.
 - **A host that asks whether the app is well** should ask for a file, such as `/robots.txt`. In front of your server, `start` asks that one first for everything that isn't a file and that nobody opens as a page.
 
 ## At a host for plain files

@@ -195,10 +195,10 @@ When your server is away for a moment, as with `node --watch` after each change,
 
 ## Finished files
 
-`quickdraw-ui build` puts them into `dist/`, and says how large they are, compressed: `A page needs 67.0 KB, and 29.3 KB come later.` When your pages have files of their own, that's a line for each of them. The first number is what has to come before a page works.
+`quickdraw-ui build` puts them into `dist/`, and says how large they are, compressed with gzip: `A page needs 67.0 KB, and 29.3 KB come later.` When your pages have files of their own, that's a line for each of them. The first number is what has to come before a page works.
 
 - **[Where an app runs](hosts.md) says which file belongs to which address,** and what you do with this folder at a host, on Cloudflare, in an image or in your own server.
-- **`quickdraw-ui build --at-most 80` says when a page gets too large.** With one that needs more than 80 KB before it works, it names that page, makes nothing and ends with 1. So a job on CI is red then.
+- **`quickdraw-ui build --at-most 80` says when a page gets too large.** With one that needs more than 80 KB before it works, it names that page and ends with 1, as with any mistake. So a job on CI is red then.
 - **With a mistake, it says all of them and ends with 1,** and what was in `dist` stays as it was.
 - **It empties `dist` before it writes,** but only when that is from here. If something else lies there, such as a server that you've compiled, it says so and stops, and `--to www` makes the files in another folder. A `.git` in there stays, for whoever publishes the folder with git.
 - **A build runs each page once, in Node,** because its title goes into its HTML: `start`, `show` and `tab`, but never `follow`. When one of these needs a browser, that HTML has no title until its script runs, and the build says why.
