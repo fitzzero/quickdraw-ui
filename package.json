@@ -64,6 +64,7 @@
     "./web/board": "./src/web/board/index.ts",
     "./web/try": "./src/web/try.ts",
     "./web/lab": "./src/web/lab/index.ts",
+    "./web/pages": "./src/web/pages/index.ts",
     "./unstable": "./src/unstable/index.ts",
     "./package.json": "./package.json"
   },

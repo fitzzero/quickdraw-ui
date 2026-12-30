@@ -87,5 +87,5 @@ it("refuses to change its state while it's being shown", () => {
     },
     () => undefined,
   );
-  expect(show).toThrow("A screen can't change its state in `show`.");
+  expect(show).toThrow("Too early");
 });

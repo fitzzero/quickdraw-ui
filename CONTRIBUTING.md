@@ -45,6 +45,7 @@
 | `src/web`       | The web player. It runs a page: the HTML, what a person does with it, and the picture.       |
 | `src/web/board` | A board in the browser: hands, keys and a bar, and what one sees while something is drawn.   |
 | `src/web/try`   | A drawn page that fills the window and works, although no code is behind it.                 |
+| `src/web/pages` | Several pages: which one stands at an address, the way there and back, and code for later.   |
 | `src/web/lab`   | The lab in the browser: a list, some switches and the looks. All but the looks is a drawing. |
 | `src/unstable`  | What only the starter borrows from the inside of a board. No app can rely on it.             |
 | `demo`          | [The lab](docs/lab.md#the-lab-of-this-repository), a board, small apps, and test pages.      |

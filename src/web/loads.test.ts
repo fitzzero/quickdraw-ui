@@ -34,6 +34,7 @@ it("does nothing with a browser before somebody calls it, because a server loads
     import("@fitzzero/quickdraw-ui/web/board"),
     import("@fitzzero/quickdraw-ui/web/try"),
     import("@fitzzero/quickdraw-ui/web/lab"),
+    import("@fitzzero/quickdraw-ui/web/pages"),
     import("@fitzzero/quickdraw-ui/lab"),
     // These bring along what the browser does for them.
     import("@fitzzero/quickdraw-ui/marks"),
@@ -75,6 +76,16 @@ it("a board only asks for what runs a page once somebody wants to try one", asyn
   expect(files).toContain("src/web/board/trying.ts");
   expect(files.filter((path) => /web\/(try|play|twin)/.test(path))).toEqual([]);
   expect(await loadedBy("src/web/try.ts")).toContain("src/web/play.ts");
+});
+it("loads nothing of going from page to page, while an app has only one", async () => {
+  const isIt = (path: string): boolean => path.startsWith("src/web/pages/");
+  expect((await filesIn("src/web/index.ts")).filter(isIt)).toEqual([]);
+  const several = await loadedBy("src/web/pages/index.ts");
+  expect(several).toContain("src/web/pages/go.ts");
+  // What draws a page still comes behind it, and nobody shows one of code yet.
+  expect(
+    several.filter((path) => /^src\/(web\/(painter|picture)|sketch|flesh)/.test(path)),
+  ).toEqual([]);
 });
 it("loads nothing of a look with more than flat colors, while a page only has the bones", async () => {
   const files = await loadedBy("demo/chats/main.ts");

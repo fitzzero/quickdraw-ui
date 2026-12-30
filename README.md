@@ -124,7 +124,7 @@ npx vite
 ```
 
 - **In a folder that lies in another project,** `npm init -y` comes first. Otherwise npm takes the package into that one.
-- **The package has several doors,** and none is called `@fitzzero/quickdraw-ui` alone. Most apps need these four: `/draw` for the drawing and for what its boxes hold, `/engine` for the types of a page with a state, `/skin` for the plain look, and `/web` to run it. [Every name](docs/names.md) says where the others come from.
+- **The package has several doors,** and none is called `@fitzzero/quickdraw-ui` alone. Most apps need these four: `/draw` for the drawing and for what its boxes hold, `/engine` for the types of a page with a state, `/skin` for the plain look, and `/web` to run it. With several pages, that's `/web/pages`. [Every name](docs/names.md) says where the others come from.
 - **Change a word in `drawing.ts`,** and the compiler says what `main.ts` has to give now: in your editor, or with `npx -p typescript tsc --noEmit main.ts`. Once your folder has a `tsconfig.json`, leave the name of the file away there. [The words of a drawing](docs/drawing.md) and [code for it](docs/code.md) have everything that can stand in the two.
 - **Letters are as large as somebody has set them,** in their browser or on their iPhone. For Chrome on Android, the page asks for that with `text-scale`.
 - **`bones` is the plain look,** by day and by night. It draws an edge around a box, but not around one that is [called `Row` or `Column`](docs/drawing.md#names-and-addresses). [Looks](docs/looks.md) says how to write one of your own.

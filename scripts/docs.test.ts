@@ -166,6 +166,9 @@ describe("how large something is", () => {
     import { bones } from "@fitzzero/quickdraw-ui/skin";
     import { openBoard } from "@fitzzero/quickdraw-ui/web/board";
     openBoard(document.body, { wire: alone(), skin: bones });`;
+  const SEVERAL = `${SMALL}
+    import { pages } from "@fitzzero/quickdraw-ui/web/pages";
+    pages({}, {});`;
   /** What somebody downloads at first, in KB. An `import()` comes later. */
   async function sizeOf(contents: string): Promise<number> {
     const { outputFiles } = await build({
@@ -190,6 +193,14 @@ describe("how large something is", () => {
     ["with a thickness", "docs/speed.md", /(\S+) KB more/, dressed("solid"), dressed("flesh"), 1.5],
     ["words that stand out", "docs/speed.md", /in a text\*\* add about (\S+) KB/, MARKED, SMALL, 1],
     ["what people type", "docs/speed.md", /#what-people-type\) (\S+) KB more/, TYPED, MARKED, 1],
+    [
+      "several pages",
+      "docs/speed.md",
+      /\*\*Several pages\*\* are about (\S+) KB/,
+      SEVERAL,
+      SMALL,
+      1,
+    ],
     ["a board", "docs/speed.md", /\*\*A board\*\* is about (\S+) KB/, BOARD, "", 12],
     ["the lab", "docs/lab.md", /The lab is about (\S+) KB/, LAB, "", 5],
   ])("%s: %s says it", async (_, page, says, code, without, room) => {
@@ -439,6 +450,7 @@ describe("an app outside of this repository", () => {
        import { write } from "@fitzzero/quickdraw-ui/twin";
        import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
        import { type Board, openBoard } from "@fitzzero/quickdraw-ui/web/board";
+       import { type Now, type Page, pages } from "@fitzzero/quickdraw-ui/web/pages";
        import { type Tried, tryPage } from "@fitzzero/quickdraw-ui/web/try";
        import Drawing from "./drawing";
        export const [wire, room, read] = [alone(), new Room(undefined, Date.now), readText("")];
@@ -456,6 +468,10 @@ describe("an app outside of this repository", () => {
        export const says = [marked("**Gone.**"), words("Gone. ", undo)];
        export const shown = (one: Playing, board: Board, tried: Tried) => [one.place(), board.where(""), tried.at()];
        export const shows = [play, openBoard, tryPage];
+       const show = () => page;
+       export const [dish, nowhere]: [Page<{ me?: string }, "/dish/[id]">, Page<{ me?: string }>] = [{ tab: "", show }, { tab: "", show }];
+       export const app = pages({ "/dish/[id]": dish }, { nowhere, skin: bones });
+       export const goes = (now: Now) => [app.to("/dish/[id]", { id: now.here.wide }), app.play(document.body)];
        export { Drawing };`,
     );
     const { options } = ts.convertCompilerOptionsFromJson({ module: "esnext" }, home);
