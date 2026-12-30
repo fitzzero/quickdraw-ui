@@ -1,7 +1,7 @@
 // The colors of a page as CSS, in two style sheets: what a browser always draws by itself, such as a cursor, and all others. While the
 // engine draws, the second one is off. Sizes and places are in css.ts, so nothing moves when it comes or goes.
 import { aboutTaking } from "#bones/takes";
-import { type Box, isUsed } from "#bones/tree";
+import { type Box, isUsed, looksLikeField } from "#bones/tree";
 import { hasInk } from "#engine/around";
 import {
   canBePressed,
@@ -15,7 +15,7 @@ import {
 } from "#engine/page";
 import type { Color, Off, Skin } from "#skin/skin";
 import { css } from "#twin/color";
-import { cellsOf, hasFaces, sheetOf } from "#twin/css";
+import { cellsOf, choicesOf, hasFaces, sheetOf } from "#twin/css";
 import { hintOf, ITSELF, offOf, WRONG, wrongOf } from "#twin/off";
 import { CHOSEN, SHOWS } from "#twin/shown";
 
@@ -44,6 +44,7 @@ export function hands(page: Page): string {
     rule(".qd::selection", marked),
     `@supports not (appearance:base-select){${rule(".qd ::selection", marked)}}`,
     rule(".qd :focus::placeholder", [`color:${css(paper.hint)}`]),
+    choicesOf(page)?.listRule(page.skin),
     ...([...cellsOf(page)].some(([{ box }]) => canFill(box)) ? FILLED : []),
     // Below a dialog nobody can scroll, and the bar would shine through it, because it lies on the picture.
     // Phones hide it by themselves. There, this rule would only cost time. The color goes on to everything
@@ -97,6 +98,7 @@ export function colors(page: Page): string {
     flesh?.css.before,
     rule(".qd", [ground, `color:${css(paper.ink)}`, "text-shadow:none"]),
     rule(".qd ::placeholder", [`color:${css(paper.hint)}`]),
+    choicesOf(page)?.hintRule(page.skin),
     rule(".qd dialog.o", [`background:${css(paper.shade)}`]),
     ...(hasFaces(page) ? SEEN : []),
     ...[...cellsOf(page)].map(([cell, , { cells }]) =>
@@ -197,12 +199,11 @@ const turnedRules = (me: string, cell: Cell): string => {
 function offRules(me: string, cell: Cell): string {
   const { box, look } = cell;
   const off = `${me}${offOf(cell)}`;
+  const isField = looksLikeField(box.kind);
   return (
-    (box.kind === "field" ? rule(`${me}${wrongOf(cell)}`, inState(cell, look.wrong)) : "") +
+    (isField ? rule(`${me}${wrongOf(cell)}`, inState(cell, look.wrong)) : "") +
     rule(off, inState(cell, look.off)) +
-    (box.kind === "field" && hasOffInk(cell)
-      ? rule(hintOf(off, cell), [`color:${css(look.off.ink)}`])
-      : "")
+    (isField && hasOffInk(cell) ? rule(hintOf(off, cell), [`color:${css(look.off.ink)}`]) : "")
   );
 }
 const inState = (

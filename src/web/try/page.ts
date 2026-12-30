@@ -19,7 +19,7 @@ const ROUNDS = 6;
 /** Whatever somebody does in here is only for the page, and not for the board around it. */
 const OWN = ["keyup", "copy", "cut", "paste"] as const;
 const isTyping = (target: EventTarget | null): target is HTMLElement =>
-  target instanceof HTMLElement && target.matches("input,textarea");
+  target instanceof HTMLElement && target.matches("input,textarea,select");
 const usesKey = ({ key, target, defaultPrevented }: KeyboardEvent): boolean =>
   defaultPrevented ||
   (key !== "Escape" && isTyping(target)) ||

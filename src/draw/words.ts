@@ -20,7 +20,7 @@ type Start = Kind | "box" | "row" | "column" | "table" | "part";
 /** What can be on. */
 type Turning = "button" | "link" | "toggle";
 /** What shows words. */
-type Speaking = "title" | "text" | "field" | Turning;
+type Speaking = "title" | "text" | "field" | "choice" | Turning;
 
 declare const drawn: unique symbol;
 /** What the types know about a box: its start, facts such as "to Ask", and what is inside it. */
@@ -98,7 +98,7 @@ interface Words<K extends Start, F extends string, H extends boolean>
   /** An arrow to a box of this drawing: `.to("Ask", "opens")`. Where a link leads, code says. */
   to<const A extends string>(box: A, does?: string): Next<K, F | `to ${A}`, H>;
 }
-/** What can also follow a button, a link, a field or a toggle. */
+/** What can also follow a button, a link, a field, a choice or a toggle. */
 interface Usable<K extends Start, F extends string, H extends boolean> {
   /** It's there, but nobody can use it. So code has nothing to give for it. */
   readonly disabled: Next<K, F | "disabled", H>;
@@ -114,8 +114,8 @@ interface Turned<K extends Start, F extends string, H extends boolean> {
 /** What can also follow a text. */
 interface Meant<F extends string, H extends boolean> {
   /**
-   * It's for this field or this switch: `text("E-mail address").for("Email")`. Before that, it's its label, and whoever presses it
-   * is in the field. After it, it's a hint. And with `.onlyIn("wrong")`, it says what is wrong with what somebody has typed.
+   * It's for this field, this choice or this switch: `text("E-mail address").for("Email")`. Before that, it's its label, and whoever
+   * presses it is in the field. After it, it's a hint. And with `.onlyIn("wrong")`, it says what is wrong with what somebody has typed.
    */
   for<const A extends string>(field: A): Next<"text", F | `for ${A}`, H>;
 }
@@ -146,23 +146,25 @@ export interface Worded<K extends Speaking, F extends string, H extends boolean>
 }
 type Chained<K extends Start, F extends string, H extends boolean> = K extends "screen"
   ? Page<F>
-  : H extends true
-    ? K extends "field"
-      ? FieldWith<F>
-      : K extends "text"
-        ? TextWith<F>
-        : K extends Turning
-          ? ControlWith<K, F>
-          : Holder<K, F>
-    : K extends "part"
-      ? Part<F>
-      : K extends "field"
-        ? PlainField<F>
+  : K extends "choice"
+    ? PlainChoice<F>
+    : H extends true
+      ? K extends "field"
+        ? FieldWith<F>
         : K extends "text"
-          ? PlainText<F>
+          ? TextWith<F>
           : K extends Turning
-            ? Control<K, F>
-            : Plain<K, F>;
+            ? ControlWith<K, F>
+            : Holder<K, F>
+      : K extends "part"
+        ? Part<F>
+        : K extends "field"
+          ? PlainField<F>
+          : K extends "text"
+            ? PlainText<F>
+            : K extends Turning
+              ? Control<K, F>
+              : Plain<K, F>;
 
 interface Holds<K extends Start, F extends string> {
   /** What is inside, in its order. */
@@ -210,6 +212,9 @@ export interface PlainField<F extends string>
   extends Plain<"field", F>, Usable<"field", F, false>, Typed<F, false> {}
 export interface FieldWith<F extends string>
   extends Holder<"field", F>, Usable<"field", F, true>, Typed<F, true> {}
+/** One out of a list. It holds no boxes, and what there is to choose from comes from code. */
+export interface PlainChoice<F extends string>
+  extends Words<"choice", F, false>, Usable<"choice", F, false> {}
 /** And for a text, which can be for one of them. */
 export interface PlainText<F extends string> extends Plain<"text", F>, Meant<F, false> {}
 export interface TextWith<F extends string> extends Holder<"text", F>, Meant<F, true> {}
@@ -225,6 +230,10 @@ export interface Says<K extends Start> extends Words<K, never, false>, Turns<K, 
 export interface SaysUsed<K extends Start> extends Says<K>, Usable<K, never, false> {}
 export interface SaysTurned<K extends Start> extends SaysUsed<K>, Turned<K, never, false> {}
 export interface SaysField extends SaysUsed<"field">, Typed<never, false> {}
+export interface SaysChoice extends PlainChoice<never> {
+  /** What stands there as long as nothing is chosen. Without words here, code gives them. */
+  <const V extends string>(words: V): Next<"choice", "says", false>;
+}
 export interface SaysText extends Says<"text">, Meant<never, false> {}
 /** Some of the words that code gives to a text. */
 interface Among {

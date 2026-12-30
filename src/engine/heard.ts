@@ -1,7 +1,7 @@
 // What somebody hears who can't see the page: what a box is called, and which boxes say nothing at all. A drawing has a name
 // for each box, and that helps where its words are only a sign, such as ☰. Every player asks here, and whatever watches a page.
 import { isPicture } from "#bones/place";
-import { isMistake, isUsed, speaks } from "#bones/tree";
+import { isMistake, isUsed, looksLikeField, speaks } from "#bones/tree";
 import { handsOf, newPart, type Part, rowsOf, take } from "#engine/given";
 import { type Cell, type Cells, isLifted } from "#engine/page";
 import { sketchOf } from "#engine/sketch";
@@ -11,7 +11,7 @@ export const isSpoken = (words = ""): boolean => /[\p{L}\p{N}]/u.test(words.repl
 /** Whether a name only says what a box is, and not what it's for. A board gives such a name to each new box. */
 export const isPlainName = (name: string): boolean =>
   name === "" ||
-  /^(box|row|column|table|screen|button|link|text|title|picture|image|icon|field|toggle|switch|model)( ?\d+)?$/i.test(
+  /^(box|row|column|table|screen|button|link|text|title|picture|image|icon|field|choice|toggle|switch|model)( ?\d+)?$/i.test(
     name,
   );
 
@@ -27,7 +27,7 @@ export function textsFor(
     .map((at) => cells[at] as Cell);
   return [all.filter(isLabel), all.filter((one) => !isLabel(one))];
 }
-/** Whether a label says right now what a field or a switch is for. Then nobody asks that one for words of its own. */
+/** Whether a label says right now what a field, a choice or a switch is for. Then nobody asks that one for words of its own. */
 export const hasLabel = (part: Part, cell: Cell): boolean =>
   cell.texts !== undefined && textsFor(part, cell)[0].length > 0;
 /** What a box is called: as code says, or by its label, or by its own words, or else as in the drawing. */
@@ -36,8 +36,8 @@ export function heardName(part: Part, cell: Cell): string {
   const [own, labels] = [part.words[at] ?? "", texts ? textsFor(part, cell)[0] : []];
   const { called = own } = handsOf(part.given[at]);
   if (labels.length > 0 && called === own) {
-    // The words of a field are only an example of what stands there.
-    const more = box.kind !== "field" && isSpoken(own) ? [own] : [];
+    // The words of a field are only an example of what stands there, and those of a choice ask for it.
+    const more = !looksLikeField(box.kind) && isSpoken(own) ? [own] : [];
     return [...labels.map((one) => part.words[one.at]), ...more].join(" ");
   }
   return isSpoken(called) ? called : box.name;

@@ -8,18 +8,19 @@ const WORDS = `One line is one box.
  4 row       what is inside goes from left to right. Without it, from top to bottom.
              A box called Row or Column only puts others in order and shows nothing itself.
              One called Main is what the page is about, without its menu and bar
- 5 kind      title, text, picture, button, link, field, switch, 3D model,
+ 5 kind      title, text, picture, button, link, field, choice, switch, 3D model,
              service, database, files, queue, job, external.
              on: a switch that is on, or the button or link of the page one is on, such as a tab.
-             disabled: a button, link, field or switch that is there but can't be used
+             disabled: a button, link, field, choice or switch that is there but can't be used
+             choice: one out of a list, which the app gives. Size: choice "Choose a size"
              table: all rows in it line up, column by column. The first row that isn't many is its head.
              A column is as wide as its head says (60 wide, or rest), or else as its widest words
  6 words     Save: button "Save changes" is what the screen says. "Save": button has it as its name too.
-             Links, fields and switches say something as well: "Mute": switch.
+             Links, fields, choices and switches say something as well: "Mute": switch.
              example: whatever only the app knows, such as a name, a number or a time. Who: text "Ada", example.
              Count: text "12 people", example. In a list each row says its own. Without \`example\`, all of them say "Ada"
  7 size      280 wide, 64 high, 12 thick (a solid slab). Without a size a box is as big as what is inside,
-             and across it fills the box around it. But in a row, a button, link, field or switch
+             and across it fills the box around it. But in a row, a button, link, field, choice or switch
              keeps its own height, in the middle, and so does a picture or 3D model with a height.
              rest: all the room the others leave
              a field is one line high. 4 lines: always so high. up to 5 lines: one line at first, and it grows
@@ -38,7 +39,7 @@ const WORDS = `One line is one box.
 14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
 15 field     a text that says "for Email" belongs to the field Email. Before it, it's the field's label. After it,
              it's a hint, or what is wrong with it: Mistake: text "That's no address", for Email, only in wrong.
-             Such a text can be for a switch, too.
+             Such a text can be for a choice or a switch, too.
              takes email: what somebody types there. Also: password, new password, code, name, phone, number, web address,
              search, and the parts of an address: street, postcode, city, region, country. "Email": field, takes email.
              A phone shows the right keys for it, and the browser can fill it in

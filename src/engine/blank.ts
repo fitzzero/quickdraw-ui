@@ -4,14 +4,23 @@
 import type { Needed, Own } from "#bones/needs";
 import { isMistake, isUsed } from "#bones/tree";
 import { handsOf, isMarked, isObject, type Part, placeIn } from "#engine/given";
+import { choiceKit, tableKit } from "#engine/kits";
 import { isLinked } from "#engine/linked";
 import type { OwnWords } from "#engine/marks";
 import { canSort, type Cell } from "#engine/page";
-import { tableKit } from "#engine/table-kit";
 
-/** The word `table` brings that along, and a drawing that comes as a text has none. */
-const LOOSE =
-  "its rows don't line up, because nobody has brought along what a table needs. Take its drawing from `drawing({ … })`, or show it with `tryPage`. And an app may only have one copy of this package";
+/** The words `table` and `choice` bring along what they need, and a drawing that comes as a text has none. */
+function whyLoose({ box }: Cell): string | undefined {
+  const [so, what] =
+    box.table && !tableKit().boxes
+      ? ["its rows don't line up", "table"]
+      : box.kind === "choice" && !choiceKit().options
+        ? ["nobody can choose anything there", "choice"]
+        : [];
+  return so === undefined
+    ? undefined
+    : `${so}, because nobody has brought along what a ${what} needs. Take its drawing from \`drawing({ … })\`, or show it with \`tryPage\`. And an app may only have one copy of this package`;
+}
 const UNSORTED =
   "nobody sees that the rows are sorted by it, because only a box in the head of a table can say that";
 const BARE =
@@ -23,6 +32,7 @@ const WITHOUT: Readonly<Partial<Record<Own, string>>> = {
   onPress: "nobody can press it",
   onToggle: "nobody can turn it",
   onType: "nobody can type in it",
+  onChoose: "nobody can choose anything there",
   to: "it leads nowhere",
   value: "nobody sees what they type",
 };
@@ -33,9 +43,10 @@ const WITHOUT: Readonly<Partial<Record<Own, string>>> = {
  */
 export function whyBlank(part: Part, cell: Cell): string | undefined {
   const { list, given, isThere } = part;
-  const { at, up, rows, needed, box } = cell;
-  if (box.table && !tableKit().boxes) {
-    return LOOSE;
+  const { at, up, rows, needed } = cell;
+  const loose = whyLoose(cell);
+  if (loose !== undefined) {
+    return loose;
   }
   // A list without rows isn't there either, so for that the box around it counts.
   if (!needed || !asks(needed) || isThere[rows ? up : at] !== true) {
@@ -51,6 +62,7 @@ export function whyBlank(part: Part, cell: Cell): string | undefined {
   const isLost = handsOf(value).sorted !== undefined && !canSort(cell);
   return (
     whyNoText(cell, needed, value) ??
+    whyNoChoice(needed, value) ??
     whatLacks(cell, needed, value) ??
     whyUnsaid(part, cell, value) ??
     (isLost ? UNSORTED : undefined)
@@ -92,11 +104,56 @@ function whyNoText(cell: Cell, { own }: Needed, value: unknown): string | undefi
   if (says !== undefined && typeof says !== "string") {
     return `it stays blank, because its words are ${kindOf(says)}. Give it text, such as \`\${count}\``;
   }
-  const typed: unknown = own.includes("value") ? handsOf(value).value : undefined;
+  const typed: unknown = own.includes("onType") ? handsOf(value).value : undefined;
   return typed === undefined || typeof typed === "string"
     ? undefined
     : `nobody can type in it, because its \`value\` is ${kindOf(typed)}. Give it text, such as \`\${count}\``;
 }
+/** Why somebody can't choose there, or doesn't see what is chosen. */
+function whyNoChoice({ own }: Needed, value: unknown): string | undefined {
+  if (!own.includes("options") || !isObject(value)) {
+    return undefined;
+  }
+  const { options } = value;
+  if (Array.isArray(options)) {
+    return whyNoOption(options) ?? whyNotChosen(value);
+  }
+  if (options !== undefined) {
+    return `there is nothing to choose from, because its \`options\` is ${kindOf(options)}. Give it an array`;
+  }
+  return "options" in value
+    ? undefined
+    : "without `options`, there is nothing to choose from. As long as nobody knows them, write `options: undefined`";
+}
+/** The first one that isn't what it has to be. A server can send anything. */
+function whyNoOption(options: readonly unknown[]): string | undefined {
+  for (const [k, one] of options.entries()) {
+    if (choiceKit().options?.hasOptions({ options: [one] }) !== true) {
+      const lack = isObject(one) ? " without an `id`" : "";
+      return `nobody can choose \`options[${k}]\`, because that is ${kindOf(one)}${lack}. ${OPTION}`;
+    }
+    if (isObject(one) && typeof one["says"] !== "string") {
+      return `one only sees the \`id\` of \`options[${k}]\`, because its words are ${kindOf(one["says"])}. ${OPTION}`;
+    }
+  }
+  return undefined;
+}
+/** Without any options, nobody can know whether the chosen one is among them. */
+function whyNotChosen(given: unknown): string | undefined {
+  const { value }: { readonly value?: unknown } = handsOf(given);
+  const { options } = choiceKit();
+  if (value === null || !options?.hasOptions(given) || options.chosenAt(given) >= 0) {
+    return undefined;
+  }
+  if (typeof value === "string" || typeof value === "number") {
+    return `it has the value ${JSON.stringify(value)}, and none of its options is called that. ${NONE}`;
+  }
+  return value === undefined
+    ? `without \`value\`, nobody sees what they choose. ${NONE}`
+    : `nobody sees what they choose, because its \`value\` is ${kindOf(value)}. Give it the \`id\` of an option. ${NONE}`;
+}
+const OPTION = 'Give it a text, a number, or `{ id: "s", says: "Small" }`';
+const NONE = "As long as nothing is chosen, write `value: null`";
 /** Why nobody gets to know what is wrong with a field, although code says it. */
 function whyUnsaid({ list }: Part, { box, texts = [] }: Cell, value: unknown): string | undefined {
   const wrong: unknown = handsOf(value).wrong ?? false;
@@ -112,8 +169,8 @@ function whyUnsaid({ list }: Part, { box, texts = [] }: Cell, value: unknown): s
 }
 const UNSAID = "nobody gets to know what is wrong with it, because";
 function kindOf(value: unknown): string {
-  if (value === null) {
-    return "null";
+  if (value === null || value === undefined) {
+    return String(value);
   }
   const kind = Array.isArray(value) ? "array" : typeof value;
   return `${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind}`;

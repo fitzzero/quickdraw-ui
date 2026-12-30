@@ -5,6 +5,7 @@ import { entries, type Place, PLACES, type Tree } from "#bones/tree";
 import {
   box,
   button,
+  choice,
   column,
   drawing,
   field,
@@ -193,6 +194,27 @@ it("says which box it is when words don't go together", () => {
     button({ Icon: picture }),
     "a box that holds others says .row or .column before its boxes",
   );
+  const holdsNothing = '"Save" is a choice, so nothing can stand in it';
+  refuse(
+    // @ts-expect-error: what there is to choose from, only code knows
+    choice({ Small: text }),
+    holdsNothing,
+  );
+  // @ts-expect-error: so nothing in there goes from left to right
+  refuse(choice.row({ Small: text }), holdsNothing);
+  // @ts-expect-error: and nobody calls it after its words
+  refuse(choice("Choose a size")({ Small: text }), holdsNothing);
+  refuse(
+    // @ts-expect-error: nor is it ever on, and it has one line
+    choice("Choose a size").on.lines(2),
+    "only a field can say how many lines it has",
+    "only a button, a link or a switch can be on",
+  );
+  refuse(
+    // @ts-expect-error: words stand right after the kind here as well
+    choice.wide(120)("Choose a size"),
+    "words come once, right after the kind: button(words).wide(120)",
+  );
   refuse(
     // @ts-expect-error: a part used again is what it is
     same("Menu")({ Hint: text }),
@@ -228,7 +250,7 @@ it("says which box it is when words don't go together", () => {
     box.disabled.on.lines(3),
     "only a field can say how many lines it has",
     "only a button, a link or a switch can be on",
-    "only a button, a link, a field or a switch can be disabled",
+    "only a button, a link, a field, a choice or a switch can be disabled",
   );
   refuse(
     // @ts-expect-error: two boxes have one name
@@ -241,7 +263,7 @@ it("says which box it is when words don't go together", () => {
   expect(saidOf(button("Save").wide(120).to("Menu"))).toBe("nothing");
   // @ts-expect-error: nobody asks code for the title of a page
   expect(() => drawing({ Home: screen("Home").example })).toThrow(
-    "  Home: only a title, a text, a button, a link, a field or a switch can be an example",
+    "  Home: only a title, a text, a button, a link, a field, a choice or a switch can be an example",
   );
 });
 

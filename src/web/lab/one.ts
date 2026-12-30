@@ -19,7 +19,7 @@ export interface Item {
 /** What has more in it than fits gets higher, and that can take several steps. */
 const ROUNDS = 6;
 /** Whatever somebody could use in there. */
-const USED = "a,button,input,textarea,[tabindex]";
+const USED = "a,button,input,textarea,select,[tabindex]";
 
 export class One {
   readonly element = document.createElement("figure");

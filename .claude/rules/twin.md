@@ -11,6 +11,7 @@ paths:
   - "src/engine/linked.ts"
   - "src/engine/marks.ts"
   - "browser/aloud*"
+  - "browser/choice*"
   - "browser/fields*"
   - "browser/heard*"
   - "browser/larger*"
@@ -42,6 +43,7 @@ paths:
 
 - **Nobody ever sees a password.** It gets into no HTML, no picture, no message and no check. So whoever does something with what stands in a field asks `isSecret` first (`src/bones/takes.ts`). `browser/fields.spec.ts` looks for one everywhere.
 - **Which field is for many lines, and how high that makes it, only `src/engine/lines.ts` says,** for both layouts and for the board. It's a box with a `<textarea>` in it. So whoever wants the field itself asks `Fields.elementAt`, and whoever looks for an `input` wants a `textarea` as well (`isField` in `src/web/focus.ts`).
+- **A choice is a field in which nobody types** (`src/twin/choice.ts`, `src/web/choices.ts`). So whoever means both asks `looksLikeField` for the kind, or `isEntry` for the box, and whoever looks for an `input` mostly wants a `select` as well. `Part.words` has its hint, and never what is chosen, or somebody would hear "Medium" as the name of it.
 
 ## Words that stand out, and links
 

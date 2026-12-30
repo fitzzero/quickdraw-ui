@@ -23,7 +23,7 @@ const LENT = '[style*="outline"],[tabindex="-1"]:not(.v,.w,dialog,[data-press])'
 /** These bring a field, and nobody has to press anything else to type into it. */
 const BRINGS = ["Edit", "Rename", "Add", "Add one", "Write"];
 const SPOTS = ["North", "South", "West"];
-const STOPS = 'button:enabled,a[href],input,textarea,[tabindex="0"]';
+const STOPS = 'button:enabled,a[href],input,textarea,select:enabled,[tabindex="0"]';
 /** A link in the words of a text. One that is a box has a class. */
 const IN_TEXT = "a:not([class])";
 /** What somebody presses with. In Safari, the mouse gives no button the focus. A screen reader only says that it's a press. */
@@ -119,7 +119,7 @@ class Walk {
       ...{ is: "shown", draft: "", why: "", people: this.people, menu: null, sure: null },
       ...{ news: false, thanks: false, step: 0, isWriting: false, canStop: false },
       ...{ find: "", say: "", isSending: false, things: ["Tea"].slice(this.below(2)) },
-      ...{ lines: 9, isAsking: false, spots: SPOTS },
+      ...{ lines: 9, isAsking: false, spots: SPOTS, sizes: {}, sizing: null },
       ...{ closesLast: this.below(2) === 0, listens: this.below(2) === 0, isOff: false },
       ...{ gone: this.gone(), isLinked: this.below(2) === 0 },
     });
@@ -263,6 +263,13 @@ class Walk {
     one.dispatchEvent(new MouseEvent("click", { ...INIT, detail }));
   }
   private press(): void {
+    const lists = [...document.querySelectorAll<HTMLSelectElement>("select:enabled")];
+    // Only a few pages have any, so there, they get their turn often.
+    const list = this.pick(lists.filter(isThere).filter(() => this.below(3) === 0));
+    if (list) {
+      this.choose(list);
+      return;
+    }
     const all = [...document.querySelectorAll<HTMLButtonElement>(`button,${IN_TEXT}`)];
     const one = this.pick(this.near(all.filter(isThere)));
     const [hand, was] = [this.pick(HANDS), active()];
@@ -319,6 +326,28 @@ class Walk {
       (next ?? (active() as HTMLElement))[next ? "focus" : "blur"]();
       this.hasLetGo = !next;
     }
+  }
+  /** Somebody chooses something in a list. The browser opens that itself, so only what comes of it is here. */
+  private choose(list: HTMLSelectElement): void {
+    const [at, isSafari] = [this.below(list.length - 1) + 1, this.below(3) === 0];
+    this.story.push(`choose "${list.options[at]?.text}" in ${nameOf(list)}`);
+    list.scrollIntoView({ block: "nearest" });
+    const more = { ...INIT, isPrimary: true, pointerType: "mouse" };
+    list.dispatchEvent(new PointerEvent("pointerdown", more));
+    list.dispatchEvent(new MouseEvent("mousedown", INIT));
+    if (isSafari) {
+      (active() as HTMLElement).blur();
+    } else {
+      list.focus({ preventScroll: true });
+    }
+    // Whoever takes the same one again has chosen nothing.
+    if (at !== list.selectedIndex) {
+      [this.pressed, this.from, this.kept] = [list, undefined, active()];
+      list.selectedIndex = at;
+      list.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      list.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    this.hasLetGo = isSafari;
   }
   /** Somebody presses into a field, and mostly types there. */
   private goInto(): void {

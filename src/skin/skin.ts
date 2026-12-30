@@ -330,6 +330,8 @@ export interface Full {
   readonly padX: number;
   /** Room before its words: a toggle draws its switch there. */
   readonly lead: number;
+  /** And behind them: there, a choice has the sign by which one sees that it opens something. */
+  readonly tail: number;
   readonly gap: number;
   readonly apart: number;
   readonly line: number;
@@ -409,10 +411,13 @@ export interface Seen {
 
 /** The switch of a toggle, and the room between it and the words. */
 export const SWITCH = { wide: 36, high: 20, gap: 8 } as const;
+/** The sign at the end of a choice, in the same letters, and the room between its words and that. */
+export const SIGN = { says: "▾", wide: 12, gap: 6 } as const;
 
 /** What a kind says. A button that holds others has the room of a row or a column, and its own colors. */
 function looksOfKind({ kinds }: Skin, { box, holds }: Seen): readonly (Look | undefined)[] {
-  const own = box.kind && kinds[box.kind];
+  // As long as a skin says nothing about a choice, that looks like its fields.
+  const own = box.kind && (kinds[box.kind] ?? (box.kind === "choice" ? kinds.field : undefined));
   if (own && (!holds || box.kind === "screen")) {
     return [own];
   }
@@ -488,8 +493,13 @@ const wrongOf = (
   ...(wrong ?? { fill, edge: alarm, ink }),
   line: Math.max(WRONG, line + 1),
 });
+/** The room that it takes to draw something beside the words of a box. */
+const besideWords = ({ box: { kind }, holds }: Seen): Pick<Full, "lead" | "tail"> => ({
+  lead: kind === "toggle" && !holds ? SWITCH.wide + SWITCH.gap : 0,
+  tail: kind === "choice" && !holds ? SIGN.wide + SIGN.gap : 0,
+});
 function newLook(skin: Skin, seen: Seen): Full {
-  const { box, holds, depth } = seen;
+  const { box, depth } = seen;
   const { ink, depths, mark } = skin.paper;
   // Somebody can choose one of these, and one has to see that. When a skin says nothing about it, it has the color of marked words.
   const isRow = box.many === true && box.kind === undefined;
@@ -502,7 +512,7 @@ function newLook(skin: Skin, seen: Seen): Full {
     ...look,
     padY,
     padX,
-    lead: box.kind === "toggle" && !holds ? SWITCH.wide + SWITCH.gap : 0,
+    ...besideWords(seen),
     words: Object.assign({}, skin.words, ...looks.map(({ words }) => words)) as Letters,
     // With larger letters, theirs are as much larger, so nobody has to touch what a look says about them.
     ...(marks.length > 0 && {

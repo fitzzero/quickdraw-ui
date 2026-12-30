@@ -149,6 +149,9 @@ test("one hears and sees what is on, and what is disabled takes neither focus no
       - paragraph: For owners only
       - textbox "Team name" [disabled]
       - textbox "A few words about you"
+      - text: Shirt size
+      - combobox "Shirt size"
+      - combobox "Choose a berth" [disabled]
       - link "Home"
       - link "You"
       - link "Shop" [disabled]
@@ -159,13 +162,17 @@ test("one hears and sees what is on, and what is disabled takes neither focus no
   // Safari goes to buttons and links with Tab only for those who have asked it to.
   if (browserName !== "webkit") {
     const met: string[] = [];
-    for (let k = 0; k < 7; k++) {
+    for (let k = 0; k < 8; k++) {
       await page.keyboard.press("Tab");
-      const focused = page.locator(":focus");
-      met.push((await focused.getAttribute("placeholder")) ?? (await focused.innerText()));
+      const seen = page.locator(":focus").evaluate((one: HTMLElement) => {
+        const [chosen] = one instanceof HTMLSelectElement ? one.selectedOptions : [];
+        return one.getAttribute("placeholder") ?? chosen?.text ?? one.innerText;
+      });
+      met.push(await seen);
     }
     expect(met).toEqual([
-      ...["Mine", "Team", "Mute", "Louder at night", "A few words about you", "Home", "You"],
+      ...["Mine", "Team", "Mute", "Louder at night", "A few words about you", "Choose a size"],
+      ...["Home", "You"],
     ]);
     await page.locator(":focus").blur();
   }
@@ -178,6 +185,8 @@ test("one hears and sees what is on, and what is disabled takes neither focus no
     expect((await both(page)).engine.equals(before.engine), name).toBe(true);
     await page.mouse.up();
   }
+  await main.getByRole("combobox", { name: "Choose a berth" }).click({ force: true });
+  await page.keyboard.type("First");
   await main.getByRole("textbox", { name: "Team name" }).click({ force: true });
   await page.keyboard.type("The Owls");
   expect((await both(page)).engine.equals(before.engine)).toBe(true);

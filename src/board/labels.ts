@@ -1,7 +1,7 @@
 // What stands at the edge of a box: its name at the left, and at the right the states that it can show. How large all of
 // that is, and where. One reads it, and a hand takes the box by its name, or presses a state. So the pen and the hand ask
 // the same functions.
-import type { Box, Kind } from "#bones/tree";
+import { type Box, type Kind, looksLikeField } from "#bones/tree";
 import { nameOf } from "#bones/words";
 import type { Line } from "#board/letters";
 import { statesAt } from "#board/shown";
@@ -216,9 +216,9 @@ export function signOf(
 
 // --- where all of that stands
 
-/** Whether what a box says goes on in the next line. In a field, it only does where there are always several. */
+/** Whether what a box says goes on in the next line. In a field, it only does where there are always several, and in a choice never. */
 export const canWrap = (cell: Cell): boolean =>
-  cell.box.kind !== "field" || (isRolling(cell) && cell.upTo === undefined);
+  !looksLikeField(cell.box.kind) || (isRolling(cell) && cell.upTo === undefined);
 /** So far below its upper edge the words of a box begin. In a field for many lines, that's where the first one always is. */
 export function topOf(cell: Cell, high: number, lines: number): number {
   const { padY, words } = cell.look;

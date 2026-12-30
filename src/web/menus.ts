@@ -1,6 +1,6 @@
 // An open menu, with the keyboard. It says nothing of `role="menu"`, because that promises more than a list of buttons and
 // links can do. The arrows go through it, and whoever leaves it with Tab goes on behind its button.
-import { focusedIn, focusFirst, isField } from "#web/focus";
+import { focusedIn, focusFirst, isField, isList } from "#web/focus";
 import { goFrom } from "#web/rows";
 import type { Twin } from "#web/twin";
 
@@ -19,7 +19,7 @@ const KEYS: ReadonlyMap<string, Way> = new Map([
 /** What the arrows go to: whatever somebody can use, and rows that they can press. What stands in such a row, Tab finds. */
 export function thingsIn(menu: Element): readonly HTMLElement[] {
   const all = menu.querySelectorAll<HTMLElement>(
-    "button:enabled,a,input:enabled,textarea:enabled,[data-press]",
+    "button:enabled,a,input:enabled,textarea:enabled,select:enabled,[data-press]",
   );
   return [...all].filter((one) => {
     const row = one.parentElement?.closest("[data-press]");
@@ -39,7 +39,8 @@ function isHidden(one: Element, menu: Element): boolean {
 export function stepIn(twin: Twin, menu: Element, from: Element, key: string): boolean {
   const way = KEYS.get(key);
   const things = way ? thingsIn(menu) : [];
-  if (!way || things.length === 0 || isForWords(menu, from, way)) {
+  // Whoever is in a list of a browser goes through that with the same keys.
+  if (!way || things.length === 0 || isList(from) || isForWords(menu, from, way)) {
     return false;
   }
   // Rows know the way to the next one by themselves, also when that isn't there yet.
@@ -78,7 +79,7 @@ function isForWords(menu: Element, from: Element, { isBack, isEnd }: Way): boole
 /** Whether Tab leaves a menu from here. */
 export function isAtEnd(menu: Element, from: Element, isBack: boolean): boolean {
   const all = menu.querySelectorAll<HTMLElement>(
-    "button:enabled,a[href],input:enabled,textarea:enabled,[tabindex]",
+    "button:enabled,a[href],input:enabled,textarea:enabled,select:enabled,[tabindex]",
   );
   const stops = [...all].filter((one) => one.tabIndex >= 0 && !isHidden(one, menu));
   return stops.at(isBack ? 0 : -1) === from;

@@ -3,7 +3,7 @@
 // the page that runs, and so hardly anything moves when that takes over. Only rows go on in new lines then.
 import type { Way } from "#bones/place";
 import { widthBy } from "#engine/columns";
-import { type Cell, isHollow, isRolling, type Page } from "#engine/page";
+import { type Cell, isChoice, isHollow, isRolling, type Page } from "#engine/page";
 import { cellsOf, insideOf } from "#twin/css";
 import { mostAcross, sizeRule } from "#twin/room";
 import { wideOf } from "#twin/table";
@@ -33,6 +33,9 @@ export function inLetters(page: Page, large: Page): string {
     const me = `.b${cell.id}`;
     if (hasLetters(cell)) {
       add(insideOf(me, cell), fontIn(cell));
+      if (isChoice(cell)) {
+        add(`${me}>.e`, fontIn(cell));
+      }
     }
     const [big, around, { cells }] = others[k] ?? [cell, undefined, page];
     // A row can't go on in a new line before its code comes. So a box only gets wider there when another one gives way.

@@ -4,6 +4,7 @@ import { readText } from "#bones/text";
 import {
   box,
   button,
+  choice,
   column,
   drawing,
   field,
@@ -155,6 +156,36 @@ it("asks for no words of a field that a text names, and says for which ones the 
   expect(wrongIn(found.inside)).toEqual(["Email", "Name"]);
   // Nothing on that page says what can be wrong.
   expect(wrongIn(needs(join, "Phone").inside)).toEqual([]);
+});
+
+it("asks what there is to choose from, what is chosen, and whom to tell", () => {
+  const order = drawing({
+    Order: screen({
+      "Size label": text("Shirt size").for("Size"),
+      Size: choice("Choose a size"),
+      "Size mistake": text("None of these is left").for("Size").onlyIn("wrong"),
+      Color: choice,
+      // The label says what it's for, so nobody has to say it once more.
+      "Role label": text("Role").for("Role"),
+      Role: choice,
+      Country: choice("Austria").example,
+      Dead: choice("Nothing to choose").disabled,
+      Shirt: row.many({ Fit: choice("Fit") }),
+    }),
+    Phone: screen({ Size: same("Order.Size") }),
+  });
+  const found = needs(order, "Order");
+  expect(found.inside.map(say)).toEqual([
+    "Size(value options onChoose)",
+    "Color(value options onChoose says)",
+    "Role(value options onChoose)",
+    "Country(value options onChoose says)",
+    "Dead(optional)",
+    "Shirt(rows, Fit(value options onChoose))",
+  ]);
+  const keys = found.inside.flatMap(({ key, canBeWrong }) => (canBeWrong ? [key] : []));
+  expect(keys).toEqual(["Size"]);
+  expect(needs(order, "Phone").inside.map(say)).toEqual(["Size(part value options onChoose)"]);
 });
 
 it("asks for the state in which a part is there, also where that is used again", () => {

@@ -14,17 +14,28 @@ export const KINDS = [
   "button",
   "link",
   "field",
+  "choice",
   "toggle",
   "model",
   ...BACK_END,
 ] as const;
 export type Kind = (typeof KINDS)[number];
 export const isPart = (kind: Kind | undefined): boolean => BACK_END.some((one) => one === kind);
+/**
+ * What looks like a field: one types into it, or chooses one out of a list there. Its words only stand there as long as nothing
+ * else does.
+ */
+export const looksLikeField = (kind: Kind | undefined): boolean =>
+  kind === "field" || kind === "choice";
+/**
+ * What somebody fills in, because they type into it, choose something there or turn it. A text can be for that, and something can
+ * be wrong with it.
+ */
+export const isFilled = (kind: Kind | undefined): boolean =>
+  looksLikeField(kind) || kind === "toggle";
 /** What somebody can use. */
 export const isUsed = (kind: Kind | undefined): boolean =>
-  kind === "button" || kind === "link" || kind === "field" || kind === "toggle";
-/** What somebody fills in, because they type into it or turn it. A text can be for that, and something can be wrong with it. */
-export const isFilled = (kind: Kind | undefined): boolean => kind === "field" || kind === "toggle";
+  kind === "button" || kind === "link" || isFilled(kind);
 /** What shows words of its own, and not its name. */
 export const speaks = (kind: Kind | undefined): boolean =>
   isUsed(kind) || kind === "title" || kind === "text";
@@ -78,8 +89,8 @@ export interface Facts {
    */
   readonly example?: true;
   /**
-   * The address of the field or the switch that this text is for. Before that, it's its label. After it, it's a hint, or what is
-   * wrong with it.
+   * The address of the field, the choice or the switch that this text is for. Before that, it's its label. After it, it's a hint,
+   * or what is wrong with it.
    */
   readonly for?: string;
   /** What somebody types into this field, such as an email address. A phone shows the keys for it, and a browser can fill it in. */
@@ -102,7 +113,7 @@ export interface Facts {
   readonly scrolls?: true | "from the end";
   /** A switch that is on. Or the button or the link that somebody has chosen, such as the tab one is on. */
   readonly on?: true;
-  /** It's there, but nobody can use it: a button, a link, a field or a switch. */
+  /** It's there, but nobody can use it: a button, a link, a field, a choice or a switch. */
   readonly disabled?: true;
   /** The address of the box it lies on. It takes no room there. */
   readonly over?: string;

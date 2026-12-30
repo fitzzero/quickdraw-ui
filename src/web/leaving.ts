@@ -3,7 +3,7 @@
 // it away knows that already, and nobody has to hear it.
 import { statesOf } from "#bones/tree";
 import type { Cell } from "#engine/page";
-import { type FieldElement, focusedIn, isField, isGone, outwards } from "#web/focus";
+import { type FieldElement, focusedIn, isField, isGone, isList, outwards } from "#web/focus";
 import type { Onward } from "#web/onward";
 import { isRow } from "#web/rows";
 import type { Twin } from "#web/twin";
@@ -35,9 +35,10 @@ export class Leaving {
     [this.root, this.stage, this.onward, this.onLeave] = [root, stage, onward, onLeave];
     const down = (event: MouseEvent): void => {
       const [target] = event.composedPath();
-      // The other buttons of a mouse press nothing.
-      this.isDown = event.button === 0;
-      this.hand = target instanceof Element ? target.closest(BUTTON) : null;
+      // The other buttons of a mouse press nothing. And nothing goes when a browser opens its own list, but Safari never says that the
+      // hand is up again.
+      this.isDown = event.button === 0 && !isList(target);
+      this.hand = target instanceof Element && !isList(target) ? target.closest(BUTTON) : null;
     };
     const up = (): void => {
       this.isDown = false;

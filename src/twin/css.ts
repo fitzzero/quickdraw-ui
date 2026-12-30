@@ -6,12 +6,15 @@
 // it's as big as what is inside. In a row, a button and its like stand in the middle instead, which
 // `sits` says already. A size, `rest` or a place says otherwise. The browser follows it
 // here, and the engine follows the same rule by itself.
+import { looksLikeField } from "#bones/tree";
 import { letteringOf } from "#engine/face";
+import { choiceKit, tableKit } from "#engine/kits";
 import { highWith } from "#engine/lines";
 import {
   type Cell,
   type Cells,
   isBlock,
+  isChoice,
   isFace,
   isHanging,
   isHollow,
@@ -20,7 +23,6 @@ import {
   type Page,
   scrollWay,
 } from "#engine/page";
-import { tableKit } from "#engine/table-kit";
 import { type Letters, type Skin, SWITCH } from "#skin/skin";
 import { standRules } from "#twin/beside";
 import { longRow, placeIn } from "#twin/room";
@@ -54,6 +56,9 @@ export function* cellsOf(
 
 /** Whether code can give a picture to one of its boxes. */
 export const hasFaces = (page: Page): boolean => [...cellsOf(page)].some(([cell]) => isFace(cell));
+/** What only a choice needs in a style sheet, for a page that has one. */
+export const choicesOf = (page: Page): ReturnType<typeof choiceKit>["twin"] =>
+  [...cellsOf(page)].some(([cell]) => isChoice(cell)) ? choiceKit().twin : undefined;
 
 export const sheetOf = (all: readonly (string | undefined)[]): string =>
   all.filter(Boolean).join("\n");
@@ -63,6 +68,7 @@ export const sizes = (page: Page): string =>
     ...BASE,
     ...namesOf(page.skin),
     ...(hasFaces(page) ? FACES : []),
+    ...(choicesOf(page)?.RULES ?? []),
     ...[...cellsOf(page)].map(
       ([cell, around, list]) =>
         sizesOf(cell, around) +
@@ -80,7 +86,7 @@ const BASE = [
   // leave color emoji behind.
   ".qd{color:transparent;text-shadow:0 0 0 transparent}",
   ":where(.qd,.qd *){box-sizing:border-box;margin:0}",
-  ":where(.qd button,.qd input,.qd textarea,.qd dialog){appearance:none;border:0;padding:0;background:none;color:inherit;font:inherit;border-radius:0;text-align:start;text-shadow:inherit}",
+  ":where(.qd button,.qd input,.qd textarea,.qd select,.qd dialog){appearance:none;border:0;padding:0;background:none;color:inherit;font:inherit;border-radius:0;text-align:start;text-shadow:inherit}",
   // Where larger letters have no room, the player gives a hint smaller ones (src/web/fields.ts).
   ":where(.qd input,.qd textarea)::placeholder{color:inherit;opacity:1;font-size:calc(1em*var(--hint,1))}",
   // The bar only takes room while there are more lines than fit.
@@ -226,9 +232,10 @@ function hollowRules(
   outside: readonly string[],
   inside: readonly string[],
 ): string {
-  const isField = cell.box.kind === "field";
+  const isField = looksLikeField(cell.box.kind);
   const own = [
-    ...(isField ? ["width:0"] : []),
+    // Safari doesn't hear of a list that it has no width at all, and would make it as wide as its widest option.
+    ...(isField ? [isChoice(cell) ? "width:1px" : "width:0"] : []),
     // A field for many lines cuts them off there. And the picture of a box stands in there, with the same corners.
     ...(isField || isFace(cell) ? ["border-radius:inherit"] : []),
   ];
@@ -238,6 +245,7 @@ function hollowRules(
   return [
     rule(me, [...outside, "display:flex"]),
     rule(where, [flex, "min-width:0", ...own, ...inside]),
+    isChoice(cell) ? choiceKit().twin?.ownRules(me, cell) : "",
     growRules(where, cell),
     paperRules(me, cell),
   ].join("");
@@ -267,8 +275,8 @@ const flowOf = (cell: Cell): string[] => [
 ];
 const directionOf = ({ along, wraps }: Cell): string =>
   `flex-direction:${along === 0 ? "row" : "column"}${wraps ? ";flex-wrap:wrap" : ""}`;
-const roomOf = ({ look: { padY, padX, lead }, foot = 0 }: Cell): string[] => [
-  `padding:${px(padY)} ${px(padX)}${lead > 0 || foot !== 0 ? ` ${px(padY + foot)} ${px(padX + lead)}` : ""}`,
+const roomOf = ({ look: { padY, padX, lead, tail }, foot = 0 }: Cell): string[] => [
+  `padding:${px(padY)} ${px(padX + tail)}${lead + tail > 0 || foot !== 0 ? ` ${px(padY + foot)} ${px(padX + lead)}` : ""}`,
 ];
 /** What somebody writes begins at the top. All other words stand in the middle of what is there. */
 const wordsOf = (cell: Cell): string[] => [

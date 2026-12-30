@@ -1,7 +1,7 @@
 // What an app downloads that only shows pages.
 import { build, type BuildOptions, type Plugin } from "esbuild";
 import { expect, it, vi } from "vitest";
-import { tableKit } from "#engine/table-kit";
+import { choiceKit, tableKit } from "#engine/kits";
 
 // Each of these reads some hundred files.
 vi.setConfig({ testTimeout: 60_000 });
@@ -44,10 +44,16 @@ it("does nothing with a browser before somebody calls it, because a server loads
     import("@fitzzero/quickdraw-ui/scene"),
   ]);
   expect(parts.map((part) => Object.keys(part).length > 0)).not.toContain(false);
-  const [{ KIT }, { bringThem }] = await Promise.all([import("#kit"), import("#table-kit")]);
+  const [{ KIT }, tables, choices] = await Promise.all([
+    import("#kit"),
+    import("#table-kit"),
+    import("#choice-kit"),
+  ]);
   expect(KIT.player, "it's the browser's kit that runs here").toBeDefined();
-  bringThem();
+  tables.bringThem();
+  choices.bringThem();
   expect(tableKit().player, "and so it is for tables").toBeDefined();
+  expect(choiceKit().player, "and for choices").toBeDefined();
 });
 it("loads what draws only behind the page, because the browser shows that by itself", async () => {
   const [first, later] = await Promise.all([
@@ -133,6 +139,21 @@ it("loads nothing of a table, while no drawing says the word", async () => {
   expect(TABLE.filter((path) => without.has(path))).toEqual([]);
   expect(TABLE.filter((path) => !withOne.has(path))).toEqual([]);
   expect(forAnother).toContain("src/twin/table.ts");
+  expect(forAnother.filter((path) => path.startsWith("src/web"))).toEqual([]);
+});
+/** All that only a page needs on which somebody chooses one out of a list. */
+const CHOICE = [
+  ...["engine/options", "twin/choice", "twin/choice-kit", "web/choice-kit", "web/choices"],
+].map((name) => `src/${name}.ts`);
+it("loads nothing of a choice, while no drawing says the word", async () => {
+  const [without, withOne, forAnother] = await Promise.all([
+    codeOf("demo/dinner/main.ts"),
+    codeOf("browser/choice-app.ts"),
+    forAnotherPlayer("drawings/settings.ts"),
+  ]);
+  expect(CHOICE.filter((path) => without.has(path))).toEqual([]);
+  expect(CHOICE.filter((path) => !withOne.has(path))).toEqual([]);
+  expect(forAnother).toContain("src/twin/choice.ts");
   expect(forAnother.filter((path) => path.startsWith("src/web"))).toEqual([]);
 });
 /** The files of which something is left in the first script. */

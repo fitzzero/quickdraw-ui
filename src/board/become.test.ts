@@ -123,9 +123,13 @@ Mill
     couldBe(tree, path)
       .map(({ says, isOn, isOff }) => (isOn ? `(${says})` : isOff ? `-${says}` : says))
       .join(" ");
-  expect(offers("Home.Card.Photo")).toBe("Box Title Text Button Field Switch Link (Picture)");
+  expect(offers("Home.Card.Photo")).toBe(
+    "Box Title Text Button Field Choice Switch Link (Picture)",
+  );
   // With others in it, it can't say anything itself.
-  expect(offers("Home.Card")).toBe("(Box) -Title -Text -Button -Field -Switch -Link Picture");
+  expect(offers("Home.Card")).toBe(
+    "(Box) -Title -Text -Button -Field -Choice -Switch -Link Picture",
+  );
   expect(offers("Home")).toBe("(Screen) Box Service Database Files Queue Job External");
   expect(offers("Gate.Store")).toBe("Box Service (Database) Files Queue Job External");
   expect(offers("Mill.Loom")).toBe("Box Service Database Files Queue (Job) External");
@@ -148,7 +152,10 @@ const SPOTS: readonly Spot[] = [
 ];
 /** Boxes of every kind in every place, with a name that somebody has chosen and with one that's given. */
 const BOXES = EVERY.flatMap((kind) =>
-  SPOTS.filter(([, path]) => kind !== "screen" || path === "").flatMap(([facts, path, around]) =>
+  // Nothing stands in a choice.
+  SPOTS.filter(
+    ([{ inside }, path]) => (kind !== "screen" || path === "") && !(kind === "choice" && inside),
+  ).flatMap(([facts, path, around]) =>
     ["Box 3", "Save"].map((name) => {
       const own = { ...facts, name, ...(kind && { kind }) };
       const box = speaks(kind) && name === "Save" ? { ...own, words: "Save it" } : own;

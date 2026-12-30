@@ -1,21 +1,22 @@
 // A page as HTML, laid out by the browser: the twin. Every box of the drawing has its element,
 // always. One that isn't there right now is hidden. This file only writes text and knows no
 // browser, so a build or a server can use it too.
-import type { Kind } from "#bones/tree";
+import { type Kind, looksLikeField } from "#bones/tree";
 import { hasBox } from "#engine/colors";
 import { isLabel, isPlainName, isSpoken } from "#engine/heard";
 import { type Part, typedIn } from "#engine/given";
+import { choiceKit, tableKit } from "#engine/kits";
 import {
   canSort,
   type Cell,
   type Cells,
+  isEntry,
   isHollow,
   isLifted,
   isRolling,
   isScroller,
   type Page,
 } from "#engine/page";
-import { tableKit } from "#engine/table-kit";
 import { idIn, typingOf, valueOf } from "#twin/field";
 import { imageHtml, namesOf, toldIn } from "#twin/image";
 import { listOf, placeOf, type RowsAt } from "#twin/lists";
@@ -227,7 +228,7 @@ function wordsTag(cell: Cell, title: Cell | undefined, isRow: boolean): string {
   return cell.holds ? "div" : own;
 }
 /** What stands in a box that holds no others. */
-function wordsIn({ part }: Writing, cell: Cell): string {
+function wordsIn({ part, ahead }: Writing, cell: Cell): string {
   const { kind } = cell.box;
   if (isRolling(cell)) {
     const text = typedIn(cell, part.given[cell.at]);
@@ -239,6 +240,10 @@ function wordsIn({ part }: Writing, cell: Cell): string {
   if (kind === "field") {
     const own = { ...typingOf(part.list, cell), ...saidOf(part, cell), ...valueOf(part, cell) };
     return `<input class="in" size="1"${written(own)}>`;
+  }
+  if (kind === "choice") {
+    const says = written(saidOf(part, cell));
+    return choiceKit().twin?.choiceHtml(part, cell, says, ahead !== undefined) ?? "";
   }
   if (kind === "picture" || kind === "model") {
     return imageHtml(part, cell) + toldIn(part, cell);
@@ -261,7 +266,7 @@ function wrap(cell: Cell, inside: string, more: Attributes = {}): string {
     const own = written({ class: "in", ...(cell.table && more) });
     return `<div${written(about)}><div${own}>${inside}</div></div>`;
   }
-  if (!canSort(cell) && (!cell.isShared || (!cell.holds && cell.box.kind === "field"))) {
+  if (!canSort(cell) && (!cell.isShared || isEntry(cell))) {
     return inside;
   }
   const tag = cell.holds ? "div" : "span";
@@ -331,8 +336,8 @@ export function labelOf({ list, words }: Part, dialog: Cell): string {
 
 function attributesOf(tag: string, part: Part, cell: Cell): Attributes {
   const { id, at, box, rows } = cell;
-  // Where a field shares the rest, the input in it says all of that.
-  const isAround = box.kind === "field" && tag !== "input";
+  // Where a field shares the rest, the input in it says all of that. And in a choice, that's the element in which one chooses.
+  const isAround = looksLikeField(box.kind) && tag !== "input";
   return {
     class: `b${id}`,
     // By this, a button names its menu.

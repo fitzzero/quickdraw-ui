@@ -43,8 +43,8 @@ export function newRuler(widths: Widths): BoardRuler {
   };
   return {
     linesOf: (part, at) => {
-      const { padX, lead } = (part.list.cells[at] as Cell).look;
-      return wordsAt(part, at).linesIn((part.w[at] ?? 0) - padX * 2 - lead);
+      const { padX, lead, tail } = (part.list.cells[at] as Cell).look;
+      return wordsAt(part, at).linesIn((part.w[at] ?? 0) - padX * 2 - lead - tail);
     },
     wide: (part, at) => wordsAt(part, at).wide,
     word: (part, at) => wordsAt(part, at).word,

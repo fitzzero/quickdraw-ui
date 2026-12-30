@@ -526,7 +526,7 @@ export class Player implements Stage {
     const { root, sheets, faces, forced, calm } = this;
     const { signal } = this.over;
     const scrolled = ({ target }: Event): void => {
-      const isBox = target instanceof Element && !target.matches("input,textarea");
+      const isBox = target instanceof Element && !target.matches("input,textarea,select");
       const spot = this.twin.fields.rolled(target);
       if (spot) {
         this.change(spot);

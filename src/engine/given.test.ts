@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
   bold,
   button,
+  choice,
   code,
   column,
   drawing,
@@ -378,6 +379,38 @@ it("lets code count more than the drawing, for whether something can be used, an
   expect(is("Tab", { onPress: go, on: false })).toEqual(live);
   expect(is("Save", { onPress: go, on: true })).toEqual([false, true]);
   expect(is("Hint", null)).toEqual(live);
+});
+
+it("lets nobody choose where code says so, where there is nothing to choose from, and where the drawing says it", () => {
+  const all = drawing({
+    Home: screen({
+      Size: choice("Choose a size"),
+      Color: choice("Choose a color").disabled,
+      Role: choice.disabled,
+    }),
+  });
+  const { cells } = prepare(all, "Home", bones);
+  const isDead = (name: string, given?: unknown): boolean =>
+    isOff(cells.find(({ box }) => box.name === name) as Cell, given);
+  const live = { value: null, options: ["s", "m"], onChoose: nothing };
+  for (const name of ["Size", "Color", "Role"]) {
+    expect(isDead(name, live), name).toBe(false);
+    expect(isDead(name, { ...live, onChoose: null }), name).toBe(true);
+    // As long as nobody knows what there is, or when there is nothing.
+    expect(isDead(name, { ...live, options: undefined }), name).toBe(true);
+    expect(isDead(name, { ...live, options: [] }), name).toBe(true);
+    // A server can send anything, and nobody can choose one of these.
+    expect(isDead(name, { ...live, options: [null, {}, { says: "Small" }] }), name).toBe(true);
+    expect(isDead(name, { ...live, options: { s: "Small" } }), name).toBe(true);
+    expect(isDead(name), name).toBe(true);
+  }
+  expect(isDead("Role", "Role")).toBe(true);
+  // Without any code, such as on a board, only the drawing says it.
+  const Bare = prepare(all, "Home", bones).cells.map(({ needed: _, ...cell }) => cell as Cell);
+  expect(Bare.filter((cell) => isOff(cell, undefined)).map(({ box }) => box.name)).toEqual([
+    "Color",
+    "Role",
+  ]);
 });
 
 it("shows a box with two states only when both of them hold", () => {

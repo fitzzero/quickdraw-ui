@@ -159,11 +159,14 @@ export const saysOf = ({ box, entry }: Needed): string => box.words ?? entry.box
 const HILLS =
   "<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><rect width='240' height='240' fill='#b9cbd8'/>" +
   "<circle cx='168' cy='76' r='26' fill='#f3ead2'/><path d='M0 176 70 96l62 74 40-42 68 66v46H0z' fill='#6d8a7d'/></svg>";
-/** What fields and pictures get where they aren't empty: a field its own words, and a picture that one. */
+/** What there is to choose from while no code says it. */
+export const OPTIONS: readonly string[] = ["First", "Second", "Third"];
+/** What fields and pictures get where they aren't empty: a field its own words, a choice its first option, and a picture that one. */
 export const filledOf = (one: Needed): Values => {
   const { kind } = one.box;
   return {
     ...(kind === "field" && { value: saysOf(one) }),
+    ...(kind === "choice" && { value: OPTIONS[0] }),
     ...(kind === "picture" && {
       ...{ src: `data:image/svg+xml,${encodeURIComponent(HILLS)}`, says: one.entry.box.name },
     }),
@@ -176,6 +179,8 @@ const PLAIN = {
   to: "#",
   value: "",
   onType: nothing,
+  options: OPTIONS,
+  onChoose: nothing,
   on: true,
   onToggle: nothing,
 };
@@ -187,11 +192,15 @@ export function ownOf(one: Needed): Values {
   if ("on" in values) {
     values["on"] = box.on === true;
   }
+  // A field shows what code says. So it has to remember, or nobody could type into it. And so does a choice.
+  const remember = (value: unknown): void => {
+    values["value"] = value;
+  };
   if ("onType" in values) {
-    // A field shows what code says. So it has to remember, or nobody could type into it.
-    values["onType"] = (text: string) => {
-      values["value"] = text;
-    };
+    values["onType"] = remember;
+  }
+  if ("onChoose" in values) {
+    Object.assign(values, { value: null, onChoose: remember });
   }
   return values;
 }

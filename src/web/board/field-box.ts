@@ -7,7 +7,7 @@ import { rectOnPane } from "#board/view";
 import { call, write } from "#board/write";
 import type { Change } from "#bones/act";
 import { entryAt } from "#bones/address";
-import { type Box, isPart, speaks, type Tree } from "#bones/tree";
+import { type Box, isPart, looksLikeField, speaks, type Tree } from "#bones/tree";
 import { changed, Preview } from "#web/board/preview";
 import type { Surface } from "#web/board/surface";
 
@@ -219,16 +219,16 @@ function speakingStyle(
   isPartName: boolean,
 ): BoxStyle {
   const { view, pane, looks } = surface;
-  const { padX, lead, middle, words, round } = cell.look;
+  const { padX, lead, tail, middle, words, round } = cell.look;
   // These stay as large as they are, whatever somebody types.
-  const isStill = isPartName || cell.box.kind === "field";
+  const isStill = isPartName || looksLikeField(cell.box.kind);
   const wraps = !isPartName && canWrap(cell);
   const zoom = Math.max(LEAST / words.size, view.zoom);
   const [size, line] = [words.size * zoom, words.line * zoom];
   const letters = { ...words, size, line };
   const raw = rectOf(sheet.glide.part, cell.at);
-  const rawWide = Math.max(0, raw.wide - lead);
-  const roomWide = Math.max(rawWide, roomFor(sheet, cell, raw.wide, isStill) - lead);
+  const rawWide = Math.max(0, raw.wide - lead - tail);
+  const roomWide = Math.max(rawWide, roomFor(sheet, cell, raw.wide, isStill) - lead - tail);
   const extraPad = Math.max(0, PAD - padX * zoom);
   const padH = padX * zoom + extraPad;
   const rows = shown.split("\n");

@@ -1,17 +1,18 @@
 // The fields of a page: what stands in them, and how high those get that grow with what somebody writes. Its tables belong to that,
-// because their columns are as wide as what is in them.
+// because their columns are as wide as what is in them. And so does whatever somebody chooses out of a list.
 import { isSecret } from "#bones/takes";
 import { type Part, typedIn } from "#engine/given";
+import { choiceKit, tableKit } from "#engine/kits";
 import { highWith } from "#engine/lines";
 import type { Cell } from "#engine/page";
-import { tableKit } from "#engine/table-kit";
 import { COMES, GOES } from "#twin/colors";
 import { lying } from "#web/angles";
 import type { FieldElement } from "#web/focus";
-import type { Tables } from "#web/tables";
+import type { Choices, Tables } from "#web/kits";
 import type { Spot, Twin } from "#web/twin";
 
 type Full = Cell["look"];
+type Entry = FieldElement | HTMLSelectElement;
 
 export class Fields {
   /** The one in which somebody is putting a word together out of several keys, as in Japanese. */
@@ -20,6 +21,7 @@ export class Fields {
   typed: Spot | undefined;
   /** Only in an app that has one somewhere. */
   readonly tables: Tables | undefined;
+  readonly choices: Choices | undefined;
   private readonly twin: Twin;
   /** How many lines stood in each field that grows when the page was laid out last. */
   private readonly lines = new WeakMap<Element, number>();
@@ -27,8 +29,9 @@ export class Fields {
   private written: readonly Spot[] = [];
   constructor(twin: Twin) {
     this.twin = twin;
-    const { player } = tableKit();
-    this.tables = player ? new (player as typeof Tables)(twin) : undefined;
+    const [{ player: tables }, { player: choices }] = [tableKit(), choiceKit()];
+    this.tables = tables ? new (tables as typeof Tables)(twin) : undefined;
+    this.choices = choices ? new (choices as typeof Choices)(twin) : undefined;
   }
 
   /** The element that takes the typing. Some fields have it one step further in. */
@@ -36,8 +39,14 @@ export class Fields {
     const element = this.twin.elementAt(part, at);
     return (element.firstElementChild ?? element) as FieldElement;
   }
-  /** A password never stands in the HTML. So it comes here, unless somebody has typed one already, or a browser has. */
+  /**
+   * A box has its element from here on. A password never stands in the HTML. So it comes here, unless somebody has typed one already, or a
+   * browser has. And what there is to choose from can be too much for the beginning.
+   */
   begin(part: Part, { at, box }: Cell): void {
+    if (box.kind === "choice") {
+      this.choices?.begin({ part, at });
+    }
     const value = isSecret(box.takes) ? valueOf(part, at) : "";
     if (value !== "" && this.elementAt(part, at).value === "") {
       this.elementAt(part, at).value = value;
@@ -48,8 +57,11 @@ export class Fields {
     const field = this.elementAt(part, at);
     return field !== this.composing && field.value !== valueOf(part, at);
   }
-  /** Brings what stands in a field in line with what code gives. Says whether the picture shows that. */
+  /** Brings what stands in a field or a choice in line with what code gives. Says whether the picture shows that. */
   write({ part, at }: Spot): boolean {
+    if (part.list.cells[at]?.box.kind === "choice") {
+      return this.choices?.write({ part, at }) === true;
+    }
     const field = this.elementAt(part, at);
     if (this.typed?.part === part && this.typed.at === at) {
       this.typed = undefined;
@@ -150,35 +162,34 @@ export class Fields {
       }
     }
   }
-  /** So many times as large as its field has them, the letters of its hint are. */
-  hintBy(field: FieldElement): number {
+  /** So many times as large as its field has them, the letters of its hint are. In a choice, it's whatever one reads there. */
+  hintBy(field: HTMLElement): number {
     return Number(field.style.getPropertyValue(HINT) || 1);
   }
   /**
-   * The hint of a field for one line can't go on in the next one. So where somebody has larger letters and it has no room any
-   * more, its own get smaller again, but never smaller than in the drawing. The painter reads that from the element, too.
+   * The hint of a field for one line can't go on in the next one, and neither can what is chosen in a list. So where somebody has larger
+   * letters and it has no room any more, its own get smaller again, by whole pixels, but never smaller than in the drawing. The painter
+   * reads that from the element, too.
    */
   private fitHints(): void {
     const { root, page } = this.twin;
     const { larger = 1 } = page.skin;
-    const all = larger > 1 ? [...root.querySelectorAll<FieldElement>("input,textarea")] : [];
+    const all = larger > 1 ? [...root.querySelectorAll<Entry>("input,textarea,select")] : [];
     if (all.length === 0) {
       return;
     }
     // First of all of them, or a browser would lay out the page once more for each.
-    const fits = lying(this.twin, () =>
-      all.map((field) => Math.max(this.fitOf(field), 1 / larger)),
-    );
+    const fits = lying(this.twin, () => all.map((field) => this.fitOf(field, larger)));
     for (const [k, field] of all.entries()) {
       const by = fits[k] ?? 1;
-      const now = by < 1 ? `${Math.floor(by * 100) / 100}` : "";
+      const now = by < 1 ? by.toFixed(4) : "";
       if (field.style.getPropertyValue(HINT) !== now) {
         field.style.setProperty(HINT, now);
       }
     }
   }
-  /** So many times would its hint fit into the line. One that is several lines high from the beginning has room for more. */
-  private fitOf(field: FieldElement): number {
+  /** So many times would its words fit into the line. One that is several lines high from the beginning has room for more. */
+  private fitOf(field: Entry, larger: number): number {
     const { twin } = this;
     const { part, at = 0 } = twin.boxAt(field) ?? twin.boxAt(field.parentElement) ?? {};
     const cell = part?.list.cells[at];
@@ -186,8 +197,11 @@ export class Fields {
     if (!cell || wide === 0 || (cell.rolls !== undefined && cell.upTo === undefined)) {
       return 1;
     }
-    const { padX, words } = cell.look;
-    return (wide - padX * 2) / wideOf(field.placeholder, words);
+    const { padX, tail, words } = cell.look;
+    const says = "placeholder" in field ? field.placeholder : field.selectedOptions[0]?.text;
+    const by = Math.max((wide - padX * 2 - tail) / wideOf(says ?? "", words), 1 / larger);
+    // Firefox rounds a part of a pixel in its own way, and then its words would end elsewhere than ours.
+    return Math.floor(words.size * by + 0.01) / words.size;
   }
 }
 const FILLED = [":autofill", ":-webkit-autofill"] as const;

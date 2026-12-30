@@ -112,3 +112,31 @@ test("a mistake is a state of its field, and one looks at it with a press on its
   await nothingFor(page, 100);
   expect(board.errors).toEqual([]);
 });
+
+test("a field can become a choice. That takes nothing, and has a label and a mistake as well", async ({
+  page,
+}) => {
+  const text = FORM.replace(
+    "  Row: row\n",
+    '  Size: field "Choose a size", takes email\n  Row: row\n',
+  );
+  const board = await edit(page, "Hoard.Size", text);
+  const { high } = await board.where("Hoard.Size");
+  await named(board, "What it is: Field").click();
+  await option(board, "Choice").click();
+  await expect.poll(() => lineOf(board, "Size")).toBe('Size: choice "Choose a size"');
+  await expect(named(board, "What it is: Choice")).toBeVisible();
+  await expect(named(board, /^What somebody types there: /)).toBeHidden();
+  // It's as high as the field was, and so nothing around it moves.
+  expect((await board.where("Hoard.Size")).high).toBeCloseTo(high, 0);
+
+  await named(board, "Add a label").click();
+  await expect(layer(board)).toHaveAccessibleName("Everything about Size label");
+  expect(await lineOf(board, "Size label")).toBe('Size label: text "Size", for Size');
+  // Its right end is free, also for a hand that wants its sign.
+  await board.press(await board.spot("Hoard.Size", 0.96, 0.5));
+  await expect(layer(board)).toHaveAccessibleName("Everything about Size");
+  await named(board, "Add a mistake").click();
+  expect(await lineOf(board, "Size mistake")).toContain("for Size, only in wrong");
+  expect(board.errors).toEqual([]);
+});
