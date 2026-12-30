@@ -75,6 +75,17 @@ const page = fill(Drawing, "Harbour", {
 });
 const [{ wide, high }] = Drawing.boxes;
 show(page, bones, wide, high);`;
+/** Nothing is chosen yet, and then a size that nobody has any more. */
+const CHOICES = `${SHOW}
+import { fill } from "@fitzzero/quickdraw-ui/draw";
+import { bones } from "@fitzzero/quickdraw-ui/skin";
+import Drawing from "below:docs/drawing.md#choices";
+const nothing = (): void => undefined;
+const [{ wide, high }] = Drawing.boxes;
+for (const now of [{ value: null }, { value: "Medium", wrong: true }]) {
+  const Size = { options: ["Small", "Medium", "Large"], onChoose: nothing, ...now };
+  show(fill(Drawing, "Order", { Size, Send: nothing }), bones, wide, high);
+}`;
 /** The small app, with three dishes in it. */
 const DINNER = `${SHOW}
 import { each, fill } from "@fitzzero/quickdraw-ui/draw";
@@ -123,6 +134,7 @@ export const STILLS: readonly Still[] = [
   { name: "sizes", code: drawn("sizes", [{}]) },
   { name: "states", code: drawn("states", [{ "List/is": ["filled"] }, { "List/is": ["empty"] }]) },
   { name: "fields", code: drawn("fields", [{}, { "Email/wrong": ["wrong"] }]) },
+  { name: "choices", code: CHOICES },
   { name: "on-top", code: drawn("on-top", [{ Menu: true }, { Sure: true }]) },
   { name: "tables", code: TABLES },
   { name: "looks", code: LOOKS },

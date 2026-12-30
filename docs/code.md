@@ -13,8 +13,9 @@
 | `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                                       |
 | `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                               |
 | `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`: [Fields](#fields)                                                         |
+| `choice("Choose a size")`                              | `{ value: size, options: SIZES, onChoose: (size) => ... }`: [Choices](#choices)                                                         |
 | `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`. With `onToggle: null`, nobody can turn it right now                                           |
-| A field or a toggle with something wrong               | `wrong: "That's no address"` beside the other values: [What is wrong with a field](#what-is-wrong-with-a-field)                         |
+| A field, a choice or a toggle with something wrong     | `wrong: "That's no address"` beside the other values: [What is wrong with a field](#what-is-wrong-with-a-field)                         |
 | `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures). Or [a sketch](#what-code-draws-by-itself)                        |
 | `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                                     |
 | A button in the head of a table                        | `{ onPress: sort, sorted: "up" }`: [Tables](#tables)                                                                                    |
@@ -166,7 +167,41 @@ const Email = ({ email, hasLeft }: Form, set: Setter<Form>) => ({
 - **With `wrong: true`,** one sees the words that the drawing has.
 - **The text asks for nothing,** and it has no state. So three fields of one page are wrong one by one, and in a list each row has its own.
 - **When it's time to say it, you decide.** After `onLeave` is kinder than with the first letter, and when somebody presses "Send" it's all of them at once.
-- **A `toggle` takes it as well,** such as for "I have read the rules".
+- **A `choice` and a `toggle` take it as well,** such as for "I have read the rules".
+
+## Choices
+
+Code says what there is to choose from, and what is chosen. [The drawing](drawing.md#choosing) only says what stands there until then.
+
+```ts
+type Size = "s" | "m" | "l";
+const SIZES = [
+  { id: "s", says: "Small" },
+  { id: "m", says: "Medium" },
+  { id: "l", says: "Large" },
+] as const;
+
+const Shirt = (size: Size | null, set: Setter<{ size: Size | null }>) => ({
+  value: size,
+  options: SIZES,
+  onChoose: (id: Size) => set(() => ({ size: id })),
+});
+```
+
+- **An option has an `id`, which your app knows, and in `says` what one reads.** A text or a number is both at once: `options: ["S", "M", "L"]`. One reads plain words there and nothing else, because the list belongs to the browser.
+- **`onChoose` gets the `id` of the one that somebody has chosen.** With the arrow keys, that can be several right after each other. So an app that asks a server each time waits a moment first. Whoever takes the same one again has chosen nothing, and code doesn't hear of it.
+- **Nobody goes back to nothing,** once something is chosen. Where they should, give them an option for it: `{ id: "none", says: "No shirt" }`.
+- **Give the same array again as long as nothing in it is different,** and another one when something is. A page with fifty choices costs no more than one with fields then. And a list that somebody has open stays open while its options change.
+- **`says`** stands there in the place of the words that the drawing has, and **`called`** is a name for whoever can't see it, as for a field.
+
+| What code gives                                                             | What one sees                                                                                                                    |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `value: null`                                                               | The words of the drawing                                                                                                         |
+| A `value` that none of the options has                                      | The same, and [`watch`](#while-you-develop) says so                                                                              |
+| `options: undefined`, because they are still on their way, or an empty list | Nobody can open it                                                                                                               |
+| `onChoose: null`                                                            | What is chosen, and nobody can change it right now                                                                               |
+| Still the old `value`, after somebody has chosen something else             | The old one again, as in a field                                                                                                 |
+| Options from a server that aren't what they should be                       | An option whose `says` is no text shows its `id`, and one without an `id` isn't there. Whatever they say is text, and never HTML |
 
 ## Words that stand out
 
@@ -420,7 +455,7 @@ play(element, chats, { skin: bones, checks: watch(console.warn) });
 The page then says what is wrong with it, and what to do. Each thing comes once, with the name of its box:
 
 - **Why it stays blank:** a number where text belongs, a value that code forgets or a server leaves out, an array without `each`, an element without a height, or a second page in the same document.
-- **Why nobody can use something:** a field without `onType`, a button without words or one of which somebody only hears "Button 2", a menu that nobody can close, or a `wrong` for which the drawing has no text.
+- **Why nobody can use something:** a field without `onType`, a choice without `options`, a button without words or one of which somebody only hears "Button 2", a menu that nobody can close, or a `wrong` for which the drawing has no text.
 - **What costs too much, or looks wrong:** rows that run for nothing, a picture that one doesn't see, a style sheet that reaches in, or a box that covers a [chart](charts.md) or a [scene](scenes.md) behind the page.
 - **Which numbers are none:** a lane of a chart or a thing in a scene with `NaN`, or a lane that goes below 0.
 

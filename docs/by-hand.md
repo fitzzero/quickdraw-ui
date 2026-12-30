@@ -23,7 +23,7 @@ Whatever you select has all of it at the left: what it is, what it says and whet
 - **"Table" stands beside "Row" and "Column",** and lets all rows in a box line up. How wide a column is, [its head says](drawing.md#tables). So a pull on the edge of a box in any row changes the whole column, and so does a press on the line below it. A box that has a width of its own only changes itself, until you press "as its column".
 - **"Lines" is for a field:** a number says how many lines high it is. With "Up to", it has one line at first, and grows up to so many while somebody writes.
 - **"Takes" says what somebody types there,** such as an email address or a new password. In the app, a phone shows the right keys for that, and the browser can fill it in.
-- **"Add a label" and "Add a mistake"** put a text above the field or below it that is [for that field](drawing.md#fields) already, and you can write it at once. When the field stands in a row, beside a button, they go above and below that row. What a field looks like with its mistake is one of its states, and a switch can have both texts as well.
+- **"Add a label" and "Add a mistake"** put a text above the field or below it that is [for that field](drawing.md#fields) already, and you can write it at once. When the field stands in a row, beside a button, they go above and below that row. What a field looks like with its mistake is one of its states, and a choice and a switch can have both texts as well.
 - **A selected row or column shows how it works:** a plain line beside a box that is as large as its content, a number beside one that has one, and a spring beside whatever takes the rest. The mouse on such a line says what a press makes of it, and the page shows it.
 
 ## Several at once
@@ -52,7 +52,7 @@ An arrow has a tool of its own (`A`), and also comes out of the dot beside a sel
 
 ## Try it
 
-With "Try" (`G`), a press on a page makes it fill the window, and it works like an app: a button follows its arrow, a field can be typed in, a switch turns, and a list scrolls. Whatever others draw meanwhile is there at once, and nothing that you do there changes the drawing. The small button at the right edge leads back to the board, and so do Escape and the back button of a phone.
+With "Try" (`G`), a press on a page makes it fill the window, and it works like an app: a button follows its arrow, a field can be typed in, a choice opens its list, a switch turns, and a list scrolls. Whatever others draw meanwhile is there at once, and nothing that you do there changes the drawing. The small button at the right edge leads back to the board, and so do Escape and the back button of a phone.
 
 ## Walk through it
 

@@ -6,7 +6,7 @@
 
 - **An app that stays in `bones`** loads nothing of what goes beyond flat colors. A dressed look adds about 13 KB, and one in which [things have a thickness](looks.md#things-that-one-can-press), or panels stand at an angle, 6 KB more.
 - **[Words that stand out](code.md#words-that-stand-out) in a text** add about 5 KB, and [what people type](code.md#what-people-type) 2.5 KB more.
-- **[A table](drawing.md#tables)** adds about 9 KB.
+- **[A table](drawing.md#tables)** adds about 9 KB, and [a choice](drawing.md#choosing) about 1.5 KB.
 - **What [code draws by itself](code.md#what-code-draws-by-itself)** adds about 19 KB, with light, glass and round things. [A chart](charts.md) needs that as well, and is 19 KB more, with its ring and its meter. [A scene](scenes.md) is 16 KB more, and both together 34.
 - **Several pages** are about 5.5 KB, for [the way from one to the next](pages.md). An app with one page loads none of it.
 - **A board** is about 270 KB. An app without one loads none of it.
