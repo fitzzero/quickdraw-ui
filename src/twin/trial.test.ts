@@ -221,6 +221,38 @@ it("shows a state together with the one that something in there needs as well", 
   }
 });
 
+it("shows what is wrong with a field once somebody chooses that, and nothing is wrong with the others", () => {
+  const { tree } = readText(`Join: screen
+  Name label: text "Name", for Name
+  Name: field "Ada Lovelace"
+  Name mistake: text "Say who you are", for Name, only in wrong
+  Email: field "you@example.com", takes email
+  Email mistake: text "That's no address", for Email, only in wrong, over Join, below Name
+  Code: field, takes code
+`);
+  const trial = new Trial({ tree, page: "Join", onChange: vi.fn(), onSay: vi.fn() });
+  const wrong = (): unknown => {
+    const values = trial.filled().values as Readonly<Record<string, Values>>;
+    return ["Name", "Email", "Code"].map((name) => values[name]?.["wrong"]);
+  };
+  const names = trial.looks.map(({ name, all }) => [name, ...all.map(({ says }) => says)]);
+  expect(names).toEqual([
+    ["Name", "wrong"],
+    ["Email", "wrong"],
+  ]);
+  expect(wrong()).toEqual([undefined, undefined, undefined]);
+  const [name, email] = trial.looks.map(({ all }) => all[0]);
+  // The text that says so stands at another field, and that isn't wrong because of it.
+  email?.choose();
+  expect(wrong()).toEqual([undefined, true, undefined]);
+  expect(trial.looks.map(({ all }) => all[0]?.isOn)).toEqual([false, true]);
+  name?.choose();
+  expect(wrong()).toEqual([true, true, undefined]);
+  // A second press lets it go again.
+  trial.looks[1]?.all[0]?.choose();
+  expect(wrong()).toEqual([true, undefined, undefined]);
+});
+
 it("changes nothing in the drawing, whatever somebody does", () => {
   const { trial, at, press } = tryIt();
   const { drawing } = trial.filled();

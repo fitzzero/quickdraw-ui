@@ -5,8 +5,7 @@ import { now } from "#board/follow";
 import { ownMoveOf } from "#board/since";
 import type { Change } from "#bones/act";
 import { around, entryAt, find, insideOf, isIn, join, whole } from "#bones/address";
-import { pointingInto } from "#bones/edit";
-import { canHaveLabel, statesFrom } from "#bones/fields";
+import { statesBeside } from "#bones/beside-field";
 import { cleaned } from "#bones/names";
 import {
   type Box,
@@ -67,14 +66,10 @@ const boxAt = (tree: Tree, path: string): Box =>
 /** Whether a box lies on top of its page. Where it's a part used again, that part can say so. */
 export const isOnTop = (tree: Tree, path: string): boolean => boxAt(tree, path).over !== undefined;
 /** What is written in the box at this address. And when it's a field, what can be wrong with it. */
-function allIn(tree: Tree, path: string): readonly Box[] {
-  const box = boxAt(tree, path);
-  const texts = canHaveLabel(box) ? pointingInto(tree, path) : [];
-  return [
-    ...insideOf(tree, box).map((one) => whole(tree, one)),
-    ...statesFrom(texts.flatMap((one) => (one.box.for === path ? one.box : []))),
-  ];
-}
+const allIn = (tree: Tree, path: string): readonly Box[] => [
+  ...insideOf(tree, boxAt(tree, path)).map((one) => whole(tree, one)),
+  ...statesBeside(tree, path),
+];
 
 /** What takes room in there, and doesn't lie on top. */
 const solidIn = (all: readonly Box[]): readonly Box[] =>

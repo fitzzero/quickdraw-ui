@@ -1,8 +1,8 @@
-// Where a new text for a field goes: its label, a hint, or what is wrong with it. A board asks here for its buttons, and whoever writes
-// a line needn't say it.
-import { around, entryAt } from "#bones/address";
+// Which texts are for a field, and where a new one goes: its label, a hint, or what is wrong with it. A board asks here for its buttons,
+// and whoever writes a line needn't say it.
+import { around, entryAt, whole } from "#bones/address";
 import { listIn, pointingInto, type Where } from "#bones/edit";
-import { canBeFor, fieldFor } from "#bones/fields";
+import { canBeFor, canHaveLabel, fieldFor, statesFrom } from "#bones/fields";
 import { type Box, type Entry, isMistake, type Tree } from "#bones/tree";
 
 /**
@@ -51,4 +51,12 @@ export function besideField(tree: Tree, text: Box): Spot | undefined {
   const isOther = ({ box }: Entry): boolean => box.for === field.path && !isMistake(box);
   const isBelow = isMistake(text) || pointingInto(tree, field.path).some(isOther);
   return besideAt(tree, field.path, isBelow).spot;
+}
+/** What the box at this address can look like because of the texts for it, said as if it held boxes that know states. */
+export function statesBeside(tree: Tree, path: string): readonly Box[] {
+  const entry = entryAt(tree, path);
+  // Such a text can stand at another field as well, and that has nothing to do with it.
+  return entry && canHaveLabel(whole(tree, entry.box))
+    ? statesFrom(pointingInto(tree, path).flatMap(({ box }) => (box.for === path ? box : [])))
+    : [];
 }

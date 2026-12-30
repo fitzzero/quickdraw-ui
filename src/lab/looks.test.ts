@@ -113,6 +113,29 @@ it("shows every box of any drawing in one of its looks", () => {
   }
   expect(count).toBeGreaterThan(700);
 });
+it("shows all that can be wrong with the fields together, and only there", () => {
+  const tree = read(`Join: screen
+  Email label: text "E-mail address", for Email
+  Email: field "you@example.com", takes email
+  Email mistake: text "That's no address", for Email, only in wrong
+  News: switch
+  News mistake: text "You need an address for that", for News, only in wrong
+  Friends
+    Friend: many, only in filled
+      Name: field "Name"
+      Mistake: text "Say who that is", for Name, only in wrong
+    None: text "Nobody yet", only in empty
+`);
+  const wrong = "wrong, Email: wrong, News: wrong, Name: wrong";
+  expect(says(tree, "Join")).toEqual(["as usual", wrong, "empty, Friends: empty"]);
+  const seen = wordsIn(tree, "Join").map(([, words]) => words);
+  const mistakes = ["That's no address", "You need an address for that", "Say who that is"];
+  expect(seen.map((words) => mistakes.filter((one) => words.includes(one)))).toEqual([
+    [],
+    mistakes,
+    [],
+  ]);
+});
 it("opens what lies on top, and shows its states there", () => {
   const tree = read(`Home: screen
   Name: button

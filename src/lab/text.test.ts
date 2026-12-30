@@ -67,6 +67,23 @@ Chats: screen, 1280 x 800, row
     Leave: button "Leave this chat"
 `);
 });
+it("writes what is wrong with a field only where that is to be seen, and it's still for that field", () => {
+  const tree = read(`Join: screen
+  Email label: text "E-mail address", for Email
+  Email: field "you@example.com", takes email
+  Email mistake: text "That's no address", for Email, only in wrong
+`);
+  expect(textOf({ join: tree }, "Join")).toBe(`# as usual
+Join: screen
+  Email label: text "E-mail address", for Email
+  Email: field "you@example.com", takes email
+# wrong
+Join: screen
+  Email label: text "E-mail address", for Email
+  Email: field "you@example.com", takes email
+  Email mistake: text "That's no address", for Email
+`);
+});
 it("takes the page for a phone when somebody asks for that, and finds a part by its address as well", () => {
   expect(statesAsText({ chats: CHATS }, "Chats", { on: "phone" })[0]?.text).toContain("390 x 844");
   const [byName, byKey] = ["Side", "chats/Side"].map((name) => textOf({ chats: CHATS }, name));
