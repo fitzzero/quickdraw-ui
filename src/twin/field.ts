@@ -40,11 +40,15 @@ export function fieldNow({ given }: Part, { at, box: { takes } }: Cell): Attribu
     type: isSecret(takes) ? (shown === true ? "text" : "password") : undefined,
     // On a phone, some keyboards would only go on to the next field.
     enterkeyhint: enter ?? (onEnter && "go"),
-    "aria-invalid": isWrong(given[at]) ? "true" : undefined,
+    ...wrongIn(given[at]),
   };
 }
+/** Whether something is wrong with it, for whoever can't see that. */
+export const wrongIn = (given: unknown): Attributes => ({
+  "aria-invalid": isWrong(given) ? "true" : undefined,
+});
 
-/** Which texts say what a field or a switch is for, and what else there is to say about it. */
+/** Which texts say what a field, a choice or a switch is for, and what else there is to say about it. */
 export function toldBy(part: Part, cell: Cell): Attributes {
   const { id, at, box, texts } = cell;
   if (!texts) {

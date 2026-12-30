@@ -54,7 +54,7 @@ export const most = (list: readonly number[]): number =>
 export const fine = (size: number): number => Math.floor(size * 64 + 0.001) / 64;
 
 export const padsOf = ({ look, foot = 0 }: Cell, way: Way): number =>
-  way === 0 ? look.padX * 2 + look.lead : look.padY * 2 + foot;
+  way === 0 ? look.padX * 2 + look.lead + look.tail : look.padY * 2 + foot;
 /** So far a box goes beyond its place, on both sides together. Only what scrolls below the head of a table does. */
 export const beyond = (cell: Cell, way: Way): number => (cell.isBelow ? padsOf(cell, way) : 0);
 /** Whether a scroll bar stands beside what is in a box: where the drawing says that it scrolls down. */

@@ -464,14 +464,15 @@ export const isRolling = ({ rolls }: Cell): boolean => rolls !== undefined;
  */
 export const showsWords = ({ box, holds, rows }: Cell): boolean =>
   !rows && !holds && !looksLikeField(box.kind) && !isPicture(box.kind);
-/** Whether somebody chooses one out of a list there. With something that lies over it, there's no room for that. */
+/** Whether somebody types or chooses something there. With other boxes in it, or over it, there's no room for that. */
+export const isEntry = ({ box, holds }: Cell): boolean => !holds && looksLikeField(box.kind);
+/** Whether they choose one out of a list there. */
 export const isChoice = ({ box, holds, rows }: Cell): boolean =>
   box.kind === "choice" && !holds && !rows;
 /** Both of these move what is in them, and cut it off at their edges. */
 const hasPlace = (cell: Cell): boolean => isScroller(cell) || isRolling(cell);
 /** Whether its padding stands one step further in. No other box gets smaller than its padding. In a choice, a sign stands there, too. */
-export const isHollow = (cell: Cell): boolean =>
-  cell.isShared || hasPlace(cell) || isChoice(cell);
+export const isHollow = (cell: Cell): boolean => cell.isShared || hasPlace(cell) || isChoice(cell);
 /**
  * Whether its words have another color when nobody can use it. Where a skin has none for that, the hint of a field stays
  * as light as it is. In the color of all other words, it would look like something that somebody has written there.

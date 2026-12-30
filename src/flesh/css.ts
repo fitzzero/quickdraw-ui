@@ -3,7 +3,7 @@
 import { isUsed } from "#bones/tree";
 import { hasInk } from "#engine/around";
 import type { Css } from "#engine/flesh";
-import { canBePressed, type Cell, hasOffInk, isFace, isScroller } from "#engine/page";
+import { canBePressed, type Cell, hasOffInk, isEntry, isFace, isScroller } from "#engine/page";
 import { canGlide, FAR, FAR_REACH, farAt, flatOf } from "#flesh/numbers";
 import { faded, seenOf } from "#skin/mix";
 import {
@@ -137,8 +137,8 @@ function statesOf(cell: Cell, states: States): readonly When[] {
   const { hover, press, both, on, off, wrong, wrongOn } = states;
   const [me, ms] = [isLive ? "" : "[data-press]", states.ms[1]];
   const held = `${me}:active${isLive ? "" : ITSELF}`;
-  // Whoever types into a field doesn't hold it down, and nobody chooses one.
-  const [isField, isSwitch] = [box.kind === "field" && !holds, box.kind === "toggle" && !holds];
+  // Whoever types into a field doesn't hold it down, and nobody chooses one. A choice looks like them.
+  const [isField, isSwitch] = [isEntry(cell), box.kind === "toggle" && !holds];
   return [
     { is: `${me}:hover`, state: hover, needsMouse: true },
     { is: held, state: isField ? undefined : press, ms },
@@ -154,7 +154,7 @@ const runsIn = (states: readonly (Settled | undefined)[]): boolean =>
   states.some((state) => state && isRun(state.fill));
 
 const boxRules = (me: string, cell: Cell, more: More, gliding: string): string => {
-  const { look, box, holds } = cell;
+  const { look } = cell;
   const { states } = look;
   if (!states) {
     return "";
@@ -183,7 +183,7 @@ const boxRules = (me: string, cell: Cell, more: More, gliding: string): string =
     rule(`${me}${SHOWS}`, gone),
     isApart ? rule(`${me}::after`, [...edgeOf(look, rest), ...along]) : "",
     ...others.map(when),
-    box.kind === "field" && !holds && hasOffInk(cell)
+    isEntry(cell) && hasOffInk(cell)
       ? rule(hintOf(`${me}${offOf(cell)}`, cell), [`color:${css(off.ink)}`])
       : "",
   ].join("");

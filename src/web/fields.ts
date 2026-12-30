@@ -1,14 +1,14 @@
 // The fields of a page: what stands in them, and how high those get that grow with what somebody writes. Its tables belong to that,
-// because their columns are as wide as what is in them.
+// because their columns are as wide as what is in them. And so does whatever somebody chooses out of a list.
 import { isSecret } from "#bones/takes";
 import { type Part, typedIn } from "#engine/given";
+import { choiceKit, tableKit } from "#engine/kits";
 import { highWith } from "#engine/lines";
 import type { Cell } from "#engine/page";
-import { tableKit } from "#engine/table-kit";
 import { COMES, GOES } from "#twin/colors";
 import { lying } from "#web/angles";
 import type { FieldElement } from "#web/focus";
-import type { Tables } from "#web/tables";
+import type { Choices, Tables } from "#web/kits";
 import type { Spot, Twin } from "#web/twin";
 
 type Full = Cell["look"];
@@ -20,6 +20,7 @@ export class Fields {
   typed: Spot | undefined;
   /** Only in an app that has one somewhere. */
   readonly tables: Tables | undefined;
+  readonly choices: Choices | undefined;
   private readonly twin: Twin;
   /** How many lines stood in each field that grows when the page was laid out last. */
   private readonly lines = new WeakMap<Element, number>();
@@ -27,8 +28,9 @@ export class Fields {
   private written: readonly Spot[] = [];
   constructor(twin: Twin) {
     this.twin = twin;
-    const { player } = tableKit();
-    this.tables = player ? new (player as typeof Tables)(twin) : undefined;
+    const [{ player: tables }, { player: choices }] = [tableKit(), choiceKit()];
+    this.tables = tables ? new (tables as typeof Tables)(twin) : undefined;
+    this.choices = choices ? new (choices as typeof Choices)(twin) : undefined;
   }
 
   /** The element that takes the typing. Some fields have it one step further in. */
@@ -48,8 +50,11 @@ export class Fields {
     const field = this.elementAt(part, at);
     return field !== this.composing && field.value !== valueOf(part, at);
   }
-  /** Brings what stands in a field in line with what code gives. Says whether the picture shows that. */
+  /** Brings what stands in a field or a choice in line with what code gives. Says whether the picture shows that. */
   write({ part, at }: Spot): boolean {
+    if (part.list.cells[at]?.box.kind === "choice") {
+      return this.choices?.write({ part, at }) === true;
+    }
     const field = this.elementAt(part, at);
     if (this.typed?.part === part && this.typed.at === at) {
       this.typed = undefined;

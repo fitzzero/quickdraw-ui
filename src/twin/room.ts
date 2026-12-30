@@ -1,5 +1,6 @@
 // How big a box is in the one around it, and where it sits there, as CSS. The engine says the same in layout.ts.
 import type { Sits, Way } from "#bones/place";
+import { looksLikeField } from "#bones/tree";
 import { cutsOff } from "#engine/list";
 import { type Cell, isHollow, isLifted, leastOf } from "#engine/page";
 import { tableKit } from "#engine/table-kit";
@@ -43,8 +44,8 @@ export function placeIn(cell: Cell, around: Cell): readonly string[] {
   );
   return [...rules, ...(tableKit().sheet?.coverOf(cell) ?? [])];
 }
-/** A browser gives a field a width of its own, which no drawing knows about. */
-const isLoose = ({ box }: Cell, way: Way): boolean => box.kind === "field" && way === 0;
+/** A browser gives a field a width of its own, which no drawing knows about. And a choice would be as wide as its widest option. */
+const isLoose = ({ box }: Cell, way: Way): boolean => looksLikeField(box.kind) && way === 0;
 
 /** `isInLines` says that the row around it goes on in a new line when it has no room left. */
 function alongRules(cell: Cell, way: Way, isInLines = false): string[] {

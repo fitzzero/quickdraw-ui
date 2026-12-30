@@ -1,13 +1,13 @@
 // What an element says about its box, as attributes. It's the same for a page as text and for one that runs, so it stands only here.
 import { isPicture } from "#bones/place";
-import { isUsed } from "#bones/tree";
+import { isUsed, looksLikeField } from "#bones/tree";
 import { faceOf } from "#engine/face";
-import { handsOf, holdsMore, isOff, isOn, isWrong, type Part } from "#engine/given";
+import { handsOf, holdsMore, isOff, isOn, type Part } from "#engine/given";
 import { hasLabel, heardName, isMute, isToldInside, isUnit } from "#engine/heard";
 import { canSort, type Cell, isLifted } from "#engine/page";
 import { sketchOf } from "#engine/sketch";
 import { tableKit } from "#engine/table-kit";
-import { fieldNow, idIn, meantFor, toldBy } from "#twin/field";
+import { fieldNow, idIn, meantFor, toldBy, wrongIn } from "#twin/field";
 import { chosenOf, SORTED } from "#twin/lists";
 
 /** By their names. `undefined` means that an element doesn't have this one. */
@@ -43,13 +43,20 @@ export const isInTable = ({ lined, isBetween, column }: Cell): boolean =>
 
 /**
  * Whether any of that can change while the page runs. Of a picture, one hears nothing when its name stands beside it, and of a
- * sign such as "%" only when a number does.
+ * sign such as "%" only when a number does. Where other boxes stand in a field or a choice, there is nothing to type into or to choose in,
+ * and its element says nothing.
  */
-export const canChange = ({ needed, box, field }: Cell): boolean =>
-  (needed ?? field) !== undefined || isPicture(box.kind) || isUnit(box);
+export const canChange = ({ needed, box, field, holds }: Cell): boolean =>
+  !(holds && looksLikeField(box.kind)) &&
+  ((needed ?? field) !== undefined || isPicture(box.kind) || isUnit(box));
+/** What one reads in a field or a choice as long as it's empty. Without words, the name of the box is better than nothing. */
+export function hintIn(part: Part, cell: Cell): string {
+  const says = part.words[cell.at] ?? "";
+  return says.trim() === "" ? (hasLabel(part, cell) ? "" : cell.box.name) : says;
+}
 /**
  * What an element says about its box beside the words, as far as code can change it. For a field
- * that's the input, wherever it stands.
+ * that's the input, wherever it stands, and for a choice the element in which one chooses.
  */
 export function saidOf(part: Part, cell: Cell): Attributes {
   const { at, box, holds } = cell;
@@ -59,12 +66,10 @@ export function saidOf(part: Part, cell: Cell): Attributes {
     return { ...pressOf(part, cell, says, name), ...sign, ...meantFor(part, cell) };
   }
   const isLabelled = hasLabel(part, cell);
-  // Without words, the name of the box is better than nothing in a field, also for whoever sees it.
-  const hint = says.trim() === "" ? (isLabelled ? "" : box.name) : says;
   const isTold = holds ? name === box.name && isToldInside(part, cell) : name === says;
   return {
-    ...usedOf(part, cell, hint, isLabelled ? undefined : name),
-    ...labelIf(!isLabelled && (box.kind === "field" || !isTold), name),
+    ...usedOf(part, cell, isLabelled ? undefined : name),
+    ...labelIf(!isLabelled && (looksLikeField(box.kind) || !isTold), name),
     ...toldBy(part, cell),
     ...sign,
   };
@@ -83,8 +88,13 @@ function menuOf(part: Part, { menus }: Cell): Attributes {
 }
 /** There's only one of such a menu, so it stands in no row. */
 const PAGE = { key: "" };
+/** One that grows is one line high while it's empty, and Safari would end a line where the words do. */
+function lineOf(part: Part, cell: Cell): string | undefined {
+  const hint = hintIn(part, cell);
+  return (cell.upTo === undefined ? hint : hint.replaceAll(/\s+/g, " ")) || undefined;
+}
 /** What somebody can use says how it is right now, too. */
-function usedOf(part: Part, cell: Cell, hint: string, name: string | undefined): Attributes {
+function usedOf(part: Part, cell: Cell, name: string | undefined): Attributes {
   const given = part.given[cell.at];
   const { onType, to = "" } = handsOf(given);
   const isTurned = isOn(cell, given);
@@ -92,17 +102,15 @@ function usedOf(part: Part, cell: Cell, hint: string, name: string | undefined):
   switch (cell.box.kind) {
     case "field":
       return {
-        // One that grows is one line high while it's empty, and Safari would end a line where the words do.
-        placeholder: (cell.upTo === undefined ? hint : hint.replaceAll(/\s+/g, " ")) || undefined,
-        "aria-label": name,
-        ...fieldNow(part, cell),
+        ...{ placeholder: lineOf(part, cell), "aria-label": name, ...fieldNow(part, cell) },
         ...(onType === null ? WAITING : { ...TYPING, disabled }),
       };
+    case "choice":
+      return { ...wrongIn(given), disabled };
     case "toggle":
       return {
         ...{ role: "switch", "aria-checked": String(isTurned) },
-        "aria-invalid": isWrong(given) ? "true" : undefined,
-        disabled,
+        ...{ ...wrongIn(given), disabled },
       };
     case "link":
       return {

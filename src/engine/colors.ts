@@ -1,5 +1,6 @@
 // Which colors a box has right now, and whether one sees more of it than its words. The HTML of a page asks that as well, and
 // nothing in here draws. So it doesn't stand with what does (`src/engine/part.ts`), because that only comes behind the page.
+import { looksLikeField } from "#bones/tree";
 import { isOff, isOn, isWrong, type Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Paint } from "#engine/shape";
@@ -13,7 +14,7 @@ export function colorsOf(
   if (isOff(cell, given[at])) {
     return { ...look.off, line: look.line };
   }
-  if (box.kind === "field" && isWrong(given[at])) {
+  if (looksLikeField(box.kind) && isWrong(given[at])) {
     return look.wrong;
   }
   return isOn(cell, given[at]) ? { ...look.on, line: look.line } : look;

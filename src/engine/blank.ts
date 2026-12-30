@@ -3,23 +3,24 @@
 // page loads this.
 import type { Needed, Own } from "#bones/needs";
 import { isMistake, isUsed } from "#bones/tree";
-import {
-  chosenIn,
-  handsOf,
-  isMarked,
-  isObject,
-  optionsIn,
-  type Part,
-  placeIn,
-} from "#engine/given";
+import { handsOf, isMarked, isObject, type Part, placeIn } from "#engine/given";
+import { choiceKit, tableKit } from "#engine/kits";
 import { isLinked } from "#engine/linked";
 import type { OwnWords } from "#engine/marks";
 import { canSort, type Cell } from "#engine/page";
-import { tableKit } from "#engine/table-kit";
 
-/** The word `table` brings that along, and a drawing that comes as a text has none. */
-const LOOSE =
-  "its rows don't line up, because nobody has brought along what a table needs. Take its drawing from `drawing({ … })`, or show it with `tryPage`. And an app may only have one copy of this package";
+/** The words `table` and `choice` bring along what they need, and a drawing that comes as a text has none. */
+function whyLoose({ box }: Cell): string | undefined {
+  const [so, what] =
+    box.table && !tableKit().boxes
+      ? ["its rows don't line up", "table"]
+      : box.kind === "choice" && !choiceKit().options
+        ? ["nobody can choose anything there", "choice"]
+        : [];
+  return so === undefined
+    ? undefined
+    : `${so}, because nobody has brought along what a ${what} needs. Take its drawing from \`drawing({ … })\`, or show it with \`tryPage\`. And an app may only have one copy of this package`;
+}
 const UNSORTED =
   "nobody sees that the rows are sorted by it, because only a box in the head of a table can say that";
 const BARE =
@@ -42,9 +43,10 @@ const WITHOUT: Readonly<Partial<Record<Own, string>>> = {
  */
 export function whyBlank(part: Part, cell: Cell): string | undefined {
   const { list, given, isThere } = part;
-  const { at, up, rows, needed, box } = cell;
-  if (box.table && !tableKit().boxes) {
-    return LOOSE;
+  const { at, up, rows, needed } = cell;
+  const loose = whyLoose(cell);
+  if (loose !== undefined) {
+    return loose;
   }
   // A list without rows isn't there either, so for that the box around it counts.
   if (!needed || !asks(needed) || isThere[rows ? up : at] !== true) {
@@ -114,7 +116,7 @@ function whyNoChoice({ own }: Needed, value: unknown): string | undefined {
   }
   const { options } = value;
   if (Array.isArray(options)) {
-    return whyNoOption(options) ?? whyNotChosen(value, options.length);
+    return whyNoOption(options) ?? whyNotChosen(value);
   }
   if (options !== undefined) {
     return `there is nothing to choose from, because its \`options\` is ${kindOf(options)}. Give it an array`;
@@ -126,7 +128,7 @@ function whyNoChoice({ own }: Needed, value: unknown): string | undefined {
 /** The first one that isn't what it has to be. A server can send anything. */
 function whyNoOption(options: readonly unknown[]): string | undefined {
   for (const [k, one] of options.entries()) {
-    if (optionsIn({ options: [one] }).length === 0) {
+    if (choiceKit().options?.hasOptions({ options: [one] }) !== true) {
       const lack = isObject(one) ? " without an `id`" : "";
       return `nobody can choose \`options[${k}]\`, because that is ${kindOf(one)}${lack}. ${OPTION}`;
     }
@@ -137,9 +139,10 @@ function whyNoOption(options: readonly unknown[]): string | undefined {
   return undefined;
 }
 /** Without any options, nobody can know whether the chosen one is among them. */
-function whyNotChosen(given: unknown, count: number): string | undefined {
+function whyNotChosen(given: unknown): string | undefined {
   const { value }: { readonly value?: unknown } = handsOf(given);
-  if (value === null || count === 0 || chosenIn(given)) {
+  const { options } = choiceKit();
+  if (value === null || !options?.hasOptions(given) || options.chosenAt(given) >= 0) {
     return undefined;
   }
   if (typeof value === "string" || typeof value === "number") {

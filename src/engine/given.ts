@@ -1,6 +1,7 @@
 // What code gave to a list of boxes: to the page, or to one row. From that follows which boxes are
 // there right now, and what they say.
 import type { Choice, Each, Field, Press, Toggle } from "#draw/needs";
+import { choiceKit } from "#engine/choice-kit";
 import type { Columns } from "#engine/columns";
 import { isMarked, type OwnWords } from "#engine/marks";
 import { type Cell, type Cells, isRolling, type Scope, wordsOf } from "#engine/page";
@@ -269,7 +270,8 @@ export function isOff({ box, needed }: Cell, given: unknown): boolean {
     needed?.own[0] === "says" && !isObject(given) ? {} : handsOf(given);
   const isByCode = [onPress, onType, onToggle, onChoose].includes(null);
   // On a board, there's no code that could give any.
-  const isEmpty = box.kind === "choice" && needed !== undefined && !hasOptions(given);
+  const isEmpty =
+    box.kind === "choice" && needed !== undefined && !choiceKit().options?.hasOptions(given);
   const isLeft = box.disabled === true && !(onPress ?? to ?? onType ?? onToggle ?? onChoose);
   return isByCode || isEmpty || isLeft;
 }
@@ -285,42 +287,4 @@ export const isOn = ({ box }: Cell, given: unknown): boolean =>
 export function typedIn(cell: Cell, given: unknown): string {
   const value = (handsOf(given).value ?? "") as string;
   return isRolling(cell) ? value.replaceAll(/\r\n?/g, "\n") : value.replaceAll(/[\r\n]/g, "");
-}
-
-// --- what there is to choose from
-
-/** One of those that somebody can choose: what code calls it, and what one reads. */
-export interface OptionNow {
-  readonly id: string | number;
-  readonly says: string;
-}
-/**
- * What code says about one of them. That can come from a server. So nothing comes back for what is none, and one without words is
- * called by its id. A browser joins blanks and leaves out those at both ends, and the picture shows the same.
- */
-function optionNow(one: unknown): OptionNow | undefined {
-  const { id, says }: Values = isObject(one) ? one : { id: one };
-  if (typeof id !== "string" && typeof id !== "number") {
-    return undefined;
-  }
-  const [words, name] = [says, String(id)].map((text) =>
-    typeof text === "string" ? text.replaceAll(/[\t\n\f\r ]+/g, " ").replaceAll(/^ | $/g, "") : "",
-  );
-  return { id, says: words || name || "" };
-}
-const givenOptions = (given: unknown): readonly unknown[] => {
-  const options: unknown = handsOf(given).options;
-  return Array.isArray(options) ? options : [];
-};
-const hasOptions = (given: unknown): boolean => givenOptions(given).some(optionNow);
-/** All of them, in their order. */
-export const optionsIn = (given: unknown): readonly OptionNow[] =>
-  givenOptions(given).flatMap((one) => optionNow(one) ?? []);
-/** The one that is chosen. Nothing comes back as long as none is, or when code calls none of them so. */
-export function chosenIn(given: unknown): OptionNow | undefined {
-  const { value } = handsOf(given);
-  // There can be hundreds of them, and only one is of any interest here.
-  return optionNow(
-    givenOptions(given).find((one) => (isObject(one) ? one["id"] : one) === value),
-  );
 }

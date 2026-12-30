@@ -14,6 +14,7 @@ export const NOTHING = {
   padY: 0,
   padX: 0,
   lead: 0,
+  tail: 0,
   line: 0,
   round: 0,
   wide: 0,
@@ -72,6 +73,7 @@ const SPEAKS = new Set<Kind | undefined>([
   "button",
   "link",
   "field",
+  "choice",
   "toggle",
   ...BACK_END,
 ]);

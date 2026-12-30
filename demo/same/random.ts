@@ -20,9 +20,9 @@ import {
 } from "#bones/tree";
 import { isMarked } from "#engine/given";
 import { cut } from "#marks/fixture";
-import { bringThem } from "#table-kit";
+import { bringThem } from "#web/kits";
 
-/** These drawings are no code, so no word in them has brought along what a table needs. */
+/** These drawings are no code, so no word in them has brought along what a table or a choice needs. */
 bringThem();
 
 /** The same numbers for the same seed, on every machine. */

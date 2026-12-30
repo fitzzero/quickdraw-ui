@@ -121,7 +121,9 @@ it("lets somebody choose one of three, although no code says what there is", () 
     readonly options: readonly string[];
     readonly onChoose: (option: string) => void;
   }
-  const order = drawing({ Order: screen({ Size: choice("Choose a size"), Dead: choice.disabled }) });
+  const order = drawing({
+    Order: screen({ Size: choice("Choose a size"), Dead: choice.disabled }),
+  });
   const { Size, Dead } = sample(order, "Order") as Values;
   const size = Size as Choosing;
   expect([size.value, size.options]).toEqual([null, ["First", "Second", "Third"]]);

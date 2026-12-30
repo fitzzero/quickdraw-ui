@@ -1,0 +1,291 @@
+// What somebody does with a choice, and what code hears of it. The list is the browser's own, so its hands and its keys are, too.
+import { expect, type Locator, type Page, test } from "playwright/test";
+import type { App, State } from "./choice-app";
+import { runApp } from "./run-app";
+import { focus, quiet } from "./waits";
+
+type Shown = Window & { readonly app: App };
+const SIZE = "Shirt size";
+test.use({ viewport: { width: 400, height: 600 } });
+
+/** Runs a test twice: while the engine draws the page, and while the browser does. */
+function always(name: string, run: (page: Page, browserName: string) => Promise<void>): void {
+  for (const isPlain of [false, true]) {
+    test(`${name} (drawn by the ${isPlain ? "browser" : "engine"})`, async ({
+      page,
+      browserName,
+    }) => {
+      page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
+      await runApp(page, "choice-app.ts", [400, 600], isPlain);
+      await run(page, browserName);
+    });
+  }
+}
+const set = (page: Page, change: Partial<State>): Promise<void> =>
+  page.evaluate((to) => (window as unknown as Shown).app.set(() => to), change);
+const heard = (page: Page): Promise<readonly string[]> =>
+  page.evaluate(() => (window as unknown as Shown).app.heard());
+const said = (page: Page): Promise<readonly string[]> =>
+  page.evaluate(() => (window as unknown as Shown).app.said);
+const list = (page: Page, name: string): Locator =>
+  page.getByRole("combobox", { name, exact: true });
+const button = (page: Page, name: string): Locator =>
+  page.getByRole("button", { name, exact: true });
+/** The words that one sees in it. */
+const wordsIn = (what: Locator): Promise<string> =>
+  what.evaluate(
+    ({ options, selectedIndex }: HTMLSelectElement) => options[selectedIndex]?.text ?? "nothing",
+  );
+const expectWords = (what: Locator, words: string): Promise<void> =>
+  expect.poll(() => wordsIn(what)).toBe(words);
+
+always("code hears once what somebody has chosen, by its id", async (page) => {
+  const [size, fit] = [list(page, SIZE), list(page, "Ada's fit")];
+  await expectWords(size, "Choose a size");
+  await size.selectOption("Medium");
+  expect(await heard(page)).toEqual(['size "m"']);
+  await expectWords(size, "Medium");
+  // In a row, and with a number for an id. Whoever chooses there doesn't press the row.
+  await expectWords(fit, "Fit");
+  await fit.selectOption("46");
+  await expectWords(fit, "46");
+  await expectWords(list(page, "Cleo's fit"), "Wide");
+  await expectWords(list(page, "Ben's fit"), "Fit");
+  await fit.click();
+  expect(await heard(page)).toEqual(["Ada 46"]);
+  expect(await said(page)).toEqual([]);
+});
+
+always("each key that leads to another option is a choice of its own", async (page) => {
+  const size = list(page, SIZE);
+  await focus(size);
+  for (const [key, id, words] of [
+    ["ArrowDown", "s", "Small"],
+    ["ArrowDown", "m", "Medium"],
+    ["ArrowUp", "s", "Small"],
+    // The first letter of one.
+    ["l", "l", "Large"],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect.poll(() => heard(page)).toEqual([`size ${JSON.stringify(id)}`]);
+    await expectWords(size, words);
+    await expect(size).toBeFocused();
+  }
+});
+
+always("whoever doesn't take it over goes on showing what code says", async (page) => {
+  await set(page, { does: "refuse" });
+  const size = list(page, SIZE);
+  await size.selectOption("Large");
+  expect(await heard(page)).toEqual(['size "l"']);
+  await expectWords(size, "Choose a size");
+  await set(page, { size: "s" });
+  await expectWords(size, "Small");
+  await size.selectOption("Large");
+  expect(await heard(page)).toEqual(['size "l"']);
+  await expectWords(size, "Small");
+  // With a key, it's the same.
+  await focus(size);
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => heard(page)).toEqual(['size "m"']);
+  await expectWords(size, "Small");
+});
+
+always("nobody can choose while there is nothing to choose from", async (page) => {
+  const size = list(page, SIZE);
+  for (const options of [undefined, []]) {
+    await set(page, { options });
+    await expect(size).toBeDisabled();
+    await expectWords(size, "Choose a size");
+  }
+  await set(page, { does: "forget", options: ["s", "m"] });
+  await expect(size).toBeDisabled();
+  await set(page, { does: "take" });
+  await expect(size).toBeEnabled();
+  await expectWords(size, "Choose a size");
+  // What is chosen can be known before all the others are.
+  await set(page, { size: "m", options: undefined });
+  await expectWords(size, "Choose a size");
+  await set(page, { options: ["s", "m"] });
+  await expectWords(size, "m");
+  expect(await said(page)).toEqual([]);
+});
+
+always(
+  "a value that no option has shows the words of the drawing, and one hears why",
+  async (page) => {
+    await set(page, { size: "xl" });
+    const why =
+      'Order.Size: it has the value "xl", and none of its options is called that. As long as nothing is chosen, write `value: null`';
+    await expect.poll(() => said(page)).toEqual([why]);
+    await expectWords(list(page, SIZE), "Choose a size");
+  },
+);
+
+always("other options come in while somebody is there, and what they have stays", async (page) => {
+  const size = list(page, SIZE);
+  await focus(size);
+  await set(page, { size: "m" });
+  const before = await size.elementHandle();
+  const first = await size.locator("option").nth(1).elementHandle();
+  await set(page, { options: ["xs", { id: "m", says: "Medium" }, "xl", "xxl"] });
+  await expectWords(size, "Medium");
+  await expect(size.locator("option")).toHaveText(["Choose a size", "xs", "Medium", "xl", "xxl"]);
+  await set(page, { options: [{ id: "m", says: "In the middle" }] });
+  await expectWords(size, "In the middle");
+  await expect(size.locator("option")).toHaveText(["Choose a size", "In the middle"]);
+  await expect(size).toBeFocused();
+  // Each of them is still the same element. So a list that is open stays open.
+  expect(await size.evaluate((one, other) => one === other, before)).toBe(true);
+  expect(
+    await size
+      .locator("option")
+      .nth(1)
+      .evaluate((one, other) => one === other, first),
+  ).toBe(true);
+  await set(page, { options: ["a", "b"], size: null });
+  await expectWords(size, "Choose a size");
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => heard(page)).toEqual(['size "a"']);
+});
+
+always("another list with the same words changes nothing", async (page) => {
+  await set(page, { size: "s", options: ["s", "m"] });
+  await expectWords(list(page, SIZE), "s");
+  await page.evaluate(() => {
+    const seen: MutationRecord[] = [];
+    const one = document.querySelector("select") as HTMLSelectElement;
+    const all = { subtree: true, childList: true, characterData: true, attributes: true };
+    new MutationObserver((changes) => seen.push(...changes)).observe(one, all);
+    Object.assign(window, { seen });
+  });
+  await set(page, { options: ["s", "m"], name: "Ada" });
+  await expect(page.getByRole("textbox")).toHaveValue("Ada");
+  expect(await page.evaluate(() => (window as unknown as { seen: unknown[] }).seen.length)).toBe(0);
+});
+
+always("one hears what it's for, what is chosen, and what is wrong with it", async (page) => {
+  const size = list(page, SIZE);
+  await expect(size).toHaveAccessibleDescription("");
+  await size.selectOption("Small");
+  // A label is all of its name, and what is chosen is its value.
+  await expect(size).toHaveAccessibleName(SIZE);
+  await set(page, { wrong: true });
+  await expect(size).toHaveAttribute("aria-invalid", "true");
+  await expect(size).toHaveAccessibleDescription("None of these is left");
+  await set(page, { wrong: "Small is sold out" });
+  await expect(size).toHaveAccessibleDescription("Small is sold out");
+  await expect(page.getByText("Small is sold out")).toBeVisible();
+  await set(page, { wrong: false });
+  await expect(size).toHaveAccessibleDescription("");
+  await expect(size).not.toHaveAttribute("aria-invalid");
+  // Whoever presses the label is in the list, as in a field.
+  await page.getByText(SIZE, { exact: true }).click();
+  await expect(size).toBeFocused();
+  await page.getByText("Ben's fit", { exact: true }).click();
+  await expect(list(page, "Ben's fit")).toBeFocused();
+  expect(await heard(page)).toEqual(['size "s"']);
+});
+
+always("whoever comes from a field to a list has left the field", async (page) => {
+  const name = page.getByRole("textbox");
+  await name.click();
+  await list(page, SIZE).click();
+  await expect.poll(() => heard(page)).toEqual(["left"]);
+  // With a key, it's no other list that closes.
+  await focus(name);
+  await focus(list(page, SIZE));
+  await expect.poll(() => heard(page)).toEqual(["left"]);
+});
+
+always("a server can take its time, and then the focus is back", async (page) => {
+  const size = list(page, SIZE);
+  await set(page, { does: "wait" });
+  await focus(size);
+  await page.keyboard.press("ArrowDown");
+  await expect(size).toBeDisabled();
+  await expectWords(size, "Small");
+  await expect(size).not.toBeFocused();
+  await page.evaluate(() => (window as unknown as Shown).app.answer());
+  await expect(size).toBeEnabled();
+  await expect(size).toBeFocused();
+  expect(await heard(page)).toEqual(['size "s"']);
+});
+
+always(
+  "in a dialog, Escape is first for the list, and then for the dialog",
+  async (page, browserName) => {
+    await button(page, "Ask").click();
+    const role = list(page, "Role");
+    await expect(role).toBeVisible();
+    await expect(role).toBeFocused();
+    // Only Chrome opens a list where there is no window, and that takes the key. In a window, all of them do.
+    if (browserName === "chromium") {
+      await role.click();
+      await expect.poll(() => role.evaluate((one) => one.matches(":open"))).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect.poll(() => role.evaluate((one) => one.matches(":open"))).toBe(false);
+      await quiet(page);
+      await expect(role).toBeVisible();
+      expect(await heard(page)).toEqual([]);
+    }
+    await page.keyboard.press("Escape");
+    await expect(role).toBeHidden();
+    expect(await heard(page)).toEqual(["closed"]);
+  },
+);
+
+always("in a menu, the arrows go through the list and not through the menu", async (page) => {
+  await focus(button(page, "More"));
+  await page.keyboard.press("Enter");
+  const sort = list(page, "Sort by");
+  await expect(sort).toBeFocused();
+  for (const role of ["Captain", "Cook"]) {
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(() => heard(page)).toEqual([`sort "${role}"`]);
+  }
+  await page.keyboard.press("Home");
+  await expect.poll(() => heard(page)).toEqual(['sort "Captain"']);
+  await expect(sort).toBeFocused();
+  // The way out of it is the same as everywhere.
+  await page.keyboard.press("Escape");
+  await expect(sort).toBeHidden();
+  await expect(button(page, "More")).toBeFocused();
+});
+
+always("no key of a list turns the page around it", async (page) => {
+  await set(page, { shirts: Array.from({ length: 40 }, (_, k) => `Sailor ${k}`) });
+  const [view, fit] = [page.locator(".v"), list(page, "Sailor 0's fit")];
+  await focus(fit);
+  for (const key of ["End", "Home", "PageDown", "PageUp"]) {
+    await page.keyboard.press(key);
+  }
+  await quiet(page);
+  await expect(fit).toBeFocused();
+  expect(await view.evaluate(({ scrollTop }) => scrollTop)).toBe(0);
+  for (const what of await heard(page)) {
+    expect(what).toMatch(/^Sailor 0 /);
+  }
+});
+
+always("whatever a server sends for an option is only text", async (page) => {
+  const evil = '<img src=x onerror="document.title=1">';
+  const options = [
+    { id: evil, says: evil },
+    { id: "b", says: { html: evil } as unknown as string },
+    { says: evil } as unknown as string,
+    null as unknown as string,
+    { id: "</option></select><b>c</b>", says: "" },
+  ];
+  await set(page, { options, size: evil, wrong: evil });
+  const size = list(page, SIZE);
+  await expectWords(size, evil);
+  await expect(size.locator("option")).toHaveText([
+    ...["Choose a size", evil, "b"],
+    "</option></select><b>c</b>",
+  ]);
+  await expect(size).toHaveAccessibleDescription(evil);
+  await expect(page.locator("#app :is(img,b)")).toHaveCount(0);
+  await size.selectOption("b");
+  expect(await heard(page)).toEqual(['size "b"']);
+});

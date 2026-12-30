@@ -14,7 +14,8 @@ import {
   type Tree,
 } from "#bones/tree";
 import type { Takes } from "#bones/takes";
-import { bringThem } from "#table-kit";
+import { bringThem as bringChoices } from "#choice-kit";
+import { bringThem as bringTables } from "#table-kit";
 import type { Drawing, Right, Tops } from "#draw/check";
 import { HOLDS_NOTHING, NO_BOX, SAY_WHICH, TWIN, WORDS_FIRST } from "#draw/sentences";
 import type {
@@ -184,10 +185,10 @@ const start = <T>(facts: Facts, holds = false): T =>
   chain({ facts, to: [], inside: {}, holds, wrong: [] }, true) as T;
 const kind = <const K extends Kind>(one: K): Says<K> => start({ kind: one });
 
-/** The word for a table brings along all that only a page with one needs. So an app that never says it loads nothing of that. */
-function withKit(): Holder<"table"> {
-  bringThem();
-  return start({ table: true }, true);
+/** Such a word brings along all that only a page with it needs. So an app that never says it loads nothing of that. */
+function withKit<T>(bring: () => void, facts: Facts, holds = false): T {
+  bring();
+  return start(facts, holds);
 }
 
 /** A plain box that holds nothing. */
@@ -201,7 +202,7 @@ export const column: Holder<"column"> = start({}, true);
  * says how wide a column is.
  */
 // eslint-disable-next-line no-inline-comments -- By this, a bundler knows that nothing is lost when nobody uses the word.
-export const table: Holder<"table"> = /* @__PURE__ */ withKit();
+export const table: Holder<"table"> = /* @__PURE__ */ withKit(bringTables, { table: true }, true);
 /** A page. What is inside goes from top to bottom, unless it says `row`. */
 export const screen: EmptyScreen = start({ kind: "screen" }, true);
 
@@ -221,7 +222,8 @@ export const link: SaysLink = start({ kind: "link" });
 /** Something to type into. Its words stand there while it's empty. */
 export const field: SaysField = start({ kind: "field" });
 /** One out of a list, which code gives: `choice("Choose a size")`. Its words stand there as long as nothing is chosen. */
-export const choice: SaysChoice = start({ kind: "choice" });
+// eslint-disable-next-line no-inline-comments -- As for a table.
+export const choice: SaysChoice = /* @__PURE__ */ withKit(bringChoices, { kind: "choice" });
 /** A switch, to turn something on and off. */
 export const toggle: SaysTurned<"toggle"> = start({ kind: "toggle" });
 /** A 3D model. */

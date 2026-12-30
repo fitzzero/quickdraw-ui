@@ -11,6 +11,7 @@ import {
   canLift,
   type Cell,
   type Cells,
+  isEntry,
   isFace,
   isInHanging,
   isLifted,
@@ -509,12 +510,8 @@ export class Twin {
   }
   /** What else an element says, such as whether a button can be pressed. Says whether it looks different. */
   private say(part: Part, cell: Cell, before?: Attributes): boolean {
-    const { box, at, holds } = cell;
-    const isField = box.kind === "field";
-    if (isField && holds) {
-      // Where other boxes stand in it, there is nothing to type into, and `boxHtml` says nothing either.
-      return false;
-    }
+    const { at } = cell;
+    const isField = isEntry(cell);
     const element = (isField ? this.fields : this).elementAt(part, at);
     const isOther = setAll(element, newIn(saidOf(part, cell), before));
     this.fields.tables?.sort(part, cell, element);

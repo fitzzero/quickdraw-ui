@@ -4,7 +4,7 @@
 // for as long as there's room, and the engine can't know which one that is.
 import type { Way } from "#bones/place";
 import { EDGE, isAsWide } from "#engine/beside";
-import { type Cell, type Cells, leastOf } from "#engine/page";
+import { type Cell, type Cells, isEntry, leastOf } from "#engine/page";
 
 const px = (size: number): string => `${size}px`;
 const rule = (where: string, says: readonly string[]): string => `${where}{${says.join(";")}}`;
@@ -55,7 +55,7 @@ function sizeOf(cell: Cell): readonly string[] {
   const [wide, high] = cell.size;
   const [least, lowest] = [px(leastOf(cell, 0)), px(leastOf(cell, 1))];
   // A browser gives a field a width of its own, which no drawing knows about.
-  const own = cell.box.kind === "field" && !cell.holds ? least : "max-content";
+  const own = isEntry(cell) ? least : "max-content";
   const most = `calc(100% - ${px(EDGE * 2)})`;
   const limit = cell.holds && high >= 0 ? `min(${px(high)},${most})` : most;
   return [
