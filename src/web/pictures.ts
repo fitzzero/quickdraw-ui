@@ -137,15 +137,16 @@ export class Pictures {
     this.isMounted = false;
   }
 
-  wideOf(words: string, letters: Letters): number {
-    this.set(letters);
+  wideOf(words: string, letters: Letters, isRtl = false): number {
+    this.set(letters, isRtl);
     return this.context.measureText(this.said(words, letters)).width;
   }
-  private set(letters: Letters): void {
+  private set(letters: Letters, isRtl: boolean): void {
     const { context } = this;
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.font = fontOf(letters);
     context.letterSpacing = `${letters.track ?? 0}px`;
+    context.direction = isRtl ? "rtl" : "ltr";
   }
   /** Capitals follow the language of the page, as in CSS: a Turkish i keeps its dot. */
   private said(words: string, { caps = false }: Letters): string {
@@ -187,14 +188,14 @@ export class Pictures {
   /** Puts lines below each other, the first one in this spot. */
   putLines(
     { words, lines, isRtl }: Lines,
-    { letters, ink, on }: Pick<Words, "letters" | "ink" | "on">,
+    { letters, ink }: Pick<Words, "letters" | "ink">,
     { x, y, place }: Spot,
     shapes: Shapes,
   ): void {
     for (const [k, { from, to, cuts, x: left }] of lines.entries()) {
       const said = cuts ? words.slice(from, to) : inContext(words, from, to, isRtl);
       const spot = { x: x + left, y: y + k * letters.line, place };
-      this.put({ words: said, letters, ink, on, isRtl, cuts }, spot, shapes);
+      this.put({ words: said, letters, ink, isRtl, cuts }, spot, shapes);
     }
   }
   /** Puts a picture on the list, on exactly the pixels that its box has. */
@@ -264,9 +265,8 @@ export class Pictures {
     const scale = this.scale * fine;
     const onWhole = (size: number): number => Math.ceil(size / fine) * fine;
     this.mount();
-    this.set(letters);
+    this.set(letters, isRtl);
     context.textAlign = "left";
-    context.direction = isRtl ? "rtl" : "ltr";
     const size = context.measureText(this.said(words, letters));
     // Letters can be a pixel bigger than a browser says, and nothing of the next picture may shine in.
     const edge = Math.ceil(scale) + 1;

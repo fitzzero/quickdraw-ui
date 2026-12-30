@@ -51,6 +51,23 @@ for (const [name, look, by] of [
     await expectNothingMoves(page, info);
   });
 }
+test("where a piece begins in the middle of an Arabic word, its letters join as the browser joins them", async ({
+  page,
+  browserName,
+}, info) => {
+  await open(page, browserName, "day");
+  await page.evaluate(() => {
+    const { app } = window as unknown as Shown;
+    const { words, bold } = app.make;
+    // In a title, bold words have the same letters as those around them. In some browsers, only those join.
+    app.set({
+      heading: words("سأ", bold("شرب"), " ال", bold("قه"), "وة"),
+      intro: words("صب", bold("اح"), " الخير، سل", bold("ام"), " والسل", bold("ام"), " لك"),
+    });
+  });
+  await quiet(page);
+  await expectNothingMoves(page, info);
+});
 test("and so they are when it gets dark, and in another look that the page puts on", async ({
   page,
   browserName,

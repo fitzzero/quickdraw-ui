@@ -3,7 +3,9 @@
 // or an app without any would load it as well.
 import type { OwnWords, Stretch } from "#engine/marks";
 import type { Rect } from "#engine/shape";
-import { RIGHT_TO_LEFT } from "#web/context";
+import type { Color, Letters } from "#skin/skin";
+import { inContext, RIGHT_TO_LEFT } from "#web/context";
+import type { Words } from "#web/pictures";
 import type { Line, Lines, readText } from "#web/ruler";
 
 /** Some words of one stretch that stand beside each other in a line. `nth` says which stretch. */
@@ -73,13 +75,21 @@ export function read(
   addPatches(rows, home, nodes, room);
   const isMixed = RIGHT_TO_LEFT.test(words);
   const strips = rows.map(({ all }) => stripsOf(all, isMixed ? room : undefined));
+  let joins = isMixed ? undefined : NOWHERE;
+  const { isRtl } = room;
   return {
-    ...{ words, isBroken, isRtl: room.isRtl },
+    ...{ words, isBroken, isRtl },
     lines: rows.map(({ middle, left, right }) => ({
       ...{ from: 0, to: 0, x: left, wide: right - left, middle },
     })),
     put: (pictures, { look, ink }, { x, y, place }, shapes) => {
       const { stretches, kit } = marks;
+      const lettersOf = ({ nth }: Pick<Strip, "nth">): readonly [Letters, Color] =>
+        kit.lettersOf(look, stretches[nth] as Stretch, ink);
+      joins ??= joinsIn(words, strips.flat(), (strip, some) => {
+        const [[letters], said] = [lettersOf(strip), sayIt(words, strip, isRtl, some)];
+        return Math.abs(pictures.wideOf(said.words, letters, said.isRtl) - strip.wide);
+      });
       for (const [k, { patches }] of rows.entries()) {
         const top = y + k * look.words.line;
         for (const { nth, tag, ...rect } of patches) {
@@ -89,15 +99,10 @@ export function read(
           }
         }
         // Each strip is a picture of its own, in its own letters.
-        for (const { nth, ...strip } of strips[k] ?? []) {
-          const [letters, own] = kit.lettersOf(look, stretches[nth] as Stretch, ink);
-          const line = { words, lines: [strip], isBroken, isRtl: room.isRtl };
-          pictures.putLines(
-            line,
-            { letters, ink: own, on: look.words },
-            { x, y: top, place },
-            shapes,
-          );
+        for (const strip of strips[k] ?? []) {
+          const [letters, own] = lettersOf(strip);
+          const line = { ...sayIt(words, strip, isRtl, joins), letters, ink: own, on: look.words };
+          pictures.put(line, { x: x + strip.x, y: top, place }, shapes);
         }
       }
     },
@@ -177,8 +182,64 @@ function piecesOf(node: Text, { from, to, middle }: Line, { zoom, left }: Room):
     const own = rectsOf(node, start, end);
     const about = Math.min(...own.map((rect) => rect.left));
     const x = exact.find((rect) => Math.abs(rect.left - about) < 1)?.left ?? about;
-    return own.length === 0 ? [] : [{ from: start, to: end, x: x / zoom - left, wide: 0, middle }];
+    const wide = own.reduce((sum, { width }) => sum + width, 0) / zoom;
+    return own.length === 0 ? [] : [{ from: start, to: end, x: x / zoom - left, wide, middle }];
   });
+}
+
+/** The numbers of some letters. There, one joins with the letter before it, although that stands in another strip. */
+type Joins = ReadonlySet<number>;
+const NOWHERE: Joins = new Set();
+/** Whether all of these letters are read from the right. Then it's the same from whichever side the line is read. */
+const isAllRight = (words: string): boolean =>
+  [...words].every((letter) => letter === " " || RIGHT_TO_LEFT.test(letter)) &&
+  /[\p{L}\p{M}]$/u.test(words);
+/** The words of a strip as a canvas needs them. */
+function sayIt(
+  words: string,
+  { from, to, cuts }: Strip,
+  isRtl: boolean,
+  joins: Joins,
+): Pick<Words, "words" | "cuts" | "isRtl"> {
+  const own = words.slice(from, to);
+  if (cuts) {
+    return { words: own, cuts, isRtl };
+  }
+  // Nobody sees this sign. A letter beside it looks as if there was another one.
+  const [start, end] = [from, to].map((at) => (joins.has(at) ? "\u200d" : "")) as [string, string];
+  const said = `${start}${own}${end}`;
+  // Before a letter, Firefox only knows it in a canvas that is read from the right.
+  const isRight = isRtl || (start !== "" && isAllRight(own));
+  const all = words.slice(0, from) + said + words.slice(to);
+  return { words: inContext(all, from, from + said.length, isRight), isRtl: isRight };
+}
+/**
+ * Arabic letters join, also where one stretch ends and the next one begins. Some browsers always keep that there, and others only where
+ * both have the same letters. None of them says so. But a letter that joins is seldom as wide as one that doesn't, and it's always both
+ * or none. `offBy` says how far a strip is from its width on the page when it joins in these places.
+ */
+function joinsIn(
+  words: string,
+  strips: readonly Strip[],
+  offBy: (strip: Strip, joins: Joins) => number,
+): Joins {
+  const isRead = (at: number): boolean => RIGHT_TO_LEFT.test(words[at] ?? "");
+  const joins = new Set<number>();
+  for (const next of strips) {
+    const { from: at } = next;
+    const last = strips.find(({ to }) => to === at);
+    if (last && isRead(at - 1) && isRead(at)) {
+      // What they do at their other ends is another matter.
+      const least = (strip: Strip, here: readonly number[], other: number): number =>
+        Math.min(offBy(strip, new Set(here)), offBy(strip, new Set([...here, other])));
+      const off = (here: readonly number[]): number =>
+        least(last, here, last.from) + least(next, here, next.to);
+      if (off([at]) < off([]) - 0.01) {
+        joins.add(at);
+      }
+    }
+  }
+  return joins;
 }
 
 const textsIn = (home: Node): readonly Text[] =>
