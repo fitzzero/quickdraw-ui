@@ -34,6 +34,11 @@
   "type": "module",
   "sideEffects": false,
   "imports": {
+    "#code-of": {
+      "types": "./src/web/pages/code-of.ts",
+      "quickdraw-ui-develops": "./src/web/pages/develops.ts",
+      "default": "./src/web/pages/code-of.ts"
+    },
     "#kit": {
       "types": "./src/sketch/kit.ts",
       "default": "./src/web/kit.ts"
