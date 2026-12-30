@@ -5,10 +5,10 @@ import type { Setter } from "#engine/screen";
 import type { Boat, State } from "../demo/moorings/screen";
 import { setLetters, USUAL } from "./letter-size";
 import { onScreen, photoOf } from "./pictures";
-import { bringLines, type Lines, linesOf, NOTHING, sideOf } from "./table-lines";
+import { bringLines, type Lines, linesOf, NOTHING, offMeanwhile, sideOf } from "./table-lines";
 import { enter, focus, quiet, wheel } from "./waits";
 
-type Hatch = Window & { set: Setter<State>; lines: (table: Element) => Lines };
+type Hatch = Window & { set: Setter<State> };
 const DESK = [1180, 760] as const;
 const PHONE = [390, 844] as const;
 
@@ -44,23 +44,6 @@ const movedTo = async (page: Page, nth: number, home: string): Promise<Partial<S
   boats: (await boatsNow(page)).map((one, k) => (k === nth ? { ...one, home } : one)),
 });
 
-/** Does something, and looks at every picture from then on, until a few have come that are the same. */
-const offMeanwhile = (table: Locator, change: Partial<State>): Promise<number> =>
-  table.evaluate(async (all, to) => {
-    const { set, lines: now } = window as unknown as Hatch;
-    let [most, before, still] = [0, "", 0];
-    set(() => to);
-    while (still < 5) {
-      await new Promise((then) => {
-        requestAnimationFrame(then);
-      });
-      const { off, head: columns } = now(all);
-      most = Math.max(most, off);
-      still = columns.join() === before ? still + 1 : 0;
-      before = columns.join();
-    }
-    return most;
-  }, change);
 const topOf = (one: Locator): Promise<number> =>
   one.evaluate((element) => element.getBoundingClientRect().top);
 
