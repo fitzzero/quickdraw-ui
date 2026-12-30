@@ -91,6 +91,18 @@ describe("how wide a column is", () => {
     ]);
   });
 
+  it("puts the words of a head at the side that it says, in a column of the width that it says", () => {
+    const Heads = row({ NameHead: text("Name").rest, BestHead: text("Best").wide(90).at("right") });
+    const Run = row.many({ Name: text, Best: text.at("right") });
+    const page = lay({ Runs: table({ Heads, Run }) }, { values: runs(ADA) });
+    // Both end where the column does, and each is as wide as its words.
+    expect(spans(page.part, "BestHead")).toEqual([[368, 32]]);
+    expect(spans(rowsOf(page)[0] as Part, "Name", "Best")).toEqual([
+      [0, 310],
+      [344, 56],
+    ]);
+  });
+
   it("takes them from the first row that says something, where there is no head", () => {
     const Run = row.many({ Name: text.rest, Best: text.wide(90) });
     const Sum = row({ All: text("In all"), Meters: text("1,213 m").wide(10) });

@@ -65,11 +65,14 @@ export function tellersIn(
 /** What the drawing says about each column. */
 export const saysOf = (...of: Parameters<typeof tellersIn>): readonly Says[] =>
   Array.from(tellersIn(...of), (cell) => cell && saidBy(cell));
-/** Those of a list say it for each of their columns. */
-function saidBy({ rows, column, size: [wide] }: Cell): Says {
-  const [first] = rows?.cells ?? [];
-  const own = first ? first.size[0] : wide;
-  return column?.isRest ? "rest" : own >= 0 ? own : undefined;
+function saidBy(cell: Cell): Says {
+  const own = widthBy(cell);
+  return cell.column?.isRest ? "rest" : own >= 0 ? own : undefined;
+}
+/** So wide a box says that its column is, or -1. Those of a list say it for each of their columns. */
+export function widthBy(cell: Cell): number {
+  const { column, size } = cell.rows?.cells[0] ?? cell;
+  return column?.wide ?? size[0];
 }
 
 /** So wide all columns are together, with what is between them. `sizeOf` says it for each of those that are there. */

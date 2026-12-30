@@ -2,7 +2,7 @@
 // follows from the drawing, so it's worked out once for a page. How wide a column gets, columns.ts says.
 import { insideOf, whole } from "#bones/address";
 import { isPicture } from "#bones/place";
-import { type Box, type Facts, statesOf, type Tree } from "#bones/tree";
+import { type Box, type Facts, speaks, statesOf, type Tree } from "#bones/tree";
 import type { Around } from "#engine/around";
 import type { Draft } from "#engine/grow";
 import { isList, type Node } from "#engine/nodes";
@@ -51,6 +51,8 @@ export interface Column {
   readonly isRest: boolean;
   /** It stands in the head, so it says what is in its column. */
   readonly isHead: boolean;
+  /** So wide it says its column is. It has a side of that, and is only as wide as what is in it, as the boxes below it are. */
+  readonly wide?: number;
 }
 /** Until all of its boxes are known. */
 export const NO_ROWS: Table = { before: 0, after: 0, gap: 0, bars: 0, rows: [] };
@@ -242,9 +244,13 @@ export function* standingIn(
   const before: Cell[] = [];
   for (const kid of kidsOf(cells, around)) {
     const isFirst = from.isFirst && before.every((one) => isInstead(one.box, kid.box));
-    // In the rows of a list, that list counts. Nobody outside of it knows any number in there.
-    const own = { ...from, at: from.isMany ? from.at : kid.at, isFirst };
-    const { rows } = kid;
+    const { rows, box } = kid;
+    // In the rows of a list, that list counts. Nobody outside of it knows any number in there. On a board, one of many is a box like
+    // any other, and still no head.
+    const own = {
+      ...{ ...from, at: from.isMany ? from.at : kid.at, isFirst },
+      isMany: from.isMany || box.many === true,
+    };
     const hasRow = yield* rows
       ? visit({
           ...own,
@@ -286,6 +292,17 @@ function* kidsOf(cells: readonly Cell[], around: Cell): Generator<Cell> {
 export const hasBar = ({ box, holds, along }: Cell): boolean =>
   box.scrolls !== undefined && holds && along === 1;
 
+/**
+ * In the head, a width is that of the column. So what stands at a side there hasn't got it itself, or it would fill all of it.
+ * Only what has nothing in it would be gone without.
+ */
+function giveWidth(cell: Draft, column: Column): void {
+  const [wide, high] = cell.size;
+  if (wide >= 0 && cell.sits[0] !== "fill" && (cell.holds || speaks(cell.box.kind))) {
+    [cell.column, cell.size] = [{ ...column, wide }, [-1, high]];
+  }
+}
+
 /** All places at which boxes begin, from the outside in. */
 export const edgesOf = (...places: readonly number[]): readonly number[] =>
   [...new Set([0, ...places])].sort((one, other) => one - other);
@@ -318,6 +335,9 @@ export function lineTable(cells: readonly Cell[], table: Draft): void {
       ...(one.rows?.cells.slice(0, 1) ?? []),
     ]) as Draft[]) {
       kid.column = { ...START_OF_ROW, ...kid.column, isHead };
+      if (isHead) {
+        giveWidth(kid, kid.column);
+      }
     }
     return { at, isHead, cells: kids };
   });

@@ -21,6 +21,8 @@ export interface Slot {
   readonly isFull?: boolean;
   /** The box around them scrolls. Its room has no end, so nothing can take the rest of it. */
   readonly isEndless?: boolean;
+  /** They stand in a row of a table. So each of them has a place in its column, and none in the room of the row. */
+  readonly isLined?: boolean;
   /** So much of the room is only there because of what is in it, as on a page that is longer than its screen. */
   readonly over?: number;
   /** Across, the box around them is only as big as what is in it. So it grows with a bigger one. */
@@ -143,7 +145,7 @@ export function placedFor(rect: Rect, slot: Slot, slack: number, box: Box, from:
   const isRest = box.rest === true && (from === along || !(before ?? after));
   const way = other(along);
   const isSized = (way === 0 ? box.wide : box.high) !== undefined;
-  const next = isRest ? "fill" : sideAlong(rect, slot, slack);
+  const next = isRest ? "fill" : sideOf(rect, slot, slack, box);
   if (isSmallIn(along, box)) {
     const at = placeOfSmall(next, sideOfSmall(rect, slot, slack));
     return { ...(isRest && { rest: true }), ...(at && { at }) };
@@ -156,6 +158,9 @@ export function placedFor(rect: Rect, slot: Slot, slack: number, box: Box, from:
   const at = placeIn(along, next, beside);
   return { ...(isRest && { rest: true }), ...(at && { at }) };
 }
+/** Where it stands along the others from now on. In a row of a table, that's in its column, and nobody has moved it in there. */
+const sideOf = (rect: Rect, slot: Slot, slack: number, { at }: Box): Sits =>
+  slot.isLined ? sitsAt(at, slot.along) : sideAlong(rect, slot, slack);
 /** "middle" means both directions. So what fills one of them needs its size there. */
 export const wholeAcross = (inner: Rect, way: Way): Facts =>
   sizeIn(way, Math.max(LEAST, Math.floor(size(inner, way))));

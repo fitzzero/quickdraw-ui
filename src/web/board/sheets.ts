@@ -82,13 +82,15 @@ export function seenRect(
   { sheets }: { readonly sheets: Sheets },
   path: string,
   page = path.split(".")[0],
+  find = ({ part }: Laid, at: number): Rect => rectOf(part, at),
 ): Rect | undefined {
   const sheet = sheetIn(sheets, page);
   const at = sheet ? sheet.glide.numberOf(path) : -1;
   if (!sheet?.glide.part.isThere[at]) {
     return undefined;
   }
-  const rect = rectOf(sheet.glide.part, at);
+  const { goal, part } = sheet.glide;
+  const rect = find({ ...goal, part }, at);
   return { ...rect, x: rect.x + sheet.at[0], y: rect.y + sheet.at[1] };
 }
 /** Whether nobody sees this box yet, because it only opens in a moment. */

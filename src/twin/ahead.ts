@@ -2,6 +2,7 @@
 // its sheet says all that follows from them once more, counted in letters. `larger` (src/skin/skin.ts) does the same sum for
 // the page that runs, and so hardly anything moves when that takes over. Only rows go on in new lines then.
 import type { Way } from "#bones/place";
+import { widthBy } from "#engine/columns";
 import { type Cell, isHollow, isRolling, type Page } from "#engine/page";
 import { cellsOf, insideOf } from "#twin/css";
 import { mostAcross, sizeRule } from "#twin/room";
@@ -74,9 +75,7 @@ const largest = (drawn: number, own = USUAL): string => `max(${drawn}px,${whole(
 /** The columns of a table that have a width in the drawing. All of its rows share one grid, so the table itself says it. */
 function columnsIn({ table }: Cell, { table: big }: Cell): readonly string[] {
   const widthsOf = (one: Cell["table"]): readonly (readonly [Cell, number])[] =>
-    (one?.rows ?? []).flatMap(({ cells }) =>
-      cells.map((cell) => [cell, (cell.rows?.cells[0] ?? cell).size[0]] as const),
-    );
+    (one?.rows ?? []).flatMap(({ cells }) => cells.map((cell) => [cell, widthBy(cell)] as const));
   const others = widthsOf(big);
   return widthsOf(table).flatMap(([cell, drawn], k) =>
     drawn < 0 || drawn === others[k]?.[1] ? [] : [`${wideOf(cell.id)}:${largest(drawn)}`],

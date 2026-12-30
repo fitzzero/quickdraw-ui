@@ -1,12 +1,13 @@
 // The boxes of one page on a board: their numbers and their addresses, which of them are there right now, and what they
 // say. That depends on what somebody looks at: which state each box shows, and what lies on top.
 import { isIn, join, nameIn, partAt } from "#bones/address";
-import type { Needed } from "#bones/needs";
 import { type Box, packedStates, speaks, statesOf, type Tree } from "#bones/tree";
 import type { Rect } from "#board/rect";
 import { type Given, givenFor, isThereIn, NO_STATES, type States } from "#board/states";
+import { type Says, saysOf as saidIn, startOf } from "#engine/columns";
 import { newPart, type Part } from "#engine/given";
 import { type Cell, isLifted, type Page, prepareFor, wordsOf } from "#engine/page";
+import type { Table } from "#engine/table";
 import type { Skin } from "#skin/skin";
 
 // --- the boxes, by their numbers
@@ -40,6 +41,28 @@ export function insideOf(page: Page, at: number): readonly Cell[] {
   return inside;
 }
 
+// --- the rows of a table
+
+/** Whether a box is as wide as the table around it, whatever it says itself: a row, or a box with some of them in it. */
+export const isAsTable = ({ lined, isBetween }: Pick<Cell, "lined" | "isBetween">): boolean =>
+  lined !== undefined || isBetween === true;
+/** The table in whose rows a box stands. That can be a few boxes further out. */
+export function tableOf(page: Page, cell: Cell): (Cell & { readonly table: Table }) | undefined {
+  for (let { up } = cell; cell.column && up >= 0; up = cellAt(page, up).up) {
+    const around = cellAt(page, up);
+    if (around.table) {
+      return { ...around, table: around.table };
+    }
+  }
+  return undefined;
+}
+/** What the drawing says about the column of such a box. */
+export function saidOfColumn(page: Page, part: Part, cell: Cell): Says {
+  const table = tableOf(page, cell);
+  const { counts } = (table && part.columns?.get(table.at)) ?? {};
+  return table && counts && saidIn(part, table, counts)[startOf(cell, counts)];
+}
+
 // --- what somebody looks at
 
 /** What somebody looks at on a page. */
@@ -55,19 +78,13 @@ export function shownOn(
   top: Box,
   { skin, over, states = NO_STATES }: Looking & { readonly skin: Skin },
 ): readonly [page: Page, part: Part] {
-  const all = prepareFor(tree, top.name, skin, nothingFor(top));
+  const all = prepareFor(tree, top.name, skin, null, { box: top, path: top.name });
   const given = givenOn(tree, all, states);
   const page = withRoom(all, given);
   const part = { ...newPart(page), given };
   show(page, part, over);
   return [page, part];
 }
-
-/** Code gives nothing to a page on a board. Said like this, the engine needn't look the page up. */
-const nothingFor = (box: Box): Needed => ({
-  ...{ key: box.name, box, entry: { box, path: box.name } },
-  ...{ own: [], states: [], isMaybe: false, isOptional: false, inside: [] },
-});
 
 // --- which states the boxes show
 

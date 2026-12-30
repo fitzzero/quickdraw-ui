@@ -1,5 +1,5 @@
 // The lines of the editor, in the order in which one reads them. Each has its label, and a part that shows how it is now.
-import type { Flag } from "#board/about";
+import type { Flag, Order } from "#board/about";
 import type { Want } from "#board/adjust";
 import type { Screen } from "#board/screens";
 import { ChipsPart } from "#web/board/layer-chips";
@@ -41,7 +41,7 @@ export class Lines {
   readonly words: FieldPart;
   /** One switch: whether those words are only an example. */
   readonly example: ChipsPart<Flag>;
-  readonly rows: ChipsPart<"row" | "column">;
+  readonly order: ChipsPart<Order>;
   readonly looks: ChipsPart<string>;
   readonly newLook: FieldPart;
   readonly sizes: readonly [wide: NumberPart, high: NumberPart];
@@ -72,10 +72,10 @@ export class Lines {
     this.words = new FieldPart("What it says", asked.say, true);
     const flags = this.asks((flag: Flag) => ({ do: "flag", flag }));
     this.example = new ChipsPart("What the words are", "chips", flags);
-    this.rows = new ChipsPart<"row" | "column">(
+    this.order = new ChipsPart(
       "Its boxes",
       "seg",
-      this.asks((to) => ({ do: "row", isRow: to === "row" })),
+      this.asks((to) => ({ do: "order", to })),
     );
     this.looks = new ChipsPart(
       "States",
@@ -132,7 +132,7 @@ export class Lines {
       ["part", line("Same as", this.part)],
       ["kind", line("What it is", this.kind.element)],
       ["words", line("Says", make("div", "says", words.element, example.element))],
-      ["rows", line("Its boxes", this.rows.element)],
+      ["order", line("Its boxes", this.order.element)],
       ["looks", line("States", make("div", "looks", this.looks.element, this.newLook.element))],
       ["", make("hr")],
       ["size", line("Size", make("div", "sizes", wide.element, high.element))],

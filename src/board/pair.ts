@@ -155,10 +155,10 @@ function takeAll({ rect, slack }: Aim, home: Home, run: Run, picture: Rect): boo
   const isFull = fillTogether(slotIn(home), [...others, spanOf([picture, rect])], slack);
   return run.some(({ box }) => box.rest) || (isFull && !slotFor(home, run).isTaken);
 }
-/** Whether a box can go the other way, because nothing else is in there. */
+/** Whether a box can go the other way, because nothing else is in there. A table never does. */
 const isAlone = ({ page }: Laid, { cell }: Home, run: Run, fit: Fit): boolean =>
   insideOf(page, cell.at).length === run.length &&
-  !cell.box.scrolls &&
+  !(cell.box.scrolls ?? cell.table) &&
   // One at the end of the free room gets a row down there. Otherwise nothing could come above it.
   (run.length > 1 || run[0].side === "start" || fit === "whole");
 

@@ -15,7 +15,7 @@ import {
   type There,
   thereIn,
 } from "#board/about";
-import { flagged, inRow, lined } from "#board/adjust-how";
+import { flagged, inOrder, lined } from "#board/adjust-how";
 import { canStandAt, filled, placed, type Spot } from "#board/adjust-place";
 import { sized } from "#board/adjust-size";
 import { asExample, onlyIn } from "#board/adjust-state";
@@ -23,7 +23,7 @@ import { become } from "#board/become";
 import { MEANS, pageOf } from "#board/fixture";
 import { type Laid, layPage } from "#board/lay";
 import { write } from "#board/write";
-import { randomMenu, randomTree } from "../../demo/same/random";
+import { randomMenu, randomTable, randomTree } from "../../demo/same/random";
 
 const PAGE = `Page: screen, 390 x 844
   Bar: row
@@ -83,8 +83,8 @@ it("says how large each box is, and what makes it so large", () => {
   expect(says(part, "Orders")).toEqual(["200 as its content", "88 as its content"]);
   expect(tryAll(part, "Orders")).toBeGreaterThan(3);
   // What isn't there for a kind has no place in the editor.
-  expect(about(laid, "Page.Photo")).toMatchObject({ isSpoken: false, isRow: undefined });
-  expect(about(laid, "Page.Bar")).toMatchObject({ isRow: true, stands: ["fill", "start"] });
+  expect(about(laid, "Page.Photo")).toMatchObject({ isSpoken: false, order: undefined });
+  expect(about(laid, "Page.Bar")).toMatchObject({ order: "row", stands: ["fill", "start"] });
   expect(about(laid, "Page.Bar.Menu")).toMatchObject({
     isSpoken: true,
     stands: ["start", "middle"],
@@ -165,14 +165,14 @@ it("turns a row into a column, and nothing in it is gone after that", () => {
     Two: rest
     "Three": button
     Four: picture`);
-  const column = after(laid, inRow(laid, "Page.Row", false));
+  const column = after(laid, inOrder(laid, "Page.Row", "column"));
   const kids = (one: Laid): readonly number[] =>
     ["One", "Two", "Three", "Four"].flatMap((name) =>
       about(one, `Page.Row.${name}`).sizes.map(({ now }) => now),
     );
   expect(Math.min(...kids(column))).toBeGreaterThan(10);
-  const row = after(column, inRow(column, "Page.Row", true));
-  expect(about(row, "Page.Row").isRow).toBe(true);
+  const row = after(column, inOrder(column, "Page.Row", "row"));
+  expect(about(row, "Page.Row").order).toBe("row");
   expect(Math.min(...kids(row))).toBeGreaterThan(10);
 });
 
@@ -244,7 +244,7 @@ it("gives a field as many lines as somebody wants, and nothing else says how hig
   expect(typed("content")).toBe('About: field "A few words about you"');
   expect(typed("lines")).toBe(lineOf(laid, "About"));
   // Below each other, a field with lines still has them. Its width was only a word for the row.
-  const column = after(laid, inRow(laid, "Page.Bar", false));
+  const column = after(laid, inOrder(laid, "Page.Bar", "column"));
   expect(lineOf(column, "Message")).toBe('Message: field "Write a message", up to 5 lines');
 });
 
@@ -280,7 +280,11 @@ class Tries {
         // As large as its room, or larger, is the same as filling it, whoever types that.
         const isFull = ["fill", "rest"].includes(next.by) && next.now <= pixels + 1;
         // And what is in the middle, and as large as its room already, stays as it is.
-        const isSame = next.by === to || (to === "number" && (isFull || changes.length === 0));
+        const isKept = isFull || changes.length === 0;
+        // In a table, one that only goes by its column has no width itself. What its column says is another thing.
+        const isBack =
+          to === "column" && entryAt(after(laid, changes).tree, path)?.box.wide === undefined;
+        const isSame = next.by === to || isBack || (to === "number" && isKept);
         expect(isSame, `${path}, ${way}: ${by} to ${to}, and it is ${next.by}`).toBe(true);
       }
     }
@@ -300,7 +304,11 @@ class Tries {
     for (const spots of now.stands ? all.filter((one) => canStandAt(there, one)) : []) {
       const next = this.does(placed(laid, path, spots)).stands ?? [];
       const isThere = [0, 1].map(
-        (way) => now.sizes[way]?.by === "rest" || next[way] === spots[way],
+        // What can only fill its room has no other place in there, such as a row in its table.
+        (way) =>
+          now.sizes[way]?.by === "rest" ||
+          now.sizes[way]?.could.length === 1 ||
+          next[way] === spots[way],
       );
       expect(isThere, `${path} at ${spots.join(" ")}`).toEqual([true, true]);
     }
@@ -311,11 +319,19 @@ class Tries {
   private ways(): void {
     const { laid, path, now } = this;
     for (const { flag, isOn } of now.flags.filter(({ isOff }) => !isOff)) {
-      const next = this.does(flagged(laid, path, flag)).flags.find((one) => one.flag === flag);
+      const changes = flagged(laid, path, flag);
+      if (flag === "many" && now.box.onlyIn) {
+        // The box around it can show another state then, so this one isn't to be seen. The drawing still says it.
+        expect(entryAt(after(laid, changes).tree, path)?.box.many, path).toBe(
+          isOn ? undefined : true,
+        );
+        continue;
+      }
+      const next = this.does(changes).flags.find((one) => one.flag === flag);
       expect(next?.isOn, `${path} ${flag}`).toBe(!isOn);
     }
-    if (now.isRow !== undefined) {
-      expect(this.does(inRow(laid, path, !now.isRow)).isRow).toBe(!now.isRow);
+    for (const order of now.orders) {
+      expect(this.does(inOrder(laid, path, order)).order, `${path} as a ${order}`).toBe(order);
     }
     for (const state of now.states ? ["waiting", undefined] : []) {
       // It isn't to be seen then, unless its box shows that state.
@@ -374,6 +390,16 @@ it("does it on any page", () => {
   for (let seed = 1; seed <= 50; seed++) {
     // Some of them have a menu that stands at one of their boxes.
     const tree = (seed % 5 === 0 ? randomMenu : randomTree)(seed);
+    for (const { path } of entries(tree)) {
+      count += tryAll(selecting(tree, path), path);
+    }
+  }
+  expect(count).toBeGreaterThan(3000);
+}, 60_000);
+it("does it in any table", () => {
+  let count = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const tree = randomTable(seed);
     for (const { path } of entries(tree)) {
       count += tryAll(selecting(tree, path), path);
     }

@@ -4,7 +4,7 @@
 import { entryAt, find, hasIn, partOf } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
 import { isPicture, type Sits, type Way } from "#bones/place";
-import { type Box, entries, isPart, isUsed, type Side, type Tree } from "#bones/tree";
+import { type Box, entries, type Entry, isPart, isUsed, type Side, type Tree } from "#bones/tree";
 import { type Around, aroundIn, holdsIn, isKeeping, OUTSIDE } from "#engine/around";
 import { belowOf, cellOf, fillsAcross, wholeList } from "#engine/cell";
 import { type Draft, keepRoom, letGrow } from "#engine/grow";
@@ -180,9 +180,17 @@ export const prepare = (
   skin: Skin,
   code: Needed | null = needs(tree, screen),
 ): Page => prepareFor(tree, screen, skin, code);
-/** The same where that is known already. A board uses this one, so it doesn't bring along how to find it out. */
-export function prepareFor(tree: Tree, screen: string, skin: Skin, code: Needed | null): Page {
-  const { box, path } = code?.entry ?? find(tree, screen);
+/**
+ * The same where that is known already. A board uses this one, so it doesn't bring along how to find it out. It also knows its
+ * page, so nobody has to look that up.
+ */
+export function prepareFor(
+  tree: Tree,
+  screen: string,
+  skin: Skin,
+  code: Needed | null,
+  { box, path }: Entry = code?.entry ?? find(tree, screen),
+): Page {
   let count = 0;
   const hasCode = code !== null;
   const book = { tree, skin, paths: pathsOf(tree, skin), next: () => count++, hasCode };
@@ -197,7 +205,10 @@ export interface Book {
   readonly skin: Skin;
   readonly paths: ReadonlyMap<Box, string>;
   readonly next: () => number;
-  /** Without any code, as on a board, nobody gives a box a place, and all of them stand where the layout has them. */
+  /**
+   * Without any code, as on a board, nobody gives a box a place, and all of them stand where the layout has them. Nothing is
+   * scrolled there either. So all rows of a table stand in the table itself, as in the drawing.
+   */
   readonly hasCode: boolean;
 }
 
@@ -335,7 +346,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
     return;
   }
   cells.push(cell);
-  if (cell.table && book.hasCode) {
+  if (cell.table) {
     goAcross(book, node, cell);
   }
   const place = hasPlace(cell) ? cells.filter(hasPlace).length : around.place;
@@ -389,10 +400,13 @@ function settle(
   letGrow(skin, cell, cells, kids, isTaking);
 }
 /** A table only scrolls to the side itself. What does so down is the box below its head. */
-function goAcross({ tree }: Book, node: Node, cell: Draft): void {
-  const { scrolls, ...box } = cell.box;
-  divide(tree, node, { isScroller: cell.scrolls, scrolls, shrinks: cell.shrinks });
-  [cell.box, cell.scrolls, cell.shrinks] = [box, true, false];
+function goAcross({ tree, hasCode }: Book, node: Node, cell: Draft): void {
+  if (hasCode) {
+    const { scrolls, ...box } = cell.box;
+    divide(tree, node, { isScroller: cell.scrolls, scrolls, shrinks: cell.shrinks });
+    [cell.box, cell.shrinks] = [box, false];
+  }
+  cell.scrolls = true;
 }
 /** Whether something in a box gets smaller with it: what scrolls, or a box around that. Its own height comes from what is in it. */
 const holdsShrinking = (cell: Draft, { inside }: Node, cells: readonly Draft[]): boolean =>
@@ -409,9 +423,12 @@ export const isScroller = ({ scrolls }: Cell): boolean => scrolls;
 export const scrollWay = ({ box, along, table }: Cell): Way =>
   box.scrolls === undefined ? (table ? 0 : 1) : along;
 export const scrollsDown = (cell: Cell): boolean => isScroller(cell) && scrollWay(cell) === 1;
-/** Whether it opens at its end. It hangs there from then on, and whatever doesn't fit lies before its beginning. */
+/**
+ * Whether it opens at its end. It hangs there from then on, and whatever doesn't fit lies before its beginning. A table never
+ * does itself, or one wouldn't see its head.
+ */
 export const isHanging = (cell: Cell): boolean =>
-  isScroller(cell) && cell.box.scrolls === "from the end";
+  isScroller(cell) && cell.box.scrolls === "from the end" && cell.table === undefined;
 /** Whether a box stands in one of those. Then its last rows are the ones that one sees first. */
 export function isInHanging(list: Cells, { place }: Cell): boolean {
   const scroller = scrollerOf(list, place);
