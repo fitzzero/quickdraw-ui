@@ -4,7 +4,7 @@
 import { fitted } from "#engine/face";
 import { TIE } from "#engine/places";
 import type { Piece, Rect, Shapes } from "#engine/shape";
-import type { Color, Letters } from "#skin/skin";
+import type { Color, Full, Letters } from "#skin/skin";
 import { css } from "#twin/color";
 import { inContext } from "#web/context";
 import type { Loaded, Size } from "#web/loaded";
@@ -22,6 +22,13 @@ export interface Words {
   /** They stand in a line of these letters, and so on the same height as all others there. Without this, it's a line of their own. */
   readonly on?: Letters | undefined;
 }
+/** Draws words of which some stand out, piece by piece. The first line goes into this spot. */
+export type PutWords = (
+  pictures: Pictures,
+  how: { readonly look: Full; readonly ink: Color },
+  spot: Spot,
+  shapes: Shapes,
+) => void;
 /** Where a line goes. Everything counts in pixels of the page. */
 export interface Spot {
   /** Where its first letter begins. */
@@ -196,6 +203,21 @@ export class Pictures {
       const said = cuts ? words.slice(from, to) : inContext(words, from, to, isRtl);
       const spot = { x: x + left, y: y + k * letters.line, place };
       this.put({ words: said, letters, ink, isRtl, cuts }, spot, shapes);
+    }
+  }
+  /** Puts what stands behind the last word of such lines, to where one reads. */
+  putSign(
+    { sign, lines, isRtl }: Lines,
+    { letters: around, ink }: Pick<Words, "letters" | "ink">,
+    { x, y, place }: Spot,
+    shapes: Shapes,
+  ): void {
+    const last = lines.at(-1);
+    if (sign && last) {
+      const letters = { ...around, size: sign.size };
+      const by = isRtl ? -sign.far - this.wideOf(sign.says, letters) : last.wide + sign.far;
+      const spot = { x: x + last.x + by, y: y + (lines.length - 1) * letters.line, place };
+      this.put({ words: sign.says, letters, ink }, spot, shapes);
     }
   }
   /** Puts a picture on the list, on exactly the pixels that its box has. */

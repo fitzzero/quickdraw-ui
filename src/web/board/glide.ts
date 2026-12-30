@@ -211,9 +211,9 @@ function laterOn({ tree, page }: Laid, names: ReadonlySet<string>): ReadonlySet<
   return found;
 }
 function partOf({ page, part }: Laid): Part {
-  const { given, isThere, words, x, y, w, h } = part;
+  const { given, isThere, words, columns, x, y, w, h } = part;
   const copies = { x: [...x], y: [...y], w: [...w], h: [...h] };
-  return { ...newPart(page), given, isThere, words, ...copies };
+  return { ...newPart(page), given, isThere, words, ...(columns && { columns }), ...copies };
 }
 /** What one knows a box by: the names of those around it, without the rows that nobody drew. */
 function keysOf({ cells }: Page): readonly string[] {

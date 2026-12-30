@@ -6,7 +6,8 @@ import { type Page, prepare } from "#engine/page";
 import { inDark, larger } from "#skin/skin";
 import { inLetters } from "#twin/ahead";
 import { contrast } from "#twin/contrast";
-import { colors, hands, sizes } from "#twin/css";
+import { colors, hands } from "#twin/colors";
+import { sizes } from "#twin/css";
 
 /** A style sheet of a page. Its element says `data-qd`, and `data-colors` as well when it only has colors: so `play` finds it. */
 export interface Sheet {

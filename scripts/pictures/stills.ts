@@ -55,6 +55,26 @@ const [{ name, wide, high }] = Drawing.boxes;
 for (const moment of ${JSON.stringify(moments)}) {
   show({ drawing: Drawing, screen: name, values: sample(Drawing, name, moment) }, bones, wide, high);
 }`;
+/** Three boats in the table, sorted by their names. */
+const TABLES = `${SHOW}
+import { each, fill } from "@fitzzero/quickdraw-ui/draw";
+import { bones } from "@fitzzero/quickdraw-ui/skin";
+import Drawing from "below:docs/drawing.md#tables";
+const boats = [
+  ["Little Heron", "Aarhus", "9.1 m", "due"],
+  ["Nordlys", "Tromsø", "12.4 m", "paid"],
+  ["Old Thistle", "Gdańsk", "18.7 m", "paid"],
+].map(([name, home, length, is], id) => ({ id, name, home, length, is }));
+const nothing = (): void => undefined;
+const page = fill(Drawing, "Harbour", {
+  "By name": { onPress: nothing, sorted: "up" },
+  "By home": nothing,
+  Boat: each(boats, ({ name, home, length, is }) => ({
+    ...{ is, Name: name, Home: home, Length: length, Ask: nothing },
+  })),
+});
+const [{ wide, high }] = Drawing.boxes;
+show(page, bones, wide, high);`;
 /** The small app, with three dishes in it. */
 const DINNER = `${SHOW}
 import { each, fill } from "@fitzzero/quickdraw-ui/draw";
@@ -103,6 +123,7 @@ export const STILLS: readonly Still[] = [
   { name: "sizes", code: drawn("sizes", [{}]) },
   { name: "states", code: drawn("states", [{ "List/is": ["filled"] }, { "List/is": ["empty"] }]) },
   { name: "on-top", code: drawn("on-top", [{ Menu: true }, { Sure: true }]) },
+  { name: "tables", code: TABLES },
   { name: "looks", code: LOOKS },
   { name: "things", code: THINGS },
 ];

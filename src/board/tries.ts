@@ -5,7 +5,7 @@ import { Draft } from "#board/draft";
 import type { Drawn, Try } from "#board/drawn";
 import { aroundSome, isCovered, onTop } from "#board/frame";
 import { canHold, type Home, isOnEdge, stateIn } from "#board/home";
-import { type Kid, pictureOf } from "#board/lay";
+import { isAsTable, type Kid, pictureOf } from "#board/lay";
 import { pairOf, type Run } from "#board/pair";
 import { center, end, meet, other, type Rect, share, size, start, type Way } from "#board/rect";
 import { factsFor } from "#board/size";
@@ -31,7 +31,9 @@ export function triesIn(drawn: Drawn, homes: readonly Home[]): readonly Try[] {
 
 /** Each one that it was drawn beside, and all of those at once, as a picture stands beside two lines. */
 function runsBeside(drawn: Drawn, home: Home): readonly Run[] {
-  const { kids, along } = home;
+  const { along } = home;
+  // A row is as wide as its table, so nothing stands beside it.
+  const kids = home.kids.filter(({ cell }) => !isAsTable(cell));
   const single = kids.filter((kid) => isBeside(drawn, home, kid)).map((kid): Run => [kid]);
   const [first, ...more] = kids.filter(
     ({ rect }) => meet(drawn.rect, rect, along) > size(rect, along) / 2,

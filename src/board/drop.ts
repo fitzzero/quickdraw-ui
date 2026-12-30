@@ -3,7 +3,7 @@
 import { around, entryAt, whole } from "#bones/address";
 import { Draft } from "#board/draft";
 import { type Edge, goesTo, type Home, homeUnder, isOpen, slotIn, stateIn } from "#board/home";
-import { type Kid, type Laid, pictureOf } from "#board/lay";
+import { isAsTable, type Kid, type Laid, pictureOf } from "#board/lay";
 import { Names, withFreeName } from "#board/names";
 import { pairOf } from "#board/pair";
 import { type Carry, leaving, type Reading } from "#board/reading";
@@ -39,7 +39,8 @@ function wordUnder(laid: Laid, { kids, along }: Home, carry: Carry): Kid | undef
   const { at: hand, slack } = carry;
   const kid = kids.find(({ rect }) => holds(rect, hand));
   const way = other(along);
-  if (!kid || size(kid.rect, way) <= slack * 9) {
+  // A row is as wide as its table, so nothing stands beside it.
+  if (!kid || isAsTable(kid.cell) || size(kid.rect, way) <= slack * 9) {
     return undefined;
   }
   const { rect, cell } = kid;

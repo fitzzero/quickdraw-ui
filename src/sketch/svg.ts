@@ -19,7 +19,7 @@ import type { Flat, Pencil, Points } from "#sketch/pencil";
 import { faded, mixColor, seenOf } from "#skin/mix";
 import type { Color } from "#skin/skin";
 import { css } from "#twin/color";
-import { clean, DEEP } from "#twin/html";
+import { clean, DEEP } from "#twin/frame";
 
 /** What a page can look up has a name of its own in all of it. */
 let names = 0;

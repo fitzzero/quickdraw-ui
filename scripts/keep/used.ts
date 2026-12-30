@@ -277,4 +277,21 @@ export const USED: readonly Drawn[] = [
       { do: "set", box: "Room.Table", facts: {}, not: ["placed"] },
     ],
   },
+  {
+    // Rows that line up. Another box was a table as well, and isn't any more.
+    ...{ since: "2", id: "b6", by: ben },
+    changes: [
+      put(
+        "Checkout → Paid",
+        box(
+          "Guests",
+          { table: true, rest: true, scrolls: true },
+          box("Heads", { row: true }, box("Who", { kind: "title" }), box("Pays", { wide: 80 })),
+          box("Guest", { row: true, many: true }, box("Name", { kind: "text" }), box("Sum")),
+        ),
+      ),
+      put("Room", box("Seats", { table: true }, box("Seat", { row: true, many: true }))),
+      { do: "set", box: "Room.Seats", facts: { row: true }, not: ["table"] },
+    ],
+  },
 ];

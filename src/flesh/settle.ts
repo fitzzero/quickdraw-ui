@@ -26,8 +26,11 @@ const shineOf = (halo: Halo | "none" | undefined, color: Color): Shine => {
 };
 const NONE: Halo = { soft: 0, strong: 0 };
 
-/** `looks` are all that fit the box, the strongest last. */
-export function settle(full: Full, looks: readonly Look[], paper: Paper): Full {
+/**
+ * `looks` are all that fit the box, the strongest last. With `isRow`, it's one of many, and somebody can choose it. When a look says
+ * nothing about that, it has the color of marked words. Every look has one, and everything can be read on it.
+ */
+export function settle(full: Full, looks: readonly Look[], paper: Paper, isRow = false): Full {
   const { line, ink } = full;
   const resolve = (...all: readonly StateLook[]): Settled => {
     const said: StateLook = Object.assign({}, ...all);
@@ -59,7 +62,7 @@ export function settle(full: Full, looks: readonly Look[], paper: Paper): Full {
     ...{
       rest: resolve(rest),
       off: resolve(rest, lowered(off)),
-      on: resolve(rest, on ?? press ?? {}),
+      on: resolve(rest, on ?? press ?? (isRow ? { fill: paper.mark } : {})),
     },
     hover: hover && resolve(rest, hover),
     press: press && resolve(rest, press),

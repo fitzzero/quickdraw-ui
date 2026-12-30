@@ -5,7 +5,7 @@ import { prepare } from "#engine/page";
 import { asLook, dress } from "#flesh/dress";
 import { bones } from "#skin/bones";
 import type { WholeLook } from "#skin/skin";
-import { colors } from "#twin/css";
+import { colors } from "#twin/colors";
 import { SHOWS } from "#twin/shown";
 
 const Page = drawing({

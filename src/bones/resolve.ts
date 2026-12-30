@@ -162,6 +162,18 @@ export const NEEDS_WORDS = 'an example needs words, like text "Ada", example';
 export const canBeExample = ({ kind, words }: Pick<Changed, "kind" | "words">): boolean =>
   speaks(kind) && words !== undefined;
 
+export const ONLY_PLAIN = "only a box that says nothing itself can be a table";
+/** Whether a box can be a table. Something with a kind is that, and nothing else. */
+export const canBeTable = ({ kind }: Pick<Box, "kind">): boolean => kind === undefined;
+/** Its rows stand below each other. */
+function* wrongTable({ name, kind, row, table }: Box): Generator<Mistake> {
+  if (table && !canBeTable({ ...(kind && { kind }) })) {
+    yield [ONLY_PLAIN, { table }];
+  } else if (table && row) {
+    yield [`"${name}" is a table, and that goes from top to bottom. So it can't be a row`, { row }];
+  }
+}
+
 /** Only what somebody can use can be disabled, only some of that can be on, and only words can be an example. */
 function* wrongFlags(box: Box): Generator<Mistake> {
   const { kind, words, on, disabled, example } = box;
@@ -179,10 +191,11 @@ function* wrongFlags(box: Box): Generator<Mistake> {
 }
 /** A box at the top has none around it. */
 function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
-  const { name, kind, words, example, row, inside = [], same } = box;
+  const { name, kind, words, example, row, table, inside = [], same } = box;
   yield* wrongSizes(box);
   yield* wrongLines(box);
   yield* wrongFlags(box);
+  yield* wrongTable(box);
   yield* wrongRest(box, around);
   yield* wrongOnlyIn(box, around);
   // Without its words, nothing is an example any more.
@@ -190,7 +203,7 @@ function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   if (kind === "screen" && around) {
     yield [`"${name}" is a screen, so it can't stand inside another box`, { kind, ...said }];
   }
-  if (same !== undefined && (kind ?? words ?? row ?? inside[0]) !== undefined) {
+  if (same !== undefined && (kind ?? words ?? row ?? table ?? inside[0]) !== undefined) {
     yield [
       `"${name}" is a part used again, so it can't hold anything of its own`,
       { same, ...(kind === undefined && said) },

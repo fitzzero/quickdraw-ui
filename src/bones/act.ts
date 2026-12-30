@@ -7,6 +7,7 @@ import {
   canBeExample,
   canBeOff,
   canBeOn,
+  canBeTable,
   canHaveLines,
   whyNoRest,
   wrongAmong,
@@ -290,14 +291,14 @@ function tidy(box: Box): Box {
   return withInside(next, keep(inside.map(tidy), inside));
 }
 /** What a part used again can't say for itself. */
-const OWN = none(["kind", "words", "example", "row", "lines", "on", "disabled"]);
+const OWN = none(["kind", "words", "example", "row", "table", "lines", "on", "disabled"]);
 /** The box with other facts. An old one that can't stand beside a new one goes. */
 function replace(box: Box, said: Changed): Box {
   const next = withFacts(box, said);
   if (said.same !== undefined) {
     return withFacts(next, { ...OWN, ...said });
   }
-  const isOwn = (said.kind ?? said.words ?? said.row) !== undefined;
+  const isOwn = (said.kind ?? said.words ?? said.row ?? said.table) !== undefined;
   // Without its kind, a box can't say anything any more, and without words there is no example. And only some kinds can
   // be on, or disabled, or have lines.
   const words = next.kind === undefined ? said.words : next.words;
@@ -305,8 +306,11 @@ function replace(box: Box, said: Changed): Box {
   const on = canBeOn(next) ? next.on : said.on;
   const disabled = canBeOff(next) ? next.disabled : said.disabled;
   const lines = canHaveLines(next) ? next.lines : said.lines;
+  // It's one of the two. The one that was said now counts.
+  const row = said.table ? said.row : next.row;
+  const table = canBeTable(next) && !said.row ? next.table : said.table;
   const same = isOwn ? undefined : next.same;
-  return withFacts(next, { same, words, example, on, disabled, lines });
+  return withFacts(next, { same, words, example, on, disabled, lines, row, table });
 }
 const IN_ROW = ["wide", "at"] as const;
 const IN_COLUMN = ["high", "lines", "at"] as const;

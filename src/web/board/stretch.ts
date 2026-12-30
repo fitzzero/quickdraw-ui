@@ -1,9 +1,9 @@
 // A hand pulls an edge of what is selected. The page already shows how big that gets, and what the drawing would say about
 // it. Mostly that's as large as something beside it.
-import { type Laid, numberOf, rectOf } from "#board/lay";
+import { type Laid, numberOf } from "#board/lay";
 import type { Reading } from "#board/reading";
 import { end, type Point, type Rect, start, stretch } from "#board/rect";
-import { resize } from "#board/resize";
+import { edgesOf, resize } from "#board/resize";
 import { type Act, draftOf, type Follow, type Ghost, type Over, type Tells } from "#web/board/act";
 import type { Grip } from "#web/board/grips";
 import { saysSame, type Sheet } from "#web/board/sheets";
@@ -35,7 +35,7 @@ export class Stretching implements Act {
     [this.laid, this.box, this.corner] = [sheet.laid, sheet.box, sheet.at];
     [this.edges, this.from, this.to] = [edges, from, from];
     this.snapping = new (path === sheet.name ? PageSnapping : BoxSnapping)(surface, reach);
-    this.size = rectOf(sheet.laid.part, numberOf(sheet.laid.page, path));
+    this.size = edgesOf(sheet.laid, numberOf(sheet.laid.page, path));
     this.cursor = cursorOf(edges);
     // And as large as another one it can be already.
     this.readingOf(this.size);

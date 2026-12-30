@@ -1,15 +1,17 @@
 // What pulling an edge of a box says. A size is a number, except at the end of the room: there the box takes
-// the rest, or fills the box around it.
+// the rest, or fills the box around it. In a row of a table, a hand pulls the edge of its column, whatever row that is.
 import { isPicture, type Way } from "#bones/place";
 import type { Cell } from "#engine/page";
 import { again, isSmallCell, standsStill } from "#board/again";
+import { columnOf, edgesOf, tellWidth } from "#board/columns";
 import { Draft } from "#board/draft";
 import { type Home, homeAt, slotIn } from "#board/home";
-import { cellAt, type Kid, type Laid, numberOf, rectOf } from "#board/lay";
+import { cellAt, isAsTable, type Kid, type Laid, numberOf } from "#board/lay";
 import { type Reading, readingOf } from "#board/reading";
 import { end, type Rect, size, start, stretch } from "#board/rect";
 import { inSteps, wholeAcross } from "#board/size";
 
+export { columnOf, edgesOf, tellWidth } from "#board/columns";
 /** Where the edges of a box are while a hand pulls one or two of them. */
 export interface Stretch {
   readonly rect: Rect;
@@ -26,34 +28,46 @@ const [PAGE, STEP] = [200, 10];
 
 export function resize(laid: Laid, box: string, pulled: Stretch): Reading | undefined {
   const { ways, slack } = pulled;
-  const at = numberOf(laid.page, box);
-  const { up, box: facts } = cellAt(laid.page, at);
+  const cell = cellAt(laid.page, numberOf(laid.page, box));
   const draft = new Draft();
-  if (up < 0) {
+  if (cell.up < 0) {
     const round = (pixels: number): number => Math.max(PAGE, Math.round(pixels / STEP) * STEP);
     draft.set(box, Object.fromEntries(ways.map((way) => [SIZES[way], sizeOf(pulled, way, round)])));
     return readingOf(laid, "size", draft.changes, box);
   }
-  const home = homeAt(laid, up);
+  const column = ways.includes(0) ? columnOf(laid, cell) : undefined;
+  if (column) {
+    const isAll = column.room !== undefined && pulled.rect.wide > column.room - slack;
+    tellWidth(draft, column, isAll ? "rest" : sizeOf(pulled, 0, inSteps));
+  }
+  // A row is as wide as its table, whatever it says.
+  const others = column || isAsTable(cell) ? ways.filter((way) => way === 1) : ways;
+  pullBox(draft, laid, cell, box, { ...pulled, ways: others });
+  const reading = readingOf(laid, "size", draft.changes, box);
+  return reading && column ? { ...reading, rect: edgesIn(reading) } : reading;
+}
+function pullBox(draft: Draft, laid: Laid, own: Cell, path: string, pulled: Stretch): void {
+  const { ways, slack } = pulled;
+  const home = homeAt(laid, own.up);
   // What lies on top has no neighbors, so it always gets a number.
-  const kid = home.kids.find(({ cell }) => cell.at === at);
+  const kid = home.kids.find(({ cell }) => cell.at === own.at);
   for (const way of ways) {
     const isAlong = way === home.along;
     const isFull = kid !== undefined && isWhole(home, kid, way, pulled);
     if (kid && isFull && !isAlong && needsHeight(kid.cell, home.along)) {
       // Without a word, it would stand in the middle. So its size says that it's as high as the row.
-      draft.set(box, wholeAcross(home.inner, way));
+      draft.set(path, wholeAcross(home.inner, way));
     } else if (kid && isFull) {
       const still = standsStill(kid, slotIn(home), slack);
       const stand = isAlong ? still : ({ ...still, across: "fill", isFull: true } as const);
-      draft.settle(box, kid.box, again(kid, home.along, stand, isAlong || kid.box.rest === true));
+      draft.settle(path, kid.box, again(kid, home.along, stand, isAlong || kid.box.rest === true));
     } else {
-      const not = isAlong && facts.rest ? (["rest"] as const) : [];
-      draft.set(box, { [SIZES[way]]: sizeOf(pulled, way, inSteps) }, not);
+      const not = isAlong && own.box.rest ? (["rest"] as const) : [];
+      draft.set(path, { [SIZES[way]]: sizeOf(pulled, way, inSteps) }, not);
     }
   }
-  return readingOf(laid, "size", draft.changes, box);
 }
+const edgesIn = ({ after, box }: Reading): Rect => edgesOf(after, numberOf(after.page, box));
 function sizeOf({ rect, exact }: Stretch, way: Way, round: (pixels: number) => number): number {
   const pixels = size(rect, way);
   return exact?.includes(way) ? Math.max(1, Math.round(pixels)) : round(pixels);
@@ -74,8 +88,9 @@ export interface Grip {
 }
 /** Which edges of a box move when it gets another size. */
 export function gripsOf(laid: Laid, box: string): readonly Grip[] {
-  const rect = rectOf(laid.part, numberOf(laid.page, box));
-  return ([0, 1] as const).map((way) => {
+  const cell = cellAt(laid.page, numberOf(laid.page, box));
+  const rect = edgesOf(laid, cell.at);
+  return (isAsTable(cell) ? ([1] as const) : ([0, 1] as const)).map((way) => {
     // Smaller, because one that takes the rest can't get any larger.
     const by = size(rect, way) > TRIED * 3 ? -TRIED : TRIED;
     const [first, last] = [start(rect, way), end(rect, way)];

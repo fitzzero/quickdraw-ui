@@ -33,6 +33,7 @@ Every box has a name, and then one of these words. All others follow with a dot,
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `screen({ ... })`                                          | A page. It stands at the top of the drawing, and what is in it goes from top to bottom. With `screen.row`, it goes from left to right. |
 | `row({ ... })`, `column({ ... })`                          | They hold other boxes, side by side or below each other.                                                                               |
+| `table({ ... })`                                           | It holds rows, and all of them line up, column by column: [Tables](#tables).                                                           |
 | `box`                                                      | A plain box that holds nothing.                                                                                                        |
 | `title("Letters")`, `text("Monday")`                       | Words to read.                                                                                                                         |
 | `button("Write")`, `link("Home")`                          | Something to press. A link leads to another page, and code says to which address.                                                      |
@@ -147,6 +148,46 @@ export default drawing({
   }),
 });
 ```
+
+## Tables
+
+In a `table`, all rows line up. What stands in it are rows, as everywhere: the first boxes of all rows are the first column, the second ones are the second, and so on.
+
+<img src="pictures/tables.webp" width="584" alt="A page with a table of boats: a head with four columns, and three rows below it. The names of the boats take the room that is left. Whether somebody has paid is a word in some rows and a button in another one, and the lengths stand at the right of their column." />
+
+```ts
+import { button, drawing, row, screen, table, text } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Harbour: screen.wide(560).high(300)({
+    Boats: table.rest.scrolls({
+      Head: row({
+        "By name": button("Boat").rest,
+        "By home": button("Home port"),
+        Fee: text("Paid"),
+        Long: text("Length").wide(70).at("right"),
+      }),
+      Boat: row.many.high(56)({
+        Name: text("Nordlys").example,
+        Home: text("Tromsø").example,
+        Paid: text("Yes").onlyIn("paid"),
+        Ask: button("Ask").onlyIn("due"),
+        Length: text("12.4 m").example.at("right"),
+      }),
+    }),
+  }),
+});
+```
+
+- **The first row is the head,** unless it's one of many, and it says how wide each column is: `.wide(70)`, or `.rest` for the room that the others leave. When it says nothing, the column is as wide as the widest thing in it. Without a head, the first row that says something counts.
+- **A side in the head is only for its own words.** `.at("right")` puts them to the right of their column, and the rows below say that for theirs.
+- **With `.scrolls`, the head stays,** and all other rows go below it. So they do with `.scrollsFromTheEnd`.
+- **Boxes that are there in different [states](#lists-states-and-what-scrolls) share a column,** such as "Yes" and a button in its place. When a box isn't there, its column stays.
+- **Code can give the columns:** `Night: text.many` in the head and in each row is a column for [each of its items](code.md#tables).
+- **When there is too little room, words go on in the next line,** and their row gets higher. No column gets narrower than its longest word or than its number. Whatever is still too wide goes to the side, together with its head, and the page stays where it is.
+- **In a row that is only high enough for one line, words stay in one.** So in a long table with `row.many.high(48)`, a column is never narrower than the widest thing that somebody has seen in it.
+- **Rows can also stand in a box that holds some of them,** such as all rows of a day below its name. They line up with all others.
+- **No cell goes over several columns,** and in an app nobody can pull a column wider.
 
 ## What lies on top
 

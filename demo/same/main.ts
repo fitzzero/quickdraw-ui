@@ -14,9 +14,11 @@ import {
   numbers,
   randomMenu,
   randomPage,
+  randomTable,
   randomTree,
   randomValues,
   scrolling,
+  steady,
 } from "./random";
 
 function find(id: string): HTMLElement {
@@ -40,9 +42,18 @@ const SCREENS = Number(wanted.get("screens") ?? 2000);
 const ALSO = (wanted.get("also") ?? "").split(",").filter(Boolean).map(Number);
 /** How many of them have a menu at one of their boxes, each in five windows: `?screens=0&menus=200`. */
 const MENUS = Number(wanted.get("menus") ?? 200);
+/** How many of them have a table: `?screens=0&menus=0&tables=200`. */
+const TABLES = Number(wanted.get("tables") ?? 200);
 const FROM = Number(wanted.get("from") ?? 1);
 /** For somebody who has set letters that are so many times as large: `?letters=2`. */
 const LETTERS = Number(wanted.get("letters") ?? 1);
+/** Some have room for all columns of a table, and most don't. */
+const WINDOWS = [
+  [390, 844],
+  [900, 600],
+  [320, 500],
+  [1500, 700],
+] as const;
 /** In their texts, some of the words stand out: `?marks`. */
 const sayIt = wanted.has("marks") ? marking : (): undefined => undefined;
 /** So long at a time. In between, the browser can draw and scroll. */
@@ -100,6 +111,13 @@ function* work(comparison: Comparison): Generator<void> {
     if (seed % 4 === 0) {
       add(`seed ${seed}, scrolling`, comparison.of(scrolling(tree), "Page", values, wide, high));
     }
+    yield;
+  }
+  for (let seed = FROM; seed < FROM + TABLES; seed++) {
+    const tree = randomTable(seed);
+    const [wide, high] = WINDOWS[seed % WINDOWS.length] ?? [390, 844];
+    const values = steady(randomValues(tree, "Page", seed, sayIt(seed)));
+    add(`table ${seed}`, comparison.of(tree, "Page", values, wide, high));
     yield;
   }
   for (let seed = FROM; seed < FROM + MENUS; seed++) {
@@ -179,13 +197,13 @@ function manyChats(many: number): Filled {
  */
 function pageAt(address: string): Filled | undefined {
   const [key = "", ...onTop] = address.split("|");
-  const [, kind, seed] = /^(random|marks)\/(\d+)$/.exec(key) ?? [];
+  const [, kind, seed] = /^(random|marks|table)\/(\d+)$/.exec(key) ?? [];
   const [, many] = MANY.exec(key) ?? [];
   if (many !== undefined) {
     return manyChats(Number(many));
   }
   if (seed !== undefined) {
-    return randomPage(Number(seed), kind === "marks");
+    return randomPage(Number(seed), kind as Parameters<typeof randomPage>[1]);
   }
   const found = pages.find((one) => one.key === key);
   if (!found) {

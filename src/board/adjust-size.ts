@@ -7,10 +7,11 @@ import { type By, type There, thereIn } from "#board/about";
 import { again, isSmallCell, standsStill } from "#board/again";
 import { Draft } from "#board/draft";
 import { type Home, slotIn } from "#board/home";
-import { type Kid, type Laid, rectOf } from "#board/lay";
-import { resize } from "#board/resize";
+import type { Kid, Laid } from "#board/lay";
+import { columnOf, edgesOf, resize, tellWidth } from "#board/resize";
 import { placeFor } from "#board/size";
 
+export { tellWidth } from "#board/resize";
 export const SIZES = ["wide", "high"] as const;
 /** Everything that can say how large a box is there, but for the rest. */
 const SAY_SIZE = [["wide"], ["high", "lines"]] as const;
@@ -31,13 +32,18 @@ export function sized(
   }
   const { cell, home, kid } = there;
   if (typeof to === "number") {
-    const rect = rectOf(laid.part, cell.at);
+    const rect = edgesOf(laid, cell.at);
     const pulled = way === 0 ? { ...rect, wide: to } : { ...rect, high: to };
     const how = { rect: pulled, ways: [way], slack: 0, exact: [way] } as const;
     return resize(laid, path, how)?.changes ?? [];
   }
   const draft = new Draft();
-  if (home && kid) {
+  const column = way === 0 ? columnOf(laid, cell) : undefined;
+  if (to === "column") {
+    draft.set(path, {}, saidIn(there.box, ["wide", "rest"]));
+  } else if (column) {
+    tellWidth(draft, column, to === "rest" ? to : undefined);
+  } else if (home && kid) {
     sizeAmong(draft, home, kid, way, to);
   } else {
     sizeAlone(draft, path, there, way, to);

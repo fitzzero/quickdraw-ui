@@ -1,6 +1,6 @@
 // The editor: everything that a drawing says about what is selected, always in the same shape and in the same order. What
 // doesn't fit a kind isn't there. It only shows and asks. What comes of that, whoever has made it knows.
-import { type About, hasState } from "#board/about";
+import { type About, hasState, type Order } from "#board/about";
 import { isScreen, type Screen, SCREENS } from "#board/screens";
 import type { Doing } from "#web/board/acts";
 import { type Icon, iconOf } from "#web/board/icons";
@@ -35,6 +35,12 @@ export interface AsPart {
   readonly does: string;
   readonly icon: Icon;
 }
+/** How the boxes in one can follow each other. */
+const ORDERS: Readonly<Record<Order, { readonly says: string; readonly means?: string }>> = {
+  row: { says: "Row" },
+  column: { says: "Column" },
+  table: { says: "Table", means: "All rows in it line up, column by column" },
+};
 const isField = (target: EventTarget | null): boolean =>
   target instanceof Element && target.matches("input, textarea");
 
@@ -188,14 +194,14 @@ export class Layer {
     }
   }
   show(all: AboutBox): void {
-    const { path, box, stands, isSpoken, isRow, looks, states, flags, others, lines } = all.about;
+    const { path, box, stands, isSpoken, order, looks, states, flags, others, lines } = all.about;
     this.lines.name.element.setAttribute("aria-label", "Name");
     this.head(box.kind ?? "box", box.name, path);
     this.fill(all);
     this.only({
       ...{ "": true, kind: true, size: true, remark: true, flags: flags.length > 0 },
       ...{ part: all.part !== undefined, words: isSpoken },
-      ...{ rows: isRow !== undefined, looks: looks !== undefined, lines: lines !== undefined },
+      ...{ order: order !== undefined, looks: looks !== undefined, lines: lines !== undefined },
       ...{ screens: box.kind === "screen", places: stands !== undefined },
       ...{ state: states !== undefined, more: others.length > 0 },
       made: all.made !== undefined,
@@ -217,14 +223,12 @@ export class Layer {
   }
   private fill({ about, remark, part = "", canStand, hasOthers }: AboutBox): void {
     const { lines, ways } = this;
-    const { box, kinds, example, isRow, looks, sizes, stands, flags, states, others } = about;
+    const { box, kinds, example, order, orders, looks, sizes, stands, flags, states, others } =
+      about;
     lines.kind.show(optionsOf(kinds, ways));
     lines.words.show(box.words ?? "", box.name);
     lines.example.show([{ ...example, id: example.flag }]);
-    lines.rows.show([
-      { id: "row", says: "Row", isOn: isRow === true },
-      { id: "column", says: "Column", isOn: isRow === false },
-    ]);
+    lines.order.show(orders.map((id) => ({ id, ...ORDERS[id], isOn: order === id })));
     lines.looks.show(
       (looks?.states ?? []).map((id) => ({ id, says: id, isOn: hasState(looks ?? {}, id) })),
     );

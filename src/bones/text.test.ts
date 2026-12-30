@@ -54,6 +54,7 @@ it.each<[line: string, facts: Facts]>([
   ["Hint: 3D model, 200 x 160", { kind: "model", wide: 200, high: 160 }],
   ["Hint: 280 wide, 12 thick", { wide: 280, thick: 12 }],
   ["Hint: 64 high, row", { high: 64, row: true }],
+  ["Hint: table, rest, scrolls", { table: true, rest: true, scrolls: true }],
   ["Hint: rest, many, scrolls", { rest: true, many: true, scrolls: true }],
   ["Hint: rest, scrolls from the end", { rest: true, scrolls: "from the end" }],
   ["Hint: switch, on, disabled", { kind: "toggle", on: true, disabled: true }],

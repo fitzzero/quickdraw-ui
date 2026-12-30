@@ -47,6 +47,7 @@ export function newRuler(widths: Widths): BoardRuler {
       return wordsAt(part, at).linesIn((part.w[at] ?? 0) - padX * 2 - lead);
     },
     wide: (part, at) => wordsAt(part, at).wide,
+    word: (part, at) => wordsAt(part, at).word,
     wideOf: widths,
     lines: (part, at, room) => wordsAt(part, at).linesIn(room).length,
     // On a board nobody gives a list its rows, and nothing has a scroll bar.
@@ -121,6 +122,10 @@ class Words {
     );
   }
 
+  /** How wide the longest piece is. Only a table asks for that, because no column of it gets narrower. */
+  get word(): number {
+    return Math.max(...this.rows.flatMap((pieces) => pieces.map(({ wide }) => wide)));
+  }
   linesIn(room: number): readonly Line[] {
     if (this.last?.room !== room) {
       this.last = { room, lines: this.rows.flatMap((pieces) => this.fill(pieces, room)) };
