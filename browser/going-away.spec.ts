@@ -157,12 +157,13 @@ test("a mistake in the code of a page keeps that one away, and nothing is loaded
   page,
 }) => {
   const app = await Going.open(page);
-  for (const [link, mistake] of [
-    ["A broken one", "Somebody has made a mistake"],
-    ["A wrong one", "Nobody can show this"],
+  for (const [go, mistake] of [
+    [() => app.link("A broken one").click(), "Somebody has made a mistake"],
+    [() => app.link("A wrong one").click(), "Nobody can show this"],
+    [() => app.call(({ app: own }) => own.go("/early")), "Do it on a press, or in `follow`"],
   ] as const) {
     app.mistakes.length = 0;
-    await app.link(link).click();
+    await go();
     await expect.poll(() => app.mistakes.join()).toContain(mistake);
     // Right after that, one goes on as if nothing had been.
     await app.isAt("What do we eat tonight?", "/");

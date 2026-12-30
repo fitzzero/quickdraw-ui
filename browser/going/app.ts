@@ -22,6 +22,7 @@ export const app = pages(
     "/week?at": () => import("./week"),
     "/broken": () => import("./broken"),
     "/wrong": () => import("./wrong"),
+    "/early": () => import("./early"),
     "/old": () => import("./old"),
   },
   {

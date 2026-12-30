@@ -38,6 +38,14 @@ export interface Heard {
   readonly step: (change: Values) => void;
 }
 
+/** A page says right now what to show. */
+let isShowing = false;
+/** Until it has said that, nobody changes anything, nor goes anywhere. Or one would be somewhere else by half. */
+export function notInShow(): void {
+  if (isShowing) {
+    throw new Error(TOO_EARLY);
+  }
+}
 /** Live data that has a mistake costs nobody the page. The browser hears of it. */
 export function safely<T>(run: () => T): T | undefined {
   try {
@@ -70,11 +78,9 @@ export function visitOf(page: Loose, around: Values, heard: Heard, before?: Valu
   let shown: Filled | Loose | undefined;
   /** The page that stands in the place of this one. */
   let inside: Visit | undefined;
-  let [isShowing, hasBegun, isOver] = [false, false, false];
+  let [hasBegun, isOver] = [false, false];
   const put = (change: Values): void => {
-    if (isShowing) {
-      throw new Error(TOO_EARLY);
-    }
+    notInShow();
     if (!isOver && Object.keys(change).some((name) => !Object.is(now[name], change[name]))) {
       [now, shown] = [{ ...now, ...change }, undefined];
       follow();
@@ -82,7 +88,12 @@ export function visitOf(page: Loose, around: Values, heard: Heard, before?: Valu
     }
   };
   const set: Setter<Values> = (change) => put(change(now));
-  const step: Setter<Values> = (change) => isOver || heard.step(change(now));
+  const step: Setter<Values> = (change) => {
+    notInShow();
+    if (!isOver) {
+      heard.step(change(now));
+    }
+  };
   const live = again<Stop>(
     (own) => safely(() => page.follow?.(set, own)),
     (stop) => safely(() => stop?.()),

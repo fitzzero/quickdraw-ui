@@ -89,7 +89,8 @@ interface Told<App extends object, Address extends string, State extends object>
     | undefined;
   /**
    * What to show for all that is true. It can also be another page, which stands in the place of this one for as long as that's
-   * so. The address stays. `set` also changes what stands behind the `?`, and `step` does that in a step that Back takes back.
+   * so. The address stays. That page is made once, beside this one: a new one each time begins anew each time. `set` also changes
+   * what stands behind the `?`, and `step` does that in a step that Back takes back.
    */
   readonly show: Own<
     [

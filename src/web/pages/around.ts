@@ -1,6 +1,7 @@
 // What is around every page: what all of them share, and where somebody is, in which window.
 import type { Setter } from "#engine/screen";
 import type { Values } from "#web/pages/address";
+import { notInShow } from "#web/pages/visit";
 
 export interface Here {
   readonly path: string;
@@ -51,6 +52,7 @@ export function aroundWith(
     now: () => now,
     move,
     share: (change) => {
+      notInShow();
       const next = change(now);
       now = { ...now, ...next };
       hear(next);

@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { drawing, fill, screen, text } from "@fitzzero/quickdraw-ui/draw";
 import type { Setter } from "#engine/screen";
 import type { Values } from "#web/pages/address";
+import { aroundWith } from "#web/pages/around";
 import { type Loose, visitOf } from "#web/pages/visit";
 
 const Drawing = drawing({ Page: screen({ Says: text("Hello").example }) });
@@ -165,13 +166,26 @@ it("live data that can't end well keeps nobody on the page", () => {
   visit.end();
   expect(reported).toEqual(["Error: no such line"]);
 });
-it("whoever changes something while a page is shown hears that it's too early, as in any screen", () => {
-  const page: Loose = {
-    tab: "",
-    show: ({ times = 0 }, set) => {
-      set(() => ({ times: Number(times) + 1 }));
-      return says(times);
-    },
+it("whoever changes something while a page is shown hears that it's too early, and nothing has changed", () => {
+  const all = aroundWith({ me: "Ada" }, [], vi.fn(), vi.fn());
+  const changes: Record<string, (set: Setter<Values>, step: Setter<Values>) => void> = {
+    "its own state": (set) => set(() => ({ times: 1 })),
+    "what stands behind the ?": (_, step) => step(() => ({ at: "2" })),
+    "what all pages share": () => all.share(() => ({ me: "Ben" })),
   };
-  expect(() => visitOf(page, around, heard).look()).toThrow("can't change its state in `show`");
+  for (const [what, change] of Object.entries(changes)) {
+    const page: Loose = {
+      tab: "",
+      show: (_, set, step) => {
+        change(set, step);
+        return says("");
+      },
+    };
+    expect(() => visitOf(page, around, heard).look(), what).toThrow("in `show`");
+  }
+  expect(heard.step).not.toHaveBeenCalled();
+  expect(all.now()).toMatchObject({ me: "Ada" });
+  // Afterwards, everybody can.
+  all.share(() => ({ me: "Ben" }));
+  expect(all.now()).toMatchObject({ me: "Ben" });
 });

@@ -7,7 +7,7 @@ import type { Coming } from "#web/pages/entries";
 import { type Find, handsIn, pressesIn } from "#web/pages/links";
 import type { How } from "#web/pages/stage";
 import { type Options, turnsIn } from "#web/pages/turns";
-import { safely } from "#web/pages/visit";
+import { notInShow, safely } from "#web/pages/visit";
 import type { Playing } from "#web/start";
 
 export interface Going {
@@ -67,8 +67,10 @@ export function goIn(
       open(next, page, address, coming);
     }
   };
-  const go = (address: string, coming: Coming = "goes"): void =>
+  const go = (address: string, coming: Coming = "goes"): void => {
+    notInShow();
     void arrive(new URL(address, location.href).href, coming);
+  };
 
   on(window, "popstate", () => {
     if (entries.isAt()) {

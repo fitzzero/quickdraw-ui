@@ -120,7 +120,7 @@ const nowhere: Page<Shared> = {
 - **A page can have a state of its own.** That comes third, `Page<Shared, "/dish/[id]", { isOpen: boolean }>`, and `start` says how it begins, as for [any screen](code.md#a-page-with-a-state). It also gets what was true when somebody went from this address the last time: `start: (now, before) => ({ isOpen: before?.isOpen ?? false })`.
 - **Live data comes from `follow`.** It begins when somebody comes, and what it gives back runs when they go. When something that it has taken out of `now` is another one, it ends and begins anew: `follow: (set, { id }) => server.onDish(id, (dish) => set(() => ({ dish })))`.
 - **`app.to` writes the address of a page.** A page that isn't there is red, with the names of those that are.
-- **When `show` gives another page, that one stands in its place,** as `nowhere` does for a dish that nobody knows. The address stays, and once there is such a dish, one sees it.
+- **When `show` gives another page, that one stands in its place,** as `nowhere` does for a dish that nobody knows. The address stays, and once there is such a dish, one sees it. Make that page once, as here, and not inside of `show`: a new one each time begins anew each time, and what somebody has typed there is gone.
 
 ## What stands behind the `?`
 
@@ -195,6 +195,7 @@ Write `"/week?at": () => import("./week")` in the place of the page, and in that
 - **Only the last press counts,** however long a page takes to come.
 - **Only a plain press on a link to one of the pages is the app's,** and so is Enter. With Ctrl, Shift or the middle button, somebody wants the page in another tab or window. That, a download, a `target`, and every other address are the browser's. An app that wants to open other sites beside itself listens for such a press on its own. Whatever it takes with `preventDefault` is left alone here.
 - **Any other press can go somewhere, too:** `app.go("/dish/[id]", { id })`, for example from a thing in a scene. With `app.replace` the next page takes the place of this one, so Back doesn't lead here again. That's for the page of a new dish, once it's saved.
+- **A page that only leads somebody elsewhere** does that in `follow`, and never in `show`: `follow: () => void app.replace("/")`. Back doesn't lead to it either.
 - **A button that closes a page leads to the one before it:** `Close: () => app.back() || app.replace("/")`. Steps that somebody has made on this page don't count, and on the page before they are where they were. Whoever has come from elsewhere, such as from a mail, gets the second one. `here.from` has the address of the page before, for a sign-in at another site that has to lead back there.
 - **Whoever has typed something that isn't saved** finds it when they come back, if `start` takes it out of `before`. For a page that gets closed, add a `beforeunload` of your own.
 - **`app.reload()` loads the page for real,** as a browser's own button does, but only once a server answers. That's for whatever only a new page can put right, such as when somebody else has signed in.
