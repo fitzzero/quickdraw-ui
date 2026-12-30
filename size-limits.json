@@ -1,5 +1,5 @@
 {
-  "draw": 7,
+  "draw": 10,
   "bones": 20,
   "code": 13,
   "board": 50,
@@ -18,7 +18,7 @@
   "web/board": 260,
   "web/try": 62,
   "web/lab": 90,
-  "all": 78,
+  "all": 82,
   "small app": 59,
   "small app, later": 27,
   "starter's page": 80,

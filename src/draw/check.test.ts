@@ -6,11 +6,11 @@ import { expect, it } from "vitest";
 import { seek, whole as allThatIsSaid } from "#bones/address";
 import { IS_SMALL, isSmall } from "#bones/names";
 import { type Needed, needs, type Own } from "#bones/needs";
-import { type Box, entries, type Tree } from "#bones/tree";
-import * as words from "#draw/index";
+import { type Box, entries, isUsed, type Tree } from "#bones/tree";
+import * as every from "#draw/index";
 import { Compiler, type Said } from "../../scripts/compiler";
 
-const IMPORT = `import { ${Object.keys(words).join(", ")}, type Fill } from "@fitzzero/quickdraw-ui/draw";\n`;
+const IMPORT = `import { ${Object.keys(every).join(", ")}, type Fill, type Words } from "@fitzzero/quickdraw-ui/draw";\n`;
 
 const compiler = new Compiler("drawings/only-in-this-test.ts");
 const { editor, file } = compiler;
@@ -379,9 +379,9 @@ it.each([
   ['same("Menu").', FACTS],
   // After its boxes there is nothing more to say.
   ["column({}).", ""],
-  ["words.", Object.keys(words).join(" ")],
+  ["every.", Object.keys(every).join(" ")],
 ])("lists behind %s only what fits, with a line that explains it", (begin, expected) => {
-  const start = `import * as words from "@fitzzero/quickdraw-ui/draw";\nexport const one = ${begin};\n`;
+  const start = `import * as every from "@fitzzero/quickdraw-ui/draw";\nexport const one = ${begin};\n`;
   compiler.open(IMPORT + start);
   const at = compiler.code.lastIndexOf(";");
   const names =
@@ -493,7 +493,7 @@ const wrongValues: readonly WrongValue[] = [
     "the items without `each`",
     { Chat: "chats" },
     3,
-    `Type 'readonly Chat[]' is missing the following properties from type 'Each<{ Name: string; is: "online"`,
+    `Type 'readonly Chat[]' is missing the following properties from type 'Each<{ Name: string | Words; is: "`,
   ],
   [
     "items without an id",
@@ -557,7 +557,7 @@ it.each<[forgotten: string, code: string, says: string]>([
   [
     "the real name in a row",
     'export const Other = (): Fill<typeof Team, "Member"> => ({});',
-    "Property 'Who' is missing in type '{}' but required in type '{ Who: string; ",
+    "Property 'Who' is missing in type '{}' but required in type '{ Who: string | Words; ",
   ],
   [
     "what a button really says",
@@ -578,6 +578,55 @@ it.each<[forgotten: string, code: string, says: string]>([
   const all = check(TEAM + code);
   expect(all.map(({ line }) => line)).toEqual(says === "" ? [] : [TEAM.split("\n").length]);
   expect(all[0]?.says ?? "").toContain(says);
+});
+
+const PLANS = `const Plans = drawing({
+  Plans: screen({
+    Name: title, Intro: text, Open: text.to("Plans"),
+    Message: column.many({ Says: text, Mine: text.onlyIn("mine") }),
+    Save: button, Home: link, Draft: field, Dark: toggle,
+  }),
+});
+const go = (): void => undefined;
+`;
+it("takes words that stand out for a text and a title", () => {
+  const all = [
+    `(): Fill<typeof Plans, "Name"> => bold("Plan 7")`,
+    `(): Fill<typeof Plans, "Intro"> => words("Run ", code("bun dev"), " first. ", bold("Today."))`,
+    `(): Fill<typeof Plans, "Intro"> => words(bold(words("All of it, ", code("this"))), "")`,
+    `(isNew: boolean): Fill<typeof Plans, "Intro"> => (isNew ? words("New: ", bold("1")) : "Nothing new")`,
+    `(): Fill<typeof Plans, "Open"> => ({ says: words("See ", bold("plan 7")), onPress: go })`,
+    `(says: string | Words): Fill<typeof Plans, "Message"> => ({ Says: says, Mine: code("4faeec6"), is: null })`,
+    `(): Words => words()`,
+  ];
+  const lines = all.map((one, at) => `export const one${at} = ${one};`);
+  expect(check(PLANS + lines.join("\n"))).toEqual([]);
+});
+it.each([
+  [
+    "Save",
+    `{ says: bold("Save"), onPress: go }`,
+    "Type 'Words' is not assignable to type 'string'.",
+  ],
+  ["Home", `{ says: words("Home"), to: "/" }`, "Type 'Words' is not assignable to type 'string'."],
+  ["Draft", `{ says: code("x"), value: "", onType: go }`, "Type 'Words' is not assignable to type"],
+  [
+    "Draft",
+    `{ says: "x", value: code("x"), onType: go }`,
+    "Type 'Words' is not assignable to type",
+  ],
+  ["Dark", `{ says: bold("x"), on: true, onToggle: go }`, "Type 'Words' is not assignable to type"],
+  // Nobody else can write one.
+  ["Intro", `{ html: "<b>x</b>", says: "x" }`, "Object literal may only specify known properties"],
+  ["Intro", `code(words("a", bold("b")))`, "Argument of type 'Words' is not assignable to"],
+  ["Intro", `words("Plan ", 7)`, "Argument of type 'number' is not assignable to"],
+  ["Intro", "7", "Type 'number' is not assignable to type 'string | Words"],
+])("refuses these words for %s: %s", (box, value, says) => {
+  const [first, ...others] = check(
+    `${PLANS}export const one: Fill<typeof Plans, "${box}"> = ${value};`,
+  );
+  expect(first?.says.slice(0, says.length)).toBe(says);
+  expect(others).toEqual([]);
 });
 
 const TEAM_PAGE = `const Team = drawing({
@@ -803,17 +852,24 @@ function elseAt(
   if (name === "onClose") {
     return [["go", allThatIsSaid(tree, needed.entry.box).over !== undefined]];
   }
+  if (name === "says") {
+    return [["", false], ...STANDS_OUT.map((one) => [one, !isUsed(needed.box.kind)] as const)];
+  }
   if (name !== needed.key) {
     return [["", false]];
   }
   const { box, own, group } = needed;
   const canShow = box.kind === "picture" && !box.inside && group !== "rows";
+  const isText = own.join() === "says" && !isUsed(box.kind) && group !== "rows";
   return [
+    ...(isText ? STANDS_OUT.map((one) => [one, true] as const) : []),
     ["", needed.isOptional],
     ["undefined", needed.isMaybe],
     ...(canShow && place.startsWith("Faces") ? pictures(own.includes("onPress")) : []),
   ];
 }
+/** Words of which some stand out go wherever one only reads them. */
+const STANDS_OUT = [`words("a ", bold("b"))`, `code("c")`];
 /** What a picture can get. With an arrow, it needs its press all the same. */
 const pictures = (isPressed: boolean): readonly (readonly [value: string, isRight: boolean])[] => {
   const press = isPressed ? "onPress: go, " : "";
@@ -830,7 +886,7 @@ const pictures = (isPressed: boolean): readonly (readonly [value: string, isRigh
 };
 
 it("asks for the same as running code, no more and no less", { timeout: 30_000 }, () => {
-  const tree = runInNewContext(`drawing({${EVERYTHING}})`, { ...words }) as Tree;
+  const tree = runInNewContext(`drawing({${EVERYTHING}})`, { ...every }) as Tree;
   const right: string[] = [];
   const wrong: string[] = [];
   for (const { name } of tree.boxes) {
@@ -858,5 +914,5 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
   );
   expect(right.filter((_, at) => said.has(at + 1))).toEqual([]);
   expect(wrong.filter((_, at) => !said.has(right.length + at + 1))).toEqual([]);
-  expect([right.length, wrong.length]).toEqual([234, 833]);
+  expect([right.length, wrong.length]).toEqual([308, 877]);
 });

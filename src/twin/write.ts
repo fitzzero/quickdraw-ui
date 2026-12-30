@@ -34,7 +34,6 @@ export function write(filled: Filled, skin: Skin): Written {
   const page = prepare(drawing, screen, skin);
   const part = newPart(page);
   take(part, values);
-  const sheets = sheetsAhead(page, drawing, behind !== undefined);
   const stills: Stills = (one, cell) => {
     const isPage = one === part && cell.up < 0;
     const own = isPage ? (behind as OwnSketch | undefined) : sketchOf(one, cell);
@@ -42,10 +41,15 @@ export function write(filled: Filled, skin: Skin): Written {
     return own && isPage ? still + groupHtml(own) : still;
   };
   const made = ` ${MADE}="${madeBy(filled)}"`;
+  // Whether some words stand out is only known once all rows are there. All such words have the same kit.
+  const marks: Part["marks"] = [];
+  const body = pageHtml(page, part, rowsWith(stills, marks), stills);
+  marks.push(...part.marks);
+  const sheets = sheetsAhead(page, drawing, behind !== undefined, marks.find(Boolean)?.kit);
   return {
     head: sheets.map(({ rules, when, isColors }) => sheetHtml(rules, when, isColors)).join(""),
     sheets,
-    body: pageHtml(page, part, rowsWith(stills), stills).replace(/^<\w+/, (tag) => tag + made),
+    body: body.replace(/^<\w+/, (tag) => tag + made),
   };
 }
 /** Nobody knows yet how large a box is that no drawing says a size of, or a window. So it's drawn for this, and stretches. */
@@ -78,11 +82,18 @@ function stillOf(sketch: OwnSketch, home: Cell | Part, skin: Skin): string {
     })
     .join("");
 }
-const rowsWith = (stills: Stills): RowsOf => {
-  const rowsHtml: RowsOf = (list, part) => rowsIn(list, part, rowsHtml, stills);
+/** All words in the rows of which some stand out go into `marks`. */
+const rowsWith = (stills: Stills, marks: Part["marks"]): RowsOf => {
+  const rowsHtml: RowsOf = (list, part) => rowsIn(list, part, rowsHtml, stills, marks);
   return rowsHtml;
 };
-function rowsIn(list: Cell, part: Part, rowsHtml: RowsOf, stills: Stills): string {
+function rowsIn(
+  list: Cell,
+  part: Part,
+  rowsHtml: RowsOf,
+  stills: Stills,
+  marks: Part["marks"],
+): string {
   const given = rowsOf(part, list);
   if (!given?.items || !list.rows) {
     return "";
@@ -96,6 +107,7 @@ function rowsIn(list: Cell, part: Part, rowsHtml: RowsOf, stills: Stills): strin
     .slice(from, from + FIRST)
     .map((item, k) => {
       take(one, row(item as never, shared as never));
+      marks.push(...one.marks);
       one.number = from + k;
       return rowHtml(one, rowsHtml, list, items.length, k === 0 ? room : 0, stills);
     })

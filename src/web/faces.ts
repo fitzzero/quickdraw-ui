@@ -57,6 +57,17 @@ export class Faces {
     this.host = host;
   }
 
+  /** The page or a row has taken its values. */
+  took(part: Part): void {
+    const { checks, host } = this;
+    checks?.part(part);
+    // All words that stand out have the same one.
+    const kit = part.marks.find(Boolean)?.kit;
+    if (kit) {
+      host.mark(kit);
+    }
+  }
+
   // --- what code draws by itself
 
   /** Whoever looks after them, from the first sketch on. */

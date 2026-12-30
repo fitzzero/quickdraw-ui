@@ -1,7 +1,7 @@
 // The sketches on a page: what code draws into its boxes, and behind it. All of this comes along with the first one (`kit.ts`), and
 // `Faces` begins it then. So a page without any has nothing of it. While the engine draws the page, a sketch is a list of shapes.
 // Otherwise it's an SVG in its box.
-import type { Part } from "#engine/given";
+import type { MarksKit, Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Program } from "#engine/shader";
 import type { Point } from "#engine/shape";
@@ -29,6 +29,8 @@ export interface Host {
   readonly refresh: () => void;
   /** From here on, the painter needs this as well. */
   readonly light: (program: Program) => void;
+  /** From here on, some words stand out on this page. */
+  readonly mark: (kit: MarksKit) => void;
 }
 /** In no smaller steps does a browser count where something is. */
 const STEP = 1 / 64;

@@ -140,6 +140,7 @@ export const dinner = dress(Dinner, { ...evening, boxes: { Dish: { round: 16 } }
 - **`name`** is what a switch between looks can call it.
 - **`words`** are the letters of the whole page: `font`, `size`, `weight`, and in `line` how high a line is. If you like, `track` for more room between two letters, and `caps: true` for capitals only. Nothing loads a font, so name some that devices have, and end with `sans-serif` or `serif`.
 - **`names`** are the letters for the names of the boxes. Without it, none shows its name.
+- **`marks`** says how [some words of a text stand out](#words-that-stand-out).
 - **`behind`** is what the page lies on: a `fill`, and if you like `dots: { every: 32, size: 1, ink: 0x14281f40 }`. In `dark`, `dots` is only their color. With `far: { from: 0x5f8df52e, to: 0xb04cc824 }`, two soft lights stand far behind the page, one to the left and one to the right, as of a city at night.
 - **`paper`** has the colors that belong to no box: `ink` for words, `hint` in an empty field, `ring` around what has the focus, `mark` over words that somebody marks, `shade` between a dialog and the page below it, `shadow` for all shadows, and `names` for the names of boxes. `depths` is the `fill` of boxes that say none themselves: the first color is for those right on the page, the next one for those inside of them. `depths: [0]` says that no box has one of its own. And it has [the colors for charts](#colors-for-charts).
 - **`kinds`** says how each kind of box looks: `screen`, `row`, `column`, `title`, `text`, `picture`, `button`, `link`, `field`, `toggle`, and `box` for a plain one.
@@ -165,7 +166,7 @@ All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much 
 - **`apart`** is how far a menu stands from its button, when the drawing puts it there. Without it, that's `6`.
 - **`wide` and `high`** are the least it gets, where the drawing gives it no size.
 - **`round`** says how round its corners are, and **`line`** how thick its edge is. The edge lies inside, and takes no room.
-- **`words`** are its letters, where they are others than those of the page, such as `{ size: 13, line: 18, caps: true }`. With **`middle: true`** they stand in the middle.
+- **`words`** are its letters, where they are others than those of the page, such as `{ size: 13, line: 18, caps: true }`. With **`middle: true`** they stand in the middle. And **`marks`** is for [those of them that stand out](#words-that-stand-out).
 - **`fill` and `edge`** are a color, or two or three that run into each other: `{ from, via, to, goes }`. `via` can stay away, and `goes` is `"down"`, `"right"`, `"down right"` or `"up right"`. **`ink`** is the color of its words.
 - **`shadow`** is `{ far, soft, strong }`: how far down it falls, over how many pixels it ends, and how much one sees of it, from 0 to 1. Or `"none"`.
 - **`glow`** is the same for light around it, and **`light`** is the color of that.
@@ -177,6 +178,26 @@ All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much 
 - **`turned`** lets a panel stand at an angle. Only `boxes` knows that word: [Panels at an angle](#panels-at-an-angle).
 
 No box gets another size or place below the mouse. Whatever `rises` only looks nearer.
+
+### Words that stand out
+
+Code can let [some words of a text stand out](code.md#words-that-stand-out): bold ones, and bits of code. `marks` says what those look like:
+
+```ts
+import type { WholeLook } from "@fitzzero/quickdraw-ui/flesh";
+
+const marks: WholeLook["marks"] = {
+  bold: { weight: 700 },
+  code: { font: "ui-monospace, Menlo, Consolas, monospace", size: 13, fill: 0x2155c41f, round: 4 },
+};
+```
+
+- **Beside `words`, it's for the whole page.** In a box, it's for that one, and says only what is another one there: on a dark ground, that's mostly `marks: { code: { fill: 0xffffff2e } }`.
+- **All that it can say:** `font`, `size`, `weight` and `ink` for the letters. `fill` is what they lie on, `round` how round its corners are, and `pad` so many pixels it has more than the words on both sides.
+- **Whatever it doesn't say is as in the words around them.** Only code has a font and a ground of its own then: a bit of the color of its words, so one can read it on whatever it lies on. `fill: 0` takes that away.
+- **`size` is meant beside the letters of the page.** In a larger title, code is as much larger. And no line gets higher by it.
+- **Bold words never get thinner** than those around them.
+- **In `dark`,** it only has the colors: `ink` and `fill`.
 
 ### A switch
 

@@ -13,6 +13,8 @@ export {
   type Letters,
   type Look,
   type Looks,
+  type Mark,
+  type Marks,
   type Off,
   type Paper,
   type Skin,

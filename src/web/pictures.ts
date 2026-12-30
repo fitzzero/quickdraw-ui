@@ -19,6 +19,8 @@ export interface Words {
   readonly ink: Color;
   readonly isRtl?: boolean;
   readonly cuts?: readonly Cut[] | undefined;
+  /** They stand in a line of these letters, and so on the same height as all others there. Without this, it's a line of their own. */
+  readonly on?: Letters | undefined;
 }
 /** Where a line goes. Everything counts in pixels of the page. */
 export interface Spot {
@@ -174,7 +176,7 @@ export class Pictures {
     const wide = Math.max(0, Math.min(piece.wide, most));
     const rect = {
       x: (whole - left) / scale,
-      y: y + (this.baseOf(line.letters) * fine - up) / scale,
+      y: y + (this.baseOf(line.on ?? line.letters) * fine - up) / scale,
       wide: wide / scale,
       high: piece.high / scale,
     };
@@ -185,14 +187,14 @@ export class Pictures {
   /** Puts lines below each other, the first one in this spot. */
   putLines(
     { words, lines, isRtl }: Lines,
-    { letters, ink }: Pick<Words, "letters" | "ink">,
+    { letters, ink, on }: Pick<Words, "letters" | "ink" | "on">,
     { x, y, place }: Spot,
     shapes: Shapes,
   ): void {
     for (const [k, { from, to, cuts, x: left }] of lines.entries()) {
       const said = cuts ? words.slice(from, to) : inContext(words, from, to, isRtl);
       const spot = { x: x + left, y: y + k * letters.line, place };
-      this.put({ words: said, letters, ink, isRtl, cuts }, spot, shapes);
+      this.put({ words: said, letters, ink, on, isRtl, cuts }, spot, shapes);
     }
   }
   /** Puts a picture on the list, on exactly the pixels that its box has. */

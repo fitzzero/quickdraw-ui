@@ -8,7 +8,7 @@
 
 | In the drawing                                         | What code gives                                                                                                          |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `title` or `text` without words, or with an `.example` | `"Ada"`. A number has to be text as well: `` `${count}` ``                                                               |
+| `title` or `text` without words, or with an `.example` | `"Ada"`. A number has to be text as well: `` `${count}` ``. Some of the words [can stand out](#words-that-stand-out)     |
 | `button("Save")`                                       | `() => save()`. With `null`, nobody can press it right now                                                               |
 | `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                        |
 | `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                |
@@ -87,6 +87,25 @@ const chats: Screen<State> = {
 - **`onLeave` comes when somebody has gone elsewhere,** once their press is over. When that press takes the field away, as "Save" does, it stays quiet, also when "Save" has to wait for the server. A menu that opens from the field, a dialog above it and another window only borrow the focus. And with a finger, nobody leaves a field by pressing a button.
 - **With `onType: null`, nobody can type there right now,** for instance while there is no connection. The field keeps its words, the focus and the cursor. So whoever was writing goes on as soon as there is a function again. Until then, it tells code nothing: no `onEnter`, no `onEscape`, no `onLeave`.
 - **Nobody gets pushed while a field grows.** Whoever is at the end of a chat above it stays there, and whoever has scrolled up sees the same as before.
+
+## Words that stand out
+
+In a `text` or a `title`, some of the words can be bold, or a bit of code:
+
+```ts
+import { bold, code, words } from "@fitzzero/quickdraw-ui/draw";
+
+const hint = words("Run ", code("bun dev"), " first. ", bold("Then tell everybody."));
+const commit = code("4faeec6");
+```
+
+- **They go wherever a text or a title takes its words,** alone or as `says` beside a press. In `words`, each piece is a text or one of the others. And bold words can have code in them: `bold(words("Run ", code("bun dev")))`.
+- **A line ends in them as in any other text,** also in the middle of a bold piece, and in the middle of a long address.
+- **Whoever can't see them hears the plain words,** and one finds and copies them as such. When somebody has the page translated, a bit of code stays as it is.
+- **A button, a link, a field and a switch take plain words only,** because each of them is one thing. The compiler says so.
+- **An answer that comes in bit by bit** can be put together anew each time. The page only writes what is different, and only draws the lines that have changed. What somebody has marked in it stays marked.
+- **What somebody has typed is never read as HTML,** and nothing in there is looked at: `bold(name)` is bold, whatever the name is.
+- **How they look, [a look says](looks.md#words-that-stand-out).** Without a word about it, bold is bold, and code has letters of one width on a quiet ground.
 
 ## Pictures
 
