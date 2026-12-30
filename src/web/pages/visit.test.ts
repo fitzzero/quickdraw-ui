@@ -115,6 +115,42 @@ it("a mistake costs what it would show, and not the page", () => {
   const broken = visitOf({ tab: "", show: ({ list }) => says((list as string).length) }, {}, heard);
   expect(() => broken.look()).toThrow(TypeError);
 });
+it("live data can change what it goes by, such as when a store is made that knows something at once", () => {
+  const reported = reports();
+  /** For all visits, as in the file of a page. It asks once, and it tells what it knows already. */
+  let store: object | undefined;
+  const newStore = (tell: (rights: readonly string[]) => void): object => {
+    asked.push("the server");
+    tell(["cook"]);
+    return {};
+  };
+  const [asked, heardOf]: [string[], unknown[]] = [[], []];
+  const page: Loose = {
+    tab: "",
+    follow: (_, { rights }) => {
+      store ??= newStore((all) => visit.hear({ rights: all }));
+      heardOf.push(rights);
+    },
+    show: ({ rights }) => says(rights),
+  };
+  const visit = visitOf(page, { ...around, rights: [] }, heard);
+  visit.begin();
+  expect([asked, heardOf]).toEqual([["the server"], [[], ["cook"]]]);
+  expect(seen(visit)).toEqual(["", "cook"]);
+  expect(reported).toEqual([]);
+});
+it("live data that changes what it goes by each time costs nobody the page", () => {
+  const reported = reports();
+  const page: Loose = {
+    tab: "",
+    follow: (_, { times }) => visit.hear({ times: Number(times) + 1 }) as undefined,
+    show: ({ times }) => says(`${Number(times) > 9}`),
+  };
+  const visit = visitOf(page, { ...around, times: 0 }, heard);
+  visit.begin();
+  expect(seen(visit)).toEqual(["", "true"]);
+  expect(reported).toEqual([expect.stringContaining("Each time that `follow` runs")]);
+});
 it("live data that can't end well keeps nobody on the page", () => {
   const reported = reports();
   const page: Loose = {

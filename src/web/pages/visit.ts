@@ -89,7 +89,7 @@ export function visitOf(page: Loose, around: Values, heard: Heard, before?: Valu
   );
   const follow = (): void => {
     if (hasBegun) {
-      live.of(now);
+      safely(() => live.of(now));
     }
   };
   const show = steady(() => {

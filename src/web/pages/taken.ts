@@ -24,36 +24,61 @@ const watched = (values: Values, taken: Taken, apart: Values = {}): Values =>
 const isSame = (taken: Taken, now: Values): boolean =>
   [...taken].every(([name, value]) => Object.is(now[name], value));
 
-/** `end` is called for the last one, before the next one comes and when all of it is over. */
+/** Whoever changes what they go by comes to rest long before that, or never. */
+const ENOUGH = 100;
+
+/**
+ * `end` is called for the last one, before the next one comes and when all of it is over. While one of them runs or ends, it can change
+ * something itself. The next one hears of that, once this one has come to its end.
+ */
 export function again<T>(run: (now: Values) => T, end?: (last: T) => void): Again<T> {
   /** Out of `here`, it counts one by one: whoever only asks where somebody has come from doesn't care how wide the window is. */
   let taken: readonly [all: Taken, here: Taken] | undefined;
   let last: readonly [T] | undefined;
+  /** What is true by now. */
+  let newest: Values = {};
+  let [isBusy, isOver] = [false, false];
+  const hereNow = (): Values => newest["here"] as Values;
   const stop = (): void => {
     const before = last;
-    [taken, last] = [undefined, undefined];
+    last = undefined;
     if (before) {
       end?.(before[0]);
     }
   };
+  const settle = (): void => {
+    for (let k = 0; !taken || !isSame(taken[0], newest) || !isSame(taken[1], hereNow()); k += 1) {
+      stop();
+      if (k === ENOUGH) {
+        throw new Error("Each time that `follow` runs, it changes what it has taken out of `now`");
+      }
+      // To end the last one can have led somebody elsewhere.
+      if (isOver) {
+        return;
+      }
+      taken = [new Map(), new Map()];
+      last = [run(watched(newest, taken[0], { here: watched(hereNow(), taken[1]) }))];
+    }
+  };
   return {
-    end: stop,
     of: (now) => {
-      const here = now["here"] as Values;
-      if (!taken || !isSame(taken[0], now) || !isSame(taken[1], here)) {
-        stop();
-        const own = [new Map(), new Map()] as const;
-        // While it runs, it can hear of something new, and that leads back to here.
-        taken = own;
-        const its = run(watched(now, own[0], { here: watched(here, own[1]) }));
-        if (taken === own) {
-          last = [its];
-        } else {
-          // Or it has led somebody elsewhere, and then it was over before it had begun.
-          end?.(its);
+      newest = now;
+      if (!isBusy) {
+        isBusy = true;
+        try {
+          settle();
+        } finally {
+          isBusy = false;
+        }
+        if (isOver) {
+          stop();
         }
       }
       return last?.[0];
+    },
+    end: () => {
+      isOver = true;
+      stop();
     },
   };
 }
