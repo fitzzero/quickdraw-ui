@@ -1,4 +1,4 @@
-// The drawings of all parts, for the lab. There are others called "settings" and "menus", so the name of each says that it's a part.
+// The drawings of all parts, for the lab. There are others called "settings" and "menus", so each name says that it's a part.
 import Dialog from "./dialog/drawing";
 import Frame from "./frame/drawing";
 import Head from "./head/drawing";

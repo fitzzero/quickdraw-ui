@@ -1,5 +1,5 @@
 // A look of the garden on a part. It was made for one page and names the boxes of that, so here only the rest of it counts,
-// which is for any drawing. `forAny` from "Try your page in a look" takes the place of this file.
+// which is for any drawing. What such a look doesn't say about other drawings, this adds. So it's for this page only.
 import { entries, type Entry } from "@fitzzero/quickdraw-ui/bones";
 import type { Drawing } from "@fitzzero/quickdraw-ui/draw";
 import type { Look, Skin } from "@fitzzero/quickdraw-ui/skin";

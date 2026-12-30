@@ -1,5 +1,5 @@
-// The parts to take, in all looks that their page has, by day and by night: one can read them, hit them and use them, whatever somebody
-// has done there. And whoever can't see them finds nothing in the way.
+// The parts to take, in all looks that their page has, by day and by night: one can read them, hit them and use them, whatever
+// somebody has done there. And whoever can't see them finds nothing in the way.
 import { expect, type Page, test } from "playwright/test";
 import type { Hatch } from "../demo/garden/hatch";
 import { LOOKS, type Moment, type Part, PARTS } from "../demo/parts/parts";

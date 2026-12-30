@@ -30,7 +30,10 @@ export function askedBy(search: string): Asked {
     isCode: words.has("code"),
   };
 }
-/** The address for that. Whatever else stands in this one stays, such as `&text=2`. Only a server that is down is no matter of another part. */
+/**
+ * The address for that. Whatever else stands in this one stays, such as `&text=2`. Only a server that is down is no matter of
+ * another part.
+ */
 export function addressFor({ part, look, isCode }: Asked, search: string): string {
   const words = new URLSearchParams(search);
   if (askedBy(search).part !== part) {

@@ -1,5 +1,6 @@
-// How easy the words of the page are to read right now, and how well one sees its switches. It takes a picture without words, looks
-// at every pixel behind each of them, and the worst one counts. So shadows, light and everything see-through are in there as well.
+// How easy the words of the page are to read right now, and how well one sees its switches. It takes a picture without
+// words, looks at every pixel behind each of them, and the worst one counts. So shadows, light and everything see-through
+// are in there as well.
 import { SWITCH } from "#skin/skin";
 import type { FieldElement } from "#web/focus";
 
@@ -190,8 +191,8 @@ export async function contrastsIn(
 /** So far above a switch, one sees what it lies on. */
 const ABOVE = 3;
 /**
- * How well one sees the switches that somebody can turn, from the same picture: the knob of each on its track, and the track or its
- * edge on the page. Without both, nobody knows whether it's on. So the one that is worse counts.
+ * How well one sees the switches that somebody can turn, from the same picture: the knob of each on its track, and the track
+ * or its edge on the page. Without both, nobody knows whether it's on. So the one that is worse counts.
  */
 export async function switchesIn(root: HTMLElement, picture: string): Promise<readonly Contrast[]> {
   const { pixels, width, scale } = await photoOf(picture);

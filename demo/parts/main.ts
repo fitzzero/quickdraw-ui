@@ -66,7 +66,7 @@ find();
 const asked = new URLSearchParams(location.search);
 const dress = playPart(app, now.part, {
   look: now.look,
-  text: Number(asked.get("text") ?? 1),
+  text: Number(asked.get("text")) || 1,
   isPlain: asked.has("plain"),
 });
 /** One sees what the address says, also after a step back. */
