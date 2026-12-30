@@ -92,6 +92,14 @@ it("says the same to the browser, for the field itself and for one in a box of i
   expect(order[1]).toBeGreaterThan(order[0] ?? 0);
 });
 
+it("is thicker than any edge that a look has at rest", () => {
+  const thick: Skin = {
+    ...bones,
+    kinds: { ...bones.kinds, field: { ...bones.kinds.field, line: 3 } },
+  };
+  expect(cellOf(thick, "Name").look).toMatchObject({ line: 3, wrong: { line: 4 } });
+});
+
 it("is an outline where a browser shows no shadows, as with a contrast theme", () => {
   const sheet = inContrast(prepare(Page, "Home", withoutNames(bones)));
   const [name, say] = ["Name", "Say"].map((one) => cellOf(bones, one).id);

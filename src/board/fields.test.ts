@@ -266,6 +266,28 @@ describe("the texts of a field", () => {
     // A field needs none of them.
     expect(goneOf("Join.Email label")).toEqual(['- Email label: text "E-mail address", for Email']);
   });
+  it("stay at their field on a page that has borrowed all of it, once the first page is gone", () => {
+    const form = (from: string): string =>
+      ["Mail label", "Mail", "Mail mistake"]
+        .map((name) => `  ${name}: same as ${from}.${name}\n`)
+        .join("");
+    const desk = `Desk: screen
+  Bar: row
+    Mail label: text "Mail", for Mail
+    Mail: field, takes email
+    Mail mistake: text "No", for Mail, only in wrong
+`;
+    const tree = read(`${desk}Phone: screen\n${form("Desk.Bar")}Watch: screen\n${form("Phone")}`);
+    // The clipboard does only that, too.
+    const next = after(tree, away(tree, "Desk").changes);
+    expect(writeText(next)).toBe(`Phone: screen
+  Mail label: text "Mail", for Mail
+  Mail: field, takes email
+  Mail mistake: text "No", for Mail, only in wrong
+
+Watch: screen
+${form("Phone")}`);
+  });
   it("are for the copy when both are copied, and for nobody when only the text is", () => {
     const copied = (...paths: readonly string[]): readonly string[] =>
       news(TREE, after(TREE, copiesOf(TREE, paths).changes));

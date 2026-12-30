@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { find } from "#bones/address";
 import { act } from "#bones/act";
+import { statesBeside } from "#bones/beside-field";
 import { ONLY_TEXT, ONLY_TYPED } from "#bones/fields";
 import { change } from "#bones/lines";
 import { resolve } from "#bones/resolve";
@@ -240,6 +241,24 @@ describe("a change", () => {
     const { wrong } = change(read(page), 'add Label: text "Mail", for Fax');
     expect(wrong.map(({ what }) => what)).toEqual([
       expect.stringContaining('`for Fax` is left out: no box is called "Fax"'),
+    ]);
+  });
+  it("knows a state of a field by the texts for it, and by none that only stands at it", () => {
+    const tree = read(`Join: screen
+  Name: field
+  Email: field
+  Mistake: text "No", for Email, only in wrong, over Join, below Name
+  Hint: text "Yes", for Name
+  Box: text "Who", only in wrong
+`);
+    const statesOfAll = tree.boxes[0]?.inside?.map(({ name }) => [
+      name,
+      statesIn(statesBeside(tree, `Join.${name}`)),
+    ]);
+    expect(statesOfAll).toEqual([
+      ["Name", []],
+      ["Email", ["wrong"]],
+      ...["Mistake", "Hint", "Box"].map((name) => [name, []]),
     ]);
   });
   it("lets the texts follow a field that gets another name or goes elsewhere", () => {

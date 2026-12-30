@@ -66,6 +66,11 @@ function heldBy(element: Element | undefined): Element | undefined {
   const used = usedAt(element);
   return used?.matches(PRESSED) ? used : undefined;
 }
+/** What somebody presses by its label, with a press on this element. The browser itself presses that right after. */
+function labelledBy(element: Element): Element | undefined {
+  const used = usedAt(element);
+  return used?.contains(element) ? undefined : used;
+}
 
 export class Hands {
   readonly tops: Tops;
@@ -252,8 +257,7 @@ export class Hands {
     }
     // Enter and Space press nowhere, and neither does a screen reader. By a label, Safari says the same.
     tops.isByKey = detail === 0 && target !== labelled;
-    const used = usedAt(target);
-    this.labelled = used?.contains(target) ? undefined : used;
+    this.labelled = labelledBy(target);
     const front = tops.front();
     const before = front && tops.openedBy(front);
     // With the mouse, somebody can mark words in a row. That's no press.

@@ -122,6 +122,9 @@ describe("a password", () => {
         expect(tagsOf(page)[0]).toContain(`type="${shown ? "text" : "password"}"`);
       }
     }
+    // Only `true` shows it. A server that sends its values as text has "false" for that.
+    const said = only(field.takes("password"), { value: SECRET, shown: "false" as never });
+    expect(tagsOf(said)[0]).toContain('type="password"');
     // Any other field begins with what stands in it.
     expect(bodyOf(only(field.takes("city"), { value: SECRET }))).toContain(`value="${SECRET}"`);
     // `shown` only counts for a password.
