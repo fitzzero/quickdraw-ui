@@ -1,0 +1,58 @@
+// The way into an app of several pages. Nothing here asks a browser before somebody calls `play`. So a build can ask the same app what
+// each of its pages shows at first.
+import { pathWith, searchWith, type Values, wayOf, waysOf } from "#web/pages/address";
+import type { Entry } from "#web/pages/code";
+import { goIn, type Going } from "#web/pages/go";
+import type { Pages, PagesOptions, Table } from "#web/pages/page";
+import type { How } from "#web/pages/stage";
+import type { Options } from "#web/pages/turns";
+import type { Playing } from "#web/start";
+
+/**
+ * All pages of an app: which one stands at which address, and what they share. In an address, `[id]` can be anything, and what
+ * stands behind the `?` can be there: "/dish/[id]?week".
+ */
+export function pages<Shared extends object, const Address extends `/${string}`>(
+  table: Table<Shared, Address>,
+  options: PagesOptions<Shared>,
+): Pages<Shared, Address> {
+  const own = options as unknown as Options;
+  const ways = waysOf(table as unknown as Readonly<Record<string, Entry>>);
+  let going: Going | undefined;
+  let shared: Values | undefined;
+  /** What they share begins with `play`, or with the first one who changes something before that. A build only reads this file. */
+  const begun = (): Values => (shared ??= own.start?.() ?? {});
+  const to = (address: string, words: Values = {}): string => {
+    const way = ways.find(({ path }) => path === address) ?? wayOf(address, own.nowhere);
+    return pathWith(way, words) + searchWith(way, words);
+  };
+  const all = {
+    to,
+    go: (address: string, words?: Values) => going?.go(to(address, words)),
+    replace: (address: string, words?: Values) => going?.go(to(address, words), "replaces"),
+    back: () => going?.back() ?? false,
+    set: (change: (now: Values) => Values) => {
+      if (going) {
+        going.share(change);
+      } else {
+        shared = { ...begun(), ...change(begun()) };
+      }
+    },
+    reload: () => going?.reload(),
+    play: async (root: HTMLElement, how: How = {}): Promise<Omit<Playing, "show" | "place">> => {
+      const its = goIn(ways, own, begun(), root, how);
+      going = its;
+      return {
+        ...(await its.begin()),
+        wear: its.wear,
+        close: () => {
+          if (going === its) {
+            going = shared = undefined;
+          }
+          its.close();
+        },
+      };
+    },
+  };
+  return all as unknown as Pages<Shared, Address>;
+}

@@ -247,6 +247,10 @@ What an app can import, and through which door. The door is what stands behind t
 /web/lab    LabSkin         type
 /web/lab    openLab         function
 /web/lab    OpenLab         type
+/web/pages  Now             type
+/web/pages  Page            type
+/web/pages  pages           function
+/web/pages  Pages           type
 /web/try    Tried           type
 /web/try    TryOptions      type
 /web/try    tryPage         function
