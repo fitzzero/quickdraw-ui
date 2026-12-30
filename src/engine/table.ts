@@ -5,8 +5,10 @@ import { isPicture } from "#bones/place";
 import { type Box, type Facts, speaks, statesOf, type Tree } from "#bones/tree";
 import type { Around } from "#engine/around";
 import type { Draft } from "#engine/grow";
+import { hasBar } from "#engine/laying";
+import { NO_SIZE, NOTHING } from "#engine/looks";
 import { isList, type Node } from "#engine/nodes";
-import type { Cell } from "#engine/page";
+import type { Book, Cell } from "#engine/page";
 import type { Full } from "#skin/skin";
 
 /** What all rows of a table have in common. */
@@ -182,6 +184,38 @@ function divideIn(tree: Tree, node: Node, how: Below): void {
   divide(tree, node, scrolls ? { isScroller: true, scrolls, shrinks: true } : how);
 }
 
+/** A table only scrolls to the side itself. What does so down is the box below its head. */
+export function goAcross({ tree, hasCode }: Book, node: Node, cell: Draft): void {
+  if (hasCode) {
+    const { scrolls, ...box } = cell.box;
+    divide(tree, node, { isScroller: cell.scrolls, scrolls, shrinks: cell.shrinks });
+    [cell.box, cell.shrinks] = [box, false];
+  }
+  cell.scrolls = true;
+}
+/** What stands below the head of a table shows nothing itself. So one sees the table behind it. */
+export function belowOf(
+  node: Node,
+  id: number,
+  at: number,
+  { place }: Around,
+  { at: up, look }: Cell,
+): Draft {
+  const { padX, padY, gap, edge } = look;
+  const { isScroller: scrolls = false, shrinks = false } = node.below ?? {};
+  const bare = { ...look, ...NOTHING, states: undefined, reach: 0, thick: 0, gap };
+  return {
+    ...{ id, at, end: at + 1, up, within: up, box: node.whole },
+    ...{ along: 1, holds: true, isBare: true, holdsUsed: false, carries: false, isShared: false },
+    ...{ isDialog: false, scrolls, shrinks, isBetween: true },
+    ...{ size: NO_SIZE, sits: ["fill", "fill"], place, scope: node.scope },
+    // Its scroll bar has the color of the edge around it.
+    ...(scrolls
+      ? { look: { ...bare, padX, padY: gap, edge }, isBelow: true, foot: padY - gap }
+      : { look: bare }),
+  };
+}
+
 // --- which of them stand in one column
 
 /** Until its row knows all of its boxes. */
@@ -288,10 +322,6 @@ function* kidsOf(cells: readonly Cell[], around: Cell): Generator<Cell> {
     }
   }
 }
-/** Whether a scroll bar stands beside what is in a box: where the drawing says that it scrolls down. */
-export const hasBar = ({ box, holds, along }: Cell): boolean =>
-  box.scrolls !== undefined && holds && along === 1;
-
 /**
  * In the head, a width is that of the column. So what stands at a side there hasn't got it itself, or it would fill all of it.
  * Only what has nothing in it would be gone without.

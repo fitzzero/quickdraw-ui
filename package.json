@@ -38,6 +38,10 @@
       "types": "./src/sketch/kit.ts",
       "default": "./src/web/kit.ts"
     },
+    "#tables": {
+      "types": "./src/twin/table-kit.ts",
+      "default": "./src/web/table-kit.ts"
+    },
     "#*": "./src/*.ts"
   },
   "exports": {

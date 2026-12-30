@@ -2,6 +2,7 @@
 // drawing, and asks what is there.
 import { readText } from "#bones/text";
 import type { Tree } from "#bones/tree";
+import { bringThem } from "#tables";
 import { choices, type Picked, sample } from "#twin/sample";
 import type { Drawing, Filled } from "@fitzzero/quickdraw-ui/draw";
 import { bones, larger, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
@@ -46,6 +47,9 @@ export interface App {
   /** Which boxes the engine puts elsewhere than the browser, with letters so many times as large, and how many there are. */
   readonly compare: (asked: Asked, size: Sized, by: number) => readonly [number, ...string[]];
 }
+
+/** What a test hands over is a text. So no word in it has brought along what a table needs. */
+bringThem();
 
 const root = document.getElementById("app") as HTMLElement;
 const place = document.createElement("div");

@@ -1,9 +1,8 @@
 // How big a box is in the one around it, and where it sits there, as CSS. The engine says the same in layout.ts.
 import type { Sits, Way } from "#bones/place";
-import { beyond } from "#engine/laying";
 import { cutsOff } from "#engine/list";
 import { type Cell, isHollow, isLifted, leastOf } from "#engine/page";
-import { placeInRow } from "#twin/table";
+import { tableKit } from "#engine/table-kit";
 
 const px = (size: number): string => `${size}px`;
 
@@ -34,18 +33,15 @@ export function placeIn(cell: Cell, around: Cell): readonly string[] {
   if (cell.column) {
     // In a table, it stands in its column as in any other one, and in its row as in any other one.
     const across = acrossRules(cell, 0).map((says) => says.replace(/^align-self/, "justify-self"));
-    return [...placeInRow(cell, around), ...across, ...acrossRules(cell, 1)];
+    const place = tableKit().sheet?.placeInRow(cell, around) ?? [];
+    return [...place, ...across, ...acrossRules(cell, 1)];
   }
   const rules = ([0, 1] as const).flatMap((way) =>
     !isLifted(cell) && around.along === way
       ? alongRules(cell, way, around.wraps)
       : acrossRules(cell, way, around.wraps),
   );
-  const { padX, padY } = cell.look;
-  const { foot = 0 } = cell;
-  // What scrolls below the head of a table covers the padding around it.
-  const margin = `margin:${px(-padY)} ${px(-padX)} ${px(-padY - foot)}`;
-  return cell.isBelow ? [...rules, margin] : rules;
+  return [...rules, ...(tableKit().sheet?.coverOf(cell) ?? [])];
 }
 /** A browser gives a field a width of its own, which no drawing knows about. */
 const isLoose = ({ box }: Cell, way: Way): boolean => box.kind === "field" && way === 0;
@@ -76,6 +72,8 @@ function leastRules(cell: Cell, way: Way): readonly string[] {
   }
   return way === 1 && cell.shrinks ? [`${min}:0`] : [];
 }
+/** What scrolls below the head of a table is larger than its place. */
+const beyond = (cell: Cell, way: Way): number => tableKit().sheet?.beyond(cell, way) ?? 0;
 function restRules(cell: Cell, way: Way, isInLines: boolean): string[] {
   const [, min] = WORDS[way];
   const { wants = 0, grows, holds } = cell;

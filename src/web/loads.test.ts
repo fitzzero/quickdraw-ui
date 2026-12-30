@@ -1,6 +1,7 @@
 // What an app downloads that only shows pages.
 import { build, type BuildOptions, type Plugin } from "esbuild";
 import { expect, it, vi } from "vitest";
+import { tableKit } from "#engine/table-kit";
 
 // Each of these reads some hundred files.
 vi.setConfig({ testTimeout: 60_000 });
@@ -41,8 +42,10 @@ it("does nothing with a browser before somebody calls it, because a server loads
     import("@fitzzero/quickdraw-ui/scene"),
   ]);
   expect(parts.map((part) => Object.keys(part).length > 0)).not.toContain(false);
-  const { KIT } = await import("#kit");
+  const [{ KIT }, { bringThem }] = await Promise.all([import("#kit"), import("#tables")]);
   expect(KIT.player, "it's the browser's kit that runs here").toBeDefined();
+  bringThem();
+  expect(tableKit().player, "and so it is for tables").toBeDefined();
 });
 it("loads what draws only behind the page, because the browser shows that by itself", async () => {
   const [first, later] = await Promise.all([
@@ -103,6 +106,32 @@ it("loads nothing of what code draws by itself, while no code does that", async 
     ]),
   );
 });
+/** All that only a page with a table needs. */
+const TABLE = [
+  ...["engine/table", "twin/table", "twin/table-kit", "twin/roles", "web/table-kit", "web/tables"],
+  "web/row-sizes",
+].map((name) => `src/${name}.ts`);
+it("loads nothing of a table, while no drawing says the word", async () => {
+  const [without, withOne, forAnother] = await Promise.all([
+    // The word stands in the same file as all others. So a bundler has to see that nothing is lost without it.
+    codeOf("demo/dinner/main.ts"),
+    codeOf("demo/moorings/main.ts"),
+    forAnotherPlayer("demo/moorings/drawing.ts"),
+  ]);
+  expect(TABLE.filter((path) => without.has(path))).toEqual([]);
+  expect(TABLE.filter((path) => !withOne.has(path))).toEqual([]);
+  expect(forAnother).toContain("src/twin/table.ts");
+  expect(forAnother.filter((path) => path.startsWith("src/web"))).toEqual([]);
+});
+/** The files of which something is left in the first script. */
+async function codeOf(file: string): Promise<ReadonlySet<string>> {
+  const { metafile } = await build({
+    ...{ entryPoints: [file], bundle: true, format: "esm", target: "es2022", write: false },
+    ...{ metafile: true, plugins: [withoutLater] },
+  });
+  const inputs = Object.values(metafile.outputs).flatMap((one) => Object.entries(one.inputs));
+  return new Set(inputs.flatMap(([path, { bytesInOutput }]) => (bytesInOutput > 0 ? path : [])));
+}
 /** None of these needs a browser, so the same chart can run in another player. That one only puts its own half in the place of ours. */
 const forAnotherPlayer = (file: string): Promise<readonly string[]> =>
   loadedBy(file, { conditions: ["types"] });

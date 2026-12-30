@@ -3,6 +3,7 @@
 // the drawing. A board only loads this once somebody wants to try something.
 import type { Tree } from "#bones/tree";
 import type { Skin } from "#skin/skin";
+import { bringThem } from "#tables";
 import { TriedPage } from "#web/try/page";
 
 /** Where a page stands in the element, in pixels. */
@@ -54,6 +55,8 @@ export interface Tried {
 }
 /** Shows a page in this element, which has to have a size. */
 export function tryPage(element: HTMLElement, how: TryOptions): Tried {
+  // What somebody has drawn comes as a text. So no word in it has brought that along.
+  bringThem();
   const page = new TriedPage(element, how);
   return {
     show: (tree, { to } = {}) => page.show(tree, to),

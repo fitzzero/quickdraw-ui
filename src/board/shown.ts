@@ -7,7 +7,8 @@ import { type Given, givenFor, isThereIn, NO_STATES, type States } from "#board/
 import { type Says, saysOf as saidIn, startOf } from "#engine/columns";
 import { newPart, type Part } from "#engine/given";
 import { type Cell, isLifted, type Page, prepareFor, wordsOf } from "#engine/page";
-import type { Table } from "#engine/table";
+import * as boxes from "#engine/table";
+import { bringTables, type Table } from "#engine/table-kit";
 import type { Skin } from "#skin/skin";
 
 // --- the boxes, by their numbers
@@ -78,6 +79,8 @@ export function shownOn(
   top: Box,
   { skin, over, states = NO_STATES }: Looking & { readonly skin: Skin },
 ): readonly [page: Page, part: Part] {
+  // A drawing on a board is no code, so no word in it has brought this along.
+  bringTables({ boxes });
   const all = prepareFor(tree, top.name, skin, null, { box: top, path: top.name });
   const given = givenOn(tree, all, states);
   const page = withRoom(all, given);

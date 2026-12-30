@@ -6,17 +6,10 @@ import { type Needed, needs } from "#bones/needs";
 import { isPicture, type Sits, type Way } from "#bones/place";
 import { type Box, entries, type Entry, isPart, isUsed, type Side, type Tree } from "#bones/tree";
 import { type Around, aroundIn, holdsIn, isKeeping, OUTSIDE } from "#engine/around";
-import { belowOf, cellOf, fillsAcross, wholeList } from "#engine/cell";
+import { cellOf, fillsAcross, wholeList } from "#engine/cell";
 import { type Draft, keepRoom, letGrow } from "#engine/grow";
 import { isIn, isList, type Node, nodeAt, read, wayTo } from "#engine/nodes";
-import {
-  type Column,
-  divide,
-  type Lined,
-  lineTable,
-  numberColumns,
-  type Table,
-} from "#engine/table";
+import { type Column, type Lined, type Table, tableKit } from "#engine/table-kit";
 import type { Full, Skin } from "#skin/skin";
 
 /** One box in the list. */
@@ -330,9 +323,10 @@ const hasSomethingToDo = (tree: Tree, box: Box): boolean =>
 /** Puts a box into the list, then what is inside of it, and last what lies over it. */
 function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?: Cell): void {
   const at = cells.length;
+  const { boxes } = tableKit();
   const cell =
-    node.below && parent
-      ? belowOf(node, book.next(), at, around, parent)
+    boxes && node.below && parent
+      ? boxes.belowOf(node, book.next(), at, around, parent)
       : cellOf(book, node, at, around, parent);
   node.at = cell.at;
   const isWide = around.isWide && fillsAcross(cell, parent);
@@ -347,7 +341,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   }
   cells.push(cell);
   if (cell.table) {
-    goAcross(book, node, cell);
+    boxes?.goAcross(book, node, cell);
   }
   const place = hasPlace(cell) ? cells.filter(hasPlace).length : around.place;
   if (isRolling(cell)) {
@@ -367,7 +361,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   }
   cell.end = cells.length;
   if (cell.table) {
-    lineTable(cells, cell);
+    boxes?.lineTable(cells, cell);
   }
 }
 function lineUpInside(book: Book, cells: Draft[], node: Node, inner: Around, cell: Cell): void {
@@ -395,18 +389,9 @@ function settle(
   }
   const kids = node.inside.map((kid) => kid.at);
   if (cell.lined) {
-    numberColumns(kids.map((one) => cells[one] as Draft));
+    tableKit().boxes?.numberColumns(kids.map((one) => cells[one] as Draft));
   }
   letGrow(skin, cell, cells, kids, isTaking);
-}
-/** A table only scrolls to the side itself. What does so down is the box below its head. */
-function goAcross({ tree, hasCode }: Book, node: Node, cell: Draft): void {
-  if (hasCode) {
-    const { scrolls, ...box } = cell.box;
-    divide(tree, node, { isScroller: cell.scrolls, scrolls, shrinks: cell.shrinks });
-    [cell.box, cell.shrinks] = [box, false];
-  }
-  cell.scrolls = true;
 }
 /** Whether something in a box gets smaller with it: what scrolls, or a box around that. Its own height comes from what is in it. */
 const holdsShrinking = (cell: Draft, { inside }: Node, cells: readonly Draft[]): boolean =>
@@ -516,3 +501,8 @@ export const nameAt = ({ named, up }: Cell): Cell["named"] =>
  */
 export const wordsOf = (box: Box): string =>
   box.example ? "" : (box.words ?? (isPart(box.kind) ? nameOf(box) : ""));
+/**
+ * Whether the head of a column can show that. The sign stands right behind its words, so it needs some. One that holds other
+ * boxes draws that itself, however it likes.
+ */
+export const canSort = (cell: Cell): boolean => cell.column?.isHead === true && showsWords(cell);

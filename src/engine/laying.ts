@@ -57,6 +57,9 @@ export const padsOf = ({ look, foot = 0 }: Cell, way: Way): number =>
   way === 0 ? look.padX * 2 + look.lead : look.padY * 2 + foot;
 /** So far a box goes beyond its place, on both sides together. Only what scrolls below the head of a table does. */
 export const beyond = (cell: Cell, way: Way): number => (cell.isBelow ? padsOf(cell, way) : 0);
+/** Whether a scroll bar stands beside what is in a box: where the drawing says that it scrolls down. */
+export const hasBar = ({ box, holds, along }: Cell): boolean =>
+  box.scrolls !== undefined && holds && along === 1;
 /** No box gets smaller than its padding, unless that stands one step further in. */
 export const slimmest = (cell: Cell, way: Way): number => (isHollow(cell) ? 0 : padsOf(cell, way));
 /** The size that the drawing gives it, but no less than its padding. */

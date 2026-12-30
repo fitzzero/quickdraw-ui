@@ -9,6 +9,7 @@ import { heardName, isMute, isPlainName, isSpoken, isToldInside, isUnit } from "
 import { handsOf, isOff, isOn, type Part, typedIn } from "#engine/given";
 import { sketchOf } from "#engine/sketch";
 import {
+  canSort,
   type Cell,
   type Cells,
   isHollow,
@@ -19,19 +20,10 @@ import {
   nameOf,
   type Page,
 } from "#engine/page";
-import {
-  cellRole,
-  isInTable,
-  isWrapped,
-  listOf,
-  placeOf,
-  roleOf,
-  rowsSay,
-  sortOf,
-} from "#twin/roles";
-import { canSort, heightsIn, type RowsAt, sharedIn, slotsOf, SORTED } from "#twin/table";
+import { tableKit } from "#engine/table-kit";
+import { chosenOf, listOf, placeOf, type RowsAt, SORTED } from "#twin/lists";
 
-export { indexOf, listNameOf, placeOf } from "#twin/roles";
+export { FIRST, firstOf, indexOf, listNameOf, placeOf, roomBefore } from "#twin/lists";
 
 /** Writes the rows of a list. */
 export type RowsOf = (list: Cell, part: Part) => string;
@@ -137,6 +129,9 @@ const PLACES = [
   ["Header", "header"],
   ["Footer", "footer"],
 ] as const;
+/** Whether a box is a table, or stands in one and only puts its rows or their boxes in order. */
+const isInTable = ({ table, lined, isBetween, column }: Cell): boolean =>
+  (table ?? lined ?? isBetween ?? column) !== undefined;
 const isStrictlyIn = ({ at, end }: Cell, cell: Cell): boolean => cell.at > at && cell.at < end;
 function placesOf(cells: readonly Cell[]): ReadonlyMap<number, string> {
   const isPlain = (cell: Cell): boolean =>
@@ -188,7 +183,7 @@ function boxHtml(writing: Writing, cell: Cell): string {
   const still = ahead?.still(part, cell) ?? "";
   const about = {
     ...attributesOf(tag, part, cell),
-    ...(ahead && sharedIn(part, cell, spacersOf, ahead.rowsAt)),
+    ...(ahead && tableKit().sheet?.sharedIn(part, cell, spacersOf, ahead.rowsAt)),
     ...(index !== undefined && { "aria-rowindex": String(index) }),
   };
   const own = isApart(part, cell) ? { style: APART } : {};
@@ -313,44 +308,32 @@ function wrap(cell: Cell, inside: string, style?: string): string {
 /** The boxes in a box, then those that lie over it. */
 function insideOf(writing: Writing, cell: Cell): string {
   const { part, ahead } = writing;
-  const { list, isThere } = part;
+  const { list } = part;
+  const { roles, sheet } = tableKit();
   const spacers = cell.lined ? NO_SPACERS : spacersOf(list, cell);
-  let flow = cell.lined ? cellsIn(writing, cell) : "";
+  let flow = roles?.cellsIn(part, cell, (kid) => boxHtml(writing, kid)) ?? "";
   let over = "";
   for (let at = cell.at + 1; at < cell.end; at = cellAt(list, at).end) {
     const kid = cellAt(list, at);
-    if (!isLifted(kid)) {
-      flow += kid.column ? "" : `${spacers.has(at) ? SPACER : ""}${boxHtml(writing, kid)}`;
-    } else if (kid.isDialog) {
-      const label = { "aria-label": labelOf(writing.part, kid), open: mark(isThere[at] === true) };
-      over += `<dialog class="o" tabindex="-1" aria-modal="true"${written(label)}>${boxHtml(writing, kid)}</dialog>`;
-    } else {
-      const kind = kid.stands ? "o n" : "o";
-      over += `<div class="${kind}"${isThere[at] ? "" : " hidden"}>${boxHtml(writing, kid)}</div>`;
+    if (isLifted(kid)) {
+      over += overHtml(writing, kid);
+    } else if (!kid.column) {
+      flow += `${spacers.has(at) ? SPACER : ""}${boxHtml(writing, kid)}`;
     }
   }
-  const hasRows = cell.table !== undefined || (cell.isBetween === true && isScroller(cell));
-  const style = hasRows && ahead ? heightsIn(part, cell, spacersOf, ahead.rowsAt) : undefined;
+  const style = ahead && sheet?.heightsInside(part, cell, spacersOf, ahead.rowsAt);
   return wrap(cell, flow + (spacers.has(cell.end) ? SPACER : ""), style) + over;
 }
-/**
- * The boxes in a row of a table. What says something about itself, such as a button, has a cell around it. Those that stand in
- * one column are in one cell.
- */
-const cellsIn = (writing: Writing, row: Cell): string =>
-  slotsOf(writing.part.list, row)
-    .map((kids) => {
-      const [one, ...others] = kids;
-      const inside = kids.map((kid) => boxHtml(writing, kid)).join("");
-      const isPlain = one.rows !== undefined || (others.length === 0 && !isWrapped(one));
-      const about = {
-        class: others.length > 0 ? `c c${one.id}` : "c",
-        role: cellRole(one),
-        ...sortOf(writing.part, one),
-      };
-      return isPlain ? inside : `<div${written(about)}>${inside}</div>`;
-    })
-    .join("");
+function overHtml(writing: Writing, cell: Cell): string {
+  const { part } = writing;
+  const isThere = part.isThere[cell.at] === true;
+  if (cell.isDialog) {
+    const label = { "aria-label": labelOf(part, cell), open: mark(isThere) };
+    return `<dialog class="o" tabindex="-1" aria-modal="true"${written(label)}>${boxHtml(writing, cell)}</dialog>`;
+  }
+  const kind = cell.stands ? "o n" : "o";
+  return `<div class="${kind}"${isThere ? "" : " hidden"}>${boxHtml(writing, cell)}</div>`;
+}
 const NO_SPACERS: ReadonlySet<number> = new Set();
 const SPACER = '<i class="s"></i>';
 /**
@@ -516,20 +499,24 @@ function isShown(part: Part, cell: Cell, says: string | undefined): boolean {
   const face = faceOf(part, cell);
   return face ? face.src === undefined && says !== undefined : isDrawn(cell);
 }
+/** What a box is in a table, and what one hears about it there. */
+const tableSays = (part: Part, cell: Cell): Attributes =>
+  (isInTable(cell) ? tableKit().roles?.saysIn(part, cell) : undefined) ?? {};
 /** Whether a box can be pressed that is no button, and what somebody hears of any other one beside its words. */
 function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes {
   const { at, holdsUsed, up } = cell;
   const canPress = typeof handsOf(part.given[at]).onPress === "function";
   const isSilent = isMute(part, cell);
   const isImage = !isSilent && isShown(part, cell, says === "" ? undefined : says);
-  const role = roleOf(cell);
+  const { role, ...more } = tableSays(part, cell);
   // Nobody would find a button inside of a button. And in a table, a row that one can press is still a row.
   const isButton = canPress && !holdsUsed && role === undefined;
   return {
     ...labelIf(isImage || (isButton && !isTold(part, cell, says, name)), name),
     role: role ?? (isButton ? "button" : isImage ? "img" : undefined),
     "aria-hidden": isSilent ? "true" : undefined,
-    ...rowsSay(part, cell),
+    ...chosenOf(part, cell),
+    ...more,
     ...(cell.menus && (isButton ? menuOf(part, cell) : NO_MENU)),
     // Of all rows, Tab goes to one, and the player says which.
     tabindex: canPress ? (up < 0 ? "-1" : "0") : undefined,

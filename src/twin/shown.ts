@@ -6,3 +6,5 @@ export const SHOWS = ":is([data-picture=there],[data-picture=shown])";
 export const HIGH = "--qd-high";
 /** The row that somebody has chosen: in a table, and in every other list. */
 export const CHOSEN = "[aria-selected=true],[aria-current=true]";
+/** So far from the words in the head of a column the sign stands that says that the rows are sorted by it, counted in their size. */
+export const BEFORE_SIGN = 0.2;

@@ -13,6 +13,7 @@ import {
   statesOf,
   type Tree,
 } from "#bones/tree";
+import { bringThem } from "#tables";
 import type { Drawing, Right, Tops } from "#draw/check";
 import { HOLDS_NOTHING, SAY_WHICH, TWIN, WORDS_FIRST } from "#draw/sentences";
 import type { EmptyScreen, Holder, Part, Plain, Says, SaysField, SaysTurned } from "#draw/words";
@@ -163,6 +164,12 @@ const start = <T>(facts: Facts, holds = false): T =>
   chain({ facts, to: [], inside: {}, holds, wrong: [] }, true) as T;
 const kind = <const K extends Kind>(one: K): Says<K> => start({ kind: one });
 
+/** The word for a table brings along all that only a page with one needs. So an app that never says it loads nothing of that. */
+function withKit(): Holder<"table"> {
+  bringThem();
+  return start({ table: true }, true);
+}
+
 /** A plain box that holds nothing. */
 export const box: Plain<"box"> = start({});
 /** A box that holds others, from left to right. */
@@ -173,7 +180,8 @@ export const column: Holder<"column"> = start({}, true);
  * A box that holds rows, and all of them line up, column by column. The first one that isn't one of many is its head: that
  * says how wide a column is.
  */
-export const table: Holder<"table"> = start({ table: true }, true);
+// eslint-disable-next-line no-inline-comments -- By this, a bundler knows that nothing is lost when nobody uses the word.
+export const table: Holder<"table"> = /* @__PURE__ */ withKit();
 /** A page. What is inside goes from top to bottom, unless it says `row`. */
 export const screen: EmptyScreen = start({ kind: "screen" }, true);
 

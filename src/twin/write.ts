@@ -6,10 +6,19 @@ import { AT_REST, type OwnSketch, placesAny, sketchOf } from "#engine/sketch";
 import { type Cell, prepare } from "#engine/page";
 import { inDark, type Skin } from "#skin/skin";
 import { frameHtml, groupHtml, highOf } from "#twin/frame";
-import { type Ahead, pageHtml, rowHtml, type RowsOf } from "#twin/html";
+import {
+  type Ahead,
+  FIRST,
+  firstOf,
+  indexOf,
+  pageHtml,
+  roomBefore,
+  rowHtml,
+  type RowsOf,
+} from "#twin/html";
 import { MADE, madeBy } from "#twin/made";
-import { FIRST, firstOf, indexOf, roomBefore } from "#twin/roles";
 import { type Sheet, sheetHtml, sheetsAhead } from "#twin/sheets";
+import { bringThem } from "#twin/table-kit";
 
 export interface Written {
   /** Its style sheets. A page shows nothing before it has them, so they come first. */
@@ -21,6 +30,7 @@ export interface Written {
 }
 
 export function write(filled: Filled, skin: Skin): Written {
+  bringThem();
   const { drawing, screen, values, behind } = filled;
   const page = prepare(drawing, screen, skin);
   const part = newPart(page);

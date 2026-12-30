@@ -9,6 +9,21 @@ import { type Full, lookOf, type Seen, type Skin } from "#skin/skin";
 
 /** The drawing says nothing about it. */
 export const NO_SIZE = [-1, -1] as const;
+/** What a list has of its look, and what stands below the head of a table: nothing that one sees. */
+export const NOTHING = {
+  padY: 0,
+  padX: 0,
+  lead: 0,
+  line: 0,
+  round: 0,
+  wide: 0,
+  high: 0,
+  fill: 0,
+  edge: 0,
+  crossed: false,
+  // Each of its rows stands at that angle by itself.
+  turned: undefined,
+};
 /** A text or title that stands in the middle of its box centers its lines, too. */
 function lookFor(skin: Skin, seen: Seen, across: Sits): Full {
   const { box, holds, depth } = seen;

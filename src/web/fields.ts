@@ -3,10 +3,11 @@
 import { type Part, typedIn } from "#engine/given";
 import { highWith } from "#engine/lines";
 import type { Cell } from "#engine/page";
+import { tableKit } from "#engine/table-kit";
 import type { Full, Letters } from "#skin/skin";
 import { lying } from "#web/angles";
 import type { FieldElement } from "#web/focus";
-import { Tables } from "#web/tables";
+import type { Tables } from "#web/tables";
 import type { Spot, Twin } from "#web/twin";
 
 export class Fields {
@@ -14,7 +15,8 @@ export class Fields {
   composing: Element | undefined;
   /** One that shows what somebody typed. By the next picture, it's what the state says. */
   typed: Spot | undefined;
-  readonly tables: Tables;
+  /** Only in an app that has one somewhere. */
+  readonly tables: Tables | undefined;
   private readonly twin: Twin;
   /** How many lines stood in each field that grows when the page was laid out last. */
   private readonly lines = new WeakMap<Element, number>();
@@ -22,7 +24,8 @@ export class Fields {
   private written: readonly Spot[] = [];
   constructor(twin: Twin) {
     this.twin = twin;
-    this.tables = new Tables(twin);
+    const { player } = tableKit();
+    this.tables = player ? new (player as typeof Tables)(twin) : undefined;
   }
 
   /** The element that takes the typing. Some fields have it one step further in. */
@@ -106,9 +109,9 @@ export class Fields {
   fit(isOther = false): void {
     const { twin } = this;
     if (isOther) {
-      this.tables.forget();
+      this.tables?.forget();
     }
-    this.tables.fit();
+    this.tables?.fit();
     this.fitHints();
     for (const field of canGrow() ? [] : twin.root.querySelectorAll("textarea")) {
       const { part, at = 0 } = twin.boxAt(field.parentElement) ?? {};

@@ -6,10 +6,10 @@ import { isSmall, type Sits, sitsAt } from "#bones/place";
 import { type Box, isUsed, type Tree } from "#bones/tree";
 import { type Around, movesOf } from "#engine/around";
 import type { Draft } from "#engine/grow";
-import { lookAndSize, namedAt, NO_SIZE } from "#engine/looks";
+import { lookAndSize, namedAt, NO_SIZE, NOTHING } from "#engine/looks";
 import { type Node, standsBeside } from "#engine/nodes";
 import type { Book, Cell, Cells } from "#engine/page";
-import { inTable, roleIn } from "#engine/table";
+import { tableKit } from "#engine/table-kit";
 
 /** Whether a box is as wide as the one around it leaves room for, whatever is in it. */
 export function fillsAcross(
@@ -32,7 +32,8 @@ export function cellOf(book: Book, node: Node, at: number, around: Around, paren
   const isBeside = parent !== undefined && standsBeside(box);
   const place = isBeside ? sitsBeside(box) : sitsOf(box, holds, around, parent !== undefined);
   // In a table, a row is as wide as all of them, and so is a box around some of them.
-  const role = roleIn(tree, node, around);
+  const { boxes } = tableKit();
+  const role = boxes?.roleIn(tree, node, around);
   const sits = role ? (["fill", place[1]] as const) : place;
   const isWide = fillsAcross({ box, sits }, parent);
   const up = parent?.at ?? -1;
@@ -46,7 +47,7 @@ export function cellOf(book: Book, node: Node, at: number, around: Around, paren
     up,
     within: -1,
     ...looks,
-    ...inTable(node, around, role, holds, looks.look),
+    ...(boxes ? boxes.inTable(node, around, role, holds, looks.look) : { box }),
     size: role ? [-1, size[1]] : size,
     along: box.row ? 0 : 1,
     holds,
@@ -89,30 +90,6 @@ const canBeUsed = (tree: Tree, box: Box): boolean => hasIn(tree, box, ({ kind })
 const holdsUsed = (tree: Tree, { needed, inside }: Node): boolean =>
   needed !== undefined && inside.some(({ box }) => canBeUsed(tree, box));
 
-// --- those that are in no drawing
-
-/** What stands below the head of a table shows nothing itself. So one sees the table behind it. */
-export function belowOf(
-  node: Node,
-  id: number,
-  at: number,
-  { place }: Around,
-  { at: up, look }: Cell,
-): Draft {
-  const { padX, padY, gap, edge } = look;
-  const { isScroller: scrolls = false, shrinks = false } = node.below ?? {};
-  const bare = { ...look, ...NOTHING, states: undefined, reach: 0, thick: 0, gap };
-  return {
-    ...{ id, at, end: at + 1, up, within: up, box: node.whole },
-    ...{ along: 1, holds: true, isBare: true, holdsUsed: false, carries: false, isShared: false },
-    ...{ isDialog: false, scrolls, shrinks, isBetween: true },
-    ...{ size: NO_SIZE, sits: ["fill", "fill"], place, scope: node.scope },
-    // Its scroll bar has the color of the edge around it.
-    ...(scrolls
-      ? { look: { ...bare, padX, padY: gap, edge }, isBelow: true, foot: padY - gap }
-      : { look: bare }),
-  };
-}
 /**
  * A list as one box. What the drawing says about a size counts for each of its rows. `isWide`: it's as wide as the page. And no row
  * gets lower than `least`.
@@ -159,17 +136,3 @@ function pitchOf(row: Cell, { along, look }: Cell, least: number): number | unde
   }
   return Math.max(size[1], least) + look.gap;
 }
-const NOTHING = {
-  padY: 0,
-  padX: 0,
-  lead: 0,
-  line: 0,
-  round: 0,
-  wide: 0,
-  high: 0,
-  fill: 0,
-  edge: 0,
-  crossed: false,
-  // Each of its rows stands at that angle by itself.
-  turned: undefined,
-};

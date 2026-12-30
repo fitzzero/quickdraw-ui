@@ -3,8 +3,9 @@
 import type { Part } from "#engine/given";
 import type { Ruler } from "#engine/layout";
 import { type Cell, scrollerOf } from "#engine/page";
+import { tableKit } from "#engine/table-kit";
 import { fontOf } from "#twin/css";
-import { BEFORE_SIGN, signOf } from "#twin/table";
+import { BEFORE_SIGN } from "#twin/shown";
 import { barOf } from "#web/bar";
 import { inContext, RIGHT_TO_LEFT } from "#web/context";
 import { hasCursor } from "#web/focus";
@@ -80,7 +81,7 @@ export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
   return {
     linesOf: (part, at) => {
       const [own, cell] = [linesOf(part, at), part.list.cells[at] as Cell];
-      const says = signOf(part, cell);
+      const says = tableKit().sheet?.signOf(part, cell);
       const { size } = cell.look.words;
       return says ? { ...own, sign: { says, far: size * BEFORE_SIGN } } : own;
     },
@@ -102,7 +103,7 @@ export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
       return list?.isLong ? list.count : (list?.rows ?? []);
     },
     bar: () => (bar ??= barOf(twin)),
-    columns: (part, at) => twin.fields.tables.measured(part, at),
+    columns: (part, at) => twin.fields.tables?.measured(part, at),
     scrolled: (part, at) => twin.scrolledTo(part, at),
     stays: (part, at) => hasCursor(twin.root, twin.elementAt(part, at)),
   };

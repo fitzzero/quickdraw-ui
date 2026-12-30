@@ -20,10 +20,10 @@ import {
   type Page,
   scrollWay,
 } from "#engine/page";
+import { tableKit } from "#engine/table-kit";
 import { type Letters, type Skin, SWITCH } from "#skin/skin";
 import { standRules } from "#twin/beside";
 import { longRow, placeIn } from "#twin/room";
-import { canSort, flowInRow, sharedRules, signRules, tableRules } from "#twin/table";
 import { HIGH, SHOWS } from "#twin/shown";
 
 const px = (size: number): string => `${size}px`;
@@ -66,9 +66,7 @@ export const sizes = (page: Page): string =>
     ...[...cellsOf(page)].map(
       ([cell, around, list]) =>
         sizesOf(cell, around) +
-        (cell.table ? tableRules(list, cell) : "") +
-        (cell.lined ? sharedRules(list, cell) : "") +
-        (canSort(cell) ? signRules(`.b${cell.id}`, cell) : "") +
+        (tableKit().sheet?.rulesOf(list, cell) ?? "") +
         (cell.stands ? standRules(`.b${cell.id}`, list, cell) : "") +
         nameRule(`.b${cell.id}`, cell, page.skin),
     ),
@@ -206,7 +204,7 @@ function sizesOf(cell: Cell, around: Cell | undefined): string {
     return listRules(me, cell, outside);
   }
   if (lined) {
-    return rule(me, [...outside, ...flowInRow(cell)]);
+    return rule(me, [...outside, ...(tableKit().sheet?.flowInRow(cell) ?? [])]);
   }
   const inside = [...(cell.holds ? flowOf(cell) : wordsOf(cell)), ...roomOf(cell)];
   const gaps = cell.holds && look.gap > 0 ? spacerRule(insideOf(me, cell), cell) : "";

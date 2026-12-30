@@ -16,16 +16,22 @@ import {
   tellersIn,
 } from "#engine/columns";
 import { handsOf, type Part } from "#engine/given";
+import { hasBar } from "#engine/laying";
 import {
+  canSort,
   type Cell,
   type Cells,
   isHollow,
   isLifted,
   isScroller,
   scrollsDown,
-  showsWords,
 } from "#engine/page";
-import { edgesOf, hasBar, NO_ROWS, standingIn, type Stood } from "#engine/table";
+import { edgesOf, NO_ROWS, standingIn, type Stood } from "#engine/table";
+import { BELOW, type RowsAt, SORTED } from "#twin/lists";
+import { BEFORE_SIGN } from "#twin/shown";
+
+export { beyond } from "#engine/laying";
+export type { RowsAt } from "#twin/lists";
 
 const px = (size: number): string => `${size}px`;
 const rule = (where: string, ...says: readonly string[]): string => `${where}{${says.join(";")}}`;
@@ -47,8 +53,6 @@ export const ASKED = "minmax(min-content,1fr)";
 export const countOf = (list: number): string => `--qd-n${list}`;
 /** Which one of them a row of that list has. */
 export const NTH = "--qd-nth";
-/** How high all rows of a long list are together that aren't there yet. */
-export const BELOW = "--qd-below";
 /** How wide a column is by the drawing. With larger letters, that's more. */
 export const wideOf = (cell: number): string => `--qd-w${cell}`;
 
@@ -93,7 +97,7 @@ export function slotsOf(list: Cells, row: Cell): readonly (readonly [Cell, ...Ce
   return [...found.values()];
 }
 /** What several boxes of a row stand in that have one column. Those that are there share it. */
-export const sharedRules = (list: Cells, row: Cell): string =>
+const sharedRules = (list: Cells, row: Cell): string =>
   slotsOf(list, row)
     .filter(([, ...others]) => others.length > 0)
     .map(([first]) =>
@@ -106,25 +110,20 @@ export const sharedRules = (list: Cells, row: Cell): string =>
     )
     .join("");
 
+/** What scrolls below the head of a table covers the padding around it. */
+export const coverOf = ({ look: { padX, padY }, isBelow, foot = 0 }: Cell): readonly string[] =>
+  isBelow ? [`margin:${px(-padY)} ${px(-padX)} ${px(-padY - foot)}`] : [];
+
 // --- by which column the rows are sorted
 
-/**
- * Whether the head of a column can show that. The sign stands right behind its words, so it needs some. One that holds other
- * boxes draws that itself, however it likes.
- */
-export const canSort = (cell: Cell): boolean => cell.column?.isHead === true && showsWords(cell);
 const SIGNS = { up: "↑", down: "↓" };
 /** The sign for the way in which code says that the rows are sorted. */
 export function signOf({ given }: Part, cell: Cell): string | undefined {
   const { sorted } = handsOf(given[cell.at]);
   return sorted && canSort(cell) ? SIGNS[sorted] : undefined;
 }
-/** So far from the words it stands, counted in their size. */
-export const BEFORE_SIGN = 0.2;
-/** By this, an element says so. */
-export const SORTED = "data-sorted";
 /** The words stand one step further in for that. The sign takes no room, so nothing moves when another column has it. */
-export function signRules(me: string, { look }: Cell): string {
+function signRules(me: string, { look }: Cell): string {
   const sign = (which: string): string => `content:"${which}" / ""`;
   const place = `text-indent:${look.words.size * BEFORE_SIGN}px`;
   return [
@@ -190,8 +189,6 @@ export const countsStyle = (counts: Measured["counts"]): readonly string[] =>
 
 // --- what is there
 
-/** The rows of a list, whoever has them. */
-export type RowsAt = (part: Part, list: Cell) => readonly Part[];
 /** A row of a table: its box, and the part that it's in. */
 export type Lined = readonly [part: Part, row: Cell];
 /** All rows of a table that are there, also those in other boxes. */
@@ -281,7 +278,7 @@ export function sharedIn(
  * How high the boxes in one of a table's are in such a grid. One of them can take the rest, or stand at the end of it, or give way
  * when there is too little.
  */
-export function heightsIn(
+function heightsIn(
   part: Part,
   around: Cell,
   spacersOf: SpacersOf,
@@ -306,14 +303,27 @@ export function heightsIn(
     : `grid-template-rows:${tracks.join(" ")}`;
 }
 const WHOLE = "max-content";
+/** The same for what stands one step further in: in the table itself, and in a box of it that scrolls. */
+export const heightsInside = (
+  part: Part,
+  cell: Cell,
+  ...how: [SpacersOf, RowsAt]
+): string | undefined =>
+  cell.table || (cell.isBetween && isScroller(cell)) ? heightsIn(part, cell, ...how) : undefined;
 
 // --- the rules
+
+/** All that a box has to say in a table, beside what every box does. */
+export const rulesOf = (list: Cells, cell: Cell): string =>
+  (cell.table ? tableRules(list, cell) : "") +
+  (cell.lined ? sharedRules(list, cell) : "") +
+  (canSort(cell) ? signRules(`.b${cell.id}`, cell) : "");
 
 /** Between which lines of the shared grid a box stands. Both count from the outside in, and begin with 1. */
 type Lines = readonly [from: number, to: number];
 
 /** All that only the whole table knows. Its other rules are those of every box. */
-export function tableRules({ cells }: Cells, table: Cell): string {
+function tableRules({ cells }: Cells, table: Cell): string {
   const all = [...standingIn(cells, table)];
   const { before, after } = table.table ?? NO_ROWS;
   const lefts = edgesOf(before, ...all.map(({ left }) => left));

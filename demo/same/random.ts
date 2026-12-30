@@ -15,6 +15,10 @@ import {
   SIDES,
   type Tree,
 } from "#bones/tree";
+import { bringThem } from "#tables";
+
+/** These drawings are no code, so no word in them has brought along what a table needs. */
+bringThem();
 
 /** The same numbers for the same seed, on every machine. */
 export function numbers(seed: number): () => number {

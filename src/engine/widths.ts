@@ -22,6 +22,7 @@ import {
   gapsIn,
   gapsOf,
   givenSize,
+  hasBar,
   isRest,
   most,
   NEW,
@@ -35,7 +36,6 @@ import { type Cell, isHollow, isLifted, leastOf, showsWords } from "#engine/page
 import { further, linesIn } from "#engine/row";
 import type { Ruler } from "#engine/ruler";
 import { shareOut, shrinkTo } from "#engine/shares";
-import { hasBar } from "#engine/table";
 
 /** Whether its own words say how large it is. */
 export const says = ({ part, cell }: Node): boolean =>

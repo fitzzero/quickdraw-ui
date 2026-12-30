@@ -27,7 +27,7 @@ export class Foreign {
       }
       if (this.isHere) {
         // Their words are wider than ours, or not as wide. In a table, all rows go along.
-        shown.twin.fields.tables.renew(changes.map(({ target }) => target));
+        shown.twin.fields.tables?.renew(changes.map(({ target }) => target));
       }
     });
     // A build may have written the page, and somebody has translated it before our code has come.

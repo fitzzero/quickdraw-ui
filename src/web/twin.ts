@@ -116,7 +116,7 @@ export class Twin {
     }
     this.rank();
     // A build has let the rows that it knew share their columns. So all of those count, and nothing moves.
-    this.fields.tables.fit(true);
+    this.fields.tables?.fit(true);
     this.dialogs = page.cells
       .map((cell) => this.coverOf(this.part, cell))
       .filter((cover) => cover instanceof HTMLDialogElement);
@@ -218,7 +218,7 @@ export class Twin {
         this.give(part, cell, NOTHING);
       }
       if (cell.table) {
-        this.fields.tables.begin(part, cell);
+        this.fields.tables?.begin(part, cell);
       }
     }
   }
@@ -413,8 +413,8 @@ export class Twin {
         this.longs.delete(list);
       }
     }
-    this.fields.tables.look();
-    this.isUsedAnew ||= this.fields.tables.hasTurned();
+    this.fields.tables?.look();
+    this.isUsedAnew ||= this.fields.tables?.hasTurned() === true;
     if (this.isUsedAnew) {
       this.isUsedAnew = false;
       setStops(this);
@@ -432,7 +432,7 @@ export class Twin {
         this.longs.delete(list);
       }
     }
-    this.fields.tables.fit(true, true);
+    this.fields.tables?.fit(true, true);
   }
   /** The element of a row, by its number in its list. If it isn't there yet, it comes right now. */
   rowTo(home: Spot, number: number): HTMLElement | undefined {
@@ -461,7 +461,7 @@ export class Twin {
         this.coverOf(part, cell).setAttribute("aria-label", labelOf(part, cell));
       }
     }
-    this.fields.tables.count(part);
+    this.fields.tables?.count(part);
   }
   /** The first title that is there is the main one. It can lose that without a change of its own, so this looks at all. */
   private rank(): void {
@@ -509,7 +509,7 @@ export class Twin {
     }
     const element = (isField ? this.fields : this).elementAt(part, at);
     const isOther = setAll(element, newIn(saidOf(part, cell), before));
-    this.fields.tables.sort(part, cell, element);
+    this.fields.tables?.sort(part, cell, element);
     this.isUsedAnew ||= isOther;
     const isShown = isFace(cell) && this.faces?.follow(this, part, cell) === true;
     return (isField && this.fields.write({ part, at })) || isOther || isShown;
