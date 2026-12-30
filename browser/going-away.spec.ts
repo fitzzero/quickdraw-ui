@@ -91,7 +91,7 @@ for (const [name, does] of [
     app.does = (path) => (path.startsWith("/v1/") ? does : undefined);
     app.deploy();
     await app.link("Our week").click();
-    await app.isAt("Week 1", "/week");
+    await app.isLoadedAt("Week 1", "/week");
     expect(app.loads).toBe(1);
     await page.goBack();
     await app.isAt("What do we eat tonight?", "/");
@@ -116,7 +116,7 @@ going(
     await app.title("What do we eat tonight?").waitFor();
     expect(app.loads).toBe(0);
     app.does = () => undefined;
-    await app.isAt("Week 1", "/week");
+    await app.isLoadedAt("Week 1", "/week");
     expect(app.loads).toBe(1);
   },
 );
@@ -148,7 +148,7 @@ test("a page that is opened during a deploy gets well by itself", async ({ page 
   await expect.poll(() => app.times("/week-")).toBe(1);
   await expect(page.getByText("One moment")).toBeVisible();
   isWhole = true;
-  await app.isAt("Week 1", "/week");
+  await app.isLoadedAt("Week 1", "/week");
   expect(app.loads).toBe(2);
   expect(app.mistakes).toEqual([]);
 });
@@ -189,7 +189,9 @@ test("a page that is loaded for real on purpose waits for the server as well", a
   await app.call(({ app: own }) => own.reload());
   await expect(page.getByText("Going to /week?at=2")).toBeVisible();
   expect(app.loads).toBe(0);
+  const loaded = page.waitForEvent("load");
   app.does = () => undefined;
-  await expect.poll(() => app.loads).toBe(1);
+  await loaded;
   await app.isAt("Week 2", "/week?at=2");
+  expect(app.loads).toBe(1);
 });

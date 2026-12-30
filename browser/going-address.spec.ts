@@ -121,7 +121,7 @@ for (const [name, isLoud] of [
       };
     }, isLoud);
     await app.link("Our week").click();
-    await app.isAt("Week 1", "/week");
+    await app.isLoadedAt("Week 1", "/week");
     expect(app.loads).toBe(1);
     await page.goBack();
     await app.isAt("What do we eat tonight?", "/");
