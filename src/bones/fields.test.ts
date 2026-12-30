@@ -133,6 +133,11 @@ Mail mistake: text "No", for Mail, only in wrong
     expect(wrongIn('Hint: text "x", only in wrong')).toEqual([
       "1: `only in wrong` is left out: \"Hint\" isn't in any box, so it can't be there only sometimes",
     ]);
+    // Only a text can say that. On any other box it's a state like all others, and at the top there are none.
+    expect(wrongIn('Mail: field "x"\nHint: for Mail, only in wrong')).toEqual([
+      `2: \`for Mail\` is left out: ${ONLY_TEXT}`,
+      "2: `only in wrong` is left out: \"Hint\" isn't in any box, so it can't be there only sometimes",
+    ]);
   });
 });
 

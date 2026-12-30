@@ -4,7 +4,7 @@ import { entriesIn, entryAt, fits, isIn, join, seek } from "#bones/address";
 import { type Changed, keep, none, withFacts, withInside, within } from "#bones/anew";
 import { circlesOf } from "#bones/circles";
 import { FieldFinder } from "#bones/field-finder";
-import { wrongFields } from "#bones/fields";
+import { canBeFor, wrongFields } from "#bones/fields";
 import { isOneLine, wrongName, wrongState } from "#bones/names";
 import { sitsAt } from "#bones/place";
 import {
@@ -234,7 +234,9 @@ function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
 /** A state is one of the box around it. A box at the top has none around it, so it's always there. */
 function* wrongOnlyIn(box: Box, around: Box | undefined): Generator<Mistake> {
   const { name, onlyIn } = box;
-  const isAlone = !around && statesOf(box).length > 0;
+  // Only a text says what is wrong with a field. On any other box, that's a state like all others.
+  const states = canBeFor(box) ? statesOf(box) : saidStates(box);
+  const isAlone = !around && states.length > 0;
   const why = isAlone
     ? `"${name}" isn't in any box, so it can't be there only sometimes`
     : saidStates(box).map(wrongState).find(Boolean);
