@@ -147,6 +147,14 @@ it("a way to another site is the browser's, and a 404 is theirs, but for a page 
     ...{ status: 404, text: "ours: nothing" },
   });
 });
+it("each request has a line of its own, because one that is kept breaks when that server starts again", async () => {
+  let opened = 0;
+  theirs.on("connection", () => (opened += 1));
+  for (const path of ["/a", "/b", "/c"]) {
+    await (await fetch(`http://127.0.0.1:${port}${path}`)).text();
+  }
+  expect(opened).toBe(3);
+});
 it("a line on which something comes bit by bit is open at once", async () => {
   const asked = ask({ port, host: "127.0.0.1", path: "/lines" }).end();
   const [answer] = (await once(asked, "response")) as [IncomingMessage];

@@ -1,5 +1,8 @@
 // The words of the program. What they do has tests of its own, and browser/develop.spec.ts starts all of it as somebody does.
+import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { promisify } from "node:util";
 import * as esbuild from "esbuild";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App, SEVERAL } from "#node/fixture";
@@ -82,4 +85,26 @@ it("says in one line when there's no app to show", async () => {
   expect(text).toBe(
     `error: quickdraw-ui: There is no app in ${app.folder}. It needs a src/app.ts with \`export const app = pages(...)\`, or an index.html`,
   );
+});
+// Without esbuild, an empty app says so in scripts/package/program.ts.
+it("somebody with an older Node or an older esbuild hears what it needs", async () => {
+  const start = (...before: readonly string[]): Promise<string> =>
+    promisify(execFile)(process.execPath, [...before, resolve("bin/quickdraw-ui.js"), "build"], {
+      cwd: app.folder,
+    }).then(
+      ({ stdout }) => stdout,
+      ({ code, stderr }: { code: number; stderr: string }) => `${code}: ${stderr}`,
+    );
+  const older = `const versions = { ...process.versions, node: "20.19.0" };
+Object.defineProperty(process, "versions", { value: versions });`;
+  expect(await start("--import", `data:text/javascript,${encodeURIComponent(older)}`)).toBe(
+    "1: quickdraw-ui needs Node 22 or newer for this, and this is 20.19.0.\n",
+  );
+  app.write("node_modules/esbuild/package.json", `{ "main": "main.js" }`);
+  app.write("node_modules/esbuild/main.js", `exports.version = "0.25.12";`);
+  expect(await start()).toBe(
+    "1: quickdraw-ui needs esbuild 0.27.0 or newer for this, and this is 0.25.12: npm install --save-dev esbuild@latest\n",
+  );
+  app.remove("node_modules/esbuild");
+  expect(await start()).toMatch(/^A page needs /);
 });

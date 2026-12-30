@@ -1,3 +1,8 @@
+import { once } from "node:events";
+import { mkdirSync, readdirSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { join } from "node:path";
 import * as esbuild from "esbuild";
 import { expect, it, type TestContext, vi } from "vitest";
 import { lineFor } from "#node/esbuild";
@@ -101,4 +106,29 @@ it.concurrent("an app that waits for something says so, and one that leaves some
   expect(await mistakeWith("process.exit();")).toBe(
     "src/app.ts: it waits for something that never comes",
   );
+});
+// Not beside the others, because all of them write their file into the folder that is set here.
+it("nothing is left of it afterwards, neither a line that it has opened nor its file", async (test) => {
+  const { app, mistakeWith } = newApp(test);
+  const own = join(app.folder, "own");
+  mkdirSync(own);
+  vi.stubEnv("TMPDIR", own);
+  let [opened, closed] = [0, 0];
+  const server = createServer((_, response) => {
+    opened += 1;
+    response.once("close", () => (closed += 1));
+    // It never comes to an end.
+    response.flushHeaders();
+  });
+  test.onTestFinished(() => {
+    vi.unstubAllEnvs();
+    server.close();
+    server.closeAllConnections();
+  });
+  await once(server.listen(0, "127.0.0.1"), "listening");
+  const { port } = server.address() as AddressInfo;
+  expect(await mistakeWith(`await fetch("http://127.0.0.1:${port}/");`)).toBe("");
+  expect(opened).toBe(1);
+  await expect.poll(() => closed, { timeout: 10_000 }).toBe(1);
+  expect(readdirSync(own)).toEqual([]);
 });

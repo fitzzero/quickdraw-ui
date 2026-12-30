@@ -2,6 +2,7 @@
 import { once } from "node:events";
 import { createServer, request as ask, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
+import { join, relative } from "node:path";
 import * as esbuild from "esbuild";
 import { afterAll, beforeAll, describe, expect, it, type TestContext, vi } from "vitest";
 import { AppNow, hearsWith } from "#node/app-now";
@@ -300,6 +301,26 @@ it.concurrent("only what belongs to the app begins a build, unless something is 
       now.saved(one),
     ),
   ).toEqual([true, true, true, false, false]);
+});
+it.concurrent("a package that somebody has linked counts as soon as it's another one", async (test) => {
+  const parts = new App({
+    "package.json": `{ "type": "module", "main": "index.ts" }`,
+    "index.ts": `export const soup = "Soup";`,
+  });
+  test.onTestFinished(() => parts.end());
+  const { app, now, made, next } = await newApp(test);
+  app.link("node_modules/parts", parts.folder);
+  app.change("src/dish.ts", `import Drawing`, `import { soup } from "parts";\nimport Drawing`);
+  app.change("src/dish.ts", `tab: "A dish"`, "tab: soup");
+  const [first, page] = [await made(), "src/dish.ts"];
+  parts.change("index.ts", "Soup", "Pancakes");
+  expect(now.saved(relative(app.folder, join(parts.folder, "index.ts")))).toBe(true);
+  const second = await next(first);
+  expect(second.root).toBe(first.root);
+  expect(second.later[page]).not.toBe(first.later[page]);
+  const text = (address = ""): string => Buffer.from(now.files.get(address) ?? "").toString();
+  const [, soup] = /from "([^"]*\/parts-[^"]+)"/.exec(text(second.later[page])) ?? [];
+  expect(text(soup)).toContain("Pancakes");
 });
 it.concurrent("what an app says itself counts from the moment on in which it's there", async (test) => {
   const { app, now, says, made, next } = await newApp(test);

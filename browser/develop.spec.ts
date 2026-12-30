@@ -2,7 +2,7 @@
 // gets, src/node/develop.test.ts asks. Here, somebody has a page open.
 import { expect, type Page } from "playwright/test";
 import { NOBODY, Reader, test } from "./develop";
-import { stops, wheel } from "./waits";
+import { nothingFor, stops, wheel } from "./waits";
 
 test.use({ viewport: { width: 900, height: 600 } });
 
@@ -261,6 +261,21 @@ test("a tab that nobody looks at asks for nothing, and has the newest code once 
   await allIsThere(reader);
   expect(reader.loads).toBe(0);
 });
+test("code that a page has loaded on its own is the new one as well", async ({ copy, reader }) => {
+  const { page } = reader;
+  const saying = (words: string): string =>
+    `Object.assign(globalThis, { said: "${words}" });\nexport {};`;
+  copy.write("src/extra.ts", saying("One"));
+  copy.save(DISH, "const dish: Page", `void import("./extra");\nconst dish: Page`);
+  await inTheMiddle(reader, copy.site);
+  const said = (): Promise<unknown> => page.evaluate(() => (window as { said?: string }).said);
+  await expect.poll(said).toBe("One");
+  // It's no page, so nobody knows how to take in another one. The page loads for that.
+  copy.write("src/extra.ts", saying("Two"));
+  await expect.poll(said).toBe("Two");
+  await allIsThere(reader);
+  expect(reader.loads).toBe(1);
+});
 test("each open page hears of a change by itself", async ({ copy, context, reader }) => {
   const others = [new Reader(await context.newPage()), new Reader(await context.newPage())];
   const all = [reader, ...others];
@@ -285,8 +300,12 @@ test("the program ends and starts again, and the page goes on without a load", a
   copy.save(DISH, FROM, REALLY);
   await expect(page.getByText(SAYS)).toBeVisible();
 
-  // And this one comes while nobody hears of it.
+  // And this one comes while nobody hears of it. A page only asks now and then whether somebody is there again.
   await copy.stop();
+  let asked = 0;
+  page.on("request", () => (asked += 1));
+  await nothingFor(page, 500);
+  expect(asked).toBeLessThan(3);
   copy.save(DISH, REALLY, "`Once more from ${");
   await copy.start(theirs.address);
   await expect(page.getByText("Once more from elsewhere")).toBeVisible();
