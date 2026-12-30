@@ -253,8 +253,9 @@ test("the app can send somebody elsewhere before any page is there", async ({ pa
   await page.addInitScript(() => sessionStorage.setItem("sent away", "yes"));
   const app = await Going.open(page, "/", "The week of ADA");
   await app.isAt("Week 1", "/week");
-  // Nobody has been anywhere else.
+  // Nobody has been anywhere else, or even asked for that page.
   expect(await app.call(({ app: own }) => own.back())).toBe(false);
+  expect(app.times("/all-")).toBe(0);
   expect(app.mistakes).toEqual([]);
 });
 

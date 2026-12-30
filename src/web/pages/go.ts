@@ -98,15 +98,15 @@ export function goIn(
   handsIn(root, on, find, ({ entry }) => void codeOf(entry));
   return {
     begin: () => {
+      const { first } = stage;
       // The player hears of a press before this does. Afterwards, there can be another page.
-      void stage.first.then(() =>
+      void first.then(() =>
         pressesIn(root, on, find, (link) => go(link.href, "goes", link), entries.write),
       );
-      const arrived = arrive(location.href);
-      // This can send somebody elsewhere, such as to a sign-in, and the last one counts. So it comes after the address.
       stop = safely(() => options.follow?.(around.share));
-      // Whoever is sent elsewhere at once sees that one first.
-      return Promise.race([stage.first, arrived.then(() => stage.first)]);
+      // That can have sent somebody elsewhere, such as to a sign-in. Then nobody asks for the page of the address. And whoever is sent
+      // elsewhere right after this sees that page first.
+      return turn ? first : Promise.race([first, arrive(location.href).then(() => first)]);
     },
     share: around.share,
     go,

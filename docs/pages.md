@@ -173,7 +173,7 @@ app.play(document.getElementById("app") as HTMLElement);
 - **Every address has to answer with the same HTML,** because somebody can open each of them, or load it again. `npx vite` does that by itself, and esbuild with `--serve-fallback=index.html`. Many hosts for plain files take a copy of it that is called `404.html`. In there, the address of the script begins with a slash: `src="/main.js"`.
 - **`nowhere` stands at every address that no page has.** For one with any number of parts, such as `/help/a/b/c`, it can look at `here.path` and show another page.
 - **An app below a folder** has that in each of its addresses: `"/shop/dish/[id]"`.
-- **What the pages share lives as long as the app does.** `follow` is its live data. When something has to be there from the first moment on, `start` says how that begins. Any other code changes it with `app.set`.
+- **What the pages share lives as long as the app does.** `follow` is its live data. When something has to be there from the first moment on, `start` says how that begins. Any other code changes it with `app.set`. And when `follow` finds out at once that somebody has to sign in first, `app.replace` sends them there before any other page is asked for.
 - **`play` says when the first page is there,** and gives back the same as [the one for a single page](code.md): `const page = await app.play(element)`.
 - **`skin` can follow from what they share,** `skin: ({ isDark }) => (isDark ? night : day)`, and so can that of one page. For [another look that comes as a wave](looks.md#change-it-while-the-page-is-open), call `page.wear(night, { from })` first, and right after that let `skin` say the same.
 
