@@ -1,0 +1,1 @@
+- **A list that goes on beyond the window has no round corner at the edge of the window.** The engine drew one there, and that cut a few pixels off what stands in the list. The browser never did, so now both look alike.

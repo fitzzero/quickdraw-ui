@@ -30,6 +30,11 @@ export interface Clip {
   readonly right: number;
   readonly bottom: number;
   readonly round: number;
+  /**
+   * The same for whoever draws it. Where only the window cuts off a box, this goes on to where the box ends. Nobody sees that, but
+   * otherwise its round corners would stand at the edge of the window.
+   */
+  readonly drawn?: Clip;
 }
 const NOTHING: Clip = { left: 0, top: 0, right: 0, bottom: 0, round: 0 };
 export class Places {
@@ -58,7 +63,7 @@ export class Places {
       this.data = new Float32Array(at * 2);
       this.data.set(before);
     }
-    const { round, left, top, right, bottom } = clip;
+    const { round, left, top, right, bottom } = clip.drawn ?? clip;
     const size = isMoving ? -scale : scale;
     this.data.set([x, y, round, size, left, top, right, bottom, much, 0, around, 0], at);
     return this.count++;
