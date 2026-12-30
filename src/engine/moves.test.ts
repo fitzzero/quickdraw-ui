@@ -1,6 +1,6 @@
 // Where one sees each row while its list changes. All of it is read from the table of places, so it's what a painter gets.
 import { expect, it } from "vitest";
-import { column, drawing, each, row, screen, text, title } from "#draw/index";
+import { box, column, drawing, each, row, screen, table, text, title } from "#draw/index";
 import { seenAt } from "#engine/beside";
 import { BARE } from "#engine/fixture";
 import type { Part } from "#engine/given";
@@ -481,6 +481,50 @@ it("goes sideways in a list that goes sideways", () => {
     ...[60, -30, -30],
     ...[undefined, undefined, undefined, undefined],
   ]);
+});
+
+const tagsOf = (names: string): object => ({ Tag: each([...names], (name) => name) });
+/** How far each row of a list in the first row of another one still has to go to the side. */
+const glidesIn = (page: Page, outer: string, inner: string): readonly unknown[] => {
+  const [first] = page.listOf(outer).rows;
+  return page.listOf(inner, first).rows.map(({ glide }) => glide?.x);
+};
+it("goes sideways in a row of another list, however far something has pushed that down meanwhile", () => {
+  const Tagged = drawing({
+    Home: screen({ Above: text, All: column({ Run: row.many({ Tag: text.many.wide(20) }) }) }),
+  });
+  const tagged = (Above: string, tags: string): object => ({
+    Above,
+    Run: each([{ id: 1, tags }], (one) => tagsOf(one.tags)),
+  });
+  const page = new Page(Tagged, tagged("One line", "ABC"));
+  // One more line above is as high as a tag is wide.
+  page.show(tagged("So many letters that they need two lines", "CAB"));
+  page.moves.step(0);
+  expect(glidesIn(page, "Run", "Tag")).toEqual([40, -20, -20]);
+});
+
+const Boats = drawing({
+  Home: screen({
+    Boats: table({
+      Boat: row.many({ Name: text, Tags: row({ Space: box.rest, Tag: text.many.wide(20) }) }),
+    }),
+  }),
+});
+it("keeps what stands at the end of a column there when that gets wider, and glides when it stays", () => {
+  const boats = (...all: readonly string[]): object => ({
+    Boat: each(
+      all.map((tags, id) => ({ id, tags })),
+      ({ tags }) => ({ Name: "Ada", ...tagsOf(tags) }),
+    ),
+  });
+  const page = new Page(Boats, boats("AB", "XYZ"));
+  page.show(boats("AB", "XYZVW"));
+  page.moves.step(0);
+  expect(glidesIn(page, "Boat", "Tag")).toEqual([undefined, undefined]);
+  page.show(boats("BA", "XYZVW"));
+  page.moves.step(0);
+  expect(glidesIn(page, "Boat", "Tag")).toEqual([20, -20]);
 });
 
 it("takes along what stands at a box in it, such as an open menu", () => {

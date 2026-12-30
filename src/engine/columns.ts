@@ -42,16 +42,20 @@ export const spanOf = (
 
 /**
  * Which box says how wide a column is. The head counts, also when it says nothing. Only where it has no box, or where there is
- * no head, that's the first row that says something.
+ * no head, that's the first row that says something. Where several boxes of a row share a column, one that is there counts before
+ * those in other states. When none of them is there, the column still stays as it was drawn.
  */
 export function tellersIn(
-  { isThere }: Pick<Part, "isThere">,
+  { list, isThere }: Pick<Part, "list" | "isThere">,
   table: Cell,
   counts: Measured["counts"],
 ): readonly (Cell | undefined)[] {
   const found: (Cell | undefined)[] = [];
   for (const { at, cells, isHead } of table.table?.rows ?? []) {
-    for (const cell of isThere[at] ? cells : []) {
+    // The boxes in a list have numbers of their own, and each of its rows has other states. So nobody asks those.
+    const isAway = (cell: Cell): boolean => list.cells[at]?.rows === undefined && !isThere[cell.at];
+    const own = isThere[at] ? cells : [];
+    for (const cell of [...own.filter((one) => !isAway(one)), ...own.filter(isAway)]) {
       const start = startOf(cell, counts);
       for (let nth = start; nth < start + spanOf(cell, counts); nth++) {
         if (isHead || saidBy(cell) !== undefined) {

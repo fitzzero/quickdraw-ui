@@ -11,11 +11,12 @@ import { changesFor, type Want } from "#board/adjust";
 import { sizesFor } from "#board/as-large";
 import { columnOf, edgesOf } from "#board/columns";
 import { drop } from "#board/drop";
-import { layFirst, pageOf } from "#board/fixture";
+import { layFirst, MEANS, pageOf } from "#board/fixture";
 import { land } from "#board/land";
-import { type Laid, numberOf, pathOf, rectOf } from "#board/lay";
+import { type Laid, layPage, numberOf, pathOf, rectOf } from "#board/lay";
 import { gripsOf, resize } from "#board/resize";
 import { whyIn } from "#board/why";
+import type { Cell } from "#engine/page";
 import { randomTable } from "../../demo/same/random";
 
 const BOATS = `Page: screen, 390 x 844
@@ -196,6 +197,24 @@ it("draws the same lines below every row, because they are about the columns", (
     ...["rest", "rows", "number"],
   ]);
   expect(lines("Page.Boats.Boat")).toEqual(head);
+});
+
+it("makes the box in the head wider that one sees, and not one in another state", () => {
+  const { tree } = pageOf(
+    BOATS.replace(
+      '      "Boat": text\n',
+      '      Short: text "Boat", only in short\n      Long: text "Boat", rest, only in long\n',
+    ),
+  );
+  const laid = layPage(tree, "Page", {
+    ...MEANS,
+    states: new Map([["Page.Boats.Head", { is: "long" }]]),
+  });
+  const cell = laid.page.cells[at(laid, "Page.Boats.Boat.Name")] as Cell;
+  expect(columnOf(laid, cell)).toMatchObject({
+    says: "rest",
+    teller: { path: "Page.Boats.Head.Long" },
+  });
 });
 
 it("puts nothing beside a row, and lets a box keep its side when it gets another place in its row", () => {
