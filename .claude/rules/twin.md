@@ -1,0 +1,42 @@
+---
+paths:
+  - "src/twin/**"
+  - "src/marks/**"
+  - "src/web/*.ts"
+  - "browser/aloud*"
+  - "browser/fields*"
+  - "browser/heard*"
+  - "browser/larger*"
+  - "browser/marks*"
+  - "browser/onward*"
+  - "browser/reach*"
+  - "browser/redrawn*"
+  - "browser/ticks*"
+  - "browser/written*"
+---
+
+# The twin
+
+- **Which field is for many lines, and how high that makes it, only `src/engine/lines.ts` says,** for both layouts and for the board. It's a box with a `<textarea>` in it, so whoever wants the field itself asks `twin.fields.elementAt`, and whoever looks for an `input` wants a `textarea` as well (`isField` in `src/web/focus.ts`).
+- **Words that stand out in a text bring along all that they need** (`src/marks`), as a sketch does. They take their kit from `#marks-kit`, and in a browser that's `src/web/marks-kit.ts`: who writes them into the HTML, and who reads and draws them piece by piece (`src/web/strips.ts`). So an app without any loads nothing of it, and a plain text goes the way it always went. What people type is one more door (`/marks`), and `link` for a drawing brings none of it along: with a second value, it only gives plain data (`src/engine/linked.ts`). Their HTML goes into a page as it is, so only `isMarked` says what counts as such words (`src/engine/marks.ts`): by a symbol, because no JSON from a server can hold one. What they look like, only `src/marks/look.ts` says, for the style sheet and for the engine. And `part.words` has all words without any of that, for whoever hears, finds or counts them. `browser/marks-picture.spec.ts` lays ours onto the browser's.
+- **Any stranger can have written the address of a link,** and all that `marked` gets. So an address only gets into HTML where `isSafe` lets it (`src/twin/says.ts`): for a box in `usedOf`, and for a text in `joined` (`src/marks/words.ts`), through which all such words go. Whether what somebody has typed says another address than it leads to, only `check` in `src/marks/typed.ts` says. It looks at the finished line, as one sees it, because several links can say an address together. And everything in there goes through a line a few times at most, or somebody would send one that takes minutes. A text can have thousands of pieces then. So nobody goes through all of them for each one (`addPatches` in `src/web/strips.ts`, `hasOther` in `src/web/foreign.ts`). `src/marks/links.test.ts` and `browser/marks-links.spec.ts` try to get something past all of that.
+- **A link in a text is no box.** So whoever asks what an element does, or which box it's in, asks `src/web/links.ts`, and finds one with `isLink`. `match` in `src/web/marked.ts` keeps its element while the words around it change, and with that the focus. In a button or a link of the drawing, it's only its words (`marksIn` in `src/engine/given.ts`): whoever reads HTML in which a link stands in another one tears the two apart.
+- **Of a long table, only rows count that somebody has seen.** So a column can get wider while one scrolls, and never narrower. Whatever brings a row into sight ends in `Twin.reach`, which lets the tables look.
+- **A table stands in the box that scrolls it to the side:** the element with `role="table"` is what is in there, because a keyboard can stop at that box, and in a table there may only be rows. Every other box with the class `w` goes down, such as a dialog, or a page with large letters. So whoever wants to know what one sees in such a box asks `Scroller` (`src/web/scroller.ts`), and never goes by the class.
+- **A browser draws a box with `position` after its neighbors.** So the twin only has that where the engine does the same (`isRaised` in `src/engine/page.ts`), and boxes that lie over each other look alike.
+- **Where the focus goes when something goes, only `src/web/onward.ts` says,** for a press of one's own and for what others change. So no other file gives it to a field that has just come. With which step a box has come, `Twin.since` knows, and `src/web/leaving.ts` needs that as well: it says when somebody has left a field. A new way to lose the focus belongs into `browser/onward-walk.ts`, which goes through a page at random.
+- **Nobody follows a row that goes elsewhere, not even their own.** Chrome does when that has the focus, so `moveBefore` in `src/web/focus.ts` takes it back at once. Whoever types in the row goes along, and so does whoever has pressed it with a key (`goAlong` in `src/web/onward.ts`), but only as long as they see it. `browser/ticks.spec.ts` has all hands.
+- **What an arrow does on a page without code, only `stepsFrom` says** (`src/twin/steps.ts`), for whoever tries a page on a board or in the lab. `Trial` beside it keeps what they do there, and knows no browser.
+- **A page whose drawing changes keeps the element of every box that is still there** (`src/web/stay.ts`), with the focus, the cursor and the scrolling. `browser/redrawn.spec.ts` says whether it's still what a new one would be.
+- **What an element says about its box stands in `saidOf`** (`src/twin/says.ts`), once for both: the page as text, and the page that runs. What a field says to a browser beside that stands in `src/twin/field.ts`.
+- **Nobody ever sees a password.** It gets into no HTML, no picture, no message and no check, and `Fields.begin` puts it into its field. So whoever does something with what stands in a field asks `isSecret` first. `browser/fields.spec.ts` looks for one everywhere.
+- **What a browser has filled in, it shows itself** (`Fields.isFilled` in `src/web/fields.ts`), because it tells no script about that before somebody presses something. The style sheet hears it, by an animation that nobody sees (`FILLED` in `src/twin/colors.ts`).
+- **What somebody uses with a press on an element, only `usedAt` says** (`src/web/focus.ts`). On a label, it's what that is for, and the browser presses that once more by itself.
+- **What a box is called for whoever can't see it, `src/engine/heard.ts` says,** and which one says nothing at all. `browser/heard.txt` has all of that for each page of the starter's drawing, as Chrome tells it to a screen reader. Whoever changes a name writes it anew with `bun run test:browser -- heard --project "chromium 1x" --update-snapshots`, and reads what has become of it.
+- **What comes by itself is said in one place, and nobody sees that** (`src/web/aloud.ts`): a note on top, what others write in a chat, and what is wrong with a field. What counts as one, `src/engine/aloud.ts` says for every player. So nothing else has a `role="status"` or an `aria-live`, or somebody would hear it twice.
+- **All letters count from the size that somebody has set** (`src/web/letter-size.ts`), and `larger` in `src/skin/skin.ts` does the sum. What grows with them, `src/engine/grow.ts` says for both layouts. A page that a build has written says the same in letters (`src/twin/ahead.ts`), because nobody can ask before its code comes. So whoever changes one changes the other. `browser/larger.spec.ts` looks at every page and at every look, and `browser/written.spec.ts` holds a written page against the one that runs, and one that puts on larger letters against one that begins with them.
+- **With larger letters, a page scrolls as a whole, and what scrolls in it keeps some room** (`src/engine/around.ts`). So other boxes scroll then, and a page that gets letters of another size is written anew (`Sheets.keeps`). `browser/reach.spec.ts` goes to everything on each page, on small phones and with very large letters.
+- **Once somebody else writes into the HTML, the browser draws the page** (`src/web/foreign.ts`), as with a translator. From then on, we only write what is new, and never what an element says otherwise than we would.
+- **In a contrast theme, all shadows are gone, and our edges are shadows.** `src/twin/contrast.ts` draws them once more as outlines. So a new kind of box that one has to see there belongs into it.
+- **HTML that a build has written says which version did, and for which drawing** (`src/twin/made.ts`). With another one, `play` writes the page anew. So nobody has to think of old HTML when they change ours.
+- **No CSS rule such as `* ~ *`.** With one, a browser looks at the whole page again for every new row.
