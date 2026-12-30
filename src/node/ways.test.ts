@@ -8,7 +8,7 @@ import { expect, it, type TestContext, vi } from "vitest";
 import { lineFor } from "#node/esbuild";
 import { App, SEVERAL } from "#node/fixture";
 import { valuesOf } from "#node/found";
-import { type Said, saidIn } from "#node/ways";
+import { type OnePage, pagesIn, type Said, saidIn } from "#node/ways";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -17,7 +17,13 @@ function newApp({ onTestFinished }: TestContext) {
   const app = new App(SEVERAL);
   onTestFinished(() => app.end());
   const says = (file = "src/app.ts"): Promise<Said> =>
-    saidIn(esbuild, app.folder, file, valuesOf({}, "development"));
+    saidIn({ esbuild, folder: app.folder, define: valuesOf({}, "development") }, file);
+  /** What each page says, by its path. The one that stands at all others has none. */
+  const pages = async (...later: readonly string[]): Promise<ReadonlyMap<string, OnePage>> => {
+    const asked = { esbuild, folder: app.folder, define: valuesOf({}, "production") };
+    const said = await pagesIn(asked, "src/app.ts", later);
+    return new Map(said.pages.map((page) => [page.path ?? "nowhere", page]));
+  };
   /** The mistake, in one line. */
   const mistake = (file?: string): Promise<string> =>
     says(file).then(
@@ -34,7 +40,7 @@ function newApp({ onTestFinished }: TestContext) {
       app.write("src/app.ts", before);
     }
   };
-  return { app, says, mistake, mistakeWith };
+  return { app, says, pages, mistake, mistakeWith };
 }
 
 it.concurrent("an app says which pages it has, and the color of its ground, without the code of any page", async (test) => {
@@ -73,6 +79,25 @@ it.concurrent("a mistake says its line in the app's own code", async (test) => {
   expect(await mistakeWith(`import { all } from "./around";\nconsole.log(all);`)).toBe(
     "src/around.ts:2: Cannot read properties of undefined (reading 'length')",
   );
+});
+it.concurrent("somebody can also throw what is no error, and one still reads what that was", async (test) => {
+  const { mistakeWith } = newApp(test);
+  const all: readonly (readonly [line: string, says: string])[] = [
+    [`throw "bad";`, "bad"],
+    [`await Promise.reject("bad");`, "bad"],
+    ["throw { code: 5 };", "{ code: 5 }"],
+    ["throw null;", "null"],
+    ["throw undefined;", "undefined"],
+    ["throw () => 1;", "() => 1"],
+    // It can also come later, while the app still waits for something.
+    [
+      `setTimeout(() => { throw "late"; }); await new Promise((then) => setTimeout(then, 5000));`,
+      "late",
+    ],
+  ];
+  for (const [line, says] of all) {
+    expect(await mistakeWith(line), line).toBe(`src/app.ts: ${says}`);
+  }
 });
 it.concurrent("without an `app` in it, the line says what is missing", async (test) => {
   const { app, mistake } = newApp(test);
@@ -131,4 +156,69 @@ it("nothing is left of it afterwards, neither a line that it has opened nor its 
   expect(opened).toBe(1);
   await expect.poll(() => closed, { timeout: 10_000 }).toBe(1);
   expect(readdirSync(own)).toEqual([]);
+});
+
+it.concurrent("each page says what stands in the tab before anybody has opened it, and which file has its code", async (test) => {
+  const { app, pages } = newApp(test);
+  app.change(
+    "src/dish.ts",
+    `tab: "A dish"`,
+    "tab: ({ id, here }: { id: string; here: { path: string } }) => `${id} at ${here.path}`",
+  );
+  // One page can also stand in the place of another one, and then it's that one's.
+  app.change(
+    "src/nowhere.ts",
+    "export default page;",
+    `const other: Page = { tab: "Oh", show: () => page };\nexport default other;`,
+  );
+  const all = await pages("src/home.ts", "src/dish.ts", "src/nowhere.ts", "src/drawing.ts");
+  expect([...all.values()]).toEqual([
+    { path: "/", file: "src/home.ts", title: "Dishes" },
+    { path: "/dish/new", file: "src/home.ts", title: "Dishes" },
+    { path: "/dish/[id]", file: "src/dish.ts", title: "[id] at /dish/%5Bid%5D" },
+    { path: undefined, file: "src/nowhere.ts", title: "Not found" },
+  ]);
+});
+it.concurrent("finds a page by whichever name its file hands it out", async (test) => {
+  const { app, pages } = newApp(test);
+  app.change("src/dish.ts", "export default page;", "export { page as dish };");
+  app.change(
+    "src/app.ts",
+    `() => import("./dish")`,
+    `() => import("./dish").then(({ dish }) => ({ default: dish }))`,
+  );
+  const { "/dish/[id]": dish, "/": home } = Object.fromEntries(await pages("src/dish.ts"));
+  expect(dish).toMatchObject({ file: "src/dish.ts", title: "A dish" });
+  // Nobody has named the file of this one.
+  expect(home).toMatchObject({ file: undefined, title: "Dishes" });
+});
+it.concurrent("a page that needs a browser for its title only has none, and all others have theirs", async (test) => {
+  const { app, pages } = newApp(test);
+  const start = `start: () => ({ me: localStorage.getItem("me") }),\n  show:`;
+  app.change("src/dish.ts", "show:", start);
+  app.write(
+    "src/week.ts",
+    app.read("src/home.ts").replace("const page", "document.title;\nconst page"),
+  );
+  app.write(
+    "src/call.ts",
+    app
+      .read("src/home.ts")
+      .replace("const page", "await new Promise(() => undefined);\nconst page"),
+  );
+  app.change(
+    "src/app.ts",
+    `"/":`,
+    `"/week": () => import("./week"), "/call": () => import("./call"), "/":`,
+  );
+  const all = await pages("src/home.ts", "src/dish.ts", "src/week.ts", "src/call.ts");
+  const whyOf = (path: string): string => lineFor(all.get(path)?.wrong, "somewhere");
+  expect(whyOf("/dish/[id]")).toMatch(/^src\/dish\.ts:5: .*(?:localStorage|'getItem')/);
+  expect(whyOf("/week")).toBe("src/week.ts:5: document is not defined");
+  expect(whyOf("/call")).toBe("src/app.ts: it waits for something that never comes");
+  expect(all.get("/")).toEqual({ path: "/", file: "src/home.ts", title: "Dishes" });
+  // What all pages share can need one as well.
+  app.change("src/app.ts", "{ nowhere:", `{ start: () => ({ me: document.cookie }), nowhere:`);
+  const titles = Array.from((await pages()).values(), ({ title }) => title);
+  expect(titles.filter((title) => title !== undefined)).toEqual([]);
 });

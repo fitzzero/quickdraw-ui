@@ -3,7 +3,7 @@
 // (answers.ts). So one place says it, and an app adds its own lines in files of the same names in `public`.
 import { MADE_IN } from "#node/found";
 import { hasWord, type Reader, readerOf, SITE } from "#node/reader";
-import { nameOf, partsOf } from "#web/pages/address";
+import { nameOf, partsOf, waysOf } from "#web/pages/address";
 
 /** A host reads them, and never sends one. */
 export const [HEADERS, REDIRECTS] = ["_headers", "_redirects"] as const;
@@ -63,20 +63,22 @@ function lineFor(way: string): Redirect {
   return { from: asked(`/${from.join("/")}`), to, status: 200 };
 }
 /**
- * Which address has which page, where the name of its file doesn't say it. `ways` are those of all pages, the one that says more first, and
- * `others` are the addresses of all files that are no page.
+ * Which address has which page, where the name of its file doesn't say it. `paths` are those of all pages, and `others` the addresses of all
+ * files that are no page.
  */
 export function redirectsFor(
-  ways: readonly string[],
+  paths: readonly string[],
   others: readonly string[] = [],
   own = "",
 ): string {
-  const isOpen = (way: string): boolean => partsOf(way).some((part) => nameOf(part) !== undefined);
-  const open = ways.filter(isOpen).map(lineFor);
+  // The one that says more comes first.
+  const ways = waysOf(Object.fromEntries(paths.map((path) => [path, path])));
+  const isOpen = (path: string): boolean => partsOf(path).some((part) => nameOf(part));
+  const open = ways.flatMap(({ path }) => (isOpen(path) ? [lineFor(path)] : []));
   const readers = open.map(({ from }) => readerOf(from));
   const isTaken = (path: string): boolean => readers.some((read) => read(path) !== undefined);
   // A line counts before a file. So whatever has a name of its own at such an address gets a line as well, and that one comes first.
-  const named = [...ways.filter((way) => !isOpen(way)), ...others];
+  const named = [...ways.flatMap(({ path }) => (isOpen(path) ? [] : [path])), ...others];
   const fixed = named
     .map((path) => ({ from: asked(path), to: written(path), status: 200 }))
     .filter(({ from }) => isTaken(from));

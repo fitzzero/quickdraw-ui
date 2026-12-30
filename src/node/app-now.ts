@@ -5,6 +5,7 @@ import { Bundles, type Made as Bundled, nameFor, withLately } from "#node/bundle
 import { type Esbuild, type Given, KNOWN, lineFor, MAIN, type Values } from "#node/esbuild";
 import { environmentIn, findIn, type Found, PLACES, valuesOf } from "#node/found";
 import { askedIn, htmlOf, withFirst } from "#node/html";
+import { withoutEnding } from "#node/lists";
 import { isHalfWritten, Live } from "#node/live";
 import { type Said, saidIn } from "#node/ways";
 import { type Way, waysOf, wordsIn } from "#web/pages/address";
@@ -18,6 +19,10 @@ interface All extends Bundled {
   readonly found: Found;
   /** Nothing, for an app without pages. */
   readonly said: Said | undefined;
+  /**
+   * What stands where, as in the finished files: the one that says more comes first, whether it's a page or a document of its own. That one
+   * names its file, and a page of the app has none.
+   */
   readonly ways: readonly Way<string>[];
 }
 /** What runs first in a page. What the app says there itself comes after that, because our script in the page has to know the app first. */
@@ -71,7 +76,9 @@ export class AppNow {
     const made = await this.bundles.make();
     this.keep(made);
     const said = await this.said(found, made, values);
-    const ways = waysOf(Object.fromEntries((said?.paths ?? []).map((path) => [path, path])));
+    const pages = (said?.paths ?? ["/"]).map((path) => [path, ""] as const);
+    const documents = found.documents.map(({ path, entry }) => [path, entry] as const);
+    const ways = waysOf(Object.fromEntries([...pages, ...documents]));
     return { ...made, found, said, ways };
   }
   /** An open page has to load for another app. So that runs here first: with a mistake in there, nothing of the page would stay. */
@@ -82,7 +89,7 @@ export class AppNow {
       return undefined;
     }
     const isSame = last?.own.at.get(MAIN) === own.at.get(MAIN);
-    return isSame && last?.said ? last.said : saidIn(esbuild, folder, app, values);
+    return isSame && last?.said ? last.said : saidIn({ esbuild, folder, define: values }, app);
   }
   private keep({ own, packages }: Bundled): void {
     const { files } = this;
@@ -150,10 +157,8 @@ export class AppNow {
     await this.live.now();
     const { last } = this.live;
     // A host for plain files has a document at the name of its file as well.
-    const document = [path, path.replace(/(?:\/index)?\.html$/, "")].flatMap(
-      (one) => fits(last?.found.documents, one) ?? [],
-    )[0];
-    const made = this.made(document?.entry ?? "");
+    const way = fits(last?.ways, path) ?? fits(last?.found.documents, withoutEnding(path));
+    const made = this.made(way?.entry ?? "");
     const json = JSON.stringify(made).replaceAll("<", "\\u003c");
     const first = `<script id="${MADE_ID}" type="application/json">${json}</script>
     <script src="${CHANGES}.js"></script>\n    `;
@@ -162,9 +167,7 @@ export class AppNow {
       const empty = "<!doctype html><title>One moment</title><body></body>";
       return { html: withFirst(empty, first), isPage: true };
     }
-    const isPage = last.said ? fits(last.ways, path) !== undefined : path === "/";
-    const html = withFirst(htmlNow(made.of, last), first);
-    return { html, isPage: isPage || document !== undefined };
+    return { html: withFirst(htmlNow(made.of, last), first), isPage: way !== undefined };
   }
 }
 const htmlNow = (of: string, { own: { at }, found, said }: All): string =>

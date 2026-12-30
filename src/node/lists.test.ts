@@ -12,7 +12,8 @@ it("each page stands where any host finds it", () => {
   ]);
 });
 it("an address that can be anything has a line, and so has whatever has a name of its own beside it", () => {
-  expect(redirectsFor(WAYS)).toBe(`/dish/new /dish/new 200
+  // In whichever order somebody has written them.
+  expect(redirectsFor([...WAYS].reverse())).toBe(`/dish/new /dish/new 200
 /dish/:a /dish/any 200
 /dish/:a/pictures/:b /dish/any/pictures/any 200
 `);

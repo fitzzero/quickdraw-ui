@@ -115,9 +115,19 @@ const withAt = (html: string, more: string, at: number): string =>
 /** Puts something into the head, before whatever is a script there. */
 export const withFirst = (html: string, first: string): string =>
   withAt(html, first, placeOf(html, /<script\b|<\/head\b|<body\b|<div\b/i));
+const HEAD_ENDS = /<\/head\b|<body\b|<div\b/i;
+/** The HTML with this in the browser's tab. A picture in the page can have a title as well, and that one stays. */
+export function withTitle(html: string, title: string): string {
+  const says = `<title>${title.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</title>`;
+  const [at, end] = [placeOf(html, /<title\b/i), placeOf(html, HEAD_ENDS)];
+  if (at < 0 || (end >= 0 && end < at)) {
+    return withLast(html, `  ${says}\n  `);
+  }
+  return html.slice(0, at) + html.slice(at).replace(/<title\b[^>]*>[\s\S]*?<\/title>/i, () => says);
+}
 /** Puts something at the end of the head. */
 export const withLast = (html: string, last: string): string =>
-  withAt(html, last, placeOf(html, /<\/head\b|<body\b|<div\b/i));
+  withAt(html, last, placeOf(html, HEAD_ENDS));
 
 /** What the HTML files of an app ask for. What its pages begin with isn't in there, because an HTML can also leave that to us. */
 export function askedIn({ folder, app, main, html, documents }: Found): readonly string[] {

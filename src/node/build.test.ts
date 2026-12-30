@@ -1,4 +1,5 @@
 // The finished files, for the app of docs/develop.md and for some that have more. browser/finished.spec.ts opens them.
+import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import * as esbuild from "esbuild";
@@ -41,12 +42,21 @@ const askedBy = (html: string): readonly string[] =>
     ([, tag, address]) => `${tag} ${address}`,
   );
 
+/** What stands in the browser's tab before any script runs. */
+const titleOf = (file: string): string | undefined =>
+  /<title[^>]*>(.*?)<\/title>/.exec(text(file))?.[1];
+
 it("makes files of the app in the docs, and each address in there has one", async () => {
   begin(DOCS);
-  const { first, later, doubts } = await build();
+  const { pages, doubts } = await build();
   expect(doubts).toEqual([]);
-  expect(made().filter((file) => !file.startsWith("assets/"))).toEqual(["404.html", "index.html"]);
-  expect(text("404.html")).toBe(text("index.html"));
+  expect(made().filter((file) => !file.startsWith("assets/"))).toEqual([
+    ...["404.html", "_headers", "_redirects", "about.html", "dish/any.html", "index.html"],
+  ]);
+  expect(["index.html", "about.html", "dish/any.html", "404.html"].map(titleOf)).toEqual([
+    ...["Dishes", "About", "A dish", "Not found"],
+  ]);
+  expect(text("_redirects")).toBe("/dish/:a /dish/any 200\n");
   const asked = askedBy("index.html");
   expect(asked).toEqual([
     expect.stringMatching(/^script \/assets\/main-\w+\.js$/),
@@ -58,24 +68,117 @@ it("makes files of the app in the docs, and each address in there has one", asyn
   // What only somebody who develops needs is in none of them.
   const all = made().map(text).join("\n");
   expect(all).not.toMatch(/lately|develops|quickdraw-ui-made/);
-  // docs/develop.md says how large it is.
+  // All pages stand in one file, so each of them needs as much. docs/develop.md says how much that is.
+  expect(pages.map(({ page }) => page)).toEqual(["/", "/about", "/dish/[id]", "nowhere"]);
+  const [{ first, later } = { first: 0, later: 0 }] = pages;
+  expect(new Set(pages.map((one) => `${one.first} ${one.later}`)).size).toBe(1);
   const says = /needs (\S+) KB, and (\S+) KB come later/.exec(
     readFileSync("docs/develop.md", "utf8"),
   );
   expect(Math.abs(first - Number(says?.[1])), `it's ${first.toFixed(1)}`).toBeLessThan(4);
   expect(Math.abs(later - Number(says?.[2])), `it's ${later.toFixed(1)}`).toBeLessThan(2);
 });
-it("the code of each page has a file of its own, and nobody downloads it before", async () => {
+/** A page with this much more in it: random letters, which nobody can pack. */
+const heavy = (page: string, letters: number): string =>
+  `${page}\nconsole.log("${randomBytes(letters).toString("base64url").slice(0, letters)}");`;
+it("each page names its own code, and nobody downloads that of another one", async () => {
+  begin({ ...SEVERAL, "src/dish.ts": heavy(SEVERAL["src/dish.ts"] ?? "", 30_000) });
+  const { pages } = await build();
+  const codeOf = (page: string): string =>
+    made().find((file) => new RegExp(`^assets/${page}-\\w+\\.js$`).test(file)) ?? "none";
+  const all = ["home", "dish", "nowhere"].map(codeOf);
+  const namesOf = (file: string): readonly boolean[] =>
+    all.map((one) => text(file).includes(`/${one}"`));
+  expect(["index.html", "dish/new.html", "dish/any.html", "404.html"].map(namesOf)).toEqual([
+    ...[
+      [true, false, false],
+      [true, false, false],
+      [false, true, false],
+      [false, false, true],
+    ],
+  ]);
+  // What only another page needs is no part of what comes later: it comes when somebody goes there.
+  const [home, own, dish] = pages.map(({ first, later }) => [first, later] as const);
+  expect([home, pages[3]?.later]).toEqual([own, home?.[1]]);
+  const more = (dish?.[0] ?? 0) - (home?.[0] ?? 0);
+  expect([more > 20, more < 25]).toEqual([true, true]);
+  expect(dish?.[1]).toBe(home?.[1]);
+});
+it("every script that a page begins with is named in its HTML, with all that it imports", async () => {
   begin(SEVERAL);
-  const { first } = await build();
-  const pages = made().filter((file) => /^assets\/(?:home|dish|nowhere)-\w+\.js$/.test(file));
-  expect(pages).toHaveLength(3);
-  pages.forEach((file) => expect(text("index.html")).not.toContain(file));
+  await build();
+  for (const file of made().filter((one) => one.endsWith(".html"))) {
+    const named = askedBy(file).map((one) => one.replace(/^\w+ /, ""));
+    for (const address of named) {
+      const imports = text(address.slice(1)).matchAll(/(?:from|import)\s*"\.\/([^"]+)"/g);
+      for (const [, one] of imports) {
+        expect(named, `${file} → ${address}`).toContain(`/assets/${one}`);
+      }
+    }
+    expect(new Set(named).size, file).toBe(named.length);
+  }
+});
+it("a page that needs a browser for its title has none in its HTML, and one line says why", async () => {
   begin({
     ...SEVERAL,
-    "src/dish.ts": `${SEVERAL["src/dish.ts"]}\nconsole.log("${"0123456789".repeat(9)}");`,
+    "src/dish.ts": (SEVERAL["src/dish.ts"] ?? "").replace(
+      "show:",
+      "start: () => ({ me: document.cookie }), show:",
+    ),
+    "src/nowhere.ts": (SEVERAL["src/nowhere.ts"] ?? "").replace(
+      `tab: "Not found"`,
+      `tab: "Not <b>here</b> & now"`,
+    ),
   });
-  expect((await build()).first).toBeCloseTo(first, 2);
+  expect((await build()).doubts).toEqual([
+    "src/dish.ts:5: document is not defined. So the HTML of /dish/[id] has no title until its script runs",
+  ]);
+  expect(["dish/any.html", "404.html"].map(titleOf)).toEqual([
+    "",
+    "Not &lt;b>here&lt;/b> &amp; now",
+  ]);
+  // With an HTML of its own, what stands in there stays.
+  app.write(
+    "index.html",
+    `<!doctype html><title lang="de">Essen</title><div id="app"><svg><title>A pan</title></svg></div>`,
+  );
+  await build();
+  expect(["dish/any.html", "index.html"].map(titleOf)).toEqual(["Essen", "Dishes"]);
+  expect(text("index.html")).toContain("<title>A pan</title>");
+  app.write("index.html", `<!doctype html><div id="app"><svg><title>A pan</title></svg></div>`);
+  await build();
+  expect(titleOf("index.html")).toBe("Dishes");
+  expect(text("index.html")).toContain("<title>A pan</title>");
+});
+it("the app's own lines get into both lists, and one hears of those that nobody can read", async () => {
+  const many = Array.from({ length: 101 }, (_, k) => `/a${k}/:b /about 301`);
+  begin({
+    ...SEVERAL,
+    "public/_headers": "/*\n  ! Referrer-Policy\n/sw.js\n  Cache-Control: no-cache",
+    "public/_redirects": ["/old /dish/new 301", "/api/* https://api.test/:splat 200", ...many].join(
+      "\n",
+    ),
+    ...{ "public/robots.txt": "Allow: /", "public/board/[id].html": "<title>A board</title>" },
+  });
+  expect((await build()).doubts).toEqual([
+    "public/_redirects: no host can do what this says: /api/* https://api.test/:splat 200",
+    `_redirects: Cloudflare reads 100 lines from the first one with a ":" or a "*" on, and leaves out the last 4, from "/a100/:b /about 301" on`,
+  ]);
+  expect(text("_redirects").split("\n").at(0)).toBe("/old /dish/new 301");
+  expect(text("_redirects")).toMatch(
+    /\n\/dish\/new \/dish\/new 200\n\/board\/:a \/board\/any 200\n\/dish\/:a \/dish\/any 200\n$/,
+  );
+  expect(text("_headers")).not.toContain("Referrer-Policy");
+  expect(text("_headers")).toMatch(
+    /\/assets\/\*\n {2}Cache-Control: .*immutable\n\/sw\.js\n {2}Cache-Control: no-cache\n$/,
+  );
+  // A page at the first part of an address takes no file its place.
+  app.change("src/app.ts", `"/dish/[id]":`, `"/[name]":`);
+  app.write("public/_redirects", "");
+  await build();
+  expect(text("_redirects")).toBe(
+    "/robots.txt /robots.txt 200\n/board/:a /board/any 200\n/:a /any 200\n",
+  );
 });
 it("the app's own file for that runs first, also when its package.json says that nothing in it does", async () => {
   const main = `import { app } from "./app";\napp.play(document.getElementById("own")!);\nconsole.log("It runs");`;
@@ -127,7 +230,8 @@ it("what lies in `public` goes along, and an HTML file in there is a document of
   });
   await build();
   expect(made()).toEqual(expect.arrayContaining(["robots.txt", ".well-known/a/b", "paper.svg"]));
-  const asked = askedBy("board/[id].html");
+  const asked = askedBy("board/any.html");
+  expect(made()).not.toContain("board/[id].html");
   expect(asked).toEqual([
     expect.stringMatching(/^link \/assets\/board-\w+\.css$/),
     expect.stringMatching(/^script \/assets\/board-\w+\.js$/),
@@ -137,8 +241,8 @@ it("what lies in `public` goes along, and an HTML file in there is a document of
     made().find((file) => /^assets\/ink-\w+\.png$/.test(file)),
   ];
   expect(text(style).replaceAll('"', "")).toContain(`url(/paper.svg),url(/${ink})`);
-  // A host sends this one for each address of the app, so it's always the app's.
-  expect(text("404.html")).toBe(text("index.html"));
+  // A host sends this one for each address that it doesn't have, so it's always the app's.
+  expect(titleOf("404.html")).toBe("Not found");
   app.write("public/index.html", "<title>The front</title>");
   await build();
   expect([text("index.html"), text("404.html").includes("/assets/main-")]).toEqual([
@@ -148,13 +252,16 @@ it("what lies in `public` goes along, and an HTML file in there is a document of
 });
 it("one page without addresses is its index.html, and nothing stands in for what isn't there", async () => {
   begin(SMALL);
-  const { first, later } = await build();
-  expect(made().filter((file) => !file.startsWith("assets/"))).toEqual(["index.html"]);
+  const { pages } = await build();
+  expect(made().filter((file) => !file.startsWith("assets/"))).toEqual(["_headers", "index.html"]);
   expect(askedBy("index.html")[0]).toMatch(/\/assets\/main-\w+\.js$|\/assets\/chunk-/);
-  expect([first > 40, later > 20]).toEqual([true, true]);
+  expect(pages.map(({ page, first, later }) => [page, first > 40, later > 20])).toEqual([
+    ["/", true, true],
+  ]);
   begin({ "index.html": "<!doctype html><title>Only words</title>" });
-  expect(await build()).toEqual({ first: 0, later: 0, doubts: [] });
-  expect(made()).toEqual(["index.html"]);
+  expect(await build()).toEqual({ pages: [{ page: "/", first: 0, later: 0 }], doubts: [] });
+  expect(made()).toEqual(["_headers", "index.html"]);
+  expect(text("index.html")).toBe("<!doctype html><title>Only words</title>");
 });
 
 it("a folder with something else in it stays", async () => {
@@ -176,6 +283,18 @@ it("a folder with something else in it stays", async () => {
   expect(text("index.html")).not.toBe("old");
   // Whoever publishes the folder with git keeps what they have published.
   expect(text(".git/HEAD")).toBe("ref: refs/heads/pages");
+});
+it("an app without a page at its very front still knows its own folder", async () => {
+  begin(SEVERAL);
+  await build();
+  // As for one below a folder of a site.
+  app.change("src/app.ts", `"/":`, `"/shop":`);
+  await build();
+  expect(made().filter((file) => file.endsWith(".html"))).toEqual([
+    ...["404.html", "dish/any.html", "dish/new.html", "shop.html"],
+  ]);
+  await build();
+  expect(made()).toContain("shop.html");
 });
 it("with a mistake it says all of them, and what was there before stays", async () => {
   begin(SEVERAL);

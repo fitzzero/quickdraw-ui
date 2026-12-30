@@ -129,6 +129,8 @@ describe("with the app's own server behind it", () => {
     ["/board/7", "text/html", { status: 200, type: HTML }],
     ["/lab", "text/html", { status: 200, type: HTML }],
     ["/lab.html", "text/html", { status: 200, type: HTML }],
+    ["/dish/new.html", "text/html", { status: 200, type: HTML }],
+    ["/about.html", "text/html", { status: 404, type: HTML }],
     // The app's own server, with all that it says.
     ["/api/dishes", "application/json", { status: 200, type: "application/json", text: "[]" }],
     ["/dish/2", "application/json", { status: 200, type: "application/json", text: "[]" }],
@@ -371,6 +373,21 @@ it.concurrent("an app of one page has only its HTML, and each change of its code
   expect(second.root).not.toBe(first.root);
   save("index.html", "Dinner", "Supper");
   expect((await next(second)).root).not.toBe(second.root);
+});
+it.concurrent("the address that says more counts, whether a page or a document stands there, as in the finished files", async (test) => {
+  const { made } = await newApp(test, {
+    ...FILES,
+    ...{
+      "public/dish/[id]/print.html": "<title>Print</title>",
+      "public/dish/best.html": "<title>Best</title>",
+    },
+    "src/app.ts": (SEVERAL["src/app.ts"] ?? "").replace("/dish/new", "/board/new"),
+  });
+  const of = async (path: string): Promise<string> => (await made(path)).of;
+  expect([await of("/board/new"), await of("/board/7")]).toEqual(["", "public/board/[id].html"]);
+  expect([await of("/dish/best"), await of("/dish/7"), await of("/dish/7/print")]).toEqual([
+    ...["public/dish/best.html", "", "public/dish/[id]/print.html"],
+  ]);
 });
 it.concurrent("a document that somebody has open hears of its own code only", async (test) => {
   const { made, save, next, now } = await newApp(test, FILES);

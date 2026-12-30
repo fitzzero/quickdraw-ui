@@ -3,7 +3,7 @@ import { realpathSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { AppNow, hearsWith } from "#node/app-now";
 import { behind } from "#node/behind";
-import { buildApp } from "#node/build";
+import { buildApp, type Weight } from "#node/build";
 import { Develop } from "#node/develop";
 import { type Esbuild, linesFor } from "#node/esbuild";
 import { isHere, listen } from "#node/listening";
@@ -125,12 +125,21 @@ async function develop({ esbuild, folder, version }: Asked, asked: Said): Promis
   console.log(`quickdraw-ui ${version} shows the app at ${addresses.join(" and ")}`);
   follow(app, folder);
 }
+const inKb = (size: number): string => `${size.toFixed(1)} KB`;
+/** One line for each page, or a single one when all of them are as large. */
+function sizesOf(pages: readonly Weight[]): readonly string[] {
+  const sizeOf = ({ first, later }: Weight): string =>
+    `${inKb(first)}${later > 0 ? `, and ${inKb(later)} come later` : ""}`;
+  const [one = "", ...others] = new Set(pages.map(sizeOf));
+  const longest = Math.max(...pages.map(({ page }) => page.length));
+  return others.length === 0
+    ? [`A page needs ${one}.`]
+    : pages.map((page) => `${page.page.padEnd(longest)}  ${sizeOf(page)}`);
+}
 async function build({ esbuild, folder }: Asked): Promise<void> {
-  const { first, later, doubts } = await buildApp({ esbuild, folder, environment: process.env });
+  const { pages, doubts } = await buildApp({ esbuild, folder, environment: process.env });
   doubts.forEach((line) => console.warn(line));
-  const inKb = (size: number): string => `${size.toFixed(1)} KB`;
-  const after = later > 0 ? `, and ${inKb(later)} come later` : "";
-  console.log(`A page needs ${inKb(first)}${after}.`);
+  console.log(sizesOf(pages).join("\n"));
 }
 
 /** Does what somebody has asked for, and says with which number the program ends. While it listens, it doesn't end by itself. */
