@@ -1,0 +1,103 @@
+// A table on a page that scrolls around it, and one that somebody has scrolled to the side: whoever reads something there still sees it
+// at the same place, whatever comes into the table elsewhere.
+import { expect, type Locator, type Page, test } from "playwright/test";
+import { onScreen } from "./pictures";
+import { runApp } from "./run-app";
+import type { State, TableApp } from "./table-app";
+import { bringLines, linesOf, NOTHING } from "./table-lines";
+import { quiet } from "./waits";
+
+type Rows = State["rows"];
+type Hatch = Window & { app: TableApp };
+const [DESK, PHONE] = [
+  [1180, 700],
+  [390, 844],
+] as const;
+const WEEKS = Array.from({ length: 12 }, (_, k) => `Week ${k + 1}`);
+const rowsOf = (count: number): Rows =>
+  Array.from({ length: count }, (_, id) => ({ id, who: `Person ${id + 1}`, says: "On time" }));
+const runs = (page: Page): Locator => page.getByRole("table", { name: "Runs" });
+/** The box around the table that goes up and down. That's the page. */
+const around = (page: Page): Locator => page.locator("#app .v").first();
+const side = (page: Page): Locator => runs(page).locator(".w");
+
+async function open(page: Page, size: readonly [number, number], state: Partial<State>) {
+  page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
+  await bringLines(page);
+  await page.setViewportSize({ width: size[0], height: size[1] });
+  await runApp(page, "table-app.ts", size, false);
+  await change(page, state);
+}
+async function change(page: Page, state: Partial<State>): Promise<void> {
+  await page.evaluate((to) => (window as unknown as Hatch).app.set(() => to), state);
+  await onScreen(page);
+  await quiet(page);
+}
+/** Where the words are in the window, from the left and from the top. */
+const placeOf = async (one: Locator): Promise<readonly [number, number]> => {
+  const { x = 0, y = 0 } = (await one.boundingBox()) ?? {};
+  return [x, y];
+};
+
+for (const [name, size] of [
+  ["a desk", DESK],
+  ["a phone", PHONE],
+] as const) {
+  test(`a long table further down a page lines up when somebody gets there on ${name}`, async ({
+    page,
+  }) => {
+    await open(page, size, { isLow: true, rows: rowsOf(1000), weeks: WEEKS.slice(0, 2) });
+    // Nobody has seen a row yet, so only the head has said how wide it wants to be.
+    await expect(page.getByText("Person 1", { exact: true })).not.toBeInViewport();
+    await around(page).evaluate((view) => view.scrollBy(0, 2400));
+    await onScreen(page);
+    await quiet(page);
+    const { head, rows, off } = await linesOf(runs(page));
+    expect(rows).toBeGreaterThan(10);
+    expect(off).toBeLessThan(NOTHING);
+    // All of "Person 23" has room, and that's wider than "Name".
+    expect(head[0]?.[1] ?? 0).toBeGreaterThan(60);
+    const words = runs(page).getByRole("row").nth(12).getByRole("cell").first();
+    expect(await words.evaluate((one) => one.scrollWidth - one.clientWidth)).toBeLessThanOrEqual(1);
+  });
+}
+test("whoever reads a row in a page that scrolls stays there when one above gets higher", async ({
+  page,
+}) => {
+  await open(page, DESK, { rows: rowsOf(60), weeks: WEEKS.slice(0, 2) });
+  const read = page.getByText("Person 40", { exact: true });
+  await read.evaluate((one) => one.scrollIntoView({ block: "center" }));
+  await onScreen(page);
+  const [, before] = await placeOf(read);
+  const higher = rowsOf(60).map((one) =>
+    one.id === 2 ? { ...one, says: "Late\nagain\nand\nagain" } : one,
+  );
+  await change(page, { rows: higher });
+  const [, now] = await placeOf(read);
+  expect(Math.abs(now - before)).toBeLessThan(1);
+  // And when some above go.
+  await change(page, { rows: higher.slice(5) });
+  expect(Math.abs((await placeOf(read))[1] - before)).toBeLessThan(1);
+});
+test("whoever has scrolled a table to the side stays at their column when one before it gets wider, comes or goes", async ({
+  page,
+}) => {
+  await open(page, PHONE, { above: 2, rows: rowsOf(20), weeks: WEEKS });
+  const read = runs(page).getByText("Week 7", { exact: true });
+  await side(page).evaluate((view) => view.scrollBy(500, 0));
+  await onScreen(page);
+  const [before] = await placeOf(read);
+  expect(before).toBeGreaterThan(0);
+  expect(before).toBeLessThan(300);
+  const offAfter = async (state: Partial<State>): Promise<number> => {
+    await change(page, state);
+    return Math.abs((await placeOf(read))[0] - before);
+  };
+  const longer = rowsOf(20).map((one) =>
+    one.id === 3 ? { ...one, who: "Somebody with a long name" } : one,
+  );
+  expect(await offAfter({ rows: longer }), "a wider word").toBeLessThan(1);
+  expect(await offAfter({ weeks: ["Week 0", ...WEEKS] }), "a new column").toBeLessThan(1);
+  expect(await offAfter({ weeks: WEEKS.slice(3) }), "some that go").toBeLessThan(1);
+  expect((await linesOf(runs(page))).off).toBeLessThan(NOTHING);
+});

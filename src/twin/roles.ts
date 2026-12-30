@@ -73,9 +73,11 @@ function countsIn(
   const isPlain = lists.every(({ at }) => !cells[at]?.rows || cells[at]?.rows?.cells[0]?.lined);
   return isSome && isPlain ? counts : [];
 }
-/** Which row of all it is, or the first one of a list. */
+/** Which row of all it is, or the first one of a list. A list in a row has columns, or whatever stands in one of them. */
 export function indexOf(part: Part, cell: Cell): number | undefined {
-  const counts = countsIn(part, tableAround(part.list, cell));
+  const table = tableAround(part.list, cell);
+  const isRow = table?.table?.rows.some(({ at }) => at === cell.at) === true;
+  const counts = isRow ? countsIn(part, table) : [];
   const before = counts.filter(([at]) => at < cell.at).map(([, count]) => count);
   return counts.length > 0 ? before.reduce((all, one) => all + one, 1) : undefined;
 }

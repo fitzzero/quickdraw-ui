@@ -5,6 +5,7 @@ import type { Setter } from "#engine/screen";
 import type { Boat, State } from "../demo/moorings/screen";
 import { setLetters, USUAL } from "./letter-size";
 import { onScreen, photoOf } from "./pictures";
+import { bringLines, type Lines, linesOf, NOTHING } from "./table-lines";
 import { enter, focus, quiet, wheel } from "./waits";
 
 type Hatch = Window & { set: Setter<State>; lines: (table: Element) => Lines };
@@ -21,7 +22,7 @@ const row = (page: Page, says: string): Locator =>
 async function open(page: Page, [width, height]: readonly [number, number], asked = "") {
   page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
   await page.setViewportSize({ width, height });
-  await page.addInitScript(`window.lines = ${lines.toString()}`);
+  await bringLines(page);
   await page.goto(`/moorings/index.html?${asked}`);
   if (!asked.includes("plain")) {
     await expect(page.locator("canvas")).toBeVisible();
@@ -43,33 +44,6 @@ const movedTo = async (page: Page, nth: number, home: string): Promise<Partial<S
   boats: (await boatsNow(page)).map((one, k) => (k === nth ? { ...one, home } : one)),
 });
 
-interface Lines {
-  /** Where each column begins in the head, and how wide it is, to a hundredth of a pixel. */
-  readonly head: readonly (readonly [left: number, wide: number])[];
-  /** So many rows are there, and so far is the one furthest off that. */
-  readonly rows: number;
-  readonly off: number;
-}
-/** All rows of a table at the same moment. It stands in the page, so that one can also ask for it with each picture. */
-function lines(all: Element): Lines {
-  /** A cell around a button is no box of its own. */
-  const boxOf = (cell: Element): Element | undefined =>
-    getComputedStyle(cell).display === "contents"
-      ? [...cell.children].find((one) => one.checkVisibility())
-      : cell;
-  const cellsOf = (one: Element): readonly (readonly [number, number])[] =>
-    [...one.querySelectorAll("[role=cell],[role=columnheader]")].map((cell) => {
-      const { left = 0, width = 0 } = boxOf(cell)?.getBoundingClientRect() ?? {};
-      return [Math.round(left * 100) / 100, Math.round(width * 100) / 100] as const;
-    });
-  const [first, ...others] = [...all.querySelectorAll("[role=row]")].map(cellsOf);
-  const far = others.map((cells) =>
-    Math.max(0, ...cells.map(([left], k) => Math.abs(left - (first?.[k]?.[0] ?? left)))),
-  );
-  return { head: first ?? [], rows: others.length, off: Math.max(0, ...far) };
-}
-const linesOf = (table: Locator): Promise<Lines> =>
-  table.evaluate((all) => (window as unknown as Hatch).lines(all));
 /** Does something, and looks at every picture from then on, until a few have come that are the same. */
 const offMeanwhile = (table: Locator, change: Partial<State>): Promise<number> =>
   table.evaluate(async (all, to) => {
@@ -87,8 +61,6 @@ const offMeanwhile = (table: Locator, change: Partial<State>): Promise<number> =
     }
     return most;
   }, change);
-/** Both the browser and the engine round a column to a part of a pixel that nobody sees. */
-const NOTHING = 0.1;
 const topOf = (one: Locator): Promise<number> =>
   one.evaluate((element) => element.getBoundingClientRect().top);
 

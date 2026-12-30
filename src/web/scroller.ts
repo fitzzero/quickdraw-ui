@@ -4,8 +4,14 @@ import { thingsIn } from "#engine/slip";
 import type { Twin } from "#web/twin";
 
 /** Rows, and the boxes that stand among them in what scrolls. One that isn't there has no place. */
-const THINGS = ":scope>.in>:not([hidden],.s),.r>:not([hidden])";
+const THINGS = ":scope>.in>:not([hidden],.s),.w>.in>:not([hidden],.s),.r>:not([hidden])";
+/** What stands in the columns of a row. */
+const COLUMNS = "[role=cell],[role=columnheader]";
 const isRow = (thing: Element): boolean => thing.parentElement?.className === "r";
+const isShown = (thing: Element): boolean => thing.getClientRects().length > 0;
+/** What only says that something stands in a column has no place itself. */
+const placedIn = (cell: Element): Element | undefined =>
+  isShown(cell) ? cell : [...cell.children].find(isShown);
 /** So many of them count in each direction. More than that hardly ever go at the same time. */
 const MANY = 20;
 /** Closer than this, two places are the same. */
@@ -167,10 +173,7 @@ export class Scroller {
    * it, because its own edge moves away from that when it gets a line above it.
    */
   seen(toHold = false): readonly Seen[] {
-    const { view } = this;
-    const things = [...view.querySelectorAll(THINGS)].filter(
-      (one) => one.closest(".v,.w") === view,
-    );
+    const { view, things } = this;
     const edges = this.edgesOf(view);
     const [start, end] = edges;
     const { at: last, by: left = 0 } = owed.get(view) ?? {};
@@ -191,11 +194,31 @@ export class Scroller {
       return placesOf([...rows, ...others, ...near(next, true)]);
     }
     const whole = this.firstFrom(start, things);
-    const before = things[whole - 1];
+    const [before, next] = [things[whole - 1], things[whole]];
     // It can be cut off there, or be out of sight as a whole.
     const isCut = before !== undefined && this.edgesOf(before)[1] > start + 1;
-    const first = isCut && !toHold ? whole - 1 : whole;
+    // One that is so long that nobody sees the next one is all that somebody can hold on to.
+    const isAlone = next === undefined || this.edgesOf(next)[0] >= end;
+    const first = isCut && (isAlone || !toHold) ? whole - 1 : whole;
     return placesOf([...near(first, true), ...near(first, false)]);
+  }
+  /** All that one can hold on to in there, in the order in which it stands. */
+  private get things(): readonly Element[] {
+    const { view, isAcross } = this;
+    if (view.className === "w") {
+      // Somebody has scrolled a table to the side. All of its rows have the same columns, but not each has something in all of them.
+      return [...view.querySelectorAll("[role=row]")]
+        .map((row) => [...row.querySelectorAll(COLUMNS)].flatMap((one) => placedIn(one) ?? []))
+        .reduce((most, one) => (one.length > most.length ? one : most), []);
+    }
+    // What stands around the rows of a table only goes to the side. So they count for whatever scrolls down outside of it, but not the
+    // cells in them, because all columns of a row can be others at once.
+    const around = isAcross ? ".v,.w" : ".v";
+    const rowOf = (one: Element): Element | null | undefined =>
+      one.parentElement?.closest("[role=row]");
+    return [...view.querySelectorAll(THINGS)].filter(
+      (one) => one.closest(around) === view && !view.contains(rowOf(one) ?? null),
+    );
   }
   /** What one sees in a row itself, in the order in which it counts there. */
   private readIn(

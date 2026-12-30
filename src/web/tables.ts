@@ -64,6 +64,9 @@ interface Table extends Spot {
   readonly known: Known;
 }
 
+/** After so many turns, each table has the place that its columns give it. */
+const TURNS = 2;
+
 export class Tables {
   private readonly twin: Twin;
   private readonly all = new Map<Part, Map<number, Known>>();
@@ -156,7 +159,8 @@ export class Tables {
    * that nobody has seen. On paper, a table can get any width, so there it says how narrow it can get.
    */
   fit(isWhole = false, isOnPaper = false): void {
-    const tables = [...this.tables()];
+    // One that stands in a row of another comes first, because it says how wide its column wants to be.
+    const tables = [...this.tables()].reverse();
     if (tables.length === 0) {
       return;
     }
@@ -164,29 +168,43 @@ export class Tables {
       this.bar = barOf(this.twin);
       this.twin.root.style.setProperty(BAR, `${this.bar}px`);
     }
-    for (const table of tables) {
+    let open = tables.map((table) => {
       const rows = this.rowsIn(table, isWhole);
       this.ask(table, this.freshIn(table, rows));
-      this.settle(table, rows, isOnPaper);
+      return [table, rows, this.settle(table, rows, isOnPaper)] as const;
+    });
+    // With other columns, a table can get another place, and so can those beside it. One only knows once they have them.
+    for (let turn = 0; turn < TURNS && open.some(([, , isOther]) => isOther); turn++) {
+      open = open.map(([table, rows]) => [table, rows, this.settle(table, rows, isOnPaper)]);
     }
   }
   /**
-   * Somebody scrolls, and may see a row of a long list for the first time, with a word that is wider than all before. Nothing else
-   * in the table is new then. So nobody looks at all of its rows, or it would cost more the further one gets.
+   * Somebody may see a row of one of these long lists for the first time, with a word that is wider than all before. Nothing else in
+   * the table is new then. So nobody looks at all of its rows, or it would cost more the further one gets.
    */
-  look(): void {
-    for (const table of this.tables()) {
-      const { known } = table;
-      const seen = [...known.past.keys()].flatMap((list) => list.seen);
-      const rows = seen
-        .filter((row) => !known.rows.has(row))
-        .flatMap((row): readonly Lined[] => [
-          ...linedAt(row, row.list.cells[0] as Cell, this.rowsAt),
-        ]);
-      if (rows.length > 0) {
-        this.add(table, rows);
+  look(longs: Iterable<readonly [List, Spot]>): void {
+    for (const [list, home] of longs) {
+      const table = this.tableOf(home);
+      const rows = table ? list.seen.filter((row) => !table.known.rows.has(row)) : [];
+      if (table && rows.length > 0) {
+        const [first] = list.cells.cells;
+        this.add(
+          table,
+          rows.flatMap((row) => [...linedAt(row, first as Cell, this.rowsAt)]),
+        );
       }
     }
+  }
+  /** The table that a list stands in, also when that is a row of another list. */
+  private tableOf({ part, at }: Spot): Table | undefined {
+    const { cells } = part.list;
+    let cell = cells[at];
+    while (cell && !cell.table) {
+      cell = cells[cell.up];
+    }
+    const known = cell && this.all.get(part)?.get(cell.at);
+    const home = cell ? undefined : this.twin.homeOf(part);
+    return cell && known ? { part, at: cell.at, cell, known } : home && this.tableOf(home);
   }
   /** These rows count from now on as well. */
   private add(table: Table, rows: readonly Lined[]): void {
@@ -254,7 +272,7 @@ export class Tables {
       // A list in a row has another number of columns. So all that stands behind it is in other ones.
       const { style } = this.twin.elementAt(part, at);
       for (const list of new Set([...known.measured.counts.keys(), ...counts.keys()])) {
-        style.setProperty(countOf(list), String(counts.get(list) ?? 0));
+        style.setProperty(countOf(list), `${counts.get(list) ?? ""}`);
       }
       Object.assign(known, newKnown(), { measured: { most: [], least: [], counts } });
     }
@@ -281,8 +299,8 @@ export class Tables {
     const words = part.marks[at]?.html ?? part.words[at] ?? "";
     return rows ? this.twin.rowsAt(part, at).map(saidOf).join("\r") : `${words}.`;
   }
-  /** Tells a table its columns. */
-  private settle(table: Table, rows: readonly Lined[], isOnPaper: boolean): void {
+  /** Tells a table its columns, and says whether they're others than before. */
+  private settle(table: Table, rows: readonly Lined[], isOnPaper: boolean): boolean {
     const { part, at, cell, known } = table;
     const { gap = 0 } = cell.table ?? {};
     const element = this.twin.elementAt(part, at);
@@ -296,7 +314,7 @@ export class Tables {
     const room = this.twin.scrollerAt(part, at).clientWidth - 1;
     const made = [room, isOnPaper, ...says, ...all];
     if (made.length === known.made.length && made.every((one, k) => one === known.made[k])) {
-      return;
+      return false;
     }
     known.made = made;
     const most = widest(all.map((one) => one.most));
@@ -308,17 +326,20 @@ export class Tables {
     known.measured = isNarrow ? { ...wants, least: this.leastOf(known, rows, all) } : wants;
     const least = isNarrow ? leastBy(known.measured, says, gap) + edges : 0;
     const written = [measuredTracks(known.measured, says, gap), `${least}px`, `${wanted}px`];
+    let isOther = false;
     for (const [k, name] of [TRACKS, LEAST, WANTS].entries()) {
       if (written[k] !== known.written[k]) {
-        this.isOther = true;
+        isOther = true;
         element.style.setProperty(name, written[k] ?? "");
       }
     }
+    this.isOther ||= isOther;
     known.written = written;
     this.isTurned ||= known.isCut !== least > room + 1;
     known.isCut = least > room + 1;
     // From now on, each of its rows is a grid of its own.
     element.removeAttribute(SHARES);
+    return isOther;
   }
   /** How narrow each column can get, by the rows that are there. All others say it once somebody sees them again. */
   private leastOf(known: Known, rows: readonly Lined[], all: readonly Row[]): Sizes {
