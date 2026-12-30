@@ -67,6 +67,7 @@ const toyBox: Screen<State> = {
             },
           }),
         ),
+        // It crawls over some of the toys, and every press goes through it.
         Crawler: above,
       },
       { behind: below },

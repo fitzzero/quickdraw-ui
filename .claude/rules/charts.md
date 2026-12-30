@@ -39,7 +39,7 @@ What an app can do with them stands in [docs/charts.md](../../docs/charts.md) an
 ## A chart
 
 - **Its words are boxes of the drawing,** never something that it draws. `src/chart/words.ts` says where each of them stands, and that none lies on another one, nor the value of a lane on its own line. And whoever asks which moment or which lane is below a hand asks `Picture`, which knows where everything was in the last picture (`src/chart/picture.ts`).
-- **All its ways are in one place** (`src/chart/ways.ts`), and `src/chart/pose.ts` says with four numbers how it stands on each of them. So a new way changes only these, and can turn around anywhere.
+- **All that can be on its way in a chart is in one place** (`src/chart/ways.ts`), such as the turn to the front, and `src/chart/pose.ts` says with four numbers how it stands meanwhile. So a new way changes only these two, and can turn around anywhere.
 - **Its line flows over noise, and never over what stands out** (`src/chart/peaks.ts`): a high value stays as high as it was measured, and a gap stays a gap. Whoever changes that holds it against the random days in `src/chart/peaks.test.ts`.
 
 ## A scene

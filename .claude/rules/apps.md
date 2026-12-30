@@ -20,9 +20,9 @@ The program's words and answers stand in [docs/develop.md](../../docs/develop.md
 ## Several pages
 
 - **Nothing in `src/web/pages` asks a browser before `play`.** So a build can ask an app which pages it has, and what each of them shows at first. `src/web/pages/pages.test.ts` runs in Node.
-- **What the browser keeps of the way through an app, only `src/web/pages/kept.ts` writes,** and for a board that fills the window, `src/web/board/back.ts`. Both leave alone what others have put into `history.state`, because one can lie above the other. And a tab outlives an update of the app, so another version may have written what stands there: `keptNow` only takes what is sound.
+- **What the browser keeps of the way through an app, only `src/web/pages/kept.ts` writes,** and for a board that fills the window, `src/web/board/back.ts`. Both leave alone what others have put into `history.state`, because one can lie above the other. Only another page takes nothing of that along, or a board would think that it still lies over all of it. And a tab outlives an update of the app, so another version may have written what stands there: `keptNow` only takes what is sound.
 - **An address only follows what somebody does once they rest,** because a browser takes only so many: Safari throws then, and Chrome says nothing. And while a page goes, only the place is written, at `beforeunload` as well, and never another address. With one, Chrome and Safari forget the whole entry on a reload.
-- **Whatever is new on the way belongs into `browser/going-walk.ts`,** which goes through an app at random. `browser/going.spec.ts` and the six beside it hold all of this.
+- **Whoever adds a way to get to a page, or away from it, adds it to `browser/going-walk.ts`,** which goes through an app at random. `browser/going.spec.ts` and the six beside it hold all of this.
 - **No part in `demo/parts` has a line for a key, a role or the focus.** When one needs that, the engine is what has to change.
 
 ## While somebody develops

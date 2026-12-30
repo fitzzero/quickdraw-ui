@@ -14,7 +14,7 @@ paths:
 
 # The board
 
-What people do there stands in [docs/by-hand.md](../../docs/by-hand.md), and what an app and its server do in [docs/board.md](../../docs/board.md) and [docs/server.md](../../docs/server.md).
+What people do there stands in [docs/by-hand.md](../../docs/by-hand.md), and what an app and its server do in [docs/board.md](../../docs/board.md) and [docs/server.md](../../docs/server.md). For its shaders (`src/web/letters/{shader,deep-shader}.ts`), [looks.md](looks.md) counts as well.
 
 - **Color means somebody.** Everything is drawn in one ink (`src/skin/ink.ts`), and only other people and agents have a color (`PEOPLE` in `src/web/board/tint.ts`). So a new part of a board takes its colors from `Tint`, and has none of its own. What somebody can press says so with a bright edge.
 - **In which light a board stands, only `Lamp` says** (`src/web/board/lamp.ts`), because an app can say it as well as the device. So nothing on a board asks the browser for `prefers-color-scheme`, and a page that somebody tries there gets a skin with only that side.
@@ -33,7 +33,7 @@ What people do there stands in [docs/by-hand.md](../../docs/by-hand.md), and wha
 - **Somebody else can draw at any moment,** also while a hand is down. So whatever keeps an address over time has a `follow` (`Act`, `Field`, `Others`, `Following`), and `Surface.settle` calls it.
 - **A stroke's `id` only counts together with its `page`** (`src/board/ids.ts`), because everybody at the board hears it.
 - **What a stroke costs is known before anybody shows it** (`src/board/limits.ts`): a page counts with its parts written out, and a board with all its letters. And between two changes, a room looks at its clock (`Room.patience`).
-- **A new kind of change or a new field of a remark raises `KNOWS`,** or an older version would store a board without it: [language.md](language.md).
+- **Two rules of the language count here, too:** a new kind of change or a new field of a remark raises `KNOWS`, or an older version would store a board without it. And whoever takes `for` away from a text says `forNobody`. [language.md](language.md) has both.
 
 ## What one sees
 

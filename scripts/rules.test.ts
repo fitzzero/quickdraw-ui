@@ -2,6 +2,7 @@
 // Nobody runs them, so nobody would notice when one speaks of a file that is gone, or when nobody gets to read it any more.
 import { execFileSync } from "node:child_process";
 import { existsSync, globSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const [ALL, HOME] = ["CLAUDE.md", ".claude/rules"];
@@ -61,6 +62,24 @@ describe(ALL, () => {
     expect(files).not.toEqual([]);
     expect(files.filter((path) => !meant.has(path))).toEqual([]);
   });
+  it("leads on to every other part that counts for the same file", () => {
+    // Whoever goes by the table only opens the rules that it names. Each browser test belongs to some part, and testing.md says so.
+    const meant = new Map(PARTS.map((part) => [part, new Set(meantBy(...patternsOf(part)))]));
+    const lost = rows
+      .flatMap(([, files]) => files)
+      .filter((path) => !path.startsWith("browser/"))
+      .flatMap((path) => {
+        const known = rows.filter(([, files]) => files.includes(path)).map(([part]) => part);
+        const links = known.map(read).join("");
+        const others = PARTS.filter((part) => !known.includes(part) && meant.get(part)?.has(path));
+        return others
+          .filter((part) => !links.includes(`](${basename(part)})`))
+          .map(
+            (part) => `${path} also belongs to ${part}, and none of ${known.join(", ")} says so`,
+          );
+      });
+    expect([...new Set(lost)]).toEqual([]);
+  });
   it("has a part for every file of src", () => {
     const known = new Set(meantBy(...PARTS.flatMap(patternsOf)));
     expect(
@@ -82,6 +101,11 @@ describe("what the rules name", () => {
       .filter((path) => existsSync(path))
       .flatMap((path) => read(path).match(WORD) ?? []),
   );
+  /** `src/web/{again,try}.ts` means both of them. */
+  function eachOf(said: string): readonly string[] {
+    const [, before = "", all, after = ""] = /^(.*)\{(.+)\}(.*)$/.exec(said) ?? [];
+    return all === undefined ? [said] : all.split(",").map((one) => before + one + after);
+  }
   /** Whether this repository has it. Nobody asks for what is no name, such as a piece of HTML. */
   function isThere(said: string): boolean {
     if (/^#[\w-]+$/.test(said)) {
@@ -94,7 +118,7 @@ describe("what the rules name", () => {
       return `.${said}` in exports;
     }
     if (/^[\w.]+(?:\/[\w.{},*-]+)+$|^[\w-]+\.(?:ts|js|json|md|txt)$/.test(said)) {
-      return said.startsWith("../") || globSync(said).length > 0;
+      return said.startsWith("../") || eachOf(said).every((path) => globSync(path).length > 0);
     }
     const [name] = /^[A-Za-z_$][\w$]*(?:\??\.[\w$]+)*/.exec(said) ?? [];
     const isName = name !== undefined && /^(?:\?\.|\(.*\))?$/.test(said.slice(name.length));

@@ -3,6 +3,13 @@ paths:
   - "src/twin/**"
   - "src/marks/**"
   - "src/web/*.ts"
+  - "src/engine/aloud*.ts"
+  - "src/engine/around.ts"
+  - "src/engine/grow*.ts"
+  - "src/engine/heard*.ts"
+  - "src/engine/lines*.ts"
+  - "src/engine/linked.ts"
+  - "src/engine/marks.ts"
   - "browser/aloud*"
   - "browser/fields*"
   - "browser/heard*"
@@ -27,7 +34,7 @@ paths:
 ## The focus and a press
 
 - **Where the focus goes when something goes, only `src/web/onward.ts` says,** for a press of one's own and for what others change. So no other file gives it to a field that has just come. A new way to lose the focus belongs into `browser/onward-walk.ts`, which goes through a page at random.
-- **Nobody follows a row that goes elsewhere, not even their own.** Chrome does when that has the focus, so whoever moves an element does it with `moveBefore` of `src/web/focus.ts`, which takes that back at once. Whoever types in the row goes along, and so does whoever has pressed it with a key (`goAlong` in `src/web/onward.ts`), but only as long as they see it. `browser/ticks.spec.ts` has all hands.
+- **A row that goes elsewhere takes nobody along, not even whoever has the focus in it.** Chrome would scroll after it. So whoever moves an element does it with `moveBefore` of `src/web/focus.ts`, which takes that back at once. Only whoever types in the row goes along, and whoever has pressed it with a key (`goAlong` in `src/web/onward.ts`), as long as they see it. `browser/ticks.spec.ts` has all hands.
 - **What somebody uses with a press on an element, only `usedAt` says** (`src/web/focus.ts`). On a label, it's what that is for, and the browser presses that once more by itself.
 - **What an arrow does on a page without code, only `stepsFrom` says** (`src/twin/steps.ts`), for whoever tries a page on a board or in the lab.
 
@@ -39,7 +46,7 @@ paths:
 ## Words that stand out, and links
 
 - **They bring along all that they need** (`src/marks`), and the browser's half is `src/web/marks-kit.ts`. So an app without any loads nothing of it, and `link` for a drawing brings none of it along either (`src/engine/linked.ts`).
-- **Their HTML goes into a page as it is.** So only `isMarked` says what counts as such words (`src/engine/marks.ts`): by a symbol, because no JSON from a server can hold one. What they look like, only `src/marks/look.ts` says, for the style sheet and for the engine, and `browser/marks-picture.spec.ts` compares them. And whoever hears, finds or counts words takes `Part.words`, which has all of them without any of that.
+- **Their HTML goes into a page as it is.** So only `isMarked` says what counts as such words (`src/engine/marks.ts`): by a symbol, because no JSON from a server can hold one. What they look like, only `src/marks/look.ts` says, for the style sheet and for the engine, and `browser/marks-picture.spec.ts` compares them. And whoever hears, finds or counts words takes `Part.words`: these are the plain ones, without any HTML.
 - **Any stranger can have written the address of a link.** So one only gets into HTML where `isSafe` lets it (`src/twin/says.ts`): for a box in `usedOf`, and for a text in `joined` (`src/marks/words.ts`), through which all such words go. Whether a link says another address than it leads to, only `check` in `src/marks/typed.ts` says, for the finished line, because several links can say an address together.
 - **Strangers write as much as they like.** So nothing in `src/marks/typed.ts` goes through a line more than a few times, and nobody goes through all pieces of a text for each one of them, or somebody would send one that takes minutes. `src/marks/links.test.ts` and `browser/marks-links.spec.ts` try to get something past all of that.
 - **A link in a text is no box.** So whoever asks what an element does, or which box it's in, asks `src/web/links.ts`, and finds one with `isLink`. In a button or a link of the drawing, it's only its words (`marksIn` in `src/engine/given.ts`): whoever reads HTML in which a link stands in another one tears the two apart.

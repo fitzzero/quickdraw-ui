@@ -24,9 +24,9 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 ## Rules that hold everywhere
 
 - **This repository is public.** Nothing from a private project goes in: no code, names, numbers or pictures. The same goes for commit messages and pull requests.
-- **All of `src` but `src/web` and `src/node` also runs on iOS.** So it knows no browser, no network and no clock: the player passes in what it needs, the time included. When the compiler advises to add `dom` to `tsconfig.shared.json`, the file is wrong, and not the config.
+- **All of `src` but `src/web` and `src/node` also runs on iOS.** So it knows no browser, no network and no clock: the player passes in what it needs, the time included. Never add `dom` to `tsconfig.shared.json`, although the compiler advises it: whichever file asks for `document` or `window` is wrong then, and not the config.
 - **No dependencies at run time.** Tools go into `devDependencies`.
-- **The package is its source,** and apps compile these files themselves. So use nothing newer than TypeScript 5.9.
+- **The package is its source.** An app that takes it from GitHub compiles these files itself. So use nothing newer than TypeScript 5.9.
 - **Import `#engine/shape`,** never `../engine/shape`, and never with an ending such as `.ts`. Every other form breaks in some app's tools.
 - **Several people build at once.** So what changes for an app goes into a file of its own in `changes/`, never into `CHANGELOG.md`. And `size-limits.json` only changes when a budget is used up.
 
