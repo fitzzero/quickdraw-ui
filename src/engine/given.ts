@@ -1,11 +1,14 @@
 // What code gave to a list of boxes: to the page, or to one row. From that follows which boxes are
 // there right now, and what they say.
 import type { Each, Field, Press, Toggle } from "#draw/needs";
+import type { Columns } from "#engine/columns";
+import { isMarked, type OwnWords } from "#engine/marks";
 import { type Cell, type Cells, isRolling, type Scope, wordsOf } from "#engine/page";
 import type { Rect } from "#engine/shape";
 import type { Color } from "#skin/skin";
 import { isUsed, statesOf } from "#bones/tree";
 
+export { isMarked, type MarksKit, type OwnWords, type Stretch } from "#engine/marks";
 /** How far something is from its place, in pixels of the page, and how much one sees of it, from 0 to 1. */
 export interface Glide {
   readonly x: number;
@@ -56,6 +59,12 @@ export interface Part {
   readonly open: Set<number>;
   /** The words of these boxes have a color from code. */
   inks?: Map<number, Color>;
+  /** The columns of the tables in here, by the number of their box, as `layOut` found out. */
+  columns?: Map<number, Columns>;
+  /** For a row that stands in a table: the columns of that. */
+  lined?: Columns | undefined;
+  /** What code gave to a box in which some of the words stand out. `words` has all of them without that. */
+  readonly marks: (OwnWords | undefined)[];
 }
 /** A box, by the part that it's in and its number there. */
 export interface Spot {
@@ -65,7 +74,7 @@ export interface Spot {
 export const newPart = (list: Cells): Part => ({
   list,
   values: undefined,
-  ...{ given: [], isThere: [], words: [] },
+  ...{ given: [], isThere: [], words: [], marks: [] },
   ...{ x: [], y: [], w: [], h: [] },
   ...{ changes: 0, moves: 0, left: 0, top: 0, number: 0 },
   ...{ isCut: false, glide: undefined },
@@ -82,7 +91,7 @@ export const rectOf = ({ x, y, w, h }: Part, at: number): Rect => ({
  * Takes what `fill` or a row's function gave. Says which boxes came, went, or say something else now.
  */
 export function take(part: Part, values: unknown): readonly number[] {
-  const { list, given, isThere, words } = part;
+  const { list, given, isThere, words, marks } = part;
   const { cells } = list;
   part.values = values;
   for (const { at } of cells) {
@@ -92,8 +101,11 @@ export function take(part: Part, values: unknown): readonly number[] {
   for (const cell of cells) {
     const { at } = cell;
     const isNow = isShown(cells, given, cell);
-    const says = saysOf(cell, given[at]);
-    if (isThere[at] !== isNow || words[at] !== says) {
+    const own = ownOf(cell, given[at]);
+    const says = typeof own === "string" ? own : saysOf(cell, own);
+    // Nearly all words are plain ones, and there are thousands of them. So whatever is only for the others waits behind this.
+    const isOther = (isMarked(own) || marks[at] !== undefined) && mark(part, cell, own);
+    if (isThere[at] !== isNow || words[at] !== says || isOther) {
       changed.push(at);
       isThere[at] = isNow;
       words[at] = says;
@@ -164,11 +176,37 @@ function isIn(given: unknown, state: string): boolean {
   const is = isObject(given) ? given["is"] : given;
   return is === state || (Array.isArray(is) && is.includes(state));
 }
-function saysOf({ box, needed }: Cell, given: unknown): string {
-  // Alone, a text is the words of a title or a text. For a link it's where that leads.
-  const says = isObject(given) ? given["says"] : needed?.own[0] === "says" ? given : undefined;
-  return typeof says === "string" ? says : wordsOf(box);
+/** What code gave for the words of a box: alone, or beside something else. For a link, what stands alone is where that leads. */
+const ownOf = ({ needed }: Cell, given: unknown): unknown =>
+  isObject(given) && !isMarked(given)
+    ? given["says"]
+    : needed?.own[0] === "says"
+      ? given
+      : undefined;
+const saysOf = ({ box }: Cell, own: unknown): string => (isMarked(own) ? own.says : wordsOf(box));
+/** Keeps which words stand out, and says whether they're others than before. */
+function mark({ marks }: Part, cell: Cell, own: unknown): boolean {
+  const before = marks[cell.at];
+  marks[cell.at] = marksIn(cell, own);
+  return marks[cell.at]?.html !== before?.html;
 }
+/**
+ * That's only for what one reads: what somebody uses is one thing. In a button or a link of the drawing, a link is only its words. A browser
+ * that reads one in another tears the two apart, and nobody could press it there.
+ */
+function marksIn({ box, isInUsed }: Cell, own: unknown): OwnWords | undefined {
+  if (!isMarked(own) || isUsed(box.kind)) {
+    return undefined;
+  }
+  return isInUsed && own.hasLinks ? own.unlinked() : own;
+}
+/** The words of a box in which some stand out, as code gives them right now. */
+export const marksOf = (cell: Cell, given: unknown): OwnWords | undefined =>
+  marksIn(cell, ownOf(cell, given));
+/** Whether something stands in a box that one can use by itself: another box, or a link in a text. Then all of it is no single button. */
+export const holdsMore = ({ marks, isThere }: Part, { at, end, holdsUsed }: Cell): boolean =>
+  holdsUsed ||
+  marks.some((one, k) => k >= at && k < end && one?.hasLinks === true && isThere[k] === true);
 
 /** What `each` gave to a list. */
 export const rowsOf = ({ given }: Part, { at, rows }: Cell): Each<unknown> | undefined =>
@@ -184,6 +222,7 @@ export interface Hands {
   readonly onEscape?: () => void;
   readonly onLeave?: () => void;
   readonly on?: boolean;
+  readonly sorted?: "up" | "down" | undefined;
   readonly called?: string;
   readonly onToggle?: Toggle["onToggle"];
   readonly onClose?: Press;

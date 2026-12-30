@@ -53,7 +53,10 @@ const [GONE, STILL, PALE, MOVES, WENT] = [-1, 0, 1, 2, 3];
 /** Closer than this, in pixels of the page, a row is still where it was. Safari only scrolls by whole ones. */
 const CLOSE = 1.5;
 /** How far a row went along at once with something that isn't one, before it glides. When its list has jumped, it doesn't. */
-type Pushed = Pick<Stood, "isSeen"> & { readonly by: number; readonly hasJumped: boolean };
+interface Pushed extends Pick<Stood, "isSeen">, Pick<Sight, "way"> {
+  readonly by: number;
+  readonly hasJumped: boolean;
+}
 /** What all lists of a page share while they change. */
 interface Shared {
   readonly stood: Stands;
@@ -220,14 +223,19 @@ export class Moves {
    * is all that is in it.
    */
   private glide(change: Change, pushed: Map<Part, Pushed>): void {
-    const { now, stood, by, hasJumped } = change;
-    const { list, cell } = now;
-    // Where code puts them, they're at once.
-    const takes = cell.box.placed ? 0 : (list.cells.cells[0]?.look.moves ?? 0);
+    const { was, now, stood, by, hasJumped } = change;
+    const { list, cell, way } = now;
+    // Where code puts them, they're at once. And so are the columns of a table, or its rows wouldn't line up on the way. When these get
+    // other widths, that goes for all that stands beside each other in them.
+    const isAtOnce =
+      cell.box.placed === true ||
+      cell.column !== undefined ||
+      (way === 0 && was.columns !== now.columns);
+    const takes = isAtOnce ? 0 : (list.cells.cells[0]?.look.moves ?? 0);
     const trips = new Map<Part, Trip>();
     if (takes > 0) {
       for (const [row, { isSeen }] of stood) {
-        pushed.set(row, { by, isSeen, hasJumped });
+        pushed.set(row, { way, by, isSeen, hasJumped });
       }
       for (const goes of goings(change, this.scale)) {
         const trip = this.tripOf(goes, now, takes);
@@ -432,12 +440,14 @@ function knownIn(was: Sight, now: Sight, stood: Stands, scale: number): readonly
 /**
  * Something that isn't a row can push the box around a list. Then its rows go along with that at once, and this is how far.
  * `outside` says that for the row that the list is in. That one can also have slipped, because its beginning was out of
- * sight. But when one saw anything of it, what is in it doesn't slip as well.
+ * sight. But when one saw anything of it, what is in it doesn't slip as well. A list that goes the other way than that row
+ * has nothing to do with how far it went.
  */
 function pushIn(was: Before, known: readonly Known[], now: Sight, outside?: Pushed): number {
   const farBy = (by: number): number =>
     known.reduce((all, one) => all + Math.abs(farOf(was, one, by)), 0);
-  const slip = outside?.isSeen ? now.start - was.start - outside.by : 0;
+  const isAlong = outside?.isSeen && outside.way === now.way;
+  const slip = isAlong ? now.start - was.start - outside.by : 0;
   const push = now.home - was.home - slip;
   return farBy(push) < farBy(0) ? push : 0;
 }

@@ -20,3 +20,10 @@ export function appOn(
     ? { drawing: first, main: others.join("\n") }
     : undefined;
 }
+/** All files that a page shows, each by its name. The line right above such a file begins with that. */
+export const filesOn = (page: string): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    [...page.matchAll(/^`([\w./-]+)`.*:\n\n```\w+\n([\s\S]*?)^```$/gm)].map(
+      ([, name = "", text = ""]) => [name, text],
+    ),
+  );

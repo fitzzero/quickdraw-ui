@@ -5,21 +5,21 @@ import NightPost from "../drawings/night-post";
 import OneChat from "../drawings/one-chat";
 import Settings from "../drawings/settings";
 import YourChats from "../drawings/your-chats";
-import Chats from "./chats/drawing";
-import Members from "./members/drawing";
-import Menus from "./menus/drawing";
-import Scores from "./scores/drawing";
-import Talk from "./talk/drawing";
+import { APPS } from "./apps";
+import { PART_DRAWINGS } from "./parts/drawings";
 
+const { chats, members, menus, moorings, scores, talk } = APPS;
 export const DRAWINGS = {
-  chats: Chats,
+  chats,
   "one-chat": OneChat,
   lair: Lair,
   "night-post": NightPost,
   settings: Settings,
   "your-chats": YourChats,
-  talk: Talk,
-  menus: Menus,
-  members: Members,
-  scores: Scores,
+  talk,
+  menus,
+  members,
+  moorings,
+  scores,
+  ...PART_DRAWINGS,
 };

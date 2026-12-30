@@ -1,29 +1,47 @@
 // Random screens. They have everything in them that a drawing can have, and often too little room for it.
-import { expect, test } from "playwright/test";
+import { expect, type Page, test } from "playwright/test";
 import type { TriedLab } from "../demo/tried/main";
 import { drawnBy, flip, openPage } from "./pages";
-import { expectFaces, expectSame } from "./pictures";
+import { colorsAt, expectFaces, expectSame, photoOf } from "./pictures";
 import { PATIENT } from "./waits";
 
 const PICTURES = 40;
+/** And so many in which some of the words stand out. */
+const MARKED = 24;
+/** And so many with a table. */
+const TABLES = 24;
 
 for (const [what, asked] of [
-  ["random screens", "screens=700&menus=0"],
+  ["random screens", "screens=700&menus=0&tables=0"],
   // Two of them have boxes that share the room in a list which opens at its end, and is as high as what is in it.
-  ["six more", "screens=6&from=2914&menus=0"],
+  ["six more", "screens=6&from=2914&menus=0&tables=0"],
   // Each in five windows, before somebody scrolls everything in it and after that.
-  ["200 random screens with a menu at any of their boxes", "screens=0&menus=200"],
+  ["200 random screens with a menu at any of their boxes", "screens=0&menus=200&tables=0"],
+  // Each by what the browser has measured, by our own layout alone, and as a build writes it, before its code comes.
+  ["300 random tables", "screens=0&menus=0&tables=300"],
+  // In a row that is too low for it, it stands at the bottom, and a box in its head scrolls as well.
+  ["one more of the tables", "screens=0&menus=0&tables=1&from=21191"],
+  ["150 random tables in letters twice as large", "screens=0&menus=0&tables=150&letters=2"],
   // Then boxes grow, and rows go on in new lines. The last ones have a list in a row, and beside it a column in the middle.
   [
     "300 random screens in letters a quarter larger, and one more",
-    "screens=300&also=978&menus=30&letters=1.25",
+    "screens=300&also=978&menus=30&tables=0&letters=1.25",
   ],
   [
     "300 random screens in letters twice as large, and three more",
-    "screens=300&also=347,978,1513&menus=30&letters=2",
+    "screens=300&also=347,978,1513&menus=30&tables=0&letters=2",
   ],
   // So large are they on an iPhone at most.
-  ["300 random screens in letters three times as large", "screens=300&menus=30&letters=3.1"],
+  [
+    "300 random screens in letters three times as large",
+    "screens=300&menus=30&tables=0&letters=3.1",
+  ],
+  ["100 random tables in letters a quarter larger", "screens=0&menus=0&tables=100&letters=1.25"],
+  ["100 random tables in letters three times as large", "screens=0&menus=0&tables=100&letters=3.1"],
+  // Such a text is laid out piece by piece, and a piece can end anywhere, also in the middle of a word.
+  ["300 random screens with words that stand out", "screens=300&menus=60&tables=0&marks"],
+  ["the same in letters twice as large", "screens=300&menus=30&tables=0&letters=2&marks"],
+  ["150 random tables with words that stand out", "screens=0&menus=0&tables=150&marks"],
 ] as const) {
   test(`both lay out ${what} the same way`, async ({ page, browserName }) => {
     await page.goto(`/same/index.html?${asked}`);
@@ -31,16 +49,24 @@ for (const [what, asked] of [
     await expect(result).toBeAttached(PATIENT);
     console.log(`${browserName}: ${await result.textContent()}`);
     expect(await result.getAttribute("data-different")).toBe("0");
-    // Nobody sees half a pixel. But on a screen with one pixel for each, the two agree to the hundredth.
+    // Nobody sees half a pixel. But on a screen with one pixel for each, the two agree to the hundredth. Firefox counts in 60ths,
+    // and with many columns that adds up.
     const worst = await result.getAttribute("data-worst");
-    expect(Number(await result.getAttribute("data-most")), worst ?? "").toBeLessThan(0.1);
+    const most = what.includes("tables") ? 0.2 : 0.1;
+    expect(Number(await result.getAttribute("data-most")), worst ?? "").toBeLessThan(most);
   });
 }
 
-for (let seed = 1; seed <= PICTURES; seed++) {
-  test(`both draw random screen ${seed} the same way`, async ({ page }, info) => {
+const pictures = (kind: string, count: number): readonly string[] =>
+  Array.from({ length: count }, (_, k) => `${kind}/${k + 1}`);
+for (const key of [
+  ...pictures("random", PICTURES),
+  ...pictures("marks", MARKED),
+  ...pictures("table", TABLES),
+]) {
+  test(`both draw ${key} the same way`, async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await openPage(page, `random/${seed}`);
+    await openPage(page, key);
     await expectFaces(page);
     const engine = await page.screenshot();
     await flip(page);
@@ -50,19 +76,36 @@ for (let seed = 1; seed <= PICTURES; seed++) {
   });
 }
 
+type Lab = Window & { tried: TriedLab };
+/** Opens a small page from its text. The window is as large as the page. */
+async function openText(
+  page: Page,
+  text: string,
+  [width, height]: [number, number],
+): Promise<void> {
+  await page.setViewportSize({ width, height });
+  await page.goto("/tried/index.html?empty");
+  await page.evaluate(
+    ([drawn, size]) => (window as unknown as Lab).tried.play(drawn, "Home", size),
+    [text, [width, height] as [number, number]] as const,
+  );
+  await expect(page.locator(".qd > canvas")).toBeVisible();
+}
+/** What the engine draws of it, and what the browser does. */
+async function photosOf(page: Page): Promise<{ readonly html: Buffer; readonly engine: Buffer }> {
+  const engine = await photoOf(page);
+  await page.evaluate(() => (window as unknown as Lab).tried.setPlain(true));
+  return { html: await photoOf(page), engine };
+}
+
 test("a title and a text in the middle center each of their broken lines in both", async ({
   page,
 }, info) => {
-  await page.setViewportSize({ width: 390, height: 260 });
-  await page.goto("/tried/index.html?empty");
   const text = `Home: screen, 390 x 260
   Heading: title "A welcome that runs over two lines in the middle", top middle, 260 wide
   Note: text "Somebody left a perfectly fine umbrella in the reading room again.", top middle, 260 wide
 `;
-  await page.evaluate((drawn) => {
-    (window as unknown as { tried: TriedLab }).tried.play(drawn, "Home", [390, 260]);
-  }, text);
-  await expect(page.locator(".qd > canvas")).toBeVisible();
+  await openText(page, text, [390, 260]);
   for (const selector of [".qd h1", ".qd p"]) {
     const offsets = await page.locator(selector).evaluate((element) => {
       const node = element.firstChild;
@@ -77,19 +120,32 @@ test("a title and a text in the middle center each of their broken lines in both
     expect(offsets.length, selector).toBeGreaterThan(1);
     expect(Math.max(...offsets), selector).toBeGreaterThan(8);
   }
-  const waitFrames = (): Promise<void> =>
-    page.evaluate(
-      () =>
-        new Promise<void>((then) => {
-          requestAnimationFrame(() => requestAnimationFrame(() => then()));
-        }),
-    );
-  await waitFrames();
-  const engine = await page.screenshot();
-  await page.evaluate(() => {
-    (window as unknown as { tried: TriedLab }).tried.setPlain(true);
+  await expectSame(page, info, await photosOf(page));
+});
+
+test("a list that goes on beyond the window has no round corner at the edge of it", async ({
+  page,
+}, info) => {
+  const text = `Home: screen, 390 x 260
+  All: row
+    Side: button "Aside", 330 wide
+    List: column, 300 wide, scrolls
+      Dark: button "On", on, 280 wide, 600 high
+`;
+  await openText(page, text, [390, 260]);
+  const [right, bottom] = await page.locator(".qd .v").evaluate((list) => {
+    const { left, top } = list.getBoundingClientRect();
+    return [left + list.clientWidth, top + list.clientHeight] as const;
   });
-  await waitFrames();
-  const html = await page.screenshot();
-  await expectSame(page, info, { html, engine });
+  expect(right).toBeGreaterThan(390 + 20);
+  // What is in there is dark all the way down, also in the last column of the window.
+  const photos = await photosOf(page);
+  const [last, above, paper] = await colorsAt(page, photos.engine, [
+    [389, bottom - 3],
+    [389, bottom - 60],
+    [389, 5],
+  ]);
+  expect(above).not.toBe(paper);
+  expect(last).toBe(above);
+  await expectSame(page, info, photos);
 });

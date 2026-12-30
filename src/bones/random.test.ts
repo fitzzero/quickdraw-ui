@@ -89,6 +89,7 @@ function randomFacts(dice: Dice, part: number, paths: readonly string[] = []): F
     ...[(): Facts => ({ kind: dice.pick(KINDS.slice(1)) }), (): Facts => ({ kind: "service" })],
     ...[(): Facts => ({ kind: dice.pick(["button", "text"]), words: dice.pick(WORDS) })],
     ...[(): Facts => ({ kind: "text", words: dice.pick(WORDS), example: true })],
+    ...[(): Facts => ({ table: true })],
   ];
   const pointing: readonly (() => Facts)[] = [
     () => ({ over: dice.pick(paths) }),

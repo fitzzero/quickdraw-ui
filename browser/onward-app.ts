@@ -1,6 +1,7 @@
 // The app for the specs about the focus: whatever can go or come while somebody has the focus there. It runs in a window of its own, and
 // says there what a test can do with it. Nothing in it says where the focus goes.
 import {
+  bold,
   button,
   column,
   drawing,
@@ -15,6 +16,8 @@ import {
   text,
   title,
   toggle,
+  type Words,
+  words as said,
 } from "@fitzzero/quickdraw-ui/draw";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { sketch } from "@fitzzero/quickdraw-ui/sketch";
@@ -39,6 +42,10 @@ export interface State {
   /** Something above the list, which one can only send away. */
   readonly news: boolean;
   readonly thanks: boolean;
+  /** Somebody is gone, and a text with links in it says so, in one of five ways. */
+  readonly gone: readonly [who: string, how: number] | null;
+  /** Each line of a talk has a link in it. */
+  readonly isLinked: boolean;
   /** Which page of a long form it is. */
   readonly step: number;
   /** A list in which all that one can use is always there. */
@@ -93,6 +100,7 @@ const Desk = drawing({
       Dismiss: button("Dismiss"),
     }),
     Thanks: text("Thanks for reading.").onlyIn("thanks"),
+    Gone: text("Ada is gone.").example.onlyIn("gone"),
     Main: column.rest.states({
       shown: { Name: title("Night walk").example },
       changing: { "New name": field("Chat title") },
@@ -175,6 +183,7 @@ let state: State = {
   },
   people: "Ada Ben Cleo Dan Ella Finn Gia Hugo".split(" ").map((id) => ({ id })),
   ...{ canStop: false, closesLast: false, listens: true, isOff: false },
+  ...{ gone: null, isLinked: false },
   ...{ lines: 0, isAsking: false, spots: null },
 };
 export const app: App = { set, after: 0, answers: [], heard: [], moveIn };
@@ -233,6 +242,18 @@ const mapOf = (spots: readonly string[]) => ({
   ),
   Spot: each(SPOTS, (name) => ({ says: name, onPress: hear(`Spot ${name}`) })),
 });
+/** Both links can come and go, stand elsewhere in there, or lead elsewhere. */
+function goneIn(who: string, how: number): string | Words {
+  const again = ask("Undo", ({ people }) => ({ gone: null, people: [...people, { id: who }] }));
+  const [undo, all] = [link("Undo", again), link("all", `#${who}`)];
+  const ways = [
+    said(who, " is gone. ", undo, "."),
+    said(who, " is gone. ", undo, ", or see ", all, "."),
+    said("See ", all, ". ", bold(who), " is gone. ", undo),
+    said(all, " ", undo, " ", link("Why?", "#why")),
+  ];
+  return ways[how] ?? `${who} is gone.`;
+}
 const earlier = (): void => {
   set({ isAsking: true });
   ask("Earlier", ({ lines }) => ({ lines: lines + 9, isAsking: false }))();
@@ -242,7 +263,9 @@ const shopWith = ({ things, isWriting, draft, say, isSending, spots, ...now }: S
     is: spots ? "mapped" : null,
     ...mapOf(spots ?? []),
     Earlier: now.isAsking ? null : earlier,
-    Line: each(linesOf(now.lines), ({ id }) => ({ Said: `Line ${id}` })),
+    Line: each(linesOf(now.lines), ({ id }) => ({
+      Said: now.isLinked ? said(`Line ${id}, `, link("again", hear("again"))) : `Line ${id}`,
+    })),
     Say: { value: say, onType: (words) => set({ say: words }), onEnter: ask("Enter", sent) },
     Send: say === "" || isSending ? null : ask("Send", sent),
     Talk: say === "" ? null : "typed",
@@ -280,10 +303,19 @@ const findWith = ({ find }: State) => ({
   onType: (words: string): void => set({ find: words }),
   onEnter: (): void => set({ sure: find }),
 });
+/** What stands above the list for a while. */
+const aboveOf = ({ news, thanks, gone }: State) => ({
+  is: [
+    ...(news ? (["news"] as const) : []),
+    ...(thanks ? (["thanks"] as const) : []),
+    ...(gone ? (["gone"] as const) : []),
+  ],
+  Gone: gone ? goneIn(...gone) : "",
+});
 function deskWith(now: State): Filled {
-  const { is, draft, people, menu, sure, why, news, thanks, canStop, closesLast, listens } = now;
+  const { is, draft, people, menu, sure, why, canStop, closesLast, listens } = now;
   return fill(Desk, "Desk", {
-    is: [...(news ? (["news"] as const) : []), ...(thanks ? (["thanks"] as const) : [])],
+    ...aboveOf(now),
     Find: findWith(now),
     Tools: is,
     Share: "#share",

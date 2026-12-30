@@ -43,7 +43,8 @@ export default defineConfig({
   maxFailures: isCi ? 10 : 0,
   reporter: isCi ? [["list"], ["github"]] : [["list"]],
   use: {
-    ...{ baseURL: server, locale: "en-US", actionTimeout: isCi ? 30_000 : 10_000 },
+    // A photo is one step as well. At 3x and without a graphics card, a single one can take more than 30 seconds.
+    ...{ baseURL: server, locale: "en-US", actionTimeout: isCi ? 120_000 : 10_000 },
     // Without a film: to take one of every page costs a browser without a graphics card as much as the test itself. Whoever
     // wants to see it asks for it: `-- --trace on -g "nothing moves"`.
     trace: { mode: "retain-on-failure", screenshots: false },

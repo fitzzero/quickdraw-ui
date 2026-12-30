@@ -6,21 +6,22 @@
 
 `fill(Drawing, "Chats", { ... })` gives a page whatever its drawing leaves open. The compiler asks for each value, and refuses one too many.
 
-| In the drawing                                         | What code gives                                                                                                          |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `title` or `text` without words, or with an `.example` | `"Ada"`. A number has to be text as well: `` `${count}` ``                                                               |
-| `button("Save")`                                       | `() => save()`. With `null`, nobody can press it right now                                                               |
-| `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                        |
-| `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                |
-| `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`: [Fields](#fields)                                          |
-| `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`. With `onToggle: null`, nobody can turn it right now                            |
-| `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures). Or [a sketch](#what-code-draws-by-itself)         |
-| `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                      |
-| A box in which others are only there in a state        | That state: `"empty"`, or several: `["online", "late"]`. For any other it's `null`. Beside other values it's called `is` |
-| Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose`. If it needs nothing, `true`      |
-| A row, a text or a picture with an arrow               | `onPress`, as for a button                                                                                               |
-| `same("Chats.List")`                                   | An object with all that this part needs                                                                                  |
-| Anything with `.disabled`                              | Nothing                                                                                                                  |
+| In the drawing                                         | What code gives                                                                                                                         |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `title` or `text` without words, or with an `.example` | `"Ada"`. A number has to be text as well: `` `${count}` ``. Some of the words [can stand out, or lead somewhere](#words-that-stand-out) |
+| `button("Save")`                                       | `() => save()`. With `null`, nobody can press it right now                                                                              |
+| `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                                       |
+| `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                               |
+| `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`: [Fields](#fields)                                                         |
+| `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`. With `onToggle: null`, nobody can turn it right now                                           |
+| `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures). Or [a sketch](#what-code-draws-by-itself)                        |
+| `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                                     |
+| A button in the head of a table                        | `{ onPress: sort, sorted: "up" }`: [Tables](#tables)                                                                                    |
+| A box in which others are only there in a state        | That state: `"empty"`, or several: `["online", "late"]`. For any other it's `null`. Beside other values it's called `is`                |
+| Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose`. If it needs nothing, `true`                     |
+| A row, a text or a picture with an arrow               | `onPress`, as for a button                                                                                                              |
+| `same("Chats.List")`                                   | An object with all that this part needs                                                                                                 |
+| Anything with `.disabled`                              | Nothing                                                                                                                                 |
 
 **A sign says little to whoever can't see it.** So a button, a link or a switch that only shows one is called like its box: `"Open menu": button("☰")`. Where the same sign stands in each row of a list, code says whose it is: `More: { onPress: open, called: "Options for Passport" }`. [Which name one hears](accessibility.md#which-name-one-hears) has the rest.
 
@@ -80,6 +81,59 @@ const chats: Screen<State> = {
 - **In a list that [scrolls from the end](drawing.md#lists-states-and-what-scrolls),** what one sends oneself comes into sight wherever one was, as long as it's in the state when the press is over. So show it at once, and let the server confirm it later. Until then it can stand in a list of its own, right after all others, and nobody sees it go over from there. For that it keeps its `id`, so the app gives it one, and not only the server. [`demo/talk`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/talk/screen.ts) does it like that.
 - **A list of more than 200 rows** wants a height for them: [Speed](speed.md#long-lists).
 
+## Tables
+
+[A table](drawing.md#tables) is filled like any other boxes: its head once, and its rows with `each`.
+
+```ts
+import { button, drawing, row, screen, table, text } from "@fitzzero/quickdraw-ui/draw";
+
+const Pier = drawing({
+  Pier: screen({
+    Boats: table.rest.scrolls({
+      Head: row({ "By name": button("Boat").rest, Night: text.many }),
+      Boat: row.many({ Name: text, Watch: text.many }),
+    }),
+  }),
+});
+interface Guest {
+  readonly id: number;
+  readonly name: string;
+  /** Who is awake, night by night. */
+  readonly awake: Readonly<Record<string, string>>;
+}
+interface Now {
+  /** In the order in which one sees them. */
+  readonly boats: readonly Guest[];
+  readonly nights: readonly string[];
+  readonly chosen: number | undefined;
+}
+const turned = ({ boats }: Now): Partial<Now> => ({ boats: [...boats].reverse() });
+const pierOf = (now: Now, set: Setter<Now>): Filled =>
+  fill(Pier, "Pier", {
+    "By name": { onPress: () => set(turned), sorted: "up" },
+    Night: each(now.nights, (night) => night),
+    Boat: each(
+      now.boats,
+      ({ id, name, awake }, { nights, chosen }) => ({
+        Name: name,
+        Watch: each(nights, (night) => awake[night] ?? "Nobody"),
+        on: id === chosen,
+        onPress: () => set(() => ({ chosen: id })),
+      }),
+      now,
+    ),
+  });
+```
+
+- **The app sorts the rows,** and hands them on in that order. `sorted: "up"` or `"down"` at a button or a link of the head only says so: with an arrow behind its words, and to whoever can't see that.
+- **`on: true` is for the row that somebody has chosen,** such as the one whose details stand beside the table. Every row can have an `onPress` as well.
+- **Columns are a list in each row.** Give all rows the same items, in the same order, and hand them on in the third value of `each`. When one more comes, it's there in all rows at once.
+- **Nobody measures anything.** When a word gets longer, all rows make room with the same picture, and whoever has scrolled down or to the side still sees the same rows and columns.
+- **For more than 200 rows,** give them a height: [Long lists](speed.md#long-lists).
+
+[`demo/moorings`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/moorings/screen.ts) has all of this: 1,000 boats that one can sort and choose, and a watch whose nights are columns.
+
 ## Fields
 
 - **`onEnter` can stay away.** With it, Enter does that. In a field [with many lines](drawing.md#fields-with-many-lines), Shift+Enter begins a new line then, and without it, Enter does.
@@ -87,6 +141,49 @@ const chats: Screen<State> = {
 - **`onLeave` comes when somebody has gone elsewhere,** once their press is over. When that press takes the field away, as "Save" does, it stays quiet, also when "Save" has to wait for the server. A menu that opens from the field, a dialog above it and another window only borrow the focus. And with a finger, nobody leaves a field by pressing a button.
 - **With `onType: null`, nobody can type there right now,** for instance while there is no connection. The field keeps its words, the focus and the cursor. So whoever was writing goes on as soon as there is a function again. Until then, it tells code nothing: no `onEnter`, no `onEscape`, no `onLeave`.
 - **Nobody gets pushed while a field grows.** Whoever is at the end of a chat above it stays there, and whoever has scrolled up sees the same as before.
+
+## Words that stand out
+
+In a `text` or a `title`, some of the words can be bold, a bit of code, or a link:
+
+```ts
+import { bold, code, link, words } from "@fitzzero/quickdraw-ui/draw";
+
+const hint = words("Run ", code("bun dev"), " first. ", bold("Then tell everybody."));
+const commit = code("4faeec6");
+const gone = words("It's gone. ", link("Undo", undo), ", or see ", link("the plan", "/plans/7"));
+```
+
+- **They go wherever a text or a title takes its words,** alone or as `says` beside a press. In `words`, each piece is a text or one of the others. And bold words can have code in them: `bold(words("Run ", code("bun dev")))`.
+- **A line ends in them as in any other text,** also in the middle of a bold piece, and in the middle of a long address.
+- **Whoever can't see them hears the plain words,** and one finds and copies them as such. When somebody has the page translated, a bit of code stays as it is.
+- **A button, a link, a field and a switch take plain words only,** because each of them is one thing. The compiler says so.
+- **An answer that comes in bit by bit** can be put together anew each time. The page only writes what is different, and only draws the lines that have changed. What somebody has marked in it stays marked.
+- **What somebody has typed is never read as HTML,** and nothing in there is looked at: `bold(name)` is bold, whatever the name is. Neither is anything that a server sends, whatever that looks like: only what these have made stands out. So keep the text in your state, and let `show` make the words of it.
+- **How they look, [a look says](looks.md#words-that-stand-out).** Without a word about it, bold is bold, code has letters of one width on a quiet ground, and a link has a line below it.
+
+### A link in a text
+
+- **It leads where [a link of the drawing](pages.md#from-one-page-to-the-next-and-back) would,** and in the same way: your app hears of the press, and with Ctrl or the middle button the browser opens it beside the page. One can copy its address, and Tab goes to it.
+- **With a function in the place of the address, a press calls that.** It's always the last one that code has given. With `null`, there are only words.
+- **A text that is nothing but a link is a `link` in the drawing,** and its address goes to that box. The compiler says so. Whoever draws the page knows then that somebody can press something there.
+- **In a row or a text that one can press as a whole, it's only itself.** A press on the link does what that says, and a press anywhere else is one on the row. In a `button` or a `link` that holds a text, it's only its words, because those are one thing.
+- **No address runs anything.** One that begins with `https:`, `http:`, `mailto:` or `tel:` leads there, and so does one on your own site, such as `/plans/7`. Any other, such as `javascript:`, leaves only the words, and your app never hears of it. That goes for each link, so the address can come from anybody.
+
+### What people type
+
+`marked` makes such words of what somebody has typed in a chat, or of what an agent writes:
+
+```ts
+import { marked } from "@fitzzero/quickdraw-ui/marks";
+
+const says = marked("See [the plan](/plans/7) or `bun dev`. **Today**, at https://example.com");
+```
+
+- **It knows four marks:** `**bold words**`, `` `a bit of code` ``, `[words](address)`, and an address alone that begins with `https://` or `http://`. Everything else stays as it was typed, also headings, lists, and the lines between two fences of ` ``` `.
+- **Only what is certain is a mark.** Nothing in code is read any further. One that isn't closed in its line stays as it is, so an answer can come in letter by letter. And `x**2 + y**2`, `f(**all)` and ``don`t`` are no marks.
+- **Where one reads an address, a link leads to that site.** With another address in its words, as in `[https://bank.example](https://other.example)`, it stays as it was typed. The same goes for several links that say an address together, and for a link with the words beside it. An address is what begins with `https://`, `http://` or `www.`. Any other words can lead anywhere: `[bank.example](https://other.example)` is a link like all others, and only the browser shows where it leads.
+- **Keep what somebody has typed in your state,** and let the row make the words: `Says: marked(message.says)`. So they can still change it, and nobody hears their own message.
 
 ## Pictures
 
@@ -300,6 +397,8 @@ The page then says what is wrong with it, and what to do. Each thing comes once,
 - **Why nobody can use something:** a field without `onType`, a button without words or one of which somebody only hears "Button 2", a menu that nobody can close.
 - **What costs too much, or looks wrong:** rows that run for nothing, a picture that one doesn't see, a style sheet that reaches in, or a box that covers a [chart](charts.md) or a [scene](scenes.md) behind the page.
 - **Which numbers are none:** a lane of a chart or a thing in a scene with `NaN`, or a lane that goes below 0.
+
+With [our own program](develop.md), an app that leaves the first step to it has all of that while somebody develops, and nothing of it once it's finished.
 
 It says nothing while data is on its way: `each` takes `undefined` for its items until then. Leave `watch` out of what you ship. Without it, no app loads any of this.
 

@@ -2,12 +2,14 @@
 // the list is scrolled to, or how a message gets from one list to the other.
 import { each, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
 import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
+import { marked } from "@fitzzero/quickdraw-ui/marks";
 import Drawing from "./drawing";
 
 export interface Message {
   readonly id: number;
   /** Who has written it. One's own has nobody. */
   readonly who?: string;
+  /** As somebody has typed it, such as "**Low tide** is at 13:20". */
   readonly says: string;
 }
 export interface State {
@@ -26,13 +28,13 @@ const PEOPLE = "Ada Ben Cleo Dan Ella".split(" ");
 const SAYS = [
   "Who brings the lemonade?",
   "I do.",
-  "Low tide is at 13:20, so the little ones can look for crabs right after lunch.",
+  "**Low tide is at 13:20,** so the little ones can look for crabs right after lunch. That's from [the tide table](https://en.wikipedia.org/wiki/Tide_table).",
   "Good idea!",
   "Somebody left a perfectly fine umbrella in the reading room again. It's green, and it has a wooden duck for a handle. If it's yours, it hangs beside the door now.",
   "Mine is blue.",
   "雨がやんだら、屋根の上の「猫」が戻る。",
   "صباح الخير، سأحضر القهوة",
-  "Two of us come by boat, and the others take the path along the wall.",
+  "Two of us come by boat, and the others take the path along the wall. The gate opens with `2468`.",
 ];
 /** The message with this number. It can be below zero, because there is always an older one. */
 export function messageOf(id: number): Message {
@@ -77,8 +79,8 @@ export const othersWrite =
 const MessageRow = ({ who, says }: Message): Fill<typeof Drawing, "Message"> => ({
   is: who === undefined ? "mine" : "theirs",
   Who: who ?? "",
-  Says: says,
-  Own: says,
+  Says: marked(says),
+  Own: marked(says),
 });
 /** The older ones. As long as the server looks for them, nobody can ask again. */
 const askWith = (set: Setter<State>, after: number) => (): void => {
@@ -119,7 +121,7 @@ export const talkWith = (
       ],
       Older: state.isAsking ? null : askWith(set, forOlder),
       Message: each(messages, MessageRow),
-      Coming: each(coming, ({ says }) => ({ Own: says })),
+      Coming: each(coming, ({ says }) => ({ Own: marked(says) })),
       Draft: {
         value: draft,
         onType: (words) => set(() => ({ draft: words })),

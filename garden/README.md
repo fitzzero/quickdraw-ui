@@ -110,6 +110,8 @@ export default dress(YourChats, {
 - **`many`** is each chat in the list, and also each recent chat in the sidebar. **`over`** is the dialog, the menu, the drawer of the phone, and the note.
 - **`User` is a button that holds others.** So it takes the colors of `button`, but its room, its corners and how thick its edge is come from `row`, or from its own line in `boxes`.
 
+And no switch is on this page. When a look has a `toggle` all the same, it's for [the parts to take](../docs/parts.md), which wear these four looks as well.
+
 ## The boxes
 
 This is the drawing: what each box is called, what it is, and what is already said about its size. In `boxes`, a name needs as much of what is around it as it takes to mean only one: `Chat`, but `"Your chats.Bar"`, because the phone has a `Bar`, too. And what you say about `"Your chats.Sidebar"` also counts for the one on the phone, which is the same. Words with `example` behind them only show what could stand there: the page has others, longer and shorter ones.

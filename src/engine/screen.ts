@@ -20,6 +20,9 @@ export interface Opened {
   readonly close: () => void;
 }
 
+/** What whoever does it hears. Several pages (src/web/pages) say the same. */
+export const TOO_EARLY =
+  "Too early: this page still says what to show. Do it on a press, or in `follow`.";
 /** `onChange` hears about every change of the state. Then it's time to call `show` again. */
 export function open<S extends object>(screen: Screen<S>, onChange: () => void): Opened {
   let now = screen.start();
@@ -27,9 +30,7 @@ export function open<S extends object>(screen: Screen<S>, onChange: () => void):
   let isOpen = true;
   const set: Setter<S> = (change) => {
     if (isShowing) {
-      throw new Error(
-        "A screen can't change its state in `show`. Do it on a press, or in `follow`.",
-      );
+      throw new Error(TOO_EARLY);
     }
     if (!isOpen) {
       return;

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+  globSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -162,7 +163,7 @@ function makeGenerator(seed: number): () => Tree {
         }
       }
     }
-    for (const fact of ["row", "rest", "many", "scrolls", "placed"]) {
+    for (const fact of ["row", "table", "rest", "many", "scrolls", "placed"]) {
       if (chance(0.15)) {
         out[fact] = randomWay(fact);
       }
@@ -269,15 +270,13 @@ function restOf(tree: Tree): unknown {
   return { boxes, arrows: arrows.sort() };
 }
 
-it("reads and writes every drawing in drawings/ byte for byte, matching the running file", async () => {
-  const folder = resolvePath("drawings");
-  const files = readdirSync(folder)
-    .filter((file) => file.endsWith(".ts"))
-    .sort();
-  expect(files.length).toBeGreaterThanOrEqual(3);
+it("reads and writes every drawing in drawings/ and every part to take byte for byte, matching the running file", async () => {
+  const files = globSync(["drawings/*.ts", "demo/parts/*/drawing.ts"]).sort();
+  expect(files.filter((file) => file.startsWith("drawings")).length).toBeGreaterThanOrEqual(3);
+  expect(files.filter((file) => file.startsWith("demo")).length).toBeGreaterThanOrEqual(3);
 
   for (const file of files) {
-    const full = join(folder, file);
+    const full = resolvePath(file);
     const source = readFileSync(full, "utf8");
     const ran = ((await import(full)) as { default: Tree }).default;
     const read = readCode(ts, source);

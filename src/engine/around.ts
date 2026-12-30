@@ -1,9 +1,10 @@
 // What a box gets from those around it, and whether it scrolls as a whole because of them.
-import { statesOf } from "#bones/tree";
+import { isUsed, statesOf } from "#bones/tree";
 import { isLarge } from "#engine/grow";
 import { isList, type Node } from "#engine/nodes";
 import type { Cell } from "#engine/page";
-import type { Skin } from "#skin/skin";
+import { seenOf } from "#skin/mix";
+import type { Seen, Skin } from "#skin/skin";
 
 export interface Around {
   readonly depth: number;
@@ -21,30 +22,81 @@ export interface Around {
   readonly isHeld: boolean;
   /** The column around it scrolls as a whole, or stands in one that does. So what scrolls in there keeps some room. */
   readonly isKept: boolean;
+  /** It stands in a button or a link, and that's one thing. So nobody can use anything in there by itself. */
+  readonly isInUsed: boolean;
+  /**
+   * The button, the link or the row on which one sees its words, as a number in the same list. When that is on or off, they have
+   * its ink.
+   */
+  readonly inkFrom?: number | undefined;
+  /**
+   * The box around it is a table, or stands in one and has rows of it inside. Or it's such a row. Or it stands in one of those
+   * itself, however deep.
+   */
+  readonly isAmong: "rows" | "cells" | "words" | undefined;
 }
 /** Nothing is around a page. */
 export const OUTSIDE: Around = {
-  ...{ depth: 0, place: 0, isWide: true, isHeld: false, isKept: false },
+  ...{ depth: 0, place: 0, isWide: true, isHeld: false, isKept: false, isAmong: undefined },
   ...{ isInOver: false, isInLow: false, isShared: false, isInRow: false, isTaking: false },
+  isInUsed: false,
 };
 /** A row lower than this has room for two lines of text, but not for names and wide margins. */
 const LOW = 100;
 const isLow = ({ along, size: [, high], box }: Cell): boolean =>
   along === 0 && high >= 0 && (box.high ?? 0) < LOW;
 
+/** Whether a box has an ink for all words on it while it's on or off: a button, a link, or a row that somebody can choose. */
+const givesInk = ({ box: { kind, many }, at }: Cell): boolean =>
+  kind === "button" || kind === "link" || (many === true && at === 0);
+/** Whether its element needs an ink: for words of its own, or for those that take theirs from it. */
+export const hasInk = (cell: Cell): boolean => !cell.holds || givesInk(cell);
+/** Whether one sees more of its own fill than of what lies below. Then its words needn't care what that looks like. */
+const covers = ({ fill }: Cell["look"]): boolean => seenOf(fill) >= 128;
+/**
+ * From which box the words in this one get their ink while that is on or off. What a skin says about the ink of a single box is
+ * always stronger.
+ */
+export function inkFor(
+  { boxes = {} }: Skin,
+  { box: { kind }, holds, addresses }: Pick<Seen, "box" | "holds" | "addresses">,
+  look: Cell["look"],
+  { inkFrom }: Around,
+): number | undefined {
+  const isWritten = !holds && (kind === "text" || kind === "title");
+  const hasOwn = covers(look) || addresses.some((one) => boxes[one]?.ink !== undefined);
+  return isWritten && !hasOwn ? inkFrom : undefined;
+}
+
+const inkIn = (cell: Cell, inkFrom: number | undefined): number | undefined =>
+  givesInk(cell) ? cell.at : covers(cell.look) ? undefined : inkFrom;
+
 /** What the boxes in this one get from it. */
 export const aroundIn = (
   cell: Cell,
-  { depth, isInOver, isInLow, isWide, ...around }: Around,
+  { depth, isInOver, isInLow, isWide, isInUsed, inkFrom, ...around }: Around,
 ): Around => ({
   ...around,
+  isInUsed: isInUsed || isUsed(cell.box.kind),
+  inkFrom: inkIn(cell, inkFrom),
   depth: depth + (cell.isBare ? 0 : 1),
   isInOver: isInOver || cell.box.over !== undefined,
   isInLow: (isInLow || isLow(cell)) && !cell.box.scrolls,
   isShared: false,
   isWide: isWide || cell.size[0] >= 0,
   isInRow: cell.along === 0,
-  isTaking: cell.along === 0 || (takesByItself(cell, around) && around.isTaking),
+  // A row of a table gets as wide as its columns need, and takes nothing from any box.
+  isTaking:
+    cell.lined === undefined &&
+    (cell.along === 0 || (takesByItself(cell, around) && around.isTaking)),
+  isAmong:
+    cell.table || cell.isBetween
+      ? "rows"
+      : cell.lined
+        ? "cells"
+        : around.isAmong && around.isAmong !== "rows"
+          ? "words"
+          : undefined,
 });
 /** Whether a box is as wide as what is in it, and not as wide as somebody has drawn it, or as others leave room for. */
 const takesByItself = ({ size, box }: Cell, { isInRow }: Pick<Around, "isInRow">): boolean =>
@@ -63,8 +115,12 @@ export function holdsIn(skin: Skin, node: Node, isKept: boolean, kid: Node): boo
 }
 
 /** Whether what scrolls in this column keeps some room, because the column scrolls as a whole, or one around it does. */
-export const isKeeping = (skin: Skin, { along, box, scrolls }: Cell, { isKept }: Around): boolean =>
-  isLarge(skin) && along === 1 && box.scrolls === undefined && (scrolls || isKept);
+export const isKeeping = (
+  skin: Skin,
+  { along, box, scrolls, table }: Cell,
+  { isKept }: Around,
+): boolean =>
+  isLarge(skin) && along === 1 && box.scrolls === undefined && ((scrolls && !table) || isKept);
 
 /**
  * Whether a box scrolls, and whether it gets lower when there's too little room. Without a box in it that scrolls, an overlay

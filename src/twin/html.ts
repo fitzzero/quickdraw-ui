@@ -6,14 +6,13 @@ import { isUsed, type Kind } from "#bones/tree";
 import { hasBox } from "#engine/colors";
 import { faceOf, letterIn } from "#engine/face";
 import { heardName, isMute, isPlainName, isSpoken, isToldInside, isUnit } from "#engine/heard";
-import { isLong } from "#engine/list";
-import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf, typedIn } from "#engine/given";
-import { type OwnSketch, sketchOf } from "#engine/sketch";
+import { handsOf, holdsMore, isOff, isOn, type Part, typedIn } from "#engine/given";
+import { sketchOf } from "#engine/sketch";
 import {
+  canSort,
   type Cell,
   type Cells,
   isHollow,
-  isInHanging,
   isLifted,
   isRolling,
   isScroller,
@@ -21,69 +20,70 @@ import {
   nameOf,
   type Page,
 } from "#engine/page";
-import { HIGH } from "#twin/shown";
+import { tableKit } from "#engine/table-kit";
+import { chosenOf, listOf, placeOf, type RowsAt, SORTED } from "#twin/lists";
 
-/** So many rows of a long list are in a page as text: more than most screens show at once. */
-export const FIRST = 24;
-/** The number of the first of those. What opens at its end has the last ones. */
-export const firstOf = (list: Cells, cell: Cell, count: number): number =>
-  isInHanging(list, cell) ? Math.max(0, count - FIRST) : 0;
+export { FIRST, firstOf, indexOf, listNameOf, placeOf, roomBefore } from "#twin/lists";
+
 /** Writes the rows of a list. */
 export type RowsOf = (list: Cell, part: Part) => string;
-/** Writes what code draws into a box, or behind the page whose box this is. Nothing for all others. */
-export type Stills = (part: Part, cell: Cell) => string;
+/** What only a page as text needs. While a page runs, the player does all of that by itself. */
+export interface Ahead {
+  /** Writes what code draws into a box, or behind the page whose box this is. Nothing for all others. */
+  readonly still: (part: Part, cell: Cell) => string;
+  /** The rows that such a page has of a list. */
+  readonly rowsAt: RowsAt;
+}
 interface Writing {
   readonly part: Part;
   readonly rowsOf: RowsOf;
-  /** Only a page as text needs this. While a page runs, the player writes them by itself. */
-  readonly stills: Stills | undefined;
+  readonly ahead: Ahead | undefined;
   /** The main title of the page. All others come after it. */
   readonly title: Cell | undefined;
   /** Which boxes stand for `<main>`, `<header>`, `<footer>` and `<nav>`, by their number. */
   readonly places: ReadonlyMap<number, string>;
   readonly isRow: boolean;
+  /** Which row of its table it is. Only a long one says so. */
+  readonly index?: number | undefined;
 }
 const NO_PLACES: ReadonlyMap<number, string> = new Map();
 
 /** What goes into the element that holds the page. */
-export function pageHtml({ cells }: Page, part: Part, rowsOf: RowsOf, stills?: Stills): string {
+export function pageHtml({ cells }: Page, part: Part, rowsOf: RowsOf, ahead?: Ahead): string {
   const title = mainTitleOf(part);
-  const writing = { part, rowsOf, stills, title, places: placesOf(cells), isRow: false };
+  const writing = { part, rowsOf, ahead, title, places: placesOf(cells), isRow: false };
   return boxHtml(writing, first(part.list));
 }
-/** One row of a list that has so many. `room` is for others above it that aren't there, in pixels. */
+interface InList {
+  /** So much is for others above it that aren't there, in pixels. */
+  readonly room?: number;
+  /** Which row of its table the first one of the list is. */
+  readonly index?: number | undefined;
+  readonly ahead?: Ahead;
+}
+/** One row of a list that has so many. */
 export function rowHtml(
   part: Part,
   rowsOf: RowsOf,
   list: Cell,
   count: number,
-  room = 0,
-  stills?: Stills,
+  { room = 0, index, ahead }: InList = {},
 ): string {
-  const writing = { part, rowsOf, stills, title: undefined, places: NO_PLACES, isRow: true };
-  const inside = boxHtml(writing, first(part.list));
-  const about = {
-    ...placeOf(part, list, count),
-    style: room > 0 ? `margin-top:${room}px` : undefined,
-  };
-  return `<div class="r" role="listitem"${written(about)}>${inside}</div>`;
+  const nth = index === undefined ? undefined : index + part.number;
+  const about = { part, rowsOf, ahead, title: undefined, places: NO_PLACES, isRow: true };
+  const inside = boxHtml({ ...about, index: nth }, first(part.list));
+  const margin = room > 0 ? { style: `margin-top:${room}px` } : {};
+  return `<div class="r"${written({ ...placeOf(part, list, count), ...margin })}>${inside}</div>`;
 }
-/** Which row it is, and of how many. A browser counts only those that exist. */
-export const placeOf = ({ number }: Part, list: Cell, count: number): Attributes => {
-  const isOne = isLong(list, count);
-  return {
-    "aria-posinset": isOne ? String(number + 1) : undefined,
-    "aria-setsize": isOne ? String(count) : undefined,
-  };
-};
-
 const cellAt = ({ cells }: Cells, at: number): Cell => cells[at] as Cell;
 const first = (list: Cells): Cell => cellAt(list, 0);
 const isInLifted = (cells: readonly Cell[], cell: Cell): boolean => {
   const around = cells[cell.up];
   return isLifted(cell) || (around !== undefined && isInLifted(cells, around));
 };
-const isTitle = ({ box, holds }: Cell): boolean => box.kind === "title" && !holds;
+/** In a row of a table, it's a cell. Or whoever goes from title to title would have to go through all columns. */
+const isTitle = ({ box, holds, column }: Cell): boolean =>
+  box.kind === "title" && !holds && !column;
 /** One that somebody can press is a button for whoever listens, and no title. And of one with only a sign, nobody hears. */
 function isHeard(part: Part, cell: Cell): boolean {
   const { role, "aria-hidden": hidden } = saidOf(part, cell);
@@ -129,11 +129,15 @@ const PLACES = [
   ["Header", "header"],
   ["Footer", "footer"],
 ] as const;
+/** Whether a box stands in a table, and only puts its rows or their boxes in order. */
+const isInTable = ({ lined, isBetween, column }: Cell): boolean =>
+  (lined ?? isBetween ?? column) !== undefined;
 const isStrictlyIn = ({ at, end }: Cell, cell: Cell): boolean => cell.at > at && cell.at < end;
 function placesOf(cells: readonly Cell[]): ReadonlyMap<number, string> {
   const isPlain = (cell: Cell): boolean =>
     cell.up >= 0 &&
     (cell.box.kind === undefined || cell.box.kind === "screen") &&
+    !isInTable(cell) &&
     !isInLifted(cells, cell) &&
     !isInMany(cells, cell);
   const main = cells.find((cell) => isPlain(cell) && cell.box.name === "Main") ?? cells[0];
@@ -168,16 +172,20 @@ const MARKS: Readonly<Record<string, string>> = {
 export const clean = (text: string): string =>
   text.replace(/[&<>"]/g, (mark) => MARKS[mark] ?? mark);
 /** An address that a link can lead to. One such as `javascript:` would run whatever stands in it. */
-const isSafe = (to: string): boolean => {
-  const scheme = /^\s*([^/?#]*?):/.exec(to)?.[1];
-  return scheme === undefined || /^(https?|mailto|tel)$/i.test(scheme);
+export const isSafe = (to: string): boolean => {
+  const scheme = /^([^/?#:]*):/.exec(to)?.[1];
+  return scheme === undefined || /^\s*(https?|mailto|tel)$/i.test(scheme);
 };
 
 function boxHtml(writing: Writing, cell: Cell): string {
-  const { part } = writing;
+  const { part, ahead, index } = writing;
   const tag = tagOf(cell, writing);
-  const still = writing.stills?.(part, cell) ?? "";
-  const about = attributesOf(tag, part, cell);
+  const still = ahead?.still(part, cell) ?? "";
+  const about = {
+    ...attributesOf(tag, part, cell),
+    ...(ahead && tableKit().sheet?.sharedIn(part, cell, spacersOf, ahead.rowsAt)),
+    ...(index !== undefined && { "aria-rowindex": String(index) }),
+  };
   const own = isApart(part, cell) ? { style: APART } : {};
   const said = cell.box.kind === "screen" ? own : { "data-picture": "there" };
   const start = `<${tag}${written(still === "" ? about : { ...about, ...said })}>`;
@@ -188,28 +196,13 @@ function boxHtml(writing: Writing, cell: Cell): string {
     return `${start}${part.isThere[cell.at] ? writing.rowsOf(cell, part) : ""}</${tag}>`;
   }
   const inside = cell.holds
-    ? insideOf(writing, cell) + still
+    ? insideOf({ ...writing, index: undefined }, cell) + still
     : wrap(cell, wordsIn(writing, cell) + still);
   return `${start}${inside}</${tag}>`;
 }
-/**
- * What code draws stands in a frame over all of its box. Behind a page means above its ground, and below all of its boxes.
- * With an order of its own, the frame would be a picture for itself, and light in there would add to nothing. So it only says
- * by this name how deep all of that lies. `when` says that it's only for the day, or for the night.
- */
-export const DEEP = "--qd-deep";
-export const frameOf = (isBehind: boolean, high = 0, when = ""): Attributes => ({
-  class: `qd-sketch${when}`,
-  style: `position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none${isBehind ? `;${DEEP}:-1` : high > 0 ? `;${HIGH}:${Math.round(high)}px` : ""}`,
-});
-/** How high that is, when the box itself is as high as this. */
-export const highOf = ({ size, look }: Cell, high: number): number =>
-  size[1] < 0 ? high - 2 * look.padY : 0;
 /** When a page has a ground of its own, what is behind it lies on that, and not below it. */
 export const isApart = (part: Part, cell: Cell): boolean => cell.up < 0 && hasBox(part, cell);
 export const APART = "isolation:isolate";
-export const frameHtml = (inside: string, ...how: Parameters<typeof frameOf>): string =>
-  `<div${written(frameOf(...how))}>${inside}</div>`;
 const SIMPLE_TAGS: Partial<Record<Kind, string>> = {
   button: "button",
   toggle: "button",
@@ -232,10 +225,9 @@ function tagOf(cell: Cell, { title, places, isRow }: Writing): string {
     case "screen":
       return up >= 0 ? "section" : "div";
     case "title":
-      return holds ? "div" : cell === title ? "h1" : "h2";
     case "text":
       // Whoever copies two rows gets two lines. Between two paragraphs, there would be an empty one.
-      return holds ? "div" : isRow ? "span" : "p";
+      return holds ? "div" : isTitle(cell) ? (cell === title ? "h1" : "h2") : isRow ? "span" : "p";
     case "field":
       // Where it shares the rest, its room stands one step further in, as for every other box. So does a field for
       // many lines: a browser makes that as wide as the words in it, and its box doesn't care.
@@ -259,7 +251,7 @@ function wordsIn({ part }: Writing, cell: Cell): string {
   if (kind === "picture" || kind === "model") {
     return imageHtml(part, cell) + tableHtml(sketchOf(part, cell)?.table?.());
   }
-  return clean(part.words[cell.at] ?? "");
+  return part.marks[cell.at]?.html ?? clean(part.words[cell.at] ?? "");
 }
 /** What code draws there, as a table. Nobody sees it, and a screen reader goes through it cell by cell. */
 export const tableHtml = (table: string | undefined): string =>
@@ -269,13 +261,6 @@ export const TOLD: Attributes = {
   style:
     "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap",
 };
-/** What somebody can use behind a page has an element there as well: for the keys, and with its words for a screen reader. */
-export const groupOf = (says: string): Attributes => ({
-  ...{ class: "qd-behind", role: "group", "aria-label": says, tabindex: "0", "data-used": "" },
-  style: "position:absolute;inset:0;pointer-events:none",
-});
-export const groupHtml = ({ says, table, ...sketch }: OwnSketch): string =>
-  sketch.isUsed ? `<div${written(groupOf(says))}>${tableHtml(table?.())}</div>` : "";
 export function imageHtml(part: Part, cell: Cell): string {
   const image = imageOf(part, cell);
   return image ? `<img${written(image)}>` : "";
@@ -297,17 +282,23 @@ export function imageOf(part: Part, cell: Cell): Attributes | undefined {
         src,
       };
 }
-/** Where boxes share the rest or scroll, what is inside of them stands a step further in. */
-function wrap(cell: Cell, inside: string): string {
+/**
+ * Where boxes share the rest or scroll, what is inside of them stands a step further in, and so do the words in the head of a
+ * column. `more` is for a table and its rows.
+ */
+function wrap(cell: Cell, inside: string, more: Attributes = {}): string {
   if (isScroller(cell)) {
-    if (!cell.box.scrolls) {
-      return `<div class="w"><div class="in">${inside}</div></div>`;
-    }
-    const { name } = cell.box;
-    const about = isPlainName(name) ? "" : written({ role: "group", "aria-label": name });
-    return `<div class="v"${about}><div class="in">${inside}</div></div>`;
+    const { name, scrolls } = cell.box;
+    const isNamed = scrolls !== undefined && !isPlainName(name);
+    const about = {
+      class: scrolls ? "v" : "w",
+      ...(isNamed && { role: "group", "aria-label": name }),
+      ...(!cell.table && more),
+    };
+    const own = written({ class: "in", ...(cell.table && more) });
+    return `<div${written(about)}><div${own}>${inside}</div></div>`;
   }
-  if (!cell.isShared || (!cell.holds && cell.box.kind === "field")) {
+  if (!canSort(cell) && (!cell.isShared || (!cell.holds && cell.box.kind === "field"))) {
     return inside;
   }
   const tag = cell.holds ? "div" : "span";
@@ -316,24 +307,38 @@ function wrap(cell: Cell, inside: string): string {
 
 /** The boxes in a box, then those that lie over it. */
 function insideOf(writing: Writing, cell: Cell): string {
-  const { list, isThere } = writing.part;
-  const spacers = spacersOf(list, cell);
-  let flow = "";
+  const { part, ahead } = writing;
+  const { list } = part;
+  const { roles, sheet } = tableKit();
+  const spacers = cell.lined ? NO_SPACERS : spacersOf(list, cell);
+  let flow = roles?.cellsIn(part, cell, (kid) => boxHtml(writing, kid)) ?? "";
   let over = "";
   for (let at = cell.at + 1; at < cell.end; at = cellAt(list, at).end) {
     const kid = cellAt(list, at);
-    if (!isLifted(kid)) {
+    if (isLifted(kid)) {
+      over += overHtml(writing, kid);
+    } else if (!kid.column) {
       flow += `${spacers.has(at) ? SPACER : ""}${boxHtml(writing, kid)}`;
-    } else if (kid.isDialog) {
-      const label = { "aria-label": labelOf(writing.part, kid), open: mark(isThere[at] === true) };
-      over += `<dialog class="o" tabindex="-1" aria-modal="true"${written(label)}>${boxHtml(writing, kid)}</dialog>`;
-    } else {
-      const kind = kid.stands ? "o n" : "o";
-      over += `<div class="${kind}"${isThere[at] ? "" : " hidden"}>${boxHtml(writing, kid)}</div>`;
     }
   }
-  return wrap(cell, flow + (spacers.has(cell.end) ? SPACER : "")) + over;
+  const more = {
+    ...(cell.table && roles?.tableSays(part, cell)),
+    ...(cell.isBetween && { role: "rowgroup" }),
+    style: ahead && sheet?.heightsInside(part, cell, spacersOf, ahead.rowsAt),
+  };
+  return wrap(cell, flow + (spacers.has(cell.end) ? SPACER : ""), more) + over;
 }
+function overHtml(writing: Writing, cell: Cell): string {
+  const { part } = writing;
+  const isThere = part.isThere[cell.at] === true;
+  if (cell.isDialog) {
+    const label = { "aria-label": labelOf(part, cell), open: mark(isThere) };
+    return `<dialog class="o" tabindex="-1" aria-modal="true"${written(label)}>${boxHtml(writing, cell)}</dialog>`;
+  }
+  const kind = cell.stands ? "o n" : "o";
+  return `<div class="${kind}"${isThere ? "" : " hidden"}>${boxHtml(writing, cell)}</div>`;
+}
+const NO_SPACERS: ReadonlySet<number> = new Set();
 const SPACER = '<i class="s"></i>';
 /**
  * Before which boxes a spacer stands, and whether one stands at the end: that's the number behind
@@ -363,7 +368,7 @@ export function labelOf({ list, words }: Part, dialog: Cell): string {
 
 /** By their names. `undefined` means that an element doesn't have this one. */
 export type Attributes = Readonly<Record<string, string | undefined>>;
-function written(attributes: Attributes): string {
+export function written(attributes: Attributes): string {
   let text = "";
   for (const name of Object.keys(attributes)) {
     const value = attributes[name];
@@ -392,21 +397,6 @@ function attributesOf(tag: string, part: Part, cell: Cell): Attributes {
 }
 /** By this, a button names its menu. */
 const idOf = (id: number): string => `qd-${id}`;
-/** What a list is called for whoever can't see it. One of which nobody can hear anything isn't there for them. */
-export const listNameOf = (part: Part, cell: Cell): Attributes => ({
-  "aria-label": itemsOf(part, cell)?.says ?? cell.box.name,
-  "aria-hidden": isMute(part, cell) ? "true" : undefined,
-});
-/** A long list begins with its first rows, and with room for all others. So its scroll bar is right at once. */
-function listOf(part: Part, cell: Cell): Attributes {
-  const count = itemsOf(part, cell)?.items?.length ?? 0;
-  const below = isLong(cell, count) ? count - firstOf(part.list, cell, count) - FIRST : 0;
-  const room = below * (cell.pitch ?? 0);
-  return {
-    ...{ role: "list", ...listNameOf(part, cell) },
-    style: room > 0 ? `padding-bottom:${room}px` : undefined,
-  };
-}
 /**
  * What a style sheet writes into a box: its name, if the skin shows those, or the letter that stands there until its
  * picture has come.
@@ -439,8 +429,9 @@ export const canChange = ({ needed, box }: Cell): boolean =>
 export function saidOf(part: Part, cell: Cell): Attributes {
   const { at, box, holds } = cell;
   const [says = "", name] = [part.words[at], heardName(part, cell)];
+  const sign = canSort(cell) ? { [SORTED]: handsOf(part.given[at]).sorted } : {};
   if (!isUsed(box.kind)) {
-    return pressOf(part, cell, says, name);
+    return { ...pressOf(part, cell, says, name), ...sign };
   }
   // Without words, the name of the box is better than nothing in a field, also for whoever sees it.
   const hint = says.trim() === "" ? box.name : says;
@@ -448,6 +439,7 @@ export function saidOf(part: Part, cell: Cell): Attributes {
   return {
     ...usedOf(part, cell, hint, name),
     ...labelIf(box.kind === "field" || !isTold, name),
+    ...sign,
   };
 }
 /** Whether the menu of a button is open, and which one that is. The drawing says that it belongs to it. */
@@ -511,19 +503,24 @@ function isShown(part: Part, cell: Cell, says: string | undefined): boolean {
   const face = faceOf(part, cell);
   return face ? face.src === undefined && says !== undefined : isDrawn(cell);
 }
+/** What a box is in a table, and what one hears about it there. */
+const saysIn = (part: Part, cell: Cell): Attributes =>
+  (isInTable(cell) ? tableKit().roles?.saysIn(part, cell) : undefined) ?? {};
 /** Whether a box can be pressed that is no button, and what somebody hears of any other one beside its words. */
 function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes {
-  const { at, holds, holdsUsed, up } = cell;
+  const { at, up } = cell;
   const canPress = typeof handsOf(part.given[at]).onPress === "function";
   const isSilent = isMute(part, cell);
   const isImage = !isSilent && isShown(part, cell, says === "" ? undefined : says);
-  const isTold = holds ? isToldInside(part, cell) : !isDrawn(cell) && name === says;
-  // Nobody would find a button inside of a button.
-  const isButton = canPress && !holdsUsed;
+  const { role, ...more } = saysIn(part, cell);
+  // Nobody would find a button inside of a button, and a link neither. And in a table, a row that one can press is still a row.
+  const isButton = canPress && !holdsMore(part, cell) && role === undefined;
   return {
-    ...labelIf(isImage || (isButton && !isTold), name),
-    role: isButton ? "button" : isImage ? "img" : undefined,
+    ...labelIf(isImage || (isButton && !isTold(part, cell, says, name)), name),
+    role: role ?? (isButton ? "button" : isImage ? "img" : undefined),
     "aria-hidden": isSilent ? "true" : undefined,
+    ...chosenOf(part, cell),
+    ...more,
     ...(cell.menus && (isButton ? menuOf(part, cell) : NO_MENU)),
     // Of all rows, Tab goes to one, and the player says which.
     tabindex: canPress ? (up < 0 ? "-1" : "0") : undefined,
@@ -531,6 +528,9 @@ function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes
     ...sketchedIn(part, cell, name),
   };
 }
+/** Whether what stands in a box says its name already. */
+const isTold = (part: Part, cell: Cell, says: string, name: string): boolean =>
+  cell.holds ? isToldInside(part, cell) : !isDrawn(cell) && name === says;
 /**
  * Whether somebody uses what code draws there, or it hears of a finger. What they use by its own keys is no picture, and what
  * stands in it can be read. When it does neither and lies on top, every hand goes through it to what is below.

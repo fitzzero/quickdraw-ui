@@ -5,7 +5,7 @@ import { wrongWords } from "#bones/resolve";
 import { isAway } from "#engine/beside";
 import { whyBlank } from "#engine/blank";
 import { faceOf } from "#engine/face";
-import { handsOf, type Part } from "#engine/given";
+import { handsOf, isMarked, type Part, type rowsOf } from "#engine/given";
 import type { List } from "#engine/list";
 import { whyNameless } from "#engine/nameless";
 import { coveredBy, madeOf, oddIn } from "#engine/odd";
@@ -191,18 +191,39 @@ function isSame(one: unknown, other: unknown): boolean {
   if (typeof one !== "object" || typeof other !== "object" || one === null || other === null) {
     return false;
   }
+  // Words of which some stand out say all about themselves in their HTML.
+  if (isMarked(one) && isMarked(other)) {
+    return one.html === other.html;
+  }
   // What code draws by itself is the same when it's made of the same. All else in there only comes from that.
   if ("kit" in one && "kit" in other) {
     return isSame(madeOf(one as unknown as OwnSketch), madeOf(other as unknown as OwnSketch));
   }
-  const [a, b] = [Object.entries(one), new Map(Object.entries(other))];
-  const isIn = "items" in one && "row" in one ? isSameList : isSame;
-  return a.length === b.size && a.every(([key, value]) => isIn(value, b.get(key)));
-}
-/** What `each` gave. An item can be anything, so nobody looks into it. */
-function isSameList(one: unknown, other: unknown): boolean {
-  if (!Array.isArray(one) || !Array.isArray(other)) {
-    return Object.is(one, other) || typeof one === "function";
+  if (isRows(one) && isRows(other)) {
+    return isSameList(one, other);
   }
-  return one.length === other.length && one.every((item, at) => Object.is(item, other[at]));
+  const [a, b] = [Object.entries(one), new Map(Object.entries(other))];
+  return a.length === b.size && a.every(([key, value]) => isSame(value, b.get(key)));
+}
+type Rows = NonNullable<ReturnType<typeof rowsOf>>;
+const isRows = (one: object): one is Rows => "items" in one && "row" in one;
+/**
+ * What `each` gave. An item can be anything, so nobody looks into it. But a list in a row can have new ones that show the same, such as
+ * the columns of a table. So for those, what counts is what one sees of them.
+ */
+function isSameList(one: Rows, other: Rows): boolean {
+  const [items, others] = [one.items, other.items];
+  if (!Array.isArray(items) || !Array.isArray(others)) {
+    return items === others;
+  }
+  const seenOf = ({ row, shared }: Rows, item: unknown): unknown =>
+    row(item as never, shared as never);
+  const isIt = (item: unknown, at: number): boolean =>
+    Object.is(item, others[at]) && Object.is(one.shared, other.shared);
+  return (
+    items.length === others.length &&
+    items.every(
+      (item: unknown, at) => isIt(item, at) || isSame(seenOf(one, item), seenOf(other, others[at])),
+    )
+  );
 }

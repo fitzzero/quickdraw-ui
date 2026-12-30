@@ -4,6 +4,7 @@ import type { Cells, Page } from "#engine/page";
 import { focusedIn, focusFirst, isField, moveBefore } from "#web/focus";
 import { Sight } from "#web/still";
 import { Twin } from "#web/twin";
+import { OURS } from "#web/words";
 
 /** Where a box is now that had this address before. */
 export type Follow = (path: string) => string;
@@ -70,13 +71,16 @@ function namesOf(page: Page, to: Follow): ReadonlyMap<string, string> {
   walk(page, page.screen);
   return names;
 }
+/** What stands in an element, but for the words that stand out in a text. Those belong to the words around them. */
+const kidsOf = (element: Element): readonly Element[] =>
+  [...element.children].filter((kid) => !kid.matches(OURS));
 /** Each element of a page, and what it is in words that are the same before and after. The page itself comes first. */
 type Keys = ReadonlyMap<Element, string>;
 function keysOf(main: Element, names: ReadonlyMap<string, string>): Keys {
   const keys = new Map<Element, string>();
   const walk = (element: Element, key: string, row: string): void => {
     keys.set(element, key);
-    for (const [k, kid] of [...element.children].entries()) {
+    for (const [k, kid] of kidsOf(element).entries()) {
       const { className, classList, firstElementChild } = kid;
       const name = names.get(className);
       if (name !== undefined) {
@@ -109,12 +113,12 @@ function match(before: Keys, after: Keys, onSwap: () => void): void {
   const used = new Set<Element>();
   const words: (() => void)[] = [];
   const settle = (own: Element, made: Element): void => {
-    const kids = [...made.children].map((kid) => [ownOf(kid), kid] as const);
+    const kids = kidsOf(made).map((kid) => [ownOf(kid), kid] as const);
     used.add(own);
     if (own !== made) {
-      const { textContent } = made;
+      const { innerHTML } = made;
       dress(own, made);
-      words.push(() => say(own, kids.length === 0 ? textContent : null));
+      words.push(() => say(own, kids.length === 0 ? innerHTML : null));
     }
     put(
       own,
@@ -161,7 +165,7 @@ function dress(own: Element, made: Element): void {
     }
   }
 }
-/** Its words, or none where it holds other boxes. What stands in a field is no part of the drawing. */
+/** Its words as HTML, or none where it holds other boxes. What stands in a field is no part of the drawing. */
 function say(own: Element, words: string | null): void {
   if (isField(own)) {
     return;
@@ -172,8 +176,8 @@ function say(own: Element, words: string | null): void {
         node.remove();
       }
     }
-  } else if (own.textContent !== words) {
-    own.textContent = words;
+  } else if (own.innerHTML !== words) {
+    own.innerHTML = words;
   }
 }
 /** Puts these into an element, in this order. One that is there already only moves for it when it has to. */

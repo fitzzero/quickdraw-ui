@@ -1,13 +1,14 @@
 // Random screens, each from a number: rows, columns, every kind of box, sizes, `rest`, places,
 // states, lists, what scrolls, and what lies on top. They follow the rules of a drawing, so
 // anybody could draw them, even if nobody would.
-import type { Filled, Each } from "@fitzzero/quickdraw-ui/draw";
+import type { Drawing, Filled, Each } from "@fitzzero/quickdraw-ui/draw";
 import { type Needed, needs } from "#bones/needs";
 import { resolve } from "#bones/resolve";
 import {
   type Box,
   entries,
   type Facts,
+  isUsed,
   type Kind,
   type Lines,
   type Place,
@@ -15,6 +16,12 @@ import {
   SIDES,
   type Tree,
 } from "#bones/tree";
+import { isMarked } from "#engine/given";
+import { cut } from "#marks/fixture";
+import { bringThem } from "#table-kit";
+
+/** These drawings are no code, so no word in them has brought along what a table needs. */
+bringThem();
 
 /** The same numbers for the same seed, on every machine. */
 export function numbers(seed: number): () => number {
@@ -196,6 +203,71 @@ export function randomMenu(seed: number, hasLists = false): Tree {
 }
 
 /**
+ * A page with a table on it, wherever that is. It has a head or none, rows that are always there and lists of them, in boxes
+ * around some of them or not. In a row stands anything, also a list whose rows are columns.
+ */
+export function randomTable(seed: number): Tree {
+  const dice = new Dice(seed + 3_000_000, false);
+  let count = 0;
+  const cellIn = (row: Box, isMany = dice.is(0.12)): Box => {
+    const { rest, onlyIn, ...box } = dice.boxIn(row, dice.is(0.75) ? 4 : 3);
+    const isRest = rest && box.wide === undefined;
+    return {
+      ...{ ...box, name: `C${count++}` },
+      ...(isRest && { rest }),
+      ...(isMany ? { many: true as const } : onlyIn !== undefined && { onlyIn }),
+    };
+  };
+  const rowOf = (facts: Partial<Box> = {}): Box => {
+    const number = count++;
+    const row: Box = {
+      name: dice.is(0.3) ? `Row ${number}` : `R${number}`,
+      ...{ row: true, ...facts },
+      ...(dice.is(0.25) && { high: 30 + dice.upTo(60) }),
+      ...(dice.is(0.2) && { onlyIn: dice.one(["one", "two"]) }),
+    };
+    return { ...row, inside: dice.list(1, 6, () => cellIn(row)) };
+  };
+  const many = { many: true as const };
+  const rowsOf = (depth: number): readonly Box[] => {
+    const head = dice.is(0.7) ? [rowOf()] : [];
+    const others = dice.list(1, 2, () => {
+      if (depth < 2 && dice.is(0.25)) {
+        const number = count++;
+        const name = dice.is(0.5) ? `Column ${number}` : `G${number}`;
+        const how = dice.is(0.3) ? many : dice.is(0.3) ? scrollsBy(number) : {};
+        const state = dice.is(0.3) && !("many" in how) && { onlyIn: dice.one(["one", "two"]) };
+        return { name, ...how, ...state, inside: rowsOf(depth + 1) };
+      }
+      return rowOf(dice.is(0.75) ? many : {});
+    });
+    const words = dice.is(0.25) ? [dice.box(4)].map(({ rest: _rest, ...box }) => box) : [];
+    return dice.is(0.5) ? [...words, ...head, ...others] : [...head, ...others, ...words];
+  };
+  const page: Box = { name: "Page", kind: "screen", ...(dice.is(0.25) && { row: true as const }) };
+  const isOnTop = dice.is(0.15);
+  const { rest = dice.is(0.4) || undefined, onlyIn: _onlyIn, ...about } = dice.box(4);
+  const place = isOnTop
+    ? { over: "Page", ...(about.at && { at: about.at }) }
+    : rest
+      ? { rest: true as const }
+      : { ...(about.at && { at: about.at }) };
+  const table: Box = {
+    name: "Runs",
+    ...{ table: true, ...place },
+    ...(dice.is(0.5) && scrollsBy(seed)),
+    ...(!rest && dice.is(0.2) && { wide: 120 + dice.upTo(400) }),
+    ...(!rest && dice.is(0.2) && { high: 100 + dice.upTo(300) }),
+    inside: rowsOf(0),
+  };
+  const others = dice.list(0, 3, () => dice.boxIn(page, 3));
+  const inside = isOnTop ? [...others, table] : dice.shuffled([...others, table]);
+  const { tree, wrong } = resolve({ boxes: [{ ...page, inside }], arrows: [] });
+  // Two boxes with one name, or the rest beside a size: whatever can't be is gone by now.
+  return wrong.length > 0 ? resolve(tree).tree : tree;
+}
+
+/**
  * The same page, but it scrolls, and so does every box in it that takes the rest. Nobody can draw that. But whoever tries a
  * page in a low window gets it.
  */
@@ -228,12 +300,19 @@ const FACES = [
   { src: flag(["#5c4b7d", "#f0e6ff"], 10, 30), says: "", fit: "whole" },
 ] as const;
 
+/** Lets some words stand out in all that one reads. These have numbers of their own as well. */
+export function marking(seed: number): typeof asTheyAre {
+  const next = numbers(seed + 3_000_000);
+  return (says, { kind }) => (isUsed(kind) ? says : cut(says, next));
+}
+const asTheyAre = (says: string, _box: Box): unknown => says;
+
 const nothing = (): void => undefined;
-/** Values for a screen, as code would give them. */
-export function randomValues(tree: Tree, screen: string, seed: number): unknown {
+/** Values for a screen, as code would give them. `sayIt` says how the words of a box are given. */
+export function randomValues(tree: Tree, screen: string, seed: number, sayIt = asTheyAre): unknown {
   const [next, nextFace] = [numbers(seed), numbers(-seed)];
   const one = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
-  const nextTyped = numbers(seed + 2_000_000);
+  const [nextTyped, nextSorted] = [numbers(seed + 2_000_000), numbers(seed + 4_000_000)];
   /** What stands in a field: mostly nothing, and only in one for many lines some of them. */
   const typedIn = ({ lines }: Box): string => {
     const typed = SAYS[Math.floor(nextTyped() * SAYS.length * 2)] ?? "";
@@ -241,12 +320,21 @@ export function randomValues(tree: Tree, screen: string, seed: number): unknown 
   };
   const ownOf = (name: string, box: Box): unknown => {
     if (name === "says") {
-      return one(SAYS);
+      return sayIt(one(SAYS), box);
     }
     return name === "value" ? typedIn(box) : ({ to: "/there", on: true }[name] ?? nothing);
   };
-  const all = ({ box, own, states, inside }: Needed): object => ({
+  /**
+   * Only the head of a table shows it. Where not even a letter has room, each browser puts the sign elsewhere, so a narrow one never
+   * gets any.
+   */
+  const sortedOf = ({ box, own }: Needed): object =>
+    own.length > 0 && box.kind !== "field" && (box.wide ?? 100) >= 100 && nextSorted() < 0.3
+      ? { sorted: "up" }
+      : {};
+  const all = ({ box, own, states, inside, ...others }: Needed): object => ({
     ...(box.kind === "picture" && FACES[Math.floor(nextFace() * FACES.length)]),
+    ...sortedOf({ box, own, states, inside, ...others }),
     ...Object.fromEntries(own.map((name) => [name, ownOf(name, box)])),
     ...Object.fromEntries(inside.map((kid) => [kid.key, valueOf(kid)])),
     ...(states.length > 0 && { is: next() < 0.2 ? null : one(states) }),
@@ -259,6 +347,56 @@ export function randomValues(tree: Tree, screen: string, seed: number): unknown 
     return { items, shared: undefined, row: () => all(needed) };
   };
   return all(needs(tree, screen));
+}
+
+/** The same values, but each row says the same whenever somebody asks. So two can make a page of them. */
+export function steady(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(steady);
+  }
+  if (typeof value !== "object" || value === null || isMarked(value)) {
+    return value;
+  }
+  const { row, ...others } = value as { readonly row?: (...all: unknown[]) => unknown };
+  const known = new Map<unknown, unknown>();
+  const own = Object.fromEntries(Object.entries(others).map(([name, one]) => [name, steady(one)]));
+  const rowOnce = (item: unknown, ...all: unknown[]): unknown => {
+    if (!known.has(item)) {
+      known.set(item, steady(row?.(item, ...all)));
+    }
+    return known.get(item);
+  };
+  return row ? { ...value, row: rowOnce } : own;
+}
+
+/** Arabic letters join. A box can be so narrow that it breaks them apart, and there a canvas gives up. */
+function inPlainWords<T>(value: T): T {
+  if (isMarked(value)) {
+    // Its words have been plain before they were marked.
+    return value;
+  }
+  if (typeof value === "string") {
+    return (/[\u0600-\u06ff]/.test(value) ? "Good morning, I bring coffee" : value) as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map(inPlainWords) as T;
+  }
+  if (typeof value === "function" && value.length === 0) {
+    return ((...all: unknown[]) =>
+      inPlainWords((value as (...some: unknown[]) => unknown)(...all))) as T;
+  }
+  return typeof value === "object" && value !== null
+    ? (Object.fromEntries(Object.entries(value).map(([key, one]) => [key, inPlainWords(one)])) as T)
+    : value;
+}
+/** A random screen as a page: one with plain words, one in which some of them stand out, or one of those with a table on it. */
+export function randomPage(seed: number, kind: "random" | "marks" | "table"): Filled {
+  const tree = kind === "table" ? randomTable(seed) : randomTree(seed, true);
+  const drawing = tree as unknown as Drawing;
+  const mark = kind === "random" ? asTheyAre : marking(seed);
+  const sayIt: typeof asTheyAre = (says, box) => mark(inPlainWords(says), box);
+  const values = randomValues(drawing, "Page", seed, sayIt);
+  return { drawing: inPlainWords(drawing), screen: "Page", values: inPlainWords(values) };
 }
 
 /** The same page, but code gives something to each picture as well, and always the same to one with the same address. */

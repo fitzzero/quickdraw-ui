@@ -174,3 +174,40 @@ it("lets a single box stand at an angle, and says why nothing else can", () => {
     "'round' does not exist in type 'Readonly<",
   );
 });
+
+it("takes what words look like that stand out, and in the dark only their colors", () => {
+  const LOUD =
+    "{ bold: { weight: 800, ink: 255 }, code: { size: 13, fill: 255, round: 4, pad: 4 } }";
+  expect(say(`marks: ${LOUD},`, TOP)).toEqual(["nothing", false]);
+  expect(say(`Question: { marks: ${LOUD} },`, BOXES)).toEqual(["nothing", false]);
+  expect(say("Heading: { marks: { bold: { ink: 255 } } },", NIGHT)).toEqual(["nothing", false]);
+  const link =
+    "{ ink: 255, under: false, weight: 600, hover: { ink: 255, fill: 255, under: true } }";
+  expect(say(`marks: { link: ${link} },`, TOP)).toEqual(["nothing", false]);
+  expect(say(`Heading: { marks: { link: { hover: { ink: 255 } } } },`, NIGHT)).toEqual([
+    "nothing",
+    false,
+  ]);
+  const [bald] = say("marks: { bald: { weight: 800 } },", TOP);
+  expect(bald).toContain("bald");
+  const [italic] = say("Question: { marks: { bold: { italic: true, ink: 255 } } },", BOXES);
+  expect(italic).toContain("italic");
+  for (const word of ["weight: 800", "size: 13", "pad: 4"]) {
+    const [dark, isThere] = say(`Heading: { marks: { code: { ink: 255, ${word} } } },`, NIGHT);
+    const name = word.split(":")[0];
+    expect(dark).toContain(
+      `Property '"${name}: only colors can be others here, or something would move"'`,
+    );
+    expect(isThere).toBe(true);
+  }
+  // Below a hand, a link keeps its size. And whether it has a line, only the light side says.
+  const ONLY = "only colors can be others here, or something would move";
+  const loose = say(
+    "marks: { link: loud },",
+    TOP,
+    "const loud = { hover: { ink: 255, size: 20 } };\n",
+  );
+  expect(loose[0]).toContain(`Property '"size: ${ONLY}"'`);
+  const [under] = say("Heading: { marks: { link: { ink: 255, under: false } } },", NIGHT);
+  expect(under).toContain(`Property '"under: ${ONLY}"'`);
+});

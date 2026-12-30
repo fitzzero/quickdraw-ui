@@ -140,6 +140,7 @@ export const dinner = dress(Dinner, { ...evening, boxes: { Dish: { round: 16 } }
 - **`name`** is what a switch between looks can call it.
 - **`words`** are the letters of the whole page: `font`, `size`, `weight`, and in `line` how high a line is. If you like, `track` for more room between two letters, and `caps: true` for capitals only. Nothing loads a font, so name some that devices have, and end with `sans-serif` or `serif`.
 - **`names`** are the letters for the names of the boxes. Without it, none shows its name.
+- **`marks`** says how [some words of a text stand out](#words-that-stand-out).
 - **`behind`** is what the page lies on: a `fill`, and if you like `dots: { every: 32, size: 1, ink: 0x14281f40 }`. In `dark`, `dots` is only their color. With `far: { from: 0x5f8df52e, to: 0xb04cc824 }`, two soft lights stand far behind the page, one to the left and one to the right, as of a city at night.
 - **`paper`** has the colors that belong to no box: `ink` for words, `hint` in an empty field, `ring` around what has the focus, `mark` over words that somebody marks, `shade` between a dialog and the page below it, `shadow` for all shadows, and `names` for the names of boxes. `depths` is the `fill` of boxes that say none themselves: the first color is for those right on the page, the next one for those inside of them. `depths: [0]` says that no box has one of its own. And it has [the colors for charts](#colors-for-charts).
 - **`kinds`** says how each kind of box looks: `screen`, `row`, `column`, `title`, `text`, `picture`, `button`, `link`, `field`, `toggle`, and `box` for a plain one.
@@ -165,18 +166,41 @@ All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much 
 - **`apart`** is how far a menu stands from its button, when the drawing puts it there. Without it, that's `6`.
 - **`wide` and `high`** are the least it gets, where the drawing gives it no size.
 - **`round`** says how round its corners are, and **`line`** how thick its edge is. The edge lies inside, and takes no room.
-- **`words`** are its letters, where they are others than those of the page, such as `{ size: 13, line: 18, caps: true }`. With **`middle: true`** they stand in the middle.
+- **`words`** are its letters, where they are others than those of the page, such as `{ size: 13, line: 18, caps: true }`. With **`middle: true`** they stand in the middle. And **`marks`** is for [those of them that stand out](#words-that-stand-out).
 - **`fill` and `edge`** are a color, or two or three that run into each other: `{ from, via, to, goes }`. `via` can stay away, and `goes` is `"down"`, `"right"`, `"down right"` or `"up right"`. **`ink`** is the color of its words.
 - **`shadow`** is `{ far, soft, strong }`: how far down it falls, over how many pixels it ends, and how much one sees of it, from 0 to 1. Or `"none"`.
 - **`glow`** is the same for light around it, and **`light`** is the color of that.
 - **`moves`** is for one of many: in so many milliseconds it glides to its new place when its list changes, or fades in or out when it comes or goes. Without it, that's `240`, and with `0` all of it is at once. In `many` it's for all lists, and in `boxes` for those of one.
 - **`crossed: true`** draws a cross from corner to corner, for a picture that isn't there yet.
 - **`hover` and `press`** say what is different while the mouse is on it, and while somebody holds it down: `fill`, `edge`, `ink`, `shadow`, `glow` or `light`. With `ms`, it takes so many milliseconds.
-- **`on` and `off`** say the same for the one that somebody has chosen, such as the tab they are on, and for what nobody can use right now. Without `on`, that one looks as if somebody held it down.
+- **`on` and `off`** say the same for the one that somebody has chosen, such as the tab they are on, and for what nobody can use right now. Without `on`, that one looks as if somebody held it down. And a row of a list or of a table for which a look says neither has the color of marked words then, `mark`. The `ink` of both is also for the words of a `text` or a `title` in there, unless `boxes` gives these an `ink`, or they lie on a `fill` of their own.
 - **`thick`, `rises` and `leans`** make a thing of it: [Things that one can press](#things-that-one-can-press).
 - **`turned`** lets a panel stand at an angle. Only `boxes` knows that word: [Panels at an angle](#panels-at-an-angle).
 
 No box gets another size or place below the mouse. Whatever `rises` only looks nearer.
+
+### Words that stand out
+
+Code can let [some words of a text stand out](code.md#words-that-stand-out): bold ones, bits of code, and links. `marks` says what those look like:
+
+```ts
+import type { WholeLook } from "@fitzzero/quickdraw-ui/flesh";
+
+const marks: WholeLook["marks"] = {
+  bold: { weight: 700 },
+  code: { font: "ui-monospace, Menlo, Consolas, monospace", size: 13, fill: 0x2155c41f, round: 4 },
+  link: { ink: 0x2155c4ff, hover: { ink: 0x1b47a6ff } },
+};
+```
+
+- **Beside `words`, it's for the whole page.** In a box, it's for that one, and says only what is another one there: on a dark ground, that's mostly `marks: { code: { fill: 0xffffff2e } }`.
+- **All that it can say:** `font`, `size`, `weight` and `ink` for the letters. `fill` is what they lie on, `round` how round its corners are, and `pad` so many pixels it has more than the words on both sides.
+- **Whatever it doesn't say is as in the words around them.** Only code has a font and a ground of its own then: a bit of the color of its words, so one can read it on whatever it lies on. `fill: 0` takes that away.
+- **`size` is meant beside the letters of the page.** In a larger title, code is as much larger. And no line gets higher by it.
+- **Bold words never get thinner** than those around them.
+- **A link has a line below it,** in its own color. `under: false` takes that away. Not everybody can tell two colors apart, so then it needs something else that one sees, such as another `weight`. On paper, and in colors of somebody's own, it always has its line.
+- **`hover` is for a link that the mouse is on, or a finger:** another `ink`, a `fill`, and `under`. Nothing gets another size there.
+- **In `dark`,** it only has the colors: `ink` and `fill`, also in `hover`.
 
 ### A switch
 

@@ -11,7 +11,7 @@ export type { Spot } from "#engine/given";
 
 export interface Flesh {
   /** Fills in what goes beyond flat colors, from all looks that fit a box, the strongest last. */
-  readonly settle: (full: Full, looks: readonly Look[], paper: Paper) => Full;
+  readonly settle: (full: Full, looks: readonly Look[], paper: Paper, isRow?: boolean) => Full;
   /** It also draws everything that the bones have. */
   readonly program: Program;
   /** The style sheets, for the page that the browser draws. */

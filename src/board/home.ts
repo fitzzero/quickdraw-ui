@@ -12,6 +12,7 @@ import {
   type Laid,
   pathOf,
   rectOf,
+  saidOfColumn,
   stateAt,
 } from "#board/lay";
 import type { Carry } from "#board/reading";
@@ -46,7 +47,7 @@ export interface Home {
   readonly gap: number;
   /** Across that way, it's only as big as what is in it. */
   readonly canGrow: boolean;
-  /** It scrolls, or it's as long as what is in it. So nothing can take the rest of its room. */
+  /** It scrolls, or it's as long as what is in it. So nothing can take the rest of its room. In a table, only a column can. */
   readonly isEndless: boolean;
   /** So much longer than its screen a page is, because of what is in it. */
   readonly over: number;
@@ -56,10 +57,12 @@ export function homeAt(laid: Laid, at: number, way = cellAt(laid.page, at).along
   const cell = cellAt(laid.page, at);
   const { x, y, wide, high } = rectOf(laid.part, at);
   const { padX, padY, gap } = lookFor(laid, cell, way);
+  // All rows of a table begin and end where the one with the most room around it does.
+  const { before = padX, after = padX } = cell.lined ?? {};
   return {
     ...{ cell, path: pathOf(laid.page, at), rect: { x, y, wide, high } },
     inner: {
-      ...{ x: x + padX, wide: Math.max(0, wide - padX * 2) },
+      ...{ x: x + before, wide: Math.max(0, wide - before - after) },
       ...{ y: y + padY, high: Math.max(0, high - padY * 2) },
     },
     ...{
@@ -68,7 +71,7 @@ export function homeAt(laid: Laid, at: number, way = cellAt(laid.page, at).along
       gap,
       canGrow: grows(laid, cell, other(cell.along)),
     },
-    isEndless: hasNoEnd(laid, cell, cell.along),
+    isEndless: cell.lined !== undefined || hasNoEnd(laid, cell, cell.along),
     over: cell.up < 0 && cell.along === 1 ? high - (laid.least.high || high) : 0,
   };
 }
@@ -79,7 +82,8 @@ export const hasNoEnd = (laid: Laid, cell: Cell, way: Way): boolean =>
  * Whether it's only as big in this direction as what is in it. In a row, a box is as high as the row. So that
  * depends on the row, and on whether somebody else in there holds it that high.
  */
-function grows(laid: Laid, { at, up, size: own, sits, box }: Cell, way: Way): boolean {
+function grows(laid: Laid, cell: Cell, way: Way): boolean {
+  const { at, up, size: own, sits, box } = cell;
   if (up < 0) {
     // A page has a size. Only a part that others use, or one of a back end, can go without one.
     return way === 0 ? isPart(box.kind) && own[0] < 0 : isShort(laid);
@@ -88,6 +92,10 @@ function grows(laid: Laid, { at, up, size: own, sits, box }: Cell, way: Way): bo
     return false;
   }
   const around = cellAt(laid.page, up);
+  if (around.lined && way === 0) {
+    // One without a word gets as wide as the widest thing in it.
+    return sits[0] !== "fill" || saidOfColumn(laid.page, laid.part, cell) === undefined;
+  }
   if (around.along === way) {
     return box.rest !== true;
   }
@@ -121,13 +129,14 @@ function lookFor(
 }
 /** The room between two boxes in there. `but` are those that are about to leave. */
 export function slotIn(
-  { inner, along, gap, isEndless, over, kids, canGrow }: Home,
+  { cell, inner, along, gap, isEndless, over, kids, canGrow }: Home,
   before?: Kid,
   after?: Kid,
   but: readonly Kid[] = [],
 ): Slot {
-  const isTaken = kids.some((kid) => kid.cell.box.rest === true && !but.includes(kid));
-  return { inner, along, gap, before, after, isTaken, isEndless, over, canGrow };
+  const isLined = cell.lined !== undefined;
+  const isTaken = isLined || kids.some((kid) => kid.cell.box.rest === true && !but.includes(kid));
+  return { inner, along, gap, before, after, isTaken, isEndless, isLined, over, canGrow };
 }
 
 /**

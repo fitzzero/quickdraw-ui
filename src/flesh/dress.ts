@@ -15,11 +15,14 @@ import type {
   BoxLook,
   Color,
   DarkLook,
+  DarkMarks,
   Far,
   Letters,
+  LinkMark,
   Look,
   LookPaper,
   Looks,
+  Marks,
   More,
   Paper,
   Skin,
@@ -60,6 +63,10 @@ interface Renamed {
   readonly pressed: "in a look, that is press: { fill: … }, or on: { fill: … } for a switch that is on";
   readonly ground: "in a look, that is behind: { fill: … }, beside paper";
 }
+/** What can be another one for a link in the dark, or while the mouse is on it. */
+type MarkColors =
+  | keyof NonNullable<DarkMarks["link"]>
+  | keyof NonNullable<NonNullable<Marks["link"]>["hover"]>;
 type Strange<K, W> = [K] extends [never]
   ? unknown
   : Missing<
@@ -69,11 +76,13 @@ type Strange<K, W> = [K] extends [never]
           ? "leans: nothing leans while nobody can use it"
           : K extends keyof BoxLook | keyof TouchLook
             ? `${K}: only colors can be others here, or something would move`
-            : K extends keyof Letters
-              ? `${K}: it's about letters, so it belongs into words`
-              : K extends "turned"
-                ? "turned: a look says that about a single box, in boxes"
-                : `${Text<K>}: a look has no such word, because it can't touch the bones`
+            : [keyof W, K] extends [MarkColors, keyof LinkMark]
+              ? `${Text<K>}: only colors can be others here, or something would move`
+              : K extends keyof Letters
+                ? `${K}: it's about letters, so it belongs into words`
+                : K extends "turned"
+                  ? "turned: a look says that about a single box, in boxes"
+                  : `${Text<K>}: a look has no such word, because it can't touch the bones`
     >;
 /** Addresses that fit no box of the drawing, or two of them. */
 type Lost<L, D> = L extends { readonly boxes: infer B }
@@ -105,23 +114,24 @@ export const dress = <D, const L extends WholeLook>(
 ): Skin => dressBy(flesh, drawing, look);
 /** The same for whoever draws more than a flat look. */
 export function dressBy(by: Flesh, drawing: Drawing, look: WholeLook): Skin {
-  const { name, words, names, paper, behind, dark, ...looks } = look;
+  const { name, words, names, marks, paper, behind, dark, ...looks } = look;
   const byDay = { ...looks, boxes: byPath(drawing, looks.boxes) };
   const skin: Skin = {
     ...{ name, words, flesh: by, paper: paperOf(paper, behind) },
-    ...(names && { names }),
+    ...{ ...(names && { names }), ...(marks && { marks }) },
     ...each(byDay, split),
   };
   if (!dark) {
     return skin;
   }
-  const { paper: nightPaper, behind: night, ...others } = dark;
+  const { paper: nightPaper, behind: night, marks: nightMarks, ...others } = dark;
   const byNight: Partial<Looks<DarkLook>> = { ...others, boxes: byPath(drawing, others.boxes) };
   const dots = behind.dots && { ...behind.dots, ink: night.dots ?? 0 };
   return {
     ...skin,
     dark: {
       paper: paperOf(nightPaper, { fill: night.fill, ...(dots && { dots }), ...farIn(night) }),
+      ...(nightMarks && { marks: marksIn(marks, nightMarks) }),
       ...each(both(byDay, byNight), split),
     },
   };
@@ -142,7 +152,7 @@ export function withFar(look: Skin, far: Far): Skin {
 }
 
 /** A skin with nothing but flat colors as a look, for whoever wants to begin with one. */
-export function asLook({ paper, dark, name, words, names, ...looks }: Skin): WholeLook {
+export function asLook({ paper, dark, name, words, names, marks, ...looks }: Skin): WholeLook {
   const wide = ({ pressed, off, on, more: _more, ...look }: Look): BoxLook => ({
     ...look,
     ...(pressed !== undefined && { press: { fill: pressed } }),
@@ -165,11 +175,12 @@ export function asLook({ paper, dark, name, words, names, ...looks }: Skin): Who
   });
   const night = dark && {
     ...{ paper: sheet(dark.paper), behind: { fill: dark.paper.ground } },
+    ...(dark.marks && { marks: dark.marks }),
     ...(all(dark) as Looks<DarkLook>),
   };
   return {
     ...{ name, words, paper: sheet(paper), behind: { fill: paper.ground } },
-    ...(names && { names }),
+    ...{ ...(names && { names }), ...(marks && { marks }) },
     ...all(looks),
     ...(night && { dark: night }),
   };
@@ -207,6 +218,7 @@ function both(day: Looks<BoxLook>, night: Partial<Looks<DarkLook>>): Partial<Loo
     const { fill, edge, ink, light, shadow, glow, hover, press, off, on } = one;
     return known<BoxLook>({
       ...{ fill, edge, ink, light, shadow, glow, ...other },
+      marks: other.marks && marksIn(one.marks, other.marks),
       hover: over(hover, other.hover),
       press: over(press, other.press),
       off: over(off, other.off),
@@ -224,6 +236,17 @@ function both(day: Looks<BoxLook>, night: Partial<Looks<DarkLook>>): Partial<Loo
     ...Object.fromEntries(layers),
   };
 }
+/** Words that stand out, in the dark. A skin wants to know all about them there, so what the light says of their letters comes along. */
+const marksIn = (day: Marks = {}, night: DarkMarks): Marks =>
+  Object.fromEntries(
+    Object.keys({ ...day, ...night }).map((name) => {
+      const key = name as keyof Marks;
+      const one: LinkMark | undefined = day[key];
+      const other: LinkMark | undefined = night[key];
+      const hover = over(one?.hover, other?.hover);
+      return [key, { ...one, ...other, ...(hover && { hover }) }];
+    }),
+  );
 const over = <T extends object>(one: T | undefined, other: T | undefined): T | undefined =>
   one || other ? ({ ...one, ...other } as T) : undefined;
 /** Without what says nothing. */

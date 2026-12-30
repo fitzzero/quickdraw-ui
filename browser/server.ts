@@ -21,7 +21,7 @@ let built: ReadonlyMap<string, Uint8Array> = new Map();
 const demos = await context({
   // With all names as somebody has written them: a test counts by those, and an error says where it is.
   ...{ entryPoints: [join(DEMOS, "**/main.ts")], outbase: DEMOS, outdir: DEMOS },
-  ...{ bundle: true, write: false, logLevel: "warning" },
+  ...{ bundle: true, write: false, logLevel: "warning", loader: { ".md": "text" } },
   plugins: [
     {
       name: "keep",

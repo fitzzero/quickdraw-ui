@@ -28,10 +28,11 @@ export function moveInto(
   }
   return path;
 }
-/** Says how the boxes in a box follow each other from now on. */
-export function goTheWay(draft: Draft, { path, along }: Home, way: Way): void {
+/** Says how the boxes in a box follow each other from now on. One that was meant to be a table and is empty can be a row, too. */
+export function goTheWay(draft: Draft, { path, along, cell }: Home, way: Way): void {
   if (along !== way) {
-    draft.set(path, way === 0 ? { row: true } : {}, way === 0 ? [] : ["row"]);
+    const table = cell.box.table ? (["table"] as const) : [];
+    draft.set(path, way === 0 ? { row: true } : {}, way === 0 ? table : ["row"]);
   }
 }
 

@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { chart } from "#chart/chart";
 import { meter } from "#chart/meter";
 import {
+  bold,
   button,
   column,
   drawing,
@@ -15,6 +16,7 @@ import {
   screen,
   text,
   toggle,
+  words as mixed,
 } from "#draw/index";
 import { watcher } from "#engine/checks";
 import { newPart, rowsOf, take } from "#engine/given";
@@ -120,6 +122,50 @@ it("names a row that shows something else than its item", () => {
     return only;
   };
   expect(watched(only, later)).toHaveLength(1);
+});
+
+it("compares the columns that code gives to a row by what one sees of them", () => {
+  const Watch = drawing({ Watch: screen({ Who: row.many({ Name: text, Night: text.many }) }) });
+  /** Every row makes its columns anew, each time that it runs. */
+  const nights = (count: number, mark: () => string): Filled =>
+    fill(Watch, "Watch", {
+      Who: each(
+        CHATS,
+        ({ name }, many) => ({
+          Name: name,
+          Night: each(
+            Array.from({ length: many }, (_, id) => ({ id })),
+            ({ id }) => `${name} ${id}${mark()}`,
+          ),
+        }),
+        count,
+      ),
+    });
+  const seen = (mark: () => string, ...counts: readonly number[]): readonly string[] =>
+    watchedIn(
+      prepare(Watch, "Watch", bones),
+      counts.map((count) => nights(count, mark)),
+    );
+  expect(seen(() => "", 3, 4, 5, 4)).toEqual([]);
+  // One of them can still show something that neither an item nor the third value says.
+  let turn = 0;
+  expect(seen(() => String((turn += 1)), 3)).toEqual([
+    expect.stringMatching(/^Watch\.Who: row \d would look different by now/),
+  ]);
+});
+
+it("compares words of which some stand out by what one sees of them", () => {
+  const marks = (mark: string, item = {}): Filled =>
+    page({
+      Chat: each(
+        CHATS.map((chat) => ({ ...chat, ...item })),
+        ({ name }) => ({ Name: mixed(`${name} `, bold(mark)) as unknown as string }),
+      ),
+    });
+  expect(watched(marks("a"), marks("b"), marks("c"), marks("d"))).toEqual([]);
+  expect(watched(marks("a"), marks("a"), marks("a"))).toEqual([
+    expect.stringContaining("all 5 rows ran again, and none of them changed"),
+  ]);
 });
 
 const Tiles = drawing({

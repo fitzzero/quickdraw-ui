@@ -74,12 +74,12 @@ function sideOf({ own = {}, ...shades }: Shades): Side {
     over: top,
   };
 }
-/** The bones in this ink, or another skin. All sizes stay, and whatever a skin says about single boxes. */
+/** The bones in this ink, or another skin. All sizes stay, and whatever a skin says about single boxes and about words that stand out. */
 export const inked = (ink: Ink, skin: typeof bare & Pick<Skin, "dark"> = bare): Skin => {
-  const boxes = skin.dark?.boxes;
+  const { boxes, marks } = skin.dark ?? {};
   return {
     ...dyed(skin, sideOf(ink.day), true),
-    dark: { ...sideOf(ink.night), ...(boxes && { boxes }) },
+    dark: { ...sideOf(ink.night), ...(boxes && { boxes }), ...(marks && { marks }) },
   };
 };
 

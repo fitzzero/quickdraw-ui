@@ -1,25 +1,20 @@
 // Lays a page out twice, once by the browser and once by our own layout, and compares every box. It also
 // asks a board where the lines of all words end, because a board has no HTML that it could ask.
 import type { Tree } from "#bones/tree";
-import type { Part } from "#engine/given";
-import { layOut } from "#engine/layout";
-import { type Cell, prepare } from "#engine/page";
+import { layOut, type Ruler } from "#engine/layout";
+import { prepare } from "#engine/page";
 import type { Skin } from "#skin/skin";
-import { sizes } from "#twin/css";
 import { newRuler } from "#web/ruler";
 import { Twin } from "#web/twin";
+import { boxesOf, type Difference } from "./boxes";
+import { sheetOf } from "./sheet";
 import { newBoard, type Text, textsOf } from "./texts";
+import { BARE, resize, written } from "./written";
 
+export type { Difference, Place } from "./boxes";
+export { placeOf } from "./boxes";
 export type { Text } from "./texts";
 
-export type Place = readonly [left: number, top: number, wide: number, high: number];
-export interface Difference {
-  readonly box: string;
-  /** How far apart the two are, in pixels. */
-  readonly by: number;
-  readonly browser: Place;
-  readonly ours: Place;
-}
 export interface Compared {
   readonly boxes: number;
   /** The box that is the furthest off. */
@@ -49,13 +44,10 @@ export class Comparison {
   open(tree: Tree, screen: string, values: unknown, wide: number, high: number): Twin {
     const { root, sheet, skin } = this;
     const page = prepare(tree, screen, skin);
-    sheet.textContent = sizes(page);
-    this.resize(wide, high);
+    sheet.textContent = sheetOf(page) + BARE;
+    resize(root, wide, high);
     root.replaceChildren();
     return new Twin(root, page, values);
-  }
-  resize(wide: number, high: number): void {
-    this.root.style.cssText = `width:${wide}px;height:${high}px`;
   }
   of(tree: Tree, screen: string, values: unknown, wide: number, high: number): Compared {
     const twin = this.open(tree, screen, values, wide, high);
@@ -68,9 +60,17 @@ export class Comparison {
       layOut(twin.part, ruler, { wide, high });
       all.push(...boxesOf(twin, twin.part));
     }
+    if (twin.root.querySelector("[role=table]")) {
+      // Without a browser, as on a board, the engine finds out by itself how wide each column has to be.
+      layOut(twin.part, alone(ruler), { wide, high });
+      all.push(...boxesOf(twin, twin.part));
+      all.push(...written(this.root, this.skin, { tree, screen, values }, [wide, high]));
+    }
     return { ...summed(all), texts };
   }
 }
+/** The same ruler, but nobody has measured any columns for it. So the engine finds out by itself how wide they are. */
+export const alone = ({ columns: _columns, known: _known, ...ruler }: Ruler): Ruler => ruler;
 /** Somebody writes two lines more into each field that grows. Says whether any of them is higher by that. */
 function writeIn(twin: Twin): boolean {
   const { root, fields } = twin;
@@ -90,51 +90,3 @@ export function summed(all: readonly Difference[]): Omit<Compared, "texts"> {
   );
   return { boxes: all.length, worst, differences: all.filter(({ by }) => by > CLOSE) };
 }
-
-/**
- * Safari scrolls by whole pixels. When the sizes aren't whole ones, a list that opens at its end can stop one before that,
- * and nobody gets any further. Then all in it stands a pixel off, although both have laid it out the same way.
- */
-const stoppedIn = ({ root }: Twin): readonly Element[] =>
-  [...root.querySelectorAll(".v")].filter((view) => view.scrollLeft + view.scrollTop === -1);
-/** So far off that is for an element, across and down. */
-const offBy = (element: Element, stopped: readonly Element[]): readonly [number, number] =>
-  stopped
-    .filter((view) => view.contains(element))
-    .reduce(([x, y], view) => [x + view.scrollLeft, y + view.scrollTop], [0, 0]);
-/** Every box that's there, with both of its places. */
-function* boxesOf(
-  twin: Twin,
-  part: Part,
-  left = 0,
-  top = 0,
-  stopped = stoppedIn(twin),
-): Generator<Difference> {
-  const from = twin.root.getBoundingClientRect();
-  for (const cell of part.list.cells) {
-    if (!part.isThere[cell.at]) {
-      continue;
-    }
-    const [x, y, wide, high] = placeOf(part, cell);
-    if (cell.rows) {
-      for (const row of twin.rowsAt(part, cell.at)) {
-        yield* boxesOf(twin, row, left + x + row.left, top + y + row.top, stopped);
-      }
-      continue;
-    }
-    const element = twin.elementAt(part, cell.at);
-    const rect = element.getBoundingClientRect();
-    const [across, down] = offBy(element, stopped);
-    const [atX, atY] = [rect.left - from.left + across, rect.top - from.top + down];
-    const ours: Place = [left + x, top + y, wide, high];
-    const browser: Place = [atX, atY, rect.width, rect.height];
-    const by = Math.max(...browser.map((size, k) => Math.abs(size - (ours[k] ?? 0))));
-    yield { box: cell.box.name, by, browser, ours };
-  }
-}
-export const placeOf = ({ x, y, w, h }: Part, { at }: Cell): Place => [
-  x[at] ?? 0,
-  y[at] ?? 0,
-  w[at] ?? 0,
-  h[at] ?? 0,
-];

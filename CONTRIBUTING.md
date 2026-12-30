@@ -35,6 +35,7 @@
 | `src/skin`      | How things look: one typed object, in the light and in the dark. `bones` come in five inks.  |
 | `src/flesh`     | What goes beyond flat colors: runs, shadows, light, and the way from one look to another.    |
 | `src/solid`     | Things that one can press: their side, and how they come toward a hand, lean and give way.   |
+| `src/marks`     | Words that stand out in a text: bold ones, code and links, also in what people type.         |
 | `src/engine`    | The engine: a screen's state, where everything stands, and which shapes that makes.          |
 | `src/sketch`    | What code draws into a box by itself: one pencil for the engine, and one that writes an SVG. |
 | `src/chart`     | The chart for all that changes over time, and its small forms: a ring, a meter and a sign.   |
@@ -44,9 +45,12 @@
 | `src/web`       | The web player. It runs a page: the HTML, what a person does with it, and the picture.       |
 | `src/web/board` | A board in the browser: hands, keys and a bar, and what one sees while something is drawn.   |
 | `src/web/try`   | A drawn page that fills the window and works, although no code is behind it.                 |
+| `src/web/pages` | Several pages: which one stands at an address, the way there and back, and code for later.   |
 | `src/web/lab`   | The lab in the browser: a list, some switches and the looks. All but the looks is a drawing. |
+| `src/node`      | The program: an app's files, each answer, finished files. In the page: `src/web/develop`.    |
+| `bin`           | Where `quickdraw-ui` begins. It finds the app's own copy of the package, and esbuild.        |
 | `src/unstable`  | What only the starter borrows from the inside of a board. No app can rely on it.             |
-| `demo`          | [The lab](docs/lab.md#the-lab-of-this-repository), a board, small apps, and test pages.      |
+| `demo`          | [The lab](docs/lab.md#the-lab-of-this-repository), a board, apps, parts to take, test pages. |
 | `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                       |
 | `kept`          | Boards that real versions have written. [Every later one has to read them](kept/README.md).  |
 | `scripts`       | Sizes, speed, pictures, checks, the log, the public page, and the package for npm.           |

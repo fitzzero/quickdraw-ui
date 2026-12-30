@@ -8,6 +8,7 @@ import { type TryOptions, type Tried, tryPage } from "@fitzzero/quickdraw-ui/web
 import { now } from "#board/follow";
 import { Trial } from "#twin/trial";
 import { redraw } from "./redrawn";
+import { refill } from "./refilled";
 
 const SHOP = `Shop: screen, 390 x 844
   Head: row, 60 high
@@ -50,6 +51,7 @@ let app: ReturnType<typeof play> | undefined;
 const element = document.getElementById("page") as HTMLElement;
 const tried = {
   redraw,
+  refill,
   /** Shows a page of this drawing as an app does that somebody goes to, with nothing around it. */
   play: (text: string, name: string, [wide, high]: readonly [wide: number, high: number]): void => {
     void page?.close();

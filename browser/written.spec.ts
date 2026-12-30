@@ -39,6 +39,18 @@ async function take(page: Page, text: string, look?: string): Promise<readonly S
   expect(all.length).toBeGreaterThan(0);
   return all;
 }
+/**
+ * Before the code comes, a browser rounds each column of a table by itself, and Firefox counts in 60ths of a pixel. So a box can be a
+ * hair further on. Where these places are that close to the others, this says the same as those.
+ */
+const near = (places: readonly string[], others: readonly string[]): readonly string[] =>
+  places.map((place, k) => {
+    const [own, other] = [place, others[k] ?? ""].map((one) => one.split(" "));
+    const isClose = own?.every(
+      (size, at) => size === other?.[at] || Math.abs(Number(size) - Number(other?.[at])) < 0.11,
+    );
+    return isClose ? (others[k] ?? place) : place;
+  });
 /** Each drawing in the bones, and the one of a new board in each look. Some drawings have no page, only what runs behind one. */
 const ALL: readonly (readonly [name: string, text: string, look?: string])[] = [
   ...Object.entries(TEXTS).filter(([, text]) => text.includes(": screen")),
@@ -60,7 +72,8 @@ for (const [name, text, look] of ALL) {
         app.play();
         return [before, after, app.places()];
       }, one);
-      expect.soft(written, `${one.screen}, before its code comes`).toEqual(alone);
+      const before = near(written, alone);
+      expect.soft(before, `${one.screen}, before its code comes`).toEqual(alone);
       expect.soft(taken, `${one.screen}, when its code has come`).toEqual(alone);
     }
   });

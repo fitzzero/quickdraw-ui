@@ -20,6 +20,7 @@ import {
 import {
   type Attributes,
   canChange,
+  indexOf,
   labelOf,
   levelsOf,
   listNameOf,
@@ -32,8 +33,8 @@ import {
 import type { Faces } from "#web/faces";
 import { Fields } from "#web/fields";
 import { focusedIn, focusFirst, GONE, isMarked, moveBefore } from "#web/focus";
-import { setAll, setStop, setStops, sightOf } from "#web/rows";
-import { Sight } from "#web/still";
+import { makeRoom, setAll, setStop, setStops, sightOf } from "#web/rows";
+import { holdIn, Sight } from "#web/still";
 import { newIn, writeWords } from "#web/words";
 
 /** So many rows of a long list stand on paper at most. */
@@ -70,7 +71,7 @@ export class Twin {
    * How much bigger the page is on the screen than it says itself. It's 1, unless a page around it
    * makes it smaller.
    */
-  zoom = 1;
+  zoom: number;
   /** Who loads the pictures that code gives, and knows which of them are there. Without anybody, the browser does. */
   readonly faces: Faces | undefined;
   private readonly held = new WeakMap<Part, Held>();
@@ -91,8 +92,8 @@ export class Twin {
   private isUsedAnew = true;
   /** Others write into this page as well, such as a translator. So of all that it says, only what is new gets written. */
   isForeign = false;
-  /** How much room there is above a row, for others that aren't there. */
-  private readonly rooms = new WeakMap<Part, number>();
+  /** The link in a text that a hand is on. It's no box, so it looks otherwise by itself. */
+  lit: Element | undefined;
   /** What one saw before the change that is going on. */
   private sight: Sight | undefined;
   /** How far each box was scrolled when somebody looked last. */
@@ -102,10 +103,8 @@ export class Twin {
   readonly isTaken: boolean;
 
   /** Takes over the page that is in there already, as a build may have written it, or writes it. */
-  constructor(root: HTMLElement, page: Page, values: unknown, faces?: Faces) {
-    this.root = root;
-    this.page = page;
-    this.faces = faces;
+  constructor(root: HTMLElement, page: Page, values: unknown, faces?: Faces, zoom = 1) {
+    [this.root, this.page, this.faces, this.zoom] = [root, page, faces, zoom];
     this.part = newPart(page);
     this.fill(this.part, values);
     this.isTaken = this.join(this.part, this.main);
@@ -116,6 +115,8 @@ export class Twin {
       this.join(this.part, this.main);
     }
     this.rank();
+    // A build has let the rows that it knew share their columns. So all of those count, and nothing moves.
+    this.fields.tables?.fit(true);
     this.dialogs = page.cells
       .map((cell) => this.coverOf(this.part, cell))
       .filter((cover) => cover instanceof HTMLDialogElement);
@@ -157,6 +158,10 @@ export class Twin {
   /** What scrolls stands one step inside of its box. */
   scrollerAt(part: Part, at: number): HTMLElement {
     return this.elementAt(part, at).firstElementChild as HTMLElement;
+  }
+  /** For whoever is about to change what stands in a box that scrolls. What comes back lets one see the same as before. */
+  hold(part: Part, at: number): () => void {
+    return holdIn(this, this.scrollerAt(part, at));
   }
   /** How far a box is scrolled from where it opens. It only scrolls the one way or the other. */
   scrolledTo(part: Part, at: number): number {
@@ -210,11 +215,14 @@ export class Twin {
     const lists = new Map<number, List>();
     this.held.set(part, { elements: [], lists, home });
     take(part, values);
-    this.faces?.checks?.part(part);
+    this.faces?.took(part);
     for (const cell of part.list.cells) {
       if (cell.rows) {
         lists.set(cell.at, new List(cell.rows, cell.pitch));
         this.give(part, cell, NOTHING);
+      }
+      if (cell.table) {
+        this.fields.tables?.begin(part, cell);
       }
     }
   }
@@ -257,7 +265,8 @@ export class Twin {
 
   private readonly rowsHtml = (cell: Cell, part: Part): string => {
     const { rows, count } = this.listAt(part, cell.at) as List;
-    return rows.map((row) => rowHtml(row, this.rowsHtml, cell, count)).join("");
+    const index = indexOf(part, cell);
+    return rows.map((row) => rowHtml(row, this.rowsHtml, cell, count, { index })).join("");
   };
 
   /** Finds the element of each box. Says whether there is one for each. */
@@ -306,7 +315,8 @@ export class Twin {
     const from = isInHanging(part.list, cell) ? Math.max(0, list.count - children.length) : 0;
     const found = new Map(
       [...children].map((outside, at) => {
-        const number = Number(outside.getAttribute("aria-posinset") ?? from + at + 1) - 1;
+        const nth = outside.getAttribute("aria-posinset") ?? outside.getAttribute("data-nth");
+        const number = Number(nth ?? from + at + 1) - 1;
         return [number, outside];
       }),
     );
@@ -322,7 +332,7 @@ export class Twin {
         outside.remove();
       }
     }
-    this.arrange(home, list, [], this.make(cell, list.rows, list.count));
+    this.arrange(home, list, [], this.make(home, list.rows));
     return isWhole;
   }
 
@@ -336,7 +346,7 @@ export class Twin {
     dye();
     this.page = page;
     this.dress(this.part, page);
-    this.fields.fit();
+    this.fields.fit(true);
     sight.hold();
     this.reach();
   }
@@ -350,7 +360,7 @@ export class Twin {
         for (const row of known.rows) {
           this.dress(row, cell.rows);
         }
-        this.makeRoom(element, known);
+        makeRoom(element, known, this.outsideOf);
       } else {
         // One skin shows the names of boxes, and another one doesn't.
         setAll(element, namesOf(part, cell));
@@ -407,6 +417,8 @@ export class Twin {
         this.longs.delete(list);
       }
     }
+    this.fields.tables?.look(this.longs);
+    this.isUsedAnew ||= this.fields.tables?.hasTurned() === true;
     if (this.isUsedAnew) {
       this.isUsedAnew = false;
       setStops(this);
@@ -424,6 +436,7 @@ export class Twin {
         this.longs.delete(list);
       }
     }
+    this.fields.tables?.fit(true, true);
   }
   /** The element of a row, by its number in its list. If it isn't there yet, it comes right now. */
   rowTo(home: Spot, number: number): HTMLElement | undefined {
@@ -436,7 +449,7 @@ export class Twin {
     const { cells } = part.list;
     const before = this.isForeign ? cells.map((cell) => heardOf(part, cell)) : [];
     const changed = take(part, values);
-    this.faces?.checks?.part(part);
+    this.faces?.took(part);
     for (const at of changed) {
       this.tell(part, cells[at] as Cell);
       change.parts.add(part);
@@ -452,6 +465,7 @@ export class Twin {
         this.coverOf(part, cell).setAttribute("aria-label", labelOf(part, cell));
       }
     }
+    this.fields.tables?.count(part);
   }
   /** The first title that is there is the main one. It can lose that without a change of its own, so this looks at all. */
   private rank(): void {
@@ -464,7 +478,9 @@ export class Twin {
   private tell(part: Part, cell: Cell): void {
     this.turn(this.coverOf(part, cell), part.isThere[cell.at] === true);
     if (showsWords(cell)) {
-      writeWords(this.elementAt(part, cell.at), part.words[cell.at]);
+      const { at } = cell;
+      const isOther = writeWords(this.elementAt(part, at), part.words[at], part.marks[at]);
+      this.isUsedAnew ||= isOther;
     }
   }
   /** Lets a box come or go. */
@@ -499,6 +515,7 @@ export class Twin {
     }
     const element = (isField ? this.fields : this).elementAt(part, at);
     const isOther = setAll(element, newIn(saidOf(part, cell), before));
+    this.fields.tables?.sort(part, cell, element);
     this.isUsedAnew ||= isOther;
     const isShown = isFace(cell) && this.faces?.follow(this, part, cell) === true;
     return (isField && this.fields.write({ part, at })) || isOther || isShown;
@@ -517,9 +534,9 @@ export class Twin {
       for (const row of list.went) {
         this.went.add(this.outsideOf(row) as Element);
       }
-      this.arrange({ part, at }, list, rows, [...this.make(cell, old, list.count), ...list.went]);
-      // Where all rows are there, none of them says which one it is.
-      for (const row of isLong || list.isLong ? list.rows : []) {
+      this.arrange({ part, at }, list, rows, [...this.make({ part, at }, old), ...list.went]);
+      // Where all rows are there, none of them says which one it is. In a row of a table, each of them has a column.
+      for (const row of isLong || list.isLong || cell.column ? list.rows : []) {
         setAll(this.outsideOf(row) as Element, placeOf(row, cell, list.count));
       }
     }
@@ -530,7 +547,7 @@ export class Twin {
     const fresh = come();
     if (list.rows !== rows) {
       this.run(home, list, fresh, NOTHING);
-      this.make(home.part.list.cells[home.at] as Cell, fresh, list.count);
+      this.make(home, fresh);
       this.arrange(home, list, rows, fresh);
     }
   }
@@ -543,15 +560,17 @@ export class Twin {
     const isUsed = row.open.size > 0 || row.glide !== undefined;
     return isUsed || outside.contains(focusedIn(this.root)) || isMarked(outside);
   };
-  private outsideOf(row: Part): HTMLElement | undefined {
-    return this.held.get(row)?.outside;
-  }
+  private readonly outsideOf = (row: Part): HTMLElement | undefined => this.held.get(row)?.outside;
 
   /** Makes elements for those of these rows that have none yet, and gives back which ones those are. */
-  private make(cell: Cell, rows: readonly Part[], count: number): readonly Part[] {
+  private make({ part, at }: Spot, rows: readonly Part[]): readonly Part[] {
+    const [cell, { count }] = [part.list.cells[at] as Cell, this.listAt(part, at) as List];
     const bare = rows.filter((row) => !this.outsideOf(row));
     const made = document.createElement("div");
-    made.innerHTML = bare.map((row) => rowHtml(row, this.rowsHtml, cell, count)).join("");
+    const index = indexOf(part, cell);
+    made.innerHTML = bare
+      .map((row) => rowHtml(row, this.rowsHtml, cell, count, { index }))
+      .join("");
     for (const [k, outside] of [...made.children].entries()) {
       this.join(bare[k] as Part, outside.firstElementChild);
       this.since.set(outside, this.step);
@@ -587,31 +606,14 @@ export class Twin {
     if (focused && focusedIn(this.root) !== focused && box.contains(focused)) {
       focusFirst([focused]);
     }
-    this.makeRoom(box, list);
+    makeRoom(box, list, this.outsideOf);
     this.isUsedAnew = true;
     setStop(
       box,
       seen.map((row) => this.elementAt(row, 0)),
     );
   }
-  /** What isn't there is room. A screen reader has nothing to skip then, and a scroll bar is right. */
-  private makeRoom(box: HTMLElement, { rows, count, pitch }: List): void {
-    let number = 0;
-    for (const row of rows) {
-      const room = (row.number - number) * pitch;
-      if ((this.rooms.get(row) ?? 0) !== room) {
-        this.rooms.set(row, room);
-        (this.outsideOf(row) as HTMLElement).style.marginTop = pixels(room);
-      }
-      number = row.number + 1;
-    }
-    const below = pixels((count - number) * pitch);
-    if (box.style.paddingBottom !== below) {
-      box.style.paddingBottom = below;
-    }
-  }
 }
-const pixels = (room: number): string => (room > 0 ? `${room}px` : "");
 const NOTHING: Change = { parts: new Set(), isMoved: false };
 
 /** All that an element says beside its words. */

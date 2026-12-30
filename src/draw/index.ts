@@ -17,11 +17,15 @@ export {
   same,
   screen,
   service,
+  table,
   text,
   title,
   toggle,
 } from "#draw/draw";
 export { each, fill, type Filled } from "#draw/fill";
+export { bold, code, words } from "#marks/words";
+export type { Linked } from "#engine/linked";
+export type { Words } from "#engine/marks";
 export type { Button, Field, Fill, Item, Link, Picture, Press, Each, Toggle } from "#draw/needs";
 // Nobody writes these. But an app that makes .d.ts files has to be able to name them.
 export type {
@@ -36,6 +40,7 @@ export type {
   PlainField,
   Says,
   SaysField,
+  SaysLink,
   SaysTurned,
   SaysUsed,
   EmptyScreen,

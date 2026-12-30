@@ -1,10 +1,13 @@
-// The fields of a page: what stands in them, and how high those get that grow with what somebody writes.
+// The fields of a page: what stands in them, and how high those get that grow with what somebody writes. Its tables belong to that,
+// because their columns are as wide as what is in them.
 import { type Part, typedIn } from "#engine/given";
 import { highWith } from "#engine/lines";
 import type { Cell } from "#engine/page";
+import { tableKit } from "#engine/table-kit";
 import type { Full, Letters } from "#skin/skin";
 import { lying } from "#web/angles";
 import type { FieldElement } from "#web/focus";
+import type { Tables } from "#web/tables";
 import type { Spot, Twin } from "#web/twin";
 
 export class Fields {
@@ -12,6 +15,8 @@ export class Fields {
   composing: Element | undefined;
   /** One that shows what somebody typed. By the next picture, it's what the state says. */
   typed: Spot | undefined;
+  /** Only in an app that has one somewhere. */
+  readonly tables: Tables | undefined;
   private readonly twin: Twin;
   /** How many lines stood in each field that grows when the page was laid out last. */
   private readonly lines = new WeakMap<Element, number>();
@@ -19,6 +24,8 @@ export class Fields {
   private written: readonly Spot[] = [];
   constructor(twin: Twin) {
     this.twin = twin;
+    const { player } = tableKit();
+    this.tables = player ? new (player as typeof Tables)(twin) : undefined;
   }
 
   /** The element that takes the typing. Some fields have it one step further in. */
@@ -95,9 +102,16 @@ export class Fields {
     this.lines.set(field, lines);
     return lines;
   }
-  /** Gives all of them their height, where a browser can't do that by itself, and each hint letters that fit. */
-  fit(): void {
+  /**
+   * Gives the columns of all tables their widths, and then all fields their height, where a browser can't do that by itself, and
+   * each hint letters that fit. With `isOther`, all letters look otherwise now, so nothing that was measured counts any more.
+   */
+  fit(isOther = false): void {
     const { twin } = this;
+    if (isOther) {
+      this.tables?.forget();
+    }
+    this.tables?.fit();
     this.fitHints();
     for (const field of canGrow() ? [] : twin.root.querySelectorAll("textarea")) {
       const { part, at = 0 } = twin.boxAt(field.parentElement) ?? {};

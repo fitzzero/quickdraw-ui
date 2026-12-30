@@ -7,11 +7,13 @@ From 0.3.0 on, these things hold from one version to the next. That's the number
 3. **The server goes first, then its pages.** A new server understands older pages. An older server refuses what only a new page can say.
 4. **0.3.1 asks nothing of your app, and 0.4.0 may.** The [changelog](https://github.com/fitzzero/quickdraw-ui/blob/main/CHANGELOG.md) says what to change then. `^0.3.0` takes the first one, and never the second.
 5. **`Wire` and `Talk`, which an app writes itself, only get members that you can leave out.** So yours still compiles, and does what it did.
+6. **[The program](develop.md) finds an app where it finds it now:** `src/app.ts`, `src/main.ts`, `index.html`, `public` and `.env`, with all that stands beside them on that page. Its words stay as well, and so do `PUBLIC_` and `NEXT_PUBLIC_` as the only names that get into a page.
 
 And these can be different in any version:
 
 - **What comes from `/unstable`.** Whoever builds on that pins the version.
 - **How messages are worded,** also those in an answer to a stroke. They are for people and agents. Code reads fields such as `isTaken` and `isGone`.
+- **What stands in `dist/assets`,** and the names of these files. Whatever `quickdraw-ui dev` answers at `/assets`, too.
 - **The HTML and the style sheets of a page.** Only the classes `qd` and `v` stay, and `data-scrolled`: [what they are for](code.md#a-page-that-is-there-before-its-script). A test finds the rest [as a screen reader does](code.md#tests).
 
 ## From 2026.12.2 to 0.3.0

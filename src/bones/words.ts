@@ -35,7 +35,10 @@ const beside = (side: Side): readonly (readonly [says: string, means: Means])[] 
 /** These three are said as a number and their own name. */
 const SIZES = ["wide", "high", "thick"] as const;
 /** These are there or not. */
-const FLAGS = ["row", "rest", "many", "scrolls", "on", "disabled", "placed"] as const;
+const FLAGS = [
+  ...(["row", "table", "rest", "many"] as const),
+  ...(["scrolls", "on", "disabled", "placed"] as const),
+] as const;
 /** One of them can be there in another way as well. */
 export const FROM_THE_END = "scrolls from the end";
 /** Every word but the kinds and the places. # is a number, @ the name of a state or an address. */
@@ -86,10 +89,11 @@ function unquote(text: string): string {
 export const bare = (address: string): string => address.replaceAll('"', "");
 
 /** These say that something isn't so. No drawing needs them, but whoever writes may say it all the same. */
-const WITHOUT = new Map<string, (typeof FLAGS)[number]>([
-  ["column", "row"],
-  ["off", "on"],
-  ["enabled", "disabled"],
+const WITHOUT = new Map<string, Said>([
+  // A table puts its rows below each other as well, but a column is none.
+  ["column", { row: undefined, table: undefined }],
+  ["off", { on: undefined }],
+  ["enabled", { disabled: undefined }],
 ]);
 /** Reads one fact. Nothing comes back when nobody knows the word. */
 export function readFact(text: string): Said | undefined {
@@ -109,7 +113,7 @@ export function readFact(text: string): Said | undefined {
   }
   const without = WITHOUT.get(text);
   if (without) {
-    return { [without]: undefined };
+    return without;
   }
   // "at bottom" is how typed code says it.
   const at = PLACES.find((place) => place === text.replace(/^at (?:the )?/, ""));

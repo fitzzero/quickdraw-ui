@@ -48,6 +48,7 @@ test("several pages: each has its address and its tab, and whoever goes back is 
   page,
 }) => {
   await open(page, "pages");
+  await page.route(`${APP}/api/me`, (route) => route.fulfill({ body: "Ada" }));
   await page.goto(APP);
   await expect(page).toHaveTitle("Dishes");
   const tab = page.getByRole("link", { name: "Dishes" });
@@ -65,8 +66,24 @@ test("several pages: each has its address and its tab, and whoever goes back is 
   await expect(pancakes).toBeFocused();
   await page.goto(`${APP}/dish/3`);
   await expect(page).toHaveTitle("Not found");
-  await page.getByRole("link", { name: "About" }).click();
-  await expect(page.getByRole("heading", { name: "We are hungry" })).toBeVisible();
+  await page.getByRole("link", { name: "Our week" }).click();
+  await expect(page.getByRole("heading", { name: "Week 1" })).toBeFocused();
+  await page.getByRole("button", { name: "The week after" }).click();
+  await expect(page).toHaveURL(`${APP}/week?at=2`);
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Week 1" })).toBeVisible();
+  await expect(page).toHaveURL(`${APP}/week`);
+});
+
+test("several pages: whoever isn't signed in reads that in the place of a page", async ({
+  page,
+}) => {
+  await open(page, "pages");
+  await page.route(`${APP}/api/me`, (route) => route.fulfill({ status: 401 }));
+  await page.goto(`${APP}/week`);
+  await expect(page.getByRole("heading", { name: "Sign in to see your week" })).toBeVisible();
+  await expect(page).toHaveTitle("Sign in");
+  await expect(page).toHaveURL(`${APP}/week`);
 });
 
 test("data from a server: it's on its way, it can't come, and then it's there after all", async ({

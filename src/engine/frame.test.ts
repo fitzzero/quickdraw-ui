@@ -124,6 +124,22 @@ it("moves everything that scrolls by whole pixels of the screen", () => {
   ]);
 });
 
+it("lets a box go on where only the window cuts it off, or its round corners would stand there", () => {
+  const home = page();
+  // The list goes from 40 to 140, and the window ends before that. It also ends before the right side of the list.
+  const clip = { left: 0, top: 0, right: 300, bottom: 120, round: 0 };
+  const by = (part: Part): number => (part === home.part ? 20 : 0);
+  const { composer, drawn } = compose(home, by, [view(1, { x: 30, y: 40, clip })]);
+  const [whole, list, , first, , second] = tableOf(composer);
+  expect(whole?.slice(4, 8)).toEqual([0, 0, 300, 120]);
+  expect(list).toEqual([30, 20, 7, 1, 30, 40, 330, 140, 1]);
+  // The strip in the first row begins above the list, and that cuts it off within the window.
+  expect(first?.slice(4, 8)).toEqual([30, 40, 320, 70]);
+  expect(second?.slice(4, 8)).toEqual([30, 70, 320, 120]);
+  // But a third row begins where the window ends. So nobody asks for it.
+  expect(drawn).toHaveLength(3);
+});
+
 it("doesn't round while somebody moves the page", () => {
   const { composer } = compose(page(), () => 0, [view(1.5, { x: 0.25, y: 10.1, isMoving: true })]);
   const places = tableOf(composer);

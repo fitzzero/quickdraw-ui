@@ -4,7 +4,8 @@
 // A list comes back to the row that one saw at its upper edge, and not to a number of pixels. So it's also right when
 // others have come above it meanwhile.
 import type { Tree } from "#bones/tree";
-import { focusedIn, outwards } from "#web/focus";
+import { focusedIn } from "#web/focus";
+import { around } from "#web/links";
 import { type Name, nameOf } from "#web/names";
 import { scrollersIn } from "#web/scroller";
 import type { Twin } from "#web/twin";
@@ -34,14 +35,9 @@ const round = (size: number): number => Math.round(size * 100) / 100;
 export function placeOn(twin: Twin, tree: Tree): PagePlace {
   const { root } = twin;
   const named = (element: Element | null): Name | undefined => {
-    // What scrolls, and some fields, stand one step inside of their box. What a scene tells is further in.
-    for (const one of outwards(element, root)) {
-      const spot = twin.boxAt(one);
-      if (spot) {
-        return nameOf(twin, tree, spot);
-      }
-    }
-    return undefined;
+    // What scrolls, some fields, and a link in a text stand further in than their box, and so does what a scene tells.
+    const spot = around(twin, element);
+    return spot && nameOf(twin, tree, spot);
   };
   const focused = focusedIn(root);
   const focus = root.contains(focused) ? named(focused) : undefined;

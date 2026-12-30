@@ -1,7 +1,9 @@
 // What somebody hears who develops a page and sees nothing of it, or can't use it. Whoever only waits for data hears nothing.
 import { expect, it } from "vitest";
 import {
+  bold,
   button,
+  code,
   column,
   drawing,
   each,
@@ -11,14 +13,17 @@ import {
   row,
   same,
   screen,
+  table,
   text,
   title,
   toggle,
+  words,
 } from "#draw/index";
 import { watcher } from "#engine/checks";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
 import { List } from "#engine/list";
 import { prepare } from "#engine/page";
+import { bringTables, tableKit } from "#engine/table-kit";
 import { bones } from "#skin/bones";
 
 const Dinner = drawing({
@@ -87,6 +92,15 @@ it("says nothing about a page that is right, or that waits for its data", () => 
   };
   expect(saidOf(waiting)).toEqual([]);
   expect(saidOf({ ...waiting, Question: "", Bar: { Who: "" } })).toEqual([]);
+  // Some words can stand out in what one reads.
+  const marked = {
+    ...{ Question: words("What do we ", bold("eat")), Count: code("1") },
+    ...{
+      Note: { says: bold("Until eight"), onPress: go },
+      ...dishes({ Name: bold("Soup"), "Me too": go }),
+    },
+  };
+  expect(saidOf({ ...RIGHT, ...marked })).toEqual([]);
   // What nobody can use right now, says so.
   const off = {
     ...{ Idea: { value: "", onType: null }, Loud: { on: true, onToggle: null } },
@@ -102,6 +116,7 @@ const dishes = (...rows: readonly unknown[]): object => ({
   ),
 });
 type Mistake = readonly [mistake: string, values: unknown, ...said: readonly string[]];
+const READ = "Only words that one reads can do that";
 const MISTAKES: readonly Mistake[] = [
   [
     "a number for a text, once for all rows",
@@ -162,6 +177,29 @@ const MISTAKES: readonly Mistake[] = [
     "Dinner.Idea: nobody can type in it, because its `value` is a number. Give it text, such as `${count}`",
   ],
   [
+    "words that stand out where somebody uses them, and none there",
+    {
+      ...RIGHT,
+      ...{
+        Sure: { ...RIGHT.Sure, Yes: { says: bold("Yes"), onPress: go } },
+        Note: { says: words() },
+      },
+      ...{
+        Home: { says: words("Home"), to: "/" },
+        Idea: { value: "", says: code("x"), onType: go },
+      },
+    },
+    `Dinner.Idea: none of its words stands out, because a field is one thing. ${READ}`,
+    `Dinner.Home: none of its words stands out, because a link is one thing. ${READ}`,
+    "Dinner.Note: without `onPress`, nobody can press it. If that's meant so, write `onPress: null`",
+    `Dinner.Sure.Yes: none of its words stands out, because a button is one thing. ${READ}`,
+  ],
+  [
+    "a link that is all of a text",
+    { ...RIGHT, Question: link("What do we eat?", "/dinner"), Count: words(link("One", "/1")) },
+    'Dinner.Question: nobody can press it, because a link with an address goes among other words: `words("See ", link("the plan", "/plans/7"))`. Alone, it\'s a `link` in the drawing',
+  ],
+  [
     "a field without a value, and a press without words",
     { ...RIGHT, Idea: { onType: go }, Note: { onPress: go } },
     "Dinner.Idea: without `value`, nobody sees what they type",
@@ -170,6 +208,20 @@ const MISTAKES: readonly Mistake[] = [
 ];
 it.each(MISTAKES)("names %s", (_, values, ...said) => {
   expect(saidOf(values)).toEqual(said);
+});
+
+it("names a link in the words of a button, and none in those of a row", () => {
+  const Shop = drawing({
+    Shop: screen({ Buy: button.row({ Offer: text }), Card: row.to("Shop")({ What: text }) }),
+  });
+  const said: string[] = [];
+  const page = newPart(prepare(Shop, "Shop", bones));
+  const says = words("Tea, ", link("more", "/tea"));
+  take(page, { Buy: { says: "Buy", onPress: go }, Offer: says, Card: go, What: says });
+  watcher((what) => said.push(what)).part(page);
+  expect(said).toEqual([
+    "Shop.Buy.Offer: nobody can press a link in its words, because it stands in a button or a link, and that's one thing",
+  ]);
 });
 
 it("names a page to which code gives nothing at all, and one without its state", () => {
@@ -185,4 +237,48 @@ it("names a page to which code gives nothing at all, and one without its state",
     "Lamps: it stays blank, because code gives nothing for it. `fill` needs an object with its values",
     "Lamps: without `is`, one sees nothing that is only there in a state. For none of them, write `is: null`",
   ]);
+});
+
+it("names a box that says how the rows are sorted, but isn't in the head of a table", () => {
+  const Runs = drawing({
+    Runs: screen({
+      Runs: table({
+        Heads: row({ Who: button("Who"), When: text }),
+        Run: row.many({ Name: text }),
+      }),
+      Other: button("Other"),
+    }),
+  });
+  const said: string[] = [];
+  const checks = watcher((what) => said.push(what));
+  const page = newPart(prepare(Runs, "Runs", bones));
+  const sorted = { onPress: go, sorted: "up" };
+  const values = { Who: sorted, When: { says: "When", sorted: "down" }, Run: each([], () => ({})) };
+  take(page, { ...values, Other: go });
+  checks.part(page);
+  expect(said).toEqual([]);
+  take(page, { ...values, Other: sorted });
+  checks.part(page);
+  expect(said).toEqual([
+    "Runs.Other: nobody sees that the rows are sorted by it, because only a box in the head of a table can say that",
+  ]);
+});
+
+it("names a table when nobody has brought along what it needs", () => {
+  const { boxes } = tableKit();
+  bringTables({ boxes: undefined });
+  try {
+    const Runs = drawing({ Runs: screen({ Runs: table({ Run: row({ Who: text("Ada") }) }) }) });
+    const said: string[] = [];
+    const page = newPart(prepare(Runs, "Runs", bones));
+    take(page, {});
+    watcher((what) => said.push(what)).part(page);
+    expect(said).toEqual([
+      expect.stringContaining(
+        "Runs.Runs: its rows don't line up, because nobody has brought along",
+      ),
+    ]);
+  } finally {
+    bringTables({ boxes });
+  }
 });

@@ -13,9 +13,20 @@ import {
   statesOf,
   type Tree,
 } from "#bones/tree";
+import { bringThem } from "#table-kit";
 import type { Drawing, Right, Tops } from "#draw/check";
-import { HOLDS_NOTHING, SAY_WHICH, TWIN, WORDS_FIRST } from "#draw/sentences";
-import type { EmptyScreen, Holder, Part, Plain, Says, SaysField, SaysTurned } from "#draw/words";
+import { HOLDS_NOTHING, NO_BOX, SAY_WHICH, TWIN, WORDS_FIRST } from "#draw/sentences";
+import type {
+  EmptyScreen,
+  Holder,
+  Part,
+  Plain,
+  Says,
+  SaysField,
+  SaysLink,
+  SaysTurned,
+} from "#draw/words";
+import { linked, type OwnLink } from "#engine/linked";
 
 /** What a chain has said so far. */
 interface Said {
@@ -30,9 +41,9 @@ interface Said {
   readonly line?: number;
 }
 export const SAID = Symbol("said");
-/** Called with words it says them, called with boxes it holds them. */
+/** Called with words it says them, called with boxes it holds them. Only a link knows a second value, and then it's no box. */
 export interface Chain {
-  (what: string | Inside): Chain;
+  (what: string | Inside, ...to: readonly OwnLink["to"][]): Chain;
   readonly [SAID]: Said;
 }
 type Inside = Readonly<Record<string, Chain>>;
@@ -144,7 +155,10 @@ function whyNot({ facts, holds }: Said, isWords: boolean, isStart: boolean): str
   return holds || same !== undefined ? undefined : kind === undefined ? HOLDS_NOTHING : SAY_WHICH;
 }
 function chain(said: Said, isStart = false): Chain {
-  const next = (what: string | Inside): Chain => {
+  const next: (...all: Parameters<Chain>) => Chain = (what, ...to) => {
+    if (isStart && said.facts.kind === "link" && to.length > 0) {
+      return linked({ says: what as string, to: to[0] }) as unknown as Chain;
+    }
     const isWords = typeof what === "string";
     const after = isWords ? add(self, { words: what }) : chain({ ...said, inside: what });
     const why = whyNot(said, isWords, isStart);
@@ -163,12 +177,24 @@ const start = <T>(facts: Facts, holds = false): T =>
   chain({ facts, to: [], inside: {}, holds, wrong: [] }, true) as T;
 const kind = <const K extends Kind>(one: K): Says<K> => start({ kind: one });
 
+/** The word for a table brings along all that only a page with one needs. So an app that never says it loads nothing of that. */
+function withKit(): Holder<"table"> {
+  bringThem();
+  return start({ table: true }, true);
+}
+
 /** A plain box that holds nothing. */
 export const box: Plain<"box"> = start({});
 /** A box that holds others, from left to right. */
 export const row: Holder<"row"> = start({ row: true }, true);
 /** A box that holds others, from top to bottom. */
 export const column: Holder<"column"> = start({}, true);
+/**
+ * A box that holds rows, and all of them line up, column by column. The first one that isn't one of many is its head: that
+ * says how wide a column is.
+ */
+// eslint-disable-next-line no-inline-comments -- By this, a bundler knows that nothing is lost when nobody uses the word.
+export const table: Holder<"table"> = /* @__PURE__ */ withKit();
 /** A page. What is inside goes from top to bottom, unless it says `row`. */
 export const screen: EmptyScreen = start({ kind: "screen" }, true);
 
@@ -180,8 +206,11 @@ export const text = kind("text");
 export const picture = kind("picture");
 /** Something to press: `button("Save")`. */
 export const button: SaysTurned<"button"> = start({ kind: "button" });
-/** It leads to another page: `link("Home")`. Code says where, such as "/home". */
-export const link: SaysTurned<"link"> = start({ kind: "link" });
+/**
+ * It leads to another page: `link("Home")`. Code says where, such as "/home". And in the words that code gives to a text, it's a part of
+ * them: `words("See ", link("the plan", "/plans/7"))`.
+ */
+export const link: SaysLink = start({ kind: "link" });
 /** Something to type into. Its words stand there while it's empty. */
 export const field: SaysField = start({ kind: "field" });
 /** A switch, to turn something on and off. */
@@ -217,11 +246,13 @@ export function drawing<const D extends Tops>(boxes: Right<D>): Drawing<D> {
   }
   return tree as Drawing<D>;
 }
+/** What stands in the place of a box, and is none. */
+const NOTHING: Said = { facts: {}, to: [], inside: {}, holds: false, wrong: [NO_BOX] };
 function treeOf(boxes: Inside, refusals: Wrong[]): Tree {
   const arrows: Arrow[] = [];
   const read = (inside: Inside, before: string): readonly Box[] =>
     Object.entries(inside).map(([name, one]) => {
-      const { facts, to, inside: own, wrong } = one[SAID];
+      const { facts, to, inside: own, wrong } = one[SAID] ?? NOTHING;
       const path = before + name;
       arrows.push(...to.map((arrow) => ({ from: path, ...arrow })));
       const all = isSmall(name) ? [IS_SMALL, ...wrong] : wrong;

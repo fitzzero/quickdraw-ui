@@ -2,13 +2,16 @@
 // large it is and why, where it stands, and how it is. The editor shows that, and what stands in `adjust-*.ts` changes it.
 import { entryAt } from "#bones/address";
 import type { Sits, Way } from "#bones/place";
+import { canBeTable } from "#bones/resolve";
 import { type Box, type Near, speaks } from "#bones/tree";
 import {
   canTakeRest,
+  columnOf,
   linesIn,
   type LinesNow,
   type Sized,
   sizedIn,
+  type Stood,
   type There,
 } from "#board/about-size";
 import { type Could, couldBe, type State, statesOf } from "#board/become";
@@ -17,7 +20,7 @@ import { cellAt, type Laid, numberOf, statesAt } from "#board/lay";
 import type { Given } from "#board/states";
 import { type Cell, isLifted, lacks } from "#engine/page";
 
-export { type By, byIn, canTakeRest, hasContent, type LinesNow } from "#board/about-size";
+export { type By, canTakeRest, columnOf, type LinesNow, type Stood } from "#board/about-size";
 export { saysBy, type Sized, type There } from "#board/about-size";
 export { hasState } from "#board/states";
 
@@ -25,6 +28,8 @@ export { hasState } from "#board/states";
 export type Stands = readonly [across: Sits, down: Sits];
 /** What a box can look like, and how one sees it right now. Without a state, one sees what is always there. */
 export type Looks = Pick<Given, "is" | "with" | "states">;
+/** How the boxes in one follow each other. In a table, those are rows, and all of them line up. */
+export type Order = "row" | "column" | "table";
 /** Something that is so or not. */
 export type Flag = "many" | "rest" | "scrolls" | "from the end" | "over" | "example" | State;
 export interface Flagged {
@@ -44,8 +49,9 @@ export interface About {
   readonly isSpoken: boolean;
   /** Whether that is only an example. */
   readonly example: Flagged;
-  /** Whether what is in it goes from left to right. Nothing can be in some of them. */
-  readonly isRow: boolean | undefined;
+  /** How what is in it follows each other, and how it could. Nothing can be in some of them. */
+  readonly order: Order | undefined;
+  readonly orders: readonly Order[];
   readonly sizes: readonly [wide: Sized, high: Sized];
   /** For whoever writes in it. Only a field has any. */
   readonly lines: LinesNow | undefined;
@@ -84,20 +90,24 @@ export function aboutBox(laid: Laid, path: string): About | undefined {
   const { cell, box } = there;
   const isPage = cell.up < 0;
   const holds = cell.holds || canHold(cell);
+  const order = holds && box.same === undefined ? orderOf(box) : undefined;
   return {
     ...{ path, box, kinds: couldBe(laid.tree, path), isSpoken: speaks(box.kind) },
     example: exampleOf(box),
-    isRow: holds && box.same === undefined ? box.row === true : undefined,
+    order,
+    orders: order ? ["row", "column", ...(canBeTable(box) ? (["table"] as const) : [])] : [],
     sizes: [sizedIn(laid, there, 0), sizedIn(laid, there, 1)],
     lines: linesIn(laid, there),
-    stands: isPage ? undefined : standsNow(there),
-    flags: flagsOf(there, holds),
+    stands: isPage ? undefined : standsNow(there, columnOf(laid, cell) !== undefined),
+    flags: flagsOf(there, holds, columnOf(laid, cell)),
     looks: canHold(cell) ? (statesAt(laid.part, cell.at) ?? NO_LOOKS) : undefined,
     states: isPage ? undefined : statesAround(laid, path),
     others: othersOf(box, cell),
   };
 }
 
+export const orderOf = ({ row, table }: Pick<Box, "row" | "table">): Order =>
+  table ? "table" : row ? "row" : "column";
 const NO_LOOKS: Looks = { is: undefined, states: [] };
 /** All states of the box around this one. */
 export function statesAround({ page, part }: Laid, path: string): readonly string[] {
@@ -107,29 +117,36 @@ export function statesAround({ page, part }: Laid, path: string): readonly strin
 
 // --- where it stands, and how it is
 
-/** Along the others, something stands behind the one before it, and that's the start. */
-function standsNow({ cell, box, home }: There): Stands {
+/** Along the others, something stands behind the one before it, and that's the start. In a table, it has a column to fill. */
+function standsNow({ cell, box, home }: There, isAsColumn: boolean): Stands {
   const spot = (way: Way): Sits => {
     const sits = cell.sits[way];
     if (sits !== "fill") {
       return sits;
     }
-    const isAlong = home?.along === way;
-    const isFull = isAlong ? box.rest === true : cell.size[way] < 0;
+    const isAlong = home?.along === way && !cell.column;
+    const isFull = isAlong ? box.rest === true : cell.size[way] < 0 || (way === 0 && isAsColumn);
     return isFull ? "fill" : "start";
   };
   return [spot(0), spot(1)];
 }
 export const isFlagged = (box: Box, flag: Flag): boolean =>
   flag === "from the end" ? box.scrolls === flag : box[flag] !== undefined;
-function flagsOf({ cell, box, home }: There, holds: boolean): readonly Flagged[] {
+function flagsOf(
+  { cell, box, home }: There,
+  holds: boolean,
+  column: Stood | undefined,
+): readonly Flagged[] {
   const isPage = cell.up < 0;
   const flag = (name: Flag, says: string, isOff = false): Flagged => {
-    const isOn = isFlagged(cell.box, name);
+    // In a table, it's the column of a box that takes the rest.
+    const isOn = name === "rest" && cell.column ? cell.column.isRest : isFlagged(cell.box, name);
     // What a part says about itself, nobody can take away where it's used again.
     return { flag: name, says, isOn, isOff: isOff || (isOn && !isFlagged(box, name)) };
   };
-  const hasRest = home !== undefined && canTakeRest(home);
+  const hasRest = column
+    ? column.isTeller && column.canRest
+    : home !== undefined && canTakeRest(home);
   return [
     ...(isPage
       ? []

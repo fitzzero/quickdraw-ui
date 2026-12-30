@@ -1,6 +1,7 @@
 // A box with flesh as CSS, for the page that the browser draws. It says the same as the shader does. Only the edge
 // whose colors run needs a picture for that: CSS has none that follows round corners and takes no room.
 import { isUsed } from "#bones/tree";
+import { hasInk } from "#engine/around";
 import type { Css } from "#engine/flesh";
 import { canBePressed, type Cell, hasOffInk, isFace, isScroller } from "#engine/page";
 import { canGlide, FAR, FAR_REACH, farAt, flatOf } from "#flesh/numbers";
@@ -17,7 +18,7 @@ import {
 } from "#skin/skin";
 import { css } from "#twin/color";
 import { hintOf, ITSELF, offOf } from "#twin/off";
-import { SHOWS } from "#twin/shown";
+import { CHOSEN, SHOWS } from "#twin/shown";
 
 const WAYS = {
   down: "bottom",
@@ -130,21 +131,21 @@ interface When {
 }
 /** The states of a box beside the one that it's in most of the time. Each counts more than those before it. */
 function statesOf(cell: Cell, states: States): readonly When[] {
-  const { box, holds, holdsUsed } = cell;
+  const { box, holds } = cell;
   const isLive = isUsed(box.kind);
   if (!isLive && !canBePressed(cell)) {
     return [];
   }
   const { hover, press, both, on, off } = states;
   const [me, ms] = [isLive ? "" : "[data-press]", states.ms[1]];
-  const held = `${me}:active${holdsUsed && !isLive ? ITSELF : ""}`;
+  const held = `${me}:active${isLive ? "" : ITSELF}`;
   // Whoever types into a field doesn't hold it down, and nobody chooses one.
   const isField = box.kind === "field" && !holds;
   return [
     { is: `${me}:hover`, state: hover, needsMouse: true },
     { is: held, state: isField ? undefined : press, ms },
     { is: `${held}:hover`, state: isField ? undefined : both, ms, needsMouse: true },
-    { is: ON, state: isLive && !isField ? on : undefined },
+    { is: isLive ? ON : CHOSEN, state: isField ? undefined : on },
     { is: offOf(cell), state: isLive ? off : undefined },
   ];
 }
@@ -163,7 +164,7 @@ const boxRules = (me: string, cell: Cell, more: More, gliding: string): string =
   const isRunning = runsIn([rest, ...others.map(({ state }) => state)]);
   const canShow = isFace(cell);
   const isApart = isScroller(cell) || canShow;
-  const way: Way = { look, isRunning, isApart, hasWords: !holds, more };
+  const way: Way = { look, isRunning, isApart, hasWords: hasInk(cell), more };
   const glides = others.length > 0 && canGlide(states) ? [gliding, taking(times[0])] : [];
   const when = ({ is, state = rest, ms, needsMouse }: When): string => {
     const time = ms === undefined ? [] : [taking(ms)];

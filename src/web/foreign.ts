@@ -5,7 +5,7 @@
 import type { Part } from "#engine/given";
 import { type Cell, showsWords } from "#engine/page";
 import type { Spot, Twin } from "#web/twin";
-import { homeOf, saysOnly, writeWords } from "#web/words";
+import { isMixed, saysOnly, writeWords } from "#web/words";
 
 /** The page that somebody looks at right now. */
 interface Shown {
@@ -21,9 +21,13 @@ export class Foreign {
   constructor(root: HTMLElement, shown: Shown, onCome: () => void) {
     this.shown = shown;
     this.watcher = new MutationObserver((changes) => {
-      if (!this.isHere && changes.some(({ target }) => this.isOther(target))) {
+      if (!this.isHere && this.hasOther(changes)) {
         this.come();
         onCome();
+      }
+      if (this.isHere) {
+        // Their words are wider than ours, or not as wide. In a table, all rows go along.
+        shown.twin.fields.tables?.renew(changes.map(({ target }) => target));
       }
     });
     // A build may have written the page, and somebody has translated it before our code has come.
@@ -36,36 +40,52 @@ export class Foreign {
     this.isHere = true;
     this.shown.twin.isForeign = true;
   }
-  /** Whether a box says something else than the page. Something in it has changed, or in an element that others have put there. */
-  private isOther(changed: Node): boolean {
+  /**
+   * Whether a box says something else than the page. Something in it has changed, or in an element that others have put there. A text can
+   * have thousands of pieces, and all of them can be new. So each box is only looked at once.
+   */
+  private hasOther(changes: readonly MutationRecord[]): boolean {
     const { twin } = this.shown;
-    for (let node: Node | null = changed; node && node !== twin.root; node = node.parentNode) {
-      const spot = node instanceof Element ? twin.boxAt(node) : undefined;
-      if (spot) {
-        return !this.isOurs(spot);
+    const seen = new Set<Node>();
+    return changes.some(({ target }) => {
+      for (let node: Node | null = target; node && node !== twin.root; node = node.parentNode) {
+        if (seen.has(node)) {
+          return false;
+        }
+        seen.add(node);
+        const spot = node instanceof Element ? twin.boxAt(node) : undefined;
+        if (spot) {
+          return !this.isOurs(spot);
+        }
       }
-    }
-    return false;
+      return false;
+    });
   }
   private isOurs({ part, at }: Spot): boolean {
     const isSaid = showsWords(part.list.cells[at] as Cell);
-    return !isSaid || saysOnly(this.shown.twin.elementAt(part, at), part.words[at]);
+    const element = this.shown.twin.elementAt(part, at);
+    return !isSaid || saysOnly(element, part.words[at], part.marks[at]);
   }
   /**
-   * Whether others have put elements into the words of a page. Only other words can also be those of an older build, and then
-   * ours are right. A translator that writes into ours does it again when they change.
+   * Whether others have put elements into the words of a page. Other words or other marks alone can also be those of an older build, and
+   * then ours are right. A translator that writes into ours does it again when they change.
    */
   private isMixed(part: Part): boolean {
     const { twin } = this.shown;
-    return part.list.cells.some(({ at, rows }) => {
+    return part.list.cells.some((cell) => {
+      const { at, rows } = cell;
       if (rows) {
         return twin.rowsAt(part, at).some((row) => this.isMixed(row));
       }
-      const element = twin.elementAt(part, at);
-      if (this.isOurs({ part, at }) || homeOf(element).childElementCount > 0) {
-        return !this.isOurs({ part, at });
+      const [element, words, marks] = [twin.elementAt(part, at), part.words[at], part.marks[at]];
+      const isOurs = this.isOurs({ part, at });
+      if (!isOurs && isMixed(element, words)) {
+        return true;
       }
-      writeWords(element, part.words[at]);
+      if (!isOurs || (marks?.hasLinks && showsWords(cell))) {
+        // By now, a link with the same words can lead elsewhere.
+        writeWords(element, words, marks);
+      }
       return false;
     });
   }

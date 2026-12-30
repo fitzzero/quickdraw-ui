@@ -59,6 +59,7 @@ if (resolve(to) === resolve(OWN)) {
 const { metafile } = await build({
   ...{ entryPoints: [`${FROM}/**/main.ts`], outbase: FROM, outdir: to, metafile: true },
   ...{ bundle: true, minify: true, target: "es2022", logLevel: "warning" },
+  loader: { ".md": "text" },
 });
 cpSync(FROM, to, {
   recursive: true,

@@ -109,8 +109,7 @@ export class Player implements Stage {
     this.sheets.open(page, this.skin);
     this.faces.lie(page.behind);
     const shown = this.sheets.pageIn(page, this.skin);
-    const twin = new Twin(this.root, shown, page.values, this.faces);
-    twin.zoom = this.size.zoom;
+    const twin = new Twin(this.root, shown, page.values, this.faces, this.size.zoom);
     this.angles.tell(twin, this.size.wide);
     // It begins with the first rows of a long list. One may see others, or more of them.
     twin.reach();
@@ -249,11 +248,11 @@ export class Player implements Stage {
     }
     return isComing;
   }
-  /** Something around the page has given it another shape. One still sees the same. */
-  private keep(): void {
+  /** Something around the page has given it another shape, or another font has come. One still sees the same. */
+  private keep(isOtherFont = false): void {
     this.twin.zoom = this.size.zoom;
     this.angles.tell(this.twin, this.size.wide);
-    this.twin.fields.fit();
+    this.twin.fields.fit(isOtherFont);
     this.atRest(() => {
       if (!this.arrive(true)) {
         this.arrival.rest.hold(this);
@@ -504,6 +503,7 @@ export class Player implements Stage {
     this.easel.use(skin.flesh?.program, goesOn);
   }
   readonly light: WebPainter["light"] = (program) => this.easel.light(program);
+  readonly mark: Sheets["mark"] = (kit) => this.sheets.mark(kit);
   readonly refresh = (): void => {
     this.isDue = true;
     this.ask();
@@ -545,7 +545,7 @@ export class Player implements Stage {
     document.fonts.addEventListener("loadingdone", () => this.onFonts(), { signal });
   }
   private onFonts(): void {
-    this.keep();
+    this.keep(true);
     this.renew();
   }
   /** The HTML stays, and its style sheets know both sides already. */

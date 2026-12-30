@@ -24,9 +24,17 @@ const LENT = '[style*="outline"],[tabindex="-1"]:not(.v,.w,dialog,[data-press])'
 const BRINGS = ["Edit", "Rename", "Add", "Add one", "Write"];
 const SPOTS = ["North", "South", "West"];
 const STOPS = 'button:enabled,a[href],input,textarea,[tabindex="0"]';
+/** A link in the words of a text. One that is a box has a class. */
+const IN_TEXT = "a:not([class])";
 /** What somebody presses with. In Safari, the mouse gives no button the focus. A screen reader only says that it's a press. */
 const HANDS = ["mouse", "Safari's mouse", "finger", "reader"] as const;
 type Field = HTMLInputElement | HTMLTextAreaElement;
+/** What the link in a text says that somebody is at, where it leads, and what it stands in. */
+interface Link {
+  readonly says: string | null;
+  readonly to: string | null;
+  readonly home: Element | null;
+}
 interface Press {
   readonly name: string;
   readonly time: number;
@@ -56,6 +64,11 @@ const isBegun = (one: Element): boolean =>
 const earlier = (): HTMLButtonElement | undefined =>
   [...document.querySelectorAll("button")].find((one) => one.textContent === "Earlier");
 const topOf = (one: Element): number => one.getBoundingClientRect().top;
+const linkOf = (one: Element): Link | undefined =>
+  one.matches(IN_TEXT)
+    ? { says: one.textContent, to: one.getAttribute("href"), home: one.parentElement }
+    : undefined;
+const isSame = (one: Link, other: Link): boolean => one.says === other.says && one.to === other.to;
 /** What it is, and in which row. */
 function nameOf(one: Element): string {
   if (one === document.body) {
@@ -108,6 +121,7 @@ class Walk {
       ...{ find: "", say: "", isSending: false, things: ["Tea"].slice(this.below(2)) },
       ...{ lines: 9, isAsking: false, spots: SPOTS },
       ...{ closesLast: this.below(2) === 0, listens: this.below(2) === 0, isOff: false },
+      ...{ gone: this.gone(), isLinked: this.below(2) === 0 },
     });
   }
   /** A whole number below that. */
@@ -119,6 +133,10 @@ class Walk {
   private pick<T>(all: readonly T[]): T | undefined {
     return all[this.below(all.length)];
   }
+  /** Mostly, somebody is gone. It's one of two, so sometimes only the words around a link are other ones. */
+  private gone(): State["gone"] {
+    return this.below(5) === 0 ? null : [this.below(3) === 0 ? "Yan" : "Zoe", this.below(5)];
+  }
 
   /** Says what is wrong after it. */
   async step(): Promise<string> {
@@ -126,7 +144,7 @@ class Walk {
     const what = this.below(12);
     // Nobody presses anything that they haven't seen yet. What others do comes at any moment.
     await (what < 9 ? picture() : undefined);
-    const [was, wasOpen] = [active(), isOpen()];
+    const [was, wasOpen, link] = [active(), isOpen(), linkOf(active())];
     this.from = what < 9 && isField(was) ? was : this.from;
     const isAnswer = what === 9;
     this.last = isAnswer ? this.last : undefined;
@@ -151,6 +169,7 @@ class Walk {
     const had = was !== document.body && !this.hasLetGo;
     const all = [
       ...[this.wrong, this.wrongAt(now, had), this.wrongAfter(now)],
+      what < 9 || !link ? "" : this.wrongLink(link, now),
       ...[this.wrongBehind(now, wasOpen), this.wrongAbove(), wrongTitle()],
     ];
     return all.find((one) => one !== "") ?? "";
@@ -178,6 +197,23 @@ class Walk {
     }
     const brings = isPressedGone && BRINGS.includes(pressed?.textContent ?? "") && app.after === 0;
     return brings && !this.isNew(now) ? "nobody can type" : "";
+  }
+
+  /**
+   * Somebody was at a link while others have changed the page. They are still there when it is, whatever stands around it now. And with
+   * the next press, they would never do what another one in there does.
+   */
+  private wrongLink(link: Link, now: Element): string {
+    const { home } = link;
+    const all = [...(home?.querySelectorAll(IN_TEXT) ?? [])].flatMap((one) => linkOf(one) ?? []);
+    const at = linkOf(now);
+    if (!home || !isThere(home) || !all.some((one) => isSame(one, link))) {
+      return "";
+    }
+    if (at?.home === home && !isSame(at, link)) {
+      return "somebody is at another link";
+    }
+    return all.length === 1 && !at ? "a link has lost it" : "";
   }
 
   /** Somebody presses the button for earlier lines, or their answer comes. */
@@ -227,8 +263,9 @@ class Walk {
     one.dispatchEvent(new MouseEvent("click", { ...INIT, detail }));
   }
   private press(): void {
-    const all = [...document.querySelectorAll<HTMLButtonElement>("button")].filter(isThere);
-    const [one, hand, was] = [this.pick(this.near(all)), this.pick(HANDS), active()];
+    const all = [...document.querySelectorAll<HTMLButtonElement>(`button,${IN_TEXT}`)];
+    const one = this.pick(this.near(all.filter(isThere)));
+    const [hand, was] = [this.pick(HANDS), active()];
     if (one && hand) {
       const isReader = hand === "reader";
       this.story.push(`press ${nameOf(one)} with a ${hand}${one.disabled ? ", but it's off" : ""}`);
@@ -259,7 +296,8 @@ class Walk {
     if (isLeft === (isField(was) && (isFinger || one.disabled))) {
       this.wrong = isLeft ? "a press takes the focus from a field" : "a press is held back";
     }
-    if (isLeft && (one.disabled || hand === "Safari's mouse")) {
+    // Safari gives it to whatever has a number of its own for Tab.
+    if (isLeft && (one.disabled || (hand === "Safari's mouse" && !one.hasAttribute("tabindex")))) {
       was.blur();
       this.hasLetGo = one.disabled;
     } else if (isLeft) {
@@ -312,8 +350,8 @@ class Walk {
     this.story.push(`key ${key} on ${nameOf(now)}`);
     this.kept = now;
     const isFree = now.dispatchEvent(new KeyboardEvent("keydown", { ...INIT, key }));
-    if (isFree && key === "Enter" && now instanceof HTMLButtonElement) {
-      this.pressIt(now, this.from, 0);
+    if (isFree && key === "Enter" && now.matches("button,a[href]")) {
+      this.pressIt(now as HTMLElement, this.from, 0);
     } else if (key === "x" && isField(now)) {
       this.type(now);
     }
@@ -328,14 +366,19 @@ class Walk {
       [...people].reverse(),
       [],
     ];
-    const change = this.pick<Partial<State>>([
-      ...lists.map((all) => ({ people: all })),
+    const said: readonly Partial<State>[] = [...Array(4)].map(() => ({ gone: this.gone() }));
+    const all: readonly Partial<State>[] = [
+      ...said,
+      ...lists.map((some) => ({ people: some })),
       ...[{ is: "shown" } as const, { is: "changing", draft: id } as const],
       ...[{ news: at < 3 }, { menu: null }, { sure: null }, { isOff: at < 2 }],
       ...[{ step: at % 3 }, { step: 0 }, { things: ["Tea", "Milk"].slice(at % 3) }, { things: [] }],
       // Code takes the place of some buttons, or gives it back. That's so with the next picture.
       ...[{ spots: SPOTS.slice(at % 4) }, { spots: SPOTS.slice(0, at % 4) }],
-    ]);
+      { isLinked: at < 3 },
+    ];
+    // Whoever is at a link mostly has the words around it changed.
+    const change = this.pick(linkOf(active()) && this.below(3) > 0 ? said : all);
     this.people = change?.people ?? people;
     this.story.push(`other ${JSON.stringify(change).slice(0, 80)}`);
     app.set(change ?? {});

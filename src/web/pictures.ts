@@ -4,7 +4,7 @@
 import { fitted } from "#engine/face";
 import { TIE } from "#engine/places";
 import type { Piece, Rect, Shapes } from "#engine/shape";
-import type { Color, Letters } from "#skin/skin";
+import type { Color, Full, Letters } from "#skin/skin";
 import { css } from "#twin/color";
 import { inContext } from "#web/context";
 import type { Loaded, Size } from "#web/loaded";
@@ -19,7 +19,16 @@ export interface Words {
   readonly ink: Color;
   readonly isRtl?: boolean;
   readonly cuts?: readonly Cut[] | undefined;
+  /** They stand in a line of these letters, and so on the same height as all others there. Without this, it's a line of their own. */
+  readonly on?: Letters | undefined;
 }
+/** Draws words of which some stand out, piece by piece. The first line goes into this spot. A hand can be on a link in them. */
+export type PutWords = (
+  pictures: Pictures,
+  how: { readonly look: Full; readonly ink: Color; readonly lit?: Element | undefined },
+  spot: Spot,
+  shapes: Shapes,
+) => void;
 /** Where a line goes. Everything counts in pixels of the page. */
 export interface Spot {
   /** Where its first letter begins. */
@@ -77,7 +86,7 @@ export class Pictures {
   private readonly root: HTMLElement;
   private readonly density: number;
   /** How many pixels of the screen one of the page has. */
-  private readonly scale: number;
+  readonly scale: number;
   private shelves: Shelves;
   private context: CanvasRenderingContext2D;
   /** So much smaller than on the screen a picture is kept. That's 1 for as long as there is room for all that one sees. */
@@ -135,15 +144,16 @@ export class Pictures {
     this.isMounted = false;
   }
 
-  wideOf(words: string, letters: Letters): number {
-    this.set(letters);
+  wideOf(words: string, letters: Letters, isRtl = false): number {
+    this.set(letters, isRtl);
     return this.context.measureText(this.said(words, letters)).width;
   }
-  private set(letters: Letters): void {
+  private set(letters: Letters, isRtl: boolean): void {
     const { context } = this;
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.font = fontOf(letters);
     context.letterSpacing = `${letters.track ?? 0}px`;
+    context.direction = isRtl ? "rtl" : "ltr";
   }
   /** Capitals follow the language of the page, as in CSS: a Turkish i keeps its dot. */
   private said(words: string, { caps = false }: Letters): string {
@@ -174,7 +184,7 @@ export class Pictures {
     const wide = Math.max(0, Math.min(piece.wide, most));
     const rect = {
       x: (whole - left) / scale,
-      y: y + (this.baseOf(line.letters) * fine - up) / scale,
+      y: y + (this.baseOf(line.on ?? line.letters) * fine - up) / scale,
       wide: wide / scale,
       high: piece.high / scale,
     };
@@ -193,6 +203,21 @@ export class Pictures {
       const said = cuts ? words.slice(from, to) : inContext(words, from, to, isRtl);
       const spot = { x: x + left, y: y + k * letters.line, place };
       this.put({ words: said, letters, ink, isRtl, cuts }, spot, shapes);
+    }
+  }
+  /** Puts what stands behind the last word of such lines, to where one reads. */
+  putSign(
+    { sign, lines, isRtl }: Lines,
+    { letters: around, ink }: Pick<Words, "letters" | "ink">,
+    { x, y, place }: Spot,
+    shapes: Shapes,
+  ): void {
+    const last = lines.at(-1);
+    if (sign && last) {
+      const letters = { ...around, size: sign.size };
+      const by = isRtl ? -sign.far - this.wideOf(sign.says, letters) : last.wide + sign.far;
+      const spot = { x: x + last.x + by, y: y + (lines.length - 1) * letters.line, place };
+      this.put({ words: sign.says, letters, ink }, spot, shapes);
     }
   }
   /** Puts a picture on the list, on exactly the pixels that its box has. */
@@ -262,9 +287,8 @@ export class Pictures {
     const scale = this.scale * fine;
     const onWhole = (size: number): number => Math.ceil(size / fine) * fine;
     this.mount();
-    this.set(letters);
+    this.set(letters, isRtl);
     context.textAlign = "left";
-    context.direction = isRtl ? "rtl" : "ltr";
     const size = context.measureText(this.said(words, letters));
     // Letters can be a pixel bigger than a browser says, and nothing of the next picture may shine in.
     const edge = Math.ceil(scale) + 1;
@@ -336,7 +360,7 @@ export class Pictures {
    * How far below the top of its line a font stands. Every browser rounds this its own way, so we ask.
    * Only on a page that is shown smaller than it is, none of them rounds.
    */
-  private baseOf(letters: Letters): number {
+  baseOf(letters: Letters): number {
     const { density, scale, bases } = this;
     const key = `${fontOf(letters)}/${letters.line}`;
     const known = bases.get(key);

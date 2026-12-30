@@ -7,7 +7,7 @@
 // right now: they see what comes in, and also the last lines of what is still being written.
 import { outwards } from "#web/focus";
 import { isNewAtEnd } from "#web/own";
-import { pull, type Scroller, scrollersIn, type Seen, type Stand } from "#web/scroller";
+import { pull, Scroller, scrollersIn, type Seen, type Stand } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
 /** What has happened on a page since somebody looked. */
@@ -113,6 +113,9 @@ export class Sight {
     }
   }
 }
+/** The same for one box, and only for a moment. What comes back brings what one sees in there right now to its place again. */
+export const holdIn = (twin: Twin, view: HTMLElement): (() => void) =>
+  new Scroller(twin, view).hold();
 /** What isn't there any more has no place, and neither has a line that a row doesn't show now. */
 const isThere = (thing: Element, { view }: Scroller, went: ReadonlySet<Element>): boolean =>
   thing.getClientRects().length > 0 &&

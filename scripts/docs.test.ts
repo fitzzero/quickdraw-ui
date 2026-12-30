@@ -18,7 +18,7 @@ import { build } from "esbuild";
 import ts from "typescript";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Compiler } from "./compiler";
-import { appOn, blocksIn, codeOn } from "./examples";
+import { appOn, blocksIn, codeOn, filesOn } from "./examples";
 import { namesOn, PAGE } from "./names/doors";
 import { pack } from "./package/pack";
 import { weigh } from "./size/weigh";
@@ -26,6 +26,7 @@ import { weigh } from "./size/weigh";
 // The compiler reads some hundred files here, and npm copies as many.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
+type Paths = Readonly<Record<string, string>>;
 const read = (path: string): string => readFileSync(path, "utf8");
 const README = read("README.md");
 const DOCS = readdirSync("docs")
@@ -127,8 +128,32 @@ describe("the small app", () => {
   });
   it("takes 60 lines, with the commands that start it", () => {
     const lines = [drawing, main, html, start].join("").trimEnd().split("\n");
-    expect(start).toContain("npx vite");
+    expect(start).toContain("npx quickdraw-ui dev");
     expect(lines.length).toBeLessThanOrEqual(60);
+  });
+});
+
+describe("the app with several pages", () => {
+  const files = filesOn(read("docs/develop.md"));
+
+  it("has nothing but these files, and fewer than 60 lines of code beside its drawing", () => {
+    expect(Object.keys(files)).toEqual([
+      "package.json",
+      "src/drawing.ts",
+      "src/app.ts",
+      "server.ts",
+    ]);
+    const code = [files["src/app.ts"], files["server.ts"]].join("");
+    const lines = code.split("\n").filter((line) => line.trim() !== "");
+    expect(read("docs/develop.md")).toContain(`${lines.length} lines of code beside its drawing`);
+    expect(lines.length).toBeLessThan(60);
+  });
+  it("needs nothing that the package doesn't have", () => {
+    const { scripts } = JSON.parse(files["package.json"] ?? "") as { scripts: Paths };
+    const { bin } = JSON.parse(read("package.json")) as { bin: Paths };
+    const programs = Object.values(scripts).map((line) => line.split(" ")[0] ?? "");
+    expect([...new Set(programs)]).toEqual(Object.keys(bin));
+    expect(Object.values(bin).filter((path) => !PACKED.includes(path))).toEqual([]);
   });
 });
 
@@ -155,11 +180,23 @@ describe("how large something is", () => {
     import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
     import { dress as put } from "@fitzzero/quickdraw-ui/${door}";
     put(Drawing, asLook(bones));`;
+  const MARKED = `${SMALL}
+    import { bold, code, words } from "@fitzzero/quickdraw-ui/draw";
+    console.log(words(bold("one"), code("two")));`;
+  const TYPED = `${MARKED}
+    import { marked } from "@fitzzero/quickdraw-ui/marks";
+    console.log(marked("**one**"));`;
+  const TABLED = `${SMALL}
+    import { row, table } from "@fitzzero/quickdraw-ui/draw";
+    console.log(table({ Head: row({}) }));`;
   const BOARD = `
     import { alone } from "@fitzzero/quickdraw-ui/board";
     import { bones } from "@fitzzero/quickdraw-ui/skin";
     import { openBoard } from "@fitzzero/quickdraw-ui/web/board";
     openBoard(document.body, { wire: alone(), skin: bones });`;
+  const SEVERAL = `${SMALL}
+    import { pages } from "@fitzzero/quickdraw-ui/web/pages";
+    pages({}, {});`;
   /** What somebody downloads at first, in KB. An `import()` comes later. */
   async function sizeOf(contents: string): Promise<number> {
     const { outputFiles } = await build({
@@ -182,6 +219,17 @@ describe("how large something is", () => {
     ["the small app", "docs/speed.md", /is about (\S+) KB, compressed/, SMALL, "", 4],
     ["a dressed look", "docs/speed.md", /adds about (\S+) KB/, dressed("flesh"), SMALL, 1.5],
     ["with a thickness", "docs/speed.md", /(\S+) KB more/, dressed("solid"), dressed("flesh"), 1.5],
+    ["words that stand out", "docs/speed.md", /in a text\*\* add about (\S+) KB/, MARKED, SMALL, 1],
+    ["what people type", "docs/speed.md", /#what-people-type\) (\S+) KB more/, TYPED, MARKED, 1],
+    ["a table", "docs/speed.md", /\*\*\[A table\]\S+ adds about (\S+) KB/, TABLED, SMALL, 1.5],
+    [
+      "several pages",
+      "docs/speed.md",
+      /\*\*Several pages\*\* are about (\S+) KB/,
+      SEVERAL,
+      SMALL,
+      1,
+    ],
     ["a board", "docs/speed.md", /\*\*A board\*\* is about (\S+) KB/, BOARD, "", 12],
     ["the lab", "docs/lab.md", /The lab is about (\S+) KB/, LAB, "", 5],
   ])("%s: %s says it", async (_, page, says, code, without, room) => {
@@ -228,6 +276,7 @@ describe("the code on a page", () => {
        declare const [id, set]: readonly [number, Sets<{ open: number | null }>];
        declare const [page, pageAt]: readonly [Playing, (address: string) => Filled];
        declare const [element, home]: readonly [HTMLElement, HTMLElement];
+       declare const undo: () => void;
        declare const chats: Page<State>;
        declare const first: Fill<typeof Drawing, "Chats">;
        declare const expect: (what: string) => { toContain: (words: string) => void };
@@ -340,7 +389,10 @@ describe("the code on a page", () => {
       .check(code)
       .map(({ line, says }) => `${code.split("\n")[line - 1]?.trim()}: ${says}`);
 
-  it.each([...DOCS, "README.md"])("compiles: %s", (path) => {
+  // The compiler already reads the parts to take where they stand, in demo/parts, and parts.test.ts there says that this page has
+  // them to the letter.
+  const OTHERS = DOCS.filter((path) => path !== "docs/parts.md");
+  it.each([...OTHERS, "README.md"])("compiles: %s", (path) => {
     const [folder, known] = KNOWN[path] ?? ["demo/dinner", ""];
     // Whatever takes something for granted is no whole app.
     const [code, app] = [codeOn(read(path)), KNOWN[path] ? undefined : appOn(read(path))];
@@ -390,21 +442,28 @@ describe("an app outside of this repository", () => {
   const home = mkdtempSync(join(tmpdir(), "an-app-"));
   // The small app, and what docs/lab.md has for it: its lab, and all its looks as text.
   const LAB = blocksIn(read("docs/lab.md")).filter(([language]) => language === "ts");
-  const files = ["main.ts", ...LAB.map((_, at) => `lab-${at}.ts`)].map((name) => join(home, name));
+  /** The parts to take, as docs/parts.md has them. */
+  const PARTS = globSync("demo/parts/{server.ts,*/{app,drawing}.ts}");
+  const files = [
+    ...["main.ts", ...LAB.map((_, at) => `lab-${at}.ts`)].map((name) => join(home, name)),
+    ...PARTS.map((path) => join(home, path)),
+  ];
   beforeAll(() => {
     const inside = join(home, "node_modules/@fitzzero/quickdraw-ui");
     PACKED.forEach((path) => cpSync(path, join(inside, path)));
     ["drawing.ts", "main.ts"].forEach((name) => cpSync(`demo/dinner/${name}`, join(home, name)));
     LAB.forEach(([, code], at) => writeFileSync(join(home, `lab-${at}.ts`), code));
+    PARTS.forEach((path) => cpSync(path, join(home, path)));
   });
   afterAll(() => rmSync(home, { recursive: true }));
 
-  it("bundles the small app and its lab without any settings", async () => {
+  it("bundles the small app, its lab and all parts to take without any settings", async () => {
     const { warnings, outputFiles } = await build({
       ...{ entryPoints: files, bundle: true, write: false, outdir: home },
     });
     expect(warnings).toEqual([]);
-    expect(outputFiles).toHaveLength(3);
+    expect(PARTS.length).toBeGreaterThan(3);
+    expect(outputFiles).toHaveLength(3 + PARTS.length);
   });
   it("compiles them with TypeScript 5.9 and the settings in the README", () => {
     const [, says = ""] = /5\.9 also wants (.+?)\. If you set/.exec(README) ?? [];
@@ -421,14 +480,16 @@ describe("an app outside of this repository", () => {
       file,
       `import { change, find, readText } from "@fitzzero/quickdraw-ui/bones";
        import { alone, forAgent, type Hand, type Lies, Room, type Sent, stepsOf, TalkRoom, tellBoard, type Who, type Wire } from "@fitzzero/quickdraw-ui/board";
-       import { each, fill } from "@fitzzero/quickdraw-ui/draw";
+       import { each, fill, link, words } from "@fitzzero/quickdraw-ui/draw";
        import { open, type Screen } from "@fitzzero/quickdraw-ui/engine";
+       import { marked } from "@fitzzero/quickdraw-ui/marks";
        import { statesAsText } from "@fitzzero/quickdraw-ui/lab";
        import { asLook } from "@fitzzero/quickdraw-ui/flesh";
        import { bones, INKS, inked } from "@fitzzero/quickdraw-ui/skin";
        import { write } from "@fitzzero/quickdraw-ui/twin";
        import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
        import { type Board, openBoard } from "@fitzzero/quickdraw-ui/web/board";
+       import { type Now, type Page, pages } from "@fitzzero/quickdraw-ui/web/pages";
        import { type Tried, tryPage } from "@fitzzero/quickdraw-ui/web/try";
        import Drawing from "./drawing";
        export const [wire, room, read] = [alone(), new Room(undefined, Date.now), readText("")];
@@ -442,8 +503,14 @@ describe("an app outside of this repository", () => {
        export const [written, text] = [write(page, bones), statesAsText({ Drawing }, "Dinner")];
        export const opened = <S extends object>(screen: Screen<S>) => open(screen, () => undefined);
        export const look = [asLook(bones), INKS, inked];
+       export const undo = link("Undo", () => undefined);
+       export const says = [marked("**Gone.**"), words("Gone. ", undo)];
        export const shown = (one: Playing, board: Board, tried: Tried) => [one.place(), board.where(""), tried.at()];
        export const shows = [play, openBoard, tryPage];
+       const show = () => page;
+       export const [dish, nowhere]: [Page<{ me?: string }, "/dish/[id]">, Page<{ me?: string }>] = [{ tab: "", show }, { tab: "", show }];
+       export const app = pages({ "/dish/[id]": dish }, { nowhere, skin: bones });
+       export const goes = (now: Now) => [app.to("/dish/[id]", { id: now.here.wide }), app.play(document.body)];
        export { Drawing };`,
     );
     const { options } = ts.convertCompilerOptionsFromJson({ module: "esnext" }, home);

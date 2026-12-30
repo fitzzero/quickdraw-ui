@@ -54,6 +54,7 @@ it.each<[line: string, facts: Facts]>([
   ["Hint: 3D model, 200 x 160", { kind: "model", wide: 200, high: 160 }],
   ["Hint: 280 wide, 12 thick", { wide: 280, thick: 12 }],
   ["Hint: 64 high, row", { high: 64, row: true }],
+  ["Hint: table, rest, scrolls", { table: true, rest: true, scrolls: true }],
   ["Hint: rest, many, scrolls", { rest: true, many: true, scrolls: true }],
   ["Hint: rest, scrolls from the end", { rest: true, scrolls: "from the end" }],
   ["Hint: switch, on, disabled", { kind: "toggle", on: true, disabled: true }],
@@ -95,6 +96,17 @@ it.each<[line: string, left: string, wrong?: string]>([
     "`scrolls from the end` is left out: it contradicts what this line says before",
   ],
   ["Wifi: switch, on, enabled", "Wifi: switch, on"],
+  [
+    "Runs: table, column",
+    "Runs: table",
+    "`column` is left out: it contradicts what this line says before",
+  ],
+  ["Runs: column, table", "Runs", "`table` is left out: it contradicts what this line says before"],
+  [
+    "Runs: row, column",
+    "Runs: row",
+    "`column` is left out: it contradicts what this line says before",
+  ],
   ["Wifi: disabled, on, switch", "Wifi: switch, on, disabled"],
   // Whoever says that a button is off means that nobody can press it.
   [

@@ -1,12 +1,23 @@
-// Why a box stays blank, or why nobody can use it: because of what code gives to it, or forgets. The compiler refuses most of
-// that. But a dev server asks none, and a server can send something else than its type says. Only what watches a page loads this.
+// Why a box stays blank, why nobody can use it, or why none of its words stands out: because of what code gives to it, or forgets. The
+// compiler refuses most of that. But a dev server asks none, and a server can send something else than its type says. Only what watches a
+// page loads this.
 import type { Needed, Own } from "#bones/needs";
 import { isUsed } from "#bones/tree";
-import { handsOf, isObject, type Part, placeIn } from "#engine/given";
-import type { Cell } from "#engine/page";
+import { handsOf, isMarked, isObject, type Part, placeIn } from "#engine/given";
+import { isLinked } from "#engine/linked";
+import type { OwnWords } from "#engine/marks";
+import { canSort, type Cell } from "#engine/page";
+import { tableKit } from "#engine/table-kit";
 
+/** The word `table` brings that along, and a drawing that comes as a text has none. */
+const LOOSE =
+  "its rows don't line up, because nobody has brought along what a table needs. Take its drawing from `drawing({ … })`, or show it with `tryPage`. And an app may only have one copy of this package";
+const UNSORTED =
+  "nobody sees that the rows are sorted by it, because only a box in the head of a table can say that";
 const BARE =
   "one sees no rows, because code gives a bare array. Write `each(items, (item) => ({ … }))`";
+const ALONE =
+  'nobody can press it, because a link with an address goes among other words: `words("See ", link("the plan", "/plans/7"))`. Alone, it\'s a `link` in the drawing';
 /** What nobody can do without these. */
 const WITHOUT: Readonly<Partial<Record<Own, string>>> = {
   onPress: "nobody can press it",
@@ -22,7 +33,10 @@ const WITHOUT: Readonly<Partial<Record<Own, string>>> = {
  */
 export function whyBlank(part: Part, cell: Cell): string | undefined {
   const { list, given, isThere } = part;
-  const { at, up, rows, needed } = cell;
+  const { at, up, rows, needed, box } = cell;
+  if (box.table && !tableKit().boxes) {
+    return LOOSE;
+  }
   // A list without rows isn't there either, so for that the box around it counts.
   if (!needed || !asks(needed) || isThere[rows ? up : at] !== true) {
     return undefined;
@@ -34,7 +48,12 @@ export function whyBlank(part: Part, cell: Cell): string | undefined {
   if (rows) {
     return Array.isArray(value) ? BARE : undefined;
   }
-  return whyNoText(needed, value) ?? whatLacks(cell, needed, value);
+  const isLost = handsOf(value).sorted !== undefined && !canSort(cell);
+  return (
+    whyNoText(cell, needed, value) ??
+    whatLacks(cell, needed, value) ??
+    (isLost ? UNSORTED : undefined)
+  );
 }
 const asks = ({ isOptional, group, own, states, inside }: Needed): boolean =>
   !isOptional && (group === "rows" || own.length + states.length + inside.length > 0);
@@ -50,8 +69,25 @@ function whyNothing({ list, values }: Part, { at, box }: Cell, isRow: boolean): 
   const isMeant = !isObject(object) || (name in object && !isRow);
   return isMeant ? undefined : `${why} ${isRow ? "Each row" : "`fill`"} needs \`${name}\``;
 }
-function whyNoText({ own }: Needed, value: unknown): string | undefined {
+/** Why none of these words stands out, or why a link in them is none. */
+function whyPlain({ box, isInUsed }: Cell, { hasLinks }: OwnWords): string | undefined {
+  if (isUsed(box.kind)) {
+    return `none of its words stands out, because a ${box.kind} is one thing. Only words that one reads can do that`;
+  }
+  return isInUsed && hasLinks
+    ? "nobody can press a link in its words, because it stands in a button or a link, and that's one thing"
+    : undefined;
+}
+function whyNoText(cell: Cell, { own }: Needed, value: unknown): string | undefined {
+  const { box } = cell;
   const says = isObject(value) ? value["says"] : own[0] === "says" ? value : undefined;
+  if (!isUsed(box.kind) && (isLinked(value) || isLinked(says))) {
+    return ALONE;
+  }
+  const words = isMarked(value) ? value : says;
+  if (isMarked(words)) {
+    return whyPlain(cell, words);
+  }
   if (says !== undefined && typeof says !== "string") {
     return `it stays blank, because its words are ${kindOf(says)}. Give it text, such as \`\${count}\``;
   }

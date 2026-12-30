@@ -66,11 +66,21 @@ export const sentenceOf = (all: Iterable<string>): string =>
  * What somebody has added to these words, for whoever has heard them already. With "…" at their end, something was still to
  * come: what stands there now can also begin anew, as an answer does in the place of "Thinking…". Any other change, such as
  * that of its time, says nothing new.
+ *
+ * `hasGrown` says that somebody has typed on, or a server has. Of a mark that only ends now, one has heard the beginning, such as a
+ * "`" that isn't there any more. Then all counts from there on.
  */
-export function addedTo(before: string, now: string): string {
+export function addedTo(before: string, now: string, hasGrown = false): string {
   const start = before.replace(/(…|\.{3})$/, "");
   const isOpen = start !== before;
-  const added = now.startsWith(start) ? now.slice(start.length) : isOpen ? now : "";
+  let from = now.startsWith(start) ? start.length : isOpen ? 0 : now.length;
+  if (hasGrown && from === now.length) {
+    from = 0;
+    while (from < now.length && now[from] === before[from]) {
+      from++;
+    }
+  }
+  const added = now.slice(from);
   return now === before || /^[\s.…]*$/.test(added) ? "" : added;
 }
 
