@@ -350,8 +350,9 @@ function wholePiece(
 ): readonly Piece[] {
   let why: string | undefined;
   const raw = { name: "", ...said } as Box;
+  const find = forFields(meant, tree);
   const { name: _none, ...whole } = withAddresses(raw, (address, isField) => {
-    const other = forFields(meant)(tree, address, from, isField ? "for" : "over");
+    const other = find(tree, address, from, isField ? "for" : "over");
     why = typeof other === "string" ? other : why;
     return typeof other === "string" ? address : other.path;
   });

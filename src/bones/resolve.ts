@@ -3,7 +3,8 @@
 import { entriesIn, entryAt, fits, isIn, join, seek } from "#bones/address";
 import { type Changed, keep, none, withFacts, withInside, within } from "#bones/anew";
 import { circlesOf } from "#bones/circles";
-import { fieldFor, fieldsBeside, whyNotFor, wrongFields } from "#bones/fields";
+import { FieldFinder } from "#bones/field-finder";
+import { wrongFields } from "#bones/fields";
 import { isOneLine, wrongName, wrongState } from "#bones/names";
 import { sitsAt } from "#bones/place";
 import {
@@ -67,7 +68,7 @@ export function inOrder(raw: Tree, fail: Fail, look: Seek = seek): Tree {
   // From here on no two boxes have the same address, so they can be looked up.
   const tree = { ...raw, boxes };
   const next = {
-    boxes: swap(boxes, "", pointing(tree, entries(tree), forFields(look), notes)),
+    boxes: swap(boxes, "", pointing(tree, entries(tree), look, notes)),
     arrows: wholeArrows(tree, raw.arrows, fail, look),
   };
   const isTheSame = next.boxes === raw.boxes && next.arrows === raw.arrows;
@@ -89,18 +90,18 @@ export function boxInOrder(
   // It already stands in there while its addresses are looked up, because they can mean its own boxes.
   const next = within(tree, into, (list) => [...list, box]);
   const all = entriesIn(next, join(into, box.name));
-  return swap([box], into, pointing(next, all, forFields(look), notes))[0];
+  return swap([box], into, pointing(next, all, look, notes))[0];
 }
 /** A text is for the nearest field that is called so. And whoever has named none hears which there are. */
 export const forFields =
-  (look: Look): Look =>
+  (look: Look, drawing: Tree, fields = new FieldFinder(drawing)): Look =>
   (tree, address, from, as) => {
     if (as !== "for") {
       return look(tree, address, from, as);
     }
-    const found = fieldFor(tree, address, from) ?? look(tree, address, from, as);
+    const found = fields.find(address, from) ?? look(tree, address, from, as);
     const isNone = typeof found === "string" && fits(tree, address).next().done === true;
-    return isNone ? `${found}. ${fieldsBeside(tree, from)}` : found;
+    return isNone ? `${found}. ${fields.beside(from)}` : found;
   };
 
 /** Knows how each box was written, and tells what is left out of it. */
@@ -152,7 +153,7 @@ export function* wrongAmong(
       yield [entry, why];
     }
   }
-  for (const [entry, found] of lookAt(tree, all, exactly)) {
+  for (const [entry, found] of lookAt(tree, all, exactly, new FieldFinder(tree))) {
     for (const [, other] of found) {
       if (typeof other === "string") {
         yield [entry, other];
@@ -319,8 +320,8 @@ function pointing(
   look: Look,
   { fail, written }: Notes,
 ): ReadonlyMap<string, Box> {
-  const next = new Map<string, Box>();
-  for (const [{ box, path }, found] of lookAt(tree, all, look)) {
+  const [next, fields] = [new Map<string, Box>(), new FieldFinder(tree)];
+  for (const [{ box, path }, found] of lookAt(tree, all, forFields(look, tree, fields), fields)) {
     const places: Near[] = [];
     const facts: { [fact: string]: string | undefined } = {};
     for (const [{ as, to, near }, other] of found) {
@@ -359,6 +360,7 @@ function* lookAt(
   tree: Tree,
   all: readonly Entry[],
   look: Look,
+  fields: FieldFinder,
 ): Generator<readonly [box: Entry, found: readonly Found[]]> {
   // Each address is looked up once, however often it's needed.
   const known = new Map<Entry, readonly Found[]>();
@@ -394,7 +396,7 @@ function* lookAt(
       const why =
         typeof other === "object" &&
         (whyNot(entry, other, point, isInCircle(other)) ??
-          (point.as === "for" ? whyNotFor(tree, entry, other) : undefined));
+          (point.as === "for" ? fields.whyNot(entry, other) : undefined));
       return [point, why || other] as const;
     });
     yield [entry, found];

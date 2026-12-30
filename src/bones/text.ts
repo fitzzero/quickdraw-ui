@@ -2,7 +2,7 @@
 // talking and for the board. A repository keeps a drawing as typed code.
 import { short, wrongLevel } from "#bones/address";
 import { withFacts } from "#bones/anew";
-import { shortFor } from "#bones/fields";
+import { FieldFinder } from "#bones/field-finder";
 import { ARROW, HAS_A_MARK, nameSaid, saidAs, wrongName } from "#bones/names";
 import { inOrder, type Lost } from "#bones/resolve";
 import { type Arrow, type Box, entries, entriesOf, type Entry, type Tree } from "#bones/tree";
@@ -22,10 +22,12 @@ import {
 } from "#bones/words";
 
 /** A drawing as short text. What `readText` makes of it says the same. */
-export const writeText = (tree: Tree): string =>
-  writeWith(tree, (address, withScreen, from) =>
-    from ? shortFor(tree, address, from) : short(tree, address, withScreen),
+export function writeText(tree: Tree): string {
+  const fields = new FieldFinder(tree);
+  return writeWith(tree, (address, withScreen, from) =>
+    from ? fields.short(address, from) : short(tree, address, withScreen),
   );
+}
 /** The same with other addresses than the shortest ones. `from` is the text whose field that is. */
 export function writeWith(
   tree: Tree,

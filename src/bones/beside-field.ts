@@ -2,7 +2,8 @@
 // and whoever writes a line needn't say it.
 import { around, entryAt, whole } from "#bones/address";
 import { listIn, pointingInto, type Where } from "#bones/edit";
-import { canBeFor, canHaveLabel, fieldFor, statesFrom } from "#bones/fields";
+import { FieldFinder } from "#bones/field-finder";
+import { canBeFor, canHaveLabel, statesFrom } from "#bones/fields";
 import { type Box, type Entry, isMistake, type Tree } from "#bones/tree";
 
 /**
@@ -44,7 +45,9 @@ export function besideAt(
 export function besideField(tree: Tree, text: Box): Spot | undefined {
   const { name, for: address = "" } = text;
   const field =
-    address !== "" && canBeFor(text) && fieldFor(tree, address, { path: name, box: text });
+    address !== "" &&
+    canBeFor(text) &&
+    new FieldFinder(tree).find(address, { path: name, box: text });
   if (typeof field !== "object") {
     return undefined;
   }

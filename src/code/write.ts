@@ -1,6 +1,6 @@
 // Writes a drawing as typed code, the way the formatter leaves it.
 import { short } from "#bones/address";
-import { shortFor } from "#bones/fields";
+import { FieldFinder } from "#bones/field-finder";
 import {
   type Box,
   entries,
@@ -198,10 +198,13 @@ export function writeCode(
   { from = "@fitzzero/quickdraw-ui/draw" }: { readonly from?: string | undefined } = {},
 ): string {
   const { tree } = named(raw);
-  const all = new Map(entries(tree).map((entry) => [entry.box, entry]));
+  const [all, fields] = [
+    new Map(entries(tree).map((entry) => [entry.box, entry])),
+    new FieldFinder(tree),
+  ];
   const shorten: Shorten = (path, screen = false, label = undefined) => {
     const entry = label && all.get(label);
-    return entry ? shortFor(tree, path, entry) : short(tree, path, screen);
+    return entry ? fields.short(path, entry) : short(tree, path, screen);
   };
   const used = new Set(["drawing"]);
   /** One box with everything inside it. `state` is the one that a line around it names. */
