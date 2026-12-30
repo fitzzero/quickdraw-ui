@@ -120,7 +120,7 @@ npm install --save-dev esbuild
 npm run dev
 ```
 
-The server runs in a window of its own, with `node --watch server.ts`. For a file that ends with `.ts`, that has to be Node 22.18 or newer.
+The server runs in a window of its own, with `node --watch server.ts`. For a file that ends with `.ts`, that has to be Node 22.18 or newer. npm can say that it hasn't run a script of esbuild. That's fine, because nothing here needs it.
 
 **Install the package before you call it.** In a folder without it, `npx quickdraw-ui` asks npm for another one with that name, and that one isn't ours.
 
