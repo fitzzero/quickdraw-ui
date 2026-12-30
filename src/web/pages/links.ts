@@ -21,6 +21,17 @@ function isPlain(event: MouseEvent, { href }: HTMLAnchorElement): boolean {
   const isOther = button !== 0 || ctrlKey || metaKey || shiftKey || altKey || defaultPrevented;
   return !isOther && !(href.includes("#") && withoutHash(href) === withoutHash(location.href));
 }
+/**
+ * As after a load, the main part of the page begins at its start. A list that has the same rows as before would stay where it is. What
+ * is around the link stays as well, such as a long menu. In a list that opens at its end, 0 is there.
+ */
+function toStart(root: HTMLElement, link: Element): void {
+  for (const view of root.querySelectorAll("main .v")) {
+    if (!view.contains(link)) {
+      view.scrollTo(0, 0);
+    }
+  }
+}
 /** `go` hears of a press on a page of this app. `leave` hears of all others, before the browser does what it does. */
 export const pressesIn = (
   root: HTMLElement,
@@ -32,8 +43,12 @@ export const pressesIn = (
   on(root, "click", (event) => {
     const link = linkAt(event.target);
     if (link && wayTo(link, find) && isPlain(event as MouseEvent, link)) {
+      const isHere = link.pathname === location.pathname;
       event.preventDefault();
       go(link.href);
+      if (isHere) {
+        toStart(root, link);
+      }
     } else if (link) {
       leave();
     }
