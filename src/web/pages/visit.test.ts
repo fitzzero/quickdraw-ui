@@ -91,6 +91,77 @@ it("each page that stands in the place of another one gets its live data", () =>
   visit.begin();
   expect(begun).toEqual(["Week", "Sign in", "Too late"]);
 });
+it("a page that only comes into the place because of live data gets its own, however many come one after the other", () => {
+  const begun: string[] = [];
+  const last: Loose = {
+    tab: "Closed",
+    follow: () => void begun.push("Closed"),
+    show: () => says(""),
+  };
+  const next: Loose = {
+    tab: "No such dish",
+    follow: (set) => {
+      begun.push("No such dish");
+      set(() => ({ isClosed: true }));
+    },
+    show: ({ isClosed }) => (isClosed ? last : says("")),
+  };
+  const page: Loose = {
+    tab: "A dish",
+    follow: (set) => {
+      begun.push("A dish");
+      // As a store does that knows already that there is no such dish.
+      set(() => ({ name: null }));
+    },
+    show: ({ name }) => (name === null ? next : says(name)),
+  };
+  const visit = visitOf(page, around, heard);
+  expect(seen(visit)).toEqual(["A dish", "undefined"]);
+  visit.begin();
+  expect(begun).toEqual(["A dish", "No such dish", "Closed"]);
+  expect(seen(visit)).toEqual(["Closed", ""]);
+});
+it("two pages that lead to each other for ever cost nobody the others", () => {
+  const reported = reports();
+  const pageWith = (isOpen: boolean): Loose => ({
+    tab: "",
+    follow: () => visit.hear({ isOpen }) as undefined,
+    show: () => says(""),
+  });
+  const [open, closed] = [pageWith(false), pageWith(true)];
+  const page: Loose = { tab: "", show: ({ isOpen }) => (isOpen ? open : closed) };
+  const visit = visitOf(page, { ...around, isOpen: true }, heard);
+  visit.begin();
+  expect(reported).toEqual([expect.stringContaining("never comes to rest")]);
+});
+it("live data never gets the page's own state, or it would begin anew with each answer", () => {
+  const taken: Values[] = [];
+  let set: Setter<Values> = () => undefined;
+  const page: Loose = {
+    tab: "",
+    start: () => ({ name: undefined, draft: "" }),
+    follow: (own, { id, ...others }) => {
+      set = own;
+      taken.push({ id, ...others });
+      return undefined;
+    },
+    show: ({ name }) => says(name),
+  };
+  const visit = visitOf(page, { ...around, id: "2", find: undefined }, heard);
+  visit.begin();
+  const first = { ...around, id: "2", find: undefined };
+  // Each answer is another object, and what somebody types is the page's own as well.
+  set(() => ({ name: {} }));
+  set(() => ({ name: {}, draft: "Dear" }));
+  expect(taken).toEqual([first]);
+  // But what stands behind the `?` isn't, and neither is what comes later around it.
+  set(() => ({ find: "Soup" }));
+  visit.hear({ isNight: true });
+  expect(taken.slice(1)).toEqual([
+    { ...first, find: "Soup" },
+    { ...first, find: "Soup", isNight: true },
+  ]);
+});
 it("a mistake costs what it would show, and not the page", () => {
   const reported = reports();
   let set: Setter<Values> = () => undefined;
@@ -150,7 +221,24 @@ it("live data that changes what it goes by each time costs nobody the page", () 
   const visit = visitOf(page, { ...around, times: 0 }, heard);
   visit.begin();
   expect(seen(visit)).toEqual(["", "true"]);
-  expect(reported).toEqual([expect.stringContaining("Each time that `follow` runs")]);
+  expect(reported).toEqual([expect.stringContaining("never comes to rest")]);
+});
+it("when the page in the place of another one can't be shown, one still sees what was there", () => {
+  const reported = reports();
+  const broken: Loose = {
+    tab: "Broken",
+    show: ({ list }) => says((list as string).length),
+  };
+  const page: Loose = {
+    tab: "A dish",
+    follow: (set) => set(() => ({ isGone: true })) as undefined,
+    show: ({ isGone }) => (isGone ? broken : says("One moment")),
+  };
+  const visit = visitOf(page, around, heard);
+  expect(seen(visit)).toEqual(["A dish", "One moment"]);
+  visit.begin();
+  expect(seen(visit)).toEqual(["A dish", "One moment"]);
+  expect(reported[0]).toContain("TypeError");
 });
 it("live data that can't end well keeps nobody on the page", () => {
   const reported = reports();

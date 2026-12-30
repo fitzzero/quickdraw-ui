@@ -5,6 +5,6 @@ import Drawing from "./drawing";
 
 const nowhere: Page<Shared> = {
   tab: "Not found",
-  show: (now) => fill(Drawing, "Not found", { Bar: bar(now) }),
+  show: (now) => fill(Drawing, "Not found", { Bar: bar(now), Hint: "" }),
 };
 export default nowhere;

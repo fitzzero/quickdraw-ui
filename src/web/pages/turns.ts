@@ -2,12 +2,12 @@
 // is kept for whoever comes back.
 import type { Setter } from "#engine/screen";
 import type { Skin } from "#skin/skin";
-import { pathWith, searchWith, type Values, type Way, wordsIn } from "#web/pages/address";
+import { inSite, pathWith, searchWith, type Values, type Way, wordsIn } from "#web/pages/address";
 import { type Around, aroundWith, type Here, type On } from "#web/pages/around";
 import type { Entry } from "#web/pages/code";
 import { type Coming, type Entries, entriesWith } from "#web/pages/entries";
 import { newNewest } from "#web/pages/newest";
-import { type How, type Stage, stageIn } from "#web/pages/stage";
+import { type How, looksWith, type Stage, stageIn } from "#web/pages/stage";
 import { type Loose, type Visit, visitOf } from "#web/pages/visit";
 
 export interface Options {
@@ -29,7 +29,7 @@ export interface Turns {
 }
 /** As `to` writes it, so an app can compare the two. Where no page is, nobody knows better than the browser. */
 const pathOf = (way: Way<Entry>, words: Values, { pathname }: URL): string =>
-  pathWith(way, words) || pathname.replace(/(.)\/+$/, "$1");
+  pathWith(way, words) || inSite(pathname).replace(/(.)\/+$/, "$1");
 
 export function turnsIn(
   root: HTMLElement,
@@ -43,7 +43,7 @@ export function turnsIn(
   /** What was true at the addresses that somebody has left. */
   const befores = newNewest<Values>();
   const around = aroundWith(shared, widths, on, (change) => visit?.hear(change));
-  const stage = stageIn(root, skin, how);
+  const stage = stageIn(root, looksWith(skin, around.now), how);
   const searchNow = (more: Values, search = ""): string =>
     way && visit ? searchWith(way, { ...visit.now(), ...more }, search) : search;
   /** A phone shares this address, and the HTML has the one of the page that was loaded. */

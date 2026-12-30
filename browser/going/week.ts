@@ -7,6 +7,13 @@ const signedOut: Page<Shared> = {
   tab: "Sign in",
   show: (now) => fill(Drawing, "Signed out", { Bar: bar(now) }),
 };
+/** Nobody has a plan for so far ahead. What it says comes with its live data, so one sees whether that runs. */
+const tooFar: Page<Shared, string, { readonly hint: string }> = {
+  tab: "Too far ahead",
+  start: () => ({ hint: "" }),
+  follow: (set) => set(() => ({ hint: "Ask again in May" })) as undefined,
+  show: (now) => fill(Drawing, "Not found", { Bar: bar(now), Hint: now.hint }),
+};
 interface State {
   readonly note: string;
   readonly isMore: boolean;
@@ -20,6 +27,9 @@ const week: Page<Shared, "/week?at", State> = {
       return signedOut;
     }
     const number = Number(now.at ?? 1);
+    if (number > 4) {
+      return tooFar;
+    }
     const go = (to: number) => () => step(() => ({ at: `${to}` }));
     const own = {
       Bar: bar(now),

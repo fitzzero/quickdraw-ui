@@ -10,7 +10,7 @@ export interface Here {
   readonly goingTo: string | undefined;
 }
 export interface Around {
-  readonly now: () => { readonly here: Here };
+  readonly now: () => Values & { readonly here: Here };
   /** Changes what all pages share. */
   readonly share: Setter<Values>;
   /** Somebody is somewhere else, or in another window. The page only hears of it if somebody tells it. */

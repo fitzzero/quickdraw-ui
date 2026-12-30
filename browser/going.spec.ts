@@ -296,6 +296,51 @@ going("with another #, the page stays as it is, there and back", async (app) => 
   expect(app.loads).toBe(0);
 });
 
+going(
+  "with another #, a page that isn't in the table stays as it is, too",
+  async (app) => {
+    const { page } = app;
+    await app.button("Guests").click();
+    const who = page.getByText("Ada", { exact: true });
+    const isStill = async (hash: string): Promise<void> => {
+      await app.isAt("There is nothing here", `/help/a/b${hash}`);
+      await expect(who).toBeVisible();
+      // By then, the page has written into this entry that it's one of ours.
+      await expect.poll(async () => JSON.stringify(await app.state())).toContain("quickdraw-page");
+    };
+    await app.link("Further down").click();
+    await isStill("#further");
+    await page.goBack();
+    await isStill("");
+    await page.goForward();
+    await isStill("#further");
+    expect(app.loads).toBe(0);
+    // It's still a way in between: Back leads out of it to the page before.
+    await app.link("Our week").click();
+    await app.isAt("Week 1", "/week");
+    expect(await app.call(({ app: own }) => own.back())).toBe(true);
+    await isStill("#further");
+  },
+  "/help/a/b",
+  "Not found",
+);
+
+going(
+  "an address that begins with two slashes leads nobody to another site",
+  async (app) => {
+    const { page } = app;
+    await expect(app.link("This page")).toHaveAttribute("href", "/x/elsewhere.test");
+    await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", "/x/elsewhere.test");
+    await app.link("Dish 1").click();
+    await expect(page.getByText("From /x/elsewhere.test")).toBeVisible();
+    await page.goBack();
+    await expect(app.title("There is nothing here")).toBeVisible();
+    expect(app.loads).toBe(0);
+  },
+  "//x/elsewhere.test",
+  "Not found",
+);
+
 test("an entry that another app has made is loaded for real, and what others keep there stays", async ({
   page,
 }) => {

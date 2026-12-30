@@ -9,6 +9,9 @@ export interface Again<T> {
 }
 /** What somebody has taken, by its name. */
 type Taken = Map<string, unknown>;
+/** No value has this name. Whoever takes all that is there also has to hear of a name that only comes later. */
+const NAMES = "";
+const namesOf = (values: Values): string => String(Object.keys(values));
 
 /** Writes down what somebody takes out of this. What stands in `apart` does that by itself. */
 const watched = (values: Values, taken: Taken, apart: Values = {}): Values =>
@@ -20,13 +23,27 @@ const watched = (values: Values, taken: Taken, apart: Values = {}): Values =>
       taken.set(name, values[name]);
       return values[name];
     },
+    ownKeys: () => {
+      taken.set(NAMES, namesOf(values));
+      return Object.keys(values);
+    },
   });
 const isSame = (taken: Taken, now: Values): boolean =>
-  [...taken].every(([name, value]) => Object.is(now[name], value));
+  [...taken].every(([name, value]) => Object.is(name === NAMES ? namesOf(now) : now[name], value));
 
-/** Whoever changes what they go by comes to rest long before that, or never. */
-const ENOUGH = 100;
+/** What stands below these names by now, and nothing else. So a function that takes all of it has taken no more than its type promises. */
+export const only = (names: Values, now: Values): Values =>
+  Object.fromEntries(Object.keys(names).map((name) => [name, now[name]]));
 
+/** Goes on until nothing is left to do. Whoever changes what they go by themselves comes to rest long before that number, or never. */
+export function untilRest(isDone: () => boolean, goOn: () => void): void {
+  for (let left = 100; !isDone(); left -= 1) {
+    if (!left) {
+      throw new Error("This never comes to rest: each `follow` changes what it goes by");
+    }
+    goOn();
+  }
+}
 /**
  * `end` is called for the last one, before the next one comes and when all of it is over. While one of them runs or ends, it can change
  * something itself. The next one hears of that, once this one has come to its end.
@@ -39,6 +56,8 @@ export function again<T>(run: (now: Values) => T, end?: (last: T) => void): Agai
   let newest: Values = {};
   let [isBusy, isOver] = [false, false];
   const hereNow = (): Values => newest["here"] as Values;
+  const isRight = (): boolean =>
+    taken !== undefined && isSame(taken[0], newest) && isSame(taken[1], hereNow());
   const stop = (): void => {
     const before = last;
     last = undefined;
@@ -46,16 +65,10 @@ export function again<T>(run: (now: Values) => T, end?: (last: T) => void): Agai
       end?.(before[0]);
     }
   };
-  const settle = (): void => {
-    for (let k = 0; !taken || !isSame(taken[0], newest) || !isSame(taken[1], hereNow()); k += 1) {
-      stop();
-      if (k === ENOUGH) {
-        throw new Error("Each time that `follow` runs, it changes what it has taken out of `now`");
-      }
-      // To end the last one can have led somebody elsewhere.
-      if (isOver) {
-        return;
-      }
+  const runAgain = (): void => {
+    stop();
+    // To end the last one can have led somebody elsewhere.
+    if (!isOver) {
       taken = [new Map(), new Map()];
       last = [run(watched(newest, taken[0], { here: watched(hereNow(), taken[1]) }))];
     }
@@ -66,12 +79,12 @@ export function again<T>(run: (now: Values) => T, end?: (last: T) => void): Agai
       if (!isBusy) {
         isBusy = true;
         try {
-          settle();
+          untilRest(() => isOver || isRight(), runAgain);
         } finally {
           isBusy = false;
-        }
-        if (isOver) {
-          stop();
+          if (isOver || !isRight()) {
+            stop();
+          }
         }
       }
       return last?.[0];

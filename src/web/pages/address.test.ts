@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { pathWith, searchWith, wayOf, waysOf, wordsIn } from "#web/pages/address";
+import { inSite, pathWith, searchWith, wayOf, waysOf, wordsIn } from "#web/pages/address";
 
 const at = (address: string): URL => new URL(address, "https://dinner.test");
 /** The words of the first way that fits, with that way. */
@@ -37,9 +37,12 @@ it("whatever somebody writes into an address comes back out of it", () => {
   }
   expect(wordsIn(way, at("/dish/50%"))).toEqual({ id: "50%", find: undefined });
 });
-it("nobody gets to another site by a word that is empty", () => {
+it("nobody gets to another site by a word that is empty, or by an address that has one", () => {
   const way = wayOf("/[list]/[id]", "dish");
   expect(at(pathWith(way, { list: "", id: "elsewhere.test" })).host).toBe("dinner.test");
+  const { pathname } = new URL("https://dinner.test///elsewhere.test/2");
+  expect(at(pathname).host).toBe("elsewhere.test");
+  expect(at(inSite(pathname)).href).toBe("https://dinner.test/elsewhere.test/2");
 });
 it("an address stays easy to read, and says nothing about what nobody has chosen", () => {
   const way = wayOf("/week?at&view&late", "week");

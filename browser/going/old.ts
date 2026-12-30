@@ -10,6 +10,6 @@ const old: Page<Shared> = {
     app.replace("/");
     return undefined;
   },
-  show: (now) => fill(Drawing, "Not found", { Bar: bar(now) }),
+  show: (now) => fill(Drawing, "Not found", { Bar: bar(now), Hint: "" }),
 };
 export default old;

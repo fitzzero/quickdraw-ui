@@ -48,6 +48,19 @@ it("ends what is over before it has begun, such as when that leads somebody to a
   live.end();
   expect(heard).toHaveLength(2);
 });
+it("whoever takes all that is there also hears of what only comes later", () => {
+  const all: unknown[] = [];
+  const live = again((now) => all.push({ ...now, here: { ...(now["here"] as typeof here) } }));
+  live.of({ id: 1, here });
+  live.of({ id: 1, here: { ...here } });
+  live.of({ id: 1, here, me: "Ada" });
+  live.of({ id: 1, here: { ...here, wide: 900 }, me: "Ada" });
+  expect(all).toEqual([
+    { id: 1, here },
+    { id: 1, here, me: "Ada" },
+    { id: 1, here: { ...here, wide: 900 }, me: "Ada" },
+  ]);
+});
 it("comes to its end before it begins anew, so whatever it makes only once is there by then", () => {
   let made: string | undefined;
   const [heard, live] = heardWith(({ id }, own) => {
@@ -85,7 +98,7 @@ it("nothing begins any more once the last one leads somebody elsewhere as it end
 });
 it("says so when it would begin anew for ever, and then none of them is left", () => {
   const [heard, live] = heardWith(({ id }, own) => own.of({ id: Number(id) + 1, here }));
-  expect(() => live.of({ id: 1, here })).toThrow("it changes what it has taken out of `now`");
+  expect(() => live.of({ id: 1, here })).toThrow("never comes to rest");
   const [begun, ended] = ["begins", "ends"].map((what) =>
     heard.filter((line) => line.includes(what)),
   );

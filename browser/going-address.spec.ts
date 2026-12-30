@@ -48,6 +48,25 @@ going("a step is one that Back takes back, and Forward brings it again", async (
   expect(app.loads).toBe(0);
 });
 
+going(
+  "a page in the place of a step gets its live data each time that somebody comes",
+  async (app) => {
+    const { page } = app;
+    const hint = page.getByText("Ask again in May");
+    await app.call(({ app: own }) => own.go("/week", { at: 4 }));
+    await app.button("The week after").click();
+    await app.isAt("There is nothing here", "/week?at=5");
+    await expect(hint).toBeVisible();
+    // Its entry knows by now where somebody was, so this time it's shown at that place.
+    await expect.poll(async () => JSON.stringify(await app.state())).toContain('"at"');
+    await page.goBack();
+    await app.isAt("Week 4", "/week?at=4");
+    await page.goForward();
+    await app.isAt("There is nothing here", "/week?at=5");
+    await expect(hint).toBeVisible();
+  },
+);
+
 going("whoever types for long changes the address once", async (app) => {
   const { page } = app;
   const find = app.field("Find a dish");

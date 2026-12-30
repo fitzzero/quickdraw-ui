@@ -43,6 +43,8 @@ export const isMissing = (error: unknown): boolean =>
 /** Somebody wants to go to an address. */
 export interface Wish {
   readonly href: string;
+  /** Whether it gets an entry of its own in the history, and not the one of the page that is there. */
+  readonly isNew: boolean;
   /** Whether that's still so. */
   readonly isWanted: () => boolean;
   /** It takes long, or nobody waits any more. */
@@ -67,24 +69,28 @@ const answers = (href: string): Promise<boolean> =>
     ({ status }) => status < 500,
     () => false,
   );
+/** Loads this address for real. */
+export function loadNow({ href, isNew }: Pick<Wish, "href" | "isNew">): void {
+  if (href === location.href) {
+    location.reload();
+  } else {
+    location[isNew ? "assign" : "replace"](href);
+  }
+}
 /**
- * Loads an address for real, as soon as a web server answers, and for as long as somebody still wants that. With `isPatient`, it
- * doesn't ask at once: when nothing is there yet, that would go round and round.
+ * Does that as soon as a web server answers, and for as long as somebody still wants it. With `isPatient`, it doesn't ask at once: when
+ * nothing is there yet, that would go round and round.
  */
-export async function load({ href, isWanted, waits }: Wish, isPatient: boolean): Promise<void> {
+export async function load(wish: Wish, isPatient: boolean): Promise<void> {
+  const { href, isWanted, waits } = wish;
   let isThere = !isPatient && (await answers(href));
   while (isWanted() && !isThere) {
     waits(true);
     await pause();
     isThere = isWanted() && (await answers(href));
   }
-  if (!isWanted()) {
-    return;
-  }
-  if (href === location.href) {
-    location.reload();
-  } else {
-    location.assign(href);
+  if (isWanted()) {
+    loadNow(wish);
   }
 }
 /**

@@ -1,5 +1,7 @@
 // What the browser keeps of a way through the pages. Each entry of its history says where somebody is on its page, and where they have
 // come from. The address says what they look at. Others can keep things of their own in there, such as a board, so all of that stays.
+import { inSite, withoutHash } from "#web/pages/address";
+import { loadNow } from "#web/pages/code";
 import { newNewest } from "#web/pages/newest";
 import type { PagePlace } from "#web/place";
 
@@ -26,7 +28,7 @@ export interface Come {
 export interface Entries {
   /** Whether the browser is at the entry of the page that is there, also when somebody else has put one above it. */
   readonly isAt: () => boolean;
-  /** Whether one of our pages has been at the entry where the browser is. */
+  /** Whether one of our pages has been at the entry where the browser is, or it's only another # of the page that is there. */
   readonly isOurs: () => boolean;
   /** Nothing changes before `enter`. `isSame` says that it's still the page that is there. */
   readonly come: (href: string, coming: Coming, isSame: boolean) => Come;
@@ -62,6 +64,8 @@ const newKept = ({ from, out }: Pick<Kept, "from" | "out"> = NOWHERE, steps = 0)
 interface Own {
   readonly kept: () => Kept;
   readonly isAt: () => boolean;
+  /** Whether the address says the same as there, but for the #. */
+  readonly isSame: () => boolean;
   /** So many entries the browser has made by itself since then: one for another #. With the same one once more, it has only emptied this one. */
   readonly steps: () => number;
   /** This is its entry from now on, and the browser is there. */
@@ -78,6 +82,7 @@ function newOwn(): Own {
   return {
     kept: () => kept,
     isAt: () => keptNow()?.id === kept.id,
+    isSame: () => withoutHash(location.href) === withoutHash(address),
     steps: () => Number(location.href !== address),
     take,
     put: (next, href, isNew = false) => {
@@ -95,7 +100,7 @@ function newOwn(): Own {
 /** What is kept with an address that somebody comes to for the first time. `own` is the page that is there. */
 function newFor({ kept, steps }: Own, coming: Coming, isSame: boolean): Kept {
   if (coming !== "is there") {
-    const from = location.pathname + location.search;
+    const from = inSite(location.pathname) + location.search;
     return newKept(coming === "goes" ? { from, out: 1 } : (keptNow() ?? kept()));
   }
   return isSame ? newKept(kept(), steps()) : newKept();
@@ -115,7 +120,7 @@ const comesTo =
         if (known ? own.take(known) : own.put(next, href, isNew)) {
           then(asked === "is there" ? (places(next.id) ?? next.at) : "start");
         } else {
-          location[isNew ? "assign" : "replace"](href);
+          loadNow({ href, isNew });
         }
       },
     };
@@ -154,7 +159,7 @@ export function entriesWith(
   };
   return {
     isAt,
-    isOurs: () => keptNow() !== undefined,
+    isOurs: () => keptNow() !== undefined || own.isSame(),
     write,
     soon,
     leave: () => {

@@ -70,5 +70,6 @@ export default drawing({
   "Not found": screen({
     Bar: same("Bar"),
     Sorry: title("There is nothing here"),
+    Hint: text("").example,
   }),
 });

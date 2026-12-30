@@ -23,6 +23,10 @@ const read = (part: string): string => {
   }
 };
 
+/** Two slashes at the beginning of a path lead to another site, once somebody makes a link of it. So this leaves only one. */
+export const inSite = (path: string): string => path.replace(/^\/+/, "/");
+export const withoutHash = (href: string): string => href.replace(/#.*/, "");
+
 export function wayOf<Entry>(address: string, entry: Entry): Way<Entry> {
   const [path = "", asked = ""] = address.split("?");
   return { path, asks: asked.split("&").filter(Boolean), entry };
@@ -52,16 +56,17 @@ export function wordsIn(
   });
   return isIt && own.length === parts.length ? words : undefined;
 }
-/** The path with these words in it. Two slashes at its beginning would lead to another site, so an empty word leaves none there. */
+/** The path with these words in it. One of them can be empty, also the first one. */
 export const pathWith = ({ path }: Way<unknown>, words: Values): string =>
-  path
-    .split("/")
-    .map((part) => {
-      const name = nameOf(part);
-      return name ? plain(encodeURIComponent(String(words[name]))) : part;
-    })
-    .join("/")
-    .replace(/^\/+/, "/");
+  inSite(
+    path
+      .split("/")
+      .map((part) => {
+        const name = nameOf(part);
+        return name ? plain(encodeURIComponent(String(words[name]))) : part;
+      })
+      .join("/"),
+  );
 /**
  * What stands behind the path, with the `?`. Whatever stands there and is none of its words stays. And when all of its words are
  * there already, nobody writes the same in another way.

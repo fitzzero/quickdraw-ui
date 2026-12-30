@@ -1,7 +1,7 @@
 // From page to page without loading: there, back and forward. Whatever a browser would do by itself has to be right here as well.
 import type { Setter } from "#engine/screen";
-import { type Values, type Way, wayOf, wordsIn } from "#web/pages/address";
-import type { On } from "#web/pages/around";
+import { inSite, type Values, type Way, wayOf, wordsIn } from "#web/pages/address";
+import type { Around, On } from "#web/pages/around";
 import { codeFor, codeOf, type Entry, load, type Wish } from "#web/pages/code";
 import type { Coming } from "#web/pages/entries";
 import { type Find, handsIn, pressesIn, toStart } from "#web/pages/links";
@@ -29,6 +29,35 @@ const listener =
       where.addEventListener(name, then, { signal, capture: name === "scroll" });
     }
   };
+interface Wishes {
+  /** Somebody wants to be there, and nowhere else. Only the last one counts. */
+  readonly wishFor: (href: string, isNew?: boolean) => Wish;
+  /** Whether somebody has wanted anything yet. */
+  readonly hasBegun: () => boolean;
+  /** None of them counts any more. */
+  readonly end: () => void;
+}
+function wishesWith({ wait }: Around): Wishes {
+  let turn = 0;
+  return {
+    wishFor: (href, isNew = false) => {
+      const own = ++turn;
+      wait();
+      const { pathname, search } = new URL(href);
+      const isWanted = (): boolean => own === turn;
+      const waits = (is: boolean): void => {
+        if (isWanted()) {
+          wait(is ? inSite(pathname) + search : undefined);
+        }
+      };
+      return { href, isNew, isWanted, waits };
+    },
+    hasBegun: () => turn > 0,
+    end: () => {
+      turn += 1;
+    },
+  };
+}
 
 export function goIn(
   ways: readonly Way<Entry>[],
@@ -42,29 +71,23 @@ export function goIn(
   const find: Find = (address) => ways.find((way) => wordsIn(way, address));
   const lost = wayOf("", options.nowhere);
   const { around, entries, stage, hasBegun, open, close } = turnsIn(root, options, shared, how, on);
+  const wishes = wishesWith(around);
+  const { wishFor } = wishes;
   let stop: ReturnType<NonNullable<Options["follow"]>>;
-  let turn = 0;
-  /** Somebody wants to be there, and nowhere else. Only the last one counts. */
-  const wishFor = (href: string): Wish => {
-    const own = ++turn;
-    around.wait();
-    const { pathname, search } = new URL(href);
-    const isWanted = (): boolean => own === turn;
-    const waits = (is: boolean): void => {
-      if (isWanted()) {
-        around.wait(is ? pathname + search : undefined);
-      }
-    };
-    return { href, isWanted, waits };
-  };
   const arrive = async (href: string, coming: Coming = "is there"): Promise<void> => {
-    const [wish, address] = [wishFor(href), new URL(href)];
+    const [wish, address] = [wishFor(href, coming === "goes"), new URL(href)];
     const next = find(address) ?? lost;
     const code = codeOf(next.entry);
     // Without a promise in between, the next page is there before a press is over.
     const page = "then" in code ? await codeFor(wish, code, !hasBegun()) : code;
     if (page && wish.isWanted()) {
-      open(next, page, address, coming);
+      try {
+        open(next, page, address, coming);
+      } catch (error) {
+        // The page before is still there, and nobody waits for this one any more.
+        wish.waits(false);
+        throw error;
+      }
     }
   };
   const go = (address: string, coming: Coming = "goes", link: Element | null = null): void => {
@@ -106,7 +129,9 @@ export function goIn(
       stop = safely(() => options.follow?.(around.share));
       // That can have sent somebody elsewhere, such as to a sign-in. Then nobody asks for the page of the address. And whoever is sent
       // elsewhere right after this sees that page first.
-      return turn ? first : Promise.race([first, arrive(location.href).then(() => first)]);
+      return wishes.hasBegun()
+        ? first
+        : Promise.race([first, arrive(location.href).then(() => first)]);
     },
     share: around.share,
     go,
@@ -115,7 +140,7 @@ export function goIn(
     reload: () => void load(wishFor(location.href), false),
     close: () => {
       over.abort();
-      turn += 1;
+      wishes.end();
       safely(() => stop?.());
       close();
     },

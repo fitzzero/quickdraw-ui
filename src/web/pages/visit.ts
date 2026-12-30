@@ -4,7 +4,7 @@ import type { Filled } from "#draw/fill";
 import { type Setter, TOO_EARLY } from "#engine/screen";
 import type { Skin } from "#skin/skin";
 import type { Values } from "#web/pages/address";
-import { again } from "#web/pages/taken";
+import { again, only, untilRest } from "#web/pages/taken";
 
 /** What ends live data. */
 type Stop = (() => void) | null | undefined;
@@ -100,7 +100,8 @@ export function visitOf(page: Loose, around: Values, heard: Heard, before?: Valu
   );
   const follow = (): void => {
     if (hasBegun) {
-      safely(() => live.of(now));
+      // None of its own state, as its type says. Whoever takes all the rest there would begin anew with each answer.
+      safely(() => live.of(only(around, now)));
     }
   };
   const show = steady(() => {
@@ -122,17 +123,27 @@ export function visitOf(page: Loose, around: Values, heard: Heard, before?: Valu
     begin: () => {
       hasBegun = true;
       follow();
-      inside?.begin();
+      // What that has changed can lead to another page in the place of this one, whose live data can do the same.
+      let begun: Visit | null | undefined = null;
+      safely(() =>
+        untilRest(
+          () => isOver || (all.look() && inside === begun),
+          () => {
+            begun = inside;
+            begun?.begin();
+          },
+        ),
+      );
     },
     tab: steady(() => (typeof page.tab === "string" ? page.tab : page.tab(now))),
-    look: () => {
+    look: steady(() => {
       shown ??= show();
       if (inside?.page !== shown) {
         inside?.end();
         inside = "drawing" in shown ? undefined : visitOf(shown, around, heard);
       }
-      return inside?.look() ?? [all, shown as Filled];
-    },
+      return inside?.look() ?? ([all, shown as Filled] as const);
+    }),
     end: () => {
       isOver = true;
       inside?.end();

@@ -8,7 +8,7 @@ const early: Page<Shared> = {
   tab: "An early one",
   show: (now) => {
     app.replace("/week");
-    return fill(Drawing, "Not found", { Bar: bar(now) });
+    return fill(Drawing, "Not found", { Bar: bar(now), Hint: "" });
   },
 };
 export default early;

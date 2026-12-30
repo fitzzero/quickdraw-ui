@@ -183,6 +183,41 @@ test("a mistake in the code of a page keeps that one away, and nothing is loaded
   expect(app.loads).toBe(1);
 });
 
+test("nobody waits any more for a slow page once it has a mistake", async ({ page }) => {
+  const app = await Going.open(page);
+  for (const [path, link] of [
+    ["/broken", "A broken one"],
+    ["/wrong", "A wrong one"],
+  ] as const) {
+    const letGo = app.hold(`${path}-`);
+    await app.link(link).click();
+    await expect(page.getByText(`Going to ${path}`)).toBeVisible();
+    app.mistakes.length = 0;
+    letGo();
+    await expect.poll(() => app.mistakes.length).toBe(1);
+    await expect(page.getByText("Going to")).toBeHidden();
+    await app.isAt("What do we eat tonight?", "/");
+  }
+});
+
+going(
+  "a page in the place of another one leaves no way back, also when it's loaded for real",
+  async (app) => {
+    const { page } = app;
+    await app.link("Dish 5").click();
+    await app.isAt("Dish 5", "/dish/5");
+    const steps = await page.evaluate(() => history.length);
+    app.does = (path) => (path.startsWith("/v1/") ? "gone" : undefined);
+    app.deploy();
+    await app.call(({ app: own }) => own.replace("/week"));
+    await app.isLoadedAt("Week 1", "/week");
+    expect(app.loads).toBe(1);
+    expect(await page.evaluate(() => history.length)).toBe(steps);
+    await page.goBack();
+    await app.isAt("What do we eat tonight?", "/");
+  },
+);
+
 test("a page that is loaded for real on purpose waits for the server as well", async ({ page }) => {
   const app = await Going.open(page, "/week?at=2", "The week of ADA");
   app.does = () => "away";

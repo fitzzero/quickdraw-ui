@@ -3,7 +3,8 @@ import type { Filled } from "#draw/fill";
 import type { Screen } from "#engine/screen";
 import type { Skin } from "#skin/skin";
 import { MADE } from "#twin/made";
-import { type Again, again } from "#web/pages/taken";
+import type { Values } from "#web/pages/address";
+import { type Again, again, only } from "#web/pages/taken";
 import type { Loose, Visit } from "#web/pages/visit";
 import type { PagePlace } from "#web/place";
 import { play, type Playing, type PlayOptions } from "#web/start";
@@ -33,16 +34,16 @@ function clear(root: HTMLElement): void {
     }
   }
 }
-interface Looks {
+export interface Looks {
   /** What a page wears. As long as it says the same as before, that's what somebody has put on themselves meanwhile. */
   readonly of: (visit: Visit) => Skin;
   readonly put: (skin: Skin) => void;
 }
 /**
  * A page wears its own look, or the usual one. An app can make that anew each time that it's asked. So nobody asks before something
- * that it has taken for it is another one.
+ * that it has taken for it is another one, and that's only ever something that all pages share.
  */
-function looksWith(usual: Loose["skin"]): Looks {
+export function looksWith(usual: Loose["skin"], shared: () => Values): Looks {
   let asked: readonly [own: unknown, skins: Again<Skin>] | undefined;
   let [said, worn]: (Skin | undefined)[] = [];
   return {
@@ -51,7 +52,7 @@ function looksWith(usual: Loose["skin"]): Looks {
       if (typeof own === "function") {
         asked = asked?.[0] === own ? asked : [own, again(own)];
         // After a mistake, nothing comes back until something is different. So nobody changes until then.
-        own = asked[1].of(now()) ?? said;
+        own = asked[1].of(only(shared(), now())) ?? said;
       }
       [said, worn] = [own, own === said ? worn : own];
       return worn as Skin;
@@ -83,8 +84,7 @@ function name(now: Visit): void {
   }
 }
 
-/** `usual` is what a page wears that says nothing about it. */
-export function stageIn(root: HTMLElement, usual: Loose["skin"], how: How): Stage {
+export function stageIn(root: HTMLElement, looks: Looks, how: How): Stage {
   let playing: Playing | undefined;
   let begin: (first: Playing) => void;
   const first = new Promise<Playing>((then) => {
@@ -95,7 +95,6 @@ export function stageIn(root: HTMLElement, usual: Loose["skin"], how: How): Stag
   let seen: Visit | undefined;
   let last: Filled | undefined;
   let worn: Skin | undefined;
-  const looks = looksWith(usual);
   /** Where somebody was on a page when another one came in its place. */
   const places = new WeakMap<Visit, PagePlace | undefined>();
   const [screen, turn] = screenWith(() => {
