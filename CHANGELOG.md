@@ -2,6 +2,64 @@
 
 What changes for an app that uses this package, the newest first.
 
+## [2026.12.8], version 0.6.0
+
+### In short
+
+- **A field says what it's for, and what's wrong with it.** It has a label, a hint and a mistake, and whoever can't see the page hears all three. With `takes("email")`, a phone shows the right keys, and the browser fills in what it knows, also a password.
+- **One can choose out of a list.** `choice("Choose a size")` opens the one that the device has for that: a wheel on an iPhone, the browser's own list on a computer.
+- **A finished app is right at every host, out of one folder.** `npx quickdraw-ui build` writes an HTML for each page, and `npx quickdraw-ui start` sends them. Your own server does that with one line, `app.use(serve("dist"))`. `docs/hosts.md` has all of it.
+- **Whoever comes in the middle of a deploy gets the page by itself.** Before, it could stay empty.
+- **A page of our own program only runs scripts of your app,** and with `quickdraw-core`, it no longer downloads the schemas of your contracts.
+
+### What to change in your app
+
+**Most apps change nothing but the number:** `^0.5.0` doesn't take this version by itself, so write `^0.6.0`. Every name that you can import is still there.
+
+**Two setups change something,** and both only with our own program, `npx quickdraw-ui`. Whoever has a bundler changes nothing here.
+
+- **You have a document of your own for many addresses,** such as `public/board/[id].html`? In `dist`, it's `board/any.html` now, and was `board/[id].html`. A rule for it at your host needs the new name.
+- **An HTML of your own loads a script of another site, or has code in an element,** such as `onclick="…"`? Put that code into a file, or give the HTML a policy of its own. The build stops and says where. An app with WebAssembly needs a policy with `'wasm-unsafe-eval'` in it, and there only the browser's console says so. `docs/develop.md` has the lines for both.
+
+**What you may notice all the same:**
+
+- **An older version doesn't open a board that this one has stored,** also when there is no field and no choice on it. So bring your server to this version first, and then its pages. A page with a board that is still open from before only shows it, and says "Load this page again".
+- **Another site can't show a finished app in a frame any more,** when `start`, `serve` or a host such as Cloudflare sends it. `docs/hosts.md` has the line that allows it.
+- **With `quickdraw-core`, a page can't ask a contract whether something fits,** when our own program makes or shows it. Check a form with zod itself, in a file that no contract imports.
+
+**An app downloads a little more than before,** compressed, also when it uses nothing of this:
+
+|                                               | 0.5.1, first | Now, first | 0.5.1, later | Now, later |
+| --------------------------------------------- | ------------ | ---------- | ------------ | ---------- |
+| The small app of the README                   | 61 KB        | 66 KB      | 29.5 KB      | 29.5 KB    |
+| An app with a look whose things one can press | 82 KB        | 86 KB      | 27 KB        | 27 KB      |
+| The lab                                       | 105 KB       | 112 KB     | 26 KB        | 26 KB      |
+
+A board is about 271 KB, and was 266. A choice comes on top, with about 1.5 KB, and only in an app that has one.
+
+### Everything
+
+- **One can choose out of a list.** `choice("Choose a size")` is a field in which one chooses, and doesn't type. Code gives it `{ value, options, onChoose }`, and a press opens the list that the device has for that: a wheel on an iPhone, the browser's own list on a computer. So it works with keys alone as well, and whoever can't see it hears what they know. `docs/drawing.md` and `docs/code.md` have all of it.
+- **A label, a hint and a mistake belong to a choice as to a field,** with `.for("Size")`, `.onlyIn("wrong")` and `wrong`.
+- **A look needs no new line for it.** A choice looks like its fields, until `kinds` says something else about a `choice`.
+- **On a board, "Choice" stands behind "More",** and a field can become one. In the lab and while one tries a page, there is something to choose from without any code. An older version doesn't open a board that this one has stored, so bring your server to this version before its pages, as always.
+- **A field says what it's for, and what's wrong with it.** A text `.for("Email")` before a field is its label: whoever can't see the page hears it as the name of the field, and a press on it goes into the field, or turns the switch. After the field, it's a hint. And with `.onlyIn("wrong")` it says what is wrong. Code gives one thing for that, `wrong: "That's no address"` beside the other values. As long as it has words, one sees them, the field gets a thicker edge, and whoever listens hears them when they come. `docs/drawing.md` has all of it.
+- **`takes("email")` says what somebody types into a field.** A phone shows the right keys then, and the browser offers what it knows: a name, an address, a saved password, or the code from a message. There are 19 of these, with the names of HTML and schema.org. A password is only dots, until code says `shown: true`, and no HTML has it in it. What a browser fills in is there at once.
+- **A look can say `wrong`,** beside `on` and `off`. Without it, the edge has the color of `alarm`, or of the words.
+- **On a board, the editor of a field has "Takes", "Add a label" and "Add a mistake",** and one looks at a mistake like at any other state. An older version doesn't open a board that this one has stored, so bring your server to this version before its pages, as always.
+- **`/join/` in the lab is a form to try.** The dialog "Something new" in `docs/parts.md` says what is wrong in this way, too.
+- **What one copies on a board never points to something that isn't there.** A page that came along with a box could, and then nobody could read the text again.
+- **A finished app is right at every host, out of one folder.** `npx quickdraw-ui build` writes an HTML for each page now, with the title of that page and with all code that it begins with. Two short lists beside them say which address has which page and what a browser may keep, and Cloudflare reads these. Lines of your own go into `public/_redirects` and `public/_headers`. `docs/hosts.md` has all of it, for your own server, for Cloudflare, for an image and for a host of plain files.
+- **`npx quickdraw-ui start` sends the finished files,** so you can look at them before they go out. An image can run the same, without esbuild. With an address behind it, your own server stands at the same one: `quickdraw-ui start http://api:4000`.
+- **One line sends the finished app from your own server:** `app.use(serve("dist"))`, with `serve` from the new door `/node`. It also works without Express. Then your pages and your data have one address, and nobody needs CORS.
+- **Whoever comes in the middle of a deploy gets the page by itself.** Before, a page whose code wasn't there yet stayed empty, and with some hosts a browser could keep that for a year.
+- **A page only runs scripts of your app.** What somebody else gets into it, such as with a name that they have typed, never runs. `quickdraw-ui dev` is as strict, and `docs/develop.md` says what that asks of an HTML of your own.
+- **A build says how much each page downloads,** and with `quickdraw-ui build --at-most 80` it ends with a mistake when one needs more than 80 KB before it works. `--to www` makes the files in another folder.
+- **With `quickdraw-core`, no page has the schemas of your contracts,** and so none of zod. In an app with one contract, that's 69 KB in the place of 159. You write nothing for it.
+- **When your server says no to a file before it has read all of it, such as with 413,** a page hears that with `quickdraw-ui dev` as well. Before, that answer was lost. And your server finds in `X-Forwarded-For` who has asked.
+- **To change:** a document of your own such as `public/board/[id].html` is `board/any.html` in `dist` now, and was `board/[id].html`. If you've written a rule for that at your host, it needs the new name. A rule that sends `index.html` for every address still works, but `docs/hosts.md` has better ones.
+- **To change:** an HTML of your own that loads a script of another site, or has code in an element such as `onclick="…"`, needs a policy of its own, or that code in a file. The build says where. An app with WebAssembly needs one with `'wasm-unsafe-eval'` in it, and there it's the browser's console that says so, also while you develop. Before, everything ran.
+
 ## [2026.12.7], version 0.5.1
 
 ### In short

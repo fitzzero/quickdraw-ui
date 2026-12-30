@@ -2,7 +2,7 @@
 
 ## What an app downloads
 
-[The small app](../README.md#use-it-in-an-app) is about 65 KB, compressed, with all that its page needs to be there and to work. Right behind it comes [what draws the page](#what-comes-behind-the-page), with another 29 KB. An app loads only the parts that it imports:
+[The small app](../README.md#use-it-in-an-app) is about 66 KB, compressed, with all that its page needs to be there and to work. Right behind it comes [what draws the page](#what-comes-behind-the-page), with another 29 KB. An app loads only the parts that it imports:
 
 - **An app that stays in `bones`** loads nothing of what goes beyond flat colors. A dressed look adds about 13 KB, and one in which [things have a thickness](looks.md#things-that-one-can-press), or panels stand at an angle, 6 KB more.
 - **[Words that stand out](code.md#words-that-stand-out) in a text** add about 5 KB, and [what people type](code.md#what-people-type) 2.5 KB more.
@@ -22,7 +22,7 @@
 - **Until then, nothing glides.** A row goes to its new place at once, and nothing comes toward the mouse.
 - **When it doesn't come, the page stays HTML, and works.** So it is without a line, or when a release of your app has taken the old files away. The page asks four times more in the first seconds, then as soon as the browser is online again, and whenever somebody comes back to the tab. One line in the console says so, and nothing is thrown. Vite tells the window of each try, as for every script that comes later: whoever loads the page anew at `vite:preloadError` does that here, too.
 - **Where the browser draws anyway, nobody loads it:** with `isPlain`, and in somebody's own colors.
-- **[Our own program](develop.md#finished-files), Vite, webpack, Rollup and Next.js make two scripts by themselves.** Ours also names what both of them share in each HTML. esbuild makes two with `--splitting --format=esm`, and bun with `--splitting`. Those two put what both scripts share into a third one. So name that in the page, with a `modulepreload`, or it comes a trip later. Without any of this, all of it is one script, and the small app is 88 KB.
+- **[Our own program](develop.md#finished-files), Vite, webpack, Rollup and Next.js make two scripts by themselves.** Ours also names what both of them share in each HTML. esbuild makes two with `--splitting --format=esm`, and bun with `--splitting`. Those two put what both scripts share into a third one. So name that in the page, with a `modulepreload`, or it comes a trip later. Without any of this, all of it is one script, and the small app is 95 KB.
 - **When all of it has to be one classic script,** as with `format: "iife"`, Vite and esbuild put it together by themselves. Rollup alone refuses until you say `inlineDynamicImports: true`, and also when `output` has a `file` and no `dir`.
 - **`script-src 'self'` is enough** for a page with a strict policy.
 - **It's one more file.** Whoever lists the files of an app by hand, such as for a service worker, adds it there.
