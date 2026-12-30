@@ -2,6 +2,52 @@
 
 What changes for an app that uses this package, the newest first.
 
+## [2026.12.7], version 0.5.1
+
+### In short
+
+- **An app can have several pages.** It says which one stands at which address, and links, Back, the title in the tab and the way after a new version are right by themselves. `docs/pages.md` has all of it.
+- **One command shows an app while you write it, and another one makes finished files.** `npx quickdraw-ui dev` and `npx quickdraw-ui build` need Node 22, esbuild and no config file. Whoever has a bundler keeps it.
+- **There are tables.** In a `table`, all rows line up, its head stays while one scrolls, and a screen reader hears a table.
+- **Some words of a text can be bold, a bit of code or a link.** `marked` from the new door `/marks` makes the same of what people type.
+- **Nine parts are there to take,** such as a list from a server, a question and a menu, with all of their code. `docs/parts.md` has them, and [all of them run here](https://fitzzero.github.io/quickdraw-ui/parts/).
+- **Words in a button, a link or a row that is on can be read.** In the bones, they were black on black in a `button.row`.
+
+### What to change in your app
+
+**Nothing.** An app with `^0.5.0` gets this version by itself, and every name that you can import is still there.
+
+**What you may notice all the same:**
+
+- **An older version doesn't open a board that this one has stored,** also when there is no table on it. So bring your server to this version first, and then its pages. A page with a board that is still open from before only shows it, and says "Load this page again". `docs/server.md` says what a server does while two versions run at once.
+- **Words in a button, a link or a row can have another color** while that is on or off: the `ink` that your look gives to `on` or `off`. When you want another one for some of them, give them an `ink` in `boxes`.
+
+**An app downloads a little more than before,** compressed, also when it uses nothing of this:
+
+|                                               | 0.5.0, first | Now, first | 0.5.0, later | Now, later |
+| --------------------------------------------- | ------------ | ---------- | ------------ | ---------- |
+| The small app of the README                   | 58 KB        | 61 KB      | 27 KB        | 29.5 KB    |
+| An app with a look whose things one can press | 78 KB        | 82 KB      | 24 KB        | 27 KB      |
+| The lab                                       | 92 KB        | 105 KB     | 24 KB        | 26 KB      |
+
+A board is about 266 KB, and was 259. What an app only loads once it uses it comes on top: about 9 KB for a table, 5.5 for several pages, and 5 for words that stand out, with 2.5 more for what people type.
+
+### Everything
+
+- **Words in a button that is on can be read.** A `text` or a `title` in a `button.row`, in a link or in a row that somebody has chosen has the ink of that box while it's on or off. In the bones, they were black on black. What a look says about the ink of one such box still counts more, and so does a box in between with a fill of its own.
+- **Parts to take.** `docs/parts.md` has nine that nearly every app needs in its first week, each with its drawing and all code behind it: a list from a server, a question, something new, a menu, the frame of an app, settings, buttons with a sign, the head of a page, and what one sees when there's nothing. https://fitzzero.github.io/quickdraw-ui/parts/ shows all of them alive, in four looks. Nothing that an app loads has changed.
+- **A list that goes sideways in a row of another list glides as far as it should,** also when something pushes that row down in the same moment. Before, some of its items could jump then.
+- **One command shows an app while you write it, and another one makes finished files.** `npx quickdraw-ui dev` needs a `src/app.ts` with `export const app = pages(...)`, or an `index.html`, and no config file. Each change is on the open page by itself, with what somebody has typed there, and a mistake is one line above it. The app's own server stands behind the same address: `quickdraw-ui dev http://localhost:4000`. `npx quickdraw-ui build` writes `dist/`, for any host. An app needs Node 22 and installs esbuild itself for that. Whoever has a bundler keeps it, and gets nothing more. `docs/develop.md` has all of it, with a whole app to copy.
+- **A text can hold links.** `words("See ", link("the plan", "/plans/7"))` leads there as a link of the drawing does, and with a function in the place of the address, a press calls that. It's a link of the browser: with Ctrl or the middle button it opens beside the page, one can copy its address, and Tab goes to it. An address that would run something, such as `javascript:`, leaves only the words, whoever has written it. And in a button, a link is only its words as well. A look says with `marks` what a link is like, also below the mouse. `docs/code.md` has all about it.
+- **What people type can stand out as well.** `marked(message.says)` from the new door `/marks` knows `**bold**`, `` `code` ``, `[words](address)` and an address alone. Only what is certain is one of these, and everything else stays as it was typed, also a link that says another address than it leads to. An app that doesn't take it loads nothing of it.
+- **A list that goes on beyond the window has no round corner at the edge of the window.** The engine drew one there, and that cut a few pixels off what stands in the list. The browser never did, so now both look alike.
+- **All rows of a `table` line up.** In `table({ Head: row({ ... }), Boat: row.many({ ... }) })`, the first boxes of all rows are the first column, the second ones are the second, and so on. The head says how wide each column is, or else the widest thing in it does. The head stays while one scrolls, and `sorted: "up"` at one of its buttons says by what the rows are sorted. Columns can come from code, words go on in the next line when there is too little room, and a table that is still too wide goes to the side with its head. A screen reader hears a table, with its rows, heads and cells. An app without one loads nothing of it, and one with a table about 9 KB. `docs/drawing.md` has all about it.
+- **In every list, `on: true` is the row that somebody has chosen,** such as the one whose details stand beside it. One sees that, and hears it.
+- **On a board, "Table" stands beside "Row" and "Column".** A pull on the edge of a box in any of its rows changes the whole column.
+- **Whoever reads a row that fills the whole window stays there** when something changes in it or below it. Before, the page held on to the next row, which nobody saw.
+- **An app says which page stands at which address, and all else about going there is right:** a press on a link, Back to the same row, the title in the tab, what one looks at behind the `?`, the code of each page when somebody goes there, and what happens to all of that after a new version of the app. `pages` comes from the new door `/web/pages`, and `docs/pages.md` has all of it. It takes 5.5 KB, and an app with one page loads nothing of it. Whoever has a router of their own keeps it.
+- **Some words of a text can stand out.** `words("Run ", code("bun dev"), " first. ", bold("Today."))` from `/draw` goes wherever `fill` takes the words of a `text` or a `title`: a line can end in the middle of a bold piece, and code has letters of one width on a quiet ground. A look says with `marks` what both look like. Whoever can't see them hears the plain words, and a translator leaves code as it is. An app without any loads nothing of it, and one with them 5 KB. `docs/code.md` has all about it.
+
 ## [2026.12.6], version 0.5.0
 
 ### In short

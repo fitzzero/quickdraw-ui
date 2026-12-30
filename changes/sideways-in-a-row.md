@@ -1,1 +1,0 @@
-- **A list that goes sideways in a row of another list glides as far as it should,** also when something pushes that row down in the same moment. Before, some of its items could jump then.
