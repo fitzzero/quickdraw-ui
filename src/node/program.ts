@@ -6,7 +6,7 @@ import { behind } from "#node/behind";
 import { buildApp } from "#node/build";
 import { Develop } from "#node/develop";
 import { type Esbuild, linesFor } from "#node/esbuild";
-import { listen } from "#node/listening";
+import { isHere, listen } from "#node/listening";
 import { MOMENT } from "#node/live";
 import { Watching } from "#node/watching";
 
@@ -117,10 +117,11 @@ async function develop({ esbuild, folder, version }: Asked, asked: Said): Promis
   const hears = hearsWith(esbuild);
   const theirs = asked.server && behind(asked.server);
   const own = new Develop({ app, hears: () => hears, folder, behind: theirs });
-  const { addresses } = await listen(asked, {
-    answer: (request, response) => own.answer(request, response),
-    open: theirs?.open,
-  });
+  const { host = "", port = "" } = asked.server ?? {};
+  const { addresses } = await listen(
+    { ...asked, theirs: isHere(host) ? Number(port || 80) : undefined },
+    { answer: (request, response) => own.answer(request, response), open: theirs?.open },
+  );
   console.log(`quickdraw-ui ${version} shows the app at ${addresses.join(" and ")}`);
   follow(app, folder);
 }

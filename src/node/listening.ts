@@ -26,6 +26,8 @@ export interface Asked {
   readonly port: number | undefined;
   /** Others may ask as well: a phone in the same network, or a proxy. */
   readonly isForAll: boolean;
+  /** Where the app's own server is on this computer. It may only be about to start, and we would ask ourselves if we had its port. */
+  readonly theirs?: number | undefined;
 }
 export interface Answers {
   readonly answer: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
@@ -126,11 +128,14 @@ const inNetwork = (): readonly string[] =>
   );
 
 export async function listen(asked: Asked, answers: Answers): Promise<Listening> {
-  const { port: named, isForAll } = asked;
+  const { port: named, isForAll, theirs } = asked;
+  if (named !== undefined && named === theirs) {
+    throw new Error(`Port ${named} is the one of the app's own server`);
+  }
   const hosts = isForAll ? [undefined] : HERE;
   const ports =
     named === undefined
-      ? Array.from({ length: MORE }, (_, k) => PORT + k)
+      ? Array.from({ length: MORE }, (_, k) => PORT + k).filter((port) => port !== theirs)
       : [named, ...(named === 0 ? [0, 0] : [])];
   for (const port of ports) {
     const servers = (await listenAt(port, hosts, () => newServer(asked, answers))) ?? [];

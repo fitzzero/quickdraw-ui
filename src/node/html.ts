@@ -123,7 +123,7 @@ export const withLast = (html: string, last: string): string =>
 export function askedIn({ folder, app, main, html, documents }: Found): readonly string[] {
   const read = (file: string): string => readFileSync(join(folder, file), "utf8");
   const isOurs = html !== undefined && app !== undefined && main === undefined;
-  if (isOurs && !/\sid\s*=\s*["']?app\b/i.test(read(html))) {
+  if (isOurs && !/\sid\s*=\s*(?:"app"|'app'|app(?=[\s>/]))/i.test(read(html))) {
     throw new Mistake('the pages need an element with id="app"', html);
   }
   const files = [...(html === undefined ? [] : [html]), ...documents.map(({ entry }) => entry)];

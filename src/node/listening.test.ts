@@ -114,6 +114,15 @@ it("two apps at once each get a port, and one that somebody has named is taken o
   expect(free.port).toBeGreaterThan(0);
   expect(await says(free.port, "localhost")).toEqual([200, "localhost/"]);
 });
+it("nobody takes the port of the app's own server, also when that one isn't there yet", async () => {
+  const { addresses, close } = await listen({ port: undefined, isForAll: false }, answers);
+  close();
+  const theirs = Number(new URL(addresses[0] ?? "").port);
+  expect((await listening({ theirs })).port).toBeGreaterThan(theirs);
+  await expect(listening({ port: theirs, theirs })).rejects.toThrow(
+    `Port ${theirs} is the one of the app's own server`,
+  );
+});
 it("a port is also taken when somebody has it at only one of the two numbers, or for all", async () => {
   for (const host of ["127.0.0.1", "0.0.0.0"]) {
     const server = createServer().listen(0, host);

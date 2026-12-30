@@ -65,7 +65,10 @@ it("says where the mistake is when an HTML file asks for something that it can't
   expect(wrong("<title>Dinner</title>", own)).toBe(
     `index.html: the pages need an element with id="app"`,
   );
-  expect(wrong(`<main id='app'></main>`, own)).toBe("");
+  expect(wrong(`<div id="app-root"></div>`, own)).toContain("the pages need an element");
+  for (const one of [`<main id='app'></main>`, `<div class="wide" id="app">`, "<div id=app>"]) {
+    expect(wrong(one, own), one).toBe("");
+  }
   expect(wrong("<title>Dinner</title>", { ...own, main: "main.ts" })).toBe("");
 });
 it("each of them gets the address at which a browser finds it, and everything around it stays", () => {

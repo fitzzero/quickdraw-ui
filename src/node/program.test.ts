@@ -78,6 +78,13 @@ it("makes finished files, and says how large they are or what is wrong", async (
     `error: src/dish.ts:2: Expected identifier but found ";"\nsrc/home.ts:1: Could not resolve "./none"`,
   ]);
 });
+it("never listens where the app's own server is going to be", async () => {
+  const [ended, text] = await says("dev", "http://localhost:4321", "--port", "4321");
+  expect([ended, text]).toEqual([
+    1,
+    "error: quickdraw-ui: Port 4321 is the one of the app's own server",
+  ]);
+});
 it("says in one line when there's no app to show", async () => {
   app.remove("src");
   const [ended, text] = await says("dev");
