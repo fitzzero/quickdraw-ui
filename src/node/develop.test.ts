@@ -1,4 +1,5 @@
 // Asks the server that develops as a browser does, for each line of the list of answers in docs/develop.md.
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer, request as ask, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -129,6 +130,8 @@ describe("with the app's own server behind it", () => {
     ["/board/7", "text/html", { status: 200, type: HTML }],
     ["/lab", "text/html", { status: 200, type: HTML }],
     ["/lab.html", "text/html", { status: 200, type: HTML }],
+    ["/dish/new.html", "text/html", { status: 200, type: HTML }],
+    ["/about.html", "text/html", { status: 404, type: HTML }],
     // The app's own server, with all that it says.
     ["/api/dishes", "application/json", { status: 200, type: "application/json", text: "[]" }],
     ["/dish/2", "application/json", { status: 200, type: "application/json", text: "[]" }],
@@ -357,6 +360,28 @@ it.concurrent("what an app says itself counts from the moment on in which it's t
   const all = Array.from(now.files.values(), (one) => new TextDecoder().decode(one));
   expect(all.filter((one) => one.includes("https://api.test"))).not.toEqual([]);
 });
+it.concurrent("a page already has the policy that it's going to have, and one hears of what that stops", async (test) => {
+  const { app, now, says, save } = await newApp(test, {
+    ...SEVERAL,
+    "index.html": `<!doctype html><div id="app"></div><script>let own = 1;</script>`,
+  });
+  const { text } = await says("/");
+  // All that this program itself puts into the page is data, and a file.
+  const hash = createHash("sha256").update("let own = 1;").digest("base64");
+  expect(text).toMatch(/^<!doctype html>\s*<meta http-equiv="Content-Security-Policy"/);
+  expect(text).toContain(
+    `content="script-src 'self' 'sha256-${hash}'; object-src 'none'; base-uri 'none'"`,
+  );
+  save("index.html", "<div", `<div onclick="go()"`);
+  await now.live.now();
+  expect(now.live.mistake).toContain(
+    `index.html: a browser won't take <div onclick="go()" id="app">`,
+  );
+  app.write("index.html", `<!doctype html><title>One</title><p>Only words</p><div id="app"></div>`);
+  now.saved("index.html");
+  await now.live.now();
+  expect(now.live.mistake).toBeUndefined();
+});
 it.concurrent("an app of one page has only its HTML, and each change of its code loads it", async (test) => {
   const { made, save, next, says } = await newApp(test, {
     "index.html": `<!doctype html><title>Dinner</title><div id="app"></div><script type="module" src="main.js"></script>`,
@@ -371,6 +396,21 @@ it.concurrent("an app of one page has only its HTML, and each change of its code
   expect(second.root).not.toBe(first.root);
   save("index.html", "Dinner", "Supper");
   expect((await next(second)).root).not.toBe(second.root);
+});
+it.concurrent("the address that says more counts, whether a page or a document stands there, as in the finished files", async (test) => {
+  const { made } = await newApp(test, {
+    ...FILES,
+    ...{
+      "public/dish/[id]/print.html": "<title>Print</title>",
+      "public/dish/best.html": "<title>Best</title>",
+    },
+    "src/app.ts": (SEVERAL["src/app.ts"] ?? "").replace("/dish/new", "/board/new"),
+  });
+  const of = async (path: string): Promise<string> => (await made(path)).of;
+  expect([await of("/board/new"), await of("/board/7")]).toEqual(["", "public/board/[id].html"]);
+  expect([await of("/dish/best"), await of("/dish/7"), await of("/dish/7/print")]).toEqual([
+    ...["public/dish/best.html", "", "public/dish/[id]/print.html"],
+  ]);
 });
 it.concurrent("a document that somebody has open hears of its own code only", async (test) => {
   const { made, save, next, now } = await newApp(test, FILES);

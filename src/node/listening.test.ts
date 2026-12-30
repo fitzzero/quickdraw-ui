@@ -1,5 +1,11 @@
 import { once } from "node:events";
-import { createServer, type IncomingMessage, request as ask } from "node:http";
+import {
+  Agent,
+  createServer,
+  type IncomingMessage,
+  request as ask,
+  type ServerResponse,
+} from "node:http";
 import { type AddressInfo, connect } from "node:net";
 import { afterEach, expect, it, vi } from "vitest";
 import { type Answers, type Asked, isHere, listen } from "#node/listening";
@@ -132,13 +138,76 @@ it("a port is also taken when somebody has it at only one of the two numbers, or
     await expect(listening({ port })).rejects.toThrow("is taken");
   }
 });
-it("a mistake of ours costs one answer, and one can read it", async () => {
+it("a mistake of ours costs one answer, and only whoever runs the program reads which one", async () => {
   const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
   const { port } = await listening();
-  expect(await says(port, "localhost", "/wrong")).toEqual([500, "Error: nobody knows"]);
-  expect(error).toHaveBeenCalledTimes(1);
+  expect(await says(port, "localhost", "/wrong")).toEqual([
+    500,
+    "That's a mistake of quickdraw-ui itself. Where it runs, it says which one.",
+  ]);
+  expect(error.mock.calls).toEqual([[new Error("nobody knows")]]);
   expect(await says(port, "localhost")).toEqual([200, "localhost/"]);
   error.mockRestore();
+});
+it("at the end, everybody still gets their answer, and no line that a browser keeps holds it up", async () => {
+  const slow: ServerResponse[] = [];
+  const { addresses, stop } = await listen(
+    { port: 0, isForAll: false },
+    {
+      answer: (request, response) => {
+        if (request.url === "/slow") {
+          slow.push(response);
+        } else {
+          response.end("quick");
+        }
+        return Promise.resolve();
+      },
+      open: undefined,
+    },
+  );
+  const port = Number(new URL(addresses[0] ?? "").port);
+  const agent = new Agent({ keepAlive: true });
+  open.push(() => agent.destroy());
+  const get = async (path: string): Promise<IncomingMessage> => {
+    const [answer] = await once(ask({ port, host: "127.0.0.1", path, agent }).end(), "response");
+    return (answer as IncomingMessage).setEncoding("utf8");
+  };
+  await once((await get("/quick")).resume(), "end");
+  const answer = get("/slow");
+  const theirs = await vi.waitUntil(() => slow[0]);
+  // Node would keep each of these for five seconds.
+  const [at, isOver] = [performance.now(), stop(60_000)];
+  await expect(says(port, "localhost")).rejects.toThrow("ECONNREFUSED");
+  theirs.end("slow");
+  expect(await once(await answer, "data")).toEqual(["slow"]);
+  await isOver;
+  expect(performance.now() - at).toBeLessThan(4000);
+});
+it("whoever takes too long at the end is cut off, also with a line that stays open", async () => {
+  const { addresses, stop } = await listen(
+    { port: 0, isForAll: false },
+    {
+      answer: (_, response) => Promise.resolve(void response.write("half")),
+      open: (_, socket) => {
+        socket.on("error", () => undefined);
+        socket.write("HTTP/1.1 101 Yes\r\n\r\n");
+      },
+    },
+  );
+  const port = Number(new URL(addresses[0] ?? "").port);
+  const socket = connect(port, "127.0.0.1").on("error", () => undefined);
+  socket.write(
+    `GET / HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`,
+  );
+  await once(socket, "data");
+  const asked = ask({ port, host: "127.0.0.1" }).on("error", () => undefined);
+  const [answer] = await once(asked.end(), "response");
+  const [isGone, isCutOff] = [
+    once(socket.resume(), "close"),
+    expect(once((answer as IncomingMessage).resume(), "end")).rejects.toThrow("aborted"),
+  ];
+  await stop(50);
+  await Promise.all([isGone, isCutOff]);
 });
 it("without a server behind it, a socket leads nowhere", async () => {
   const { port } = await listening({}, { ...answers, open: undefined });

@@ -123,7 +123,7 @@ npm install @fitzzero/quickdraw-ui esbuild
 npx quickdraw-ui dev
 ```
 
-Change a word in one of these files, and the open page has it. `npx quickdraw-ui build` makes finished files. [One command for an app](docs/develop.md) has all of that, and an app with several pages and a server.
+Change a word in one of these files, and the open page has it. `npx quickdraw-ui build` makes finished files, and `npx quickdraw-ui start` sends them. [One command for an app](docs/develop.md) has all of that, and an app with several pages and a server.
 
 - **In a folder that lies in another project,** `npm init -y` comes first. Otherwise npm takes the package into that one.
 - **The package has several doors,** and none is called `@fitzzero/quickdraw-ui` alone. Most apps need these four: `/draw` for the drawing and for what its boxes hold, `/engine` for the types of a page with a state, `/skin` for the plain look, and `/web` to run it. With several pages, that's `/web/pages`. [Every name](docs/names.md) says where the others come from.
@@ -155,6 +155,7 @@ These pages come along with the package, without their pictures, in `node_module
 - [Code for it](docs/code.md): what each box gets, a page with a state, lists, fields, pictures, menus, and tests.
 - [Several pages](docs/pages.md): an address for each, the way there and back, and what all of them share.
 - [One command for an app](docs/develop.md): it shows the app while you write it, and makes finished files. With a whole app to copy.
+- [Where an app runs](docs/hosts.md): one folder for your own server, for Cloudflare, for an image and for any host of plain files.
 - [Data from a server](docs/data.md): a list that is on its way, one that can't come, and "Try again".
 - [Several languages](docs/languages.md): one drawing, and the words of each language in code.
 - [Whoever can't see the page](docs/accessibility.md): what comes by itself, which names one hears, and what an app has to say. Also for larger letters, other colors, and a page that somebody has translated.

@@ -31,9 +31,25 @@ function tab(answers: readonly number[]): {
   });
   const scripts = [`${SITE}/main.js`, "", "https://others.test/count.js"];
   vi.stubGlobal("document", { scripts: scripts.map((src) => ({ src })) });
+  // What the browser knows of all that this page has asked for.
+  const entries = [
+    ...[
+      ["script", "/main.js"],
+      ["script", "/dish-1a2b.js"],
+      ["link", "/theme.css"],
+    ],
+    ...[
+      ["fetch", "/api/dish/2"],
+      ["img", "/ink.png"],
+      ["script", "https://others.test/more.js"],
+    ],
+  ].map(([initiatorType, name = ""]) => ({ initiatorType, name: new URL(name, SITE).href }));
+  vi.stubGlobal("performance", {
+    getEntriesByType: (type: string) => (type === "resource" ? entries : []),
+  });
   vi.stubGlobal("fetch", async (href: string, { cache }: RequestInit) => {
     asked.push(`${href.replace(SITE, "")} ${cache}`);
-    const status = href.endsWith(".js") ? 200 : left.shift();
+    const status = /\.(?:js|css)$/.test(href) ? 200 : left.shift();
     if (status === undefined) {
       throw new TypeError("Failed to fetch");
     }
@@ -95,7 +111,7 @@ it("knows a file that is gone by what browsers and bundlers say, and leaves a mi
   expect(gone.map(isMissing)).not.toContain(false);
   expect(mistakes.map(isMissing)).not.toContain(true);
 });
-it("loads a page for real once a server answers, and asks for its scripts past the cache before that", async () => {
+it("loads a page for real once a server answers, and asks for its files past the cache before that", async () => {
   // It's away, somebody in front of it says so, it has too much to do, and then it's back.
   const { loads, asked } = tab([503, 502, 429, 200]);
   const wish = wishFor("/dish/2", "goes");
@@ -105,7 +121,9 @@ it("loads a page for real once a server answers, and asks for its scripts past t
   expect(wish.waits).toHaveBeenLastCalledWith(true);
   await vi.advanceTimersByTimeAsync(200);
   expect(loads).toEqual(["assign after 6s"]);
-  expect(asked).toEqual([...Array.from({ length: 4 }, () => "/dish/2 reload"), "/main.js reload"]);
+  // The browser may have kept that one of them isn't there. Nobody asks for data, or for what is another site's.
+  const files = ["/main.js reload", "/dish-1a2b.js reload", "/theme.css reload"];
+  expect(asked).toEqual([...Array.from({ length: 4 }, () => "/dish/2 reload"), ...files]);
   // Whoever is still here after that has said to their browser that they stay.
   await vi.advanceTimersByTimeAsync(2000);
   expect(wish.waits).toHaveBeenLastCalledWith(false);

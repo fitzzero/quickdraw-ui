@@ -11,6 +11,7 @@ import type {
   OnResolveResult,
   Plugin,
 } from "esbuild";
+import { type Core, coreIn } from "#node/core";
 import { about, DEVELOPS, type Esbuild, MAIN, nameOf, OPTIONS, type Values } from "#node/esbuild";
 import { MADE_IN } from "#node/found";
 
@@ -78,6 +79,8 @@ export class Bundles {
   private apart:
     | { readonly has: string; readonly version: number; readonly bundled: Bundled }
     | undefined;
+  /** What quickdraw-core says about the app's contracts. */
+  private core: Core | undefined;
   /** Whether each package can be one of its own. */
   private isApart = true;
   private version = 0;
@@ -163,7 +166,9 @@ export class Bundles {
     };
   }
   private plugins(isLook: boolean): Plugin[] {
-    return [about(this.folder, this.main), this.edges(isLook)];
+    const { forContracts } = this.core ?? {};
+    const contracts = forContracts ? [forContracts] : [];
+    return [about(this.folder, this.main), ...contracts, this.edges(isLook)];
   }
 
   private async packages(): Promise<Bundled> {
@@ -190,7 +195,7 @@ export class Bundles {
     return this.apart.bundled;
   }
   private async mine(): Promise<Bundled> {
-    const has = [...this.known.files].join("\n");
+    const has = [...this.known.files, "", ...(this.core?.contracts ?? [])].join("\n");
     if (this.own?.has !== has) {
       await this.own?.its.dispose();
       const its = await this.esbuild.context({
@@ -225,6 +230,7 @@ export class Bundles {
   }
   /** All of the app as its files are now. It throws when there's a mistake in one. */
   async make(): Promise<Made> {
+    this.core = await coreIn(this.folder);
     // Mostly, the same files belong to it as before. When it goes wrong, the mistake can be in a file that nobody asks for any more, or
     // that isn't there any more, as can a package. So then it looks again which ones belong to it.
     let made = this.known.files.size > 0 ? await this.tries().catch(() => undefined) : undefined;

@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { typeOf } from "#node/types";
 
-async function begin(server: Server): Promise<string> {
+export async function begin(server: Server): Promise<string> {
   await once(server.listen(0, "localhost"), "listening");
   return `http://localhost:${(server.address() as AddressInfo).port}`;
 }

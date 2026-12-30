@@ -1,21 +1,22 @@
 # One command for an app
 
-`quickdraw-ui dev` shows an app while you write it, and brings each change into the page that is open. What you have typed, opened and scrolled there stays. `quickdraw-ui build` makes finished files, for any host. Nobody writes a config file for either of them.
+`quickdraw-ui dev` shows an app while you write it, and brings each change into the page that is open. What you have typed, opened and scrolled there stays. `quickdraw-ui build` makes finished files, for [any host](hosts.md), and `quickdraw-ui start` sends them. Nobody writes a config file for any of these.
 
-They need Node 22 or newer, and [esbuild](https://esbuild.github.io), which your app installs itself. So whoever has a bundler already gets no second one, and goes on with theirs.
+They need Node 22 or newer. The first two also need [esbuild](https://esbuild.github.io), which your app installs itself. So whoever has a bundler already gets no second one, and goes on with theirs.
 
 ## A whole app
 
-These are all files of an app with three pages and a server: 57 lines of code beside its drawing. [Several pages](pages.md) says what stands in there.
+These are all files of an app with three pages and a server: 59 lines of code beside its drawing. [Several pages](pages.md) says what stands in there.
 
-`package.json` has two commands. npm writes the rest of it:
+`package.json` has the commands. npm writes the rest of it:
 
 ```json
 {
   "type": "module",
   "scripts": {
     "dev": "quickdraw-ui dev http://localhost:4000",
-    "build": "quickdraw-ui build"
+    "build": "quickdraw-ui build",
+    "start": "node server.ts"
   }
 }
 ```
@@ -97,19 +98,21 @@ export const app = pages(
 );
 ```
 
-`server.ts` has the dishes, and any other server does as well:
+`server.ts` has the dishes, and sends the finished app. Any other server does as well:
 
 ```ts
 import { createServer } from "node:http";
+import { serve } from "@fitzzero/quickdraw-ui/node";
 
 const dishes = [
   { id: 1, name: "Soup", how: "Cut all of it, and boil it." },
   { id: 2, name: "Pancakes", how: "Stir it, fry it, and turn it once." },
 ];
-createServer(({ url }, response) => {
-  response.writeHead(url === "/api/dishes" ? 200 : 404, { "content-type": "application/json" });
-  response.end(url === "/api/dishes" ? JSON.stringify(dishes) : "{}");
-}).listen(4000);
+const finished = serve("dist");
+createServer((request, response) => {
+  if (request.url === "/api/dishes") response.end(JSON.stringify(dishes));
+  else finished(request, response);
+}).listen(process.env.PORT ?? 4000);
 ```
 
 Then start it, and open the address that it says:
@@ -122,6 +125,8 @@ npm run dev
 
 The server runs in a window of its own, with `node --watch server.ts`. For a file that ends with `.ts`, that has to be Node 22.18 or newer. npm can say that it hasn't run a script of esbuild. That's fine, because nothing here needs it.
 
+**Once it's finished,** `npm run build` makes the files, and with `npm start` the server alone is all that the app needs: http://localhost:4000 has its pages and its dishes. [Where an app runs](hosts.md) goes on from there.
+
 **Install the package before you call it.** In a folder without it, `npx quickdraw-ui` asks npm for another one with that name, and that one isn't ours.
 
 ## What it finds by itself
@@ -133,7 +138,7 @@ Each of these has one place, and by standing there it counts:
 | `src/app.ts` or `app.ts`            | The app: `export const app = pages(…)`.                                                                                                                                                                                                                                                         | Then it's `index.html` alone, for one page without addresses, [as in the README](../README.md#use-it-in-an-app).                |
 | `src/main.ts` or `main.ts`          | What runs first in the browser, for an app that has more to do there than `app.play`.                                                                                                                                                                                                           | `app.play` in the element with the id `app`. While you develop, [`watch(console.warn)`](code.md#while-you-develop) comes along. |
 | `index.html`                        | The HTML around all pages, such as for `lang="de"`. It needs an element with the id `app`, as large as the window. The script comes in by itself.                                                                                                                                               | One is made. Its ground has the color of your look by day and at night, and it names the icons that lie in `public`.            |
-| `public/`                           | Goes out as it is: `robots.txt`, `sw.js`, `site.webmanifest`, and as icons `favicon.svg`, `favicon.ico` and `apple-touch-icon.png`.                                                                                                                                                             | Nothing.                                                                                                                        |
+| `public/`                           | Goes out as it is: `robots.txt`, `sw.js`, `site.webmanifest`, and as icons `favicon.svg`, `favicon.ico` and `apple-touch-icon.png`. Only `_headers` and `_redirects` are [lines of your own for a host](hosts.md#the-two-lists).                                                                | Nothing.                                                                                                                        |
 | `public/board/[id].html`            | A document of its own at `/board/[id]`, beside the pages of the app. What it asks for is built as well, scripts and style sheets, such as `../../src/board.ts`. [The lab](lab.md#what-you-write) is one of these.                                                                               |                                                                                                                                 |
 | `import inter from "./inter.woff2"` | The address of that file, and so it is with a picture, a sound or a film. For TypeScript, one line in a file such as `src/files.d.ts` says so: `declare module "*.woff2" { const address: string; export default address; }`.                                                                   |                                                                                                                                 |
 | `.env`                              | `process.env.PUBLIC_API` in the code. **Only names that begin with `PUBLIC_` or `NEXT_PUBLIC_` get into a page,** because everybody can read them there. All others are nothing in it. What is set outside of the file counts more. `process.env.NODE_ENV` is `"production"` in a finished app. | `undefined`.                                                                                                                    |
@@ -145,13 +150,18 @@ Each of these has one place, and by standing there it counts:
 ## The words of the program
 
 ```
-quickdraw-ui dev [http://localhost:4000]   shows the app, and each change by itself. That address answers what isn't the app's
-  --port 3000                              this port and no other
-  --host                                   also for a phone in the same network, and behind a proxy
-quickdraw-ui build                         makes finished files, in dist/
+quickdraw-ui dev [http://localhost:4000]     shows the app, and each change by itself. That address answers what isn't the app's
+  --port 3000                                this port and no other
+  --host                                     also for a phone in the same network, and behind a proxy
+quickdraw-ui build                           makes finished files, in dist/
+  --to www                                   in this folder
+  --at-most 80                               only when no page needs more KB than that before it works
+quickdraw-ui start [http://localhost:4000]   sends the finished files. That address answers what isn't the app's
+  --port 3000                                this port, and not the one that PORT says
+  --from www                                 out of this folder
 ```
 
-Without `--port`, it's 3000, or the next one that is free.
+Without `--port`, `dev` takes 3000, or the next one that is free. `start` takes the one that `PORT` says, as a host sets it, or 3000, and never another one.
 
 ## When you save a file
 
@@ -163,7 +173,7 @@ Without `--port`, it's 3000, or the next one that is free.
 
 ## The app's own server
 
-`quickdraw-ui dev http://localhost:4000` has your app and your server at one address. So nobody needs CORS, cookies work, and so do sockets and whatever else stays open. What the server gets still has the `Host` that somebody has opened.
+`quickdraw-ui dev http://localhost:4000` has your app and your server at one address. So nobody needs CORS, cookies work, and so do sockets and whatever else stays open. What the server gets still has the `Host` that somebody has opened, and `X-Forwarded-For` says who that is.
 
 This is what an address gets. The first one that fits counts:
 
@@ -175,6 +185,8 @@ This is what an address gets. The first one that fits counts:
 
 When your server is away for a moment, as with `node --watch` after each change, whoever only reads something waits up to five seconds for it.
 
+**A finished app can stand in front of your server in the same way:** `quickdraw-ui start http://localhost:4000`. Each address then gets the same as while you develop.
+
 ## On a phone, or in a cloud workspace
 
 **Without `--host`, only your own computer gets an answer,** and only under `localhost`, `127.0.0.1` or a name that ends with `.localhost`. Otherwise somebody else's page could read your code through a name of its own that leads to you.
@@ -183,19 +195,42 @@ When your server is away for a moment, as with `node --watch` after each change,
 
 ## Finished files
 
-`quickdraw-ui build` puts them into `dist/`, and says how large they are, compressed: `A page needs 66.6 KB, and 29.2 KB come later.`
+`quickdraw-ui build` puts them into `dist/`, and says how large they are, compressed with gzip: `A page needs 67.0 KB, and 29.3 KB come later.` When your pages have files of their own, that's a line for each of them. The first number is what has to come before a page works.
 
-- **`index.html` is for every address of the app.** `404.html` is the same file, because many hosts send that one for whatever they don't have. With any other host, say that it should send `index.html` then.
-- **Everything in `assets` can be kept for good:** `cache-control: public, max-age=31536000, immutable`. What is in a file stands in its name, so with other code it has another one. All else is only right until your next version: `cache-control: no-cache`.
-- **`/api` still leads to your server,** and that's a rule at your host.
-- **`public/board/[id].html` is a file with that name.** Your host has to know that it stands at every such address.
+- **[Where an app runs](hosts.md) says which file belongs to which address,** and what you do with this folder at a host, on Cloudflare, in an image or in your own server.
+- **`quickdraw-ui build --at-most 80` says when a page gets too large.** With one that needs more than 80 KB before it works, it names that page and ends with 1, as with any mistake. So a job on CI is red then.
 - **With a mistake, it says all of them and ends with 1,** and what was in `dist` stays as it was.
-- **It empties `dist` before it writes,** but only when there's an `index.html` in it. If something else lies there, such as a server that you've compiled, it says so and stops. A `.git` in there stays, for whoever publishes the folder with git.
+- **It empties `dist` before it writes,** but only when that is from here. If something else lies there, such as a server that you've compiled, it says so and stops, and `--to www` makes the files in another folder. A `.git` in there stays, for whoever publishes the folder with git.
+- **A build runs each page once, in Node,** because its title goes into its HTML: `start`, `show` and `tab`, but never `follow`. When one of these needs a browser, that HTML has no title until its script runs, and the build says why.
+- **With [quickdraw-core](https://github.com/fitzzero/quickdraw),** no page has the schemas of your contracts, and so none of zod, which is some 90 KB. A page that asks one of them whether something fits hears that it can't, also while you develop. A form can still be checked with zod itself, in a file that no contract imports.
+
+## What may run on a page
+
+Every page has a policy in its HTML. By that, a browser only runs scripts of your app: its files, and those that stood in the HTML when it was built. So what somebody else gets into a page, such as with a name that they have typed, never runs. It's the same while you develop.
+
+Most apps never notice it. In an HTML file of your own, it would stop some things. Then the build says which one that is, and ends with 1:
+
+- **A script of another site,** `<script src="https://…">`. That needs a policy of your own, as below.
+- **Code in an element,** such as `onclick="…"`, or in an address that begins with `javascript:`. Write it into a file or into a `<script>`.
+- **`<base>`, `<object>` and `<embed>`.**
+
+**With a policy of your own, yours counts.** It stands in the head of `index.html`, as a `<meta>`. This one also lets a script of another site run:
+
+```html
+<meta
+  http-equiv="Content-Security-Policy"
+  content="script-src 'self' https://maps.example.com; object-src 'none'; base-uri 'none'"
+/>
+```
+
+- **WebAssembly** needs `'wasm-unsafe-eval'` in there, behind `'self'`.
+- **A `<script>` with code in it** needs its hash, and Chrome says in its console which one that is.
+- **Where your data may come from,** and pictures and letters, ours doesn't say, because only you know that. `connect-src 'self' https://api.example.com` in yours does.
 
 ## What it doesn't do
 
 - **It doesn't start your server.**
 - **A style sheet belongs into an HTML file,** or into your [look](looks.md). Code can't import one, and the program says so.
 - **An app stands at the top of its site,** and not below a folder: its files are at `/assets`.
-- **There is no https** while you develop. For whatever a browser only does with it, `localhost` is as good.
+- **There is no https,** neither while you develop nor from `start`. For whatever a browser only does with it, `localhost` is as good, and a host has its own in front of your app.
 - **On Windows, nobody has tried it.**

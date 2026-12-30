@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join, sep } from "node:path";
 import type { AppNow } from "#node/app-now";
-import type { Behind } from "#node/behind";
+import { AWAY, type Behind } from "#node/behind";
 import { MADE_IN, PUBLIC } from "#node/found";
 import { typeOf } from "#node/types";
 import { CHANGES } from "#web/develop/made";
@@ -81,8 +81,7 @@ export class Develop {
       return undefined;
     }
     if (became === "away") {
-      const body = "Nothing answers there. Is the app's own server running?";
-      return { status: 502, type: "a.txt", body };
+      return { status: 502, type: "a.txt", body: AWAY };
     }
     return page ? { status: 404, type: "a.html", body: page.html } : NOT_FOUND;
   }
