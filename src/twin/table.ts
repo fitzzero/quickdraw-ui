@@ -351,10 +351,11 @@ type Lines = readonly [from: number, to: number];
 /** All that only the whole table knows. Its other rules are those of every box. */
 function tableRules({ cells }: Cells, table: Cell): string {
   const all = [...standingIn(cells, table)];
-  const { before, after } = table.table ?? NO_ROWS;
+  const { before, after, bars: most } = table.table ?? NO_ROWS;
   const lefts = edgesOf(before, ...all.map(({ left }) => left));
   const rights = edgesOf(after, ...all.map(({ right }) => right));
-  const scroller = all.find(({ cell }) => hasBar(cell));
+  // Where none of its rows scrolls, no column has to make room for a bar.
+  const scroller = most > 0 ? all.find(({ cell }) => hasBar(cell)) : undefined;
   const bar = scroller && barAt(all, scroller);
   const linesOf = ({ left, right, bars }: Stood): Lines => {
     const isInside = bar !== undefined && (bars > 0 || right > bar);
