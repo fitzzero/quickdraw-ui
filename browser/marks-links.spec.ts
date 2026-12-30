@@ -1,35 +1,17 @@
 // A link in a text: where it leads and what it calls, for each hand and key, and that nothing else in its text or its row hears of
 // that. It's the browser's own `<a>`, whoever draws the page.
 import { expect, type Locator, type Page, test } from "playwright/test";
-import type { App, How, State } from "./marks-links-app";
+import type { How, State } from "./marks-links-app";
+import { heard, linkTo, open, play, said, set, type Shown, SIZE } from "./marks-links-page";
 import { photoOf } from "./pictures";
-import { runApp } from "./run-app";
 import { nothingFor, quiet } from "./waits";
 
-type Shown = Window & { app: App };
-const [WIDE, HIGH] = [400, 640];
+const [WIDE, HIGH] = SIZE;
 test.use({ viewport: { width: WIDE, height: HIGH } });
-test.beforeEach(async ({ page }) => {
-  page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
-  await runApp(page, "marks-links-app.ts", [WIDE, HIGH], true);
-});
+test.beforeEach(({ page }) => open(page));
 test.afterEach(async ({ page }) => {
-  expect(await page.evaluate(() => (window as unknown as Shown).app.said)).toEqual([]);
+  expect(await said(page)).toEqual([]);
 });
-
-async function play(page: Page, how: How = {}): Promise<void> {
-  await page.evaluate((to) => (window as unknown as Shown).app.play(to), how);
-  if (!how.isPlain) {
-    await expect(page.locator("canvas")).toBeVisible();
-  }
-  await quiet(page);
-}
-const set = (page: Page, change: Partial<State>): Promise<void> =>
-  page.evaluate((to) => (window as unknown as Shown).app.set(to), change);
-/** What code has heard, and where the app has gone by itself. */
-const heard = (page: Page): Promise<readonly string[]> =>
-  page.evaluate(() => (window as unknown as Shown).app.heard);
-const linkTo = (page: Page, name: string): Locator => page.getByRole("link", { name, exact: true });
 
 /** Whoever draws the page, it does the same. */
 function always(name: string, use: (page: Page, how: How) => Promise<void>): void {
@@ -153,6 +135,37 @@ always("a text that one can press as a whole hears nothing of a link in it", asy
   await ask.click();
   await page.getByText("The plan, or").click({ position: { x: 5, y: 8 } });
   expect(await heard(page)).toEqual(["ask", "card"]);
+});
+
+test("a press calls the function of the link that one sees, also when code says other words by now", async ({
+  page,
+}) => {
+  await play(page);
+  // A row that shows more than its item isn't made anew when only that changes.
+  await page.evaluate(() => {
+    const { app } = window as unknown as Shown;
+    const { words, link } = app.make;
+    const all = Object.assign(window, { canEdit: true });
+    const row = {
+      id: 1,
+      get says() {
+        const report = link("Report", app.tell("report"));
+        return all.canEdit
+          ? words("Low tide ", link("Edit", app.tell("edit")), " ", report)
+          : words("Low tide ", report);
+      },
+    };
+    app.set({ lines: [row] });
+    all.canEdit = false;
+    app.set({ note: "Nobody can edit any more" });
+  });
+  await expect(page.getByRole("listitem")).toHaveText("Low tide Edit Report");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Report" }).click();
+  expect(await heard(page)).toEqual(["edit", "report"]);
+  // That's a mistake in the app, and `watch` says so.
+  expect(await said(page)).toEqual([expect.stringContaining("would look different by now")]);
+  await page.evaluate(() => (window as unknown as Shown).app.said.splice(0));
 });
 
 test("while a link in a row is held down, only that one looks like it", async ({ page }) => {
@@ -419,45 +432,6 @@ test("no address runs anything, whoever has written it and however", async ({ pa
   expect(found.bad).toEqual([]);
   expect(found.count).toBeGreaterThan(300);
 });
-
-test("a page that a build has written leads where code says by now, and nobody writes the rest of it anew", async ({
-  page,
-}) => {
-  await page.evaluate(() => {
-    const { app } = window as unknown as Shown;
-    app.write();
-    const { words, link } = app.make;
-    app.set({ heading: words("All about ", link("the picnic", "/plans/9")) });
-  });
-  const picnic = linkTo(page, "the picnic");
-  await expect(picnic).toHaveAttribute("href", "/plans/7");
-  const before = await picnic.elementHandle();
-  await picnic.focus();
-  await play(page);
-  await expect(picnic).toHaveAttribute("href", "/plans/9");
-  await expect(picnic).toBeFocused();
-  expect(await picnic.evaluate((one, other) => one === other, before)).toBe(true);
-});
-
-for (const tag of ["b", "font"]) {
-  test(`what an extension has made of the words before our code came stays, with <${tag}>`, async ({
-    page,
-  }) => {
-    await page.evaluate((name) => {
-      const { app } = window as unknown as Shown;
-      app.write();
-      const text = [...document.querySelectorAll("#app p")].find(
-        ({ textContent }) => textContent === "Nothing new",
-      );
-      if (text) {
-        text.innerHTML = `<${name}>Not</${name}>hing <${name}>ne</${name}>w`;
-      }
-    }, tag);
-    await play(page, { isPlain: true });
-    const text = page.locator("#app p", { hasText: "Nothing new" });
-    expect(await text.innerHTML()).toBe(`<${tag}>Not</${tag}>hing <${tag}>ne</${tag}>w`);
-  });
-}
 
 test("in colors of somebody's own and on paper, one still sees that it's a link", async ({
   page,

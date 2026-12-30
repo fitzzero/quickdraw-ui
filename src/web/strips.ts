@@ -257,9 +257,11 @@ function joinsIn(
 ): Joins {
   const isRead = (at: number): boolean => RIGHT_TO_LEFT.test(words[at] ?? "");
   const joins = new Set<number>();
+  /** Which strip ends at a letter. When two do, it's the first one: the other one has no letters. */
+  const ends = new Map([...strips].reverse().map((one) => [one.to, one]));
   for (const next of strips) {
     const { from: at } = next;
-    const last = strips.find(({ to }) => to === at);
+    const last = ends.get(at);
     if (last && isRead(at - 1) && isRead(at)) {
       // What they do at their other ends is another matter.
       const least = (strip: Strip, here: readonly number[], other: number): number =>

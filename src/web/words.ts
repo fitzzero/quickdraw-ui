@@ -42,16 +42,22 @@ export function saysOnly(element: Element, words = "", marks?: OwnWords): boolea
     ? playerOf(marks).isIn(home, marks)
     : childElementCount === 0 && plain(textContent ?? "") === plain(words);
 }
+/** Whether an element such as ours ends in the middle of a word. Nobody but an extension does that, or hardly ever. */
+const cutsWords = (home: Element): boolean =>
+  [...home.querySelectorAll(OURS)].some(
+    ({ textContent, nextSibling }) =>
+      /[\p{L}\p{N}]$/u.test(textContent ?? "") &&
+      /^[\p{L}\p{N}]/u.test(nextSibling?.textContent ?? ""),
+  );
 /**
  * Whether others have put elements into the words of a box. They can also be such as ours: with some extensions, each word begins with a
- * few bold letters. Then the words are still the same, and in those of an older build, that's hardly so.
+ * few bold letters. All others like that are from when a build has written the page. By now, the same words can be plain ones.
  */
 export function isMixed(element: Element, words = ""): boolean {
   const home = homeOf(element);
-  const { childElementCount, textContent } = home;
   return (
     home.querySelector(`:not(${OURS})`) !== null ||
-    (childElementCount > 0 && plain(textContent ?? "") === plain(words))
+    (cutsWords(home) && plain(home.textContent ?? "") === plain(words))
   );
 }
 /** As a browser reads them: it knows only one end of a line, and no letter with the number 0. */

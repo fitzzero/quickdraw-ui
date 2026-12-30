@@ -63,8 +63,8 @@ export class Foreign {
     return !isSaid || saysOnly(element, part.words[at], part.marks[at]);
   }
   /**
-   * Whether others have put elements into the words of a page. Only other words can also be those of an older build, and then
-   * ours are right. A translator that writes into ours does it again when they change.
+   * Whether others have put elements into the words of a page. Other words or other marks alone can also be those of an older build, and
+   * then ours are right. A translator that writes into ours does it again when they change.
    */
   private isMixed(part: Part): boolean {
     const { twin } = this.shown;

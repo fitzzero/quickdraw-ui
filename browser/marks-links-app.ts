@@ -1,5 +1,5 @@
-// The app for marks-links.spec.ts: a talk with links in its words, and a page that they lead to. How it goes there and back is what
-// docs/pages.md says.
+// The app for marks-links.spec.ts and marks-ahead.spec.ts: a talk with links in its words, and a page that they lead to. How it goes
+// there and back is what docs/pages.md says.
 import {
   bold,
   code,

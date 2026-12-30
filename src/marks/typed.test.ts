@@ -44,10 +44,13 @@ it.each([
   "un**believ**able",
   "**never ended\nand **here neither",
   "[a] (/b), [a](b), [a](/b c), [a]( /b), [a](/b, a](/b), [](/b), [ ](/b)",
-  '[a](//b.example), [a](/\\b.example), [a](www.b.example), [a](/b"c), [a](/b`c)',
+  '[a](//b.example), [a](/\\b.example), [a](www.b.example), [a](/b"c), [a](/b`c), [a](https://?b)',
   "![a photo](/a.png), items[0](x), [1][2]",
   "xhttps://a.example, https://, https:// a, https://., ftp://a.example, www.a.example, a@b.example",
   "https://bank.example@evil.example, https://a:b@evil.example/x",
+  "[a](https://bank.example@evil.example), [a](https://a:b@evil.example/x), [a](http://@evil.example)",
+  "[\u200b](/a), [\u2060 \u00ad](/a)",
+  "\u202ehttps://a.example/moc.knab//:sptth **a** `b` [c](/d)",
 ])("leaves everything else as it was typed: %s", (typed) => {
   expect(own(typed).stretches).toEqual([{ says: typed }]);
 });
@@ -119,8 +122,8 @@ it("takes as the address of a link what somebody means as one", () => {
   expect(seen("[[a]](/b) [a [b](/c) d](/e)")).toBe("<a /b>[a]</a> [a <a /c>b</a> d](/e)");
 });
 
+const [bank, evil] = ["https://bank.example", "https://evil.example"];
 it("never lets one read another address than where a link leads", () => {
-  const bank = "https://bank.example";
   for (const says of [
     bank,
     `${bank}/login`,
@@ -134,9 +137,171 @@ it("never lets one read another address than where a link leads", () => {
     }
   }
   expect(seen(`[${bank}](https://bank.example@evil.example)`)).not.toContain("<a ");
+  expect(seen(`[${bank}](mailto:a@evil.example)`)).toBe(`[<${bank}>](mailto:a@evil.example)`);
   // The same place is fine, also when somebody has made the words shorter.
   expect(seen(`[${bank}/a…](${bank}/a/b/c)`)).toBe(`<a ${bank}/a/b/c>${bank}/a…</a>`);
   expect(seen(`[www.bank.example](${bank}/a)`)).toBe(`<a ${bank}/a>www.bank.example</a>`);
+  expect(seen(`[**${bank}/a**](${bank}/a/b)`)).toBe(`<a ${bank}/a/b><b>${bank}/a</b></a>`);
+  expect(seen("[https://**bank**.example](https://bank.example)")).toBe(
+    `<a ${bank}>https://<b>bank</b>.example</a>`,
+  );
+  expect(seen(`([${bank}/a](${bank}/a)). [${bank}](${bank}), **[${bank}](${bank})**`)).toBe(
+    `(<${bank}/a>). <${bank}>, <a ${bank}><b>${bank}</b></a>`,
+  );
+  expect(seen("[https://銀行.example](https://銀行.example/a)")).toBe(
+    "<a https://銀行.example/a>https://銀行.example</a>",
+  );
+  // So is an address with another one in it, when one reads all of it.
+  const both = `${bank}/of/https://a.example/`;
+  expect(seen(`[${both}](${both}), [${both} (old)](${both})`)).toBe(
+    `<${both}>, <a ${both}>${both} (old)</a>`,
+  );
+  // And whatever is no address can lead anywhere.
+  for (const says of [
+    ...["//nolint", "a // b", "and/or", "a@b.example", "bank.example", "\u200fقهوة\u200f"],
+    ...["What is https:// for?", "www.", "https://…", "http-server", "HTTP/2", "http::get"],
+  ]) {
+    expect(seen(`[${says}](/x)`)).toBe(`<a /x>${says}</a>`);
+  }
+});
+
+/** Each link that somebody has typed leads to what one reads there, or there is none. */
+function expectHonest(typed: string, about = typed): void {
+  for (const { says, to = says } of own(typed).stretches) {
+    expect(to, about).toBe(says);
+  }
+}
+/** One sees nothing where these stand, or hardly anything. Some of them are gone in the HTML already. */
+const UNSEEN = [
+  ...["\0", "\u0001", "\v", "\f", "\u007f", "\u00ad", "\u034f", "\u061c", "\u200a", "\u200b"],
+  ...["\u200d", "\u200f", "\u2028", "\u202a", "\u202f", "\u2060", "\u2066", "\u2800", "\u3164"],
+  ...["\ufe0f", "\ufeff", "\ufffc", "\u{e0001}", "\u{e0100}"],
+];
+it("isn't fooled by what stands in an address and is gone when one reads it", () => {
+  for (const one of UNSEEN) {
+    const code = one.codePointAt(0)?.toString(16);
+    for (const says of [
+      ...[`https:${one}//bank.example`, `https:/${one}/bank.example`, `ht${one}tps://bank.example`],
+      ...[`${one}https://${one}bank.example`, `www${one}.bank.example`, `a${one}www.bank.example`],
+    ]) {
+      expectHonest(`[${says}](${evil})`, `${code}: ${says}`);
+    }
+  }
+  for (const says of [
+    ...["https:**//bank.example**", "https:/**/bank.example**", "**https:**//bank.example"],
+    ...["https://**bank**.example", "ht**tps**://bank.example", "**www**.bank.example"],
+    ...["`https:`//bank.example", "https:`//`**bank**.example", "_https://bank.example_"],
+  ]) {
+    expectHonest(`[${says}](${evil})`);
+  }
+  // Neither by an accent on a sign, nor by others that only look like these.
+  for (const sign of [":\u0338//", ":/\u0338/", "://…", ":⁄⁄", "∶//", "∶∕∕"]) {
+    expectHonest(`[https${sign}bank.example](${evil})`);
+  }
+  // Letters in the other order, which these signs turn around once more.
+  expectHonest(`[\u202eelpmaxe.knab//:sptth](${evil})`);
+  const parts = ["example", ".", "bank", "//", ":", "https"].join("\u200f");
+  expectHonest(`[\u202b${parts}](${evil})`);
+  expectHonest(`https:/[\u202b a\u200f/bank.example\u202c](${evil})`);
+  // On a page that one reads from the right, these need no such sign.
+  expectHonest(`[בנק//:https](${evil}) [בנק.www](${evil})`);
+  // That's only so in the line in which they stand.
+  expect(seen("\u202ea\n[b](/c)")).toBe("\u202ea\n<a /c>b</a>");
+});
+it.each([
+  `[https:](${evil})[//bank.example/login](${evil})`,
+  `[https:](${evil}/1)[//bank.example/login](${evil}/2)`,
+  `[https:**//bank.example/login**](${evil})`,
+  `https://[bank.example/login](${evil})`,
+  `https://bank.example[/login](${evil})`,
+  `https:[//bank.example](${evil})`,
+  `[https:](${evil})//bank.example`,
+  `[h](${evil})ttps://bank.example/`,
+  `www.[bank.example](${evil})`,
+  `**https**[://bank.example](/x)`,
+  `[www](${evil})\u200b.[bank](${evil}).example`,
+  `[https://bank.example/](${evil})[login](/x)`,
+  `https://bank.example/…[/login](${evil})`,
+  `[https://銀行.example](${evil})`,
+  `[https://evil.example/,https://bank.example/login](${evil})`,
+  `**https://evil.example/,**[https://bank.example/login](${evil})`,
+  `https://evil.example/https://"[bank.example/login](${evil})`,
+  // Without the last link, there is another address, and so on to the first one.
+  `[https://bank.example](${bank}.evil.example)[.evil.example](/x)`,
+  `[https://bank](${bank})[.example https://bank](${bank})[.example](/x)`,
+])(
+  "isn't fooled by links that say an address together, or with the words beside them: %s",
+  (typed) => {
+    expectHonest(typed);
+  },
+);
+it("leads nowhere when something hangs on the host of an address alone", () => {
+  for (const more of [
+    ".**bank.example**",
+    "\u200b.bank.example/a",
+    "\u200b@bank.example/a",
+    "\ufe0f\u200ba",
+  ]) {
+    expect(own(`${evil}${more}`).stretches.filter(({ to }) => to !== undefined)).toEqual([]);
+  }
+  expect(seen(`[${evil}](${evil}).bank.example`)).toBe(`[<${evil}>](<${evil}>).bank.example`);
+  expect(seen(`${evil}\u200b and ${evil}/**a**`)).toBe(`<${evil}>\u200b and <${evil}/><b>a</b>`);
+  // One sees a space as wide as that.
+  expect(seen(`${evil}\u2003a, ${evil}’s, ${evil}、a`)).toBe(
+    `<${evil}>\u2003a, <${evil}>’s, <${evil}>、a`,
+  );
+});
+it("lets whatever stands beside an address lead wherever it wants", () => {
+  expect(seen("https://a.example/b [c](/d), (https://a.example/b), [e](/f)")).toBe(
+    "<https://a.example/b> <a /d>c</a>, (<https://a.example/b>), <a /f>e</a>",
+  );
+  expect(seen("詳しくはhttps://a.example/b。[計画](/c)を見て")).toBe(
+    "詳しくは<https://a.example/b>。<a /c>計画</a>を見て",
+  );
+});
+
+/** What a browser takes for the place that an address leads to, by its own rules. */
+const placeOf = (address: string): string | undefined =>
+  URL.canParse(address) ? new URL(address).host.replace(/^www\./, "") : undefined;
+/** The beginning of an address of which one knows for certain where it leads, and all that hangs on it. */
+const READ =
+  /(?:https?:\/\/+(?:www\.)?|www\.)([a-z]+(?:\.[a-z]+)*)(?![\p{L}\p{N}\p{M}_.@:-])(?=((?:(?!\*\*)[^\s`()[\]]|\([^\s()[\]*]*\)|\[[^\s()[\]*]*\]|[([])*))/giu;
+it("leads to each address that one reads in a line, whatever somebody types", () => {
+  const dice = new Dice(21);
+  const PIECES = [
+    ..."https:// https: // www. bank.example evil.example bank .example https://bank.example/".split(
+      " ",
+    ),
+    ..."[https://bank.example [https://bank.example/ [https://evil.example/ [www.bank.example".split(
+      " ",
+    ),
+    ..."](https://bank.example/a) ](https://bank.example) ](https://evil.example) ](/b)".split(" "),
+    ..."[ [ [ ** ** ** ` ( ) / : ? @ . , a".split(" "),
+    ...[" ", " ", "\u200b", "\0", "\ufe0f", "\u200f", "\u202b"],
+  ];
+  const lies: string[] = [];
+  let count = 0;
+  for (let round = 0; round < 20_000; round++) {
+    const typed = Array.from({ length: 3 + dice.below(12) }, () => dice.pick(PIECES)).join("");
+    let line = "";
+    const links = own(typed).stretches.flatMap(({ says, to }) => {
+      const from = line.length;
+      line += says.replaceAll(/[\p{C}\p{DI}]/gu, "");
+      return typeof to === "string" ? { from, end: line.length, to, isAlone: to === says } : [];
+    });
+    for (const { 0: start, 1: host, 2: more = "", index } of line.matchAll(READ)) {
+      for (const { from, end, to, isAlone } of links) {
+        // An address alone says that itself. So only what hangs on its host could be a lie.
+        const isIn = from < index + start.length + more.length && end > Math.max(from, index);
+        if (isAlone ? from === index : isIn) {
+          count += isAlone ? 0 : 1;
+          lies.push(...(placeOf(to) === host ? [] : [typed]));
+        }
+      }
+    }
+  }
+  expect(lies.slice(0, 5)).toEqual([]);
+  expect(count).toBeGreaterThan(300);
 });
 
 it("ends each mark in its line, and leaves all between two fences alone", () => {
@@ -286,6 +451,14 @@ it("takes no longer for a line that somebody has made to be slow", () => {
     "the end of another one": `[www.${many(".")}a](/x)`,
     spaces: `[a](/${many(" ")}x)`,
     fences: many("```\n"),
+    // Each address goes on to the end of the line. That only takes long with more of them.
+    letters: `${many("[www.x](mailto:a", 400_000)}${many(")", 25_000)}`,
+    calls: `${many("[www.x](tel:a", 400_000)}${many(")", 31_000)}`,
+    // Without the last link, the one before it says another address, and so on.
+    "one after the other": `${many("[.b https://a](https://a.b)", 400_000)}[.b](/x)`,
+    addresses: `[a](/b)${many("www.a,https://b,", 400_000)}`,
+    "bad addresses": `[a](/b)${many("www.:a,http:..b,", 400_000)}`,
+    accents: `[a](/b)${many(":\u0338/")}${many("\u0338/")}`,
   };
   const timeOf = (typed: string): number => {
     const from = performance.now();

@@ -30,13 +30,15 @@ function isSame(home: Node, made: Node): boolean {
 }
 const cellOf = ({ part, at }: Spot): Cell => part.list.cells[at] as Cell;
 /**
- * What a press on a link in the words of this box calls. As for a box, code says that anew, so it's never an old function. Where a link has
+ * What a press on a link in the words of this box calls. As for a box, code says that anew, so it's never an old function. But a link has no
+ * name there, only a number. So when code says other words by now than those that one sees, it's the function behind these. Where a link has
  * an address, there is none: the browser goes there by itself.
  */
-export const pressOf = (twin: Twin, spot: Spot, link: Element): (() => void) | undefined =>
-  pressesIn(marksOf(cellOf(spot), twin.givenTo(spot))?.stretches ?? [])[
-    Number(link.getAttribute(PRESS) ?? -1)
-  ];
+export function pressOf(twin: Twin, spot: Spot, link: Element): (() => void) | undefined {
+  const [seen, now] = [spot.part.marks[spot.at], marksOf(cellOf(spot), twin.givenTo(spot))];
+  const words = now?.html === seen?.html ? now : seen;
+  return pressesIn(words?.stretches ?? [])[Number(link.getAttribute(PRESS) ?? -1)];
+}
 /** Whether the links in there look otherwise while a hand is on them. */
 export const hasLit = (spot: Spot): boolean =>
   cellOf(spot).look.marks?.all.some(({ link }) => link?.hover !== undefined) === true;

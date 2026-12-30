@@ -128,7 +128,7 @@ const says = marked("See [the plan](/plans/7) or `bun dev`. **Today**, at https:
 
 - **It knows four marks:** `**bold words**`, `` `a bit of code` ``, `[words](address)`, and an address alone that begins with `https://` or `http://`. Everything else stays as it was typed, also headings, lists, and the lines between two fences of ` ``` `.
 - **Only what is certain is a mark.** Nothing in code is read any further. One that isn't closed in its line stays as it is, so an answer can come in letter by letter. And `x**2 + y**2`, `f(**all)` and ``don`t`` are no marks.
-- **One reads where a link leads.** When its words name another place, as in `[https://bank.example](https://other.example)`, it stays as it was typed.
+- **Where one reads an address, a link leads to that site.** With another address in its words, as in `[https://bank.example](https://other.example)`, it stays as it was typed. The same goes for several links that say an address together, and for a link with the words beside it. An address is what begins with `https://`, `http://` or `www.`. Any other words can lead anywhere: `[bank.example](https://other.example)` is a link like all others, and only the browser shows where it leads.
 - **Keep what somebody has typed in your state,** and let the row make the words: `Says: marked(message.says)`. So they can still change it, and nobody hears their own message.
 
 ## Pictures
