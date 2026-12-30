@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// The program of this package: `quickdraw-ui dev` and `quickdraw-ui build`. What it does stands in src/node. Here, it only finds the app's
-// own copy of this package, and esbuild, which nothing else in the package needs.
+// The program of this package: `quickdraw-ui dev`, `quickdraw-ui build` and `quickdraw-ui start`. What it does stands in src/node. Here, it
+// only finds the app's own copy of this package, and esbuild, which nothing else in the package needs.
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -31,6 +31,7 @@ const own = fileURLToPath(new URL("../package.json", import.meta.url));
 /** In a repository with several apps, this program can have come with another one of them. */
 const home = dirname(find(process.cwd(), "@fitzzero/quickdraw-ui/package.json") ?? own);
 
+/** Only whoever builds something asks for it. So an image with a finished app needs none. */
 function findEsbuild() {
   const path = find(process.cwd(), "esbuild") ?? find(home, "esbuild");
   if (path === undefined) {
@@ -44,11 +45,10 @@ function findEsbuild() {
   }
   return esbuild;
 }
-const esbuild = findEsbuild();
 
 /** From GitHub, the package is TypeScript as somebody has written it, and Node reads none of that inside of node_modules. */
 async function fromSource() {
-  const { outputFiles } = await esbuild.build({
+  const { outputFiles } = await findEsbuild().build({
     ...{ entryPoints: [join(home, "src/node/program.ts")], absWorkingDir: home },
     ...{ bundle: true, write: false, platform: "node", format: "esm" },
     // It finds other files of the package from there.
@@ -60,5 +60,5 @@ const made = join(home, "dist/node/program.js");
 const { run } = existsSync(made) ? await import(pathToFileURL(made).href) : await fromSource();
 const { version } = JSON.parse(readFileSync(join(home, "package.json"), "utf8"));
 process.exitCode = await run({
-  ...{ esbuild, version, folder: process.cwd(), words: process.argv.slice(2) },
+  ...{ esbuild: findEsbuild, version, folder: process.cwd(), words: process.argv.slice(2) },
 });

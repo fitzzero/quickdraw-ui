@@ -2,8 +2,9 @@
 // source, it gets by the name that a build has given to that.
 import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
+import { hasPolicy, policyFor, refuseStopped, withoutRemarks } from "#node/again";
 import { MAIN, Mistake } from "#node/esbuild";
-import { type Found, PUBLIC } from "#node/found";
+import { type Found, MADE_IN, PUBLIC } from "#node/found";
 
 /** The color of the ground by day, and at night. */
 export type Ground = readonly [day: string, night: string];
@@ -108,26 +109,69 @@ export const withAddresses = (
   });
 
 /** Where this is in the HTML, but not in a remark. */
-const placeOf = (html: string, what: RegExp): number =>
-  html.replaceAll(/<!--[\s\S]*?-->/g, (remark) => " ".repeat(remark.length)).search(what);
+const placeOf = (html: string, what: RegExp): number => withoutRemarks(html).search(what);
 const withAt = (html: string, more: string, at: number): string =>
   at < 0 ? html + more : html.slice(0, at) + more + html.slice(at);
 /** Puts something into the head, before whatever is a script there. */
 export const withFirst = (html: string, first: string): string =>
   withAt(html, first, placeOf(html, /<script\b|<\/head\b|<body\b|<div\b/i));
+const HEAD_ENDS = /<\/head\b|<body\b|<div\b/i;
+/** The HTML with this in the browser's tab. A picture in the page can have a title as well, and that one stays. */
+export function withTitle(html: string, title: string): string {
+  const says = `<title>${title.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</title>`;
+  const [at, end] = [placeOf(html, /<title\b/i), placeOf(html, HEAD_ENDS)];
+  if (at < 0 || (end >= 0 && end < at)) {
+    return withLast(html, `  ${says}\n  `);
+  }
+  return html.slice(0, at) + html.slice(at).replace(/<title\b[^>]*>[\s\S]*?<\/title>/i, () => says);
+}
 /** Puts something at the end of the head. */
 export const withLast = (html: string, last: string): string =>
-  withAt(html, last, placeOf(html, /<\/head\b|<body\b|<div\b/i));
+  withAt(html, last, placeOf(html, HEAD_ENDS));
 
+/** Behind what says how to read this file, and in front of all that is loaded or runs. */
+function firstPlace(html: string): number {
+  const all = withoutRemarks(html);
+  const [begin = ""] =
+    /^\s*(?:<!doctype[^>]*>)?\s*(?:<html\b[^>]*>)?\s*(?:<head\b[^>]*>)?/i.exec(all) ?? [];
+  // A browser only looks for this one among the first 1024 letters.
+  const letters = /<meta\s[^>]*\bcharset\b[^>]*>/i.exec(all);
+  const loads = all.search(/<(?:script|link|style|body|div)\b|content-security-policy/i);
+  return letters && (loads < 0 || letters.index < loads)
+    ? letters.index + letters[0].length
+    : begin.trimEnd().length;
+}
+/**
+ * The HTML with a policy in front of everything else, and behind that these lines, when a file can be missing that a build has made. One
+ * that has a policy of its own keeps it, and then the lines come before that. And without any script, it stays to the letter.
+ */
+export function guarded(html: string, again = ""): string {
+  const isMade = html.includes(`"/${MADE_IN}/`);
+  if (!isMade && placeOf(html, /<script\b/i) < 0) {
+    return html;
+  }
+  const at = firstPlace(html);
+  const lines = isMade && again !== "" ? `\n    <script>${again}</script>` : "";
+  const all = withAt(html, lines, at);
+  const policy = `\n    <meta http-equiv="Content-Security-Policy" content="${policyFor(all)}" />`;
+  return hasPolicy(html) ? all : withAt(all, policy, at);
+}
+
+/** An HTML as somebody has written it. A browser reads each end of a line as one letter, and counts it like that. */
+const read = (folder: string, file: string): string =>
+  readFileSync(join(folder, file), "utf8").replaceAll(/\r\n?/g, "\n");
 /** What the HTML files of an app ask for. What its pages begin with isn't in there, because an HTML can also leave that to us. */
 export function askedIn({ folder, app, main, html, documents }: Found): readonly string[] {
-  const read = (file: string): string => readFileSync(join(folder, file), "utf8");
   const isOurs = html !== undefined && app !== undefined && main === undefined;
-  if (isOurs && !/\sid\s*=\s*(?:"app"|'app'|app(?=[\s>/]))/i.test(read(html))) {
+  if (isOurs && !/\sid\s*=\s*(?:"app"|'app'|app(?=[\s>/]))/i.test(read(folder, html))) {
     throw new Mistake('the pages need an element with id="app"', html);
   }
   const files = [...(html === undefined ? [] : [html]), ...documents.map(({ entry }) => entry)];
-  const all = files.flatMap((file) => sourcesIn(read(file), file, folder));
+  const all = files.flatMap((file) => {
+    const text = read(folder, file);
+    refuseStopped(text, file);
+    return sourcesIn(text, file, folder);
+  });
   return [...new Set(all.filter((file) => app === undefined || file !== main))];
 }
 /** What one has to know for the HTML of an app. */
@@ -148,7 +192,7 @@ export function htmlOf(of: string, { found, ground, at }: Around): string {
   const text =
     file === undefined
       ? usualHtml(folder, ground)
-      : withAddresses(readFileSync(join(folder, file), "utf8"), file, folder, addressOf);
+      : withAddresses(read(folder, file), file, folder, addressOf);
   return first === undefined || text.includes(`"${first}"`)
     ? text
     : withLast(text, `  <script type="module" src="${first}"></script>\n  `);

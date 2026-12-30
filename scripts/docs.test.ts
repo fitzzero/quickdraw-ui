@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 import ts from "typescript";
@@ -152,7 +152,7 @@ describe("the app with several pages", () => {
     const { scripts } = JSON.parse(files["package.json"] ?? "") as { scripts: Paths };
     const { bin } = JSON.parse(read("package.json")) as { bin: Paths };
     const programs = Object.values(scripts).map((line) => line.split(" ")[0] ?? "");
-    expect([...new Set(programs)]).toEqual(Object.keys(bin));
+    expect([...new Set(programs)]).toEqual([...Object.keys(bin), "node"]);
     expect(Object.values(bin).filter((path) => !PACKED.includes(path))).toEqual([]);
   });
 });
@@ -331,6 +331,10 @@ describe("the code on a page", () => {
          }),
        });`,
     ],
+    "docs/hosts.md": [
+      "demo/dinner",
+      "declare const app: { readonly use: (sends: ReturnType<typeof serve>) => void };",
+    ],
     "docs/short-text.md": [
       "demo/board",
       `import { writeFileSync } from "node:fs";
@@ -491,6 +495,7 @@ describe("an app outside of this repository", () => {
        import { type Board, openBoard } from "@fitzzero/quickdraw-ui/web/board";
        import { type Now, type Page, pages } from "@fitzzero/quickdraw-ui/web/pages";
        import { type Tried, tryPage } from "@fitzzero/quickdraw-ui/web/try";
+       import { serve } from "@fitzzero/quickdraw-ui/node";
        import Drawing from "./drawing";
        export const [wire, room, read] = [alone(), new Room(undefined, Date.now), readText("")];
        export const talks = new TalkRoom(room, Date.now);
@@ -507,6 +512,7 @@ describe("an app outside of this repository", () => {
        export const says = [marked("**Gone.**"), words("Gone. ", undo)];
        export const shown = (one: Playing, board: Board, tried: Tried) => [one.place(), board.where(""), tried.at()];
        export const shows = [play, openBoard, tryPage];
+       export const pagesIn = (folder: string) => serve(folder);
        const show = () => page;
        export const [dish, nowhere]: [Page<{ me?: string }, "/dish/[id]">, Page<{ me?: string }>] = [{ tab: "", show }, { tab: "", show }];
        export const app = pages({ "/dish/[id]": dish }, { nowhere, skin: bones });
@@ -517,7 +523,8 @@ describe("an app outside of this repository", () => {
     const how = { moduleResolution: ts.ModuleResolutionKind.Bundler, declaration: true };
     const program = ts.createProgram([file], {
       ...{ ...options, ...how, target: ts.ScriptTarget.ES2022 },
-      ...{ strict: true, types: [], outDir: join(home, "out") },
+      ...{ strict: true, types: ["node"], typeRoots: [resolve("node_modules/@types")] },
+      outDir: join(home, "out"),
     });
     const said = ts.getPreEmitDiagnostics(program).map(({ messageText }) => messageText);
     expect(said).toEqual([]);

@@ -1,8 +1,15 @@
 // The app's own server behind ours, with two real servers.
 import { once } from "node:events";
-import { createServer, type IncomingMessage, request as ask, type Server } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  request as ask,
+  type Server,
+  type ServerResponse,
+} from "node:http";
 import { type AddressInfo, connect, type Socket } from "node:net";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { promisify } from "node:util";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { behind } from "#node/behind";
 
 const listen = async (server: Server, port = 0): Promise<number> => {
@@ -89,7 +96,8 @@ async function says(
   body = "",
 ): Promise<Said> {
   const asked = ask({ port, host: "127.0.0.1", method, path, headers });
-  asked.end(body);
+  // The answer can be there before all of that is sent. When the test ends then, this line breaks, and that's no mistake.
+  asked.on("error", () => undefined).end(body);
   const [answer] = (await once(asked, "response")) as [IncomingMessage];
   let text = "";
   for await (const part of answer) {
@@ -162,7 +170,8 @@ it("each request has a line of its own, because one that is kept breaks when tha
   expect(opened).toBe(3);
 });
 it("a line on which something comes bit by bit is open at once", async () => {
-  const asked = ask({ port, host: "127.0.0.1", path: "/lines" }).end();
+  const asked = ask({ port, host: "127.0.0.1", path: "/lines" });
+  asked.on("error", () => undefined).end();
   const [answer] = (await once(asked, "response")) as [IncomingMessage];
   expect(answer.headers["content-type"]).toBe("text/event-stream");
   lines[0]?.("data: 1\n\n");
@@ -183,10 +192,77 @@ it("a GET waits for a server that starts again, and whatever somebody sends goes
   end(theirs);
   expect(await says("GET", "/api/dishes")).toMatchObject({ status: 502, text: "ours: away" });
 });
+describe("a server that answers before it has read everything", () => {
+  /** More than any line takes at once. */
+  const MUCH = "0123456789".repeat(400_000);
+  const instead = async (
+    listener: (request: IncomingMessage, response: ServerResponse) => void,
+  ) => {
+    end(theirs);
+    theirs = createServer(listener);
+    await listen(theirs, at);
+  };
+  it("still says why, also when it closes its line right after that", async () => {
+    const closes: readonly ((request: IncomingMessage, response: ServerResponse) => void)[] = [
+      (_, response) => response.writeHead(413, { connection: "close" }).end("too much"),
+      ({ socket }, response) =>
+        response.writeHead(413, { connection: "close" }).end("too much", () => socket.destroy()),
+      ({ socket }, response) =>
+        response
+          .writeHead(413, { connection: "close" })
+          .end("too much", () => socket.resetAndDestroy()),
+      // And one that reads on.
+      (request, response) => {
+        request.resume();
+        response.writeHead(413).end("too much");
+      },
+    ];
+    for (const listener of closes) {
+      await instead(listener);
+      expect(await says("POST", "/up", {}, MUCH)).toMatchObject({ status: 413, text: "too much" });
+    }
+    // One that says nothing at all is away.
+    await instead(({ socket }) => socket.destroy());
+    expect(await says("POST", "/up", {}, MUCH)).toMatchObject({ status: 502, text: "ours: away" });
+  });
+  it("nobody stays on the line when it breaks off, and whoever has sent it goes away", async () => {
+    await instead(({ socket }) => socket.destroy());
+    // A browser wants to ask more on the same line. Otherwise, ours would close it right behind the answer.
+    const headers = { connection: "keep-alive" };
+    const asked = ask({ port, host: "127.0.0.1", method: "POST", path: "/up", headers });
+    asked.on("error", () => undefined);
+    // So much that a part of it still waits in here.
+    for (let k = 0; k < 10; k += 1) {
+      asked.write(MUCH);
+    }
+    const [answer] = (await once(asked, "response")) as [IncomingMessage];
+    expect(answer.statusCode).toBe(502);
+    asked.destroy();
+    const count = promisify(ours.getConnections.bind(ours));
+    await vi.waitFor(async () => expect(await count()).toBe(0));
+  });
+  it("can also begin its answer and read on, and gets all of it", async () => {
+    await instead((request, response) => {
+      let size = 0;
+      response.writeHead(200).write("reads… ");
+      request.on("data", (part: Buffer) => (size += part.length));
+      request.on("end", () => response.end(`${size}`));
+    });
+    expect((await says("POST", "/up", {}, MUCH)).text).toBe(`reads… ${MUCH.length}`);
+  });
+});
+it("says who has asked, behind all those that somebody has said before", async () => {
+  await says("GET", "/x");
+  await says("GET", "/x", { "x-forwarded-for": "203.0.113.7, 10.0.0.1" });
+  await line("/socket", "echo:", "ping");
+  expect(heard.map(({ headers }) => headers["x-forwarded-for"])).toEqual([
+    ...["127.0.0.1", "203.0.113.7, 10.0.0.1, 127.0.0.1", "127.0.0.1"],
+  ]);
+});
 
 /** Says this on a line that stays open, and gives back what comes until this is in it, or until the line ends. */
 async function line(path: string, until: string, ...words: readonly string[]): Promise<string> {
-  const socket = connect(port, "127.0.0.1");
+  const socket = connect(port, "127.0.0.1").on("error", () => undefined);
   socket.write(
     `GET ${path} HTTP/1.1\r\nHost: app.test\r\nOrigin: http://app.test\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: abc\r\n\r\n`,
   );

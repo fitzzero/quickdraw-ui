@@ -1,7 +1,8 @@
 // The words of the program. What they do has tests of its own, and browser/develop.spec.ts starts all of it as somebody does.
 import { execFile } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import * as esbuild from "esbuild";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -22,9 +23,10 @@ afterEach(() => {
   app.end();
   said.length = 0;
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 const says = async (...words: readonly string[]): Promise<readonly [number, string]> => {
-  const ended = await run({ esbuild, words, folder: app.folder, version: "1.2.3" });
+  const ended = await run({ esbuild: () => esbuild, words, folder: app.folder, version: "1.2.3" });
   return [ended, said.splice(0).join("\n")];
 };
 
@@ -57,7 +59,15 @@ it("refuses what it doesn't know, so each of these can mean something one day", 
     ["dev --open", "Unknown option '--open'"],
     ["build now", `"build now" is more than that takes`],
     ["build --port 3000", "is more than that takes"],
+    ["dev --to www", "is more than that takes"],
+    ["build --at-most 80KB", `"80KB" is no size in KB. One looks like 80`],
+    ["build --at-most 0", `"0" is no size in KB`],
+    ["start --host", "is more than that takes"],
+    ["start --to www", "is more than that takes"],
+    ["start www", `"www" is no address of a server`],
+    ["--port 3000", "is more than that takes"],
     ["serve", `"serve" is none of its words`],
+    ["constructor now", `"constructor" is none of its words`],
   ];
   for (const [words, why] of wrong) {
     const [ended, text] = await says(...words.split(" "));
@@ -65,24 +75,69 @@ it("refuses what it doesn't know, so each of these can mean something one day", 
     expect(text, words).toContain("quickdraw-ui build ");
   }
 });
-it("makes finished files, and says how large they are or what is wrong", async () => {
+/** What it says, without the numbers. */
+const inWords = (text: string): readonly string[] =>
+  text.replaceAll(/\d+\.\d KB/g, "… KB").split("\n");
+it("makes finished files, and says how large each page is or what is wrong", async () => {
+  // Nobody can pack these letters. Without them, all pages could be as large to the tenth of a KB.
+  const letters = randomBytes(9000).toString("base64url");
+  app.write("src/dish.ts", `${app.read("src/dish.ts")}\nconsole.log("${letters}");`);
   const [ended, text] = await says("build");
-  expect([ended, text]).toEqual([
+  expect([ended, ...inWords(text)]).toEqual([
     0,
-    expect.stringMatching(/^log: A page needs \d+\.\d KB, and \d+\.\d KB come later\.$/),
+    "log: /           … KB, and … KB come later",
+    "/dish/new   … KB, and … KB come later",
+    "/dish/[id]  … KB, and … KB come later",
+    "nowhere     … KB, and … KB come later",
+  ]);
+  // All pages in one file are all as large.
+  app.change("src/app.ts", `() => import("./home"), "/dish/[id]": () => import("./dish")`, "home");
+  app.change("src/app.ts", `() => import("./home")`, "home");
+  app.change("src/app.ts", `() => import("./nowhere")`, "home");
+  app.change("src/app.ts", "export const", `import home from "./home";\nexport const`);
+  expect(inWords((await says("build"))[1])).toEqual([
+    "log: A page needs … KB, and … KB come later.",
   ]);
   app.write("src/dish.ts", "export default {\n;");
-  app.write("src/home.ts", `import "./none";`);
+  app.write("src/home.ts", `import "./none";\nimport "./dish";`);
   expect(await says("build")).toEqual([
     1,
     `error: src/dish.ts:2: Expected identifier but found ";"\nsrc/home.ts:1: Could not resolve "./none"`,
+  ]);
+});
+it("fills another folder, and only when no page is larger than somebody wants", async () => {
+  const [ended, text] = await says("build", "--to", "www", "--at-most", "20");
+  const why = "needs … KB before it works, and --at-most says 20";
+  expect([ended, ...inWords(text)]).toEqual([
+    1,
+    `error: quickdraw-ui: / ${why}`,
+    ...["/dish/new", "/dish/[id]", "nowhere"].map((page) => `quickdraw-ui: ${page} ${why}`),
+  ]);
+  expect(existsSync(join(app.folder, "www"))).toBe(false);
+  expect((await says("build", "--to", "www", "--at-most", "100"))[0]).toBe(0);
+  expect(["www/index.html", "dist"].map((file) => existsSync(join(app.folder, file)))).toEqual([
+    true,
+    false,
   ]);
 });
 it("never listens where the app's own server is going to be", async () => {
   const [ended, text] = await says("dev", "http://localhost:4321", "--port", "4321");
   expect([ended, text]).toEqual([
     1,
-    "error: quickdraw-ui: Port 4321 is the one of the app's own server",
+    "error: quickdraw-ui: Port 4321 is the one of the app's own server. Without --port, it's the next one that is free",
+  ]);
+});
+it("sends finished files at the port that a host names, and says when there are none", async () => {
+  expect(await says("start")).toEqual([
+    1,
+    "error: quickdraw-ui: There is no folder dist yet. `quickdraw-ui build` makes it",
+  ]);
+  vi.stubEnv("PORT", "the usual one");
+  app.write("www/index.html", "front");
+  const [ended, text] = await says("start", "--from", "www");
+  expect([ended, text.split("\n")[0]]).toEqual([
+    1,
+    `error: "the usual one" is no port. One looks like 3000.`,
   ]);
 });
 it("says in one line when there's no app to show", async () => {
@@ -113,5 +168,5 @@ Object.defineProperty(process, "versions", { value: versions });`;
     "1: quickdraw-ui needs esbuild 0.27.0 or newer for this, and this is 0.25.12: npm install --save-dev esbuild@latest\n",
   );
   app.remove("node_modules/esbuild");
-  expect(await start()).toMatch(/^A page needs /);
+  expect(await start()).toMatch(/^\S+ .* KB come later/);
 });

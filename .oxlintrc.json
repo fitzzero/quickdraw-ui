@@ -65,7 +65,7 @@
       }
     },
     {
-      // Only bin/quickdraw-ui.js begins with src/node. Whatever a browser loads has no Node around it.
+      // src/node is the program, and what an app's own server takes. Whatever a browser loads has no Node around it.
       "files": ["src/web/**"],
       "rules": {
         "no-restricted-globals": "off",

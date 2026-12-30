@@ -18,8 +18,11 @@ export function isHere(host = ""): boolean {
   const name = URL.canParse(address) ? new URL(address).hostname : "";
   return /^(?:(?:.+\.)?localhost|127\.0\.0\.1|\[::1\])$/.test(name);
 }
+const INSTEAD = "Without --port, it's the next one that is free";
 const REFUSED =
   "This name isn't one of this computer. For a phone in the same network, or behind a proxy, start it with --host.";
+/** Whoever reads that can be a stranger, and what went wrong can say more than they should know. */
+const FAILED = "That's a mistake of quickdraw-ui itself. Where it runs, it says which one.";
 
 export interface Asked {
   /** The port that somebody has named. Then it's that one or none, because they have told it to others. */
@@ -28,6 +31,8 @@ export interface Asked {
   readonly isForAll: boolean;
   /** Where the app's own server is on this computer. It may only be about to start, and we would ask ourselves if we had its port. */
   readonly theirs?: number | undefined;
+  /** What somebody can do when they can't have that port. */
+  readonly instead?: string;
 }
 export interface Answers {
   readonly answer: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
@@ -38,11 +43,21 @@ export interface Listening {
   /** Where somebody opens it: on this computer first, and then in the network. */
   readonly addresses: readonly string[];
   readonly close: () => void;
+  /** Takes nobody new, and lets everybody come to their end. Whoever hasn't after so many milliseconds is cut off. */
+  readonly stop: (patience: number) => Promise<void>;
 }
 
-function newServer({ isForAll }: Asked, { answer, open }: Answers): Server {
+/** A line that stays open belongs to no server any more, so somebody has to remember it. */
+type Lines = Set<Duplex>;
+function newServer({ isForAll }: Asked, { answer, open }: Answers, lines: Lines): Server {
   const isWelcome = ({ headers }: IncomingMessage): boolean => isForAll || isHere(headers.host);
   const server = createServer((request, response) => {
+    response.once("close", () => {
+      if (!server.listening) {
+        // A browser would keep this line for its next question, and nobody answers that one any more.
+        setImmediate(() => server.closeIdleConnections());
+      }
+    });
     if (!isWelcome(request)) {
       response.writeHead(403, { "content-type": "text/plain" }).end(REFUSED);
       return;
@@ -50,14 +65,17 @@ function newServer({ isForAll }: Asked, { answer, open }: Answers): Server {
     answer(request, response).catch((error: unknown) => {
       // That's no mistake of the app, so whoever sees it can tell us.
       console.error(error);
-      if (!response.headersSent) {
-        response.writeHead(500, { "content-type": "text/plain" });
+      if (response.headersSent) {
+        response.destroy();
+      } else {
+        response.writeHead(500, { "content-type": "text/plain" }).end(FAILED);
       }
-      response.end(String(error));
     });
   });
   server.on("upgrade", (request, socket, head) => {
     if (open && isWelcome(request)) {
+      lines.add(socket);
+      socket.once("close", () => lines.delete(socket));
       open(request, socket, head);
     } else {
       socket.on("error", () => undefined);
@@ -81,12 +99,24 @@ const isTaken = async (port: number): Promise<boolean> => {
   });
   return (await Promise.all(all)).includes(true);
 };
-const close = (servers: readonly Server[]): void => {
+function close(servers: readonly Server[], lines: Lines = new Set()): void {
   for (const one of servers) {
     one.close();
     one.closeAllConnections();
   }
-};
+  lines.forEach((line) => line.destroy());
+}
+async function stop(servers: readonly Server[], lines: Lines, patience: number): Promise<void> {
+  const cutOff = setTimeout(close, patience, servers, lines);
+  await Promise.all(
+    servers.map(async (one) => {
+      const isOver = once(one, "close");
+      one.close();
+      await isOver;
+    }),
+  );
+  clearTimeout(cutOff);
+}
 /** Listens at this port, at all hosts together. Nothing comes back when somebody else has it. */
 async function listenAt(
   port: number,
@@ -128,30 +158,32 @@ const inNetwork = (): readonly string[] =>
   );
 
 export async function listen(asked: Asked, answers: Answers): Promise<Listening> {
-  const { port: named, isForAll, theirs } = asked;
+  const { port: named, isForAll, theirs, instead = INSTEAD } = asked;
   if (named !== undefined && named === theirs) {
-    throw new Error(`Port ${named} is the one of the app's own server`);
+    throw new Error(`Port ${named} is the one of the app's own server. ${instead}`);
   }
   const hosts = isForAll ? [undefined] : HERE;
   const ports =
     named === undefined
       ? Array.from({ length: MORE }, (_, k) => PORT + k).filter((port) => port !== theirs)
       : [named, ...(named === 0 ? [0, 0] : [])];
+  const lines: Lines = new Set();
   for (const port of ports) {
-    const servers = (await listenAt(port, hosts, () => newServer(asked, answers))) ?? [];
+    const servers = (await listenAt(port, hosts, () => newServer(asked, answers, lines))) ?? [];
     const [first] = servers;
     if (first) {
       const own = (first.address() as AddressInfo).port;
       const names = ["localhost", ...(isForAll ? inNetwork() : [])];
       return {
         addresses: names.map((name) => `http://${name}:${own}`),
-        close: () => close(servers),
+        close: () => close(servers, lines),
+        stop: (patience) => stop(servers, lines, patience),
       };
     }
   }
   throw new Error(
     named === undefined
       ? `All ports from ${PORT} on are taken. Name one that is free: --port 4321`
-      : `Port ${named} is taken. Without --port, it's the next one that is free`,
+      : `Port ${named} is taken. ${instead}`,
   );
 }
