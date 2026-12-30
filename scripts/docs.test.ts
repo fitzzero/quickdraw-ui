@@ -389,7 +389,10 @@ describe("the code on a page", () => {
       .check(code)
       .map(({ line, says }) => `${code.split("\n")[line - 1]?.trim()}: ${says}`);
 
-  it.each([...DOCS, "README.md"])("compiles: %s", (path) => {
+  // The compiler already reads the parts to take where they stand, in demo/parts, and parts.test.ts there says that this page has
+  // them to the letter.
+  const OTHERS = DOCS.filter((path) => path !== "docs/parts.md");
+  it.each([...OTHERS, "README.md"])("compiles: %s", (path) => {
     const [folder, known] = KNOWN[path] ?? ["demo/dinner", ""];
     // Whatever takes something for granted is no whole app.
     const [code, app] = [codeOn(read(path)), KNOWN[path] ? undefined : appOn(read(path))];
@@ -439,21 +442,28 @@ describe("an app outside of this repository", () => {
   const home = mkdtempSync(join(tmpdir(), "an-app-"));
   // The small app, and what docs/lab.md has for it: its lab, and all its looks as text.
   const LAB = blocksIn(read("docs/lab.md")).filter(([language]) => language === "ts");
-  const files = ["main.ts", ...LAB.map((_, at) => `lab-${at}.ts`)].map((name) => join(home, name));
+  /** The parts to take, as docs/parts.md has them. */
+  const PARTS = globSync("demo/parts/{server.ts,*/{app,drawing}.ts}");
+  const files = [
+    ...["main.ts", ...LAB.map((_, at) => `lab-${at}.ts`)].map((name) => join(home, name)),
+    ...PARTS.map((path) => join(home, path)),
+  ];
   beforeAll(() => {
     const inside = join(home, "node_modules/@fitzzero/quickdraw-ui");
     PACKED.forEach((path) => cpSync(path, join(inside, path)));
     ["drawing.ts", "main.ts"].forEach((name) => cpSync(`demo/dinner/${name}`, join(home, name)));
     LAB.forEach(([, code], at) => writeFileSync(join(home, `lab-${at}.ts`), code));
+    PARTS.forEach((path) => cpSync(path, join(home, path)));
   });
   afterAll(() => rmSync(home, { recursive: true }));
 
-  it("bundles the small app and its lab without any settings", async () => {
+  it("bundles the small app, its lab and all parts to take without any settings", async () => {
     const { warnings, outputFiles } = await build({
       ...{ entryPoints: files, bundle: true, write: false, outdir: home },
     });
     expect(warnings).toEqual([]);
-    expect(outputFiles).toHaveLength(3);
+    expect(PARTS.length).toBeGreaterThan(3);
+    expect(outputFiles).toHaveLength(3 + PARTS.length);
   });
   it("compiles them with TypeScript 5.9 and the settings in the README", () => {
     const [, says = ""] = /5\.9 also wants (.+?)\. If you set/.exec(README) ?? [];

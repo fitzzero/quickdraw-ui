@@ -129,6 +129,14 @@ export default dress(YourChats, {
       words: { size: 16 },
       hover: { edge: BLUE },
     },
+    toggle: {
+      ...{ high: 44, line: 1, words: { weight: 500 }, fill: 0x0c0d17ff, edge: BLUE },
+      thick: 3,
+      hover: { rises: 1 },
+      press: { fill: 0x1e2547ff, rises: -2 },
+      on: { fill: 0x4b36a8ff, edge: 0xd5c9ffff },
+      off: { fill: 0x1b1d30ff, edge: 0x4a5180ff, ink: 0x8790b8ff },
+    },
   },
   many: { pad: [8, 12] },
   placed: {
@@ -143,6 +151,8 @@ export default dress(YourChats, {
   over: {
     pad: 24,
     gap: 18,
+    // A button has a side, and what lies on top has a deep shadow. So a menu stands further away from it.
+    apart: 12,
     round: 22,
     line: 1,
     fill: { from: 0x2b2f52ff, to: 0x191b30ff },

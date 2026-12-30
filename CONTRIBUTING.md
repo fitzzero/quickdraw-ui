@@ -50,7 +50,7 @@
 | `src/node`      | The program: an app's files, each answer, finished files. In the page: `src/web/develop`.    |
 | `bin`           | Where `quickdraw-ui` begins. It finds the app's own copy of the package, and esbuild.        |
 | `src/unstable`  | What only the starter borrows from the inside of a board. No app can rely on it.             |
-| `demo`          | [The lab](docs/lab.md#the-lab-of-this-repository), a board, small apps, and test pages.      |
+| `demo`          | [The lab](docs/lab.md#the-lab-of-this-repository), a board, apps, parts to take, test pages. |
 | `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                       |
 | `kept`          | Boards that real versions have written. [Every later one has to read them](kept/README.md).  |
 | `scripts`       | Sizes, speed, pictures, checks, the log, the public page, and the package for npm.           |

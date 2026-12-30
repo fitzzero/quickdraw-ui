@@ -2,7 +2,8 @@
 // change. `bun run look` prints them, and the browser tests want none.
 import { readdirSync } from "node:fs";
 import { expect, type Locator, type Page, type test, type TestInfo } from "playwright/test";
-import type { Hatch } from "../demo/garden/main";
+import type { Hatch } from "../demo/garden/hatch";
+import type { GardenHatch } from "../demo/garden/main";
 import type { State } from "../demo/garden/screen";
 import { expectFaces, expectSame, type Side } from "./pictures";
 import { PATIENT } from "./waits";
@@ -14,6 +15,8 @@ export const LOOKS = readdirSync("garden")
 
 /** So much lighter or darker than what is behind them, words can be read. That's from WCAG. */
 const CONTRAST = 4.5;
+/** So much what has no words, such as a switch, can be seen. That as well. */
+const SHAPE = 3;
 export const SIZES = { desk: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
 export type Size = keyof typeof SIZES;
 export type Light = "light" | "dark";
@@ -49,7 +52,7 @@ export interface Asked {
   readonly text?: number;
 }
 /** What `window` is in the lab's page. */
-export type Hatched = Window & Hatch;
+export type Hatched = Window & GardenHatch;
 /**
  * Nothing there looks otherwise below the mouse, on a desk or on a phone. In a window, the mouse of the screen can rest on
  * the page before a test puts its own there.
@@ -221,20 +224,30 @@ const HANDS = {
 } as const;
 
 /** Something that isn't right yet. Of all that is about the same, the one with the lowest number counts. */
-interface Wrong {
+export interface Wrong {
   readonly about: string;
   readonly says: string;
   readonly by: number;
   readonly where: string;
 }
-/** Everything that is wrong with a look at one moment. */
-async function lookAt(page: Page, asked: Asked): Promise<readonly Wrong[]> {
-  const { light, text = 1, moment } = asked;
-  await openLook(page, asked, true);
-  const size = text > 1 ? `, words ${text} times as large` : "";
-  const where = `${moment.on}, ${moment.name}${size}`;
+/** What one is looking at. */
+interface Looked {
+  readonly light: Light;
+  /** What a sentence says about that, such as "desk, the dialog". */
+  readonly where: string;
+  /** How much larger its words are. */
+  readonly text?: number | undefined;
+  /** Every hand is tried. */
+  readonly hasHands?: boolean | undefined;
+  /** Without them, it's only about room. All browsers have the same colors, so one of them is enough for these. */
+  readonly hasColors?: boolean;
+}
+/** Everything that is wrong with a page as it is right now. It only needs the hatch, so it's for any page that has one. */
+export async function wrongNow(page: Page, looked: Looked): Promise<readonly Wrong[]> {
+  const { light, text = 1, hasHands, hasColors = true } = looked;
+  const where = `${looked.where}${text > 1 ? `, words ${text} times as large` : ""}`;
   const { names, room } = await page.evaluate(() => {
-    const hatch = window as unknown as Hatched;
+    const hatch = window as unknown as Hatch;
     return { names: hatch.names(), room: hatch.findRoom() };
   });
   // Two rows of a list can have the same trouble with other words.
@@ -242,18 +255,23 @@ async function lookAt(page: Page, asked: Asked): Promise<readonly Wrong[]> {
     (says): Wrong => ({ about: says.replace(/, because .*/, ""), says, by: 0, where }),
   );
   // Larger words have the same colors.
-  const hands = Object.entries(HANDS).filter(([hand]) => hand === "" || moment.hasHands);
-  for (const [hand, asks] of text > 1 ? [] : hands) {
-    const words = await page.evaluate((all) => (window as unknown as Hatched).hideWords(all), asks);
+  const hands = Object.entries(HANDS).filter(([hand]) => hand === "" || hasHands);
+  for (const [hand, asks] of text > 1 || !hasColors ? [] : hands) {
+    const words = await page.evaluate((all) => (window as unknown as Hatch).hideWords(all), asks);
     const picture = (await page.screenshot()).toString("base64");
-    const contrasts = await page.evaluate(
+    const [contrasts, switches] = await page.evaluate(
       ([png, all]) => {
-        const { showWords, contrastsIn } = window as unknown as Hatched;
+        const { showWords, contrastsIn, switchesIn } = window as unknown as Hatch;
         showWords();
-        return contrastsIn(png, all);
+        return Promise.all([contrastsIn(png, all), switchesIn(png)]);
       },
       [picture, words] as const,
     );
+    for (const { id, by, ink, behind } of switches.filter((one) => one.by < SHAPE)) {
+      const name = names[id] ?? id;
+      const says = `the switch of "${name}" is ${by} to 1 against what is behind it, and it needs ${SHAPE}: ${ink} on ${behind}`;
+      found.push({ about: `${name} ${light}`, says, by, where: `${light}, ${where}${hand}` });
+    }
     for (const { id, by, ink, behind } of contrasts.filter((one) => one.by < CONTRAST)) {
       const name = names[id] ?? id;
       const says = `the words of "${name}" are ${by} to 1 against what is behind them, and they need ${CONTRAST}: ${ink} on ${behind}`;
@@ -262,8 +280,15 @@ async function lookAt(page: Page, asked: Asked): Promise<readonly Wrong[]> {
   }
   return found;
 }
+/** Everything that is wrong with a look at one moment. */
+async function lookAt(page: Page, asked: Asked): Promise<readonly Wrong[]> {
+  const { light, text, moment } = asked;
+  await openLook(page, asked, true);
+  const { hasHands } = moment;
+  return wrongNow(page, { light, text, hasHands, where: `${moment.on}, ${moment.name}` });
+}
 /** One sentence for each thing, with the worst place of all. */
-function gather(found: readonly Wrong[]): readonly string[] {
+export function gather(found: readonly Wrong[]): readonly string[] {
   const things = new Map<string, readonly Wrong[]>();
   for (const about of new Set(found.map((one) => one.about))) {
     const own = found.filter((one) => one.about === about).sort((one, other) => one.by - other.by);
