@@ -3,7 +3,7 @@
 import type { Filled } from "#draw/fill";
 import { isLow } from "#engine/columns";
 import { layOut } from "#engine/layout";
-import { type Cell, isHanging, prepare } from "#engine/page";
+import { type Cell, type Cells, isHanging, prepare } from "#engine/page";
 import type { Skin } from "#skin/skin";
 import { cellsOf } from "#twin/css";
 import { write } from "#twin/write";
@@ -57,7 +57,7 @@ export function* written(
   }
   root.classList.remove("bare");
 }
-type Around = readonly [Cell, around: Cell | undefined, list: unknown];
+type Around = readonly [Cell, around: Cell | undefined, list: Cells];
 /**
  * Some pages with a table look a bit different before their code comes. One that opens at its end still shows its beginning, and a
  * box in the middle of what is left stands at its end. Several boxes in one column get no narrower than their longest word. And
@@ -68,10 +68,17 @@ const isOdd = ([cell, around]: Around): boolean =>
   (isAmongRows(around) && cell.sits[1] === "middle") ||
   cell.column?.isShared === true ||
   (IS_FIREFOX && cell.table !== undefined && isByItself(cell, around));
-/** Words that have no room at all, in a row for one line and in a column that is too narrow, go on below only once the code is there. */
+/**
+ * Words that have no room at all go on below only once the code is there. That's so in a row for one line, when somebody has drawn
+ * how wide a column is, or something in it.
+ */
 const isLowRow = ([cell]: Around): boolean => cell.lined !== undefined && isLow(cell);
-const isNumbered = ([{ column, rows, size }]: Around): boolean =>
-  column !== undefined && (rows?.cells[0]?.size ?? size)[0] >= 0;
+const isNumbered = ([cell, , list]: Around): boolean =>
+  isInRow(list, cell) && (cell.rows?.cells[0]?.size ?? cell.size)[0] >= 0;
+function isInRow(list: Cells, { up }: Cell): boolean {
+  const around = list.cells[up];
+  return around !== undefined && (around.lined !== undefined || isInRow(list, around));
+}
 const isAmongRows = (around: Cell | undefined): boolean =>
   (around?.table ?? around?.isBetween) !== undefined;
 const isByItself = ({ box, sits }: Cell, around: Cell | undefined): boolean =>

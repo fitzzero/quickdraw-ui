@@ -4,7 +4,7 @@ import { expect, type Locator, type Page, test } from "playwright/test";
 import { onScreen } from "./pictures";
 import { runApp } from "./run-app";
 import type { State, TableApp } from "./table-app";
-import { bringLines, linesOf, NOTHING, sideOf } from "./table-lines";
+import { bringLines, linesOf, NOTHING, offMeanwhile, sideOf } from "./table-lines";
 import { focus, quiet } from "./waits";
 
 type Rows = State["rows"];
@@ -128,6 +128,23 @@ test("whoever has scrolled a table to the side sees the same columns while they 
   expect(wide[0]?.[1] ?? 0).toBeGreaterThan((narrow[0]?.[1] ?? 0) + 100);
   expect(off).toBeLessThan(NOTHING);
 });
+const LONG = "Somebody with a name that is a lot longer";
+for (const [what, rows] of [
+  ["a row with a longer name comes", [...rowsOf(8), { id: 8, who: LONG, says: "On time" }]],
+  ["a name gets longer", rowsOf(8).map((one) => (one.id === 3 ? { ...one, who: LONG } : one))],
+] as const) {
+  test(`the columns from code stand in line in every picture when ${what}`, async ({ page }) => {
+    await open(page, DESK, { above: 2, rows: rowsOf(8), weeks: WEEKS.slice(0, 3) });
+    const { head: before } = await linesOf(runs(page));
+    // None of them is on its way anywhere: neither in the rows nor in the head, and the drawn ones aren't there before the others.
+    expect(await offMeanwhile(runs(page), { rows })).toBeLessThan(NOTHING);
+    const { head: after, rows: count } = await linesOf(runs(page));
+    expect(count).toBe(rows.length);
+    for (const nth of [1, 2, 3, 4]) {
+      expect(after[nth]?.[0] ?? 0).toBeGreaterThan((before[nth]?.[0] ?? 0) + 100);
+    }
+  });
+}
 test("whoever writes into a row that goes elsewhere by that goes along, and stays at their column", async ({
   page,
 }) => {

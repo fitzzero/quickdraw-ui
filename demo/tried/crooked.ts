@@ -49,17 +49,17 @@ export function* crookedIn(twin: Twin): Generator<string> {
       const tracks = getComputedStyle(element)
         .gridTemplateColumns.split(" ")
         .map(Number.parseFloat);
+      // Where its first column begins, and where each one ends. Before that, a row can stand further in than others.
       let x = element.getBoundingClientRect().left;
-      const edges = tracks
-        .map((wide) => (x += wide))
-        .slice(Math.max(0, (lined?.steps.length ?? 0) - 1));
+      const all = [x, ...tracks.map((wide) => (x += wide))];
+      const edges = all.slice(lined?.steps.length ?? 0);
       first ??= edges;
       // Behind the last column, each group of rows has its own room.
       const nth = first.findIndex(
         (edge, k) => edges[k] !== undefined && Math.abs(edge - (edges[k] ?? 0)) > 0.3,
       );
       if (nth !== -1 && nth < Math.min(first.length, edges.length) - 1) {
-        yield `column ${nth / 2} ends at ${edges[nth]?.toFixed(1)}, and in the first row at ${first[nth]?.toFixed(1)}`;
+        yield `edge ${nth} of its columns is at ${edges[nth]?.toFixed(1)}, and in the first row at ${first[nth]?.toFixed(1)}`;
       }
     }
   }

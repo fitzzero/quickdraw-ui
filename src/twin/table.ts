@@ -316,10 +316,13 @@ function heightsIn(
   // What scrolls is as high as what is in it, so nothing in there has too little room.
   const isTight = !isScroller(around) || !scrollsDown(around);
   const tracks = kids.map(({ at, box, shrinks, rows }) => {
-    const isOpen = hasRest ? box.rest === true : spacers.has(at) && !rows;
+    if (box.rest) {
+      return "1fr";
+    }
     const count = rows ? Math.max(1, rowsAt(part, list.cells[at] as Cell).length) : 1;
     const own = count > 1 ? `repeat(${count},${WHOLE})` : WHOLE;
-    return isOpen ? "1fr" : shrinks && isTight ? "auto" : own;
+    const least = shrinks && isTight ? "auto" : own;
+    return hasRest || rows || !spacers.has(at) ? least : `minmax(${least},1fr)`;
   });
   return tracks.every((track) => track.endsWith(WHOLE) || track.endsWith(`${WHOLE})`))
     ? undefined
@@ -348,10 +351,11 @@ type Lines = readonly [from: number, to: number];
 /** All that only the whole table knows. Its other rules are those of every box. */
 function tableRules({ cells }: Cells, table: Cell): string {
   const all = [...standingIn(cells, table)];
-  const { before, after } = table.table ?? NO_ROWS;
+  const { before, after, bars: most } = table.table ?? NO_ROWS;
   const lefts = edgesOf(before, ...all.map(({ left }) => left));
   const rights = edgesOf(after, ...all.map(({ right }) => right));
-  const scroller = all.find(({ cell }) => hasBar(cell));
+  // Where none of its rows scrolls, no column has to make room for a bar.
+  const scroller = most > 0 ? all.find(({ cell }) => hasBar(cell)) : undefined;
   const bar = scroller && barAt(all, scroller);
   const linesOf = ({ left, right, bars }: Stood): Lines => {
     const isInside = bar !== undefined && (bars > 0 || right > bar);
@@ -439,11 +443,16 @@ function placeRules(shares: string, { cell, of }: Stood, place: string, isAtBar:
   const { padY } = cell.look;
   const { foot = 0 } = cell;
   if (cell.lined) {
-    const words = isLow(cell) ? rule(`${me} ${WORDS}`, "white-space:pre") : "";
+    // A part of a back end has its words right in its box, and takes that from the row.
+    const words = isLow(cell) ? rule(`${me},${me} ${WORDS}`, "white-space:pre") : "";
     return list + rule(me, place, SUBGRID, "contain:none") + words;
   }
   if (!cell.isBetween) {
-    return list + rule(me, place, `justify-self:${ACROSS[cell.sits[0]]}`, "align-self:auto");
+    return [
+      ...[list, rule(me, place, `justify-self:${ACROSS[cell.sits[0]]}`, "align-self:auto")],
+      // The longest word between the rows says nothing about how narrow a column can get.
+      rule(`${me}${WORDS},${me} ${WORDS}`, "overflow-wrap:anywhere"),
+    ].join("");
   }
   if (!isScroller(cell)) {
     const inside = isHollow(cell) ? `${me}>.in` : me;
