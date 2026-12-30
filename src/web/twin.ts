@@ -34,7 +34,7 @@ import type { Faces } from "#web/faces";
 import { Fields } from "#web/fields";
 import { focusedIn, focusFirst, GONE, isMarked, moveBefore } from "#web/focus";
 import { makeRoom, setAll, setStop, setStops, sightOf } from "#web/rows";
-import { Sight } from "#web/still";
+import { holdIn, Sight } from "#web/still";
 import { newIn, writeWords } from "#web/words";
 
 /** So many rows of a long list stand on paper at most. */
@@ -71,7 +71,7 @@ export class Twin {
    * How much bigger the page is on the screen than it says itself. It's 1, unless a page around it
    * makes it smaller.
    */
-  zoom = 1;
+  zoom: number;
   /** Who loads the pictures that code gives, and knows which of them are there. Without anybody, the browser does. */
   readonly faces: Faces | undefined;
   private readonly held = new WeakMap<Part, Held>();
@@ -101,10 +101,8 @@ export class Twin {
   readonly isTaken: boolean;
 
   /** Takes over the page that is in there already, as a build may have written it, or writes it. */
-  constructor(root: HTMLElement, page: Page, values: unknown, faces?: Faces) {
-    this.root = root;
-    this.page = page;
-    this.faces = faces;
+  constructor(root: HTMLElement, page: Page, values: unknown, faces?: Faces, zoom = 1) {
+    [this.root, this.page, this.faces, this.zoom] = [root, page, faces, zoom];
     this.part = newPart(page);
     this.fill(this.part, values);
     this.isTaken = this.join(this.part, this.main);
@@ -158,6 +156,10 @@ export class Twin {
   /** What scrolls stands one step inside of its box. */
   scrollerAt(part: Part, at: number): HTMLElement {
     return this.elementAt(part, at).firstElementChild as HTMLElement;
+  }
+  /** For whoever is about to change what stands in a box that scrolls. What comes back lets one see the same as before. */
+  hold(part: Part, at: number): () => void {
+    return holdIn(this, this.scrollerAt(part, at));
   }
   /** How far a box is scrolled from where it opens. It only scrolls the one way or the other. */
   scrolledTo(part: Part, at: number): number {

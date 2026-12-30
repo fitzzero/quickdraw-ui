@@ -83,7 +83,7 @@ describe("a table", () => {
       "'Tue'",
       "columnheader",
       "'Paid'",
-      'row aria-selected="true"',
+      'row aria-current="true"',
       // A title in a row is no heading of the page.
       "cell 'Nordlys'",
       "cell",
@@ -103,6 +103,31 @@ describe("a table", () => {
       "'Yes'",
       "button 'Ask'",
     ]);
+  });
+  it("hears it from the head that is there, when a column has another one in each state", () => {
+    const Both = drawing({
+      Both: screen({
+        Runs: table({
+          Head: row({
+            Who: text("Who"),
+            Since: button("Since").onlyIn("open"),
+            Until: button("Until").onlyIn("closed"),
+          }),
+          Run: row.many({ Name: text, Day: text }),
+        }),
+      }),
+    });
+    const sortedIn = (is: "open" | "closed"): readonly string[] =>
+      heard(
+        fill(Both, "Both", {
+          Head: is,
+          Since: { onPress: nothing, sorted: "up" },
+          Until: { onPress: nothing, sorted: "down" },
+          Run: each(["Ada"], (one) => ({ Name: one, Day: "3 May" })),
+        }),
+      ).filter((one) => one.startsWith("columnheader"));
+    expect(sortedIn("open")).toEqual(["columnheader", 'columnheader aria-sort="ascending"']);
+    expect(sortedIn("closed")).toEqual(["columnheader", 'columnheader aria-sort="descending"']);
   });
   it("only counts its rows when some of them aren't there, and never the columns of a head", () => {
     const Long = drawing({
@@ -154,7 +179,7 @@ describe("a table", () => {
       'table aria-label="Runs"',
       "table",
     ]);
-    // In any other list, a row that somebody has chosen is the current one.
+    // It's the same in any other list.
     expect(said.filter((one) => /aria-current/.test(one))).toHaveLength(1);
   });
 });

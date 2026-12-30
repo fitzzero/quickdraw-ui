@@ -47,6 +47,8 @@ export class Given {
     const { dice } = this;
     const nothing = (): void => undefined;
     const isOn = { on: this.once(`${at} on`, () => dice.next() < 0.3) };
+    // Only the head of a table shows it.
+    const sorted = this.once(`${at} sorted`, () => dice.pick(["up", "down", undefined, undefined]));
     const ownOf = (name: string): unknown =>
       name === "says" || name === "value"
         ? this.once(`${at} ${name}`, () => dice.pick(isUsed(box.kind) ? SAYS : READ))
@@ -54,6 +56,7 @@ export class Given {
     const is = (): string | null => (dice.next() < 0.2 ? null : dice.pick(states));
     return {
       ...Object.fromEntries(own.map((name) => [name, ownOf(name)])),
+      ...(own.length > 0 && box.kind !== "field" && { sorted }),
       ...Object.fromEntries(inside.map((kid) => [kid.key, this.valueOf(kid, at)])),
       ...(states.length > 0 && { is: this.once(`${at} is`, is) }),
       ...(box.row && !box.kind && { ...isOn, onPress: nothing }),

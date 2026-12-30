@@ -208,12 +208,13 @@ export class Pictures {
   /** Puts what stands behind the last word of such lines, to where one reads. */
   putSign(
     { sign, lines, isRtl }: Lines,
-    { letters, ink }: Pick<Words, "letters" | "ink">,
+    { letters: around, ink }: Pick<Words, "letters" | "ink">,
     { x, y, place }: Spot,
     shapes: Shapes,
   ): void {
     const last = lines.at(-1);
     if (sign && last) {
+      const letters = { ...around, size: sign.size };
       const by = isRtl ? -sign.far - this.wideOf(sign.says, letters) : last.wide + sign.far;
       const spot = { x: x + last.x + by, y: y + (lines.length - 1) * letters.line, place };
       this.put({ words: sign.says, letters, ink }, spot, shapes);

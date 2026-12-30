@@ -4,8 +4,8 @@ import { expect, type Locator, type Page, test } from "playwright/test";
 import { onScreen } from "./pictures";
 import { runApp } from "./run-app";
 import type { State, TableApp } from "./table-app";
-import { bringLines, linesOf, NOTHING } from "./table-lines";
-import { quiet } from "./waits";
+import { bringLines, linesOf, NOTHING, sideOf } from "./table-lines";
+import { focus, quiet } from "./waits";
 
 type Rows = State["rows"];
 type Hatch = Window & { app: TableApp };
@@ -19,7 +19,7 @@ const rowsOf = (count: number): Rows =>
 const runs = (page: Page): Locator => page.getByRole("table", { name: "Runs" });
 /** The box around the table that goes up and down. That's the page. */
 const around = (page: Page): Locator => page.locator("#app .v").first();
-const side = (page: Page): Locator => runs(page).locator(".w");
+const side = (page: Page): Locator => sideOf(runs(page));
 
 async function open(page: Page, size: readonly [number, number], state: Partial<State>) {
   page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
@@ -100,4 +100,55 @@ test("whoever has scrolled a table to the side stays at their column when one be
   expect(await offAfter({ weeks: ["Week 0", ...WEEKS] }), "a new column").toBeLessThan(1);
   expect(await offAfter({ weeks: WEEKS.slice(3) }), "some that go").toBeLessThan(1);
   expect((await linesOf(runs(page))).off).toBeLessThan(NOTHING);
+});
+test("whoever has scrolled a table to the side sees the same columns while they scroll down to a longer word", async ({
+  page,
+}) => {
+  const rows = rowsOf(1000).map((one) =>
+    one.id === 500 ? { ...one, who: "Somebody with a name that is a lot longer" } : one,
+  );
+  await open(page, PHONE, { above: 2, isLow: true, rows, weeks: WEEKS });
+  await side(page).evaluate((view) => view.scrollBy(500, 0));
+  await onScreen(page);
+  // The first column of which one sees the beginning. In those behind it, words can get longer as well.
+  const places = await Promise.all(
+    WEEKS.map((week) => placeOf(runs(page).getByText(week, { exact: true }))),
+  );
+  const nth = places.findIndex(([x]) => x > 12);
+  const read = runs(page).getByText(WEEKS[nth] ?? "", { exact: true });
+  const [[before], { head: narrow }] = [await placeOf(read), await linesOf(runs(page))];
+  // The page brings that row while somebody scrolls, and nobody has said anything about it before.
+  for (const share of [0.3, 0.5, 0.7]) {
+    await around(page).evaluate((view, by) => view.scrollTo(0, view.scrollHeight * by), share);
+    await onScreen(page);
+    await quiet(page);
+    expect(Math.abs((await placeOf(read))[0] - before), `at ${share}`).toBeLessThan(1);
+  }
+  const { head: wide, off } = await linesOf(runs(page));
+  expect(wide[0]?.[1] ?? 0).toBeGreaterThan((narrow[0]?.[1] ?? 0) + 100);
+  expect(off).toBeLessThan(NOTHING);
+});
+test("whoever writes into a row that goes elsewhere by that goes along, and stays at their column", async ({
+  page,
+}) => {
+  const rows = rowsOf(12).map((one) => ({ ...one, says: "abcdefghijkl".charAt(one.id) }));
+  await open(page, PHONE, { above: 2, isOpen: true, rows, weeks: WEEKS.slice(0, 6) });
+  await side(page).evaluate((view) => view.scrollBy(2000, 0));
+  await onScreen(page);
+  const field = runs(page).getByRole("textbox").nth(2);
+  await focus(field);
+  const typed = page.locator(":focus");
+  const [x, y] = await placeOf(typed);
+  expect(x).toBeLessThan(390);
+  await page.keyboard.press("ControlOrMeta+a");
+  // Behind "g", and before "h".
+  await page.keyboard.type("gz");
+  await expect(runs(page).getByRole("textbox").nth(6)).toBeFocused();
+  await onScreen(page);
+  await quiet(page);
+  await expect(typed).toHaveValue("gz");
+  const [now, down] = await placeOf(typed);
+  expect(Math.abs(now - x)).toBeLessThan(1);
+  expect(down).toBeGreaterThan(y);
+  await expect(typed).toBeInViewport();
 });

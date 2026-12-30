@@ -129,9 +129,9 @@ const PLACES = [
   ["Header", "header"],
   ["Footer", "footer"],
 ] as const;
-/** Whether a box is a table, or stands in one and only puts its rows or their boxes in order. */
-const isInTable = ({ table, lined, isBetween, column }: Cell): boolean =>
-  (table ?? lined ?? isBetween ?? column) !== undefined;
+/** Whether a box stands in a table, and only puts its rows or their boxes in order. */
+const isInTable = ({ lined, isBetween, column }: Cell): boolean =>
+  (lined ?? isBetween ?? column) !== undefined;
 const isStrictlyIn = ({ at, end }: Cell, cell: Cell): boolean => cell.at > at && cell.at < end;
 function placesOf(cells: readonly Cell[]): ReadonlyMap<number, string> {
   const isPlain = (cell: Cell): boolean =>
@@ -141,7 +141,7 @@ function placesOf(cells: readonly Cell[]): ReadonlyMap<number, string> {
     !isInLifted(cells, cell) &&
     !isInMany(cells, cell);
   const main = cells.find((cell) => isPlain(cell) && cell.box.name === "Main") ?? cells[0];
-  const found = new Map<number, string>(main && !main.table ? [[main.id, "main"]] : []);
+  const found = new Map<number, string>(main ? [[main.id, "main"]] : []);
   const blocked = cells.filter(
     (cell) => cell === main || (cell.up >= 0 && cell.box.kind === "screen"),
   );
@@ -284,18 +284,18 @@ export function imageOf(part: Part, cell: Cell): Attributes | undefined {
 }
 /**
  * Where boxes share the rest or scroll, what is inside of them stands a step further in, and so do the words in the head of a
- * column. `style` is for a table's own.
+ * column. `more` is for a table and its rows.
  */
-function wrap(cell: Cell, inside: string, style?: string): string {
+function wrap(cell: Cell, inside: string, more: Attributes = {}): string {
   if (isScroller(cell)) {
     const { name, scrolls } = cell.box;
-    const role = cell.isBetween ? "rowgroup" : "group";
+    const isNamed = scrolls !== undefined && !isPlainName(name);
     const about = {
       class: scrolls ? "v" : "w",
-      ...(scrolls && !isPlainName(name) && { role, "aria-label": name }),
-      ...(!cell.table && { style }),
+      ...(isNamed && { role: "group", "aria-label": name }),
+      ...(!cell.table && more),
     };
-    const own = written({ class: "in", ...(cell.table && { style }) });
+    const own = written({ class: "in", ...(cell.table && more) });
     return `<div${written(about)}><div${own}>${inside}</div></div>`;
   }
   if (!canSort(cell) && (!cell.isShared || (!cell.holds && cell.box.kind === "field"))) {
@@ -321,8 +321,12 @@ function insideOf(writing: Writing, cell: Cell): string {
       flow += `${spacers.has(at) ? SPACER : ""}${boxHtml(writing, kid)}`;
     }
   }
-  const style = ahead && sheet?.heightsInside(part, cell, spacersOf, ahead.rowsAt);
-  return wrap(cell, flow + (spacers.has(cell.end) ? SPACER : ""), style) + over;
+  const more = {
+    ...(cell.table && roles?.tableSays(part, cell)),
+    ...(cell.isBetween && { role: "rowgroup" }),
+    style: ahead && sheet?.heightsInside(part, cell, spacersOf, ahead.rowsAt),
+  };
+  return wrap(cell, flow + (spacers.has(cell.end) ? SPACER : ""), more) + over;
 }
 function overHtml(writing: Writing, cell: Cell): string {
   const { part } = writing;
@@ -500,7 +504,7 @@ function isShown(part: Part, cell: Cell, says: string | undefined): boolean {
   return face ? face.src === undefined && says !== undefined : isDrawn(cell);
 }
 /** What a box is in a table, and what one hears about it there. */
-const tableSays = (part: Part, cell: Cell): Attributes =>
+const saysIn = (part: Part, cell: Cell): Attributes =>
   (isInTable(cell) ? tableKit().roles?.saysIn(part, cell) : undefined) ?? {};
 /** Whether a box can be pressed that is no button, and what somebody hears of any other one beside its words. */
 function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes {
@@ -508,7 +512,7 @@ function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes
   const canPress = typeof handsOf(part.given[at]).onPress === "function";
   const isSilent = isMute(part, cell);
   const isImage = !isSilent && isShown(part, cell, says === "" ? undefined : says);
-  const { role, ...more } = tableSays(part, cell);
+  const { role, ...more } = saysIn(part, cell);
   // Nobody would find a button inside of a button. And in a table, a row that one can press is still a row.
   const isButton = canPress && !holdsUsed && role === undefined;
   return {

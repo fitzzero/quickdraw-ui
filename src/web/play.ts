@@ -109,8 +109,7 @@ export class Player implements Stage {
     this.sheets.open(page, this.skin);
     this.faces.lie(page.behind);
     const shown = this.sheets.pageIn(page, this.skin);
-    const twin = new Twin(this.root, shown, page.values, this.faces);
-    twin.zoom = this.size.zoom;
+    const twin = new Twin(this.root, shown, page.values, this.faces, this.size.zoom);
     this.angles.tell(twin, this.size.wide);
     // It begins with the first rows of a long list. One may see others, or more of them.
     twin.reach();

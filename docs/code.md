@@ -126,7 +126,7 @@ const pierOf = (now: Now, set: Setter<Now>): Filled =>
   });
 ```
 
-- **The app sorts the rows,** and hands them on in that order. `sorted: "up"` or `"down"` at a button or a text of the head only says so: with an arrow behind its words, and to whoever can't see that.
+- **The app sorts the rows,** and hands them on in that order. `sorted: "up"` or `"down"` at a button or a link of the head only says so: with an arrow behind its words, and to whoever can't see that.
 - **`on: true` is for the row that somebody has chosen,** such as the one whose details stand beside the table. Every row can have an `onPress` as well.
 - **Columns are a list in each row.** Give all rows the same items, in the same order, and hand them on in the third value of `each`. When one more comes, it's there in all rows at once.
 - **Nobody measures anything.** When a word gets longer, all rows make room with the same picture, and whoever has scrolled down or to the side still sees the same rows and columns.

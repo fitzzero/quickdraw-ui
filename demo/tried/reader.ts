@@ -29,7 +29,7 @@ const longOf = (view: Element, isAcross: boolean): readonly [seen: number, more:
 /** Somebody scrolls one of the boxes on this page, and looks at what is there: rows, and what stands in them. */
 export function lookInto(page: Element, dice: Dice): Scrolled | undefined {
   const views = [...page.querySelectorAll(".v,.w")]
-    .map((view) => ({ view, isAcross: view.matches(".w") }))
+    .map((view) => ({ view, isAcross: view.matches(".w:has(>[role=table])") }))
     .filter(({ view, isAcross }) => longOf(view, isAcross)[1] > 100);
   const one = views.length > 0 ? dice.pick(views) : undefined;
   if (!one) {

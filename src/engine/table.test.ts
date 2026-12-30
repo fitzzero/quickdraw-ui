@@ -303,6 +303,14 @@ describe("what a table is", () => {
     expect(rowsOf(page)[0]?.w[0]).toBe(390);
   });
 
+  it("leaves all the room to what the head stands in, when the drawing says so", () => {
+    const Rows = column({ Run: row.many(cells) });
+    const high = ({ part }: Fixture, name: string): unknown => part.h[atOf(part, name)];
+    const inTable = { Runs: table.rest({ Above: column.rest({ Heads: row(heads) }), Rows }) };
+    const page = lay(inTable, { values: runs(ADA, ADA) });
+    expect([high(page, "Above"), high(page, "Rows")]).toEqual([760, 40]);
+  });
+
   it("lets a row stand in a column of any other box, which is no table then", () => {
     const page = listIn({ Others: column({ Run: row.many(cells) }) });
     expect(page.find("Run").rows?.cells[0]?.lined).toBeUndefined();

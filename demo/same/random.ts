@@ -312,7 +312,7 @@ const nothing = (): void => undefined;
 export function randomValues(tree: Tree, screen: string, seed: number, sayIt = asTheyAre): unknown {
   const [next, nextFace] = [numbers(seed), numbers(-seed)];
   const one = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
-  const nextTyped = numbers(seed + 2_000_000);
+  const [nextTyped, nextSorted] = [numbers(seed + 2_000_000), numbers(seed + 4_000_000)];
   /** What stands in a field: mostly nothing, and only in one for many lines some of them. */
   const typedIn = ({ lines }: Box): string => {
     const typed = SAYS[Math.floor(nextTyped() * SAYS.length * 2)] ?? "";
@@ -324,8 +324,17 @@ export function randomValues(tree: Tree, screen: string, seed: number, sayIt = a
     }
     return name === "value" ? typedIn(box) : ({ to: "/there", on: true }[name] ?? nothing);
   };
-  const all = ({ box, own, states, inside }: Needed): object => ({
+  /**
+   * Only the head of a table shows it. Where not even a letter has room, each browser puts the sign elsewhere, so a narrow one never
+   * gets any.
+   */
+  const sortedOf = ({ box, own }: Needed): object =>
+    own.length > 0 && box.kind !== "field" && (box.wide ?? 100) >= 100 && nextSorted() < 0.3
+      ? { sorted: "up" }
+      : {};
+  const all = ({ box, own, states, inside, ...others }: Needed): object => ({
     ...(box.kind === "picture" && FACES[Math.floor(nextFace() * FACES.length)]),
+    ...sortedOf({ box, own, states, inside, ...others }),
     ...Object.fromEntries(own.map((name) => [name, ownOf(name, box)])),
     ...Object.fromEntries(inside.map((kid) => [kid.key, valueOf(kid)])),
     ...(states.length > 0 && { is: next() < 0.2 ? null : one(states) }),

@@ -116,30 +116,46 @@ export const coverOf = ({ look: { padX, padY }, isBelow, foot = 0 }: Cell): read
 // --- by which column the rows are sorted
 
 const SIGNS = { up: "↑", down: "↓" };
-/** What stands behind the words of a head, and how far from the last one. It takes no room, so nobody has to lay it out. */
+/** What stands behind the words of a head. It takes no room, so nobody has to lay it out, and nothing moves when another one has it. */
 export interface Sign {
   readonly says: string;
+  /** How large it is, and how far from the last word. */
+  readonly size: number;
   readonly far: number;
+  /** So far the words make way for it, to where they begin. */
+  readonly by: number;
 }
-/** So far that is, counted in the size of the words. */
-const BEFORE_SIGN = 0.2;
-const farOf = ({ look }: Cell): number => look.words.size * BEFORE_SIGN;
-/** The sign for the way in which code says that the rows are sorted. */
+/**
+ * A column can be only as wide as its head, and then a sign behind the words would stand on the edge of that button. So words in the middle
+ * go half a letter aside. Those of a link begin at the left, so they only go a little, and have a small one. All of it counts in
+ * the size of the words, and `far` in that of the sign.
+ */
+const roomOf = ({ look }: Cell): Omit<Sign, "says"> =>
+  look.middle ? { size: 1, far: 0.2, by: 0.5 } : { size: 0.7, far: 0.15, by: 0.2 };
+/** The sign for the way in which code says that the rows are sorted, in pixels. */
 export function signOf({ given }: Part, cell: Cell): Sign | undefined {
   const { sorted } = handsOf(given[cell.at]);
-  return sorted && canSort(cell) ? { says: SIGNS[sorted], far: farOf(cell) } : undefined;
+  if (!sorted || !canSort(cell)) {
+    return undefined;
+  }
+  const [{ size, far, by }, letters] = [roomOf(cell), cell.look.words.size];
+  const own = letters * size;
+  return { says: SIGNS[sorted], size: own, far: own * far, by: letters * by };
 }
-/** The words stand one step further in for that. The sign takes no room, so nothing moves when another column has it. */
+/** The words stand one step further in for that. Without any of them, there is nothing that it could stand behind. */
 function signRules(me: string, cell: Cell): string {
+  const [{ size, far, by }, behind] = [roomOf(cell), ">.in:not(:empty)::after"];
   const sign = (which: string): string => `content:"${which}" / ""`;
-  const place = `text-indent:${farOf(cell)}px`;
   return [
     rule(`${me}>.in`, "display:block"),
+    rule(`${me}[${SORTED}]>.in`, "position:relative", `inset-inline-start:${-by}em`),
+    // Anything else would go into a line of its own where not even a letter has room.
     rule(
-      `${me}[${SORTED}]>.in::after`,
-      ...[sign(SIGNS.up), "display:inline-block", "width:0", "white-space:nowrap", place],
+      `${me}[${SORTED}]${behind}`,
+      ...[sign(SIGNS.up), "position:absolute", `font-size:${size}em`],
+      `margin-inline-start:${far}em`,
     ),
-    rule(`${me}[${SORTED}=down]>.in::after`, sign(SIGNS.down)),
+    rule(`${me}[${SORTED}=down]${behind}`, sign(SIGNS.down)),
   ].join("");
 }
 
@@ -364,9 +380,10 @@ function tableRules({ cells }: Cells, table: Cell): string {
   const inside = `.b${table.id}>.w>.in`;
   return [
     rule(inside, `min-width:max(100%,var(${LEAST},0px))`),
+    // Around a table, whoever asks how narrow it can get hears that of its columns, and not this.
     rule(
       `.b${table.id}>.w::before`,
-      ...['content:""', "display:block", `width:var(${WANTS},0px)`, "max-width:100%"],
+      ...['content:""', "display:grid", `grid-template-columns:minmax(0,var(${WANTS},0px))`],
     ),
     // By this, the longest word counts for how narrow a column can get, and not only a letter of it.
     rule(`.b${table.id} ${WORDS}`, "overflow-wrap:break-word"),

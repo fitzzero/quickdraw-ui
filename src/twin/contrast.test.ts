@@ -7,6 +7,7 @@ import {
   link,
   row,
   screen,
+  table,
   text,
   title,
   toggle,
@@ -48,6 +49,17 @@ it("gives an edge to whatever one sees as a box, and to nothing that is only wor
   }
   // Nothing shines through what lies on top.
   expect(boxesIn(page, "background:Canvas!")).toEqual(["Note"]);
+});
+
+it("gives none to what scrolls below the head of a table, which no drawing has", () => {
+  const Runs = drawing({
+    Runs: screen({
+      All: table.rest.scrolls({ Head: row({ Who: text("Who") }), Run: row.many({ Name: text }) }),
+    }),
+  });
+  const page = prepare(Runs, "Runs", withoutNames(bones));
+  expect(page.cells.find(({ isBelow }) => isBelow)?.box.name).toBe("");
+  expect(boxesIn(page, "outline:1px solid CanvasText")).toEqual(["All", "Head", "Run"]);
 });
 
 it("is stronger than the colors of a look, which come after it", () => {

@@ -64,7 +64,6 @@ type Flat = <T>(then: () => T) => T;
  */
 export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
   const all = new WeakMap<Part, Known[]>();
-  let bar: number | undefined;
   let isRoundedUp: boolean | undefined;
   const knownOf = (part: Part, at: number): Known => {
     const list = all.get(part) ?? [];
@@ -114,7 +113,7 @@ export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
       const list = twin.listAt(part, at);
       return list?.isLong ? list.count : (list?.rows ?? []);
     },
-    bar: () => (bar ??= barOf(twin)),
+    bar: () => barOf(twin),
     columns: (part, at) => twin.fields.tables?.measured(part, at),
     scrolled: (part, at) => twin.scrolledTo(part, at),
     stays: (part, at) => hasCursor(twin.root, twin.elementAt(part, at)),

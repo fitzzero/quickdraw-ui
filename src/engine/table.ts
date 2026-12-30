@@ -168,7 +168,12 @@ export function divide(tree: Tree, node: Node, how: Below): void {
   const isHead = first !== undefined && !hasMany(tree, first.box);
   const below = inside.splice(isHead ? at + 1 : 0);
   if (below.length > 0) {
-    const box: Box = { name: "", rest: true, ...(how.scrolls && { scrolls: how.scrolls }) };
+    // When the drawing gives all the room that is left to what the head stands in, nothing of it is for the rows.
+    const isTaken = inside.some(({ whole: { rest } }) => rest === true);
+    const box: Box = {
+      ...{ name: "", ...(!isTaken && { rest: true }) },
+      ...(how.scrolls && { scrolls: how.scrolls }),
+    };
     inside.push({
       ...{ box, whole: box, needed: undefined, scope: node.scope, within: node, inside: below },
       ...{ over: [], beside: [], at: -1, below: how },
@@ -203,7 +208,12 @@ export function belowOf(
 ): Draft {
   const { padX, padY, gap, edge } = look;
   const { isScroller: scrolls = false, shrinks = false } = node.below ?? {};
-  const bare = { ...look, ...NOTHING, states: undefined, reach: 0, thick: 0, gap };
+  // Nobody can choose it either, and it's never off.
+  const none = { fill: 0, edge: 0, ink: look.ink };
+  const bare = {
+    ...{ ...look, ...NOTHING, states: undefined, reach: 0, thick: 0, gap },
+    ...{ on: none, off: none },
+  };
   return {
     ...{ id, at, end: at + 1, up, within: up, box: node.whole },
     ...{ along: 1, holds: true, isBare: true, holdsUsed: false, carries: false, isShared: false },

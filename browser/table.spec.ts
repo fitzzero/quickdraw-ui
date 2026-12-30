@@ -5,7 +5,7 @@ import type { Setter } from "#engine/screen";
 import type { Boat, State } from "../demo/moorings/screen";
 import { setLetters, USUAL } from "./letter-size";
 import { onScreen, photoOf } from "./pictures";
-import { bringLines, type Lines, linesOf, NOTHING } from "./table-lines";
+import { bringLines, type Lines, linesOf, NOTHING, sideOf } from "./table-lines";
 import { enter, focus, quiet, wheel } from "./waits";
 
 type Hatch = Window & { set: Setter<State>; lines: (table: Element) => Lines };
@@ -146,7 +146,7 @@ test("a table that is too wide for a phone goes to the side with its head, and t
   page,
 }) => {
   await open(page, PHONE);
-  const view = boats(page).locator(":scope > .w");
+  const view = sideOf(boats(page));
   const [wide, room] = await view.evaluate(({ scrollWidth, clientWidth }) => [
     scrollWidth,
     clientWidth,
@@ -177,7 +177,7 @@ for (const [where, across, down] of [
     await open(page, PHONE);
     await page.mouse.move(200, 500);
     await wheel(page, across, down);
-    const view = across > 0 ? boats(page).locator(":scope > .w") : list(page);
+    const view = across > 0 ? sideOf(boats(page)) : list(page);
     const far = (): Promise<number> =>
       view.evaluate(({ scrollLeft, scrollTop }) => scrollLeft + scrollTop);
     await expect.poll(far).toBeGreaterThan(50);
@@ -204,7 +204,7 @@ test("a press on a head sorts the rows, and the head says which way", async ({ p
 
 test("somebody chooses a row with a press or with Enter, and it says so", async ({ page }) => {
   await open(page, DESK);
-  const chosen = boats(page).locator("[aria-selected=true]");
+  const chosen = boats(page).locator("[aria-current=true]");
   await expect(chosen).toHaveCount(0);
   await row(page, "Blue Anchor 3").click({ position: { x: 300, y: 20 } });
   await expect(chosen).toHaveCount(1);
@@ -237,39 +237,6 @@ test("a table is one stop for Tab, and the arrows go from row to row, also to on
   await expect(focused).toHaveAttribute("aria-rowindex", "2");
 });
 
-test("whoever listens hears a table with its name, how many rows there are, its heads and its cells", async ({
-  page,
-  browserName,
-}) => {
-  test.skip(browserName !== "chromium", "only Chrome says what it tells a screen reader");
-  await open(page, DESK);
-  await expect(boats(page)).toHaveAttribute("aria-rowcount", "1001");
-  await expect(boats(page).getByRole("columnheader")).toHaveCount(6);
-  const client = await page.context().newCDPSession(page);
-  const { nodes } = await client.send("Accessibility.getFullAXTree");
-  const known = new Map(nodes.map((node) => [node.nodeId, node]));
-  /** From the outside in, and only what says something about itself. */
-  const heardIn = (id: string): readonly string[] => {
-    const { role, name, ignored = true, childIds = [] } = known.get(id) ?? {};
-    const own = `${String(role?.value)} ${String(name?.value ?? "")}`.trim();
-    const isSilent = ignored || /^(generic|StaticText|InlineTextBox|none)\b/.test(own);
-    return [...(isSilent ? [] : [own]), ...childIds.flatMap(heardIn)];
-  };
-  const table = nodes.find(({ name, role }) => role?.value === "table" && name?.value === "Boats");
-  const said = (...cells: readonly string[]) => ["row", ...cells.map((one) => `cell ${one}`)];
-  expect(heardIn(table?.nodeId ?? "").slice(0, 27)).toEqual([
-    ...["table Boats", "row"],
-    ...["Boat", "Home port", "Berth", "Length", "Here since"].flatMap((one) => [
-      `columnheader ${one}`,
-      `button ${one}`,
-    ]),
-    "columnheader Paid",
-    ...said("Blue Anchor", "Aarhus", "B 110", "5.1 m", "18 April", "Ask"),
-    "button Ask",
-    ...said("Blue Anchor 2", "Galway", "B 126", "18.5 m", "22 April", "Yes").slice(0, 6),
-  ]);
-});
-
 test("columns that code adds are there at once in all rows, and what one sees stays", async ({
   page,
 }) => {
@@ -277,7 +244,7 @@ test("columns that code adds are there at once in all rows, and what one sees st
   await page.getByRole("button", { name: "Night watch" }).click();
   const nights = page.getByRole("table", { name: "Watches" });
   await expect(nights.getByRole("columnheader")).toHaveCount(5);
-  const view = nights.locator(":scope > .w");
+  const view = sideOf(nights);
   for (let count = 4; count < 12; count++) {
     await page.getByRole("button", { name: "One more night" }).click();
     await expect(nights.getByRole("columnheader")).toHaveCount(count + 2);

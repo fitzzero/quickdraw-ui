@@ -14,11 +14,14 @@ export const BELOW = "--qd-below";
 /** By this, the head of a column says that the rows of its table are sorted by it, and which way. */
 export const SORTED = "data-sorted";
 
-/** Whether a row is the one that somebody has chosen. In a table, one hears that it's selected. */
-export function chosenOf(part: Part, cell: Cell): Said {
-  const is = cell.box.kind === undefined && isOn(cell, part.given[cell.at]) ? "true" : undefined;
-  return cell.lined ? { "aria-selected": is } : { "aria-current": is };
-}
+/**
+ * Whether a row is the one that somebody has chosen, in a table as in every other list. Chrome only tells a screen reader that a row is
+ * selected when all cells are stops for the keys, as in a spreadsheet. That it's the current one, every browser tells.
+ */
+export const chosenOf = (part: Part, cell: Cell): Said => ({
+  "aria-current":
+    cell.box.kind === undefined && isOn(cell, part.given[cell.at]) ? "true" : undefined,
+});
 
 /** Whether the rows of a list are those of a table, or stand in its columns. */
 export const isLinedUp = ({ rows, column }: Cell): boolean => {

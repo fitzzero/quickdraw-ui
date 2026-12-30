@@ -4,5 +4,5 @@
 export const SHOWS = ":is([data-picture=there],[data-picture=shown])";
 /** On paper, what code draws stands so high in its box when no drawing says how high that is. On a screen, it only lies over it. */
 export const HIGH = "--qd-high";
-/** The row that somebody has chosen: in a table, and in every other list. */
-export const CHOSEN = "[aria-selected=true],[aria-current=true]";
+/** The row that somebody has chosen. */
+export const CHOSEN = "[aria-current=true]";

@@ -24,10 +24,9 @@ import {
   TRACKS,
   WANTS,
 } from "#twin/table";
-import { indexOf, isInCell, rowsSay, sortOf } from "#twin/roles";
 import { barOf } from "#web/bar";
 import { type Asked, longestWord, type Sizes, sizesOf, widest, widthsOf } from "#web/row-sizes";
-import { setAll } from "#web/rows";
+import { sayRows, saySorted } from "#web/table-says";
 import type { Twin } from "#web/twin";
 
 /** What was found out about a row, by its columns. Below zero, nothing is there. */
@@ -74,6 +73,7 @@ export class Tables {
   private isOther = false;
   /** One of them has become wider than its place, or fits into it again. */
   private isTurned = false;
+  /** How wide a scroll bar is. */
   private bar: number | undefined;
   private readonly rowsAt: RowsAt = (part, { at }) => this.twin.rowsAt(part, at);
   constructor(twin: Twin) {
@@ -83,28 +83,14 @@ export class Tables {
   begin(part: Part, { at }: Cell): void {
     this.all.set(part, (this.all.get(part) ?? new Map<number, Known>()).set(at, newKnown()));
   }
-  /** A long table says how many rows it has, and which of them each one is that is there. */
+  /** What its rows say about where they stand can be something else by now. */
   count(part: Part): void {
     for (const at of this.all.get(part)?.keys() ?? []) {
-      const table = part.list.cells[at] as Cell;
-      setAll(this.twin.elementAt(part, at), rowsSay(part, table));
-      for (const { at: nth } of table.table?.rows ?? []) {
-        this.number(part, part.list.cells[nth] as Cell);
-      }
+      sayRows(this.twin, part, at);
     }
   }
-  private number(part: Part, { at, rows, ...cell }: Cell): void {
-    const index = indexOf(part, { at, rows, ...cell });
-    for (const row of rows ? this.twin.rowsAt(part, at) : [part]) {
-      const nth = index === undefined ? undefined : String(index + (rows ? row.number : 0));
-      setAll(this.twin.elementAt(row, rows ? 0 : at), { "aria-rowindex": nth });
-    }
-  }
-  /** Which way the rows are sorted by a column, the cell around its head says, unless that is one itself. */
-  sort(part: Part, cell: Cell, { parentElement: outside }: Element): void {
-    if (outside && isInCell(cell)) {
-      setAll(outside, sortOf(part, cell));
-    }
+  sort(...[part, cell, element]: Parameters<typeof saySorted>): void {
+    saySorted(part, cell, element);
   }
   /** The sign behind the words of a head by which the rows are sorted. */
   signAt(part: Part, at: number): Sign | undefined {
@@ -164,10 +150,15 @@ export class Tables {
     if (tables.length === 0) {
       return;
     }
-    if (this.bar === undefined) {
-      this.bar = barOf(this.twin);
-      this.twin.root.style.setProperty(BAR, `${this.bar}px`);
+    const bar = barOf(this.twin);
+    if (this.bar !== bar) {
+      this.bar = bar;
+      this.twin.root.style.setProperty(BAR, `${bar}px`);
     }
+    // A page can be there before its code, and somebody has scrolled a table to the side in it. While all of its rows are measured, a
+    // browser would take it back.
+    const back =
+      isWhole && !isOnPaper ? tables.map(({ part, at }) => this.twin.hold(part, at)) : [];
     let open = tables.map((table) => {
       const rows = this.rowsIn(table, isWhole);
       this.ask(table, this.freshIn(table, rows));
@@ -177,12 +168,19 @@ export class Tables {
     for (let turn = 0; turn < TURNS && open.some(([, , isOther]) => isOther); turn++) {
       open = open.map(([table, rows]) => [table, rows, this.settle(table, rows, isOnPaper)]);
     }
+    for (const goBack of back) {
+      goBack();
+    }
   }
   /**
    * Somebody may see a row of one of these long lists for the first time, with a word that is wider than all before. Nothing else in
    * the table is new then. So nobody looks at all of its rows, or it would cost more the further one gets.
    */
   look(longs: Iterable<readonly [List, Spot]>): void {
+    if (this.bar !== undefined && this.bar !== barOf(this.twin)) {
+      // Somebody has zoomed in or out.
+      this.fit();
+    }
     for (const [list, home] of longs) {
       const table = this.tableOf(home);
       const rows = table ? list.seen.filter((row) => !table.known.rows.has(row)) : [];
@@ -312,7 +310,7 @@ export class Tables {
     ];
     // The browser says it in whole pixels. With one less, it's never too much.
     const room = this.twin.scrollerAt(part, at).clientWidth - 1;
-    const made = [room, isOnPaper, ...says, ...all];
+    const made = [room, this.bar, isOnPaper, ...says, ...all];
     if (made.length === known.made.length && made.every((one, k) => one === known.made[k])) {
       return false;
     }
@@ -326,12 +324,14 @@ export class Tables {
     known.measured = isNarrow ? { ...wants, least: this.leastOf(known, rows, all) } : wants;
     const least = isNarrow ? leastBy(known.measured, says, gap) + edges : 0;
     const written = [measuredTracks(known.measured, says, gap), `${least}px`, `${wanted}px`];
-    let isOther = false;
-    for (const [k, name] of [TRACKS, LEAST, WANTS].entries()) {
-      if (written[k] !== known.written[k]) {
-        isOther = true;
+    const isOther = written.some((one, k) => one !== known.written[k]);
+    if (isOther) {
+      // Whoever has scrolled it to the side still sees the same columns, also when they scroll down and one of those gets wider.
+      const goBack = this.twin.hold(part, at);
+      for (const [k, name] of [TRACKS, LEAST, WANTS].entries()) {
         element.style.setProperty(name, written[k] ?? "");
       }
+      goBack();
     }
     this.isOther ||= isOther;
     known.written = written;

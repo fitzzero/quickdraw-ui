@@ -38,7 +38,7 @@ export function contrast(page: Page): string {
     ".qd [aria-checked=true]::before{background:Highlight!important}",
     ".qd [aria-checked=true]::after{background:HighlightText!important}",
     // What somebody has chosen. With another fill, a browser would put a patch behind its words.
-    `.qd :is([aria-pressed=true],[aria-selected=true],[aria-current]):not(:focus-visible){${edge(3, "Highlight")}}`,
+    `.qd :is([aria-pressed=true],[aria-current]):not(:focus-visible){${edge(3, "Highlight")}}`,
     ".qd :is(:disabled,[aria-disabled=true]){color:GrayText!important;outline-color:GrayText}",
     ".qd :focus-visible{outline-color:Highlight!important}",
     "}",

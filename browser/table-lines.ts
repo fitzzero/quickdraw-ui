@@ -27,6 +27,8 @@ export function lines(all: Element): Lines {
   );
   return { head: first ?? [], rows: others.length, off: Math.max(0, ...far) };
 }
+/** What scrolls a table to the side stands right around it. */
+export const sideOf = (table: Locator): Locator => table.locator("xpath=..");
 export const linesOf = (table: Locator): Promise<Lines> =>
   table.evaluate((all) => (window as unknown as Hatch).lines(all));
 /** Before a page opens. */

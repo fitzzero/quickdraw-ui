@@ -165,10 +165,13 @@ const inState = ({ look: { line } }: Cell, { fill, edge, ink }: Off): string[] =
 const pressRule = (me: string, cell: Cell): string => {
   const { fill, pressed, on } = cell.look;
   const others = cell.holdsUsed ? ITSELF : "";
-  return canBePressed(cell) && pressed !== fill
-    ? rule(`${me}[data-press]:active${others}`, [`background:${css(pressed)}`]) +
-        rule(`${me}:is(${CHOSEN})`, inState(cell, on))
-    : "";
+  const [isHeld, isChosen] = [pressed !== fill, on.fill !== fill].map(
+    (is) => is && canBePressed(cell),
+  );
+  return (
+    (isHeld ? rule(`${me}[data-press]:active${others}`, [`background:${css(pressed)}`]) : "") +
+    (isChosen ? rule(`${me}:is(${CHOSEN})`, inState(cell, on)) : "")
+  );
 };
 /** A toggle has no box around it, only its switch and its words. */
 function toggleRules(me: string, cell: Cell): string {

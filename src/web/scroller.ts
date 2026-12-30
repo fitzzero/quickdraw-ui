@@ -3,11 +3,17 @@ import { isHanging, isScroller, scrollWay } from "#engine/page";
 import { thingsIn } from "#engine/slip";
 import type { Twin } from "#web/twin";
 
-/** Rows, and the boxes that stand among them in what scrolls. One that isn't there has no place. */
-const THINGS = ":scope>.in>:not([hidden],.s),.w>.in>:not([hidden],.s),.r>:not([hidden])";
 /** What stands in the columns of a row. */
 const COLUMNS = "[role=cell],[role=columnheader]";
+/** Rows, and the boxes that stand among them in what scrolls. One that isn't there has no place, and a column that code gives is no row. */
+const THINGS = [
+  ...[":scope>.in>:not([hidden],.s)", ".w>.in>:not([hidden],.s)"],
+  `.r:not(${COLUMNS})>:not([hidden])`,
+].join(",");
 const isRow = (thing: Element): boolean => thing.parentElement?.className === "r";
+/** What scrolls a table to the side. All else that scrolls as a whole goes down: a dialog, and a page with large letters. */
+const isTable = ({ firstElementChild: inside }: Element): boolean =>
+  inside?.getAttribute("role") === "table";
 const isShown = (thing: Element): boolean => thing.getClientRects().length > 0;
 /** What only says that something stands in a column has no place itself. */
 const placedIn = (cell: Element): Element | undefined =>
@@ -136,6 +142,16 @@ export class Scroller {
       twin.scrolledTo(part, at);
     }
   }
+  /** What comes back brings the first thing that one sees in there right now to its place again, wherever that has gone meanwhile. */
+  hold(): () => void {
+    const [seen] = this.isAway ? this.seen(true) : [];
+    return () => {
+      if (seen) {
+        const [thing, before] = seen;
+        this.goTo(this.by + this.from(thing) - before);
+      }
+    };
+  }
   /** Whether one sees anything of an element in it. */
   sees(element: Element): boolean {
     const [[start, end], [from, to]] = [this.edgesOf(this.view), this.edgesOf(element)];
@@ -144,11 +160,20 @@ export class Scroller {
   /**
    * Scrolls as far as it takes to see something in it. When it has to, that gets as much room around it as a browser gives
    * it. Otherwise its edge would lie on ours, and one couldn't see its side, or that it comes toward the hand.
+   *
+   * One that is so long that one sees nothing else is in sight already. So is a row of a table, wherever that has gone to the side: only
+   * what stands in one of its columns can be out of sight.
    */
   show(element: Element): void {
+    if (isTable(this.view) && !this.view.contains(element.closest(COLUMNS))) {
+      return;
+    }
     const [start, end] = this.edgesOf(element);
     const from = this.from(element);
     const beyond = from + (end - start) / this.twin.zoom - this.long;
+    if (from < LAST && beyond > -LAST) {
+      return;
+    }
     if (from < 0) {
       // Not so much that its end goes out of sight for that.
       this.goTo(this.by + Math.max(from - this.room, Math.min(from, beyond)));
@@ -205,19 +230,26 @@ export class Scroller {
   /** All that one can hold on to in there, in the order in which it stands. */
   private get things(): readonly Element[] {
     const { view, isAcross } = this;
-    if (view.className === "w") {
-      // Somebody has scrolled a table to the side. All of its rows have the same columns, but not each has something in all of them.
-      return [...view.querySelectorAll("[role=row]")]
-        .map((row) => [...row.querySelectorAll(COLUMNS)].flatMap((one) => placedIn(one) ?? []))
+    if (isTable(view)) {
+      // All of its rows have the same columns, but not each of them has something in all of those.
+      const cells = [...view.querySelectorAll("[role=row]")]
+        .filter(isShown)
+        .map((row) => [...row.querySelectorAll(COLUMNS)])
         .reduce((most, one) => (one.length > most.length ? one : most), []);
+      return cells.flatMap((one) => placedIn(one) ?? []);
     }
     // What stands around the rows of a table only goes to the side. So they count for whatever scrolls down outside of it, but not the
     // cells in them, because all columns of a row can be others at once.
-    const around = isAcross ? ".v,.w" : ".v";
+    const around = (one: Element | null | undefined): Element | null => {
+      const next = one?.closest(".v,.w") ?? null;
+      return next && next !== view && !isAcross && isTable(next)
+        ? around(next.parentElement)
+        : next;
+    };
     const rowOf = (one: Element): Element | null | undefined =>
       one.parentElement?.closest("[role=row]");
     return [...view.querySelectorAll(THINGS)].filter(
-      (one) => one.closest(around) === view && !view.contains(rowOf(one) ?? null),
+      (one) => around(one) === view && !view.contains(rowOf(one) ?? null),
     );
   }
   /** What one sees in a row itself, in the order in which it counts there. */
