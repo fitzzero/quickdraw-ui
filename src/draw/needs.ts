@@ -2,6 +2,7 @@
 // and a test holds the two together.
 import type { Drawing } from "#draw/check";
 import type { Drawn } from "#draw/words";
+import type { Words } from "#engine/marks";
 import type { Sketch } from "#engine/sketch";
 
 /** What happens on a press. `null` says that nothing can be pressed now. */
@@ -101,8 +102,11 @@ interface Used {
   field: Field;
   toggle: Toggle;
 }
-/** The words, when the drawing leaves them to the code. */
-type Says<F> = Has<F, "says"> extends true ? Nothing : { says: string };
+/**
+ * The words, when the drawing leaves them to the code. In what one only reads, some of them can stand out. That stands there as
+ * `string | Words` and has no name of its own, because the compiler would say that one instead of what somebody can give.
+ */
+type Says<F, W = string> = Has<F, "says"> extends true ? Nothing : { says: W };
 /** In the drawing nobody can use it, so code may leave this out. What it gives all the same counts. */
 type Off<F, V> = Has<F, "disabled"> extends true ? Partial<V> : V;
 /** An arrow starts from it. */
@@ -110,7 +114,7 @@ type Pressed<F> = Has<F, `to ${string}`> extends true ? { onPress: Press } : Not
 /** What a box needs itself, as an object: a state or other boxes can stand beside it. */
 type Own<K, F> = K extends keyof Used
   ? Off<F, Exclude<Used[K], string | Press>> & Says<F>
-  : Pressed<F> & (K extends "title" | "text" ? Says<F> : Nothing);
+  : Pressed<F> & (K extends "title" | "text" ? Says<F, string | Words> : Nothing);
 /** The same when nothing stands beside it. Then a single value needs no object. */
 type Alone<K, F> = K extends keyof Used
   ? Has<F, "disabled"> extends true
@@ -122,7 +126,7 @@ type Alone<K, F> = K extends keyof Used
     ? [N] extends [never]
       ? never
       : [N] extends ["says"]
-        ? string
+        ? string | Words
         : [N] extends ["onPress"]
           ? Press
           : Flat<Own<K, F>>
@@ -248,7 +252,9 @@ type Together<D, K, F, In, More> =
             ? AloneOr<Alone<K, F>, Own<K, F>, More>
             :
                 | Flat<Own<K, F> & V & More>
-                | ([Asked<D, In>] extends [never] ? Extract<Alone<K, F>, string | Press> : never))
+                | ([Asked<D, In>] extends [never]
+                    ? Extract<Alone<K, F>, string | Words | Press>
+                    : never))
     : never;
 /** A single value can stand alone still, or in an object with more. */
 type AloneOr<V, O, More> = [V] extends [never]

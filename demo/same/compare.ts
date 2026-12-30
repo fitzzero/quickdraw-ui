@@ -4,10 +4,10 @@ import type { Tree } from "#bones/tree";
 import { layOut, type Ruler } from "#engine/layout";
 import { prepare } from "#engine/page";
 import type { Skin } from "#skin/skin";
-import { sizes } from "#twin/css";
 import { newRuler } from "#web/ruler";
 import { Twin } from "#web/twin";
 import { boxesOf, type Difference } from "./boxes";
+import { sheetOf } from "./sheet";
 import { newBoard, type Text, textsOf } from "./texts";
 import { BARE, resize, written } from "./written";
 
@@ -44,7 +44,7 @@ export class Comparison {
   open(tree: Tree, screen: string, values: unknown, wide: number, high: number): Twin {
     const { root, sheet, skin } = this;
     const page = prepare(tree, screen, skin);
-    sheet.textContent = sizes(page) + BARE;
+    sheet.textContent = sheetOf(page) + BARE;
     resize(root, wide, high);
     root.replaceChildren();
     return new Twin(root, page, values);

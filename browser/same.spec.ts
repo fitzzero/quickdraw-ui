@@ -6,6 +6,10 @@ import { expectFaces, expectSame } from "./pictures";
 import { PATIENT } from "./waits";
 
 const PICTURES = 40;
+/** And so many in which some of the words stand out. */
+const MARKED = 24;
+/** And so many with a table. */
+const TABLES = 24;
 
 for (const [what, asked] of [
   ["random screens", "screens=700&menus=0&tables=0"],
@@ -32,6 +36,10 @@ for (const [what, asked] of [
   ],
   ["100 random tables in letters a quarter larger", "screens=0&menus=0&tables=100&letters=1.25"],
   ["100 random tables in letters three times as large", "screens=0&menus=0&tables=100&letters=3.1"],
+  // Such a text is laid out piece by piece, and a piece can end anywhere, also in the middle of a word.
+  ["300 random screens with words that stand out", "screens=300&menus=60&tables=0&marks"],
+  ["the same in letters twice as large", "screens=300&menus=30&tables=0&letters=2&marks"],
+  ["150 random tables with words that stand out", "screens=0&menus=0&tables=150&marks"],
 ] as const) {
   test(`both lay out ${what} the same way`, async ({ page, browserName }) => {
     await page.goto(`/same/index.html?${asked}`);
@@ -47,10 +55,16 @@ for (const [what, asked] of [
   });
 }
 
-for (let seed = 1; seed <= PICTURES; seed++) {
-  test(`both draw random screen ${seed} the same way`, async ({ page }, info) => {
+const pictures = (kind: string, count: number): readonly string[] =>
+  Array.from({ length: count }, (_, k) => `${kind}/${k + 1}`);
+for (const key of [
+  ...pictures("random", PICTURES),
+  ...pictures("marks", MARKED),
+  ...pictures("table", TABLES),
+]) {
+  test(`both draw ${key} the same way`, async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await openPage(page, `random/${seed}`);
+    await openPage(page, key);
     await expectFaces(page);
     const engine = await page.screenshot();
     await flip(page);

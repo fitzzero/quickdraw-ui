@@ -5,7 +5,7 @@ import { wrongWords } from "#bones/resolve";
 import { isAway } from "#engine/beside";
 import { whyBlank } from "#engine/blank";
 import { faceOf } from "#engine/face";
-import { handsOf, type Part } from "#engine/given";
+import { handsOf, isMarked, type Part } from "#engine/given";
 import type { List } from "#engine/list";
 import { whyNameless } from "#engine/nameless";
 import { coveredBy, madeOf, oddIn } from "#engine/odd";
@@ -190,6 +190,10 @@ function isSame(one: unknown, other: unknown): boolean {
   }
   if (typeof one !== "object" || typeof other !== "object" || one === null || other === null) {
     return false;
+  }
+  // Words of which some stand out say all about themselves in their HTML.
+  if (isMarked(one) && isMarked(other)) {
+    return one.html === other.html;
   }
   // What code draws by itself is the same when it's made of the same. All else in there only comes from that.
   if ("kit" in one && "kit" in other) {

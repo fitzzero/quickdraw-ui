@@ -2,7 +2,7 @@
 // drawing, and asks what is there.
 import { readText } from "#bones/text";
 import type { Tree } from "#bones/tree";
-import { bringThem } from "#tables";
+import { bringThem } from "#table-kit";
 import { choices, type Picked, sample } from "#twin/sample";
 import type { Drawing, Filled } from "@fitzzero/quickdraw-ui/draw";
 import { bones, larger, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";

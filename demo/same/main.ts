@@ -1,6 +1,6 @@
 // Do the browser and our engine make the same page of a drawing, on this device? First with numbers: both
 // lay out random screens. Then for the eye: every drawing as a page that blinks between the two.
-import { type Drawing, each, fill, type Fill, type Filled } from "@fitzzero/quickdraw-ui/draw";
+import { each, fill, type Fill, type Filled } from "@fitzzero/quickdraw-ui/draw";
 import { bones, larger } from "@fitzzero/quickdraw-ui/skin";
 import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 import { type Picked, sample } from "#twin/sample";
@@ -10,8 +10,10 @@ import { pagesOf } from "./pages";
 import { type Compared, Comparison } from "./compare";
 import { compareMenus } from "./menus";
 import {
+  marking,
   numbers,
   randomMenu,
+  randomPage,
   randomTable,
   randomTree,
   randomValues,
@@ -52,6 +54,8 @@ const WINDOWS = [
   [320, 500],
   [1500, 700],
 ] as const;
+/** In their texts, some of the words stand out: `?marks`. */
+const sayIt = wanted.has("marks") ? marking : (): undefined => undefined;
 /** So long at a time. In between, the browser can draw and scroll. */
 const TURN = 40;
 
@@ -102,7 +106,7 @@ function* work(comparison: Comparison): Generator<void> {
     // Every second one has lists in it, and every third one is a wide screen.
     const tree = randomTree(seed, seed % 2 === 0);
     const [wide, high] = seed % 3 === 0 ? [900, 600] : [390, 844];
-    const values = randomValues(tree, "Page", seed);
+    const values = randomValues(tree, "Page", seed, sayIt(seed));
     add(`seed ${seed}`, comparison.of(tree, "Page", values, wide, high));
     if (seed % 4 === 0) {
       add(`seed ${seed}, scrolling`, comparison.of(scrolling(tree), "Page", values, wide, high));
@@ -112,13 +116,13 @@ function* work(comparison: Comparison): Generator<void> {
   for (let seed = FROM; seed < FROM + TABLES; seed++) {
     const tree = randomTable(seed);
     const [wide, high] = WINDOWS[seed % WINDOWS.length] ?? [390, 844];
-    const values = steady(randomValues(tree, "Page", seed));
+    const values = steady(randomValues(tree, "Page", seed, sayIt(seed)));
     add(`table ${seed}`, comparison.of(tree, "Page", values, wide, high));
     yield;
   }
   for (let seed = FROM; seed < FROM + MENUS; seed++) {
     const tree = randomMenu(seed, seed % 2 === 0);
-    const values = randomValues(tree, "Page", seed);
+    const values = randomValues(tree, "Page", seed, sayIt(seed));
     add(`menu ${seed}`, compareMenus(comparison, tree, values, numbers(seed)));
     if (seed % 4 === 0) {
       const all = compareMenus(comparison, scrolling(tree), values, numbers(seed));
@@ -187,42 +191,19 @@ function manyChats(many: number): Filled {
     Ask: null,
   });
 }
-/** Arabic letters join. A box can be so narrow that it breaks them apart, and there a canvas gives up. */
-function inPlainWords<T>(value: T): T {
-  if (typeof value === "string") {
-    return (/[\u0600-\u06ff]/.test(value) ? "Good morning, I bring coffee" : value) as T;
-  }
-  if (Array.isArray(value)) {
-    return value.map(inPlainWords) as T;
-  }
-  if (typeof value === "function" && value.length === 0) {
-    return ((...all: unknown[]) =>
-      inPlainWords((value as (...some: unknown[]) => unknown)(...all))) as T;
-  }
-  return typeof value === "object" && value !== null
-    ? (Object.fromEntries(Object.entries(value).map(([key, one]) => [key, inPlainWords(one)])) as T)
-    : value;
-}
 /**
  * `one-chat/Chat page|Confirm` is that page with the dialog Confirm on top, and `random/12` the random
- * screen with the number 12.
+ * screen with the number 12. In `marks/12`, some of its words stand out.
  */
 function pageAt(address: string): Filled | undefined {
   const [key = "", ...onTop] = address.split("|");
-  const [, seed] = /^random\/(\d+)$/.exec(key) ?? [];
-  const [, table] = /^table\/(\d+)$/.exec(key) ?? [];
+  const [, kind, seed] = /^(random|marks|table)\/(\d+)$/.exec(key) ?? [];
   const [, many] = MANY.exec(key) ?? [];
   if (many !== undefined) {
     return manyChats(Number(many));
   }
   if (seed !== undefined) {
-    const drawing = randomTree(Number(seed), true) as unknown as Drawing;
-    const values = randomValues(drawing, "Page", Number(seed));
-    return { drawing: inPlainWords(drawing), screen: "Page", values: inPlainWords(values) };
-  }
-  if (table !== undefined) {
-    const drawing = randomTable(Number(table)) as unknown as Drawing;
-    return { drawing, screen: "Page", values: randomValues(drawing, "Page", Number(table)) };
+    return randomPage(Number(seed), kind as Parameters<typeof randomPage>[1]);
   }
   const found = pages.find((one) => one.key === key);
   if (!found) {

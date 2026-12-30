@@ -28,7 +28,6 @@ import {
 } from "#engine/page";
 import { edgesOf, NO_ROWS, standingIn, type Stood } from "#engine/table";
 import { BELOW, type RowsAt, SORTED } from "#twin/lists";
-import { BEFORE_SIGN } from "#twin/shown";
 
 export { beyond } from "#engine/laying";
 export type { RowsAt } from "#twin/lists";
@@ -117,15 +116,23 @@ export const coverOf = ({ look: { padX, padY }, isBelow, foot = 0 }: Cell): read
 // --- by which column the rows are sorted
 
 const SIGNS = { up: "↑", down: "↓" };
+/** What stands behind the words of a head, and how far from the last one. It takes no room, so nobody has to lay it out. */
+export interface Sign {
+  readonly says: string;
+  readonly far: number;
+}
+/** So far that is, counted in the size of the words. */
+const BEFORE_SIGN = 0.2;
+const farOf = ({ look }: Cell): number => look.words.size * BEFORE_SIGN;
 /** The sign for the way in which code says that the rows are sorted. */
-export function signOf({ given }: Part, cell: Cell): string | undefined {
+export function signOf({ given }: Part, cell: Cell): Sign | undefined {
   const { sorted } = handsOf(given[cell.at]);
-  return sorted && canSort(cell) ? SIGNS[sorted] : undefined;
+  return sorted && canSort(cell) ? { says: SIGNS[sorted], far: farOf(cell) } : undefined;
 }
 /** The words stand one step further in for that. The sign takes no room, so nothing moves when another column has it. */
-function signRules(me: string, { look }: Cell): string {
+function signRules(me: string, cell: Cell): string {
   const sign = (which: string): string => `content:"${which}" / ""`;
-  const place = `text-indent:${look.words.size * BEFORE_SIGN}px`;
+  const place = `text-indent:${farOf(cell)}px`;
   return [
     rule(`${me}>.in`, "display:block"),
     rule(

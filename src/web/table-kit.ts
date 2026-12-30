@@ -1,5 +1,5 @@
 // The browser's half of a table: how wide its columns are while the page runs. It comes along with the word `table`, because
-// package.json puts this file in the place of `#tables`. So a page with one has all of it from the beginning, and an app without
+// package.json puts this file in the place of `#table-kit`. So a page with one has all of it from the beginning, and an app without
 // any loads nothing of it.
 import { bringTables } from "#engine/table-kit";
 import { TABLES } from "#twin/table-kit";

@@ -1,13 +1,14 @@
 // Random screens, each from a number: rows, columns, every kind of box, sizes, `rest`, places,
 // states, lists, what scrolls, and what lies on top. They follow the rules of a drawing, so
 // anybody could draw them, even if nobody would.
-import type { Filled, Each } from "@fitzzero/quickdraw-ui/draw";
+import type { Drawing, Filled, Each } from "@fitzzero/quickdraw-ui/draw";
 import { type Needed, needs } from "#bones/needs";
 import { resolve } from "#bones/resolve";
 import {
   type Box,
   entries,
   type Facts,
+  isUsed,
   type Kind,
   type Lines,
   type Place,
@@ -15,7 +16,9 @@ import {
   SIDES,
   type Tree,
 } from "#bones/tree";
-import { bringThem } from "#tables";
+import { isMarked } from "#engine/given";
+import { cut } from "#marks/fixture";
+import { bringThem } from "#table-kit";
 
 /** These drawings are no code, so no word in them has brought along what a table needs. */
 bringThem();
@@ -297,9 +300,16 @@ const FACES = [
   { src: flag(["#5c4b7d", "#f0e6ff"], 10, 30), says: "", fit: "whole" },
 ] as const;
 
+/** Lets some words stand out in all that one reads. These have numbers of their own as well. */
+export function marking(seed: number): typeof asTheyAre {
+  const next = numbers(seed + 3_000_000);
+  return (says, { kind }) => (isUsed(kind) ? says : cut(says, next));
+}
+const asTheyAre = (says: string, _box: Box): unknown => says;
+
 const nothing = (): void => undefined;
-/** Values for a screen, as code would give them. */
-export function randomValues(tree: Tree, screen: string, seed: number): unknown {
+/** Values for a screen, as code would give them. `sayIt` says how the words of a box are given. */
+export function randomValues(tree: Tree, screen: string, seed: number, sayIt = asTheyAre): unknown {
   const [next, nextFace] = [numbers(seed), numbers(-seed)];
   const one = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
   const nextTyped = numbers(seed + 2_000_000);
@@ -310,7 +320,7 @@ export function randomValues(tree: Tree, screen: string, seed: number): unknown 
   };
   const ownOf = (name: string, box: Box): unknown => {
     if (name === "says") {
-      return one(SAYS);
+      return sayIt(one(SAYS), box);
     }
     return name === "value" ? typedIn(box) : ({ to: "/there", on: true }[name] ?? nothing);
   };
@@ -335,7 +345,7 @@ export function steady(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(steady);
   }
-  if (typeof value !== "object" || value === null) {
+  if (typeof value !== "object" || value === null || isMarked(value)) {
     return value;
   }
   const { row, ...others } = value as { readonly row?: (...all: unknown[]) => unknown };
@@ -348,6 +358,36 @@ export function steady(value: unknown): unknown {
     return known.get(item);
   };
   return row ? { ...value, row: rowOnce } : own;
+}
+
+/** Arabic letters join. A box can be so narrow that it breaks them apart, and there a canvas gives up. */
+function inPlainWords<T>(value: T): T {
+  if (isMarked(value)) {
+    // Its words have been plain before they were marked.
+    return value;
+  }
+  if (typeof value === "string") {
+    return (/[\u0600-\u06ff]/.test(value) ? "Good morning, I bring coffee" : value) as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map(inPlainWords) as T;
+  }
+  if (typeof value === "function" && value.length === 0) {
+    return ((...all: unknown[]) =>
+      inPlainWords((value as (...some: unknown[]) => unknown)(...all))) as T;
+  }
+  return typeof value === "object" && value !== null
+    ? (Object.fromEntries(Object.entries(value).map(([key, one]) => [key, inPlainWords(one)])) as T)
+    : value;
+}
+/** A random screen as a page: one with plain words, one in which some of them stand out, or one of those with a table on it. */
+export function randomPage(seed: number, kind: "random" | "marks" | "table"): Filled {
+  const tree = kind === "table" ? randomTable(seed) : randomTree(seed, true);
+  const drawing = tree as unknown as Drawing;
+  const mark = kind === "random" ? asTheyAre : marking(seed);
+  const sayIt: typeof asTheyAre = (says, box) => mark(inPlainWords(says), box);
+  const values = randomValues(drawing, "Page", seed, sayIt);
+  return { drawing: inPlainWords(drawing), screen: "Page", values: inPlainWords(values) };
 }
 
 /** The same page, but code gives something to each picture as well, and always the same to one with the same address. */

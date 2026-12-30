@@ -13,7 +13,7 @@ import {
   statesOf,
   type Tree,
 } from "#bones/tree";
-import { bringThem } from "#tables";
+import { bringThem } from "#table-kit";
 import type { Drawing, Right, Tops } from "#draw/check";
 import { HOLDS_NOTHING, SAY_WHICH, TWIN, WORDS_FIRST } from "#draw/sentences";
 import type { EmptyScreen, Holder, Part, Plain, Says, SaysField, SaysTurned } from "#draw/words";

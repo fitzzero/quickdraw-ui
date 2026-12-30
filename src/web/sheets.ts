@@ -1,10 +1,11 @@
 // The style sheets of a page. They stand in the same document as the page, or in the same shadow root,
 // so there can be one page in each. A build may have put them there already.
 import type { Filled } from "#draw/fill";
+import type { MarksKit } from "#engine/marks";
 import { type Page, prepare } from "#engine/page";
 import { inDark, inLight, larger, type Skin } from "#skin/skin";
 import { MADE, madeBy } from "#twin/made";
-import { sheetHtml, sheetsOf } from "#twin/sheets";
+import { nightOf, sheetHtml, sheetsOf } from "#twin/sheets";
 import { LetterSize } from "#web/letter-size";
 
 /** The page that is in an element already. Before 0.3, it didn't say who has made it. */
@@ -18,6 +19,10 @@ export class Sheets {
   readonly letters: LetterSize;
   /** These sheets are for letters so many times as large as usual. Those from a build are always for the usual ones. */
   private by = 1;
+  /** Writes more of them for the same page, unless they're there. */
+  private add: ((sheets: typeof sheetsOf) => void) | undefined;
+  /** What words that stand out bring along. Once a page has had some, all others here get the rules for them as well. */
+  private kit: MarksKit | undefined;
   /** `onLetters` comes when somebody may want others. */
   constructor(root: HTMLElement, onLetters: () => void) {
     this.root = root;
@@ -68,21 +73,44 @@ export class Sheets {
   }
   /** Writes the sheets for a page, unless they're there. They hold both sides of the skin. */
   open({ drawing, screen }: Filled, skin: Skin): void {
-    const [there] = this.find("data-qd");
-    if (there) {
-      // Those that a page has left behind say for which letters they are, unless it's for the usual ones.
-      this.by = Number(there.dataset["qd"]) || 1;
-      return;
-    }
     const { home } = this;
-    const made = document.createElement("template");
-    this.by = this.letters.by;
-    const page = prepare(drawing, screen, sized(skin, this.by));
-    made.innerHTML = sheetsOf(page, drawing, sheetHtml).join("");
-    if (this.by !== 1) {
-      made.content.firstElementChild?.setAttribute("data-qd", `${this.by}`);
+    const [there] = this.find("data-qd");
+    // Those that a page has left behind say for which letters they are, unless it's for the usual ones.
+    const by = there ? Number(there.dataset["qd"]) || 1 : this.letters.by;
+    this.by = by;
+    this.add = (sheets) => {
+      const [before, made] = [[...this.find("data-qd")], document.createElement("template")];
+      const isThere = (rules: string): boolean =>
+        before.some(({ textContent }) => textContent?.trim() === rules.trim());
+      made.innerHTML = sheets(
+        prepare(drawing, screen, sized(skin, by)),
+        drawing,
+        (rules, ...when) => (isThere(rules) ? "" : sheetHtml(rules, ...when)),
+      ).join("");
+      if (by !== 1) {
+        made.content.firstElementChild?.setAttribute("data-qd", `${by}`);
+      }
+      (home instanceof Document ? home.head : home).append(made.content);
+    };
+    if (!there) {
+      this.add(sheetsOf);
+      this.addMarks();
     }
-    (home instanceof Document ? home.head : home).append(made.content);
+  }
+  /** Some words stand out on this page. */
+  mark(kit: MarksKit): void {
+    if (this.kit !== kit) {
+      this.kit = kit;
+      this.addMarks();
+    }
+  }
+  private addMarks(): void {
+    const { kit } = this;
+    if (kit && this.add) {
+      const isOff = this.find("data-colors")[0]?.disabled === true;
+      this.add((page, drawing, make) => kit.sheets(page, nightOf(page, drawing), make));
+      this.turn(!isOff);
+    }
   }
   /** The same page puts on another skin. */
   change(page: Filled, skin: Skin, isColored: boolean): void {
@@ -94,14 +122,17 @@ export class Sheets {
   color(isOn: boolean): void {
     const { root } = this;
     root.classList.add("still");
-    for (const sheet of this.find("data-colors")) {
-      sheet.disabled = !isOn;
-    }
+    this.turn(isOn);
     if (isOn) {
       // Now the browser knows how everything looks, and nothing is left to glide.
       root.getBoundingClientRect();
     }
     root.classList.remove("still");
+  }
+  private turn(isOn: boolean): void {
+    for (const sheet of this.find("data-colors")) {
+      sheet.disabled = !isOn;
+    }
   }
   /**
    * On paper, every box that scrolls opens to its full height, and a browser forgets how far it was. What comes back brings all

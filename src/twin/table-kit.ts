@@ -1,4 +1,4 @@
-// What the word `table` brings along, for whatever shows the page. It takes this from `#tables`, and package.json says which file that
+// What the word `table` brings along, for whatever shows the page. It takes this from `#table-kit`, and package.json says which file that
 // is: for the compiler it's this one, because it knows no player. And wherever it runs, it's the one of a player, with all of this and
 // that player's own half. Today that's the browser's, `src/web/table-kit.ts`.
 import * as boxes from "#engine/table";

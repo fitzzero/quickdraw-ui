@@ -3,10 +3,11 @@ import { type Measured, startOf } from "#engine/columns";
 import type { Part } from "#engine/given";
 import { padsOf } from "#engine/laying";
 import { type Cell, showsWords } from "#engine/page";
+import { fontOf } from "#twin/css";
 import { ASKED, kidsOf, type Lined, SHARE } from "#twin/table";
 import { isFlat } from "#web/angles";
 import type { Twin } from "#web/twin";
-import { homeOf } from "#web/words";
+import { homeOf, writeWords } from "#web/words";
 
 /** By the columns of a row. Below zero, nothing is there. */
 export type Sizes = readonly number[];
@@ -61,10 +62,10 @@ function wideIn(twin: Twin, part: Part, cell: Cell): number | undefined {
   return words === undefined ? undefined : Math.max(look.wide, words / twin.zoom + padsOf(cell, 0));
 }
 let range: Range | undefined;
-/** Only when they stand in one line, and nobody else has written into them. */
+/** Only when they stand in one line, and are nothing but one text: none of them stands out, and nobody else has written into them. */
 function wordsIn(element: Element): number | undefined {
   const node = homeOf(element).firstChild;
-  if (!(node instanceof Text)) {
+  if (!(node instanceof Text) || node.nextSibling) {
     return undefined;
   }
   range ??= document.createRange();
@@ -109,4 +110,19 @@ export function widest(all: readonly Sizes[]): number[] {
     }
   }
   return sizes;
+}
+/** How wide the longest word of a box is. The words stand in an element of their own for that, so nothing on the page moves meanwhile. */
+export function longestWord(twin: Twin, part: Part, at: number): number {
+  const [around, probe] = [document.createElement("div"), document.createElement("span")];
+  const { id, look } = part.list.cells[at] as Cell;
+  // By this class, one knows what those look like that stand out. All else that it says is about a box, and this one is none.
+  around.className = `b${id}`;
+  around.style.display = "contents";
+  probe.style.cssText = `position:absolute;visibility:hidden;width:min-content;white-space:pre-wrap;overflow-wrap:break-word;${fontOf(look.words)}`;
+  writeWords(probe, part.words[at], part.marks[at]);
+  around.append(probe);
+  twin.root.append(around);
+  const { width } = probe.getBoundingClientRect();
+  around.remove();
+  return width / twin.zoom;
 }

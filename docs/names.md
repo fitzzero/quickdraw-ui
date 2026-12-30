@@ -93,9 +93,11 @@ What an app can import, and through which door. The door is what stands behind t
 /code       readCode        function
 /code       writeCode       function
 /draw       Address         type
+/draw       bold            function
 /draw       box             function
 /draw       button          function
 /draw       Button          type
+/draw       code            function
 /draw       column          function
 /draw       Control         type
 /draw       ControlWith     type
@@ -142,6 +144,8 @@ What an app can import, and through which door. The door is what stands behind t
 /draw       toggle          function
 /draw       Toggle          type
 /draw       Worded          type
+/draw       words           function
+/draw       Words           type
 /engine     open            function
 /engine     Opened          type
 /engine     Screen          type
@@ -210,6 +214,8 @@ What an app can import, and through which door. The door is what stands behind t
 /skin       Letters         type
 /skin       Look            type
 /skin       Looks           type
+/skin       Mark            type
+/skin       Marks           type
 /skin       Off             type
 /skin       Paper           type
 /skin       Shades          type

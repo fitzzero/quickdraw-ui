@@ -35,19 +35,22 @@ export function write(filled: Filled, skin: Skin): Written {
   const page = prepare(drawing, screen, skin);
   const part = newPart(page);
   take(part, values);
-  const sheets = sheetsAhead(page, drawing, behind !== undefined);
   const still: Ahead["still"] = (one, cell) => {
     const isPage = one === part && cell.up < 0;
     const own = isPage ? (behind as OwnSketch | undefined) : sketchOf(one, cell);
     const text = own ? stillOf(own, isPage ? part : cell, skin) : "";
     return own && isPage ? text + groupHtml(own) : text;
   };
-  const ahead = { still, rowsAt: rowsOnce() };
+  // Whether some words stand out is only known once all rows are there. All such words have the same kit.
+  const marks = [...part.marks];
+  const ahead = { still, rowsAt: rowsOnce(marks) };
   const made = ` ${MADE}="${madeBy(filled)}"`;
+  const body = pageHtml(page, part, rowsWith(ahead), ahead);
+  const sheets = sheetsAhead(page, drawing, behind !== undefined, marks.find(Boolean)?.kit);
   return {
     head: sheets.map(({ rules, when, isColors }) => sheetHtml(rules, when, isColors)).join(""),
     sheets,
-    body: pageHtml(page, part, rowsWith(ahead), ahead).replace(/^<\w+/, (tag) => tag + made),
+    body: body.replace(/^<\w+/, (tag) => tag + made),
   };
 }
 /** Nobody knows yet how large a box is that no drawing says a size of, or a window. So it's drawn for this, and stretches. */
@@ -94,18 +97,21 @@ const rowsWith = (ahead: Ahead): RowsOf => {
   };
   return rowsHtml;
 };
-/** The rows that the page has of each list. The player adds the others. A table wants to know all of them before it's written. */
-function rowsOnce(): Ahead["rowsAt"] {
+/**
+ * The rows that the page has of each list. The player adds the others. A table wants to know all of them before it's written. All words in
+ * them of which some stand out go into `marks`.
+ */
+function rowsOnce(marks: Part["marks"]): Ahead["rowsAt"] {
   const known = new WeakMap<Part, Map<number, readonly Part[]>>();
   return (part, list) => {
     const lists = known.get(part) ?? new Map<number, readonly Part[]>();
     known.set(part, lists);
-    const rows = lists.get(list.at) ?? makeRows(part, list);
+    const rows = lists.get(list.at) ?? makeRows(part, list, marks);
     lists.set(list.at, rows);
     return rows;
   };
 }
-function makeRows(part: Part, list: Cell): readonly Part[] {
+function makeRows(part: Part, list: Cell, marks: Part["marks"]): readonly Part[] {
   const given = rowsOf(part, list);
   const { rows } = list;
   if (!given?.items || !rows || !part.isThere[list.at]) {
@@ -116,6 +122,7 @@ function makeRows(part: Part, list: Cell): readonly Part[] {
   return items.slice(from, from + FIRST).map((item, k) => {
     const one = newPart(rows);
     take(one, row(item as never, shared as never));
+    marks.push(...one.marks);
     one.number = from + k;
     return one;
   });

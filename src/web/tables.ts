@@ -19,12 +19,14 @@ import {
   measuredTracks,
   type RowsAt,
   SHARES,
+  type Sign,
+  signOf,
   TRACKS,
   WANTS,
 } from "#twin/table";
 import { indexOf, isInCell, rowsSay, sortOf } from "#twin/roles";
 import { barOf } from "#web/bar";
-import { type Asked, type Sizes, sizesOf, widest, widthsOf } from "#web/row-sizes";
+import { type Asked, longestWord, type Sizes, sizesOf, widest, widthsOf } from "#web/row-sizes";
 import { setAll } from "#web/rows";
 import type { Twin } from "#web/twin";
 
@@ -100,6 +102,14 @@ export class Tables {
     if (outside && isInCell(cell)) {
       setAll(outside, sortOf(part, cell));
     }
+  }
+  /** The sign behind the words of a head by which the rows are sorted. */
+  signAt(part: Part, at: number): Sign | undefined {
+    return signOf(part, part.list.cells[at] as Cell);
+  }
+  /** How wide the longest word of a box is. */
+  wordAt(part: Part, at: number): number {
+    return longestWord(this.twin, part, at);
   }
   /** What stands in the columns of a table, for whoever lays it out. */
   measured(part: Part, at: number): Measured | undefined {
@@ -268,7 +278,8 @@ export class Tables {
     }
     const saidOf = (row: Part): string =>
       row.list.cells.map((cell) => this.saidBy(row, cell)).join("\t");
-    return rows ? this.twin.rowsAt(part, at).map(saidOf).join("\r") : `${part.words[at] ?? ""}.`;
+    const words = part.marks[at]?.html ?? part.words[at] ?? "";
+    return rows ? this.twin.rowsAt(part, at).map(saidOf).join("\r") : `${words}.`;
   }
   /** Tells a table its columns. */
   private settle(table: Table, rows: readonly Lined[], isOnPaper: boolean): void {

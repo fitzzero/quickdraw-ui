@@ -42,7 +42,7 @@ it("does nothing with a browser before somebody calls it, because a server loads
     import("@fitzzero/quickdraw-ui/scene"),
   ]);
   expect(parts.map((part) => Object.keys(part).length > 0)).not.toContain(false);
-  const [{ KIT }, { bringThem }] = await Promise.all([import("#kit"), import("#tables")]);
+  const [{ KIT }, { bringThem }] = await Promise.all([import("#kit"), import("#table-kit")]);
   expect(KIT.player, "it's the browser's kit that runs here").toBeDefined();
   bringThem();
   expect(tableKit().player, "and so it is for tables").toBeDefined();
@@ -162,6 +162,34 @@ it("loads nothing of a scene, while no code draws one", async () => {
   // It needs no chart and no board either.
   expect(scene.filter((path) => /^src\/(chart|web|board)/.test(path))).toEqual([]);
   expect(page.filter((path) => /^src\/(web\/)?board/.test(path))).toEqual([]);
+});
+/** All files of which something is in the scripts of an app. The door for drawings names more of them than an app takes along. */
+async function takenBy(file: string, how: BuildOptions = {}): Promise<readonly string[]> {
+  const { metafile } = await build({
+    ...{ entryPoints: [file], bundle: true, format: "esm", target: "es2022", write: false },
+    ...how,
+    metafile: true,
+  });
+  return Object.values(metafile.outputs).flatMap(({ inputs }) =>
+    Object.entries(inputs).flatMap(([path, { bytesInOutput }]) => (bytesInOutput > 0 ? path : [])),
+  );
+}
+it("loads nothing for words that stand out in a text, while no code has any", async () => {
+  const isIt = (path: string): boolean =>
+    /^src\/(marks\/|web\/(marked|marks-kit|strips))/.test(path);
+  const [without, withSome, elsewhere] = await Promise.all([
+    takenBy("demo/dinner/main.ts"),
+    takenBy("browser/marks-app.ts", { plugins: [withoutLater] }),
+    // None of it needs a browser but the half of the player, so another one can put its own in that place.
+    takenBy("src/marks/words.ts", { conditions: ["types"] }),
+  ]);
+  expect(without).toContain("src/draw/fill.ts");
+  expect(without.filter(isIt)).toEqual([]);
+  expect(withSome.filter(isIt)).toEqual(
+    expect.arrayContaining(["src/marks/css.ts", "src/web/marked.ts", "src/web/strips.ts"]),
+  );
+  expect(elsewhere).toContain("src/marks/look.ts");
+  expect(elsewhere.filter((path) => path.startsWith("src/web"))).toEqual([]);
 });
 it("loads nothing of what watches a page, unless it watches", async () => {
   const [plain, watching] = await Promise.all(
