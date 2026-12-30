@@ -174,6 +174,7 @@ All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much 
 - **`crossed: true`** draws a cross from corner to corner, for a picture that isn't there yet.
 - **`hover` and `press`** say what is different while the mouse is on it, and while somebody holds it down: `fill`, `edge`, `ink`, `shadow`, `glow` or `light`. With `ms`, it takes so many milliseconds.
 - **`on` and `off`** say the same for the one that somebody has chosen, such as the tab they are on, and for what nobody can use right now. Without `on`, that one looks as if somebody held it down. And a row of a list or of a table for which a look says neither has the color of marked words then, `mark`. The `ink` of both is also for the words of a `text` or a `title` in there, unless `boxes` gives these an `ink`, or they lie on a `fill` of their own.
+- **`wrong`** says it for a field or a switch with [something wrong](drawing.md#fields). Its edge is always thicker then, by a pixel or more, because not everybody can tell two colors apart. Without `wrong`, that edge has the color of `alarm`, or of the words of the page if `paper` has none.
 - **`thick`, `rises` and `leans`** make a thing of it: [Things that one can press](#things-that-one-can-press).
 - **`turned`** lets a panel stand at an angle. Only `boxes` knows that word: [Panels at an angle](#panels-at-an-angle).
 
@@ -221,7 +222,7 @@ const toggle: BoxLook = {
 ```
 
 - **`fill`** is its track, and **`edge`** the line around that, and also its knob.
-- **`on`** says what the two look like while it's on. **`press`** is for holding it down, and **`off`** for one that nobody can use, as everywhere.
+- **`on`** says what the two look like while it's on. **`press`** is for holding it down, and **`off`** for one that nobody can use, as everywhere. Of **`wrong`**, it only takes the edge, because one still has to see whether it's on.
 - **`ink`** is for the words beside it. A `shadow` and a `glow` go around the track.
 
 ## Things that one can press

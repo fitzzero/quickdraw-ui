@@ -45,7 +45,9 @@ function inTurn(tree: Tree, paths: readonly string[]): Gone {
     }));
     changes.push(...fitted);
     whole = one.whole ?? whole;
-    [here, left] = [next, left.slice(1).map((other) => now(other, moved))];
+    // What is wrong with a field goes along with it, and maybe to a page that still needs both. There, nobody deletes it.
+    const others = left.slice(1).filter((other) => !one.given.has(other));
+    [here, left] = [next, others.map((other) => now(other, moved))];
   }
   const stays = all.map(({ path, given }) => ({
     path,

@@ -1,7 +1,8 @@
 // Draws the boxes of a page with flesh, and knows which of them the mouse is on. A box glides from one state to the
 // next, and it can turn around on its way. There's no clock in here: the player says what time it is.
+import { isFilled } from "#bones/tree";
 import type { Dresser, Spot, Switch } from "#engine/flesh";
-import { isOff, isOn, type Part } from "#engine/given";
+import { isOff, isOn, isWrong, type Part } from "#engine/given";
 import { type Cell, isScroller } from "#engine/page";
 import type { Rect, Shapes } from "#engine/shape";
 import {
@@ -98,8 +99,11 @@ export class Tailor implements Dresser {
     // Its knob has the color of the edge, also where the track has none. So on the way, there always is one.
     const made = { ...look, line: 1, round: SWITCH.high / 2 };
     const [all, ink] = this.glide(part, { ...cell, look: made }, to);
-    // Whatever has a side and goes in is the knob.
-    const flat = all.map((one, k) => (k === LINE ? look.line : k === THICK ? 0 : one));
+    const { line, wrong } = look;
+    // Whatever has a side and goes in is the knob. And an edge gets thicker on the way to what is wrong.
+    const thin = (one: number): number =>
+      line + ((one - 1) * (wrong.line - line)) / (wrong.line - 1);
+    const flat = all.map((one, k) => (k === LINE ? thin(one) : k === THICK ? 0 : one));
     if (this.isWhole || canSee(flat)) {
       put(shapes, track, place, flat);
     }
@@ -144,8 +148,12 @@ export class Tailor implements Dresser {
     if (!states || isOff(cell, part.given[at])) {
       return states?.off;
     }
-    // Whatever somebody has chosen stays like that, also under the mouse.
-    if (isOn(cell, part.given[at])) {
+    // Whatever somebody has chosen stays like that, also under the mouse. And so does what is wrong.
+    const isTurned = isOn(cell, part.given[at]);
+    if (isFilled(cell.box.kind) && isWrong(part.given[at])) {
+      return isTurned ? states.wrongOn : states.wrong;
+    }
+    if (isTurned) {
       return states.on;
     }
     const isIt = (spot: Spot | undefined): boolean => spot?.part === part && spot.at === at;

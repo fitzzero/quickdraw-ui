@@ -8,7 +8,7 @@ import { entries, equal, type Tree } from "#bones/tree";
 import { isWords, wordsCalled } from "#board/at-once";
 import { clipAll } from "#board/clip-all";
 import { Copy } from "#board/copy";
-import { oddTree, withSame } from "#board/drawings";
+import { anyTree } from "#board/drawings";
 import { inRow } from "#board/in-row";
 import { tellBoard } from "#board/lines";
 import { PagePull } from "#board/page-pull";
@@ -369,7 +369,7 @@ it("deletes several, also when what is left of a row meets its own name outside"
 it("deletes and copies any boxes of any drawing at once", () => {
   for (let seed = 1; seed <= 300; seed++) {
     const dice = new Dice(seed);
-    const tree = seed % 3 === 0 ? oddTree(dice) : withSame(dice, oddTree(dice));
+    const tree = anyTree(dice, seed);
     const page = dice.pick(tree.boxes);
     const inIt = entries({ boxes: [page], arrows: [] }).slice(1);
     const all = dice.shuffle(dice.next() < 0.5 && inIt.length > 1 ? inIt : entries(tree));

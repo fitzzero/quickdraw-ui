@@ -1,6 +1,6 @@
 // Everything that a drawing says about one box, in the order in which one reads it: its name, what it is, what it says, how
 // large it is and why, where it stands, and how it is. The editor shows that, and what stands in `adjust-*.ts` changes it.
-import { entryAt } from "#bones/address";
+import { entryAt, nameIn } from "#bones/address";
 import type { Sits, Way } from "#bones/place";
 import { canBeTable } from "#bones/resolve";
 import { type Box, type Near, speaks } from "#bones/tree";
@@ -100,7 +100,8 @@ export function aboutBox(laid: Laid, path: string): About | undefined {
     lines: linesIn(laid, there),
     stands: isPage ? undefined : standsNow(there, columnOf(laid, cell) !== undefined),
     flags: flagsOf(there, holds, columnOf(laid, cell)),
-    looks: canHold(cell) ? (statesAt(laid.part, cell.at) ?? NO_LOOKS) : undefined,
+    // Nothing can be in a field, but something can be wrong with it.
+    looks: statesAt(laid.part, cell.at) ?? (canHold(cell) ? NO_LOOKS : undefined),
     states: isPage ? undefined : statesAround(laid, path),
     others: othersOf(box, cell),
   };
@@ -172,8 +173,9 @@ const exampleOf = ({ words, example }: Box): Flagged => ({
   ...{ flag: "example", says: "Only an example", means: "In the app, the real words stand here" },
   ...{ isOn: example === true, isOff: words === undefined },
 });
-/** What only a drawing in depth says, or code, and which part this one repeats. */
-function othersOf({ thick, turned, near = [], over, placed }: Box, cell: Cell): readonly string[] {
+/** What only a drawing in depth says, or code, which part this one repeats, and which field a text is for. */
+function othersOf(box: Box, cell: Cell): readonly string[] {
+  const { thick, turned, near = [], over, placed, for: field } = box;
   const side = ({ side: where, to, by }: Near): string =>
     `${by === undefined ? "" : `${by} `}${where} ${to}${lacks(cell, where) ? ", which isn't on this page" : ""}`;
   return [
@@ -184,5 +186,6 @@ function othersOf({ thick, turned, near = [], over, placed }: Box, cell: Cell): 
     ...(placed ? ["placed by code"] : []),
     ...near.map(side),
     ...(over?.includes(".") ? [`over ${over}`] : []),
+    ...(field === undefined ? [] : [`for ${nameIn(field)}`]),
   ];
 }

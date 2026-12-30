@@ -24,6 +24,7 @@ import type { Change } from "#bones/act";
 import { wrongLevel } from "#bones/address";
 import { wrongState } from "#bones/names";
 import { wrongDoes, wrongSize } from "#bones/resolve";
+import { TAKES } from "#bones/takes";
 import { type Arrow, type Facts, KINDS, type Lines, type Near, PLACES, SIDES } from "#bones/tree";
 
 export { MAX_COORD, MAX_NAME, MAX_WORDS };
@@ -118,6 +119,11 @@ const FACT_CHECKS: {
       : `unknown kind "${String(v)}"`,
   words: (v) => checkFreeText("words", v),
   example: (v) => checkTrue("example", v),
+  for: (v) => checkAddress("for", v),
+  takes: (v) =>
+    TAKES.some((one) => one === v)
+      ? undefined
+      : `nobody knows what a field takes as "${String(v)}"`,
   row: (v) => checkTrue("row", v),
   table: (v) => checkTrue("table", v),
   wide: (v) => checkPositiveSize("wide", v),

@@ -3,7 +3,7 @@
 // code gave for it. Before the event is over, the page is right: an iPhone opens its keyboard only
 // then, and a screen reader says what it finds there.
 import type { Point, Touched } from "#web/dressed";
-import { type FieldElement, fieldIn, isField, isMarked, outwards } from "#web/focus";
+import { type FieldElement, fieldIn, isField, isMarked, outwards, usedAt } from "#web/focus";
 import { Leaving } from "#web/leaving";
 import { type Given, givenTo, light, spotOf } from "#web/links";
 import { Onward } from "#web/onward";
@@ -61,6 +61,16 @@ const placeOf = (element: Element): Point => {
   return [left, top];
 };
 const far = ([x, y]: Point, [left, top]: Point): number => Math.hypot(x - left, y - top);
+/** What a press on this element holds down. In a field, that's nothing. */
+function heldBy(element: Element | undefined): Element | undefined {
+  const used = usedAt(element);
+  return used?.matches(PRESSED) ? used : undefined;
+}
+/** What somebody presses by its label, with a press on this element. The browser itself presses that right after. */
+function labelledBy(element: Element): Element | undefined {
+  const used = usedAt(element);
+  return used?.contains(element) ? undefined : used;
+}
 
 export class Hands {
   readonly tops: Tops;
@@ -73,6 +83,8 @@ export class Hands {
   /** What a finger or the mouse went down on last. */
   private down: Down | undefined;
   private isDown = false;
+  /** Somebody has pressed the label of this. A browser presses it right after that. */
+  private labelled: Element | undefined;
   /** Somebody has used a finger last. So the keys that they press are those of a phone. */
   private isFinger = false;
   /** What had the focus when the key went down that somebody presses right now. */
@@ -123,6 +135,11 @@ export class Hands {
       this.point();
     });
     this.look();
+    on("animationstart", ({ target, animationName }) => {
+      if (isField(target) && stage.twin.fields.hears(animationName, target)) {
+        this.about(target, (spot) => stage.change(spot));
+      }
+    });
     on("focusin", ({ target }) => this.focus(target, true));
     on("focusout", ({ target }) => this.focus(target, false));
     for (const name of ["compositionstart", "compositionupdate"] as const) {
@@ -232,14 +249,15 @@ export class Hands {
 
   private click(event: MouseEvent): void {
     const { target, detail } = event;
-    const { tops, down } = this;
+    const { tops, down, labelled } = this;
     const element = this.pressedBy(event);
     this.down = undefined;
-    // Enter and Space press nowhere, and neither does a screen reader.
-    tops.isByKey = detail === 0;
     if (!(target instanceof Element)) {
       return;
     }
+    // Enter and Space press nowhere, and neither does a screen reader. By a label, Safari says the same.
+    tops.isByKey = detail === 0 && target !== labelled;
+    this.labelled = labelledBy(target);
     const front = tops.front();
     const before = front && tops.openedBy(front);
     // With the mouse, somebody can mark words in a row. That's no press.
@@ -263,7 +281,9 @@ export class Hands {
     const isStill = detail > 0 && hand && far(hand, [clientX, clientY]) < STILL;
     const hasGone = element?.isConnected && place && far(place, placeOf(element)) >= 1;
     const pressed = isStill && hasGone ? element : target;
-    return pressed instanceof Element ? pressed.closest(PRESSED) : undefined;
+    const used = pressed instanceof Element ? usedAt(pressed) : undefined;
+    // What a label is for gets a press of its own right after this one.
+    return used?.contains(pressed as Element) && used.matches(PRESSED) ? used : undefined;
   }
   private press(element: Element): void {
     this.tops.pressed = element;
@@ -300,26 +320,29 @@ export class Hands {
    */
   private keepField(event: MouseEvent): void {
     const { target, type } = event;
-    const button = target instanceof Element && !isField(target) ? target.closest(PRESSED) : null;
-    const isKept = type === "mousedown" ? this.isFinger : button?.matches(":disabled");
-    if (button && isKept && fieldIn(this.root)) {
+    const [field, used] = [fieldIn(this.root), target instanceof Element ? usedAt(target) : null];
+    const isKept = type === "mousedown" ? this.isFinger : used?.matches(":disabled");
+    // Nor does a press on the label of the field that has it.
+    const isOwn = used === field && target !== field;
+    if (field && (isOwn || (isKept && used?.matches(PRESSED)))) {
       event.preventDefault();
     }
   }
   /** While somebody holds something down, the mouse is on nothing else, wherever it goes. In a browser, that's the same. */
   private over(target: EventTarget | null): void {
     const held = this.isDown ? this.down?.element : undefined;
+    const isIt = (one: Element): boolean => !held || one.contains(held) || one === usedAt(held);
     const inside = target instanceof Element ? [...outwards(target, this.root)] : [];
-    const found = inside.filter(
-      (element) => element.matches(HOVERED) && (!held || element.contains(held)),
-    );
+    // On a label, it's also on what that is for.
+    const all = new Set([usedAt(inside[0]) ?? [], inside].flat());
+    const found = [...all].filter((element) => element.matches(HOVERED) && isIt(element));
     const { twin } = this.stage;
     this.stage.touch({ hovered: found.flatMap((element) => spotOf(twin, element) ?? []) });
-    this.light(held?.closest(PRESSED) ?? found[0]);
+    this.light(held ? heldBy(held) : found[0]);
   }
   /** What somebody has pressed looks like it, until they let go. */
   private hold(isHeld: boolean): void {
-    const pressed = isHeld ? this.down?.element.closest(PRESSED) : undefined;
+    const pressed = isHeld ? heldBy(this.down?.element) : undefined;
     this.stage.touch({ held: this.stage.twin.boxAt(pressed) });
     this.light(pressed);
   }

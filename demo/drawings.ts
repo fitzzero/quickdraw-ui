@@ -8,7 +8,7 @@ import YourChats from "../drawings/your-chats";
 import { APPS } from "./apps";
 import { PART_DRAWINGS } from "./parts/drawings";
 
-const { chats, members, menus, moorings, scores, talk } = APPS;
+const { chats, join, members, menus, moorings, scores, talk } = APPS;
 export const DRAWINGS = {
   chats,
   "one-chat": OneChat,
@@ -19,6 +19,7 @@ export const DRAWINGS = {
   talk,
   menus,
   members,
+  join,
   moorings,
   scores,
   ...PART_DRAWINGS,

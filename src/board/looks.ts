@@ -3,7 +3,7 @@ import { partsOn } from "#board/as-shown";
 import { MEANS } from "#board/fixture";
 import { layPage } from "#board/lay";
 import { whole } from "#bones/address";
-import { type Box, entriesOf, type Tree } from "#bones/tree";
+import { type Box, entriesOf, isMistake, type Tree } from "#bones/tree";
 
 interface Look {
   /** The boxes of other pages that this one shows. As long as those are the same, it looks the same. */
@@ -30,6 +30,10 @@ export function lookOf(tree: Tree, page: Box): Look["seen"] {
 export function lookAt(tree: Tree, page: string, over = ""): string {
   const laid = layPage(tree, page, { ...MEANS, ...(over !== "" && { over }) });
   const { isThere, x, y, w, h, words } = laid.part;
-  const cells = laid.page.cells.map(({ look, box, named }) => [look, box.name, box.kind, named]);
+  // A text stays that of its field, and what says that something is wrong with it goes on saying that.
+  const cells = laid.page.cells.map(({ look, box, named, field = -1 }) => [
+    ...[look, box.name, box.kind, named, box.takes],
+    ...(field < 0 ? [] : [laid.page.cells[field]?.box.name, isMistake(box)]),
+  ]);
   return JSON.stringify([isThere, x, y, w, h, words, cells]);
 }

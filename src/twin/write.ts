@@ -11,6 +11,7 @@ import {
   FIRST,
   firstOf,
   indexOf,
+  keyOf,
   pageHtml,
   roomBefore,
   rowHtml,
@@ -124,6 +125,7 @@ function makeRows(part: Part, list: Cell, marks: Part["marks"]): readonly Part[]
     take(one, row(item as never, shared as never));
     marks.push(...one.marks);
     one.number = from + k;
+    one.key = keyOf(part, item);
     return one;
   });
 }

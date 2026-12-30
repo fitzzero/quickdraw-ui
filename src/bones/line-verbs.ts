@@ -1,4 +1,5 @@
-// Verb aliases, arrow shorthands, colon-free `move`, and `swap` for change lines written by people and agents.
+// Verb aliases, arrow shorthands, colon-free `move`, `swap`, and the place that a text for a field needn't say, for change lines
+// written by people and agents.
 import { act, Refused, type Step } from "#bones/act";
 import { around, entryAt, join, seek, short } from "#bones/address";
 import { listIn } from "#bones/edit";
@@ -6,6 +7,8 @@ import { ARROW } from "#bones/names";
 import { readArrow } from "#bones/text";
 import type { Entry, Tree } from "#bones/tree";
 import { bare, head, split } from "#bones/words";
+
+export { besideField } from "#bones/beside-field";
 
 export const VERBS = ["add", "set", "move", "rename", "remove"] as const;
 export type Verb = (typeof VERBS)[number];

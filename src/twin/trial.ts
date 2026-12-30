@@ -2,6 +2,7 @@
 // typed and turned, and what a press does. None of that is in the drawing, and nothing here changes one. It knows no
 // browser, so every player can use it.
 import { entriesIn, entryAt, find, insideOf, isIn, join, whole, writtenAt } from "#bones/address";
+import { statesBeside } from "#bones/beside-field";
 import type { Needed } from "#bones/needs";
 import { type Box, type Entry, isSame, statesOf, statesWith, type Tree } from "#bones/tree";
 import type { Drawing } from "#draw/check";
@@ -115,9 +116,11 @@ export class Trial {
     const all = typeof is === "string" ? statesWith(this.insideOf(at), is) : is;
     return all.length > 0 || isChosen ? all : undefined;
   }
+  /** What stands in there, or what can be wrong with it when it's a field. */
   private insideOf(path: string): readonly Box[] {
     const { drawn } = this;
-    return insideOf(drawn, find(drawn, path).box).map((one) => whole(drawn, one));
+    const inside = insideOf(drawn, find(drawn, path).box);
+    return [...inside.map((one) => whole(drawn, one)), ...statesBeside(drawn, path)];
   }
   private rowsIn({ entry }: Needed): number {
     let one = entry.parent;

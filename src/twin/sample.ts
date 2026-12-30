@@ -3,7 +3,7 @@
 // see: a state, or what lies on top.
 import { whole } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
-import { type Box, packedStates, statesOf, statesTogether, type Tree } from "#bones/tree";
+import { type Box, packedStates, statesOf, statesTogether, type Tree, WRONG } from "#bones/tree";
 
 /** Something that a page can show in more than one way. */
 export interface Choice {
@@ -41,9 +41,12 @@ function choicesOf(tree: Tree, one: Needed, before: string): readonly Choice[] {
     : [...states, ...inside];
 }
 function stateOf(tree: Tree, one: Needed, name: string, key: string): readonly Choice[] {
-  const { states, entry } = one;
+  const { states, entry, canBeWrong } = one;
   const state = { key: `${key}/is`, name, path: entry.path, states };
-  return states.length === 0 ? [] : [{ ...state, isAlwaysInOne: isAlwaysInOne(tree, one) }];
+  return [
+    ...(states.length === 0 ? [] : [{ ...state, isAlwaysInOne: isAlwaysInOne(tree, one) }]),
+    ...(canBeWrong ? [{ ...state, key: `${key}/wrong`, states: [WRONG] }] : []),
+  ];
 }
 /** Whether a box is only there in a state of the one around it. A part that is used again has that from there. */
 export const isInState = (tree: Tree, box: Box): boolean => whole(tree, box).onlyIn !== undefined;
@@ -129,9 +132,10 @@ function rowOf(sampling: Sampling, one: Needed, { key, at }: Around, row: number
   const me = { key, at: `${at}/${row}` };
   return Object.assign(sampling.give(one, me.at), valuesIn(sampling, one.inside, within(me)), is);
 }
-function stateNow({ tree, picked, states, inState }: Sampling, one: Needed, key: string): Values {
+function stateNow(sampling: Sampling, one: Needed, key: string): Values {
+  const { tree, picked, states, inState } = sampling;
   if (one.states.length === 0) {
-    return {};
+    return faultNow(sampling, one, key);
   }
   const pick = picked[`${key}/is`];
   const isPicked = pick !== undefined && pick !== true;
@@ -141,7 +145,12 @@ function stateNow({ tree, picked, states, inState }: Sampling, one: Needed, key:
   const own = isPicked ? pick : inState(one);
   const is = own ?? (isAlwaysInOne(tree, one) ? (first ?? []) : []);
   states.set(one.box, is);
-  return { is };
+  return { is, ...faultNow(sampling, one, key) };
+}
+/** Whether something is wrong with a field. Then one sees the words that the drawing has for that. */
+function faultNow({ picked, inState }: Sampling, one: Needed, key: string): Values {
+  const pick = one.canBeWrong ? (picked[`${key}/wrong`] ?? inState(one)) : undefined;
+  return pick !== undefined && pick !== true && pick.includes(WRONG) ? { wrong: true } : {};
 }
 
 /** What a box says while no code gives it any words. */

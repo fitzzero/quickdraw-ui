@@ -1,7 +1,6 @@
 // What watches a page while somebody develops it. An app hands it to the player, and leaves it out of what
 // it ships. It says what is wrong, where, and what to do instead: each thing once. It never throws,
 // because a fault in the data may cost a word, but never the page.
-import { wrongWords } from "#bones/resolve";
 import { isAway } from "#engine/beside";
 import { whyBlank } from "#engine/blank";
 import { faceOf } from "#engine/face";
@@ -70,11 +69,10 @@ export function watcher(say: (what: string) => void): Watcher {
   let turn = 0;
   return {
     part: (part) => {
-      const { list, given, isThere, words } = part;
+      const { list, given, isThere } = part;
       for (const cell of list.cells) {
-        const { at, box, isDialog, isMenu, rows } = cell;
-        const wrong = isThere[at] ? wrongWords(box, words[at]) : undefined;
-        const why = whyBlank(part, cell) ?? wrong ?? whyNameless(part, cell);
+        const { at, isDialog, isMenu, rows } = cell;
+        const why = whyBlank(part, cell) ?? whyNameless(part, cell);
         if (why !== undefined) {
           once(list, cell, why);
         }

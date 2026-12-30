@@ -156,8 +156,9 @@ const [ASIDE, BESIDE] = [18, ROOM * 2 + 6];
 /** Nothing comes back for a box without states, or when nobody could read them. Those of a page stand beside its name. */
 export function statesOf(part: Part, cell: Cell, lettering: Lettering): readonly Word[] {
   const { letters, zoom, isHeld } = lettering;
-  const { at, up, box } = cell;
-  const isOwn = box.same === undefined && (up >= 0 || isHeld);
+  const { at, up, box, texts } = cell;
+  // What is wrong with a field is said beside it, also when it's a part used again.
+  const isOwn = (box.same === undefined || texts !== undefined) && (up >= 0 || isHeld);
   const given = isOwn && part.isThere[at] ? statesAt(part, at) : undefined;
   if (!given || letters.size * zoom < LEAST) {
     return [];

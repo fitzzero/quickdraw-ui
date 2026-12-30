@@ -53,12 +53,13 @@ export const flatOf = (paint: Color | Run): Color =>
   typeof paint === "number" ? paint : (paint.via ?? mixColor(paint.from, paint.to, 0.5));
 
 export const numbersOf = (
-  { fill, edge, shadow, glow }: Settled,
-  { line, round, thick = 0 }: Pick<Full, "line" | "round" | "thick">,
+  { fill, edge, shadow, glow, line }: Settled,
+  look: Pick<Full, "line" | "round" | "thick">,
 ): Numbers => [
   ...[...stopsOf(fill), ...stopsOf(edge), shadow.ink, glow.ink],
   ...[...wayOf(fill), ...wayOf(edge)],
-  ...[shadow.far, shadow.soft, glow.far, glow.soft, line, round, thick],
+  ...[shadow.far, shadow.soft, glow.far, glow.soft],
+  ...[line ?? look.line, look.round, look.thick ?? 0],
 ];
 /** The ground has no edge. So the two lights far behind it have the places of its colors, and it has lights when it has a line. */
 export function groundOf({ fill, dots, far }: Behind): Numbers {

@@ -3,13 +3,15 @@
 import type { Change } from "#bones/act";
 import type { Kind, Lines } from "#bones/tree";
 import type { By, Flag, Order } from "#board/about";
+import { forField, type WantForField } from "#board/adjust-field";
 import { flagged, inOrder, lined } from "#board/adjust-how";
-import { filled, placed, type Spot } from "#board/adjust-place";
-import { sized } from "#board/adjust-size";
+import { filled, placed, sized, type Spot } from "#board/adjust-place";
 import { asExample, onlyIn } from "#board/adjust-state";
 import { become } from "#board/become";
 import type { Laid } from "#board/lay";
 import { onScreen, type Screen } from "#board/screens";
+
+export { addedBy } from "#board/adjust-field";
 
 export type Want =
   | { readonly do: "size"; readonly way: 0 | 1; readonly to: number | Exclude<By, "number"> }
@@ -20,6 +22,7 @@ export type Want =
   | { readonly do: "order"; readonly to: Order }
   /** So many lines for whoever writes into a field. */
   | { readonly do: "lines"; readonly to: Lines }
+  | WantForField
   /** The other way round than it is. */
   | { readonly do: "flag"; readonly flag: Flag }
   /** Only in the state that somebody has typed, or always. */
@@ -40,6 +43,9 @@ export function changesFor(laid: Laid, path: string, want: Want): readonly Chang
       return inOrder(laid, path, want.to);
     case "lines":
       return lined(laid, path, want.to);
+    case "takes":
+    case "text":
+      return forField(laid, path, want);
     case "flag":
       return want.flag === "example" ? asExample(laid, path) : flagged(laid, path, want.flag);
     case "state":

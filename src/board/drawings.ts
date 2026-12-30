@@ -3,6 +3,7 @@ import type { Change } from "#bones/act";
 import { nameIn } from "#bones/address";
 import { change } from "#bones/change";
 import { resolve } from "#bones/resolve";
+import { TAKES } from "#bones/takes";
 import { type Box, entries, type Facts, KINDS, PLACES, SIDES, type Tree } from "#bones/tree";
 import type { Dice } from "#board/robot";
 
@@ -68,4 +69,40 @@ export function withSame(dice: Dice, tree: Tree): Tree {
     add({ do: "connect", arrow: { from: any(now), to: any(now), does: `does ${k}` } });
   }
   return now;
+}
+/** A few fields and switches more, each with texts for it. */
+export function withFields(dice: Dice, tree: Tree): Tree {
+  let now = tree;
+  for (let k = 0; k < 4; k++) {
+    for (const one of fieldWith(dice, now, `Field ${k}`)) {
+      now = change(now, [one]).tree;
+    }
+  }
+  return now;
+}
+/** Any drawing. In every other one, much repeats something, and in half of all, there are fields with their texts. */
+export function anyTree(dice: Dice, seed: number): Tree {
+  const odd = oddTree(dice);
+  const tree = seed % 2 === 0 ? odd : withSame(dice, odd);
+  return seed % 4 < 2 ? tree : withFields(dice, tree);
+}
+/** A field or a switch, and texts for it: a label, a hint, and what is wrong with it. Not all of them can be where they are. */
+function fieldWith(dice: Dice, tree: Tree, name: string): readonly Change[] {
+  const all = entries(tree);
+  const { path: into, parent } = dice.pick(all);
+  const kind = dice.next() < 0.8 ? "field" : "toggle";
+  const field = `${into}.${name}`;
+  const text = (says: string, more: Facts = {}): Change => ({
+    do: "add",
+    into: dice.next() < 0.6 ? into : (parent?.path ?? dice.pick(all).path),
+    place: dice.pick(["first", "last"]),
+    box: { name: `${name} ${says}`, kind: "text", words: says, for: field, ...more },
+  });
+  const takes = dice.pick([undefined, ...TAKES]);
+  return [
+    { do: "add", into, box: { name, kind, ...(kind === "field" && takes && { takes }) } },
+    ...[text("label"), text("hint"), text("mistake", { onlyIn: "wrong" })].filter(
+      () => dice.next() < 0.7,
+    ),
+  ];
 }

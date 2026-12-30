@@ -1,0 +1,179 @@
+// What an element says about its box, as attributes. It's the same for a page as text and for one that runs, so it stands only here.
+import { isPicture } from "#bones/place";
+import { isUsed } from "#bones/tree";
+import { faceOf } from "#engine/face";
+import { handsOf, holdsMore, isOff, isOn, isWrong, type Part } from "#engine/given";
+import { hasLabel, heardName, isMute, isToldInside, isUnit } from "#engine/heard";
+import { canSort, type Cell, isLifted } from "#engine/page";
+import { sketchOf } from "#engine/sketch";
+import { tableKit } from "#engine/table-kit";
+import { fieldNow, idIn, meantFor, toldBy } from "#twin/field";
+import { chosenOf, SORTED } from "#twin/lists";
+
+/** By their names. `undefined` means that an element doesn't have this one. */
+export type Attributes = Readonly<Record<string, string | undefined>>;
+export function written(attributes: Attributes): string {
+  let text = "";
+  for (const name of Object.keys(attributes)) {
+    const value = attributes[name];
+    if (value !== undefined) {
+      text += value === "" ? ` ${name}` : ` ${name}="${clean(value)}"`;
+    }
+  }
+  return text;
+}
+/** One that is there or isn't, and says nothing else. */
+export const mark = (is: boolean): string | undefined => (is ? "" : undefined);
+const MARKS: Readonly<Record<string, string>> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+};
+export const clean = (text: string): string =>
+  text.replace(/[&<>"]/g, (sign) => MARKS[sign] ?? sign);
+/** An address that a link can lead to. One such as `javascript:` would run whatever stands in it. */
+export const isSafe = (to: string): boolean => {
+  const scheme = /^([^/?#:]*):/.exec(to)?.[1];
+  return scheme === undefined || /^\s*(https?|mailto|tel)$/i.test(scheme);
+};
+/** Whether a box stands in a table, and only puts its rows or their boxes in order. */
+export const isInTable = ({ lined, isBetween, column }: Cell): boolean =>
+  (lined ?? isBetween ?? column) !== undefined;
+
+/**
+ * Whether any of that can change while the page runs. Of a picture, one hears nothing when its name stands beside it, and of a
+ * sign such as "%" only when a number does.
+ */
+export const canChange = ({ needed, box, field }: Cell): boolean =>
+  (needed ?? field) !== undefined || isPicture(box.kind) || isUnit(box);
+/**
+ * What an element says about its box beside the words, as far as code can change it. For a field
+ * that's the input, wherever it stands.
+ */
+export function saidOf(part: Part, cell: Cell): Attributes {
+  const { at, box, holds } = cell;
+  const [says = "", name] = [part.words[at], heardName(part, cell)];
+  const sign = canSort(cell) ? { [SORTED]: handsOf(part.given[at]).sorted } : {};
+  if (!isUsed(box.kind)) {
+    return { ...pressOf(part, cell, says, name), ...sign, ...meantFor(part, cell) };
+  }
+  const isLabelled = hasLabel(part, cell);
+  // Without words, the name of the box is better than nothing in a field, also for whoever sees it.
+  const hint = says.trim() === "" ? (isLabelled ? "" : box.name) : says;
+  const isTold = holds ? name === box.name && isToldInside(part, cell) : name === says;
+  return {
+    ...usedOf(part, cell, hint, isLabelled ? undefined : name),
+    ...labelIf(!isLabelled && (box.kind === "field" || !isTold), name),
+    ...toldBy(part, cell),
+    ...sign,
+  };
+}
+/** Whether the menu of a button is open, and which one that is. The drawing says that it belongs to it. */
+function menuOf(part: Part, { menus }: Cell): Attributes {
+  const { isThere, open } = part;
+  const isOpen = menus?.some(({ id, at }) => (at === undefined ? open.has(id) : isThere[at]));
+  const alone = menus?.filter(({ isOne }) => isOne) ?? [];
+  return menus
+    ? {
+        "aria-expanded": String(isOpen === true),
+        "aria-controls": alone.map(({ id }) => idIn(PAGE, id)).join(" ") || undefined,
+      }
+    : {};
+}
+/** There's only one of such a menu, so it stands in no row. */
+const PAGE = { key: "" };
+/** What somebody can use says how it is right now, too. */
+function usedOf(part: Part, cell: Cell, hint: string, name: string | undefined): Attributes {
+  const given = part.given[cell.at];
+  const { onType, to = "" } = handsOf(given);
+  const isTurned = isOn(cell, given);
+  const disabled = mark(isOff(cell, given));
+  switch (cell.box.kind) {
+    case "field":
+      return {
+        // One that grows is one line high while it's empty, and Safari would end a line where the words do.
+        placeholder: (cell.upTo === undefined ? hint : hint.replaceAll(/\s+/g, " ")) || undefined,
+        "aria-label": name,
+        ...fieldNow(part, cell),
+        ...(onType === null ? WAITING : { ...TYPING, disabled }),
+      };
+    case "toggle":
+      return {
+        ...{ role: "switch", "aria-checked": String(isTurned) },
+        "aria-invalid": isWrong(given) ? "true" : undefined,
+        disabled,
+      };
+    case "link":
+      return {
+        href: isSafe(to) && to !== "" && disabled === undefined ? to : undefined,
+        "aria-current": isTurned ? "page" : undefined,
+        // Without an address, a browser takes it for words.
+        ...(disabled === undefined ? NO_LINK : DEAD_LINK),
+        ...menuOf(part, cell),
+      };
+    default:
+      return { "aria-pressed": isTurned ? "true" : undefined, ...menuOf(part, cell), disabled };
+  }
+}
+/**
+ * Code has turned a field off, and somebody may be in it. A real `disabled` would take the focus and the cursor away, and
+ * close the keyboard of a phone.
+ */
+const WAITING: Attributes = { readonly: "", "aria-disabled": "true", disabled: undefined };
+const TYPING: Attributes = { readonly: undefined, "aria-disabled": undefined };
+const NO_MENU: Attributes = { "aria-expanded": undefined, "aria-controls": undefined };
+const DEAD_LINK: Attributes = { role: "link", "aria-disabled": "true" };
+const NO_LINK: Attributes = { role: undefined, "aria-disabled": undefined };
+/** What stands in an element is its name already. */
+const labelIf = (is: boolean, name: string): Attributes => ({
+  "aria-label": is ? name : undefined,
+});
+/** What somebody drew as a picture, or as a solid thing. No words stand in there. */
+const isDrawn = ({ box, holds }: Cell): boolean => !holds && isPicture(box.kind);
+/** Whether its element says that it's a picture. One that code gives has another element in there for that. */
+function isShown(part: Part, cell: Cell, says: string | undefined): boolean {
+  const face = faceOf(part, cell);
+  return face ? face.src === undefined && says !== undefined : isDrawn(cell);
+}
+/** What a box is in a table, and what one hears about it there. */
+const saysIn = (part: Part, cell: Cell): Attributes =>
+  (isInTable(cell) ? tableKit().roles?.saysIn(part, cell) : undefined) ?? {};
+/** Whether a box can be pressed that is no button, and what somebody hears of any other one beside its words. */
+function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes {
+  const { at, up } = cell;
+  const canPress = typeof handsOf(part.given[at]).onPress === "function";
+  const isSilent = isMute(part, cell);
+  const isImage = !isSilent && isShown(part, cell, says === "" ? undefined : says);
+  const { role, ...more } = saysIn(part, cell);
+  // Nobody would find a button inside of a button, and a link neither. And in a table, a row that one can press is still a row.
+  const isButton = canPress && !holdsMore(part, cell) && role === undefined;
+  return {
+    ...labelIf(isImage || (isButton && !isTold(part, cell, says, name)), name),
+    role: role ?? (isButton ? "button" : isImage ? "img" : undefined),
+    "aria-hidden": isSilent ? "true" : undefined,
+    ...chosenOf(part, cell),
+    ...more,
+    ...(cell.menus && (isButton ? menuOf(part, cell) : NO_MENU)),
+    // Of all rows, Tab goes to one, and the player says which.
+    tabindex: canPress ? (up < 0 ? "-1" : "0") : undefined,
+    "data-press": mark(canPress),
+    ...sketchedIn(part, cell, name),
+  };
+}
+/** Whether what stands in a box says its name already. */
+const isTold = (part: Part, cell: Cell, says: string, name: string): boolean =>
+  cell.holds ? isToldInside(part, cell) : !isDrawn(cell) && name === says;
+/**
+ * Whether somebody uses what code draws there, or it hears of a finger. What they use by its own keys is no picture, and what
+ * stands in it can be read. When it does neither and lies on top, every hand goes through it to what is below.
+ */
+function sketchedIn(part: Part, cell: Cell, name: string): Attributes {
+  const sketch = sketchOf(part, cell);
+  const { isUsed: isTaken = false, isPointed = false } = sketch ?? {};
+  const about = {
+    ...{ "data-used": mark(isTaken), "data-pointed": mark(isPointed) },
+    "data-through": mark(isLifted(cell) && sketch !== undefined && !isTaken && !isPointed),
+  };
+  return isTaken ? { ...about, role: "group", tabindex: "0", "aria-label": name } : about;
+}

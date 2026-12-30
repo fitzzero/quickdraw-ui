@@ -19,7 +19,7 @@ export default drawing({
     "New one": column.wide(320).over("Lists").at("middle")({
       Ask: title("A new list"),
       Name: field("What is it called?"),
-      Wrong: text("There is one with that name already.").example.onlyIn("wrong"),
+      Wrong: text("There is one with that name already.").for("Name").onlyIn("wrong"),
       Answers: row.at("right")({
         Cancel: button("Cancel").to("New one", "closes"),
         Make: button("Make it").to("New one", "closes"),

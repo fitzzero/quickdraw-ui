@@ -122,6 +122,7 @@ export const STILLS: readonly Still[] = [
   { name: "letters", code: drawn("letters", [{}]) },
   { name: "sizes", code: drawn("sizes", [{}]) },
   { name: "states", code: drawn("states", [{ "List/is": ["filled"] }, { "List/is": ["empty"] }]) },
+  { name: "fields", code: drawn("fields", [{}, { "Email/wrong": ["wrong"] }]) },
   { name: "on-top", code: drawn("on-top", [{ Menu: true }, { Sure: true }]) },
   { name: "tables", code: TABLES },
   { name: "looks", code: LOOKS },

@@ -34,7 +34,7 @@ const mistakes: readonly Mistake[] = [
     "a plain box that holds others",
     "Main: box.rest({ Hint: text }),",
     1,
-    `Argument of type '{ Hint: Says<"text">; }' is not assignable to parameter of type '"a box that holds others is a row({ ... }) or a column({ ... })"'.`,
+    `Argument of type '{ Hint: SaysText; }' is not assignable to parameter of type '"a box that holds others is a row({ ... }) or a column({ ... })"'.`,
   ],
   [
     "a button that holds others",
@@ -136,7 +136,7 @@ const mistakes: readonly Mistake[] = [
     "a fact after the boxes",
     "Main: column({ Hint: text }).rest,",
     1,
-    `Property 'rest' does not exist on type 'Drawn<"column", never, { Hint: Says<"text">; }>'.`,
+    `Property 'rest' does not exist on type 'Drawn<"column", never, { Hint: SaysText; }>'.`,
   ],
   [
     "a row that is a column too",
@@ -184,7 +184,7 @@ const mistakes: readonly Mistake[] = [
     "a state with a box instead of boxes",
     "List: column.states({ empty: text }),",
     1,
-    `Type 'Says<"text">' is not assignable to type '{ readonly [x: string]: AnyBox; }'.`,
+    `Type 'SaysText' is not assignable to type '{ readonly [x: string]: AnyBox; }'.`,
   ],
   [
     "one name twice",
@@ -196,7 +196,7 @@ const mistakes: readonly Mistake[] = [
     "one name in two states",
     "List: column.states({\n  empty: { Hint: text },\n  failed: { Hint: text },\n}),",
     2,
-    `Property '"Hint is in another state too, give one of them another name"' is missing in type 'Says<"text">'`,
+    `Property '"Hint is in another state too, give one of them another name"' is missing in type 'SaysText'`,
   ],
   [
     "a dot in a name",
@@ -263,6 +263,42 @@ const mistakes: readonly Mistake[] = [
     `Home: screen({\n  Top: row({ Save: button }),\n  End: row({ Save: button }),\n  Hint: text.to("Save"),\n}),`,
     1,
     `Property '"Home.Hint -> Save: two boxes are called that"' is missing in type`,
+  ],
+  [
+    "a text for a field that isn't there",
+    `Join: screen({\n  Label: text("E-mail").for("Mail"),\n  Email: field("x"),\n  Row: row({ Mute: toggle("y") }),\n}),`,
+    1,
+    `Property '"Join.Label -> Mail: there is no such field or switch, only Email, Mute"' is missing in type`,
+  ],
+  [
+    "a text for a button",
+    `Join: screen({\n  Label: text("Go").for("Send"),\n  Send: button("Go"),\n  Email: field("x"),\n}),`,
+    1,
+    `Property '"Join.Label -> Send: there is no such field or switch, only Email"' is missing in type`,
+  ],
+  [
+    "a text for a field where there is none",
+    `Join: screen({\n  Label: text("E-mail").for("Email"),\n}),`,
+    1,
+    `Property '"Join.Label -> Email: there is no such field or switch"' is missing in type`,
+  ],
+  [
+    "a text that could be for two fields",
+    `Join: screen({\n  Label: text("E-mail").for("Email"),\n  Left: row({ Email: field("x") }),\n  Right: row({ Email: field("y") }),\n}),`,
+    1,
+    `Property '"Join.Label -> Email: two of them are called that"' is missing in type`,
+  ],
+  [
+    "a button for a field",
+    `Join: screen({\n  Email: field("x"),\n  Send: button("Go").for("Email"),\n}),`,
+    3,
+    `Property 'for' does not exist on type`,
+  ],
+  [
+    "a field that takes what nobody knows",
+    `Join: screen({\n  Email: field("x").takes("emial"),\n}),`,
+    2,
+    `Argument of type '"emial"' is not assignable to parameter of type`,
   ],
   // It starts with one of them. Fixing that one brings up the other.
   [
@@ -332,6 +368,22 @@ it("lets a box take the rest and sit at a side or have a size in the other direc
   ).toEqual([]);
 });
 
+it("finds the field that is meant, as running code does", () => {
+  expect(
+    compile(`Join: screen({
+  "Email label": text("E-mail").for("Email"), Email: field("x").takes("email"),
+  "Email mistake": text("No").for("Email").onlyIn("wrong"),
+  Guest: row.many({ "Phone label": text("Ben").example.for("Phone"), Phone: field.takes("phone") }),
+  Card: column({ "Storms label": text("Storms").for("Row.Storms"), Row: row({ Storms: toggle }) }),
+  "Our label": text("Mail").for("Ours"), Ours: same("Our mail"),
+}),
+"Sign in": screen({
+  "Email label": text("E-mail").wide(90).for("Email").rest, Card: row({ Email: field("x") }),
+}),
+"Our mail": field("x"),`),
+  ).toEqual([]);
+});
+
 it.each([
   // Whatever is refused still counts, so an arrow to what is in it isn't wrong too.
   `Main: box({ Save: button }),`,
@@ -390,13 +442,15 @@ it.each([
   // Only what somebody can use can be disabled, and a field is never on.
   ['button("Save").', `${FACTS} row column on disabled example`],
   ["toggle.row.", `${FACTS} states on disabled`],
-  ["field.", `${FACTS} row column disabled lines linesUpTo`],
-  ['field("Name").linesUpTo(5).', `${FACTS} row column disabled lines linesUpTo example`],
-  ["field.row.", `${FACTS} states disabled lines linesUpTo`],
-  ['text("Hello").', `${FACTS} row column example`],
+  ["field.", `${FACTS} row column disabled lines linesUpTo takes`],
+  ['field("Name").linesUpTo(5).', `${FACTS} row column disabled lines linesUpTo takes example`],
+  ["field.row.", `${FACTS} states disabled lines linesUpTo takes`],
+  // And only a text is for a field.
+  ['text("Hello").', `${FACTS} row column example for`],
   // Once is enough, and without words there is none.
-  ['text("Hello").wide(90).example.', `${FACTS} row column`],
-  ["text.", `${FACTS} row column`],
+  ['text("Hello").wide(90).example.', `${FACTS} row column for`],
+  ["text.", `${FACTS} row column for`],
+  ["text.row.", `${FACTS} states for`],
   ['screen("Home").', `${FACTS} states row`],
   ["service.row.", `${FACTS} states`],
   ["column.", `${FACTS} states`],
@@ -851,6 +905,18 @@ const EVERYTHING = `
     Late: same("Faces.Pair").onlyIn("late"), Hint: same("Faces.Hint"), Toast: same("Faces.Toast"), Row: same("Faces.Row"),
     Wide: column.over("Lends")({ Inner: same("Faces.Pair") }), Rows: row.many({ Both: same("Faces.Pair") }),
   }),
+  Forms: screen({
+    "Nick label": text("Name").for("Nick"), Nick: field, Tip: text.for("Nick"), Mistake: text.for("Nick").onlyIn("wrong"),
+    "Pass mistake": text.for("Pass").onlyIn("wrong"), Pass: field.takes("password"),
+    "Lamp label": text.for("Lamp"), Lamp: toggle, "Lamp mistake": text("No").for("Lamp").onlyIn("wrong"),
+    Contact: column.onlyIn("open")({
+      "Mail label": text("Mail").for("Mail"), Mail: field.takes("email"),
+      "Mail mistake": text.for("Mail").onlyIn("late").onlyIn("wrong"),
+    }),
+    Guest: row.many({ "Phone label": text.for("Phone"), Phone: field, "Phone mistake": text("No").for("Phone").onlyIn("wrong") }),
+    "Lent label": text("Lent").for("Lent field"), "Lent field": same("Kinds.Name"), "Off label": text.for("Off field"),
+    "Off field": field.disabled,
+  }),
   Named: screen({
     Left: row({ Face: picture, Save: picture }), Right: row({ Face: picture, Save: button("Save") }),
     Face: button("Face"), End: picture, Last: row({ End: button("End") }),
@@ -995,5 +1061,5 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
   );
   expect(right.filter((_, at) => said.has(at + 1))).toEqual([]);
   expect(wrong.filter((_, at) => !said.has(right.length + at + 1))).toEqual([]);
-  expect([right.length, wrong.length]).toEqual([308, 877]);
+  expect([right.length, wrong.length]).toEqual([321, 939]);
 });

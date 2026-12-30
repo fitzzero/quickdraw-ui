@@ -22,7 +22,7 @@ import type { Beside, Note } from "#board/wire";
 import { act, attempt, type Change, type Did } from "#bones/act";
 import { around, entryAt, isIn, join, nameIn } from "#bones/address";
 import { type ChangedTree, change, Run } from "#bones/change";
-import type { Box, Tree } from "#bones/tree";
+import { type Box, packedStates, statesOf, type Tree } from "#bones/tree";
 
 const GONE = "\0";
 const EMPTY_MOVED: Moved = new Map();
@@ -106,9 +106,13 @@ function cleanBoxPointers(box: Box): Box {
   const same = isGone(box.same) ? undefined : box.same;
   const near = box.near?.filter((one) => !isGone(one.to));
   const inside = box.inside?.map(cleanBoxPointers);
-  const { over: _o, same: _s, near: _n, inside: _i, ...rest } = box;
+  // What is wrong with a field is no state of the box around the text. So that goes with the field.
+  const { for: field, onlyIn } = isGone(box.for) ? { onlyIn: packedStates(statesOf(box)) } : box;
+  const { over: _o, same: _s, near: _n, inside: _i, for: _f, onlyIn: _l, ...rest } = box;
   return {
     ...rest,
+    ...(field !== undefined && { for: field }),
+    ...(onlyIn !== undefined && { onlyIn }),
     ...(over !== undefined && { over }),
     ...(same !== undefined && { same }),
     ...(near && near.length > 0 && { near }),

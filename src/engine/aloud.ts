@@ -1,6 +1,6 @@
 // What somebody hears without having asked, because they can't see it come: a note on top of a page, such as "Message sent",
-// and what others write in a chat. Every player asks here what that is, and says it in its own way.
-import { isUsed } from "#bones/tree";
+// what others write in a chat, and what is wrong with a field. Every player asks here what that is, and says it in its own way.
+import { isMistake, isUsed } from "#bones/tree";
 import type { Item } from "#draw/needs";
 import { handsOf, type Part } from "#engine/given";
 import { isMute, isSpoken } from "#engine/heard";
@@ -130,6 +130,21 @@ function isBusy(part: Part, listAt: ListAt, start: number): boolean {
 /** Whether one can press a whole row. */
 const isChoice = ({ list, given }: Part): boolean =>
   isUsed(list.cells[0]?.box.kind) || typeof handsOf(given[0]).onPress === "function";
+
+/** What is wrong with the fields of a page and of its rows right now, part by part. */
+export function* mistakesIn(
+  part: Part,
+  listAt: ListAt,
+): Generator<readonly [part: Part, all: readonly Words[]]> {
+  const { list, isThere, words, key } = part;
+  const all = list.cells.filter(({ at, box }) => isThere[at] === true && isMistake(box));
+  yield [part, all.map(({ at }): Words => [`${key} ${at}`, words[at] ?? "", part, at])];
+  for (const cell of list.cells.filter(({ rows }) => rows?.hasMistakes)) {
+    for (const row of rowsAt(part, listAt, cell)) {
+      yield* mistakesIn(row, listAt);
+    }
+  }
+}
 
 /** An item that has come into a list. Its row may not be there: in a long list, only those are that one sees. */
 export interface Come {

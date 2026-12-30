@@ -1,10 +1,10 @@
 # A drawing as short text
 
-One drawing, two notations. [Typed code](drawing.md) is what a repository keeps, because the compiler refuses a wrong word. The short text is for the board and for talking: one line a box, and any agent reads it at first sight. Both say the same fourteen things and nothing else: no conditions, no loops, no expressions.
+One drawing, two notations. [Typed code](drawing.md) is what a repository keeps, because the compiler refuses a wrong word. The short text is for the board and for talking: one line a box, and any agent reads it at first sight. Both say the same fifteen things and nothing else: no conditions, no loops, no expressions.
 
 `readText` and `writeText` from `/bones` read and write the short text, and `readCode` and `writeCode` from `/code` do the same with a file of typed code. All four mean the same drawing, so nothing gets lost [on the way from a board into a file](#from-a-board-into-a-file), and back.
 
-## The fourteen
+## The fifteen
 
 |                        | The short text                                                          | Typed code                                                                                    |
 | ---------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -22,6 +22,7 @@ One drawing, two notations. [Typed code](drawing.md) is what a repository keeps,
 | 12 place               | `top middle`, `400 behind Home`, `turned 30 left`, `below Me`, `placed` | `.at("top middle")`, `.behind("Home", 400)`, `.turned(30, "left")`, `.below("Me")`, `.placed` |
 | 13 the same part again | `same as Home.Sidebar`                                                  | `same("Home.Sidebar")`                                                                        |
 | 14 arrow               | at the end: `Save -> Confirm: opens`                                    | at the box it starts from: `.to("Confirm", "opens")`                                          |
+| 15 field               | `for Email`, `takes email`, and `only in wrong` for a mistake           | `.for("Email")`, `.takes("email")`, and `.onlyIn("wrong")` for a mistake                      |
 
 The names of two kinds are others in typed code: a switch is a `toggle` there, because `switch` is taken, and a 3D model is a `model`, because a name can't start with a number. [The words of a drawing](drawing.md) says what each word means.
 
@@ -63,6 +64,12 @@ One line is one box.
              placed: only code knows where, such as the name of a line in a chart. Until then it isn't there
 13 same as   same as Home.Sidebar: the same part once more. A box at the top that is no screen is a part for all pages
 14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
+15 field     a text that says "for Email" belongs to the field Email. Before it, it's the field's label. After it,
+             it's a hint, or what is wrong with it: Mistake: text "That's no address", for Email, only in wrong.
+             Such a text can be for a switch, too.
+             takes email: what somebody types there. Also: password, new password, code, name, phone, number, web address,
+             search, and the parts of an address: street, postcode, city, region, country. "Email": field, takes email.
+             A phone shows the right keys for it, and the browser can fill it in
 A name has no . : , or quotes in it and is used once among neighbors. Where it fits two boxes, use the address.
 If one of the two is inside the other, the name alone means the outer one.
 In an arrow and in an address a name stands without quotes.
@@ -90,6 +97,8 @@ add Save -> Confirm: closes                       if it's there already, it says
 ```
 
 **They're read kindly.** `box` for a plain box, a comma in place of the first colon, `64px high`, `at bottom`, quotes around a name and a list with numbers all do no harm. What nobody understands is left out, and the answer names it: ``line 3: I don't know `red`, so it's left out``. An address that fits no box, or two, is never guessed.
+
+**A new text for a field needs no place.** `add Mistake: text "That's no address", for Email, only in wrong` goes below that field. Its first text is the label and goes above it, unless it says what is wrong, and every other one below.
 
 **A name can hold an arrow or curly quotes,** and it comes back as somebody has written it. So that nobody takes those for anything else, the text has them in quotes: `Checkout "→" Paid: screen`. A line that changes such a box does without them, so an agent can say the name as it reads it in a sentence: `remove Checkout → Paid`. Between two boxes called `Checkout` and `Paid`, that's still an arrow.
 

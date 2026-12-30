@@ -266,7 +266,7 @@ export default drawing({
     "New one": column.wide(320).over("Lists").at("middle")({
       Ask: title("A new list"),
       Name: field("What is it called?"),
-      Wrong: text("There is one with that name already.").example.onlyIn("wrong"),
+      Wrong: text("There is one with that name already.").for("Name").onlyIn("wrong"),
       Answers: row.at("right")({
         Cancel: button("Cancel").to("New one", "closes"),
         Make: button("Make it").to("New one", "closes"),
@@ -287,33 +287,30 @@ interface State {
   readonly lists: readonly string[];
   /** What somebody types as the name of a new one, or null while nobody makes one. */
   readonly name: string | null;
-  /** Why it can't be called that. */
-  readonly wrong: string | null;
+  /** Another one is called like that already. */
+  readonly isTaken: boolean;
 }
 
 function newOneOf(
-  { name, wrong }: State,
+  { name, isTaken }: State,
   set: Setter<State>,
 ): Fill<typeof Drawing, "Lists.New one"> | null {
   if (name === null) {
     return null;
   }
   const list = name.trim();
-  const close = (): void => set(() => ({ name: null, wrong: null }));
+  const close = (): void => set(() => ({ name: null, isTaken: false }));
   const make = (): void =>
     set(({ lists }) =>
-      lists.includes(list)
-        ? { wrong: "There is one with that name already." }
-        : { lists: [list, ...lists], name: null, wrong: null },
+      lists.includes(list) ? { isTaken: true } : { lists: [list, ...lists], name: null },
     );
   return {
-    is: wrong === null ? null : "wrong",
     Name: {
       value: name,
-      onType: (words) => set(() => ({ name: words, wrong: null })),
+      onType: (words) => set(() => ({ name: words, isTaken: false })),
       onEnter: () => (list === "" ? undefined : make()),
+      wrong: isTaken,
     },
-    Wrong: wrong ?? "",
     Cancel: close,
     Make: list === "" ? null : make,
     onClose: close,
@@ -321,7 +318,7 @@ function newOneOf(
 }
 
 export const app: Screen<State> = {
-  start: () => ({ lists: ["Groceries", "Books"], name: null, wrong: null }),
+  start: () => ({ lists: ["Groceries", "Books"], name: null, isTaken: false }),
   show: (now, set) =>
     fill(Drawing, "Lists", {
       New: () => set(() => ({ name: "" })),
@@ -333,7 +330,7 @@ export const app: Screen<State> = {
 
 - **Whoever presses "New list" can type:** the field has the focus, and a phone opens its keys. The dialog ends where those begin. After "Make it" or Escape, the focus is on "New list" again.
 - **Enter makes it,** and "Make it" is off as long as nobody has typed anything.
-- **What went wrong stands below the field,** and the field keeps the focus. The sentence goes with the next letter. That it has come, [your app says itself](accessibility.md#what-you-say-yourself).
+- **What went wrong stands below the field,** and the field keeps the focus. The sentence goes with the next letter, and whoever can't see it [hears it](accessibility.md#what-comes-by-itself). `wrong: isTaken` shows the words of the drawing. When your server knows better what is wrong, hand on its words: `wrong: answer.why`.
 - **When your server has to say yes first,** wait for it as [A question](#a-question) does.
 
 ## A menu

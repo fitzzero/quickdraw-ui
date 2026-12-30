@@ -139,8 +139,8 @@ Change a word in one of these files, and the open page has it. `npx quickdraw-ui
 
 - **There is no player for iOS.** Today it runs in browsers.
 - **In [a table](docs/drawing.md#tables), no cell goes over several columns,** and nobody can pull a column wider.
-- **A field knows no password,** opens no number keys on a phone, and the browser fills nothing in.
-- **Of what appears, only notes on top and what others write in a chat are read out** to whoever can't see the page. [An app says the rest itself](docs/accessibility.md#what-you-say-yourself).
+- **A field knows no date,** no list to choose from, and no file.
+- **Of what appears, only notes on top, what others write in a chat and what is wrong with a field are read out** to whoever can't see the page. [An app says the rest itself](docs/accessibility.md#what-you-say-yourself).
 - **A page goes from left to right,** also in a language that goes the other way.
 - **A picture from code is at most 256 pixels large.** In a larger box, one only sees its letter.
 - **Words that have no room go on in the next line.** None of them ends with "…".

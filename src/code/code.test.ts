@@ -15,6 +15,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { expect, it } from "vitest";
 import { resolve } from "#bones/resolve";
+import { TAKES } from "#bones/takes";
 import {
   type Arrow,
   type Box,
@@ -151,6 +152,10 @@ function makeGenerator(seed: number): () => Tree {
   const randomLines = (): Lines => (chance(0.5) ? upTo(9) : { upTo: upTo(9) });
   const randomWay = (fact: string): true | "from the end" =>
     fact === "scrolls" && chance(0.5) ? "from the end" : true;
+  const randomTyping = (): Omit<Box, "name"> => ({
+    ...(chance(0.6) && { lines: randomLines() }),
+    ...(chance(0.5) && { takes: pick(TAKES) }),
+  });
   const randomFacts = (depth: number): Omit<Box, "name"> => {
     const out: Record<string, unknown> = {};
     if (chance(0.6)) {
@@ -173,8 +178,8 @@ function makeGenerator(seed: number): () => Tree {
         out[fact] = upTo(2000);
       }
     }
-    if (out["kind"] === "field" && chance(0.6)) {
-      out["lines"] = randomLines();
+    if (out["kind"] === "field") {
+      Object.assign(out, randomTyping());
     }
     if (chance(0.15)) {
       out["at"] = pick(PLACES);
@@ -211,6 +216,8 @@ function makeGenerator(seed: number): () => Tree {
 
   const addPointers = (raw: Tree): Tree => {
     const paths = entries(raw).map(({ path }) => path);
+    const isFilled = ({ kind }: Box): boolean => kind === "field" || kind === "toggle";
+    const fields = entries(raw).flatMap(({ path, box }) => (isFilled(box) ? [path] : []));
     const go = (list: readonly Box[], before: string): Box[] =>
       list.map((box) => {
         const path = before + box.name;
@@ -229,7 +236,12 @@ function makeGenerator(seed: number): () => Tree {
                 ...(chance(0.1) ? { near: near() } : {}),
                 ...(!box.kind && !box.inside && chance(0.35) ? { same: pick(others) } : {}),
               };
-        return { ...box, ...more, ...(box.inside ? { inside: go(box.inside, `${path}.`) } : {}) };
+        const isFor = box.kind === "text" && fields.length > 0 && chance(0.7);
+        const text = isFor
+          ? { for: pick(fields), ...(chance(0.4) ? { onlyIn: "wrong" } : {}) }
+          : undefined;
+        const inside = box.inside ? { inside: go(box.inside, `${path}.`) } : {};
+        return { ...box, ...more, ...text, ...inside };
       });
     const arrows =
       paths.length === 0
@@ -264,6 +276,7 @@ function restOf(tree: Tree): unknown {
   const to = (path = ""): number | undefined => at.get(path);
   const boxes = all.map(({ parent, box: { name: _name, inside: _inside, ...facts } }) => ({
     ...{ ...facts, over: to(facts.over), same: to(facts.same), into: to(parent?.path) },
+    for: to(facts.for),
     near: facts.near?.map((one) => ({ ...one, to: to(one.to) })),
   }));
   const arrows = tree.arrows.map((one) => JSON.stringify([to(one.from), to(one.to), one.does]));

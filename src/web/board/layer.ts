@@ -5,10 +5,10 @@ import { isScreen, type Screen, SCREENS } from "#board/screens";
 import type { Doing } from "#web/board/acts";
 import { type Icon, iconOf } from "#web/board/icons";
 import { ActsPart } from "#web/board/layer-acts";
-import { type Asked, Lines } from "#web/board/layer-lines";
+import { type Asked, Lines, type Spots } from "#web/board/layer-lines";
 import { button, make } from "#web/board/layer-parts";
-import type { Spots } from "#web/board/layer-places";
 import { type AboutSeveral, fillAll, optionsOf } from "#web/board/layer-several";
+import { type AboutField, fillField } from "#web/board/layer-typed";
 import { tell } from "#web/board/put";
 
 export interface LayerWays extends Asked {
@@ -25,6 +25,8 @@ export interface AboutBox {
   /** The address of the part that it repeats. */
   readonly part: string | undefined;
   readonly made: AsPart | undefined;
+  /** Only for a field or a switch. */
+  readonly field: AboutField | undefined;
   readonly canStand: (spots: Spots) => boolean;
   /** The board knows another place for it. */
   readonly hasOthers: boolean;
@@ -195,6 +197,7 @@ export class Layer {
   }
   show(all: AboutBox): void {
     const { path, box, stands, isSpoken, order, looks, states, flags, others, lines } = all.about;
+    const { canTake = false, lacks = [] } = all.field ?? {};
     this.lines.name.element.setAttribute("aria-label", "Name");
     this.head(box.kind ?? "box", box.name, path);
     this.fill(all);
@@ -204,7 +207,7 @@ export class Layer {
       ...{ order: order !== undefined, looks: looks !== undefined, lines: lines !== undefined },
       ...{ screens: box.kind === "screen", places: stands !== undefined },
       ...{ state: states !== undefined, more: others.length > 0 },
-      made: all.made !== undefined,
+      ...{ made: all.made !== undefined, takes: canTake, texts: lacks.length > 0 },
     });
     this.showMade(all.made);
   }
@@ -221,7 +224,7 @@ export class Layer {
       lines.made.setAttribute("aria-label", says);
     }
   }
-  private fill({ about, remark, part = "", canStand, hasOthers }: AboutBox): void {
+  private fill({ about, remark, part = "", field, canStand, hasOthers }: AboutBox): void {
     const { lines, ways } = this;
     const { box, kinds, example, order, orders, looks, sizes, stands, flags, states, others } =
       about;
@@ -233,6 +236,7 @@ export class Layer {
       (looks?.states ?? []).map((id) => ({ id, says: id, isOn: hasState(looks ?? {}, id) })),
     );
     lines.newLook.show("", "New state");
+    fillField(lines, ways, field);
     lines.sizes.forEach((one, way) => one.show(sizes[way as 0 | 1], box.kind));
     if (about.lines) {
       lines.count.show(about.lines);

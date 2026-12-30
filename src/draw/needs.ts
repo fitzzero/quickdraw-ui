@@ -11,6 +11,14 @@ export type Press = (() => void) | null;
 interface Closing {
   onClose?: Press;
 }
+interface Faulty {
+  /**
+   * What is wrong with it right now, such as "That's no address". As long as it has words, the text says them that is `for` this one and
+   * `only in wrong`, the field or the switch looks like it, and whoever listens hears them. With `true`, that text says what the
+   * drawing says.
+   */
+  readonly wrong?: string | boolean | undefined;
+}
 interface Called {
   /**
    * What it's called for whoever can't see it, when its words don't say that. That's for a sign in each row of a list, such
@@ -33,7 +41,7 @@ interface Chosen extends Called {
 export type Button = Press | ({ readonly onPress: Press } & Chosen);
 /** Where it goes. */
 export type Link = string | ({ readonly to: string } & Chosen);
-export interface Field {
+export interface Field extends Faulty {
   readonly value: string;
   /** `null` says that nobody can type now. It keeps its words, the focus and the cursor. */
   readonly onType: ((text: string) => void) | null;
@@ -46,8 +54,10 @@ export interface Field {
    */
   readonly onLeave?: () => void;
   readonly says?: string;
+  /** One sees a password, and not only a dot for each letter: `true` after a press on a button such as "Show password". */
+  readonly shown?: boolean;
 }
-export interface Toggle extends Called {
+export interface Toggle extends Called, Faulty {
   readonly on: boolean;
   /** `null` says that nobody can turn it now. */
   readonly onToggle: ((on: boolean) => void) | null;
@@ -142,12 +152,33 @@ type Shown<K, F, More = Nothing> = K extends "picture"
 interface States<D, In> {
   readonly of: {
     [N in keyof In]: Seen<D, In[N]> extends [unknown, infer F, unknown]
-      ? F extends `only in ${infer S}`
-        ? S
-        : never
+      ? Exclude<
+          F extends `only in ${infer S}` ? S : never,
+          IsMistake<F> extends true ? "wrong" : never
+        >
       : never;
   }[keyof In];
 }
+/** It says what is wrong with the field that it's for. That one knows whether something is, and code gives it the words. */
+type IsMistake<F> = Has<F, `for ${string}`> extends true ? Has<F, "only in wrong"> : false;
+/** The names of all fields and switches that have a text, such as their label. That says what they are for. */
+type Labelled<In> = {
+  [N in keyof In]: In[N] extends Drawn<unknown, infer F, infer Boxes>
+    ?
+        | (IsMistake<F> extends true ? never : F extends `for ${infer A}` ? Last<A> : never)
+        | Labelled<Boxes>
+    : never;
+}[keyof In];
+/** Who needs no words from code: a mistake, and whatever has a label. */
+type Spoken<D, K, F, N> = K extends "text"
+  ? IsMistake<F> extends true
+    ? "says"
+    : never
+  : K extends "field" | "toggle"
+    ? N extends Labelled<D>
+      ? "says"
+      : never
+    : never;
 
 /** The box at exactly this address. */
 type At<In, A> = A extends keyof In
@@ -193,7 +224,7 @@ type Lent<F, P> = Has<F, `only in ${string}`> extends true ? Exclude<P, `only in
  */
 type Needs<D, In, Before extends string, M> = {
   [N in keyof In]: Seen<D, In[N]> extends [infer K, infer F, infer Boxes]
-    ? Need<D, K, F, Boxes, `${Before}${Text<N>}`, Maybe<F, M>>
+    ? Need<D, K, F | Spoken<D, K, F, N>, Boxes, `${Before}${Text<N>}`, Maybe<F, M>>
     : never;
 }[keyof In];
 type Maybe<F, M> = Has<F, `only in ${string}`> extends true ? undefined : M;

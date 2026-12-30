@@ -36,6 +36,12 @@ const WORDS = `One line is one box.
              placed: only code knows where, such as the name of a line in a chart. Until then it isn't there
 13 same as   same as Home.Sidebar: the same part once more. A box at the top that is no screen is a part for all pages
 14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
+15 field     a text that says "for Email" belongs to the field Email. Before it, it's the field's label. After it,
+             it's a hint, or what is wrong with it: Mistake: text "That's no address", for Email, only in wrong.
+             Such a text can be for a switch, too.
+             takes email: what somebody types there. Also: password, new password, code, name, phone, number, web address,
+             search, and the parts of an address: street, postcode, city, region, country. "Email": field, takes email.
+             A phone shows the right keys for it, and the browser can fill it in
 A name has no . : , or quotes in it and is used once among neighbors. Where it fits two boxes, use the address.
 If one of the two is inside the other, the name alone means the outer one.
 In an arrow and in an address a name stands without quotes.

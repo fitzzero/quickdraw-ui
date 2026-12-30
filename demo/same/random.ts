@@ -2,12 +2,14 @@
 // states, lists, what scrolls, and what lies on top. They follow the rules of a drawing, so
 // anybody could draw them, even if nobody would.
 import type { Drawing, Filled, Each } from "@fitzzero/quickdraw-ui/draw";
+import { change as withChanges } from "#bones/change";
 import { type Needed, needs } from "#bones/needs";
 import { resolve } from "#bones/resolve";
 import {
   type Box,
   entries,
   type Facts,
+  isFilled,
   isUsed,
   type Kind,
   type Lines,
@@ -268,6 +270,25 @@ export function randomTable(seed: number): Tree {
 }
 
 /**
+ * The same page, but most texts on it are for one of its fields or switches: a label, a hint, or what is wrong with it. These have
+ * numbers of their own, too.
+ */
+export function forming(tree: Tree, seed: number): Tree {
+  const next = numbers(seed + 5_000_000);
+  const fields = entries(tree).filter(({ box }) => isFilled(box.kind));
+  const texts = entries(tree).filter(({ box }) => box.kind === "text");
+  let now = tree;
+  for (const { path } of fields.length > 0 ? texts : []) {
+    const field = fields[Math.floor(next() * fields.length)]?.path ?? "";
+    const facts: Facts = { for: field, ...(next() < 0.4 && { onlyIn: "wrong" }) };
+    const { tree: after, wrong } = withChanges(now, [{ do: "set", box: path, facts }]);
+    // One in a row of a list can only be for a field in the same row.
+    now = wrong.length > 0 || next() < 0.2 ? now : after;
+  }
+  return now;
+}
+
+/**
  * The same page, but it scrolls, and so does every box in it that takes the rest. Nobody can draw that. But whoever tries a
  * page in a low window gets it.
  */
@@ -313,6 +334,7 @@ export function randomValues(tree: Tree, screen: string, seed: number, sayIt = a
   const [next, nextFace] = [numbers(seed), numbers(-seed)];
   const one = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
   const [nextTyped, nextSorted] = [numbers(seed + 2_000_000), numbers(seed + 4_000_000)];
+  const nextWrong = numbers(seed + 5_000_000);
   /** What stands in a field: mostly nothing, and only in one for many lines some of them. */
   const typedIn = ({ lines }: Box): string => {
     const typed = SAYS[Math.floor(nextTyped() * SAYS.length * 2)] ?? "";
@@ -332,8 +354,13 @@ export function randomValues(tree: Tree, screen: string, seed: number, sayIt = a
     own.length > 0 && box.kind !== "field" && (box.wide ?? 100) >= 100 && nextSorted() < 0.3
       ? { sorted: "up" }
       : {};
+  /** What is wrong with a field: nothing, what the drawing says, or something else. */
+  const wrongIn = (): object => ({
+    wrong: [false, true, ...SAYS][Math.floor(nextWrong() * (SAYS.length + 2))],
+  });
   const all = ({ box, own, states, inside, ...others }: Needed): object => ({
     ...(box.kind === "picture" && FACES[Math.floor(nextFace() * FACES.length)]),
+    ...(others.canBeWrong && wrongIn()),
     ...sortedOf({ box, own, states, inside, ...others }),
     ...Object.fromEntries(own.map((name) => [name, ownOf(name, box)])),
     ...Object.fromEntries(inside.map((kid) => [kid.key, valueOf(kid)])),
@@ -389,10 +416,13 @@ function inPlainWords<T>(value: T): T {
     ? (Object.fromEntries(Object.entries(value).map(([key, one]) => [key, inPlainWords(one)])) as T)
     : value;
 }
-/** A random screen as a page: one with plain words, one in which some of them stand out, or one of those with a table on it. */
-export function randomPage(seed: number, kind: "random" | "marks" | "table"): Filled {
+/**
+ * A random screen as a page: one with plain words, one in which some of them stand out, one of those with a table on it, or one whose
+ * texts are for its fields.
+ */
+export function randomPage(seed: number, kind: "random" | "marks" | "table" | "fields"): Filled {
   const tree = kind === "table" ? randomTable(seed) : randomTree(seed, true);
-  const drawing = tree as unknown as Drawing;
+  const drawing = (kind === "fields" ? forming(tree, seed) : tree) as unknown as Drawing;
   const mark = kind === "random" ? asTheyAre : marking(seed);
   const sayIt: typeof asTheyAre = (says, box) => mark(inPlainWords(says), box);
   const values = randomValues(drawing, "Page", seed, sayIt);

@@ -51,10 +51,11 @@ export function placeOf(tree: Tree, path: string): "first" | { readonly after: s
   return before ? { after: join(into, before.name) } : "first";
 }
 
-const isPointing = ({ over, same, near }: Box): boolean => (over ?? same ?? near) !== undefined;
-/** The boxes of a page that lie over, stand beside or repeat others. */
+const isPointing = ({ over, same, near, for: field }: Box): boolean =>
+  (over ?? same ?? near ?? field) !== undefined;
+/** The boxes of a page that lie over, stand beside or repeat others, or are for them. */
 const pointingOn = afterFew((page): readonly Entry[] => [...onPage(page).those(isPointing)]);
-/** The boxes that lie over, stand beside or repeat the one at this address, or one inside it. */
+/** The boxes that lie over, stand beside or repeat the one at this address, or one inside it, or are for it. */
 export function pointingInto(tree: Tree, path: string): readonly Entry[] {
   const isIt = (box: Box): boolean =>
     isPointing(box) && pointsOf(box).some(({ to }) => isIn(to, path));

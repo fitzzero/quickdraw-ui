@@ -31,16 +31,16 @@ const NONE: Halo = { soft: 0, strong: 0 };
  * nothing about that, it has the color of marked words. Every look has one, and everything can be read on it.
  */
 export function settle(full: Full, looks: readonly Look[], paper: Paper, isRow = false): Full {
-  const { line, ink } = full;
+  const { line, ink, wrong: own } = full;
   const resolve = (...all: readonly StateLook[]): Settled => {
     const said: StateLook = Object.assign({}, ...all);
     const { fill = 0, edge = 0 } = said;
-    const own = flatOf(line > 0 && seenOf(flatOf(edge)) > 0 ? edge : fill);
+    const light = flatOf(line > 0 && seenOf(flatOf(edge)) > 0 ? edge : fill);
     const { rises, leans } = said as TouchLook;
     return {
       ...{ fill, edge, ink: said.ink ?? ink },
       shadow: shineOf(said.shadow, paper.shadow ?? 0),
-      glow: shineOf(said.glow, said.light ?? own),
+      glow: shineOf(said.glow, said.light ?? light),
       ...(rises !== undefined && { rises }),
       ...(leans !== undefined && { leans }),
     };
@@ -53,17 +53,16 @@ export function settle(full: Full, looks: readonly Look[], paper: Paper, isRow =
       restOf(more),
     ]),
   );
-  const [hover, press, off, on] = (["hover", "press", "off", "on"] as const).map((state) => {
+  const [hover, press, off, on, wrong] = STATES.map((state) => {
     const all = looks.flatMap(({ more }) => more?.[state] ?? []);
     return all.length === 0 ? undefined : (Object.assign({}, ...all) as TouchLook);
   });
   const quick = hover?.ms ?? HOVER;
+  const chosen = resolve(rest, on ?? press ?? (isRow ? { fill: paper.mark } : {}));
+  const fault = { ...resolve(rest, { edge: own.edge }, wrong ?? {}), line: own.line };
   const states: States = {
-    ...{
-      rest: resolve(rest),
-      off: resolve(rest, lowered(off)),
-      on: resolve(rest, on ?? press ?? (isRow ? { fill: paper.mark } : {})),
-    },
+    ...{ rest: resolve(rest), off: resolve(rest, lowered(off)), on: chosen, wrong: fault },
+    wrongOn: { ...flatOn(chosen), edge: fault.edge, line: fault.line },
     hover: hover && resolve(rest, hover),
     press: press && resolve(rest, press),
     both: hover && press && resolve(rest, hover, press),
@@ -73,18 +72,22 @@ export function settle(full: Full, looks: readonly Look[], paper: Paper, isRow =
     ...full,
     pressed: flatOf((states.press ?? states.rest).fill),
     ...{ off: flat(states.off), on: flat(states.on), states },
+    wrong: { ...flat(states.wrong), line: own.line },
     reach: reachOf(states, full.thick),
   };
 }
+const STATES = ["hover", "press", "off", "on", "wrong"] as const;
 /** What nobody can use never stands out further than what one can. */
 const lowered = ({ rises, ...off }: OffLook = {}): OffLook =>
   rises === undefined ? off : { ...off, rises: Math.min(0, rises) };
+/** A switch that is on stands out as far as one that is off, whatever a press does with it. */
+const flatOn = ({ rises: _rises, leans: _leans, ...on }: Settled): Settled => on;
 const flat = ({ fill, edge, ink }: Settled): Off => ({
   ...{ fill: flatOf(fill), edge: flatOf(edge), ink },
 });
 /** So far one can see something of it around the box, in any state. Its shadow and its light go around its side as well. */
-const reachOf = ({ rest, off, on, hover, press, both }: States, thick = 0): number => {
-  const halos = [rest, off, on, hover, press, both].flatMap((one) =>
+const reachOf = ({ rest, off, on, wrong, hover, press, both }: States, thick = 0): number => {
+  const halos = [rest, off, on, wrong, hover, press, both].flatMap((one) =>
     one ? [one.shadow, one.glow] : [],
   );
   const around = halos.map(({ far, soft, ink }) => (seenOf(ink) > 0 ? endOf(far, soft) : 0));

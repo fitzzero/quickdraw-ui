@@ -31,7 +31,7 @@ const WORDS: Readonly<Record<Word, true>> = {
   ...{ pad: true, gap: true, apart: true, wide: true, high: true, marks: true },
   ...{ round: true, line: true, middle: true, moves: true },
   ...{ crossed: true, fill: true, edge: true, glow: true, light: true, ms: true },
-  ...{ hover: true, press: true, on: true, off: true },
+  ...{ hover: true, press: true, on: true, off: true, wrong: true },
   ...{ thick: true, rises: true, leans: true, turned: true },
   ...{ things: true, order: true, sum: true, alarm: true },
 };
