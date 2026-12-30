@@ -23,6 +23,7 @@ import type {
   Part,
   Plain,
   Says,
+  SaysChoice,
   SaysField,
   SaysLink,
   SaysText,
@@ -150,13 +151,15 @@ function withState(from: Chain, state: string, isOuter = false): Chain {
   const onlyIn = packedStates(isOuter ? [state, ...before] : [...before, state]);
   return chain({ ...said, facts: { ...said.facts, ...(onlyIn !== undefined && { onlyIn }) } });
 }
-/** Why these words or boxes can't stand in the brackets, if they can't. A part used again and a plain box say so later. */
+/** Why these words or boxes can't stand in the brackets, if they can't. A part used again, a choice and a plain box say so later. */
 function whyNot({ facts, holds }: Said, isWords: boolean, isStart: boolean): string | undefined {
   const { kind, same } = facts;
   if (isWords) {
     return isStart || kind === undefined ? undefined : WORDS_FIRST;
   }
-  return holds || same !== undefined ? undefined : kind === undefined ? HOLDS_NOTHING : SAY_WHICH;
+  // In a choice, no way of saying it would help.
+  const isLater = holds || same !== undefined || kind === "choice";
+  return isLater ? undefined : kind === undefined ? HOLDS_NOTHING : SAY_WHICH;
 }
 function chain(said: Said, isStart = false): Chain {
   const next: (...all: Parameters<Chain>) => Chain = (what, ...to) => {
@@ -217,6 +220,8 @@ export const button: SaysTurned<"button"> = start({ kind: "button" });
 export const link: SaysLink = start({ kind: "link" });
 /** Something to type into. Its words stand there while it's empty. */
 export const field: SaysField = start({ kind: "field" });
+/** One out of a list, which code gives: `choice("Choose a size")`. Its words stand there as long as nothing is chosen. */
+export const choice: SaysChoice = start({ kind: "choice" });
 /** A switch, to turn something on and off. */
 export const toggle: SaysTurned<"toggle"> = start({ kind: "toggle" });
 /** A 3D model. */

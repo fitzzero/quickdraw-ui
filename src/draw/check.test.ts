@@ -268,19 +268,19 @@ const mistakes: readonly Mistake[] = [
     "a text for a field that isn't there",
     `Join: screen({\n  Label: text("E-mail").for("Mail"),\n  Email: field("x"),\n  Row: row({ Mute: toggle("y") }),\n}),`,
     1,
-    `Property '"Join.Label -> Mail: there is no such field or switch, only Email, Mute"' is missing in type`,
+    `Property '"Join.Label -> Mail: there is no such field, choice or switch, only Email, Mute"' is missing in type`,
   ],
   [
     "a text for a button",
     `Join: screen({\n  Label: text("Go").for("Send"),\n  Send: button("Go"),\n  Email: field("x"),\n}),`,
     1,
-    `Property '"Join.Label -> Send: there is no such field or switch, only Email"' is missing in type`,
+    `Property '"Join.Label -> Send: there is no such field, choice or switch, only Email"' is missing in type`,
   ],
   [
     "a text for a field where there is none",
     `Join: screen({\n  Label: text("E-mail").for("Email"),\n}),`,
     1,
-    `Property '"Join.Label -> Email: there is no such field or switch"' is missing in type`,
+    `Property '"Join.Label -> Email: there is no such field, choice or switch"' is missing in type`,
   ],
   [
     "a text that could be for two fields",
@@ -375,6 +375,8 @@ it("finds the field that is meant, as running code does", () => {
   "Email mistake": text("No").for("Email").onlyIn("wrong"),
   Guest: row.many({ "Phone label": text("Ben").example.for("Phone"), Phone: field.takes("phone") }),
   Card: column({ "Storms label": text("Storms").for("Row.Storms"), Row: row({ Storms: toggle }) }),
+  "Size label": text("Shirt size").for("Size"), Size: choice("Choose a size"),
+  "Size mistake": text("None of these is left").for("Size").onlyIn("wrong"),
   "Our label": text("Mail").for("Ours"), Ours: same("Our mail"),
 }),
 "Sign in": screen({
@@ -445,6 +447,9 @@ it.each([
   ["field.", `${FACTS} row column disabled lines linesUpTo takes`],
   ['field("Name").linesUpTo(5).', `${FACTS} row column disabled lines linesUpTo takes example`],
   ["field.row.", `${FACTS} states disabled lines linesUpTo takes`],
+  // A choice holds nothing, so it has no way in which that would go.
+  ["choice.", `${FACTS} disabled`],
+  ['choice("Choose a size").wide(90).', `${FACTS} disabled example`],
   // And only a text is for a field.
   ['text("Hello").', `${FACTS} row column example for`],
   // Once is enough, and without words there is none.
@@ -825,11 +830,12 @@ const EVERYTHING = `
   Kinds: screen({
     Title: title, Hint: text, Fixed: text("Hi"), Photo: picture, Plain: box,
     Save: button("Save"), Icon: button, Home: link("Home"), Back: link,
-    Search: field("Search"), Name: field, Dark: toggle("Dark"), Loud: toggle,
+    Search: field("Search"), Name: field, Dark: toggle("Dark"), Loud: toggle, Size: choice("Size"), Day: choice,
   }),
   Dead: screen({
     Save: button("Save").disabled, Icon: button.disabled, Home: link("Home").disabled.on, Back: link.disabled,
     Search: field("Search").disabled, Name: field.disabled, Dark: toggle("Dark").on.disabled, Loud: toggle.on,
+    Size: choice("Size").disabled, Day: choice.disabled,
     Tab: button("Tab").on, Tile: button.row.disabled({ Dot: picture.onlyIn("busy") }), Again: same("Dead.Save"),
     Late: button("Late").disabled.onlyIn("late"), All: button("All").many.disabled, Drop: button("Drop"),
   }),
@@ -859,6 +865,7 @@ const EVERYTHING = `
   Examples: screen({
     Title: title("Ada").example, Hint: text("Ada").example, Save: button("Save").example, Home: link("Home").example,
     Search: field("Search").example, Dark: toggle("Dark").on.example, Off: button("Off").example.disabled,
+    Size: choice("Size").example,
     Go: text("Go").example.to("Kinds"), Busy: button("Go").example.row({ Dot: picture.onlyIn("busy") }),
     Late: text("Late").example.onlyIn("late"), Over: text("Saved").example.over("Examples"),
     Who: row.many({ Name: text("Ada").wide(90).example, Age: text("34").example }), Word: text("Ada").example.many,
@@ -909,6 +916,7 @@ const EVERYTHING = `
     "Nick label": text("Name").for("Nick"), Nick: field, Tip: text.for("Nick"), Mistake: text.for("Nick").onlyIn("wrong"),
     "Pass mistake": text.for("Pass").onlyIn("wrong"), Pass: field.takes("password"),
     "Lamp label": text.for("Lamp"), Lamp: toggle, "Lamp mistake": text("No").for("Lamp").onlyIn("wrong"),
+    "Fit label": text("Fit").for("Fit"), Fit: choice, "Fit mistake": text.for("Fit").onlyIn("wrong"),
     Contact: column.onlyIn("open")({
       "Mail label": text("Mail").for("Mail"), Mail: field.takes("email"),
       "Mail mistake": text.for("Mail").onlyIn("late").onlyIn("wrong"),
@@ -924,7 +932,7 @@ const EVERYTHING = `
 `;
 const OWN: Readonly<Record<Own, string>> = {
   ...{ says: '"words"', onPress: "go", to: '"/there"', value: '"words"' },
-  ...{ onType: "go", on: "true", onToggle: "go" },
+  ...{ onType: "go", on: "true", onToggle: "go", options: '["words", 7]', onChoose: "go" },
 };
 const PICTURE = '"src": "/ada.png", "says": "Ada"';
 /** Hears of every place in a page, and can write something else there. Nothing leaves it out. */
@@ -1061,5 +1069,5 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
   );
   expect(right.filter((_, at) => said.has(at + 1))).toEqual([]);
   expect(wrong.filter((_, at) => !said.has(right.length + at + 1))).toEqual([]);
-  expect([right.length, wrong.length]).toEqual([321, 939]);
+  expect([right.length, wrong.length]).toEqual([322, 996]);
 });

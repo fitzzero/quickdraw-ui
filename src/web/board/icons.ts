@@ -12,6 +12,7 @@ const DRAWN = {
   button: '<rect x="2.5" y="6.5" width="17" height="9" rx="3"/><path d="M7 11h8"/>',
   link: '<path d="M6 14.5h10M8 8l3 3-3 3"/>',
   field: '<rect x="2.5" y="6" width="17" height="10" rx="2"/><path d="M6 9v4"/>',
+  choice: '<rect x="2.5" y="6" width="17" height="10" rx="2"/><path d="M11.500 10l2.300 2.300 2.300-2.300"/>',
   toggle: '<rect x="2.5" y="6" width="17" height="10" rx="5"/><circle cx="14" cy="11" r="2"/>',
   model: '<path d="M11 3l7 4v8l-7 4-7-4V7zM4 7l7 4 7-4M11 11v8"/>',
   service: '<path d="M3 4h16v6H3zM3 12h16v6H3zM7 7h1M7 15h1"/>',

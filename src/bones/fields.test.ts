@@ -68,8 +68,11 @@ Sign in: screen
 `);
     expect(find(tree, "Join.Email").box.for).toBe("Join.Card.Email");
   });
-  it("can be a switch, and a part that is one of the two", () => {
+  it("can be a choice or a switch, and a part that is one of them", () => {
     const tree = read(`Join: screen
+  Size label: text "Shirt size", for Size
+  Size: choice "Choose a size"
+  Size mistake: text "None of these is left", for Size, only in wrong
   News label: text "News", for News
   News: switch
   Mail label: text "Mail", for Mail
@@ -77,19 +80,21 @@ Sign in: screen
 Our mail: field, takes email
 `);
     expect(find(tree, "Mail label").box.for).toBe("Join.Mail");
+    expect(find(tree, "Size label").box.for).toBe("Join.Size");
+    expect(isMistake(find(tree, "Size mistake").box)).toBe(true);
   });
   it.each([
     [
       "Label: text, for Mail\n  Email: field\n  Send: button\n  Mute: switch",
-      '2: `for Mail` is left out: no box is called "Mail". The fields and switches on this page: Email, Mute',
+      '2: `for Mail` is left out: no box is called "Mail". The fields, choices and switches on this page: Email, Mute',
     ],
     [
       "Label: text, for Send\n  Email: field\n  Send: button",
-      '2: `for Send` is left out: "Send" is no field and no switch. The fields and switches on this page: Email',
+      '2: `for Send` is left out: "Send" is no field, no choice and no switch. The fields, choices and switches on this page: Email',
     ],
     [
       "Label: text, for Mail",
-      `2: \`for Mail\` is left out: no box is called "Mail". There's no field and no switch on this page`,
+      `2: \`for Mail\` is left out: no box is called "Mail". There's no field, no choice and no switch on this page`,
     ],
     [
       "Label: text, for Email\n  Left\n    Email: field\n  Right\n    Email: field",
@@ -110,7 +115,7 @@ Our mail: field, takes email
   it("names only the first few of many fields", () => {
     const fields = Array.from({ length: 9 }, (_, k) => `  Field ${k}: field`).join("\n");
     expect(wrongIn(`Home: screen\n  Label: text, for Email\n${fields}`)).toEqual([
-      '2: `for Email` is left out: no box is called "Email". The fields and switches on this page: Field 0, Field 1, Field 2, Field 3, Field 4, Field 5 and 3 more',
+      '2: `for Email` is left out: no box is called "Email". The fields, choices and switches on this page: Field 0, Field 1, Field 2, Field 3, Field 4, Field 5 and 3 more',
     ]);
   });
 });
@@ -185,7 +190,7 @@ describe("a change", () => {
     [
       "set Email label: for Mail",
       [
-        '`for Mail` is left out: no box is called "Mail". The fields and switches on this page: Email, Password',
+        '`for Mail` is left out: no box is called "Mail". The fields, choices and switches on this page: Email, Password',
       ],
     ],
     [

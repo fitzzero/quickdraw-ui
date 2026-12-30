@@ -14,8 +14,8 @@ interface Closing {
 interface Faulty {
   /**
    * What is wrong with it right now, such as "That's no address". As long as it has words, the text says them that is `for` this one and
-   * `only in wrong`, the field or the switch looks like it, and whoever listens hears them. With `true`, that text says what the
-   * drawing says.
+   * `only in wrong`, the field, the choice or the switch looks like it, and whoever listens hears them. With `true`, that text says what
+   * the drawing says.
    */
   readonly wrong?: string | boolean | undefined;
 }
@@ -56,6 +56,18 @@ export interface Field extends Faulty {
   readonly says?: string;
   /** One sees a password, and not only a dot for each letter: `true` after a press on a button such as "Show password". */
   readonly shown?: boolean;
+}
+/** One of those that somebody can choose. A text or a number is its own words. */
+export type Option = string | number | { readonly id: string | number; readonly says: string };
+/** One out of a list. The device opens that list in its own way. */
+export interface Choice extends Called, Faulty {
+  /** The chosen one, by its `id`. With `null` nothing is chosen, and one sees the words of the drawing. */
+  readonly value: string | number | null;
+  /** All that there is to choose from. It's `undefined` as long as nobody knows, and then nobody can choose. */
+  readonly options: readonly Option[] | undefined;
+  /** Gets the `id` of the one that somebody has chosen. `null` says that nobody can choose now. */
+  readonly onChoose: ((value: never) => void) | null;
+  readonly says?: string;
 }
 export interface Toggle extends Called, Faulty {
   readonly on: boolean;
@@ -110,6 +122,7 @@ interface Used {
   button: Button;
   link: Link;
   field: Field;
+  choice: Choice;
   toggle: Toggle;
 }
 /**
@@ -161,7 +174,7 @@ interface States<D, In> {
 }
 /** It says what is wrong with the field that it's for. That one knows whether something is, and code gives it the words. */
 type IsMistake<F> = Has<F, `for ${string}`> extends true ? Has<F, "only in wrong"> : false;
-/** The names of all fields and switches that have a text, such as their label. That says what they are for. */
+/** The names of all fields, choices and switches that have a text, such as their label. That says what they are for. */
 type Labelled<In> = {
   [N in keyof In]: In[N] extends Drawn<unknown, infer F, infer Boxes>
     ?
@@ -174,7 +187,7 @@ type Spoken<D, K, F, N> = K extends "text"
   ? IsMistake<F> extends true
     ? "says"
     : never
-  : K extends "field" | "toggle"
+  : K extends "field" | "choice" | "toggle"
     ? N extends Labelled<D>
       ? "says"
       : never

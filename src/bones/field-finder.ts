@@ -1,4 +1,5 @@
-// Which field or which switch a text is for, and why it can't be for one: `Email label: text "E-mail address", for Email`.
+// Which field, which choice or which switch a text is for, and why it can't be for one: `Email label: text "E-mail address", for
+// Email`.
 import { entryAt, fits, isIn, outerOf, seek, short } from "#bones/address";
 import { canHaveLabel } from "#bones/fields";
 import { onPage } from "#bones/on-page";
@@ -56,8 +57,8 @@ export class FieldFinder {
   }
 
   /**
-   * The field or the switch that a text is for by this address. A whole one means the box there. Any other one means the nearest that
-   * is called so, because on two pages there can be a field with the same name. Nothing else can be meant, so nobody has to say which
+   * The field, the choice or the switch that a text is for by this address. A whole one means the box there. Any other one means the
+   * nearest that is called so, because on two pages there can be a field with the same name. Nothing else can be meant, so nobody has to say which
    * of them it is. Nothing comes back when there is none, and a sentence when two are equally near.
    */
   find(address: string, from: Entry): Entry | string | undefined {
@@ -116,7 +117,7 @@ export class FieldFinder {
     return tries.find((address) => isIt(this.find(address, from))) ?? path;
   }
 
-  /** Which fields and switches there are on the page of a text, for whoever has named none of them. */
+  /** Which fields, choices and switches there are on the page of a text, for whoever has named none of them. */
   beside(from: Entry): string {
     const { box: page } = topOf(from);
     const known = this.known.get(page) ?? this.listed(page);
@@ -128,15 +129,15 @@ export class FieldFinder {
     const names = all.slice(0, FEW).map(({ path }) => short(this.tree, path));
     const more = all.length > FEW ? ` and ${all.length - FEW} more` : "";
     return names.length === 0
-      ? "There's no field and no switch on this page"
-      : `The fields and switches on this page: ${names.join(", ")}${more}`;
+      ? "There's no field, no choice and no switch on this page"
+      : `The fields, choices and switches on this page: ${names.join(", ")}${more}`;
   }
 
   /** Why a text can't be for this box, if it can't. */
   whyNot(from: Entry, other: Entry): string | undefined {
     const { tree } = this;
     if (!canBeMeant(tree, other.box)) {
-      return `"${other.box.name}" is no field and no switch. ${this.beside(from)}`;
+      return `"${other.box.name}" is no field, no choice and no switch. ${this.beside(from)}`;
     }
     const isOne = !isIn(other.path, topOf(from).path) || rowOf(tree, from) === rowOf(tree, other);
     return isOne

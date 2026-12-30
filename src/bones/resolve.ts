@@ -14,6 +14,7 @@ import {
   entries,
   isForPages,
   isUsed,
+  looksLikeField,
   mostOf,
   type Near,
   packedStates,
@@ -163,14 +164,15 @@ export function* wrongAmong(
 }
 const exactly: Look = (tree, address) => entryAt(tree, address) ?? `no box is called "${address}"`;
 
-export const ONLY_USED = "only a button, a link, a field or a switch can be disabled";
+export const ONLY_USED = "only a button, a link, a field, a choice or a switch can be disabled";
 export const ONLY_TURNED = "only a button, a link or a switch can be on";
 /** Whether a box can be disabled, and whether it can be on. That goes with its kind. */
 export const canBeOff = ({ kind }: Pick<Box, "kind">): boolean => isUsed(kind);
-export const canBeOn = ({ kind }: Pick<Box, "kind">): boolean => isUsed(kind) && kind !== "field";
+export const canBeOn = ({ kind }: Pick<Box, "kind">): boolean =>
+  isUsed(kind) && !looksLikeField(kind);
 
 export const ONLY_SPOKEN =
-  "only a title, a text, a button, a link, a field or a switch can be an example";
+  "only a title, a text, a button, a link, a field, a choice or a switch can be an example";
 export const NEEDS_WORDS = 'an example needs words, like text "Ada", example';
 /** Whether what a box says can be an example. It has to say something, and to be something that shows it. */
 export const canBeExample = ({ kind, words }: Pick<Changed, "kind" | "words">): boolean =>
@@ -185,6 +187,18 @@ function* wrongTable({ name, kind, row, table }: Box): Generator<Mistake> {
     yield [ONLY_PLAIN, { table }];
   } else if (table && row) {
     yield [`"${name}" is a table, and that goes from top to bottom. So it can't be a row`, { row }];
+  }
+}
+
+/**
+ * What there is to choose from, only code knows. So nothing stands in a choice, and nothing in there goes from left to right. When
+ * somebody has put boxes in there all the same, those stay, and it's a plain box around them.
+ */
+function* wrongChoice(box: Box): Generator<Mistake> {
+  const { name, kind, words, example, disabled, row, inside } = box;
+  if (kind === "choice" && (row ?? inside?.[0]) !== undefined) {
+    const own = { kind, words, example, disabled };
+    yield [`"${name}" is a choice, so nothing can stand in it`, inside?.[0] ? own : { row }];
   }
 }
 
@@ -210,6 +224,7 @@ function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   yield* wrongLines(box);
   yield* wrongFlags(box);
   yield* wrongTable(box);
+  yield* wrongChoice(box);
   yield* wrongFields(box);
   yield* wrongRest(box, around);
   yield* wrongOnlyIn(box, around);

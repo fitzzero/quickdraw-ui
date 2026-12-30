@@ -12,7 +12,13 @@ import {
 } from "#bones/tree";
 
 /** A value that a box needs itself, under the name that `fill` gives it. */
-export type Own = "says" | "onPress" | "to" | "value" | "onType" | "on" | "onToggle";
+export type Own =
+  | "says"
+  | "onPress"
+  | "to"
+  | ("value" | "onType")
+  | ("options" | "onChoose")
+  | ("on" | "onToggle");
 
 /** What code gives to one box. */
 export interface Needed {
@@ -145,6 +151,7 @@ const USED: Readonly<Partial<Record<Kind, readonly Own[]>>> = {
   button: ["onPress"],
   link: ["to"],
   field: ["value", "onType"],
+  choice: ["value", "options", "onChoose"],
   toggle: ["on", "onToggle"],
 };
 /**
@@ -157,7 +164,10 @@ function ownOf(box: Box, isStart: boolean, hasLabel: boolean): readonly Own[] {
   const isSaid = (words !== undefined && !example) || hasLabel || isMistake(box);
   return speaks(kind) && !isSaid ? [...own, "says"] : own;
 }
-/** The addresses of all fields and switches that have a text, such as a label, and of those that have one for what can be wrong. */
+/**
+ * The addresses of all fields, choices and switches that have a text, such as a label, and of those that have one for what can be
+ * wrong.
+ */
 interface Texts {
   readonly said: ReadonlySet<string>;
   readonly wrong: ReadonlySet<string>;

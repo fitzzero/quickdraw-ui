@@ -5,7 +5,7 @@ import { type Changed, withFacts } from "#bones/anew";
 import { isSecret } from "#bones/takes";
 import { type Box, isFilled, isMistake, mostOf, packedStates, statesOf, WRONG } from "#bones/tree";
 
-export const ONLY_TEXT = "only a text can be for a field or a switch";
+export const ONLY_TEXT = "only a text can be for a field, a choice or a switch";
 export const ONLY_TYPED = "only a field can say what it takes";
 /** Whether a box can be for a field, and whether it can say what somebody types there. That goes with its kind. */
 export const canBeFor = ({ kind }: Pick<Box, "kind">): boolean => kind === "text";

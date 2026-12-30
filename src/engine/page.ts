@@ -11,6 +11,7 @@ import {
   isMistake,
   isPart,
   isUsed,
+  looksLikeField,
   type Side,
   type Tree,
 } from "#bones/tree";
@@ -457,13 +458,20 @@ export function scrollerOf({ cells, scrollers, placed }: Cells, place: number): 
 }
 /** Whether it's a field for many lines. When there are more of them than fit, they roll in it. */
 export const isRolling = ({ rolls }: Cell): boolean => rolls !== undefined;
-/** Whether one sees words in it that stand on the page. In a field, somebody types them, and a picture's are only heard. */
+/**
+ * Whether one sees words in it that stand on the page. In a field, somebody types them, or chooses them. And a picture's are only
+ * heard.
+ */
 export const showsWords = ({ box, holds, rows }: Cell): boolean =>
-  !rows && !holds && box.kind !== "field" && !isPicture(box.kind);
+  !rows && !holds && !looksLikeField(box.kind) && !isPicture(box.kind);
+/** Whether somebody chooses one out of a list there. With something that lies over it, there's no room for that. */
+export const isChoice = ({ box, holds, rows }: Cell): boolean =>
+  box.kind === "choice" && !holds && !rows;
 /** Both of these move what is in them, and cut it off at their edges. */
 const hasPlace = (cell: Cell): boolean => isScroller(cell) || isRolling(cell);
-/** Whether its padding stands one step further in. No other box gets smaller than its padding. */
-export const isHollow = (cell: Cell): boolean => cell.isShared || hasPlace(cell);
+/** Whether its padding stands one step further in. No other box gets smaller than its padding. In a choice, a sign stands there, too. */
+export const isHollow = (cell: Cell): boolean =>
+  cell.isShared || hasPlace(cell) || isChoice(cell);
 /**
  * Whether its words have another color when nobody can use it. Where a skin has none for that, the hint of a field stays
  * as light as it is. In the color of all other words, it would look like something that somebody has written there.

@@ -2,6 +2,7 @@ export type { Address, Drawing } from "#draw/check";
 export {
   box,
   button,
+  choice,
   column,
   database,
   drawing,
@@ -26,7 +27,19 @@ export { each, fill, type Filled } from "#draw/fill";
 export { bold, code, words } from "#marks/words";
 export type { Linked } from "#engine/linked";
 export type { Words } from "#engine/marks";
-export type { Button, Field, Fill, Item, Link, Picture, Press, Each, Toggle } from "#draw/needs";
+export type {
+  Button,
+  Choice,
+  Each,
+  Field,
+  Fill,
+  Item,
+  Link,
+  Option,
+  Picture,
+  Press,
+  Toggle,
+} from "#draw/needs";
 // Nobody writes these. But an app that makes .d.ts files has to be able to name them.
 export type {
   Control,
@@ -37,9 +50,11 @@ export type {
   Page,
   Part,
   Plain,
+  PlainChoice,
   PlainField,
   PlainText,
   Says,
+  SaysChoice,
   SaysField,
   SaysLink,
   SaysText,

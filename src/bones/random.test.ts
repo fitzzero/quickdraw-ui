@@ -12,6 +12,7 @@ import {
   entries,
   equal,
   type Facts,
+  isFilled,
   isSame,
   KINDS,
   PLACES,
@@ -89,7 +90,7 @@ function randomFacts(
     ...[(): Facts => ({ kind: "field", lines: dice.pick([1, dice.upTo(9), size()]) })],
     ...[(): Facts => ({ kind: "field", lines: { upTo: dice.upTo(9) } })],
     ...[(): Facts => ({ kind: dice.pick(["button", "link", "toggle"]), on: true })],
-    ...[(): Facts => ({ kind: dice.pick(["link", "field", "toggle"]), disabled: true })],
+    ...[(): Facts => ({ kind: dice.pick(["link", "field", "choice", "toggle"]), disabled: true })],
     ...[(): Facts => ({ turned: size() }), (): Facts => ({ turned: -size() })],
     ...[(): Facts => ({ onlyIn: dice.pick(NAMES) }), (): Facts => ({ placed: true })],
     ...[(): Facts => ({ kind: dice.pick(KINDS.slice(1)) }), (): Facts => ({ kind: "service" })],
@@ -143,9 +144,7 @@ function randomTree(dice: Dice, names: readonly string[]): Tree {
   return inOrder({ boxes: pointing(list), arrows });
 }
 const fieldsIn = (tree: Tree): readonly string[] =>
-  entries(tree).flatMap(({ path, box }) =>
-    box.kind === "field" || box.kind === "toggle" ? [path] : [],
-  );
+  entries(tree).flatMap(({ path, box }) => (isFilled(box.kind) ? [path] : []));
 const randomArrow = (dice: Dice, paths: readonly string[]): Arrow => ({
   from: dice.pick(paths),
   to: dice.pick(paths),
@@ -282,7 +281,14 @@ function canBe(tree: Tree, one: Change): boolean {
     ...(one.do === "add" && one.into === path ? [one.box] : []),
   ];
   const about = one.do === "add" ? one.into === "" || isThere(one.into ?? "") : isThere(one.box);
-  return about && resolve({ ...tree, boxes: list(tree.boxes, "") }).wrong.length === 0;
+  const raw = { ...tree, boxes: list(tree.boxes, "") };
+  const read = resolve(raw);
+  // In a text, a name means the nearest field that is called so. But a change says a whole address, and means only what is there.
+  const isMeant = (): boolean => {
+    const all = entries(raw);
+    return entries(read.tree).every(({ box }, k) => box.for === all[k]?.box.for);
+  };
+  return about && read.wrong.length === 0 && isMeant();
 }
 /** The drawing with a mark on every box, so that each is found again wherever it goes. */
 function marked(tree: Tree): Tree {
