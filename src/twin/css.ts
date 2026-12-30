@@ -245,7 +245,7 @@ function hollowRules(
   return [
     rule(me, [...outside, "display:flex"]),
     rule(where, [flex, "min-width:0", ...own, ...inside]),
-    isChoice(cell) ? choiceKit().twin?.signRule(me, cell) : "",
+    isChoice(cell) ? choiceKit().twin?.ownRules(me, cell) : "",
     growRules(where, cell),
     paperRules(me, cell),
   ].join("");

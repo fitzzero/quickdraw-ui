@@ -191,7 +191,8 @@ const Shirt = (size: Size | null, set: Setter<{ size: Size | null }>) => ({
 - **An option has an `id`, which your app knows, and in `says` what one reads.** A text or a number is both at once: `options: ["S", "M", "L"]`. One reads plain words there and nothing else, because the list belongs to the browser.
 - **`onChoose` gets the `id` of the one that somebody has chosen.** With the arrow keys, that can be several right after each other. So an app that asks a server each time waits a moment first. Whoever takes the same one again has chosen nothing, and code doesn't hear of it.
 - **Nobody goes back to nothing,** once something is chosen. Where they should, give them an option for it: `{ id: "none", says: "No shirt" }`.
-- **Give the same array again as long as nothing in it is different,** and another one when something is. A page with fifty choices costs no more than one with fields then. And a list that somebody has open stays open while its options change.
+- **Give the same array again as long as nothing in it is different,** and another one when something is. Then a change costs no more than with fields, however many choices there are. And a list that somebody has open stays open while its options change.
+- **A page with many long lists opens as fast as one with fields.** Of more than 12 options, it has the others a moment later, and always before somebody can open the list. So a test that looks for one of them waits a moment, as `selectOption` of Playwright does by itself.
 - **`says`** stands there in the place of the words that the drawing has, and **`called`** is a name for whoever can't see it, as for a field.
 
 | What code gives                                                             | What one sees                                                                                                                    |

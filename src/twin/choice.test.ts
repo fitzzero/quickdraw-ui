@@ -14,12 +14,14 @@ import {
   screen,
   text,
 } from "#draw/index";
+import { newPart, take } from "#engine/given";
 import { prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 import { inDark, withoutNames } from "#skin/skin";
 import { contrast } from "#twin/contrast";
 import { colors, hands } from "#twin/colors";
 import { sizes } from "#twin/css";
+import { pageHtml } from "#twin/html";
 import { write } from "#twin/write";
 
 const skin = withoutNames(bones);
@@ -89,6 +91,37 @@ describe("what somebody chooses", () => {
   });
 });
 
+describe("a long list", () => {
+  /** The page as whoever runs it writes it, or as a build does. */
+  function listIn(count: number, value: number | null, isBuild: boolean): string {
+    const options = Array.from({ length: count }, (_, k) => ({ id: k, says: `Size ${k}` }));
+    const Home = drawing({ Home: screen({ Size: choice("Choose a size") }) });
+    const filled = fill(Home, "Home", { Size: { value, options, onChoose: go } });
+    const page = prepare(Home, "Home", skin);
+    const part = newPart(page);
+    take(part, filled.values);
+    const html = isBuild ? write(filled, skin).body : pageHtml(page, part, () => "");
+    return /<select[^>]*>(.*?)<\/select>/.exec(html)?.[1] ?? "";
+  }
+  const wordsOf = (list: string): readonly string[] =>
+    [...list.matchAll(/<option[^>]*>(.*?)<\/option>/g)].map(([, says = ""]) => says);
+
+  it("only has what one sees of it at first, or a page with many of them would open slowly", () => {
+    expect(wordsOf(listIn(12, 7, false))).toHaveLength(13);
+    expect(listIn(13, 7, false)).toBe(
+      `${hint("Choose a size", false)}<option value="1" selected>Size 7</option>`,
+    );
+    expect(listIn(300, null, false)).toBe(hint("Choose a size"));
+    // One that code calls so isn't there.
+    expect(listIn(300, 300, false)).toBe(hint("Choose a size"));
+  });
+  it("is whole when a build writes it, because until its code comes, nobody could bring the rest", () => {
+    const words = wordsOf(listIn(300, 7, true));
+    expect(words).toHaveLength(301);
+    expect(words.at(-1)).toBe("Size 299");
+  });
+});
+
 describe("what a server sends", () => {
   const IMG = '<img src=x onerror="alert(1)">';
   const CLEAN = "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;";
@@ -153,6 +186,8 @@ describe("its style sheet", () => {
     expect(rules).not.toMatch(/\.b1\{[^}]*position/);
     // Without this, a row that is only as wide as what is in it would get as wide as the longest option.
     expect(rules).toMatch(/\.b1>\.in\{[^}]*;width:1px;/);
+    // Only the player gives it a style of its own. In a page that a build has written, the letters count from those of the browser.
+    expect(rules).toContain(".b1>select[style]{font-size:calc(16px*var(--hint,1))}");
   });
   it("shows the hint in the color of all hints, and in another one when nobody can choose", () => {
     const sheet = colors(one);

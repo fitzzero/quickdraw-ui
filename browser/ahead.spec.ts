@@ -267,6 +267,27 @@ for (const [name, kept] of [
   });
 }
 
+test("whatever somebody has chosen before the code came, code hears as well", async ({ page }) => {
+  const kind = page.getByRole("combobox", { name: "Any kind" });
+  const shown = kind.locator("option:checked");
+  await open(page);
+  // A build writes all that there is to choose from, however much that is.
+  await expect(kind.locator("option")).toHaveCount(16);
+  await kind.selectOption("Lava");
+  await play(page, {});
+  await expect.poll(() => now(page)).toMatchObject({ kind: "Lava" });
+  // The next change doesn't take it back.
+  await set(page, { isAsking: false, draft: "Red" });
+  await expect(find(page)).toHaveValue("Red");
+  await expect(shown).toHaveText("Lava");
+  // What the build has chosen itself is no news.
+  await open(page, { kind: "Tent" });
+  await play(page, {});
+  await frames(page, 10);
+  expect(await now(page)).toMatchObject({ kind: "Tent" });
+  await expect(shown).toHaveText("Tent");
+});
+
 test("a dialog that somebody opens right after the code came stays open", async ({ page }) => {
   await open(page);
   await play(page, { at: PLACE });

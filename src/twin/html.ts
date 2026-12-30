@@ -228,7 +228,7 @@ function wordsTag(cell: Cell, title: Cell | undefined, isRow: boolean): string {
   return cell.holds ? "div" : own;
 }
 /** What stands in a box that holds no others. */
-function wordsIn({ part }: Writing, cell: Cell): string {
+function wordsIn({ part, ahead }: Writing, cell: Cell): string {
   const { kind } = cell.box;
   if (isRolling(cell)) {
     const text = typedIn(cell, part.given[cell.at]);
@@ -242,7 +242,8 @@ function wordsIn({ part }: Writing, cell: Cell): string {
     return `<input class="in" size="1"${written(own)}>`;
   }
   if (kind === "choice") {
-    return choiceKit().twin?.choiceHtml(part, cell, written(saidOf(part, cell))) ?? "";
+    const says = written(saidOf(part, cell));
+    return choiceKit().twin?.choiceHtml(part, cell, says, ahead !== undefined) ?? "";
   }
   if (kind === "picture" || kind === "model") {
     return imageHtml(part, cell) + toldIn(part, cell);

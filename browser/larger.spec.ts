@@ -12,11 +12,11 @@ import { quiet } from "./waits";
 
 type Shown = Window & { app: App };
 const TEXT = readFileSync("src/board/app.txt", "utf8");
-async function open(page: Page, look?: string): Promise<readonly Sized[]> {
+async function open(page: Page, look?: string, drawing = TEXT): Promise<readonly Sized[]> {
   page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
   await runApp(page, "any-app.ts", [1280, 800], true);
   return page.evaluate(([text, file]) => (window as unknown as Shown).app.take(text, file), [
-    TEXT,
+    drawing,
     look,
   ] as const);
 }
@@ -90,6 +90,41 @@ for (const look of LOOKS) {
     expect(await wrongAt(page, all, 2)).toEqual([]);
   });
 }
+
+/** What stands in the first one is as long as its box, and in the second one somebody has chosen something. */
+const CHOICES = `Order: screen, 390 x 400
+  Size label: text "Shirt size", for Size
+  Size: choice "Choose a size that fits you really well"
+  Row: row
+    Fit: choice "How should it fit", rest
+    Go: button "Go"
+  Color: choice "Any color", 130 wide, 44 high
+`;
+test("in a choice, one can read all of it with larger letters, whoever draws it", async ({
+  page,
+}) => {
+  const [order] = await open(page, undefined, CHOICES);
+  const letters = page.getByRole("combobox").evaluateAll.bind(page.getByRole("combobox"));
+  const now = (): Promise<readonly number[]> =>
+    letters((all) => all.map((one) => Number.parseFloat(getComputedStyle(one).fontSize)));
+  await show(page, order as Sized);
+  for (const size of [USUAL, USUAL * 1.5, USUAL * 2]) {
+    await setLetters(page, size);
+    await expect.poll(() => sizes(page)).toContain(size);
+    expect(await wrongAt(page, [order as Sized], size / USUAL)).toEqual([]);
+    const [long = 0, short] = await now();
+    expect(short).toBe(size);
+    // As in a field, words that have no room get smaller again, and never smaller than they are drawn.
+    expect(long).toBeGreaterThanOrEqual(USUAL);
+    expect(long < size).toBe(size > USUAL);
+    await show(page, order as Sized);
+    await expect(page.locator("#app canvas")).toBeHidden();
+    const html = await photoOf(page);
+    await show(page, order as Sized, true);
+    await expect(page.locator("#app canvas")).toBeVisible();
+    await expectSame(page, test.info(), { html, engine: await photoOf(page) });
+  }
+});
 
 /** Somebody sets them in their browser, or the app has a setting of its own for that. */
 const WAYS: Readonly<Record<string, (page: Page, by: number) => Promise<void>>> = {

@@ -3,6 +3,7 @@
 import {
   bold,
   button,
+  choice,
   column,
   drawing,
   each,
@@ -50,6 +51,9 @@ export interface State {
   readonly step: number;
   /** A list in which all that one can use is always there. */
   readonly things: readonly string[];
+  /** What somebody has chosen for some of them, and for which one the server still thinks about that. */
+  readonly sizes: Readonly<Record<string, string>>;
+  readonly sizing: string | null;
   /** Above it, there is a field for many lines. */
   readonly isWriting: boolean;
   /** Below it, there is one to add something. */
@@ -154,7 +158,11 @@ const Desk = drawing({
       Spots: row({ Spot: button.many.placed }),
     }),
     Things: column.rest.scrolls({
-      Thing: row.many({ Count: field("Count").rest, Less: button("Less") }),
+      Thing: row.many({
+        Count: field("Count").rest,
+        Size: choice("Size").wide(80),
+        Less: button("Less"),
+      }),
     }),
     // As in a chat: it grows with the words, and there is nothing to send while it's empty.
     Talk: row({
@@ -177,6 +185,8 @@ let state: State = {
     thanks: false,
     step: 0,
     things: [],
+    sizes: {},
+    sizing: null,
     isWriting: false,
     say: "",
     isSending: false,
@@ -254,12 +264,30 @@ function goneIn(who: string, how: number): string | Words {
   ];
   return ways[how] ?? `${who} is gone.`;
 }
+/** As long as the server thinks about one, nobody can choose there. And without a size, a thing goes away. */
+const sizeOf = (thing: string, { sizes, sizing }: State) => ({
+  value: sizes[thing] ?? null,
+  options: ["Small", "Large", "None"],
+  onChoose:
+    sizing === thing
+      ? null
+      : (size: string): void => {
+          set({ sizing: thing });
+          ask(`Size ${thing} ${size}`, (now) => ({
+            sizing: null,
+            ...(size === "None"
+              ? { things: now.things.filter((one) => one !== thing) }
+              : { sizes: { ...now.sizes, [thing]: size } }),
+          }))();
+        },
+});
 const earlier = (): void => {
   set({ isAsking: true });
   ask("Earlier", ({ lines }) => ({ lines: lines + 9, isAsking: false }))();
 };
-const shopWith = ({ things, isWriting, draft, say, isSending, spots, ...now }: State): Filled =>
-  fill(Desk, "Shop", {
+const shopWith = (all: State): Filled => {
+  const { things, isWriting, draft, say, isSending, spots, ...now } = all;
+  return fill(Desk, "Shop", {
     is: spots ? "mapped" : null,
     ...mapOf(spots ?? []),
     Earlier: now.isAsking ? null : earlier,
@@ -283,9 +311,11 @@ const shopWith = ({ things, isWriting, draft, say, isSending, spots, ...now }: S
     },
     Thing: each(things, (thing) => ({
       Count: { value: "1", onType: () => undefined, onLeave: hear(`left ${thing}`) },
+      Size: sizeOf(thing, all),
       Less: hear(`Less ${thing}`),
     })),
   });
+};
 const formAt = ({ step, draft }: State): Filled =>
   fill(Desk, "Form", {
     Steps: step === 1 ? "first" : "second",

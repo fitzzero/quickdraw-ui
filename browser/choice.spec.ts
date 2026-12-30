@@ -149,20 +149,31 @@ always("other options come in while somebody is there, and what they have stays"
   await expect.poll(() => heard(page)).toEqual(['size "a"']);
 });
 
-always("another list with the same words changes nothing", async (page) => {
-  await set(page, { size: "s", options: ["s", "m"] });
-  await expectWords(list(page, SIZE), "s");
-  await page.evaluate(() => {
-    const seen: MutationRecord[] = [];
-    const one = document.querySelector("select") as HTMLSelectElement;
-    const all = { subtree: true, childList: true, characterData: true, attributes: true };
-    new MutationObserver((changes) => seen.push(...changes)).observe(one, all);
-    Object.assign(window, { seen });
-  });
-  await set(page, { options: ["s", "m"], name: "Ada" });
-  await expect(page.getByRole("textbox")).toHaveValue("Ada");
-  expect(await page.evaluate(() => (window as unknown as { seen: unknown[] }).seen.length)).toBe(0);
-});
+always(
+  "whatever somebody chooses is there already, and nothing gets written for it",
+  async (page) => {
+    await set(page, { size: "s", options: ["s", "m"] });
+    const size = list(page, SIZE);
+    await expectWords(size, "s");
+    await page.evaluate(() => {
+      const seen: MutationRecord[] = [];
+      const all = { subtree: true, childList: true, characterData: true, attributes: true };
+      const root = document.getElementById("app") as HTMLElement;
+      new MutationObserver((changes) => seen.push(...changes)).observe(root, all);
+      Object.assign(window, { seen });
+    });
+    const written = (): Promise<number> =>
+      page.evaluate(() => (window as unknown as { seen: unknown[] }).seen.length);
+    await size.selectOption("m");
+    await expect.poll(() => heard(page)).toEqual(['size "m"']);
+    await list(page, "Ben's fit").selectOption("Slim");
+    await expect.poll(() => heard(page)).toEqual(['Ben "Slim"']);
+    // Neither for another list that says the same.
+    await set(page, { options: ["s", "m"], name: "Ada" });
+    await expect(page.getByRole("textbox")).toHaveValue("Ada");
+    expect(await written()).toBe(0);
+  },
+);
 
 always("one hears what it's for, what is chosen, and what is wrong with it", async (page) => {
   const size = list(page, SIZE);
@@ -206,10 +217,25 @@ always("a server can take its time, and then the focus is back", async (page) =>
   await expect(size).toBeDisabled();
   await expectWords(size, "Small");
   await expect(size).not.toBeFocused();
+  // Until then, it's on the box around it, so Tab goes on from there.
+  await expect(size.locator("..")).toBeFocused();
   await page.evaluate(() => (window as unknown as Shown).app.answer());
   await expect(size).toBeEnabled();
   await expect(size).toBeFocused();
   expect(await heard(page)).toEqual(['size "s"']);
+});
+
+always("nobody lands in a list by themselves, when a button beside it goes", async (page) => {
+  const color = list(page, "Color");
+  await color.selectOption("Blue");
+  await focus(button(page, "Take it back"));
+  await page.keyboard.press("Enter");
+  await expect(button(page, "Take it back")).toHaveCount(0);
+  await expectWords(color, "Any");
+  // It's at the words before the list. Whoever hears its box would think that they are in there, and could choose nothing.
+  await expect(page.getByText("Color", { exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(color).toBeFocused();
 });
 
 always(
@@ -266,6 +292,52 @@ always("no key of a list turns the page around it", async (page) => {
   for (const what of await heard(page)) {
     expect(what).toMatch(/^Sailor 0 /);
   }
+});
+
+always("a page with many long lists has all of them, but not at once", async (page) => {
+  const fittings = Array.from({ length: 50 }, (_, k) => ({ id: k, says: `Size ${k}` }));
+  // Thirty rows with fifty in each would be 1,500 elements more before anybody sees the page.
+  const shirts = Array.from({ length: 30 }, (_, k) => `Sailor ${k}`);
+  const [chosen, over, focused, last] = [
+    "Sailor 1's",
+    "Sailor 2's",
+    "Sailor 3's",
+    "Sailor 29's",
+  ].map((name) => list(page, `${name} fit`)) as [Locator, Locator, Locator, Locator];
+  await set(page, { shirts: [] });
+  await expect(page.locator(".r")).toHaveCount(0);
+  const counts = await page.evaluate(
+    async (all) => {
+      const root = document.getElementById("app") as HTMLElement;
+      // Right when they have come, before any time goes by.
+      const come = new Promise((then) => {
+        new MutationObserver(then).observe(root, { subtree: true, childList: true });
+      });
+      (window as unknown as Shown).app.set(() => all);
+      await come;
+      const lists = [...document.querySelectorAll<HTMLSelectElement>(".r select")];
+      const first = lists.map(({ length }) => length);
+      const seen = lists[1]?.selectedOptions[0]?.text;
+      // Before somebody can open one, everything is in there.
+      lists[2]?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+      lists[3]?.focus();
+      return { first, seen, then: lists.slice(1, 5).map(({ length }) => length) };
+    },
+    { fittings, shirts, fits: { "Sailor 1": 33 } },
+  );
+  expect(counts.first.reduce((sum, one) => sum + one, 0)).toBe(31);
+  expect(counts).toMatchObject({ seen: "Size 33", then: [2, 51, 51, 1] });
+  await expectWords(chosen, "Size 33");
+  await expectWords(over, "Fit");
+  await expect(focused).toBeFocused();
+  // The others come by themselves, for whoever reads all that is on a page.
+  await last.selectOption("Size 49");
+  await expect.poll(() => heard(page)).toEqual(["Sailor 29 49"]);
+  await expect(page.locator(".r option")).toHaveCount(30 * 51);
+  await expectWords(chosen, "Size 33");
+  await chosen.selectOption("Size 0");
+  expect(await heard(page)).toEqual(["Sailor 1 0"]);
+  await expectWords(chosen, "Size 0");
 });
 
 always("whatever a server sends for an option is only text", async (page) => {
