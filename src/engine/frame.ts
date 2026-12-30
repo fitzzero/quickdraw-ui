@@ -49,6 +49,8 @@ export interface View {
   readonly y: number;
   readonly scale: number;
   readonly clip: Clip;
+  /** What can be seen of all the page. The first view needn't say so, because that's what its `clip` is. */
+  readonly window?: Clip;
   /** Somebody moves it right now. Then its edges may stand between two pixels. */
   readonly isMoving?: boolean;
   /** Rows that are so far out of sight come along as well. */
@@ -191,7 +193,7 @@ export class Composer {
    */
   place(part: Part, view: View): readonly View[] {
     const { list, isThere } = part;
-    const views = viewsIn(part, view, this.scene);
+    const views = viewsIn(part, { window: view.clip, ...view }, this.scene);
     for (const { x, y, scale, clip, isMoving, much } of views) {
       this.places.add(x, y, scale, clip, isMoving, much);
     }
@@ -314,18 +316,29 @@ function scrolled(part: Part, at: number, around: View, scene: Pick<Scene, "scro
 function windowOf(
   { x, y, w, h, list }: Part,
   at: number,
-  { scale, clip, ...around }: View,
+  { scale, clip, window, ...around }: View,
 ): readonly [left: number, top: number, clip: Clip] {
   const [left, top] = [around.x + (x[at] ?? 0) * scale, around.y + (y[at] ?? 0) * scale];
-  const own = {
-    left: Math.max(clip.left, left),
-    top: Math.max(clip.top, top),
-    right: Math.min(clip.right, left + (w[at] ?? 0) * scale),
-    bottom: Math.min(clip.bottom, top + (h[at] ?? 0) * scale),
-    round: (list.cells[at] as Cell).look.round * scale,
-  };
-  return [left, top, own];
+  const [right, bottom] = [left + (w[at] ?? 0) * scale, top + (h[at] ?? 0) * scale];
+  const box = { left, top, right, bottom, round: (list.cells[at] as Cell).look.round * scale };
+  const own = cutBy(clip, box);
+  return [left, top, window ? { ...own, drawn: cutBy(within(window, clip), box) } : own];
 }
+const cutBy = (clip: Clip, box: Clip): Clip => ({
+  left: Math.max(clip.left, box.left),
+  top: Math.max(clip.top, box.top),
+  right: Math.min(clip.right, box.right),
+  bottom: Math.min(clip.bottom, box.bottom),
+  round: box.round,
+});
+/** Only what is cut off within the window. Beyond that, nobody sees anything anyway. */
+const within = (window: Clip, { left, top, right, bottom, round }: Clip): Clip => ({
+  left: left > window.left ? left : Number.NEGATIVE_INFINITY,
+  top: top > window.top ? top : Number.NEGATIVE_INFINITY,
+  right: right < window.right ? right : Number.POSITIVE_INFINITY,
+  bottom: bottom < window.bottom ? bottom : Number.POSITIVE_INFINITY,
+  round,
+});
 const asItIs = (size: number): number => size;
 /**
  * Rows below each other, and all that is in a box that scrolls, begin on a whole pixel. So they move as

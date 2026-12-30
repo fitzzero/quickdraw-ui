@@ -2,10 +2,10 @@
 // out what was pressed, moves the focus, types, marks and scrolls. This file calls the function that
 // code gave for it. Before the event is over, the page is right: an iPhone opens its keyboard only
 // then, and a screen reader says what it finds there.
-import { type Hands as Given, handsOf } from "#engine/given";
 import type { Point, Touched } from "#web/dressed";
 import { type FieldElement, fieldIn, isField, isMarked, outwards } from "#web/focus";
 import { Leaving } from "#web/leaving";
+import { type Given, givenTo, light, spotOf } from "#web/links";
 import { Onward } from "#web/onward";
 import { Own } from "#web/own";
 import { goFrom, stopAt } from "#web/rows";
@@ -175,7 +175,7 @@ export class Hands {
    * before its boxes were these, and no browser says that again. Nor does it when rows glide away below a mouse that rests.
    */
   look(again = 0): void {
-    const { root, stage, isDown, mouse } = this;
+    const { root, isDown, mouse } = this;
     this.again = again;
     if (this.hovers.matches && mouse !== null) {
       const home = root.getRootNode() as Document | ShadowRoot;
@@ -183,7 +183,7 @@ export class Hands {
       this.over((mouse ? home.elementFromPoint(...mouse) : isOn()) ?? null);
     }
     if (isDown) {
-      stage.touch({ held: this.held() });
+      this.hold(true);
     }
   }
   /**
@@ -206,21 +206,14 @@ export class Hands {
     this.onward.settle();
     return isWaiting;
   }
-  /** The box of an element. Some fields stand one step inside of theirs. */
-  private spotOf(element: Element): Spot | undefined {
-    const { twin } = this.stage;
-    return twin.boxAt(element) ?? twin.boxAt(element.parentElement);
-  }
   private about(element: Element, then: (spot: Spot) => void): void {
-    const spot = this.spotOf(element);
+    const spot = spotOf(this.stage.twin, element);
     if (spot) {
       then(spot);
     }
   }
-  /** What code gave to the box of an element, as one sees it on the page. */
   private givenTo(element: Element): Given | undefined {
-    const spot = element.isConnected ? this.spotOf(element) : undefined;
-    return spot && handsOf(this.stage.twin.givenTo(spot));
+    return givenTo(this.stage.twin, element);
   }
   /**
    * Calls something of that, as things are right now. Something may have come in since the last picture, and taken the
@@ -283,7 +276,6 @@ export class Hands {
   /** While a box is held down, it looks like it. */
   private touch(event: PointerEvent): void {
     const { target, button, isPrimary, pointerType, clientX, clientY } = event;
-    const { stage } = this;
     this.isFinger = pointerType === "touch";
     this.down =
       target instanceof Element
@@ -295,9 +287,9 @@ export class Hands {
     this.isDown = true;
     clearTimeout(this.soon);
     if (pointerType === "touch") {
-      this.soon = window.setTimeout(() => stage.touch({ held: this.held() }), SOON);
+      this.soon = window.setTimeout(() => this.hold(true), SOON);
     } else {
-      stage.touch({ held: this.held() });
+      this.hold(true);
     }
   }
   /**
@@ -321,23 +313,31 @@ export class Hands {
     const found = inside.filter(
       (element) => element.matches(HOVERED) && (!held || element.contains(held)),
     );
-    this.stage.touch({ hovered: found.flatMap((element) => this.spotOf(element) ?? []) });
+    const { twin } = this.stage;
+    this.stage.touch({ hovered: found.flatMap((element) => spotOf(twin, element) ?? []) });
+    this.light(held?.closest(PRESSED) ?? found[0]);
   }
-  private held(): Spot | undefined {
-    return this.stage.twin.boxAt(this.down?.element.closest(PRESSED));
+  /** What somebody has pressed looks like it, until they let go. */
+  private hold(isHeld: boolean): void {
+    const pressed = isHeld ? this.down?.element.closest(PRESSED) : undefined;
+    this.stage.touch({ held: this.stage.twin.boxAt(pressed) });
+    this.light(pressed);
+  }
+  /** A link in a text can look otherwise while a hand is on it. */
+  private light(element: Element | null | undefined): void {
+    light(this.stage.twin, element).forEach((spot) => this.stage.change(spot));
   }
   private letGo({ type, pointerType }: PointerEvent): void {
-    const { stage } = this;
     if (!this.isDown) {
       return;
     }
     this.isDown = false;
     clearTimeout(this.soon);
     if (pointerType === "touch" && type === "pointerup") {
-      stage.touch({ held: this.held() });
-      this.soon = window.setTimeout(() => stage.touch({ held: undefined }), SOON);
+      this.hold(true);
+      this.soon = window.setTimeout(() => this.hold(false), SOON);
     } else {
-      stage.touch({ held: undefined });
+      this.hold(false);
     }
     // By now it can be on something else, and the browser has said so long ago.
     this.look();
@@ -351,7 +351,7 @@ export class Hands {
    */
   catchUp(signal: AbortSignal): void {
     const isTyped = (field: FieldElement): boolean => {
-      const spot = field.value === field.defaultValue ? undefined : this.spotOf(field);
+      const spot = field.value === field.defaultValue ? undefined : spotOf(stage.twin, field);
       return spot !== undefined && this.stage.twin.fields.isTyped(spot);
     };
     const { root, stage } = this;
@@ -463,7 +463,7 @@ export class Hands {
       tops.pressed = undefined;
       stopAt(target);
     }
-    const spot = isField(target) ? this.spotOf(target) : undefined;
+    const spot = isField(target) ? spotOf(stage.twin, target) : undefined;
     if (spot) {
       // With the focus, a field shows its words by itself.
       stage.change(spot);

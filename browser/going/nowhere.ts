@@ -1,10 +1,14 @@
-import { fill } from "@fitzzero/quickdraw-ui/draw";
+import { fill, link, words } from "@fitzzero/quickdraw-ui/draw";
 import type { Page } from "@fitzzero/quickdraw-ui/web/pages";
-import { bar, type Shared } from "./app";
+import { app, bar, type Shared } from "./app";
 import Drawing from "./drawing";
 
 const nowhere: Page<Shared> = {
   tab: "Not found",
-  show: (now) => fill(Drawing, "Not found", { Bar: bar(now), Hint: "" }),
+  show: (now) => {
+    const [all, back] = [link("all dishes", app.to("/")), link("go back", () => app.back())];
+    const Hint = words("Is it one of ", all, "? Or ", back, ".");
+    return fill(Drawing, "Not found", { Bar: bar(now), Hint });
+  },
 };
 export default nowhere;

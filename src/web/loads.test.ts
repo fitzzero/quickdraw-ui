@@ -38,6 +38,7 @@ it("does nothing with a browser before somebody calls it, because a server loads
     import("@fitzzero/quickdraw-ui/web/pages"),
     import("@fitzzero/quickdraw-ui/lab"),
     // These bring along what the browser does for them.
+    import("@fitzzero/quickdraw-ui/marks"),
     import("@fitzzero/quickdraw-ui/sketch"),
     import("@fitzzero/quickdraw-ui/chart"),
     import("@fitzzero/quickdraw-ui/scene"),
@@ -199,7 +200,9 @@ it("loads nothing for words that stand out in a text, while no code has any", as
   expect(withSome.filter(isIt)).toEqual(
     expect.arrayContaining(["src/marks/css.ts", "src/web/marked.ts", "src/web/strips.ts"]),
   );
+  // Whoever writes such words by themselves needs nobody who reads what people type.
   expect(elsewhere).toContain("src/marks/look.ts");
+  expect(elsewhere).not.toContain("src/marks/typed.ts");
   expect(elsewhere.filter((path) => path.startsWith("src/web"))).toEqual([]);
 });
 it("loads nothing of what watches a page, unless it watches", async () => {

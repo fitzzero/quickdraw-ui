@@ -33,7 +33,9 @@ async function expectNothingMoves(page: Page, info: TestInfo): Promise<void> {
   await page.evaluate(() => (window as unknown as Shown).app.setPlain(true));
   await expect(page.locator("canvas")).toBeHidden();
   await quiet(page);
-  await expectSame(page, info, { html: await photoOf(page), engine });
+  // Where a link has several pieces, Safari can leave out a pixel in the line below it. Ours goes on there, and at 3x that shows.
+  const reach = info.project.name === "webkit 3x" ? 2 : 1;
+  await expectSame(page, info, { html: await photoOf(page), engine }, { reach });
   expect(await page.evaluate(() => (window as unknown as Shown).app.said)).toEqual([]);
 }
 
@@ -68,6 +70,18 @@ test("where a piece begins in the middle of an Arabic word, its letters join as 
   await quiet(page);
   await expectNothingMoves(page, info);
 });
+for (const look of ["loud", "day"]) {
+  test(`a link that a hand is on looks as the browser shows it, in the look "${look}"`, async ({
+    page,
+    browserName,
+  }, info) => {
+    await open(page, browserName, look);
+    // It goes on in the next line, so there is something behind it in two places.
+    await page.getByRole("link", { name: "the plan for all" }).hover();
+    await quiet(page);
+    await expectNothingMoves(page, info);
+  });
+}
 test("and so they are when it gets dark, and in another look that the page puts on", async ({
   page,
   browserName,

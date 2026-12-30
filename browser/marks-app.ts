@@ -1,4 +1,4 @@
-// The app for marks.spec.ts and marks-picture.spec.ts: texts in which some words stand out, in every kind of box that can have them.
+// The app for marks*.spec.ts: texts in which some words stand out, in every kind of box that can have them.
 import {
   bold,
   button,
@@ -9,6 +9,7 @@ import {
   type Fill,
   fill,
   type Filled,
+  link,
   row,
   screen,
   text,
@@ -20,6 +21,7 @@ import { bones, inDark, inLight, larger, type Skin } from "@fitzzero/quickdraw-u
 import { write } from "@fitzzero/quickdraw-ui/twin";
 import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 import { watch } from "@fitzzero/quickdraw-ui/checks";
+import { marked } from "@fitzzero/quickdraw-ui/marks";
 import { numbers } from "../demo/same/random";
 import { cut } from "#marks/fixture";
 import { looksOf } from "./marks-looks";
@@ -62,6 +64,11 @@ const start: State = {
     words("Two\nlines, ", bold("and\n\none"), " more."),
     bold(words("All of it, and ", code("this"), " as well")),
     "Nothing stands out here, as in most messages that somebody writes.",
+    words(
+      ...["You find it in ", link("the plan for all of the spring and the summer", "/plans/7")],
+      ...[", or ", link(words("just run ", code("bun test"), bold(" twice")), "/plans/8"), "."],
+    ),
+    words("صباح الخير، ", link(words("سأحضر ", bold("القهوة"), " bun 7"), "/plans/9"), " أخيرا."),
   ].map((says, id) => ({ id: id + 1, says })),
   ...{ isBare: false, presses: 0 },
 };
@@ -81,6 +88,8 @@ export interface App {
     readonly words: typeof words;
     readonly bold: typeof bold;
     readonly code: typeof code;
+    readonly link: typeof link;
+    readonly marked: typeof marked;
     readonly cut: (says: string, seed: number) => Words;
   };
   /** The HTML of the page as it is now, made anew. */
@@ -104,7 +113,10 @@ const MessageRow = ({ says }: State["messages"][number]): Fill<typeof Drawing, "
 let [state, drawn] = [start, Drawing];
 /** Whatever stands out alone, at the beginning or at the end of a box. */
 const FIXED = {
-  Middle: words("In the middle, ", bold("both lines"), " have ", code("their middle"), " there."),
+  Middle: words(
+    ...["In the middle, ", bold("both lines"), " have ", code("their middle"), " "],
+    link("there", "/middle"),
+  ),
   ...{ Left: words("Half of ", bold("the room")), Right: words(code("half"), " of it as well") },
   ...{ Name: words("Beside ", bold("a button")), Hash: code("4faeec6") },
 };
@@ -163,7 +175,7 @@ const app: App = {
     drawn = drawn === Drawing ? Redrawn : Drawing;
     playing?.show(pageNow());
   },
-  make: { words, bold, code, cut: (says, seed) => cut(says, numbers(seed)) },
+  make: { words, bold, code, link, marked, cut: (says, seed) => cut(says, numbers(seed)) },
   html: () => write(pageNow(), bones).body,
   drawnAnew: () => {
     const all = pixels;

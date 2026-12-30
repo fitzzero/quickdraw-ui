@@ -21,6 +21,7 @@ import { isRow, rowNow } from "#web/rows";
 import { bringIntoSight, isInSight } from "#web/scroller";
 import type { Tops } from "#web/tops";
 import type { Twin } from "#web/twin";
+import { isLink } from "#web/words";
 
 /** So long an app can ask its server, in milliseconds. Whatever comes after that is no answer to a press any more. */
 const LONG = 2000;
@@ -444,7 +445,11 @@ export class Onward {
     if (!way.some((one) => isRow(one) && !one.isConnected)) {
       return false;
     }
-    const same = row?.parentElement?.querySelector(`.${way[0]?.className}`);
+    const [first] = way;
+    // A link in a text has no name of its own. So it's the first one in the same text.
+    const isInText = first !== undefined && isLink(first);
+    const box = isInText ? way.find((one) => this.stage.twin.boxAt(one)) : first;
+    const same = row?.parentElement?.querySelector(`.${box?.className}${isInText ? " a" : ""}`);
     focusFirst(outwards(same ?? row ?? home, this.root), this.tops.isByKey);
     const now = focusedIn(this.root);
     if (row) {
@@ -498,6 +503,10 @@ export class Onward {
 const isOnWay = ({ ways }: Press, one: Element): boolean => ways.some((way) => way.includes(one));
 /** What stands behind something that is gone, or before it, or else what is around both. From there, Tab goes on. */
 function besideOf(gone: Element, home: Element): Element {
+  if (isLink(gone)) {
+    // It was in a text, and what else stands in there are only words.
+    return home;
+  }
   const kids = [...home.children];
   const at = kids.indexOf(gone);
   const isQuiet = (kid: Element): boolean => !isGone(kid) && !kid.matches(`.o,.s,${USED}`);

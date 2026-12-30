@@ -184,12 +184,29 @@ const ownOf = ({ needed }: Cell, given: unknown): unknown =>
       ? given
       : undefined;
 const saysOf = ({ box }: Cell, own: unknown): string => (isMarked(own) ? own.says : wordsOf(box));
-/** Keeps which words stand out, and says whether they're others than before. That's only for what one reads: what somebody uses is one thing. */
-function mark({ marks }: Part, { at, box }: Cell, own: unknown): boolean {
-  const before = marks[at];
-  marks[at] = isMarked(own) && !isUsed(box.kind) ? own : undefined;
-  return marks[at]?.html !== before?.html;
+/** Keeps which words stand out, and says whether they're others than before. */
+function mark({ marks }: Part, cell: Cell, own: unknown): boolean {
+  const before = marks[cell.at];
+  marks[cell.at] = marksIn(cell, own);
+  return marks[cell.at]?.html !== before?.html;
 }
+/**
+ * That's only for what one reads: what somebody uses is one thing. In a button or a link of the drawing, a link is only its words. A browser
+ * that reads one in another tears the two apart, and nobody could press it there.
+ */
+function marksIn({ box, isInUsed }: Cell, own: unknown): OwnWords | undefined {
+  if (!isMarked(own) || isUsed(box.kind)) {
+    return undefined;
+  }
+  return isInUsed && own.hasLinks ? own.unlinked() : own;
+}
+/** The words of a box in which some stand out, as code gives them right now. */
+export const marksOf = (cell: Cell, given: unknown): OwnWords | undefined =>
+  marksIn(cell, ownOf(cell, given));
+/** Whether something stands in a box that one can use by itself: another box, or a link in a text. Then all of it is no single button. */
+export const holdsMore = ({ marks, isThere }: Part, { at, end, holdsUsed }: Cell): boolean =>
+  holdsUsed ||
+  marks.some((one, k) => k >= at && k < end && one?.hasLinks === true && isThere[k] === true);
 
 /** What `each` gave to a list. */
 export const rowsOf = ({ given }: Part, { at, rows }: Cell): Each<unknown> | undefined =>

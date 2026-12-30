@@ -6,7 +6,7 @@ import { isUsed, type Kind } from "#bones/tree";
 import { hasBox } from "#engine/colors";
 import { faceOf, letterIn } from "#engine/face";
 import { heardName, isMute, isPlainName, isSpoken, isToldInside, isUnit } from "#engine/heard";
-import { handsOf, isOff, isOn, type Part, typedIn } from "#engine/given";
+import { handsOf, holdsMore, isOff, isOn, type Part, typedIn } from "#engine/given";
 import { sketchOf } from "#engine/sketch";
 import {
   canSort,
@@ -172,9 +172,9 @@ const MARKS: Readonly<Record<string, string>> = {
 export const clean = (text: string): string =>
   text.replace(/[&<>"]/g, (mark) => MARKS[mark] ?? mark);
 /** An address that a link can lead to. One such as `javascript:` would run whatever stands in it. */
-const isSafe = (to: string): boolean => {
-  const scheme = /^\s*([^/?#]*?):/.exec(to)?.[1];
-  return scheme === undefined || /^(https?|mailto|tel)$/i.test(scheme);
+export const isSafe = (to: string): boolean => {
+  const scheme = /^([^/?#:]*):/.exec(to)?.[1];
+  return scheme === undefined || /^\s*(https?|mailto|tel)$/i.test(scheme);
 };
 
 function boxHtml(writing: Writing, cell: Cell): string {
@@ -508,13 +508,13 @@ const saysIn = (part: Part, cell: Cell): Attributes =>
   (isInTable(cell) ? tableKit().roles?.saysIn(part, cell) : undefined) ?? {};
 /** Whether a box can be pressed that is no button, and what somebody hears of any other one beside its words. */
 function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes {
-  const { at, holdsUsed, up } = cell;
+  const { at, up } = cell;
   const canPress = typeof handsOf(part.given[at]).onPress === "function";
   const isSilent = isMute(part, cell);
   const isImage = !isSilent && isShown(part, cell, says === "" ? undefined : says);
   const { role, ...more } = saysIn(part, cell);
-  // Nobody would find a button inside of a button. And in a table, a row that one can press is still a row.
-  const isButton = canPress && !holdsUsed && role === undefined;
+  // Nobody would find a button inside of a button, and a link neither. And in a table, a row that one can press is still a row.
+  const isButton = canPress && !holdsMore(part, cell) && role === undefined;
   return {
     ...labelIf(isImage || (isButton && !isTold(part, cell, says, name)), name),
     role: role ?? (isButton ? "button" : isImage ? "img" : undefined),

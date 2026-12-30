@@ -35,7 +35,7 @@
 | `src/skin`      | How things look: one typed object, in the light and in the dark. `bones` come in five inks.  |
 | `src/flesh`     | What goes beyond flat colors: runs, shadows, light, and the way from one look to another.    |
 | `src/solid`     | Things that one can press: their side, and how they come toward a hand, lean and give way.   |
-| `src/marks`     | Words that stand out in a text, bold ones and bits of code, and what a look says about them. |
+| `src/marks`     | Words that stand out in a text: bold ones, code and links, also in what people type.         |
 | `src/engine`    | The engine: a screen's state, where everything stands, and which shapes that makes.          |
 | `src/sketch`    | What code draws into a box by itself: one pencil for the engine, and one that writes an SVG. |
 | `src/chart`     | The chart for all that changes over time, and its small forms: a ring, a meter and a sign.   |

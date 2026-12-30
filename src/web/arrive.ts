@@ -9,6 +9,7 @@ import { type PagePlace, placeOn, soundPlace, type View } from "#web/place";
 import { type Looking, Rest } from "#web/rest";
 import { pull, scrollersIn } from "#web/scroller";
 import type { Twin } from "#web/twin";
+import { linksIn } from "#web/words";
 
 export { PageSize } from "#web/page-size";
 export { Paper } from "#web/paper";
@@ -234,9 +235,10 @@ function entriesOf(twin: Twin, tree: Tree, name: Name): readonly Element[] {
   if (!spot || !element) {
     return [];
   }
-  // What scrolls takes it one step inside of its box, and so do some fields. In a scene, it can be one of the things.
+  // What scrolls takes it one step inside of its box, and so do some fields. In a scene, it can be one of the things, and in a text a link.
   const told = twin.faces?.sketched?.entryIn(spot);
-  return [...(told ? [told] : []), element, element.firstElementChild ?? element];
+  const links = spot.part.marks[spot.at] ? linksIn(element) : [];
+  return [...(told ? [told] : []), element, element.firstElementChild ?? element, ...links];
 }
 
 function scrollTo(views: readonly View[], twin: Twin, tree: Tree): void {

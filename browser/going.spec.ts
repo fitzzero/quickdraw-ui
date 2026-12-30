@@ -1,6 +1,7 @@
 // From page to page without loading, there and back. Whatever a browser would do by itself has to be right here as well. What goes
 // wrong on the way is in going-away.spec.ts, what stands in the address in going-address.spec.ts, and what is around a page in
-// going-around.spec.ts. A deploy on a real server is in going-deploy.spec.ts, and all of it at random in going-random.spec.ts.
+// going-around.spec.ts. Links in the words of a text are in going-words.spec.ts. A deploy on a real server is in going-deploy.spec.ts, and
+// all of it at random in going-random.spec.ts.
 import { expect, test } from "playwright/test";
 import { costs, countIn, NOTHING, rests } from "./counts";
 import { APP, Going, going } from "./going";

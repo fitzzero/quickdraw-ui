@@ -3,6 +3,6 @@
 // and that player's own half. Today that's the browser's, `src/web/marks-kit.ts`.
 import type { MarksKit } from "#engine/marks";
 import { sheets } from "#marks/css";
-import { lettersOf, patchOf } from "#marks/look";
+import { lettersOf, patchOf, underOf } from "#marks/look";
 
-export const KIT: MarksKit = { sheets, lettersOf, patchOf };
+export const KIT: MarksKit = { sheets, lettersOf, patchOf, underOf };

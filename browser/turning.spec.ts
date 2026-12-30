@@ -171,9 +171,17 @@ test("a list is a stop for Tab for as long as nobody can use anything in it", as
   const older = (left: number): Promise<void> =>
     page.evaluate((count) => (window as unknown as Talk).set(() => ({ older: count })), left);
   await expect(messages(page)).toHaveAttribute("tabindex", "-1");
-  // The button is still in the page, but nobody sees it.
+  // The button is still in the page, but nobody sees it. And then one of the messages has a link.
   await older(0);
   await expect(page.locator("button", { hasText: "Older messages" })).toBeHidden();
+  await expect(messages(page).getByRole("link")).not.toHaveCount(0);
+  await expect(messages(page)).toHaveAttribute("tabindex", "-1");
+  await page.evaluate(() =>
+    (window as unknown as Talk).set(({ messages: all }) => ({
+      messages: all.filter(({ says }) => !says.includes("](")),
+    })),
+  );
+  await expect(messages(page).getByRole("link")).toHaveCount(0);
   await expect(messages(page)).toHaveAttribute("tabindex", "0");
   await draft(page).focus();
   // Safari goes to anything but fields only for those who have asked it to.

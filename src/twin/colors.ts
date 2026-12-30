@@ -164,12 +164,11 @@ const inState = ({ look: { line } }: Cell, { fill, edge, ink }: Off): string[] =
 /** Another box that somebody can press. While they press something in it, only that one looks like it. */
 const pressRule = (me: string, cell: Cell): string => {
   const { fill, pressed, on } = cell.look;
-  const others = cell.holdsUsed ? ITSELF : "";
   const [isHeld, isChosen] = [pressed !== fill, on.fill !== fill].map(
     (is) => is && canBePressed(cell),
   );
   return (
-    (isHeld ? rule(`${me}[data-press]:active${others}`, [`background:${css(pressed)}`]) : "") +
+    (isHeld ? rule(`${me}[data-press]:active${ITSELF}`, [`background:${css(pressed)}`]) : "") +
     (isChosen ? rule(`${me}:is(${CHOSEN})`, inState(cell, on)) : "")
   );
 };

@@ -32,10 +32,18 @@ export interface Mark {
   readonly round?: number;
   readonly pad?: number;
 }
+/** What a link in a text looks like. Without a word about it, it has the color of the words around it. */
+export interface LinkMark extends Mark {
+  /** Whether there is a line below its words. It's there unless a look says `false`, because not everybody can tell two colors apart. */
+  readonly under?: boolean;
+  /** While the mouse is on it, or a finger. */
+  readonly hover?: Pick<Mark, "ink" | "fill"> & Pick<LinkMark, "under">;
+}
 /** The words of a text that code lets stand out. Without a word about them, bold ones are bold, and code lies on a quiet ground. */
 export interface Marks {
   readonly bold?: Mark;
   readonly code?: Mark;
+  readonly link?: LinkMark;
 }
 
 /** The colors of a box in another state. */
@@ -255,7 +263,11 @@ export interface OwnLook extends BoxLook {
 }
 type DarkMark = Pick<Mark, "ink" | "fill">;
 /** Words that stand out, in the dark. */
-export type DarkMarks = { readonly [K in keyof Marks]: DarkMark };
+export interface DarkMarks {
+  readonly bold?: DarkMark;
+  readonly code?: DarkMark;
+  readonly link?: DarkMark & { readonly hover?: DarkMark };
+}
 /** The same in the dark, where nothing but colors is another one. */
 export interface DarkLook extends DarkState {
   readonly marks?: DarkMarks;

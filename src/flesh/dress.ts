@@ -18,10 +18,10 @@ import type {
   DarkMarks,
   Far,
   Letters,
+  LinkMark,
   Look,
   LookPaper,
   Looks,
-  Mark,
   Marks,
   More,
   Paper,
@@ -63,7 +63,10 @@ interface Renamed {
   readonly pressed: "in a look, that is press: { fill: … }, or on: { fill: … } for a switch that is on";
   readonly ground: "in a look, that is behind: { fill: … }, beside paper";
 }
-type DarkMark = NonNullable<DarkMarks[keyof DarkMarks]>;
+/** What can be another one for a link in the dark, or while the mouse is on it. */
+type MarkColors =
+  | keyof NonNullable<DarkMarks["link"]>
+  | keyof NonNullable<NonNullable<Marks["link"]>["hover"]>;
 type Strange<K, W> = [K] extends [never]
   ? unknown
   : Missing<
@@ -73,7 +76,7 @@ type Strange<K, W> = [K] extends [never]
           ? "leans: nothing leans while nobody can use it"
           : K extends keyof BoxLook | keyof TouchLook
             ? `${K}: only colors can be others here, or something would move`
-            : [keyof W, K] extends [keyof DarkMark, keyof Mark]
+            : [keyof W, K] extends [MarkColors, keyof LinkMark]
               ? `${Text<K>}: only colors can be others here, or something would move`
               : K extends keyof Letters
                 ? `${K}: it's about letters, so it belongs into words`
@@ -236,9 +239,12 @@ function both(day: Looks<BoxLook>, night: Partial<Looks<DarkLook>>): Partial<Loo
 /** Words that stand out, in the dark. A skin wants to know all about them there, so what the light says of their letters comes along. */
 const marksIn = (day: Marks = {}, night: DarkMarks): Marks =>
   Object.fromEntries(
-    Object.entries({ ...day, ...night }).map(([name]) => {
+    Object.keys({ ...day, ...night }).map((name) => {
       const key = name as keyof Marks;
-      return [key, { ...day[key], ...night[key] } satisfies Mark];
+      const one: LinkMark | undefined = day[key];
+      const other: LinkMark | undefined = night[key];
+      const hover = over(one?.hover, other?.hover);
+      return [key, { ...one, ...other, ...(hover && { hover }) }];
     }),
   );
 const over = <T extends object>(one: T | undefined, other: T | undefined): T | undefined =>

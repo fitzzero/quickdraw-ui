@@ -53,7 +53,7 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
     const { by = 0 } = all.sign ?? {};
     const spot = { x: x + padX + lead + (all.isRtl ? by : -by), y: top, place: cell.place };
     if (all.put) {
-      all.put(pictures, { look: cell.look, ink }, spot, shapes);
+      all.put(pictures, { look: cell.look, ink, lit: twin.lit }, spot, shapes);
     } else {
       pictures.putLines(all, { letters, ink }, spot, shapes);
     }

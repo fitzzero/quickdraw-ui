@@ -1,13 +1,16 @@
 // What code gives to a page with a table, at random. Some of it changes from time to time, and all else stays the same.
 import type { Tree } from "@fitzzero/quickdraw-ui/bones";
-import { bold, code, type Drawing, type Filled, words } from "@fitzzero/quickdraw-ui/draw";
+import { bold, code, type Drawing, type Filled, link, words } from "@fitzzero/quickdraw-ui/draw";
 import type { Dice } from "#board/robot";
 import { type Needed, needs } from "#bones/needs";
 import { isUsed } from "#bones/tree";
 
 const SAYS = ["Go", "a", "Ada", "Halfway there", "Wednesday, 14:20", "1,024.50", "Two\nlines", ""];
 /** Some of what one only reads says the same as others, and looks different. */
-const READ = [...SAYS, bold("Ada"), code("Ada"), words("Halfway ", bold("there"))];
+const READ = [
+  ...[...SAYS, bold("Ada"), code("Ada"), words("Halfway ", bold("there"))],
+  ...[link("there", "/there"), link("there", () => undefined)].map((one) => words("Halfway ", one)),
+];
 /** So many rows are more than a page has at once, when it's known how high each of them is. */
 const LONG = 260;
 
