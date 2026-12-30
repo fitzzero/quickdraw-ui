@@ -3,6 +3,7 @@
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Setter } from "#engine/screen";
 import type { Boat, State } from "../demo/moorings/screen";
+import { setLetters, USUAL } from "./letter-size";
 import { onScreen, photoOf } from "./pictures";
 import { enter, focus, quiet, wheel } from "./waits";
 
@@ -323,3 +324,83 @@ test("columns that code adds are there at once in all rows, and what one sees st
     expect((await linesOf(nights)).head).toHaveLength(count + 2);
   }
 });
+
+test("on paper, all rows are there and line up, and after that the screen is as before", async ({
+  page,
+}) => {
+  await open(page, DESK, "count=300");
+  await list(page).evaluate((view) => view.scrollTo(0, 4000));
+  await quiet(page);
+  const [before, photo] = [await linesOf(boats(page)), await photoOf(page)];
+  await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
+  await page.emulateMedia({ media: "print" });
+  const paper = await linesOf(boats(page));
+  expect(paper.rows).toBe(300);
+  expect(paper.off).toBeLessThan(NOTHING);
+  // They stand below each other, and the last one is far below the end of the screen.
+  expect(await topOf(boats(page).getByRole("row").last())).toBeGreaterThan(300 * 50);
+  await page.emulateMedia({ media: null });
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  await quiet(page);
+  expect((await linesOf(boats(page))).off).toBeLessThan(NOTHING);
+  expect((await linesOf(boats(page))).rows).toBeLessThan(220);
+  expect(before.off).toBeLessThan(NOTHING);
+  expect((await photoOf(page)).equals(photo)).toBe(true);
+});
+
+/** The two ways in which a browser writes a page in another language: in elements of its own, or in the place of our words. */
+const TRANSLATORS = {
+  "in elements of their own": (text: Text): void => {
+    const other = document.createElement("font");
+    other.textContent = `${text.data} oder etwas in der Art`;
+    text.replaceWith(other);
+  },
+  "in the place of ours": (text: Text): void => {
+    text.data = `${text.data} oder etwas in der Art`;
+  },
+};
+for (const [how, write] of Object.entries(TRANSLATORS)) {
+  test(`all rows go along when a translator writes longer words ${how}`, async ({ page }) => {
+    await open(page, DESK);
+    const before = await linesOf(boats(page));
+    await boats(page).evaluate((table, code) => {
+      const translate = new Function(`return ${code}`)() as (text: Text) => void;
+      const rows = [...table.querySelectorAll("[role=row]")].slice(0, 12);
+      for (const cell of rows.flatMap((one) => [...one.querySelectorAll("p,span,button")])) {
+        const text = cell.firstChild;
+        if (text instanceof Text) {
+          translate(text);
+        }
+      }
+    }, write.toString());
+    await expect(page.locator("canvas")).toBeHidden();
+    const after = await linesOf(boats(page));
+    expect(after.off).toBeLessThan(NOTHING);
+    expect(after.head[1]?.[1]).toBeGreaterThan((before.head[1]?.[1] ?? 0) + 60);
+    // Then somebody scrolls on to what nobody has translated yet.
+    await list(page).evaluate((view) => view.scrollBy(0, 9000));
+    await onScreen(page);
+    expect((await linesOf(boats(page))).off).toBeLessThan(NOTHING);
+  });
+}
+
+for (const [name, size] of [
+  ["a desk", DESK],
+  ["a phone", PHONE],
+] as const) {
+  test(`all rows line up in letters twice as large on ${name}, also when they come while it's open`, async ({
+    page,
+  }) => {
+    await open(page, size, "count=300");
+    const before = await linesOf(boats(page));
+    await setLetters(page, USUAL * 2);
+    await expect
+      .poll(async () => (await linesOf(boats(page))).head[2]?.[1] ?? 0)
+      .toBeGreaterThan((before.head[2]?.[1] ?? 0) * 1.5);
+    await quiet(page);
+    expect((await linesOf(boats(page))).off).toBeLessThan(NOTHING);
+    await list(page).evaluate((view) => view.scrollBy(0, 5000));
+    await onScreen(page);
+    expect((await linesOf(boats(page))).off).toBeLessThan(NOTHING);
+  });
+}

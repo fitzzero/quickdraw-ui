@@ -353,6 +353,8 @@ export function tableRules({ cells }: Cells, table: Cell): string {
     ),
     // By this, the longest word counts for how narrow a column can get, and not only a letter of it.
     rule(`.b${table.id} ${WORDS}`, "overflow-wrap:break-word"),
+    // Nothing scrolls on paper, so there is no bar that anybody would have to leave room for.
+    `@media print{${rule(`.b${table.id}`, `${BAR}:0px`)}}`,
     rule(
       `${shares}>.w>.in`,
       ...grid(table),
