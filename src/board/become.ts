@@ -32,7 +32,9 @@ export interface Could {
   /** This box can't be that. */
   readonly isOff: boolean;
 }
-const ON_SCREEN = ["title", "text", "button", "field", "toggle", "link", "picture"] as const;
+const ON_SCREEN: readonly Kind[] = [
+  ...(["title", "text", "button", "field", "choice", "toggle", "link", "picture"] as const),
+];
 
 /** What a box could be where it is: something on a screen, a part of a back end, or a page. */
 export function couldBe(tree: Tree, path: string): readonly Could[] {

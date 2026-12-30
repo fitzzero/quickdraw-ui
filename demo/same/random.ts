@@ -13,6 +13,7 @@ import {
   isUsed,
   type Kind,
   type Lines,
+  looksLikeField,
   type Place,
   PLACES,
   SIDES,
@@ -66,10 +67,12 @@ class Dice {
   private readonly next: () => number;
   /** These have numbers of their own. So all pages stay as they were before there were any. */
   private readonly nextLines: () => number;
+  private readonly nextChoice: () => number;
   private readonly hasLists: boolean;
   private count = 0;
   constructor(seed: number, hasLists: boolean) {
     [this.next, this.nextLines] = [numbers(seed), numbers(seed + 2_000_000)];
+    this.nextChoice = numbers(seed + 6_000_000);
     this.hasLists = hasLists;
   }
   is(chance: number): boolean {
@@ -123,7 +126,10 @@ class Dice {
     const disabled = USED.has(kind) && this.is(0.25) && { disabled: true as const };
     const size = this.size([30, 20], [260, 90]);
     const lines = this.lines(kind, size.high);
-    return { ...about, ...(kind && { kind }), ...words, ...on, ...disabled, ...size, ...lines };
+    // Some fields are a choice instead, and that has no lines.
+    const isChoice = kind === "field" && this.nextChoice() < 0.4;
+    const own = isChoice ? { kind: "choice" as const } : { ...(kind && { kind }), ...lines };
+    return { ...about, ...own, ...words, ...on, ...disabled, ...size };
   }
   /** Only a field has any, and no other height beside them. */
   private lines(kind: Kind | undefined, high: number | undefined): Pick<Facts, "lines"> {
@@ -327,6 +333,8 @@ export function marking(seed: number): typeof asTheyAre {
   return (says, { kind }) => (isUsed(kind) ? says : cut(says, next));
 }
 const asTheyAre = (says: string, _box: Box): unknown => says;
+/** What there is to choose from: words of all lengths. */
+const OPTIONS = SAYS.map((says, id) => ({ id, says }));
 
 const nothing = (): void => undefined;
 /** Values for a screen, as code would give them. `sayIt` says how the words of a box are given. */
@@ -334,11 +342,16 @@ export function randomValues(tree: Tree, screen: string, seed: number, sayIt = a
   const [next, nextFace] = [numbers(seed), numbers(-seed)];
   const one = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
   const [nextTyped, nextSorted] = [numbers(seed + 2_000_000), numbers(seed + 4_000_000)];
-  const nextWrong = numbers(seed + 5_000_000);
+  const [nextWrong, nextChosen] = [numbers(seed + 5_000_000), numbers(seed + 6_000_000)];
   /** What stands in a field: mostly nothing, and only in one for many lines some of them. */
   const typedIn = ({ lines }: Box): string => {
     const typed = SAYS[Math.floor(nextTyped() * SAYS.length * 2)] ?? "";
     return lines === undefined ? typed.replaceAll("\n", " ") : typed.repeat(3);
+  };
+  /** In one out of three choices, nothing is chosen. And now and then, there is nothing to choose from. */
+  const chosenIn = (): object => {
+    const at = Math.floor(nextChosen() * OPTIONS.length * 1.5);
+    return { value: OPTIONS[at]?.id ?? null, options: nextChosen() < 0.1 ? undefined : OPTIONS };
   };
   const ownOf = (name: string, box: Box): unknown => {
     if (name === "says") {
@@ -351,7 +364,7 @@ export function randomValues(tree: Tree, screen: string, seed: number, sayIt = a
    * gets any.
    */
   const sortedOf = ({ box, own }: Needed): object =>
-    own.length > 0 && box.kind !== "field" && (box.wide ?? 100) >= 100 && nextSorted() < 0.3
+    own.length > 0 && !looksLikeField(box.kind) && (box.wide ?? 100) >= 100 && nextSorted() < 0.3
       ? { sorted: "up" }
       : {};
   /** What is wrong with a field: nothing, what the drawing says, or something else. */
@@ -363,6 +376,7 @@ export function randomValues(tree: Tree, screen: string, seed: number, sayIt = a
     ...(others.canBeWrong && wrongIn()),
     ...sortedOf({ box, own, states, inside, ...others }),
     ...Object.fromEntries(own.map((name) => [name, ownOf(name, box)])),
+    ...(own.includes("onChoose") && chosenIn()),
     ...Object.fromEntries(inside.map((kid) => [kid.key, valueOf(kid)])),
     ...(states.length > 0 && { is: next() < 0.2 ? null : one(states) }),
   });

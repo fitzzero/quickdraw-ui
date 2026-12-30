@@ -234,7 +234,8 @@ function hollowRules(
 ): string {
   const isField = looksLikeField(cell.box.kind);
   const own = [
-    ...(isField ? ["width:0"] : []),
+    // Safari doesn't hear of a list that it has no width at all, and would make it as wide as its widest option.
+    ...(isField ? [isChoice(cell) ? "width:1px" : "width:0"] : []),
     // A field for many lines cuts them off there. And the picture of a box stands in there, with the same corners.
     ...(isField || isFace(cell) ? ["border-radius:inherit"] : []),
   ];

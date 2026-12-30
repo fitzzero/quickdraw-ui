@@ -151,8 +151,8 @@ describe("its style sheet", () => {
     expect(rules).toMatch(/\.b1>\.in\{[^}]*padding:0px 30px 0px 12px/);
     expect(rules).toMatch(/\.b1>\.e\{margin:0 12px 0 -24px;font:/);
     expect(rules).not.toMatch(/\.b1\{[^}]*position/);
-    // It has no height in the drawing, so it's as wide as a field, whatever its options are.
-    expect(rules).toMatch(/\.b1>\.in\{[^}]*width:0/);
+    // Without this, a row that is only as wide as what is in it would get as wide as the longest option.
+    expect(rules).toMatch(/\.b1>\.in\{[^}]*;width:1px;/);
   });
   it("shows the hint in the color of all hints, and in another one when nobody can choose", () => {
     const sheet = colors(one);

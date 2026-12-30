@@ -514,7 +514,7 @@ export class Twin {
     const isField = isEntry(cell);
     const element = (isField ? this.fields : this).elementAt(part, at);
     const isOther = setAll(element, newIn(saidOf(part, cell), before));
-    this.fields.tables?.sort(part, cell, element);
+    this.fields.tables?.sort(part, cell, this.elementAt(part, at));
     this.isUsedAnew ||= isOther;
     const isShown = isFace(cell) && this.faces?.follow(this, part, cell) === true;
     return (isField && this.fields.write({ part, at })) || isOther || isShown;

@@ -11,11 +11,19 @@ const TOPS = ["Page", "Home", "Part"];
 const NAMES = [...TOPS, "Box", "Head", "Row", "Column", "Hint", "List"];
 const OTHERS = [...TOPS, "Page.Box", "Box", "Page.Row.Box", "Home.List", "Nobody"];
 
+/** All of them but the one that has come last. Some boxes get that one by their throw, so all others are still what they were. */
+const FIRST_KINDS = KINDS.filter((kind) => kind !== "choice");
 /** A box with any facts at all, whether they go together or not. */
 function oddBox(dice: Dice, name: string, deep: number): Box {
   const other = (): string => dice.pick(OTHERS);
   const some: readonly (readonly [often: number, facts: (thrown: number) => Facts])[] = [
-    [0.35, () => ({ kind: dice.pick(KINDS) })],
+    [
+      0.35,
+      (thrown) => {
+        const kind = dice.pick(FIRST_KINDS);
+        return { kind: thrown > 0.33 ? "choice" : kind };
+      },
+    ],
     [0.25, () => ({ words: dice.pick(["Hello", "", "A long line of words", "x"]) })],
     // Code gives some of them a place. That's the same throw, so every other drawing is still the one that it was.
     [0.3, (thrown) => ({ row: true, ...(thrown < 0.06 && { placed: true }) })],
@@ -70,7 +78,7 @@ export function withSame(dice: Dice, tree: Tree): Tree {
   }
   return now;
 }
-/** A few fields and switches more, each with texts for it. */
+/** A few fields, choices and switches more, each with texts for it. */
 export function withFields(dice: Dice, tree: Tree): Tree {
   let now = tree;
   for (let k = 0; k < 4; k++) {
@@ -86,11 +94,12 @@ export function anyTree(dice: Dice, seed: number): Tree {
   const tree = seed % 2 === 0 ? odd : withSame(dice, odd);
   return seed % 4 < 2 ? tree : withFields(dice, tree);
 }
-/** A field or a switch, and texts for it: a label, a hint, and what is wrong with it. Not all of them can be where they are. */
+/** A field, a choice or a switch, and texts for it: a label, a hint, and what is wrong with it. Not all of them can be where they are. */
 function fieldWith(dice: Dice, tree: Tree, name: string): readonly Change[] {
   const all = entries(tree);
   const { path: into, parent } = dice.pick(all);
-  const kind = dice.next() < 0.8 ? "field" : "toggle";
+  const thrown = dice.next();
+  const kind = thrown < 0.65 ? "field" : thrown < 0.8 ? "choice" : "toggle";
   const field = `${into}.${name}`;
   const text = (says: string, more: Facts = {}): Change => ({
     do: "add",
