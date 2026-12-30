@@ -1,9 +1,9 @@
 // What is odd about a chart or a scene, for whoever watches a page: numbers that are none, and boxes that cover it. All else of it is still
 // there. But somebody sees something else than an app means, and nothing would say why.
 import type { ChartOptions } from "#chart/given";
+import { isInTheWay } from "#engine/colors";
 import { isObject, type Part, rectOf } from "#engine/given";
 import type { Cell } from "#engine/page";
-import { isInTheWay } from "#engine/part";
 import type { Rect } from "#engine/shape";
 import { calledIn, type OwnSketch } from "#engine/sketch";
 import type { SceneOptions } from "#scene/given";

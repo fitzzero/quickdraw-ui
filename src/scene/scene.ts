@@ -9,7 +9,7 @@ import { type Own, ownFor } from "#scene/own";
 import { soundOf } from "#scene/sound";
 import { toldOf } from "#scene/told";
 import { itemsOf } from "#sketch/same";
-import { KIT } from "#sketch/sketch";
+import { KIT } from "#kit";
 
 /** The names in a scene are boxes of the drawing, so a look says how they look. */
 export interface Scene extends Sketch {

@@ -235,7 +235,7 @@ function entriesOf(twin: Twin, tree: Tree, name: Name): readonly Element[] {
     return [];
   }
   // What scrolls takes it one step inside of its box, and so do some fields. In a scene, it can be one of the things.
-  const told = twin.faces?.sketched.entryIn(spot);
+  const told = twin.faces?.sketched?.entryIn(spot);
   return [...(told ? [told] : []), element, element.firstElementChild ?? element];
 }
 

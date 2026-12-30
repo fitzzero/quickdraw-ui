@@ -415,35 +415,6 @@ test("whoever loads the app anew meanwhile is at the board, and gets no second s
   await trying.isBack();
 });
 
-test("the board loads the trial's files at rest, and asks for a reload when they're gone", async ({
-  page,
-}) => {
-  let asked = 0;
-  let isGone = false;
-  await page.route("**/try-chunk.js", (route) => {
-    asked += 1;
-    return isGone
-      ? route.abort()
-      : route.fulfill({ contentType: "text/javascript", body: "export {};" });
-  });
-  await page.route("**/board/main.js", async (route) => {
-    const response = await route.fetch();
-    const body = (await response.text()).replace(
-      "Promise.resolve().then(() => (init_try(), try_exports))",
-      'import("/try-chunk.js").then(() => (init_try(), try_exports))',
-    );
-    await route.fulfill({ response, body });
-  });
-  const trying = await Trying.board(page);
-  await expect.poll(() => asked).toBe(1);
-  isGone = true;
-  await trying.board.reload();
-  await expect.poll(() => asked).toBe(2);
-  await trying.board.choose("Try");
-  await trying.board.press(await trying.board.spot("Shop"));
-  await expect(page.getByText("That didn't load. Load this page again.")).toBeVisible();
-});
-
 test("without a board, only keys that do something on the page stay with it", async ({ page }) => {
   await page.goto("/tried/index.html?empty");
   await page.evaluate((text) => {

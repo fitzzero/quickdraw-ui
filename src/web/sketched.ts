@@ -1,5 +1,5 @@
-// The sketches on a page: what code draws into its boxes, and behind it. Somebody who looks after them comes along with the
-// first one, so a page without any only has these few lines. While the engine draws the page, a sketch is a list of shapes.
+// The sketches on a page: what code draws into its boxes, and behind it. All of this comes along with the first one (`kit.ts`), and
+// `Faces` begins it then. So a page without any has nothing of it. While the engine draws the page, a sketch is a list of shapes.
 // Otherwise it's an SVG in its box.
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
@@ -7,6 +7,7 @@ import type { Program } from "#engine/shader";
 import type { Point } from "#engine/shape";
 import {
   type Heard,
+  type Kit,
   type Moment,
   type OwnSketch,
   type Sketch,
@@ -40,10 +41,10 @@ const within = ([x, y]: Point, wide: number, high: number): Point => [
 const SOON = 8;
 
 export class Sketched {
-  /** Whoever looks after them, once there is one. */
-  own: Sketches | undefined;
+  /** Whoever knows which box has which. */
+  readonly own: Sketches;
   private readonly host: Host;
-  private program: Program | undefined;
+  private readonly program: Program;
   private isBehind = false;
   private readonly behind: Behind;
   /** The one that the mouse is on. */
@@ -56,14 +57,21 @@ export class Sketched {
   private timer = 0;
   /** Until the page is over, somebody can use them. */
   private readonly over = new AbortController();
-  constructor(host: Host) {
-    this.host = host;
+  constructor(host: Host, { program, newSketches }: Kit) {
+    [this.host, this.program] = [host, program];
+    this.own = newSketches({
+      page: () => (host as Partial<Host>).twin?.part,
+      listAt: (part, at) => host.twin.listAt(part, at),
+      report: (error) => reportError(error),
+      refresh: () => this.renew(),
+      rectIn: (part, at) => rectOn(host.twin, part, at),
+    });
     const { signal } = this.over;
     this.behind = new Behind({
       ...{ signal, twin: () => host.twin },
       hear: (heard) =>
         this.say({ part: host.twin.part, at: 0 }, heard, (name) => this.behind.go(name)),
-      told: () => this.own?.toldIn(host.twin.part, 0),
+      told: () => this.own.toldIn(host.twin.part, 0),
     });
   }
 
@@ -73,7 +81,7 @@ export class Sketched {
   follow(part: Part, cell: Cell, box: HTMLElement): boolean {
     const [{ at }, sketch] = [cell, sketchOf(part, cell)];
     if (sketch) {
-      const isOther = this.ownFor(sketch).follow(part, at, sketch);
+      const isOther = this.own.follow(part, at, sketch);
       if (sketch.isUsed && !this.heard.has(box)) {
         this.heard.add(box);
         const [hear, { signal }] = [(heard: Heard) => this.tell(box, heard), this.over];
@@ -86,9 +94,7 @@ export class Sketched {
       }
       this.wake();
     }
-    if (sketch ?? this.own) {
-      tellIn(box, sketch?.table?.(), () => this.own?.toldIn(part, at));
-    }
+    tellIn(box, sketch?.table?.(), () => this.own.toldIn(part, at));
     return sketch !== undefined;
   }
   /** Somebody does something with the one in this box. */
@@ -98,30 +104,16 @@ export class Sketched {
   }
   /** `go` brings the focus to one of its words. */
   private say({ part, at }: Spot, heard: Heard, go: (name: string | undefined) => void): boolean {
-    const isFor = this.own?.hear(part, at, heard) === true;
+    const isFor = this.own.hear(part, at, heard);
     if (isFor) {
       // What a press has changed is on the page before the event is over.
       this.host.update();
       this.renew();
     }
     if (isFor && heard.does === "key") {
-      go(this.own?.toldIn(part, at));
+      go(this.own.toldIn(part, at));
     }
     return isFor;
-  }
-  private ownFor({ kit }: OwnSketch): Sketches {
-    if (!this.own) {
-      this.own = kit.newSketches({
-        page: () => (this.host as Partial<Host>).twin?.part,
-        listAt: (part, at) => this.host.twin.listAt(part, at),
-        report: (error) => reportError(error),
-        refresh: () => this.renew(),
-        rectIn: (part, at) => rectOn(this.host.twin, part, at),
-      });
-      this.program = kit.program;
-      this.host.light(this.program);
-    }
-    return this.own;
   }
   /** What lies behind the page from here on. When that begins or ends, the page itself looks different. */
   lie(given: Sketch | undefined, change?: Change): void {
@@ -130,16 +122,13 @@ export class Sketched {
       this.isBehind = behind !== undefined;
       change?.parts.add(this.host.twin.part);
     }
-    const own = behind ? this.ownFor(behind) : this.own;
-    if (own) {
-      const isOther = own.lie(behind);
-      this.behind.lie(behind);
-      if (change) {
-        this.stand();
-      }
-      if (isOther) {
-        this.renew();
-      }
+    const isOther = this.own.lie(behind);
+    this.behind.lie(behind);
+    if (change) {
+      this.stand();
+    }
+    if (isOther) {
+      this.renew();
     }
   }
   /** What lies behind the page right now, for whoever watches it. */
@@ -148,11 +137,9 @@ export class Sketched {
   }
   /** The page is there, and what lies behind it gets its element in there. `at` says where somebody was on it before. */
   stand(at?: { readonly behind?: unknown } | "start"): void {
-    if (this.own) {
-      this.behind.stand();
-      if (typeof at === "object" && at.behind !== undefined) {
-        this.own.goTo(at.behind);
-      }
+    this.behind.stand();
+    if (typeof at === "object" && at.behind !== undefined) {
+      this.own.goTo(at.behind);
     }
   }
   /** Where the focus belongs in one of them: at the thing that somebody was at with the keys, or at all of it. */
@@ -160,20 +147,16 @@ export class Sketched {
     const { twin } = this.host;
     const isBehind = part === twin.part && at === 0;
     const box = isBehind ? this.behind.group : twin.elementAt(part, at);
-    return box && (thingIn(box, this.own?.toldIn(part, at)) ?? box);
+    return box && (thingIn(box, this.own.toldIn(part, at)) ?? box);
   }
   /** All of them are drawn anew. */
-  readonly redraw = (): void => {
-    if (this.own) {
-      this.own.redraw();
-      this.renew();
-    }
-  };
-  /** A new painter draws the page. */
+  redraw(): void {
+    this.own.redraw();
+    this.renew();
+  }
+  /** From here on, somebody else paints the page, and needs light as well. */
   begin(light: Host["light"]): void {
-    if (this.program) {
-      light(this.program);
-    }
+    light(this.program);
   }
   /** One of them looks different by now. The engine asks each of them when it wants a picture, and a browser writes them anew. */
   private renew(): void {
@@ -186,7 +169,7 @@ export class Sketched {
   /** Asks for the next picture as soon as somebody wants one. Until then, nothing runs. */
   private wake(): void {
     clearTimeout(this.timer);
-    const after = this.own?.wait(performance.now()) ?? Number.POSITIVE_INFINITY;
+    const after = this.own.wait(performance.now()) ?? Number.POSITIVE_INFINITY;
     if (after < SOON) {
       this.host.refresh();
     } else if (after < Number.POSITIVE_INFINITY) {
@@ -195,7 +178,7 @@ export class Sketched {
   }
   /** Whether code draws into this box, or behind the page whose box it is. */
   isIn(part: Part, cell: Cell): boolean {
-    return this.own?.sketchIn(part, cell) !== undefined;
+    return this.own.sketchIn(part, cell) !== undefined;
   }
 
   // --- in the HTML
@@ -206,9 +189,6 @@ export class Sketched {
    */
   show(isDrawn: boolean, time: number, isFlat: boolean, isPaper = false): void {
     const [{ twin }, { own }] = [this.host, this];
-    if (!own) {
-      return;
-    }
     if (!isDrawn) {
       own.begin();
       // Nothing moves by itself here.
@@ -226,9 +206,6 @@ export class Sketched {
 
   /** The mouse is here now, or a finger. Without anything, both are gone. */
   point(event?: PointerEvent): void {
-    if (!this.own) {
-      return;
-    }
     const [next, at] = (event && (this.under(event) ?? this.stillIn(event))) ?? [];
     const { pointed } = this;
     if (pointed && (pointed.part !== next?.part || pointed.at !== next.at)) {
@@ -240,7 +217,7 @@ export class Sketched {
     }
   }
   private hear({ part, at }: Spot, point: Point | undefined): void {
-    if (this.own?.hear(part, at, { does: "point", at: point })) {
+    if (this.own.hear(part, at, { does: "point", at: point })) {
       this.renew();
     }
   }
@@ -269,7 +246,7 @@ export class Sketched {
       return undefined;
     }
     const id = list && own && twin.listAt(part, at)?.idOf(own.part);
-    const seat = this.own?.seatOf(part, at, id);
+    const seat = this.own.seatOf(part, at, id);
     return seat ? { part, at: seat.by } : undefined;
   }
   /** On which of them that is, and where in it. */

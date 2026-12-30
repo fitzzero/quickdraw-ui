@@ -34,6 +34,10 @@
   "type": "module",
   "sideEffects": false,
   "imports": {
+    "#kit": {
+      "types": "./src/sketch/kit.ts",
+      "default": "./src/web/kit.ts"
+    },
     "#*": "./src/*.ts"
   },
   "exports": {
@@ -67,7 +71,7 @@
     "test": "vitest run --exclude \"browser/**\" --testTimeout 30000",
     "test:browser": "playwright test --config browser/playwright.config.ts",
     "browsers": "playwright install",
-    "size": "node scripts/size.ts",
+    "size": "bun scripts/size.ts",
     "site": "node scripts/site.ts",
     "package": "bun scripts/package.ts",
     "names": "bun scripts/names.ts",

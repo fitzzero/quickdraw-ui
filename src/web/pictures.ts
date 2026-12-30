@@ -7,7 +7,8 @@ import type { Piece, Rect, Shapes } from "#engine/shape";
 import type { Color, Letters } from "#skin/skin";
 import { css } from "#twin/color";
 import { inContext } from "#web/context";
-import { type Loaded, paintInto, type Size } from "#web/loaded";
+import type { Loaded, Size } from "#web/loaded";
+import { paintInto } from "#web/on-canvas";
 import type { Cut, Lines } from "#web/ruler";
 import { Shelves } from "#web/shelves";
 

@@ -1,6 +1,6 @@
 // What lies behind a page and can be used there. Nobody can press an element that lies below all others, so a hand gets to it through
 // the page: wherever no box lies in between. For the keys and for a screen reader, it has an element of its own.
-import { isInTheWay } from "#engine/part";
+import { isInTheWay } from "#engine/colors";
 import type { Point } from "#engine/shape";
 import type { OwnSketch } from "#engine/sketch";
 import { groupOf } from "#twin/html";

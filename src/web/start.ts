@@ -22,7 +22,7 @@ export function play<S extends object>(
     place: () => player.place(),
     setPlain: (isPlain) => player.setPlain(isPlain),
     wear: (skin, how) => player.wear(skin, how),
-    redraw: () => player.faces.sketched.redraw(),
+    redraw: () => player.faces.sketched?.redraw(),
     setFlat: (isFlat) => player.setFlat(isFlat),
     measure: () => player.measure(),
     close: () => player.close(),
