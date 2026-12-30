@@ -74,8 +74,8 @@ const sortedBy =
 
 const BoatRow = (
   { id, isPaid, ...boat }: Boat,
-  set: Setter<State>,
   chosen: number | undefined,
+  set: Setter<State>,
 ): Fill<typeof Drawing, "Boat"> => ({
   is: isPaid ? "paid" : "due",
   Name: boat.name,
@@ -89,12 +89,21 @@ const BoatRow = (
 });
 const paid = (boat: Boat): Boat => ({ ...boat, isPaid: true });
 
-const WATCH = words("Ada, Ben, Cleo, Dan, Ella, Finn");
+const WATCH = words("Ada, Ben, Cleo, Dan, Ella, Finn").map((name, id) => ({ id, name }));
 const NIGHTS = words("Mon, Tue, Wed, Thu, Fri, Sat, Sun");
 const HOURS = words("22 to 2, 2 to 6, off, the whole night");
 const nightsOf = (count: number): readonly { readonly id: number }[] =>
   Array.from({ length: count }, (_, id) => ({ id }));
 const hoursOf = (who: number, night: number): string => HOURS[(who * 3 + night * 2) % 4] ?? "";
+
+const WatchRow = (
+  { id: who, name }: (typeof WATCH)[number],
+  nights: number,
+): Fill<typeof Drawing, "Watch"> => ({
+  "Who watches": name,
+  When: each(nightsOf(nights), ({ id }) => hoursOf(who, id)),
+  "All nights": String(nightsOf(nights).filter(({ id }) => hoursOf(who, id) !== "off").length),
+});
 
 /** The page with so many boats. */
 export const mooringsWith = (count: number): Screen<State> => ({
@@ -109,16 +118,7 @@ export const mooringsWith = (count: number): Screen<State> => ({
         "One more": () => set((now) => ({ nights: now.nights + 1 })),
         Back: () => set(() => ({ isWatch: false })),
         Night: each(nightsOf(nights), ({ id }) => `${NIGHTS[id % 7]} ${id + 4}`),
-        Watch: each(
-          WATCH.map((name, id) => ({ id, name })),
-          ({ id: who, name }) => ({
-            "Who watches": name,
-            When: each(nightsOf(nights), ({ id }) => hoursOf(who, id)),
-            "All nights": String(
-              nightsOf(nights).filter(({ id }) => hoursOf(who, id) !== "off").length,
-            ),
-          }),
-        ),
+        Watch: each(WATCH, WatchRow, nights),
       });
     }
     const head = (own: By) => ({
@@ -135,7 +135,7 @@ export const mooringsWith = (count: number): Screen<State> => ({
       "By berth": head("berth"),
       "By length": head("length"),
       "By day": head("day"),
-      Boat: each(boats, (one) => BoatRow(one, set, chosen)),
+      Boat: each(boats, (one, which) => BoatRow(one, which, set), chosen),
       "Chosen name": boat?.name ?? "",
       "Chosen says": boat ? `From ${boat.home}, at ${saidBerth(boat)} since ${saidDay(boat)}.` : "",
     });

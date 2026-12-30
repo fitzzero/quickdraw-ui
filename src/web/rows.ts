@@ -34,7 +34,9 @@ export function setStops(twin: Twin, part = twin.part): void {
   const { cells, scrollers } = part.list;
   for (const at of scrollers) {
     const view = twin.scrollerAt(part, at);
-    const wanted = hasStop(twin, part, at + 1, cells[at]?.end) ? "-1" : "0";
+    // A table only scrolls when its columns have no room. Until then, it's no stop.
+    const canMove = !cells[at]?.table || twin.fields.tables.isCut(part, at);
+    const wanted = !canMove || hasStop(twin, part, at + 1, cells[at]?.end) ? "-1" : "0";
     if (view.getAttribute("tabindex") !== wanted) {
       view.setAttribute("tabindex", wanted);
     }

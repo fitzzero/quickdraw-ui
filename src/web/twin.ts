@@ -417,6 +417,7 @@ export class Twin {
       // Somebody may see a row for the first time, with a word that is wider than all before.
       this.fields.tables.fit();
     }
+    this.isUsedAnew ||= this.fields.tables.hasTurned();
     if (this.isUsedAnew) {
       this.isUsedAnew = false;
       setStops(this);

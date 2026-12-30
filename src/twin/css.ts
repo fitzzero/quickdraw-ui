@@ -187,8 +187,8 @@ function nameRule(me: string, cell: Cell, { words, names }: Skin): string {
     return "";
   }
   const { line } = { ...words, ...names };
-  // Where the padding stands one step further in, the corner is that of the box.
-  const [padX, padY] = isHollow(cell) ? [0, 0] : [look.padX, look.padY];
+  // Where the padding stands one step further in, the corner is that of the box. In a table, it's a column of its own.
+  const [padX, padY] = isHollow(cell) ? [0, 0] : [cell.lined ? 0 : look.padX, look.padY];
   const top = (named === "edge" ? -line / 2 : 2) - padY;
   return rule(`${me}::before`, [`margin:${px(top)} 0 0 ${px(8 - padX)}`]);
 }

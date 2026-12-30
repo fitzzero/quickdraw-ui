@@ -242,7 +242,8 @@ export function* standingIn(
   const before: Cell[] = [];
   for (const kid of kidsOf(cells, around)) {
     const isFirst = from.isFirst && before.every((one) => isInstead(one.box, kid.box));
-    const own = { ...from, at: from.at < 0 ? kid.at : from.at, isFirst };
+    // In the rows of a list, that list counts. Nobody outside of it knows any number in there.
+    const own = { ...from, at: from.isMany ? from.at : kid.at, isFirst };
     const { rows } = kid;
     const hasRow = yield* rows
       ? visit({

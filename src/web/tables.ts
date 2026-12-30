@@ -53,6 +53,8 @@ interface Known {
   made: readonly unknown[];
   /** What its element says about them. */
   written: readonly string[];
+  /** The table is wider than its place. */
+  isCut: boolean;
 }
 interface Table extends Spot {
   readonly cell: Cell;
@@ -64,6 +66,8 @@ export class Tables {
   private readonly all = new Map<Part, Map<number, Known>>();
   /** A column has got another width since somebody asked last. */
   private isOther = false;
+  /** One of them has become wider than its place, or fits into it again. */
+  private isTurned = false;
   private bar: number | undefined;
   private readonly rowsAt: RowsAt = (part, { at }) => this.twin.rowsAt(part, at);
   constructor(twin: Twin) {
@@ -113,6 +117,28 @@ export class Tables {
     const { isOther } = this;
     this.isOther = false;
     return isOther;
+  }
+  /** Whether a table is wider than its place. Only then can somebody scroll it to the side. */
+  isCut(part: Part, at: number): boolean {
+    return this.all.get(part)?.get(at)?.isCut === true;
+  }
+  /** Whether that is otherwise for one of them since the last time. */
+  hasTurned(): boolean {
+    const { isTurned } = this;
+    this.isTurned = false;
+    return isTurned;
+  }
+  /** Somebody else has written into these, such as a translator. So what stands in the rows around them is as wide as it is now. */
+  renew(changed: readonly Node[]): void {
+    const tables = [...this.tables()];
+    for (const node of tables.length > 0 ? changed : []) {
+      const element = node instanceof Element ? node : node.parentElement;
+      const { part, at } = this.twin.boxAt(element?.closest("[role=row]")) ?? {};
+      for (const { known } of part ? tables : []) {
+        known.rows.get(part as Part)?.delete(at ?? 0);
+      }
+    }
+    this.fit();
   }
   /**
    * Gives all columns the room that they need by now. With `isWhole`, all rows count that are there, also those of a long list
@@ -170,10 +196,11 @@ export class Tables {
     const { counts } = filledBy(rows, this.rowsAt);
     if (!isSame(counts, known.measured.counts)) {
       // A list in a row has another number of columns. So all that stands behind it is in other ones.
-      Object.assign(known, newKnown(), { measured: { most: [], least: [], counts } });
-      for (const [list, count] of counts) {
-        this.twin.elementAt(part, at).style.setProperty(countOf(list), String(count));
+      const { style } = this.twin.elementAt(part, at);
+      for (const list of new Set([...known.measured.counts.keys(), ...counts.keys()])) {
+        style.setProperty(countOf(list), String(counts.get(list) ?? 0));
       }
+      Object.assign(known, newKnown(), { measured: { most: [], least: [], counts } });
     }
     return rows.flatMap((row) => {
       const says = this.saidIn(row);
@@ -256,6 +283,8 @@ export class Tables {
       }
     }
     known.written = written;
+    this.isTurned ||= known.isCut !== least > room + 1;
+    known.isCut = least > room + 1;
     // From now on, each of its rows is a grid of its own.
     element.removeAttribute(SHARES);
   }
@@ -309,7 +338,7 @@ interface Fresh {
   readonly says: string | number;
 }
 const newKnown = (): Known => ({
-  ...{ rows: new WeakMap(), past: new Map(), made: [], written: [] },
+  ...{ rows: new WeakMap(), past: new Map(), made: [], written: [], isCut: false },
   measured: { most: [], least: [], counts: new Map() },
 });
 function keep({ rows }: Known, [part, { at }]: Lined, own: Row): void {

@@ -412,6 +412,8 @@ function placeRules(shares: string, { cell, of }: Stood, place: string, isAtBar:
     const inside = isHollow(cell) ? `${me}>.in` : me;
     return [
       ...[list, rule(me, place, ...grid(cell), SUBGRID, `padding:${px(padY)} 0`)],
+      // Its name stands as far from its edge as with a padding.
+      cell.named === undefined ? "" : rule(`${me}::before`, "margin-left:8px"),
       ...[inside === me ? "" : rule(inside, "display:contents"), noSpacers(inside)],
     ].join("");
   }
@@ -432,6 +434,8 @@ function placeRules(shares: string, { cell, of }: Stood, place: string, isAtBar:
     ...(isAtBar ? [rule(`${view}::after`, 'content:""', "grid-area:1/-2/2/-1")] : []),
     rule(`${view}>.in`, "display:contents"),
     noSpacers(`${view}>.in`),
+    // On paper, what scrolls is as high as all that is in it. Its rows still need the columns.
+    `@media print{${rule(view, "display:grid!important")}}`,
   ].join("");
 }
 /** A long list has only its first rows, and room for all others. And one without any still stands between two others. */
