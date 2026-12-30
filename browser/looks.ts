@@ -15,6 +15,8 @@ export const LOOKS = readdirSync("garden")
 
 /** So much lighter or darker than what is behind them, words can be read. That's from WCAG. */
 const CONTRAST = 4.5;
+/** So much what has no words, such as a switch, can be seen. That as well. */
+const SHAPE = 3;
 export const SIZES = { desk: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
 export type Size = keyof typeof SIZES;
 export type Light = "light" | "dark";
@@ -237,10 +239,12 @@ interface Looked {
   readonly text?: number | undefined;
   /** Every hand is tried. */
   readonly hasHands?: boolean | undefined;
+  /** Without them, it's only about room. All browsers have the same colors, so one of them is enough for these. */
+  readonly hasColors?: boolean;
 }
 /** Everything that is wrong with a page as it is right now. It only needs the hatch, so it's for any page that has one. */
 export async function wrongNow(page: Page, looked: Looked): Promise<readonly Wrong[]> {
-  const { light, text = 1, hasHands } = looked;
+  const { light, text = 1, hasHands, hasColors = true } = looked;
   const where = `${looked.where}${text > 1 ? `, words ${text} times as large` : ""}`;
   const { names, room } = await page.evaluate(() => {
     const hatch = window as unknown as Hatch;
@@ -252,17 +256,22 @@ export async function wrongNow(page: Page, looked: Looked): Promise<readonly Wro
   );
   // Larger words have the same colors.
   const hands = Object.entries(HANDS).filter(([hand]) => hand === "" || hasHands);
-  for (const [hand, asks] of text > 1 ? [] : hands) {
+  for (const [hand, asks] of text > 1 || !hasColors ? [] : hands) {
     const words = await page.evaluate((all) => (window as unknown as Hatch).hideWords(all), asks);
     const picture = (await page.screenshot()).toString("base64");
-    const contrasts = await page.evaluate(
+    const [contrasts, switches] = await page.evaluate(
       ([png, all]) => {
-        const { showWords, contrastsIn } = window as unknown as Hatch;
+        const { showWords, contrastsIn, switchesIn } = window as unknown as Hatch;
         showWords();
-        return contrastsIn(png, all);
+        return Promise.all([contrastsIn(png, all), switchesIn(png)]);
       },
       [picture, words] as const,
     );
+    for (const { id, by, ink, behind } of switches.filter((one) => one.by < SHAPE)) {
+      const name = names[id] ?? id;
+      const says = `the switch of "${name}" is ${by} to 1 against what is behind it, and it needs ${SHAPE}: ${ink} on ${behind}`;
+      found.push({ about: `${name} ${light}`, says, by, where: `${light}, ${where}${hand}` });
+    }
     for (const { id, by, ink, behind } of contrasts.filter((one) => one.by < CONTRAST)) {
       const name = names[id] ?? id;
       const says = `the words of "${name}" are ${by} to 1 against what is behind them, and they need ${CONTRAST}: ${ink} on ${behind}`;

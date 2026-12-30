@@ -17,7 +17,7 @@ const sidebarOf = ({ at }: State, set: Setter<State>): Fill<typeof Drawing, "Shi
   Ships: linkTo("Ships", at),
   Cargo: linkTo("Cargo", at),
   People: linkTo("People", at),
-  Me: { onPress: () => set(({ isMenu }) => ({ isMenu: !isMenu })), says: "My account" },
+  Me: { onPress: () => set(() => ({ isMenu: true })), says: "Ada Moss, my account" },
   Face: { src: null, letter: "Ada" },
   "My name": "Ada Moss",
 });

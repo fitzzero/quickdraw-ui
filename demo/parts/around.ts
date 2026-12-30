@@ -1,11 +1,9 @@
 // What stands around a part on this page: the list of all of them, the looks, and its code. All of it is drawn, as any page.
 import { code, each, type Fill, fill, type Filled } from "@fitzzero/quickdraw-ui/draw";
 import Drawing from "./around-drawing";
-import { type Part, PARTS } from "./parts";
+import { type LookName, LOOKS, type Part, PARTS } from "./parts";
 import { type File, filesOn } from "./texts";
 
-export const LOOKS = ["bones", "office", "quickdraw", "night"] as const;
-export type LookName = (typeof LOOKS)[number];
 /** What somebody has chosen. All of it stands in the address. */
 export interface Asked {
   readonly part: Part;
@@ -35,7 +33,7 @@ export function askedBy(search: string): Asked {
 /** The address for that. Whatever else stands in this one stays, such as `&text=2`. Only a server that is down is no matter of another part. */
 export function addressFor({ part, look, isCode }: Asked, search: string): string {
   const words = new URLSearchParams(search);
-  if (words.get("part") !== part.name) {
+  if (askedBy(search).part !== part) {
     words.delete("no");
   }
   words.set("part", part.name);

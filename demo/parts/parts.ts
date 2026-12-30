@@ -3,11 +3,17 @@
 import type { Drawing } from "@fitzzero/quickdraw-ui/draw";
 import type { Screen } from "@fitzzero/quickdraw-ui/engine";
 
-/** What somebody does to see a part otherwise. The tests do it in every look, and nothing may be wrong then. */
+/** One can look at each part in all of these. They're files in garden/. */
+export const LOOKS = ["bones", "office", "quickdraw", "night"] as const;
+export type LookName = (typeof LOOKS)[number];
+
+/** What somebody can see of a part. The tests look at it in every look, and nothing may be wrong with it. */
 export interface Moment {
-  /** What they press, one after the other, by the names that one hears. */
-  readonly presses: readonly string[];
-  /** What they type after that, with Enter behind it. */
+  /** One only sees this then, or hears it. */
+  readonly sees: string;
+  /** What they have pressed before that, one after the other, by the names that one hears. */
+  readonly presses?: readonly string[];
+  /** What they have typed after that, with Enter behind it. */
   readonly types?: string;
   /** Only there. All others are on a desk and on a phone. */
   readonly on?: "desk" | "phone";
@@ -28,52 +34,80 @@ export const PARTS: readonly Part[] = [
   {
     ...{ name: "list", title: "A list from a server", takes: ["People.List"] },
     moments: [
-      { presses: [], server: "slow" },
-      { presses: ["Remove Ada Moss", "Remove Ben Hale", "Remove Cleo Finn"] },
-      { presses: [], server: "down" },
+      { sees: "Ada Moss" },
+      { sees: "One moment, please.", server: "slow" },
+      {
+        sees: "Nobody is here yet.",
+        presses: ["Remove Ada Moss", "Remove Ben Hale", "Remove Cleo Finn"],
+      },
+      { sees: "They couldn't come.", server: "down" },
     ],
   },
   {
     ...{ name: "question", title: "A question", takes: ["Lists.Question"] },
     moments: [
-      { presses: ["Delete Groceries"] },
-      { presses: ["Delete Groceries", "Delete it"], server: "slow" },
-      { presses: ["Delete Groceries", "Delete it"], server: "down" },
+      { sees: "Groceries" },
+      { sees: "Nobody can bring it back.", presses: ["Delete Groceries"] },
+      { sees: "One moment…", presses: ["Delete Groceries", "Delete it"], server: "slow" },
+      {
+        ...{ sees: "That didn't work. Try again.", server: "down" },
+        presses: ["Delete Groceries", "Delete it"],
+      },
     ],
   },
   {
     ...{ name: "dialog", title: "Something new", takes: ["Lists.New one"] },
-    moments: [{ presses: ["New list"] }, { presses: ["New list"], types: "Books" }],
+    moments: [
+      { sees: "Groceries" },
+      { sees: "A new list", presses: ["New list"] },
+      { sees: "There is one with that name already.", presses: ["New list"], types: "Books" },
+    ],
   },
   {
     ...{ name: "menu", title: "A menu", takes: ["Letters.Menu"] },
-    moments: [{ presses: ["More for Ada Moss"] }, { presses: ["More for Ben Hale"] }],
+    moments: [
+      { sees: "Ada Moss" },
+      // The first one has a button in its menu that is off.
+      { sees: "Keep it on top", presses: ["More for Ada Moss"] },
+      { sees: "Keep it on top", presses: ["More for Ben Hale"] },
+    ],
   },
   {
     ...{ name: "frame", title: "The frame of an app", takes: ["Ships", "Ships phone"] },
     moments: [
-      { presses: ["Cargo", "My account"], on: "desk" },
-      { presses: ["Open menu"], on: "phone" },
-      { presses: ["Open menu", "My account"], on: "phone" },
+      { sees: "Here is the page “Ships”." },
+      { sees: "Sign out", presses: ["Cargo", "Ada Moss, my account"], on: "desk" },
+      { sees: "Harbour", presses: ["Open menu"], on: "phone" },
+      { sees: "Sign out", presses: ["Open menu", "Ada Moss, my account"], on: "phone" },
     ],
   },
   {
     ...{ name: "settings", title: "Settings", takes: ["Settings"] },
-    moments: [{ presses: ["Quiet at night", "Sign out"] }],
+    moments: [
+      { sees: "Signed in on 3 devices" },
+      { sees: "Signed in here only", presses: ["Quiet at night", "Sign out"] },
+    ],
   },
   {
     ...{ name: "signs", title: "Buttons with a sign" },
     takes: ["Photos.Bar.Find", "Photos.Bar.News", "Photos.Add a photo"],
-    moments: [{ presses: ["News, 3 new", "Add a photo"] }],
+    moments: [{ sees: "3" }, { sees: "New", presses: ["News, 3 new", "Add a photo"] }],
   },
   {
     ...{ name: "head", title: "The head of a page" },
     takes: ["Trip.Back", "Trip.Head", "Trip.Message"],
-    moments: [{ presses: ["Show it"] }],
+    moments: [
+      { sees: "Ben has added two people." },
+      { sees: "Three days, 7 people", presses: ["Show it"] },
+    ],
   },
   {
     ...{ name: "nothing", title: "Nothing here", takes: ["Nothing.Main"] },
-    moments: [{ presses: ["Home"] }, { presses: ["Home", "Sign in"] }],
+    moments: [
+      { sees: "There is no such page" },
+      { sees: "Sign in to see this", presses: ["Home"] },
+      { sees: "This isn't open to you", presses: ["Home", "Sign in"] },
+    ],
   },
 ];
 

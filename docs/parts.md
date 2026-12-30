@@ -108,7 +108,7 @@ const PersonRow = (
   set: Setter<State>,
 ): Fill<typeof Drawing, "People.List.Person"> => ({
   Face: { src: null, letter: name },
-  Who: { to: `#${id}`, says: name },
+  Who: { to: `#${id}`, says: `${name}, ${wrote}` },
   Name: name,
   About: wrote,
   Remove: {
@@ -119,7 +119,7 @@ const PersonRow = (
 });
 const listOf = (now: State, set: Setter<State>): Fill<typeof Drawing, "People"> => ({
   List: stateOf(now),
-  Person: each(now.people, PersonRow, set),
+  Person: { ...each(now.people, PersonRow, set), says: "People" },
   Invite: () => load(set),
   Why: now.wrong ?? "",
   Again: () => load(set),
@@ -137,7 +137,7 @@ export const app: Screen<State> = {
 
 - **Only one of the four states is there at a time,** and `stateOf` says which one. [Data from a server](data.md) has the reasons for each step.
 - **Whoever takes somebody away with the keyboard** goes on at the next row, and after the last one at "Invite somebody". After "Try again", the focus is on the first row, when it's there within two seconds.
-- **One hears whose button it is:** "Remove Ada Moss". On the screen it only says "Remove". That comes from `called`, and the name of the link from `says`.
+- **One hears whose button it is:** "Remove Ada Moss". On the screen it only says "Remove". That comes from `called`. What `says` gives the link has all that one sees in it, so somebody can also press it by voice. And the whole list is called "People".
 - **Until there's a photo, one sees a letter.** For a photo, `Face` gets `src: person.photo` as well.
 - **A row that goes fades out,** and the ones below it glide up.
 - **That they couldn't come, nobody hears by itself.** [What you say yourself](accessibility.md#what-you-say-yourself) has the two lines for that.
@@ -225,7 +225,10 @@ const ListRow = (list: string, set: Setter<State>): Fill<typeof Drawing, "List">
 export const app: Screen<State> = {
   start: () => ({ lists: ["Groceries", "Books"], asked: null }),
   show: (now, set) =>
-    fill(Drawing, "Lists", { List: each(now.lists, ListRow, set), Question: questionOf(now, set) }),
+    fill(Drawing, "Lists", {
+      List: { ...each(now.lists, ListRow, set), says: "My lists" },
+      Question: questionOf(now, set),
+    }),
 };
 ```
 
@@ -322,7 +325,7 @@ export const app: Screen<State> = {
   show: (now, set) =>
     fill(Drawing, "Lists", {
       New: () => set(() => ({ name: "" })),
-      List: each(now.lists, (list) => list),
+      List: { ...each(now.lists, (list) => list), says: "My lists" },
       "New one": newOneOf(now, set),
     }),
 };
@@ -407,8 +410,7 @@ function menuOf(
 const LetterRow = ({ id, from }: Letter, set: Setter<State>): Fill<typeof Drawing, "Letter"> => ({
   From: from,
   More: {
-    // A second press closes it.
-    onPress: () => set(({ open }) => ({ open: open === id ? null : id })),
+    onPress: () => set(() => ({ open: id })),
     called: `More for ${from}`,
   },
 });
@@ -423,13 +425,16 @@ export const app: Screen<State> = {
     open: null,
   }),
   show: (now, set) =>
-    fill(Drawing, "Letters", { Letter: each(now.letters, LetterRow, set), Menu: menuOf(now, set) }),
+    fill(Drawing, "Letters", {
+      Letter: { ...each(now.letters, LetterRow, set), says: "Letters" },
+      Menu: menuOf(now, set),
+    }),
 };
 ```
 
 - **It stands below its button,** or above it where there's no room, and goes along when somebody scrolls.
-- **Whoever opens it with the keyboard is in it.** The arrow keys, Home and End go through it, and Tab leaves it.
-- **Escape closes it,** and the focus is back at its button. A press beside it closes it as well.
+- **Whoever opens it with the keyboard is in it.** The arrow keys, Home and End go through it, and Tab leaves it behind the last one.
+- **Escape closes it,** and the focus is back at its button. A press beside it closes it as well, and so does a second one on the button.
 - **One hears whose menu it is,** and whether it's open: "More for Ada Moss, expanded".
 - **What nobody can use right now is `null`.** It stays in its place, so nobody has to search for the others.
 - **Before "Delete" takes something away for good,** open [A question](#a-question).
@@ -521,7 +526,7 @@ const sidebarOf = ({ at }: State, set: Setter<State>): Fill<typeof Drawing, "Shi
   Ships: linkTo("Ships", at),
   Cargo: linkTo("Cargo", at),
   People: linkTo("People", at),
-  Me: { onPress: () => set(({ isMenu }) => ({ isMenu: !isMenu })), says: "My account" },
+  Me: { onPress: () => set(() => ({ isMenu: true })), says: "Ada Moss, my account" },
   Face: { src: null, letter: "Ada" },
   "My name": "Ada Moss",
 });
@@ -583,7 +588,7 @@ export const app: Screen<State> = {
 - **With [`pages`](pages.md),** you need no `follow`. That says at which address one is and how wide the window is, and it writes the links.
 - **The drawer is a dialog:** the page below it gets darker, the focus goes into it and back to "Open menu", and Escape or a press beside it closes it. When the menu in it is open, Escape closes that one first.
 - **`Nav`, `Header` and `Main` are more than names:** a screen reader goes [straight to each of them](drawing.md#names-and-addresses). And of the three links, one hears which page one is on.
-- **"☰" is called "Open menu",** like its box. On a phone, "+" is called "New ship", because code says so.
+- **"☰" is called "Open menu",** like its box. On a phone, "+" is called "New ship", because code says so. And the button with somebody's name is called "Ada Moss, my account": first what one sees, and then what it's for.
 - **Whoever presses the link of the page that they're on** changes no address, and a link tells code nothing. So the drawer stays open then. With `pages`, that page begins anew.
 
 ## Settings
@@ -757,7 +762,10 @@ export const app: Screen<State> = {
     news: 3,
   }),
   show: (now, set) =>
-    fill(Drawing, "Photos", { ...signsOf(now, set), Photo: each(now.photos, PhotoRow) }),
+    fill(Drawing, "Photos", {
+      ...signsOf(now, set),
+      Photo: { ...each(now.photos, PhotoRow), says: "Photos" },
+    }),
 };
 ```
 

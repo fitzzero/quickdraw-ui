@@ -1,7 +1,8 @@
 // Copying and pasting with the browser's real clipboard: from one window into another one, and what an agent has
 // written in a chat.
-import { expect, type Page, test } from "playwright/test";
+import { expect, test } from "playwright/test";
 import { Board } from "./board";
+import { Chat } from "./chat";
 import { stretch } from "./waits";
 
 // All windows of a browser share one clipboard. So these tests run one after another.
@@ -28,38 +29,6 @@ add Save -> Help: opens`;
 
 const REFUSED = "This browser doesn't let a page read what you've copied. Press Ctrl+V.";
 
-/** Another program with a field to type in, such as a chat. */
-class Chat {
-  private readonly page: Page;
-  private constructor(page: Page) {
-    this.page = page;
-  }
-  static async open(beside: Page): Promise<Chat> {
-    const page = await beside.context().newPage();
-    await page.setContent("<textarea></textarea>");
-    return new Chat(page);
-  }
-  private async focus(): Promise<void> {
-    await this.page.bringToFront();
-    await this.page.locator("textarea").click();
-  }
-  /** Copies this, as somebody does who has marked an answer. */
-  async copy(text: string): Promise<void> {
-    await this.page.locator("textarea").fill(text);
-    await this.focus();
-    await this.page.keyboard.press("ControlOrMeta+a");
-    await this.page.keyboard.press(COPY as string);
-  }
-  /** What comes when somebody pastes here. */
-  async pasted(): Promise<string> {
-    const field = this.page.locator("textarea");
-    await field.fill("");
-    await this.focus();
-    await this.page.keyboard.press(PASTE as string);
-    await expect(field).not.toHaveValue("");
-    return field.inputValue();
-  }
-}
 const press = async (board: Board, key: string | undefined): Promise<void> => {
   await board.page.keyboard.press(key ?? "");
   await board.rest();

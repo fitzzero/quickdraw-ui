@@ -31,7 +31,7 @@ const PersonRow = (
   set: Setter<State>,
 ): Fill<typeof Drawing, "People.List.Person"> => ({
   Face: { src: null, letter: name },
-  Who: { to: `#${id}`, says: name },
+  Who: { to: `#${id}`, says: `${name}, ${wrote}` },
   Name: name,
   About: wrote,
   Remove: {
@@ -42,7 +42,7 @@ const PersonRow = (
 });
 const listOf = (now: State, set: Setter<State>): Fill<typeof Drawing, "People"> => ({
   List: stateOf(now),
-  Person: each(now.people, PersonRow, set),
+  Person: { ...each(now.people, PersonRow, set), says: "People" },
   Invite: () => load(set),
   Why: now.wrong ?? "",
   Again: () => load(set),

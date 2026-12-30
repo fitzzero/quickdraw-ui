@@ -1,82 +1,324 @@
-// The parts to take, each one alive on its page. (parts.spec.ts is about the parts of a board.)
-import { expect, type Page, test } from "playwright/test";
-import type { Hatch } from "../demo/garden/hatch";
-import { type Moment, type Part, PARTS } from "../demo/parts/parts";
-import { gather, LOOKS, QUICK, type Size, SIZES, type Wrong, wrongNow } from "./looks";
+// The parts to take do what docs/parts.md says, with a mouse and with keys alone. None of them has a line for a key or for the
+// focus, so whatever is wrong here is wrong in the engine. (parts.spec.ts is about the parts of a board.)
+import { expect, type Locator, type Page, test } from "playwright/test";
+import { placeOf } from "./menus";
+import { both, type Somebody } from "./ready";
 
-test.use(QUICK);
+test.use({ contextOptions: { reducedMotion: "reduce" } });
 
-const SERVERS = { slow: "&after=1000000", down: "&no&after=0" } as const;
-/** Opens a part, and does what somebody does there until this moment. */
-async function openAt(page: Page, { name }: Part, moment: Moment, more = ""): Promise<void> {
-  const { presses, types, server } = moment;
-  await page.goto(`/parts/index.html?part=${name}${server ? SERVERS[server] : "&after=0"}${more}`);
-  await page.waitForFunction(() => "setPlain" in window);
+const PEOPLE = ["Ada Moss", "Ben Hale", "Cleo Finn"];
+/** Its name begins with what one sees first. */
+const linkTo = ({ app }: Somebody, name: string): Locator =>
+  app.getByRole("link", { name: new RegExp(`^${name}\\b`) });
+/** In the darker part of the page, beside whatever lies in the middle. */
+const besideIt = (page: Page): Promise<void> => page.mouse.click(660, 780);
+/** All words in a list, row by row. */
+const rows = ({ app }: Somebody, list: string): Locator =>
+  app.getByRole("list", { name: list, exact: true }).getByRole("listitem");
+
+both("a list says that it's on its way, that it's empty, and has its rows again", async (one) => {
+  await one.opens("list", "desk");
+  await expect(one.words("One moment, please.")).toBeVisible();
+  await expect(rows(one, "People")).toHaveCount(0);
+  await one.hears();
+  await expect(rows(one, "People")).toHaveCount(3);
+  await expect(one.words("One moment, please.")).toBeHidden();
+  for (const name of PEOPLE) {
+    await expect(linkTo(one, name)).toBeVisible();
+  }
+  for (const [k, name] of PEOPLE.entries()) {
+    await one.presses(one.button(`Remove ${name}`));
+    await expect(linkTo(one, name)).toHaveCount(0);
+    // Whoever takes away one after another only presses the same key again.
+    const next = PEOPLE[k + 1];
+    await one.isAt(one.button(next === undefined ? "Invite somebody" : `Remove ${next}`));
+  }
+  await expect(one.words("Nobody is here yet.")).toBeVisible();
+  await one.presses(one.button("Invite somebody"));
+  await expect(one.words("One moment, please.")).toBeVisible();
+  await one.hears();
+  await expect(rows(one, "People")).toHaveCount(3);
+});
+
+both("a list that couldn't come says why, and one can try again", async (one) => {
+  await one.opens("list", "desk", "&no");
+  await one.hears();
+  await expect(one.words("They couldn't come.")).toBeVisible();
+  await expect(one.words("The server took too long.")).toBeVisible();
+  await one.presses(one.button("Try again"));
+  await expect(one.words("One moment, please.")).toBeVisible();
+  await expect(one.words("They couldn't come.")).toBeHidden();
+  await one.hears();
+  await expect(rows(one, "People")).toHaveCount(3);
+  await one.isAt(linkTo(one, "Ada Moss"));
+});
+
+both("a question can be closed in three ways, until the server has it", async (one) => {
+  const { page } = one;
+  await one.opens("question", "desk");
+  const question = one.dialog("Delete “Groceries”?");
+  const ask = async (): Promise<void> => {
+    await one.presses(one.button("Delete Groceries"));
+    await expect(question).toBeVisible();
+    // Whoever presses Enter too soon loses nothing.
+    await expect(one.button("Keep it")).toBeFocused();
+  };
+  const closes = {
+    "Keep it": () => one.presses(one.button("Keep it")),
+    Escape: () => one.key("Escape"),
+    "beside it": () => besideIt(page),
+  };
+  for (const close of Object.values(closes)) {
+    await ask();
+    await close();
+    await expect(question).toHaveCount(0);
+    await one.isAt(one.button("Delete Groceries"));
+  }
+  await ask();
+  await one.presses(one.button("Delete it"));
+  await expect(one.button("One moment…")).toBeDisabled();
+  await expect(one.button("Keep it")).toBeDisabled();
+  await besideIt(page);
+  await expect(question).toBeVisible();
+  await one.hears();
+  await expect(question).toHaveCount(0);
+  await expect(rows(one, "My lists")).toHaveText([/^Books/]);
+});
+
+both("a question stays when the server says no, and one can press again", async (one) => {
+  await one.opens("question", "desk", "&no");
+  await one.presses(one.button("Delete Groceries"));
+  await one.presses(one.button("Delete it"));
+  await one.key("Escape");
+  await expect(one.button("One moment…")).toBeDisabled();
+  await one.hears();
+  await expect(one.words("That didn't work. Try again.")).toBeVisible();
+  await expect(one.button("Keep it")).toBeEnabled();
+  await one.presses(one.button("Delete it"));
+  await expect(one.words("That didn't work. Try again.")).toBeHidden();
+  await one.hears();
+  await expect(one.dialog("Delete “Groceries”?")).toHaveCount(0);
+  await expect(rows(one, "My lists")).toHaveText([/^Books/]);
+  // Its own button is gone, so it's at that of the next row.
+  await one.isAt(one.button("Delete Books"));
+});
+
+both("a new list gets a name of its own, and says when there is one already", async (one) => {
+  const { app, page } = one;
+  await one.opens("dialog", "desk");
+  const field = app.getByRole("textbox", { name: "What is it called?" });
+  const make = one.button("Make it");
+  const wrong = one.words("There is one with that name already.");
+  await one.presses(one.button("New list"));
+  await expect(one.dialog("A new list")).toBeVisible();
+  await expect(field).toBeFocused();
+  await expect(make).toBeDisabled();
+  await page.keyboard.type("  ");
+  await expect(make).toBeDisabled();
+  await page.keyboard.type("Books");
+  await expect(make).toBeEnabled();
+  await one.key("Enter");
+  await expect(wrong).toBeVisible();
+  await expect(field).toBeFocused();
+  await page.keyboard.type("!");
+  await expect(wrong).toBeHidden();
+  await one.presses(make);
+  await expect(one.dialog("A new list")).toHaveCount(0);
+  await expect(rows(one, "My lists")).toHaveText(["Books!", "Groceries", "Books"]);
+  await one.isAt(one.button("New list"));
+  for (const close of [() => one.key("Escape"), () => one.presses(one.button("Cancel"))]) {
+    await one.presses(one.button("New list"));
+    // Nothing is left of the last one.
+    await expect(field).toHaveValue("");
+    await close();
+    await expect(field).toHaveCount(0);
+    await one.isAt(one.button("New list"));
+  }
+});
+
+both("a menu stands below its button, and knows whose it is", async (one) => {
+  const { page } = one;
+  await one.opens("menu", "desk");
+  const [more, read, keep, remove] = [
+    ...[one.button("More for Ada Moss"), one.link("Read")],
+    ...[one.button("Keep it on top"), one.button("Delete")],
+  ] as [Locator, Locator, Locator, Locator];
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await one.presses(more);
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(read).toHaveAttribute("href", "#ada");
+  expect((await placeOf(read)).top).toBeGreaterThan((await placeOf(more)).bottom);
+  // The first one is there already.
+  await expect(keep).toBeDisabled();
+  if (one.hasKeys) {
+    await expect(read).toBeFocused();
+    for (const [key, at] of [
+      ...([
+        ["ArrowDown", remove],
+        ["ArrowUp", read],
+      ] as const),
+      ...([
+        ["End", remove],
+        ["Home", read],
+      ] as const),
+    ]) {
+      await one.key(key);
+      await expect(at).toBeFocused();
+    }
+  } else {
+    await more.click();
+    await expect(read).toHaveCount(0);
+    await more.click();
+    await expect(read).toBeVisible();
+    await besideIt(page);
+    await expect(read).toHaveCount(0);
+    await more.click();
+  }
+  await one.key("Escape");
+  await expect(read).toHaveCount(0);
+  await one.isAt(more);
+
+  await one.presses(one.button("More for Cleo Finn"));
+  await expect(read).toHaveAttribute("href", "#cleo");
+  await one.presses(keep);
+  await expect(rows(one, "Letters")).toHaveText([/^Cleo/, /^Ada/, /^Ben/]);
+  await one.isAt(one.button("More for Cleo Finn"));
+  await one.presses(more);
+  await one.presses(remove);
+  await expect(rows(one, "Letters")).toHaveText([/^Cleo/, /^Ben/]);
+  await expect(read).toHaveCount(0);
+});
+
+both("the frame says on a desk where one is, and has a menu above one's name", async (one) => {
+  const { app } = one;
+  await one.opens("frame", "desk");
+  const [here, account] = [app.locator("[aria-current]"), one.button("Ada Moss, my account")];
+  await expect(here).toHaveText("Ships");
+  await one.presses(one.link("Cargo"));
+  await expect(here).toHaveText("Cargo");
+  await expect(app.getByRole("heading", { name: "Cargo" })).toBeVisible();
+  await expect(one.words("Here is the page “Cargo”.")).toBeVisible();
+  await one.presses(account);
+  const [leave, own] = [one.button("Sign out"), one.link("Account")];
+  await expect(leave).toBeVisible();
+  expect((await placeOf(leave)).bottom).toBeLessThan((await placeOf(account)).top);
+  await one.key("Escape");
+  await expect(leave).toHaveCount(0);
+  await one.isAt(account);
+  if (!one.hasKeys) {
+    await account.click();
+    await account.click();
+    await expect(leave).toHaveCount(0);
+  }
+  await one.presses(account);
+  await one.presses(own);
+  await expect(app.getByRole("heading", { name: "Account" })).toBeVisible();
+  await expect(leave).toHaveCount(0);
+  await one.presses(account);
+  await one.presses(leave);
+  await expect(leave).toHaveCount(0);
+});
+
+both("the frame has its side bar in a drawer on a phone", async (one) => {
+  const { app } = one;
+  await one.opens("frame", "phone");
+  const [open, drawer, menu] = [
+    one.button("Open menu"),
+    one.dialog("Sidebar"),
+    one.button("Sign out"),
+  ];
+  await expect(one.link("Cargo")).toHaveCount(0);
+  await one.presses(open);
+  await expect(drawer).toBeVisible();
+  await one.presses(one.link("Cargo"));
+  await expect(drawer).toHaveCount(0);
+  await expect(app.getByRole("heading", { name: "Cargo" })).toBeVisible();
+  await one.isAt(open);
+  await one.presses(open);
+  await expect(app.locator("[aria-current]")).toHaveText("Cargo");
+  // This address is the one they're at. So nothing changes, and nobody hears of it.
+  await one.presses(one.link("Cargo"));
+  await expect(drawer).toBeVisible();
+  await one.presses(one.button("Ada Moss, my account"));
+  await expect(menu).toBeVisible();
+  // Escape closes what lies on top, one after the other.
+  await one.key("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(drawer).toBeVisible();
+  await one.key("Escape");
+  await expect(drawer).toHaveCount(0);
+  await one.isAt(open);
+});
+
+test("the frame changes with the window, and keeps the page", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/parts/index.html?part=frame&after=0#People");
   const app = page.locator("#app");
-  for (const says of presses) {
-    const by = { name: says, exact: true };
-    const all = [
-      app.getByRole("button", by),
-      app.getByRole("link", by),
-      app.getByRole("switch", by),
-    ];
-    await all.reduce((one, other) => one.or(other)).click();
-  }
-  if (types !== undefined) {
-    await page.keyboard.type(types);
-    await page.keyboard.press("Enter");
-  }
-}
-const momentsOf = ({ moments }: Part, on: Size): readonly Moment[] => [
-  { presses: [] },
-  ...moments.filter((moment) => (moment.on ?? on) === on),
-];
-const sayOf = ({ presses, types, server }: Moment): string =>
-  [
-    ...presses,
-    ...(types === undefined ? [] : [`“${types}”`]),
-    ...(server ? [`a server that is ${server}`] : []),
-  ].join(", ") || "at the beginning";
+  await expect(app.getByRole("heading", { name: "People" })).toBeVisible();
+  await expect(app.getByRole("link", { name: "Cargo" })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(app.getByRole("link", { name: "Cargo" })).toHaveCount(0);
+  await expect(app.getByRole("heading", { name: "People" })).toBeVisible();
+});
 
-for (const part of PARTS) {
-  for (const on of ["desk", "phone"] as const) {
-    test(`“${part.title}” can be read, hit and used in every look on a ${on}`, async ({
-      page,
-      browserName,
-    }) => {
-      await page.setViewportSize(SIZES[on]);
-      const found: Wrong[] = [];
-      for (const moment of momentsOf(part, on)) {
-        await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-        await openAt(page, part, moment, "&plain");
-        await page.addStyleTag({ content: "*,::before,::after{transition:none!important}" });
-        await page.mouse.move(1, 1);
-        for (const look of LOOKS) {
-          const says = `${look}: ${on}, ${sayOf(moment)}`;
-          const dress = (larger: number): Promise<void> =>
-            page.evaluate(
-              async ([file, by]) => {
-                await (window as unknown as Hatch).dress(file, by);
-                for (let frame = 0; frame < 2; frame++) {
-                  await new Promise(requestAnimationFrame);
-                }
-              },
-              [look, larger] as const,
-            );
-          await dress(2);
-          found.push(...(await wrongNow(page, { light: "light", text: 2, where: says })));
-          await dress(1);
-          if (browserName === "chromium") {
-            found.push(...(await wrongNow(page, { light: "light", where: says })));
-            if (await page.evaluate(() => (window as unknown as Hatch).hasNight())) {
-              await page.emulateMedia({ colorScheme: "dark" });
-              found.push(...(await wrongNow(page, { light: "dark", where: says })));
-              await page.emulateMedia({ colorScheme: "light" });
-            }
-          }
-        }
-      }
-      expect(gather(found)).toEqual([]);
-    });
+both("settings count at once, and one can't sign out where nobody is", async (one) => {
+  const { app } = one;
+  await one.opens("settings", "desk");
+  const [sounds, night] = ["A sound for each one", "Quiet at night"].map((name) =>
+    app.getByRole("switch", { name, exact: true }),
+  ) as [Locator, Locator];
+  await expect(sounds).toBeChecked();
+  await expect(night).not.toBeChecked();
+  await one.presses(sounds, "Space");
+  await one.presses(night, "Space");
+  await expect(sounds).not.toBeChecked();
+  await expect(night).toBeChecked();
+  await expect(one.words("Signed in on 3 devices")).toBeVisible();
+  await one.presses(one.button("Sign out"));
+  await expect(one.words("Signed in here only")).toBeVisible();
+  await expect(one.button("Sign out")).toBeDisabled();
+});
+
+both("buttons with a sign say what they're for, and one how much is new", async (one) => {
+  const { app } = one;
+  await one.opens("signs", "desk");
+  await expect(one.button("Find")).toBeVisible();
+  await expect(one.words("3")).toBeVisible();
+  await one.presses(one.button("News, 3 new"));
+  await expect(one.button("News")).toBeVisible();
+  await expect(one.words("3")).toBeHidden();
+  await one.isAt(one.button("News"));
+  const photos = app.getByRole("img");
+  await expect(photos).toHaveCount(2);
+  await one.presses(one.button("Add a photo"));
+  await expect(photos).toHaveCount(3);
+});
+
+both("the head of a page leads back, and has a message until one has seen it", async (one) => {
+  const { app } = one;
+  await one.opens("head", "desk");
+  await expect(one.link("‹ All trips")).toHaveAttribute("href", "#trips");
+  await expect(app.getByRole("heading", { level: 1 })).toHaveText("Weekend trip");
+  await expect(one.words("Three days, 5 people")).toBeVisible();
+  await expect(one.words("Ben has added two people.")).toBeVisible();
+  await one.presses(one.button("Show it"));
+  await expect(one.words("Three days, 7 people")).toBeVisible();
+  await expect(one.words("Ben has added two people.")).toBeHidden();
+  await expect(one.button("Show it")).toHaveCount(0);
+});
+
+both("where nothing is, one title says why, and there is one way on", async (one) => {
+  const { app } = one;
+  await one.opens("nothing", "desk");
+  const ways = [
+    ["There is no such page", one.link("Home")],
+    ["Sign in to see this", one.button("Sign in")],
+    ["This isn't open to you", one.button("Ask to come in")],
+  ] as const;
+  for (const [title, way] of ways) {
+    await expect(app.getByRole("heading")).toHaveText([title]);
+    await expect(app.getByRole("link").or(app.getByRole("button"))).toHaveCount(1);
+    await one.presses(way);
   }
-}
+  await expect(app.getByRole("heading")).toHaveText(["There is no such page"]);
+});

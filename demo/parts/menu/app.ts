@@ -35,8 +35,7 @@ function menuOf(
 const LetterRow = ({ id, from }: Letter, set: Setter<State>): Fill<typeof Drawing, "Letter"> => ({
   From: from,
   More: {
-    // A second press closes it.
-    onPress: () => set(({ open }) => ({ open: open === id ? null : id })),
+    onPress: () => set(() => ({ open: id })),
     called: `More for ${from}`,
   },
 });
@@ -51,5 +50,8 @@ export const app: Screen<State> = {
     open: null,
   }),
   show: (now, set) =>
-    fill(Drawing, "Letters", { Letter: each(now.letters, LetterRow, set), Menu: menuOf(now, set) }),
+    fill(Drawing, "Letters", {
+      Letter: { ...each(now.letters, LetterRow, set), says: "Letters" },
+      Menu: menuOf(now, set),
+    }),
 };

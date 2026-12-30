@@ -44,7 +44,7 @@ export const app: Screen<State> = {
   show: (now, set) =>
     fill(Drawing, "Lists", {
       New: () => set(() => ({ name: "" })),
-      List: each(now.lists, (list) => list),
+      List: { ...each(now.lists, (list) => list), says: "My lists" },
       "New one": newOneOf(now, set),
     }),
 };

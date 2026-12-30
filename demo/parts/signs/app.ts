@@ -36,5 +36,8 @@ export const app: Screen<State> = {
     news: 3,
   }),
   show: (now, set) =>
-    fill(Drawing, "Photos", { ...signsOf(now, set), Photo: each(now.photos, PhotoRow) }),
+    fill(Drawing, "Photos", {
+      ...signsOf(now, set),
+      Photo: { ...each(now.photos, PhotoRow), says: "Photos" },
+    }),
 };

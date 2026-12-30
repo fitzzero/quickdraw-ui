@@ -48,5 +48,8 @@ const ListRow = (list: string, set: Setter<State>): Fill<typeof Drawing, "List">
 export const app: Screen<State> = {
   start: () => ({ lists: ["Groceries", "Books"], asked: null }),
   show: (now, set) =>
-    fill(Drawing, "Lists", { List: each(now.lists, ListRow, set), Question: questionOf(now, set) }),
+    fill(Drawing, "Lists", {
+      List: { ...each(now.lists, ListRow, set), says: "My lists" },
+      Question: questionOf(now, set),
+    }),
 };
