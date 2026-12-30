@@ -197,9 +197,16 @@ describe("its style sheet", () => {
     );
     expect(sheet).toMatch(/\.b1:has\(>\[aria-invalid=true\]\)\{/);
   });
-  it("draws its edge once more for whoever has colors of their own", () => {
-    expect(contrast(one)).toMatch(/\.b1\{outline:1px solid CanvasText/);
-    expect(contrast(one)).toMatch(/\.b1:has\(>\[aria-invalid=true\]\):not\(:focus-visible\)/);
+  it("draws its edge once more for whoever has colors of their own, and tells the hint from what is chosen", () => {
+    const sheet = contrast(one);
+    expect(sheet).toMatch(/\.b1\{outline:1px solid CanvasText/);
+    expect(sheet).toMatch(/\.b1:has\(>\[aria-invalid=true\]\):not\(:focus-visible\)/);
+    expect(sheet).toContain('.qd select:has(>[value=""]:checked){color:GrayText!important}');
+    // The edge and the sign are those of the box around it.
+    expect(sheet).toMatch(
+      /\.b1:has\(>:is\(:disabled,[^{]*\{color:GrayText!important;outline-color/,
+    );
+    expect(contrast(none)).not.toContain("select");
   });
 });
 
