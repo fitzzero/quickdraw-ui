@@ -22,7 +22,7 @@ export interface Opened {
 
 /** What whoever does it hears. Several pages (src/web/pages) say the same. */
 export const TOO_EARLY =
-  "A screen can't change its state in `show`. Do it on a press, or in `follow`.";
+  "Too early: this page still says what to show. Do it on a press, or in `follow`.";
 /** `onChange` hears about every change of the state. Then it's time to call `show` again. */
 export function open<S extends object>(screen: Screen<S>, onChange: () => void): Opened {
   let now = screen.start();

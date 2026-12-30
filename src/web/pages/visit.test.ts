@@ -1,8 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { drawing, fill, screen, text } from "@fitzzero/quickdraw-ui/draw";
+import { bones } from "@fitzzero/quickdraw-ui/skin";
 import type { Setter } from "#engine/screen";
 import type { Values } from "#web/pages/address";
 import { aroundWith } from "#web/pages/around";
+import { looksWith } from "#web/pages/stage";
 import { type Loose, visitOf } from "#web/pages/visit";
 
 const Drawing = drawing({ Page: screen({ Says: text("Hello").example }) });
@@ -75,8 +77,35 @@ it("another page can stand in its place, and both keep what they have", () => {
   expect(seen(visit)).toEqual(["Sign in", "nobody: null"]);
   visit.begin();
   visit.hear({ me: "Ben" });
+  // What ends there can lead somebody elsewhere. So it waits until nobody draws a picture any more.
   expect(seen(visit)).toEqual(["Our week", "Soup"]);
+  expect(ended).not.toHaveBeenCalled();
+  visit.begin();
   expect(ended).toHaveBeenCalledTimes(1);
+});
+it("what stands in the place of a page ends before the next one begins, and with that page", () => {
+  const log: string[] = [];
+  const pageWith = (name: string): Loose => ({
+    tab: name,
+    follow: () => {
+      log.push(`${name} begins`);
+      return () => log.push(`${name} ends`);
+    },
+    show: () => says(name),
+  });
+  const all: Readonly<Record<string, Loose>> = { a: pageWith("a"), b: pageWith("b") };
+  const page: Loose = { tab: "", show: ({ in: name }) => all[name as string] ?? says("") };
+  const visit = visitOf(page, { ...around, in: "a" }, heard);
+  visit.begin();
+  visit.hear({ in: "b" });
+  visit.look();
+  visit.begin();
+  expect(log.splice(0)).toEqual(["a begins", "a ends", "b begins"]);
+  visit.hear({ in: "none" });
+  visit.look();
+  // Nobody has let the next one begin yet.
+  visit.end();
+  expect(log).toEqual(["b ends"]);
 });
 it("each page that stands in the place of another one gets its live data", () => {
   const begun: string[] = [];
@@ -254,26 +283,37 @@ it("live data that can't end well keeps nobody on the page", () => {
   visit.end();
   expect(reported).toEqual(["Error: no such line"]);
 });
-it("whoever changes something while a page is shown hears that it's too early, and nothing has changed", () => {
+it("whoever changes something while a page says what it is hears that it's too early, and nothing has changed", () => {
   const all = aroundWith({ me: "Ada" }, [], vi.fn(), vi.fn());
-  const changes: Record<string, (set: Setter<Values>, step: Setter<Values>) => void> = {
-    "its own state": (set) => set(() => ({ times: 1 })),
-    "what stands behind the ?": (_, step) => step(() => ({ at: "2" })),
-    "what all pages share": () => all.share(() => ({ me: "Ben" })),
-  };
-  for (const [what, change] of Object.entries(changes)) {
-    const page: Loose = {
-      tab: "",
-      show: (_, set, step) => {
-        change(set, step);
+  const share = (): void => all.share(() => ({ me: "Ben" }));
+  const page: Loose = { tab: "", show: () => says("") };
+  const early: Readonly<Record<string, Loose>> = {
+    "its own state": {
+      ...page,
+      show: (_, set) => {
+        set(() => ({ times: 1 }));
         return says("");
       },
-    };
-    expect(() => visitOf(page, around, heard).look(), what).toThrow("in `show`");
+    },
+    "what stands behind the ?": {
+      ...page,
+      show: (_, _set, step) => {
+        step(() => ({ at: "2" }));
+        return says("");
+      },
+    },
+    "what all pages share, in `show`": { ...page, show: () => (share(), says("")) },
+    "the same in `start`": { ...page, start: () => (share(), {}) },
+    "the same in `tab`": { ...page, tab: () => (share(), "") },
+  };
+  for (const [what, one] of Object.entries(early)) {
+    expect(() => seen(visitOf(one, around, heard)), what).toThrow("Too early");
   }
+  const looks = looksWith(() => (share(), bones), all.now);
+  expect(() => looks.of(visitOf(page, around, heard))).toThrow("Too early");
   expect(heard.step).not.toHaveBeenCalled();
   expect(all.now()).toMatchObject({ me: "Ada" });
   // Afterwards, everybody can.
-  all.share(() => ({ me: "Ben" }));
+  share();
   expect(all.now()).toMatchObject({ me: "Ben" });
 });

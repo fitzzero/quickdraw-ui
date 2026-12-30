@@ -5,7 +5,7 @@ import type { Skin } from "#skin/skin";
 import { MADE } from "#twin/made";
 import type { Values } from "#web/pages/address";
 import { type Again, again, only } from "#web/pages/taken";
-import type { Loose, Visit } from "#web/pages/visit";
+import { type Loose, saying, type Visit } from "#web/pages/visit";
 import type { PagePlace } from "#web/place";
 import { play, type Playing, type PlayOptions } from "#web/start";
 
@@ -13,8 +13,8 @@ export type How = Omit<PlayOptions, "skin" | "at">;
 export interface Stage {
   /** The first page is there. */
   readonly first: Promise<Playing>;
-  /** Where somebody is on the page that they see. */
-  readonly place: () => PagePlace | undefined;
+  /** Where somebody is on this page, if that's the one that they see. */
+  readonly place: (visit: Visit | undefined) => PagePlace | undefined;
   /** Puts on what the pages are about to say themselves, such as a look that comes as a wave. So nobody does it twice. */
   readonly wear: Playing["wear"];
   /** Whether a page can be shown at all. It throws when that has a mistake, and nobody has seen anything of it by then. */
@@ -51,8 +51,9 @@ export function looksWith(usual: Loose["skin"], shared: () => Values): Looks {
       let own = page.skin ?? usual;
       if (typeof own === "function") {
         asked = asked?.[0] === own ? asked : [own, again(own)];
+        const [, skins] = asked;
         // After a mistake, nothing comes back until something is different. So nobody changes until then.
-        own = asked[1].of(only(shared(), now())) ?? said;
+        own = saying(() => skins.of(only(shared(), now()))) ?? said;
       }
       [said, worn] = [own, own === said ? worn : own];
       return worn as Skin;
@@ -146,7 +147,7 @@ export function stageIn(root: HTMLElement, looks: Looks, how: How): Stage {
   };
   return {
     first,
-    place: () => playing?.place(),
+    place: (one) => (one === visit ? playing?.place() : undefined),
     wear: (skin, as) => {
       looks.put(skin);
       worn = skin;

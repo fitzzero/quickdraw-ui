@@ -156,7 +156,7 @@ export type PagesOptions<App extends object> = Options<App> &
 export interface Pages<App extends object, Address extends string> {
   /**
    * Shows the page of the address in this element, and all others after it. As soon as the first one is there, it gives back
-   * the same as `play` from `/web`.
+   * what `play` from `/web` does, but for `show` and `place`. When the code of that page never comes, it says why.
    */
   readonly play: (
     root: HTMLElement,
@@ -169,18 +169,18 @@ export interface Pages<App extends object, Address extends string> {
   ) => string;
   /** Goes there, as a press on that link does. */
   readonly go: <One extends PathOf<Address>>(address: One, ...words: LeadsTo<Address, One>) => void;
-  /** Goes there in the place of the page that one is on, so Back doesn't lead here again. */
+  /** Goes there in the place of the page that one is on. So Back doesn't lead here again, but for the steps that one has made. */
   readonly replace: <One extends PathOf<Address>>(
     address: One,
     ...words: LeadsTo<Address, One>
   ) => void;
   /**
    * Out of this page: back to the one that they have come from, and to where they were on it. Steps on this page don't count. Whoever
-   * has come from elsewhere stays, and it says false: `app.back() || app.replace("/")`.
+   * has come from elsewhere stays, or has made more steps than the browser keeps, and it says false: `app.back() || app.replace("/")`.
    */
   readonly back: () => boolean;
   /** Changes what all pages share. */
   readonly set: Setter<App>;
-  /** Loads the page that is there for real, as soon as a server answers. */
+  /** Loads the page that is there for real, as soon as a server answers, and any other one that somebody goes to by then. */
   readonly reload: () => void;
 }

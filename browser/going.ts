@@ -23,9 +23,9 @@ async function splitApp(): Promise<ReadonlyMap<string, string>> {
 }
 /**
  * What the server does with something in the place of sending it: it says that there's no such thing, it sends its HTML for it, it's
- * broken, or it isn't there at all. Or it takes its time, until a test lets go.
+ * broken, it has too much to do, or it isn't there at all. Or it takes its time, until a test lets go.
  */
-type Does = "gone" | "html" | "broken" | "away" | Promise<void> | undefined;
+type Does = "gone" | "html" | "broken" | "busy" | "away" | Promise<void> | undefined;
 
 export class Going {
   readonly page: Page;
@@ -87,8 +87,9 @@ export class Going {
     if (does === "away") {
       return route.abort("connectionrefused");
     }
-    if (does === "broken") {
-      return route.fulfill({ status: 502, contentType: "text/html", body: other("Bad gateway") });
+    if (does === "broken" || does === "busy") {
+      const [status, name] = does === "busy" ? [429, "Too many requests"] : [502, "Bad gateway"];
+      return route.fulfill({ status, contentType: "text/html", body: other(name) });
     }
     if (does === "html") {
       return route.fulfill(page);

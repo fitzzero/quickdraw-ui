@@ -38,12 +38,22 @@ export interface Heard {
   readonly step: (change: Values) => void;
 }
 
-/** A page says right now what to show. */
-let isShowing = false;
+/** A page says something about itself right now. */
+let isSaying = false;
 /** Until it has said that, nobody changes anything, nor goes anywhere. Or one would be somewhere else by half. */
-export function notInShow(): void {
-  if (isShowing) {
+export function notWhileSaying(): void {
+  if (isSaying) {
     throw new Error(TOO_EARLY);
+  }
+}
+/** Runs what a page says about itself: how it begins, what it shows, what stands in the tab, and what it wears. */
+export function saying<T>(run: () => T): T {
+  const before = isSaying;
+  isSaying = true;
+  try {
+    return run();
+  } finally {
+    isSaying = before;
   }
 }
 /** Live data that has a mistake costs nobody the page. The browser hears of it. */
@@ -73,14 +83,15 @@ function steady<T>(run: () => T): () => T {
 
 export function visitOf(page: Loose, around: Values, heard: Heard, before?: Values): Visit {
   // A page may give back all that was true before. What is around it by now is stronger.
-  let now: Values = { ...page.start?.(around, before), ...around };
+  let now: Values = { ...saying(() => page.start?.(around, before)), ...around };
   /** What the page gives for that. Nothing, as soon as something is different. */
   let shown: Filled | Loose | undefined;
-  /** The page that stands in the place of this one. */
+  /** The page that stands in the place of this one, and those that did so before, for as long as they haven't come to their end. */
   let inside: Visit | undefined;
+  const gone: Visit[] = [];
   let [hasBegun, isOver] = [false, false];
   const put = (change: Values): void => {
-    notInShow();
+    notWhileSaying();
     if (!isOver && Object.keys(change).some((name) => !Object.is(now[name], change[name]))) {
       [now, shown] = [{ ...now, ...change }, undefined];
       follow();
@@ -89,7 +100,7 @@ export function visitOf(page: Loose, around: Values, heard: Heard, before?: Valu
   };
   const set: Setter<Values> = (change) => put(change(now));
   const step: Setter<Values> = (change) => {
-    notInShow();
+    notWhileSaying();
     if (!isOver) {
       heard.step(change(now));
     }
@@ -104,14 +115,13 @@ export function visitOf(page: Loose, around: Values, heard: Heard, before?: Valu
       safely(() => live.of(only(around, now)));
     }
   };
-  const show = steady(() => {
-    isShowing = true;
-    try {
-      return page.show(now, set, step);
-    } finally {
-      isShowing = false;
+  const show = steady(() => saying(() => page.show(now, set, step)));
+  /** What ends there can lead somebody elsewhere. So that never happens in the middle of a picture. */
+  const endGone = (): void => {
+    for (const one of gone.splice(0)) {
+      one.end();
     }
-  });
+  };
   const all: Visit = {
     page,
     now: () => now,
@@ -129,23 +139,27 @@ export function visitOf(page: Loose, around: Values, heard: Heard, before?: Valu
         untilRest(
           () => isOver || (all.look() && inside === begun),
           () => {
-            begun = inside;
+            endGone();
+            begun = isOver ? undefined : inside;
             begun?.begin();
           },
         ),
       );
     },
-    tab: steady(() => (typeof page.tab === "string" ? page.tab : page.tab(now))),
+    tab: steady(() => saying(() => (typeof page.tab === "string" ? page.tab : page.tab(now)))),
     look: steady(() => {
       shown ??= show();
       if (inside?.page !== shown) {
-        inside?.end();
+        if (inside) {
+          gone.push(inside);
+        }
         inside = "drawing" in shown ? undefined : visitOf(shown, around, heard);
       }
       return inside?.look() ?? ([all, shown as Filled] as const);
     }),
     end: () => {
       isOver = true;
+      endGone();
       inside?.end();
       live.end();
     },

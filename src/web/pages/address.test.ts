@@ -44,6 +44,14 @@ it("nobody gets to another site by a word that is empty, or by an address that h
   expect(at(pathname).host).toBe("elsewhere.test");
   expect(at(inSite(pathname)).href).toBe("https://dinner.test/elsewhere.test/2");
 });
+it("half an emoji, as in a name that somebody has cut, costs nobody the page", () => {
+  const way = wayOf("/dish/[id]?find", "dish");
+  const words = { id: "Soup 🍜".slice(0, -1), find: "🍜".slice(0, 1) };
+  const address = at(pathWith(way, words) + searchWith(way, words));
+  expect(wordsIn(way, address)).toEqual({ id: "Soup \ufffd", find: "\ufffd" });
+  const whole = { id: "Soup 🍜", find: "🍜" };
+  expect(wordsIn(way, at(pathWith(way, whole) + searchWith(way, whole)))).toEqual(whole);
+});
 it("an address stays easy to read, and says nothing about what nobody has chosen", () => {
   const way = wayOf("/week?at&view&late", "week");
   const words = { at: "10:30,12:00", view: undefined, late: "" };

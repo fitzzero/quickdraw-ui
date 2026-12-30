@@ -56,6 +56,9 @@ export function wordsIn(
   });
   return isIt && own.length === parts.length ? words : undefined;
 }
+/** An address can hold every word but half an emoji, as in a name that somebody has cut. */
+const written = (word: unknown): string =>
+  plain(encodeURIComponent(String(word).replace(/\p{Cs}/gu, "\ufffd")));
 /** The path with these words in it. One of them can be empty, also the first one. */
 export const pathWith = ({ path }: Way<unknown>, words: Values): string =>
   inSite(
@@ -63,7 +66,7 @@ export const pathWith = ({ path }: Way<unknown>, words: Values): string =>
       .split("/")
       .map((part) => {
         const name = nameOf(part);
-        return name ? plain(encodeURIComponent(String(words[name]))) : part;
+        return name ? written(words[name]) : part;
       })
       .join("/"),
   );

@@ -15,11 +15,11 @@ async function load(id: string, set: Setter<State>): Promise<void> {
   const name = answer.ok ? await answer.text() : null;
   set(() => ({ name }));
 }
-const dish: Page<Shared, "/dish/[id]", State> = {
+const dish: Page<Shared, "/dish/[id]?picture", State> = {
   tab: ({ name }) => name ?? "A dish",
   start: (_, before) => ({ name: before?.name, draft: before?.draft ?? "" }),
   follow: (set, { id }) => void load(id, set),
-  show: (now, set) => {
+  show: (now, set, step) => {
     if (now.name === null) {
       return nowhere;
     }
@@ -27,6 +27,7 @@ const dish: Page<Shared, "/dish/[id]", State> = {
       Bar: bar(now),
       Name: now.name ?? "A dish",
       From: `From ${now.here.from ?? "elsewhere"}`,
+      Next: () => step(({ picture = 1 }) => ({ picture: `${Number(picture) + 1}` })),
       Draft: { value: now.draft, onType: (draft) => set(() => ({ draft })) },
       Close: () => app.back() || app.replace("/"),
     });

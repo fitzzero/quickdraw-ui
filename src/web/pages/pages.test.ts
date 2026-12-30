@@ -37,6 +37,28 @@ it("waits with everything else until somebody calls play", () => {
   app.reload();
   app.set(() => ({ me: "Ada" }));
 });
+it("whoever wants to lead somebody elsewhere while the app only begins hears that it's too early", () => {
+  let lead = (): unknown => undefined;
+  const early = pages(
+    { "/dish/[id]": dish as Page<Shop, "/dish/[id]"> },
+    {
+      ...{ nowhere: dish as Page<Shop>, skin: bones },
+      start: () => {
+        lead();
+        return start();
+      },
+    },
+  );
+  for (const one of [
+    () => early.go("/dish/[id]", { id: 2 }),
+    () => early.replace("/dish/[id]", { id: 2 }),
+    () => early.back(),
+  ]) {
+    lead = one;
+    // What they share begins with the first one who changes something there.
+    expect(() => early.set(() => ({ me: "Ada" }))).toThrow("Too early");
+  }
+});
 it("a page says what it shows at first, for each window, and that is HTML then", async () => {
   const page = await codeOf((() => Promise.resolve({ default: dish })) as unknown as Entry);
   const heard = { changed: () => undefined, step: () => undefined };

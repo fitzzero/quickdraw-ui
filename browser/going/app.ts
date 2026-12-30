@@ -1,4 +1,4 @@
-// The app for the four tests of going.ts. Each of its pages has a file of its own, as docs/pages.md says, and that one comes when
+// The app for the tests of going.ts. Each of its pages has a file of its own, as docs/pages.md says, and that one comes when
 // somebody goes there.
 import type { Fill } from "@fitzzero/quickdraw-ui/draw";
 import { bones, inDark, inLight, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
@@ -18,12 +18,15 @@ const [day, night] = [inLight, inDark].map((only) => withoutNames(only(bones))) 
 export const app = pages(
   {
     "/?find": () => import("./all"),
-    "/dish/[id]": () => import("./dish"),
+    "/dish/[id]?picture": () => import("./dish"),
     "/week?at": () => import("./week"),
     "/broken": () => import("./broken"),
     "/wrong": () => import("./wrong"),
-    "/early": () => import("./early"),
+    "/early/[where]": () => import("./early"),
     "/old": () => import("./old"),
+    "/call": () => import("./call"),
+    "/closing": () => import("./closing"),
+    "/over": () => import("./over"),
   },
   {
     nowhere: () => import("./nowhere"),

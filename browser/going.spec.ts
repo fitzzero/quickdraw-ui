@@ -1,6 +1,6 @@
 // From page to page without loading, there and back. Whatever a browser would do by itself has to be right here as well. What goes
 // wrong on the way is in going-away.spec.ts, what stands in the address in going-address.spec.ts, and what is around a page in
-// going-around.spec.ts.
+// going-around.spec.ts. A deploy on a real server is in going-deploy.spec.ts, and all of it at random in going-random.spec.ts.
 import { expect, test } from "playwright/test";
 import { costs, countIn, NOTHING, rests } from "./counts";
 import { APP, Going, going } from "./going";
@@ -243,6 +243,45 @@ going(
     expect(await seen.jsonValue()).toEqual(["Dishes", "The week of ADA"]);
   },
 );
+for (const [name, leave] of [
+  [
+    "a page",
+    async (app) => {
+      await app.call(({ app: own }) => own.go("/call"));
+      await expect(app.page).toHaveTitle("A call");
+      await app.link("Dishes").click();
+    },
+  ],
+  [
+    "a page in the place of another one",
+    async (app) => {
+      const { page } = app;
+      await app.call(({ app: own }) => own.go("/closing"));
+      await expect(page).toHaveTitle("Closing");
+      await app.call(({ app: own }) => own.set(() => ({ me: null })));
+      await expect(page).toHaveTitle("A call");
+      await app.call(({ app: own }) => own.set(() => ({ me: "Ada" })));
+    },
+  ],
+] as const satisfies readonly (readonly [string, (app: Going) => Promise<void>])[]) {
+  going(`what ends ${name} can lead somebody elsewhere`, async (app) => {
+    const { page } = app;
+    // With its code there, that page comes before the one that somebody has pressed.
+    await app.link("Our week").click();
+    await app.isAt("Week 1", "/week");
+    await leave(app);
+    await app.isAt("Week 1", "/week");
+    await expect(page).toHaveTitle("The week of ADA");
+    // And then it stays like that.
+    await nothingFor(page, 700);
+    await app.isAt("Week 1", "/week");
+    await expect(page).toHaveTitle("The week of ADA");
+    await page.goBack();
+    // Nobody has seen the page that they had pressed. So it begins at its start.
+    await expect(page.getByRole("heading")).toBeFocused();
+  });
+}
+
 test("a page that leads elsewhere can also be the first one", async ({ page }) => {
   const app = await Going.open(page, "/old");
   await app.isAt("What do we eat tonight?", "/");
@@ -365,6 +404,40 @@ test("an entry that another app has made is loaded for real, and what others kee
   await expect(page).toHaveURL(`${APP}/kitchen/pans`);
   await app.title("There is nothing here").waitFor();
   expect(app.loads).toBe(1);
+});
+
+going("what others keep with an address stays with its page", async (app) => {
+  const { page } = app;
+  const over = (): Promise<unknown> => app.state().then((all) => all["quickdraw-over"]);
+  for (const how of ["replace", "go"] as const) {
+    await app.call(({ app: own }) => own.go("/over"));
+    await expect(page.getByText("A board lies over it")).toBeVisible();
+    await expect.poll(over).toBe(true);
+    await (how === "go"
+      ? app.link("Our week").click()
+      : app.call(({ app: own }) => own.replace("/week")));
+    await app.isAt("Week 1", "/week");
+    // The board would go back by itself, if it still stood there.
+    await nothingFor(page, 300);
+    await app.isAt("Week 1", "/week");
+    expect(await over()).toBeUndefined();
+  }
+});
+
+test("what another version of the app has kept with an address harms nobody", async ({ page }) => {
+  for (const kept of [
+    { id: "x", from: "/week" },
+    { id: "x", from: "/week", out: "1" },
+    { id: "x", from: 5, out: 1 },
+    "x",
+  ]) {
+    await page.addInitScript((one) => history.replaceState({ "quickdraw-page": one }, ""), kept);
+    const app = await Going.open(page, "/dish/5", "Dish 5");
+    await expect(page.getByText("From elsewhere")).toBeVisible();
+    await app.button("Close").click();
+    await app.isAt("What do we eat tonight?", "/");
+    expect([app.loads, app.mistakes]).toEqual([0, []]);
+  }
 });
 
 going("what lies above the page takes the first step back", async (app) => {

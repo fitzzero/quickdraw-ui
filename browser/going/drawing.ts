@@ -41,6 +41,7 @@ export default drawing({
     Bar: same("Bar"),
     Name: title("Soup").example,
     From: text("From the list").example,
+    Next: button("The next picture"),
     Draft: field("What do you think of it?"),
     Close: button("Close"),
   }),

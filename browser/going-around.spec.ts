@@ -208,9 +208,16 @@ test("whoever closes the app leaves its page, and nothing of it listens any more
 }) => {
   const app = await Going.open(page);
   await app.field("Find a dish").fill("Dish 2");
+  app.does = () => "away";
+  await app.call(({ app: own }) => own.reload());
+  await expect(page.getByText("Going to")).toBeVisible();
   // Not only once somebody rests.
   await app.call(({ playing }) => playing.close());
   await expect(page).toHaveURL(`${APP}/?find=Dish+2`);
+  app.does = () => undefined;
+  // It would have asked again after two seconds.
+  await nothingFor(page, 2500);
+  expect(app.loads).toBe(0);
   expect(await page.evaluate(() => history.scrollRestoration)).toBe("auto");
   await app.link("Our week").click();
   await expect(page).toHaveTitle("The week of ADA");

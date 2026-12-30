@@ -5,7 +5,8 @@ import type { Skin } from "#skin/skin";
 import { inSite, pathWith, searchWith, type Values, type Way, wordsIn } from "#web/pages/address";
 import { type Around, aroundWith, type Here, type On } from "#web/pages/around";
 import type { Entry } from "#web/pages/code";
-import { type Coming, type Entries, entriesWith } from "#web/pages/entries";
+import { type Entries, entriesWith } from "#web/pages/entries";
+import type { Coming } from "#web/pages/kept";
 import { newNewest } from "#web/pages/newest";
 import { type How, looksWith, type Stage, stageIn } from "#web/pages/stage";
 import { type Loose, type Visit, visitOf } from "#web/pages/visit";
@@ -31,6 +32,18 @@ export interface Turns {
 const pathOf = (way: Way<Entry>, words: Values, { pathname }: URL): string =>
   pathWith(way, words) || inSite(pathname).replace(/(.)\/+$/, "$1");
 
+/** A phone shares the address that stands in this line of the HTML, and that's the one of the page that was loaded. */
+function sharing(addressNow: () => string): () => void {
+  let line = "";
+  return () => {
+    const address = addressNow();
+    if (address !== line) {
+      line = address;
+      document.querySelector("link[rel=canonical]")?.setAttribute("href", address);
+    }
+  };
+}
+
 export function turnsIn(
   root: HTMLElement,
   { skin, widths = [] }: Options,
@@ -46,21 +59,16 @@ export function turnsIn(
   const stage = stageIn(root, looksWith(skin, around.now), how);
   const searchNow = (more: Values, search = ""): string =>
     way && visit ? searchWith(way, { ...visit.now(), ...more }, search) : search;
-  /** A phone shares this address, and the HTML has the one of the page that was loaded. */
-  const share = (): void => {
-    const link = document.querySelector("link[rel=canonical]");
-    link?.setAttribute("href", around.now().here.path + searchNow({}));
-  };
-  const entries = entriesWith(stage.place, () => {
-    share();
-    return searchNow({}, location.search);
-  });
+  const share = sharing(() => around.now().here.path + searchNow({}));
+  const entries = entriesWith(
+    () => stage.place(visit),
+    () => searchNow({}, location.search),
+  );
   const heard = {
     changed: (): void => {
       stage.changed();
-      if (way?.asks.length) {
-        entries.soon();
-      }
+      share();
+      entries.changed();
     },
     step: (change: Values): void => {
       entries.step(searchNow(change, location.search));
@@ -88,11 +96,12 @@ export function turnsIn(
     const own = (isSame && last) || comeTo(page, words, { path, from });
     stage.rehearse(own);
     enter((at) => {
-      if (own !== last) {
-        last?.end();
-      }
       [way, visit] = [next, own];
       around.move({ path, from, goingTo: undefined });
+      if (own !== last) {
+        // What ends there can lead somebody elsewhere. Then nothing of the following counts any more.
+        last?.end();
+      }
       share();
       if (!last) {
         stage.show(own, at);
