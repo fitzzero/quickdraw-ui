@@ -232,7 +232,7 @@ for (const { width, height } of [DESK, PHONE]) {
       });
     expect(await look("start a")).toBe(await look("end .talks"));
     await board.part("start a").click();
-    await expect(page).toHaveURL(/3061\/index\.html/);
+    await expect(page).toHaveURL(/:\d+\/index\.html/);
     expect(board.errors).toEqual([]);
   });
 }
