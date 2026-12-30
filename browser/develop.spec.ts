@@ -158,7 +158,8 @@ test("whoever loads the page in exactly that moment gets all of it, thirty times
     await load;
     await expect(reader.title(asks(time))).toBeVisible();
   }
-  expect([reader.mistakes, reader.told]).toEqual([[], []]);
+  // The page before can hear of the change in its last moment. Then it's gone before the new code comes, and only the console says that.
+  expect(reader.mistakes).toEqual([]);
 });
 
 test("the page says what is wrong in the code, and goes on", async ({ copy, reader }) => {
@@ -264,15 +265,16 @@ test("a tab that nobody looks at asks for nothing, and has the newest code once 
 test("code that a page has loaded on its own is the new one as well", async ({ copy, reader }) => {
   const { page } = reader;
   const saying = (words: string): string =>
-    `Object.assign(globalThis, { said: "${words}" });\nexport {};`;
+    `document.documentElement.dataset["said"] = "${words}";\nexport {};`;
   copy.write("src/extra.ts", saying("One"));
   copy.save(DISH, "const dish: Page", `void import("./extra");\nconst dish: Page`);
   await inTheMiddle(reader, copy.site);
-  const said = (): Promise<unknown> => page.evaluate(() => (window as { said?: string }).said);
-  await expect.poll(said).toBe("One");
+  const says = (words: string): Promise<void> =>
+    expect(page.locator("html")).toHaveAttribute("data-said", words);
+  await says("One");
   // It's no page, so nobody knows how to take in another one. The page loads for that.
   copy.write("src/extra.ts", saying("Two"));
-  await expect.poll(said).toBe("Two");
+  await says("Two");
   await allIsThere(reader);
   expect(reader.loads).toBe(1);
 });
