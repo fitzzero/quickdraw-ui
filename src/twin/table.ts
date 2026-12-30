@@ -355,7 +355,9 @@ function tableRules({ cells }: Cells, table: Cell): string {
   const lefts = edgesOf(before, ...all.map(({ left }) => left));
   const rights = edgesOf(after, ...all.map(({ right }) => right));
   // Where none of its rows scrolls, no column has to make room for a bar.
-  const scroller = most > 0 ? all.find(({ cell }) => hasBar(cell)) : undefined;
+  // What only stands between them can scroll as well, and has its bar in itself.
+  const scroller =
+    most > 0 ? all.find(({ cell }) => cell.isBetween === true && hasBar(cell)) : undefined;
   const bar = scroller && barAt(all, scroller);
   const linesOf = ({ left, right, bars }: Stood): Lines => {
     const isInside = bar !== undefined && (bars > 0 || right > bar);

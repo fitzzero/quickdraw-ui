@@ -1,10 +1,12 @@
 // Where the lists of a page are on the screen right now, and where in them something begins. Rows only move the way that
 // their list goes. So a place is one number here, in pixels of the screen.
 import type { Way } from "#bones/place";
+import type { Columns } from "#engine/columns";
 import { type Scene, standsIn, startsIn, type View, viewsIn } from "#engine/frame";
 import type { Part } from "#engine/given";
 import type { List } from "#engine/list";
 import { type Cell, sharesBox, isInHanging } from "#engine/page";
+import { columnsAt } from "#engine/widths";
 
 /** What one has to know about a page for that. */
 export interface Lists extends Pick<Scene, "scrolledTo"> {
@@ -29,6 +31,8 @@ export interface Sight {
   /** Where that part begins, and in it the box around the list. In what opens at its end, all hangs at the end of that box. */
   readonly start: number;
   readonly home: number;
+  /** The columns of the table around it, if there is one. As long as nothing about them is new, they're the same ones. */
+  readonly columns: Columns | undefined;
   /** How far all of that is scrolled. */
   readonly scrolled: number;
   /** Where a row belongs. `before` says how many pixels of the page are before it in the list, if it isn't laid out like that. */
@@ -97,7 +101,7 @@ function sightOf(
   const home = isInHanging(part.list, cell) ? box.at + box.long : box.at;
   const [page = around] = views;
   return {
-    ...{ list, part, cell, way, home, start: spanOf(0, way).at },
+    ...{ list, part, cell, way, home, start: spanOf(0, way).at, columns: columnsAt(part, at) },
     scrolled: way === 1 ? page.y - around.y : page.x - around.x,
     ...(isSeen ? (way === 1 ? down : across) : { from: 0, to: 0 }),
     placeOf: ({ left, top, w, h }, before = way === 1 ? top : left) => ({

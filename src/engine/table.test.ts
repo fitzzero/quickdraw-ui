@@ -167,6 +167,41 @@ describe("how wide a column is", () => {
     ]);
   });
 
+  it("hears how wide a column is from the box in its head that is there, and not from one in another state", () => {
+    const Heads = row({
+      Short: button("Boat").onlyIn("short"),
+      Long: button("Boat").rest.onlyIn("long"),
+      BestHead: text("Best").wide(60),
+    });
+    const lines = (is: string): unknown => ({
+      ...(runs(ADA) as object),
+      Heads: { is, Short: () => undefined, Long: () => undefined },
+    });
+    const Runs = { Runs: table({ Heads, Run: row.many(cells) }) };
+    const long = lay(Runs, { values: lines("long") });
+    expect(spans(long.part, "Short", "Long", "BestHead")).toEqual([undefined, [0, 340], [340, 60]]);
+    expect(spans(rowsOf(long)[0] as Part, "Name", "Best")).toEqual([
+      [0, 340],
+      [340, 60],
+    ]);
+    // The other one says nothing. So its column is as wide as the widest thing in it, which is "Boat".
+    const short = lay(Runs, { values: lines("short") });
+    expect(spans(short.part, "Short", "Long", "BestHead")).toEqual([[0, 32], undefined, [32, 60]]);
+  });
+
+  it("leaves a column as wide as its head says while nobody is in that", () => {
+    const Heads = row({ NameHead: text("Name"), BestHead: text("Best").wide(90).onlyIn("open") });
+    const page = lay(
+      { Runs: table({ Heads, Run: row.many({ Name: text, Best: text, All: text }) }) },
+      { values: { ...(runs({ ...ADA, All: "1" }) as object), Heads: { is: null } } },
+    );
+    expect(spans(page.part, "BestHead")).toEqual([undefined]);
+    expect(spans(rowsOf(page)[0] as Part, "Best", "All")).toEqual([
+      [32, 90],
+      [122, 8],
+    ]);
+  });
+
   it("makes no room for a column that nobody is in", () => {
     const Run = row.many({ Name: text, Late: text("Late").onlyIn("late"), Best: text });
     const page = lay({ Runs: table({ Run }) }, { values: runs(ADA), skin: ROOMY });
@@ -309,6 +344,14 @@ describe("what a table is", () => {
     const inTable = { Runs: table.rest({ Above: column.rest({ Heads: row(heads) }), Rows }) };
     const page = lay(inTable, { values: runs(ADA, ADA) });
     expect([high(page, "Above"), high(page, "Rows")]).toEqual([760, 40]);
+  });
+
+  it("keeps the height of its head in a row that is too low for all rows, also where it stands at the bottom", () => {
+    const Heads = row({ NameHead: text("Name"), More: column.scrolls({ Words: text.high(200) }) });
+    const Runs = table.at("bottom").scrolls({ Heads, Run: row.many(cells) });
+    const all = Array.from({ length: 60 }, () => ADA);
+    const { part } = lay({ Line: row.rest({ Runs }) }, { values: runs(...all) });
+    expect([part.h[atOf(part, "Runs")], heights(part, "Heads")]).toEqual([800, [0, 200]]);
   });
 
   it("lets a row stand in a column of any other box, which is no table then", () => {

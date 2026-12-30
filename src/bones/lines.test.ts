@@ -53,6 +53,14 @@ it.each([
   expect(answerTo(line)).toEqual([says]);
 });
 
+it("makes a plain column of a table, as it does of a row", () => {
+  const { tree } = readText("Home: screen\n  Runs: table\n    Run: row\n      Name: text");
+  const { tree: next, did, wrong } = change(tree, "set Runs: column\nset Run: column");
+  expect(wrong).toEqual([]);
+  expect(did.map(({ says }) => says)).toEqual(["Runs: no longer table", "Run: no longer row"]);
+  expect(writeText(next)).toBe("Home: screen\n  Runs\n    Run\n      Name: text\n");
+});
+
 // Models wrote all of these by themselves, on a board or in the glance test.
 it.each<[what: string, line: string, ...says: readonly string[]]>([
   [

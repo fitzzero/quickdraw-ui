@@ -185,7 +185,7 @@ export default drawing({
 - **Boxes that are there in different [states](#lists-states-and-what-scrolls) share a column,** such as "Yes" and a button in its place. When a box isn't there, its column stays.
 - **Code can give the columns:** `Night: text.many` in the head and in each row is a column for [each of its items](code.md#tables).
 - **When there is too little room, words go on in the next line,** and their row gets higher. No column gets narrower than its longest word or than its number. Whatever is still too wide goes to the side, together with its head, and the page stays where it is.
-- **In a row that is only high enough for one line, words stay in one.** So in a long table with `row.many.high(48)`, a column is never narrower than the widest thing that somebody has seen in it.
+- **In a row that is only high enough for one line, words stay in one,** unless the head gives the column a smaller width. So in a long table with `row.many.high(48)`, a column is never narrower than the widest thing that somebody has seen in it.
 - **Rows can also stand in a box that holds some of them,** such as all rows of a day below its name. They line up with all others.
 - **No cell goes over several columns,** and in an app nobody can pull a column wider.
 

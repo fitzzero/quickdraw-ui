@@ -145,6 +145,47 @@ for (const [what, rows] of [
     }
   });
 }
+/** Does something, and says how far the last word of a row was from the end of its column, in the worst of the next pictures. */
+const offEndMeanwhile = (page: Page, word: string, state: Partial<State>): Promise<number> =>
+  page.evaluate(
+    async ([says, to]) => {
+      const row = [...document.querySelectorAll("[role=table] [role=row]")].find((one) =>
+        one.textContent?.includes(says),
+      );
+      const words = [...(row?.querySelectorAll("p,span") ?? [])];
+      const last = words.find(({ textContent }) => textContent === says);
+      const cell = last?.closest("[role=cell]");
+      if (!last || !cell) {
+        throw new Error(`nothing says ${says}`);
+      }
+      const { app } = window as unknown as Hatch;
+      const [before, first] = [cell.getBoundingClientRect().right, last.getBoundingClientRect()];
+      const far = before - first.right;
+      app.set(() => to);
+      let worst = 0;
+      for (let k = 0; k < 24; k++) {
+        await new Promise((then) => {
+          requestAnimationFrame(then);
+        });
+        const [end, now] = [cell, last].map((one) => one.getBoundingClientRect().right);
+        worst = Math.max(worst, Math.abs((end ?? 0) - (now ?? 0) - far));
+      }
+      // Without that, nobody would have seen anything.
+      return Math.abs(cell.getBoundingClientRect().right - before) > 100 ? worst : Number.NaN;
+    },
+    [word, state] as const,
+  );
+test("words at the end of a column stay there in every picture when it gets wider, and more comes above the table", async ({
+  page,
+}) => {
+  const tagged = rowsOf(4).map((one) => ({ ...one, says: `Red Blue Last${one.id}` }));
+  await open(page, DESK, { above: 2, isTagged: true, rows: tagged, weeks: WEEKS.slice(0, 2) });
+  // Another row says so much that the column gets wider.
+  const wide = tagged.map((one) =>
+    one.id === 3 ? { ...one, says: `${one.says} and some more words that need their room` } : one,
+  );
+  expect(await offEndMeanwhile(page, "Last1", { above: 5, rows: wide })).toBeLessThan(NOTHING);
+});
 test("whoever writes into a row that goes elsewhere by that goes along, and stays at their column", async ({
   page,
 }) => {

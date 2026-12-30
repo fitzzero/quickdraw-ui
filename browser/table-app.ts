@@ -1,5 +1,15 @@
 // The app for table-still.spec.ts: a long page with a table further down, whose columns come from code.
-import { drawing, each, field, fill, row, screen, table, text } from "@fitzzero/quickdraw-ui/draw";
+import {
+  box,
+  drawing,
+  each,
+  field,
+  fill,
+  row,
+  screen,
+  table,
+  text,
+} from "@fitzzero/quickdraw-ui/draw";
 import type { Setter } from "@fitzzero/quickdraw-ui/engine";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
@@ -13,6 +23,7 @@ const Drawing = drawing({
       Run: row.many(cells),
       "Low run": row.many.high(40)(cells),
       "Open run": row.many({ ...cells, Says: field("Says") }),
+      "Tagged run": row.many({ ...cells, Says: row({ Space: box.rest, Tag: text.many }) }),
     }),
   }),
 });
@@ -21,6 +32,8 @@ export interface State {
   readonly above: number;
   /** All rows are equally high then. So a page only has some of them, when there are many. */
   readonly isLow: boolean;
+  /** What they say stands at the end of its column, each word by itself. */
+  readonly isTagged: boolean;
   /** Somebody can write into them, and they stand in the order of what is written there. */
   readonly isOpen: boolean;
   readonly rows: readonly { readonly id: number; readonly who: string; readonly says: string }[];
@@ -31,7 +44,10 @@ export interface TableApp {
   readonly set: Setter<State>;
 }
 
-const start: State = { above: 60, isLow: false, isOpen: false, rows: [], weeks: [] };
+const start: State = {
+  ...{ above: 60, isLow: false, isOpen: false, isTagged: false },
+  ...{ rows: [], weeks: [] },
+};
 const Run = ({ who, says }: State["rows"][number], weeks: State["weeks"]) => ({
   Who: who,
   When: each(weeks, (week) => `${who.length} in ${week}`),
@@ -47,12 +63,20 @@ play(
       Object.assign(window, { app: { set } satisfies TableApp });
       return () => undefined;
     },
-    show: ({ above, isLow, isOpen, rows, weeks }: State, set: Setter<State>) =>
+    show: ({ above, isLow, isOpen, isTagged, rows, weeks }: State, set: Setter<State>) =>
       fill(Drawing, "Page", {
         Above: Array.from({ length: above }, (_, k) => `Line ${k + 1}`).join("\n"),
         Week: each(weeks, (week) => week),
-        Run: each(isLow || isOpen ? [] : rows, Run, weeks),
+        Run: each(isLow || isOpen || isTagged ? [] : rows, Run, weeks),
         "Low run": each(isLow ? rows : [], Run, weeks),
+        "Tagged run": each(
+          isTagged ? rows : [],
+          ({ says, ...one }, all) => ({
+            ...{ Who: Run({ says, ...one }, all).Who, When: Run({ says, ...one }, all).When },
+            Tag: each(says.split(" "), (word) => word),
+          }),
+          weeks,
+        ),
         "Open run": each(
           isOpen ? sorted(rows) : [],
           ({ id, who, says }, all) => ({

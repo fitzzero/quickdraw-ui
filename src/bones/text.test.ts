@@ -96,6 +96,17 @@ it.each<[line: string, left: string, wrong?: string]>([
     "`scrolls from the end` is left out: it contradicts what this line says before",
   ],
   ["Wifi: switch, on, enabled", "Wifi: switch, on"],
+  [
+    "Runs: table, column",
+    "Runs: table",
+    "`column` is left out: it contradicts what this line says before",
+  ],
+  ["Runs: column, table", "Runs", "`table` is left out: it contradicts what this line says before"],
+  [
+    "Runs: row, column",
+    "Runs: row",
+    "`column` is left out: it contradicts what this line says before",
+  ],
   ["Wifi: disabled, on, switch", "Wifi: switch, on, disabled"],
   // Whoever says that a button is off means that nobody can press it.
   [

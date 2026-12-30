@@ -172,7 +172,8 @@ class Layout extends Widths {
     node.high = high;
     stand(part, cell.at, { x: left, y: top, wide, high });
     if (cell.table) {
-      this.inside(node, () => this.placeDown(node, isSet));
+      // It scrolls sideways, so it's as high as its room, whoever says that. Its head keeps its height then, and only the rest gives way.
+      this.inside(node, () => this.placeDown(node, true));
     } else if (isInColumns(cell)) {
       this.placeInColumns(node, isSet);
     } else if (cell.along === 0) {

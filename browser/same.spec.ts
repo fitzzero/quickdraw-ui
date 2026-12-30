@@ -19,6 +19,8 @@ for (const [what, asked] of [
   ["200 random screens with a menu at any of their boxes", "screens=0&menus=200&tables=0"],
   // Each by what the browser has measured, by our own layout alone, and as a build writes it, before its code comes.
   ["300 random tables", "screens=0&menus=0&tables=300"],
+  // In a row that is too low for it, it stands at the bottom, and a box in its head scrolls as well.
+  ["one more of the tables", "screens=0&menus=0&tables=1&from=21191"],
   ["150 random tables in letters twice as large", "screens=0&menus=0&tables=150&letters=2"],
   // Then boxes grow, and rows go on in new lines. The last ones have a list in a row, and beside it a column in the middle.
   [
