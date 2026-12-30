@@ -7,27 +7,15 @@ import type { Screen } from "@fitzzero/quickdraw-ui/engine";
 import { bones as board, inDark, inLight, larger, type Skin } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
 import YourChats from "../../drawings/your-chats";
-import { contrastsIn, hideWords, showWords, type Words } from "./contrast";
-import { findRoom, type Names, namesOn } from "./room";
+import { type Hatch, hatchOn, lookIn } from "./hatch";
+import { namesOn } from "./room";
 import { chatsWith, startWith, type State } from "./screen";
 import { forSwitch, switchTo } from "./switch";
 
-/** For the checks of a look and for the browser tests, so that they needn't load all of this for each picture. */
-export interface Hatch {
-  /** Lets the browser draw the page, or the engine again. */
-  readonly setPlain: (isPlain: boolean) => void;
-  /** Another look, by the name of its file, with words that are so much larger. */
-  readonly dress: (file: string, larger: number) => Promise<void>;
-  /** Whether the look that is on has colors of its own for the night. */
-  readonly hasNight: () => boolean;
+/** For the checks of a look and for the browser tests. */
+export interface GardenHatch extends Hatch {
   /** The page as somebody finds it after they did something. */
   readonly put: (state: Partial<State>) => void;
-  /** The name of each box, by the class of its element. */
-  readonly names: () => Names;
-  readonly findRoom: () => ReturnType<typeof findRoom>;
-  readonly hideWords: (asks: readonly string[]) => readonly Words[];
-  readonly showWords: () => void;
-  readonly contrastsIn: typeof contrastsIn;
 }
 
 const asked = new URLSearchParams(location.search);
@@ -36,14 +24,9 @@ const COUNT = Number(asked.get("count") ?? 24);
 const first = asked.get("look") ?? "bones";
 const files = FOUR.includes(first) ? FOUR : [...FOUR, first];
 
-/** Every file in garden/ is a look, so whoever adds one tells nobody. The board's own ink is one, too. */
-const load = async (file: string): Promise<Skin> => {
-  if (file === "board") {
-    return board;
-  }
-  const { default: look } = (await import(`../../garden/${file}.ts`)) as { default: Skin };
-  return look;
-};
+/** The board's own ink is a look, too. */
+const load = (file: string): Promise<Skin> =>
+  file === "board" ? Promise.resolve(board) : lookIn(file);
 
 type Place = readonly [x: number, y: number];
 /** With a key, it's the middle of the button that has the focus. */
@@ -59,7 +42,7 @@ const hex = (color: number): string => `#${color.toString(16).padStart(8, "0")}`
 
 const narrow = matchMedia("(max-width: 800px)");
 /** The size of the window decides whether it's the page of a phone. */
-let put: Hatch["put"] = () => undefined;
+let put: GardenHatch["put"] = () => undefined;
 const follow: NonNullable<Screen<State>["follow"]> = (set) => {
   const fresh = startWith(COUNT);
   put = (state) => set(({ isNarrow }) => ({ ...fresh, isNarrow, ...state }));
@@ -125,11 +108,10 @@ async function start(root: HTMLElement, bar: HTMLElement): Promise<void> {
       pick(Number(key) - 1);
     }
   });
-  const names = (): Names =>
-    namesOn(YourChats, narrow.matches ? "Your chats phone" : "Your chats", on);
-  const hatch: Hatch = {
+  const screen = (): string => (narrow.matches ? "Your chats phone" : "Your chats");
+  const hatch: GardenHatch = {
     setPlain: (isPlain) => [page, choice].forEach((one) => one.setPlain(isPlain)),
-    dress: async (file, by) => {
+    dress: async (file, by = 1) => {
       const look = larger(await load(file), by);
       if (!choices.includes(look.name)) {
         // One that isn't among the four has the fifth place on the switch.
@@ -139,10 +121,7 @@ async function start(root: HTMLElement, bar: HTMLElement): Promise<void> {
     },
     hasNight: () => on.dark !== undefined,
     put: (state) => put(state),
-    names,
-    findRoom: () => findRoom(root, names()),
-    hideWords: (asks) => hideWords(root, asks),
-    ...{ showWords, contrastsIn },
+    ...hatchOn(root, () => namesOn(YourChats, screen(), on)),
   };
   Object.assign(window, hatch);
 }

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
+    />
+    <meta name="text-scale" content="scale" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Parts to take</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        overscroll-behavior: none;
+      }
+      /* An iPhone says in a font of its own how large somebody wants their letters. */
+      @supports (-webkit-touch-callout: none) {
+        html {
+          font: -apple-system-body;
+        }
+      }
+      body {
+        display: grid;
+        grid-template: 100dvh / 15rem 1fr;
+        background: light-dark(#ebe8e1, #0a0b0d);
+      }
+      #app,
+      #code {
+        grid-area: 1 / 2;
+        min-width: 0;
+        min-height: 0;
+      }
+      /* What is drawn for a phone stands on a desk as it does there. */
+      #app.phone {
+        justify-self: center;
+        width: min(100%, 30rem);
+      }
+      /* A part without any height can't be laid out. So what one doesn't see only gets out of sight. */
+      body > [hidden] {
+        display: block;
+        visibility: hidden;
+      }
+      @media (max-width: 50em) {
+        body {
+          grid-template: 7.5rem 1fr / 100%;
+          height: 100dvh;
+        }
+        #app,
+        #code {
+          grid-area: 2 / 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav id="list" aria-label="Parts"></nav>
+    <div id="app"></div>
+    <div id="code" hidden></div>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

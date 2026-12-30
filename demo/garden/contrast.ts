@@ -1,5 +1,7 @@
-// How easy the words of the page are to read right now. It takes a picture without words, looks at every pixel behind
-// each of them, and the worst one counts. So shadows, light and everything see-through are in there as well.
+// How easy the words of the page are to read right now, and how well one sees its switches. It takes a picture without
+// words, looks at every pixel behind each of them, and the worst one counts. So shadows, light and everything see-through
+// are in there as well.
+import { SWITCH } from "#skin/skin";
 import type { FieldElement } from "#web/focus";
 
 /** A part of a line of words. */
@@ -150,18 +152,27 @@ function seenOf(element: Element, line: Around): readonly Around[] {
     .map((from) => ({ left: from, top, right: from + PART, bottom }));
 }
 
-/** Finds out about each of these words from a picture without them, in letters. */
-export async function contrastsIn(
-  picture: string,
-  words: readonly Words[],
-): Promise<readonly Contrast[]> {
+/** All pixels of a picture, each with its red in the last byte. `scale` is how many there are for one of the page. */
+interface Photo {
+  readonly pixels: Uint32Array;
+  readonly width: number;
+  readonly scale: number;
+}
+/** Reads a picture that has come in letters. */
+async function photoOf(picture: string): Promise<Photo> {
   const bytes = Uint8Array.from(atob(picture), (letter) => letter.charCodeAt(0));
   const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
   const { data, width } = penFor(image.width, image.height, image).getImageData(
     ...[0, 0, image.width, image.height],
   );
-  const pixels = new Uint32Array(data.buffer);
-  const scale = image.width / innerWidth;
+  return { pixels: new Uint32Array(data.buffer), width, scale: image.width / innerWidth };
+}
+/** Finds out about each of these words from a picture without them, in letters. */
+export async function contrastsIn(
+  picture: string,
+  words: readonly Words[],
+): Promise<readonly Contrast[]> {
+  const { pixels, width, scale } = await photoOf(picture);
   return words.map(({ id, ink, at }) => {
     const colors = new Set<number>();
     for (const { left, top, right, bottom } of at) {
@@ -177,6 +188,35 @@ export async function contrastsIn(
     return { id, ...all.reduce((worst, one) => (one.by < worst.by ? one : worst), start) };
   });
 }
+/** So far above a switch, one sees what it lies on. */
+const ABOVE = 3;
+/**
+ * How well one sees the switches that somebody can turn, from the same picture: the knob of each on its track, and the track
+ * or its edge on the page. Without both, nobody knows whether it's on. So the one that is worse counts.
+ */
+export async function switchesIn(root: HTMLElement, picture: string): Promise<readonly Contrast[]> {
+  const { pixels, width, scale } = await photoOf(picture);
+  const at = (x: number, y: number): number =>
+    pixels[Math.floor(y * scale) * width + Math.floor(x * scale)] ?? 0;
+  const all = [...root.querySelectorAll("[role=switch]:enabled")];
+  return all
+    .filter((one) => one.checkVisibility())
+    .map((one) => {
+      const { left, top, height } = one.getBoundingClientRect();
+      const [middle, half] = [top + height / 2, SWITCH.high / 2];
+      const sides = [left + half, left + SWITCH.wide - half];
+      const [empty = 0, knob = 0] = one.ariaChecked === "true" ? sides : [...sides].reverse();
+      const page = at(empty, middle - half - ABOVE);
+      const track = Array.from({ length: half }, (_, k) => at(empty, middle - half + k));
+      const onPage = track.map((color) => contrastOf(inkOf(color), page));
+      const best = onPage.reduce((most, next) => (next.by > most.by ? next : most));
+      const onTrack = contrastOf(inkOf(at(knob, middle)), at(empty, middle));
+      return { id: one.className, ...(onTrack.by < best.by ? onTrack : best) };
+    });
+}
+const inkOf = (pixel: number): readonly number[] => [
+  ...[pixel & 255, (pixel >> 8) & 255, (pixel >> 16) & 255, 255],
+];
 /** `behind` is a pixel, with its red in the last byte. */
 function contrastOf(ink: readonly number[], behind: number): Omit<Contrast, "id"> {
   const below = [behind & 255, (behind >> 8) & 255, (behind >> 16) & 255];
