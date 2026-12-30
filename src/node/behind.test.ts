@@ -1,8 +1,14 @@
 // The app's own server behind ours, with two real servers.
 import { once } from "node:events";
-import { createServer, type IncomingMessage, request as ask, type Server } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  request as ask,
+  type Server,
+  type ServerResponse,
+} from "node:http";
 import { type AddressInfo, connect, type Socket } from "node:net";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { behind } from "#node/behind";
 
 const listen = async (server: Server, port = 0): Promise<number> => {
@@ -182,6 +188,57 @@ it("a GET waits for a server that starts again, and whatever somebody sends goes
   expect((await get).text).toBe("[1]");
   end(theirs);
   expect(await says("GET", "/api/dishes")).toMatchObject({ status: 502, text: "ours: away" });
+});
+describe("a server that answers before it has read everything", () => {
+  /** More than any line takes at once. */
+  const MUCH = "0123456789".repeat(400_000);
+  const instead = async (
+    listener: (request: IncomingMessage, response: ServerResponse) => void,
+  ) => {
+    end(theirs);
+    theirs = createServer(listener);
+    await listen(theirs, at);
+  };
+  it("still says why, also when it closes its line right after that", async () => {
+    const closes: readonly ((request: IncomingMessage, response: ServerResponse) => void)[] = [
+      (_, response) => response.writeHead(413, { connection: "close" }).end("too much"),
+      ({ socket }, response) =>
+        response.writeHead(413, { connection: "close" }).end("too much", () => socket.destroy()),
+      ({ socket }, response) =>
+        response
+          .writeHead(413, { connection: "close" })
+          .end("too much", () => socket.resetAndDestroy()),
+      // And one that reads on.
+      (request, response) => {
+        request.resume();
+        response.writeHead(413).end("too much");
+      },
+    ];
+    for (const listener of closes) {
+      await instead(listener);
+      expect(await says("POST", "/up", {}, MUCH)).toMatchObject({ status: 413, text: "too much" });
+    }
+    // One that says nothing at all is away.
+    await instead(({ socket }) => socket.destroy());
+    expect(await says("POST", "/up", {}, MUCH)).toMatchObject({ status: 502, text: "ours: away" });
+  });
+  it("can also begin its answer and read on, and gets all of it", async () => {
+    await instead((request, response) => {
+      let size = 0;
+      response.writeHead(200).write("reads… ");
+      request.on("data", (part: Buffer) => (size += part.length));
+      request.on("end", () => response.end(`${size}`));
+    });
+    expect((await says("POST", "/up", {}, MUCH)).text).toBe(`reads… ${MUCH.length}`);
+  });
+});
+it("says who has asked, behind all those that somebody has said before", async () => {
+  await says("GET", "/x");
+  await says("GET", "/x", { "x-forwarded-for": "203.0.113.7, 10.0.0.1" });
+  await line("/socket", "echo:", "ping");
+  expect(heard.map(({ headers }) => headers["x-forwarded-for"])).toEqual([
+    ...["127.0.0.1", "203.0.113.7, 10.0.0.1, 127.0.0.1", "127.0.0.1"],
+  ]);
 });
 
 /** Says this on a line that stays open, and gives back what comes until this is in it, or until the line ends. */

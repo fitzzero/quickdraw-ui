@@ -6,7 +6,7 @@ import {
   request as ask,
   type ServerResponse,
 } from "node:http";
-import type { Duplex } from "node:stream";
+import { type Duplex, Transform } from "node:stream";
 
 type Headers = IncomingMessage["headers"];
 /** What only counts for the line between two of them (RFC 9110, 7.6.1). */
@@ -19,8 +19,41 @@ function onward(headers: Headers): Headers {
   return Object.fromEntries(Object.entries(headers).filter(([name]) => !own.has(name)));
 }
 
+/** Who has asked, behind all those that somebody in front of us has said already. Without that, a server takes all people for one. */
+function askersOf({ headers, socket }: IncomingMessage): string {
+  // On a line of version 6, a number of version 4 has this before it.
+  const own = (socket.remoteAddress ?? "").replace(/^::ffff:/, "");
+  return [headers["x-forwarded-for"], own].filter(Boolean).join(", ");
+}
+/**
+ * Hands on what somebody sends. That server can say no before it has read all of it, as with 413, and then it closes its line. The next piece
+ * would break that line, and the answer would be gone with it. So each piece waits until all that has come back by then is read.
+ */
+function sendOn(request: IncomingMessage, asked: ClientRequest): void {
+  const waits = new Transform({
+    // In between these two, Node reads whatever is there.
+    transform: (part, _, then) => void setImmediate(() => setImmediate(then, undefined, part)),
+  });
+  request.pipe(waits).pipe(asked);
+  const stop = (): void => {
+    waits.unpipe(asked);
+    request.unpipe(waits);
+    // Whoever sends it only reads the answer once all of that has gone somewhere.
+    request.resume();
+  };
+  asked.once("response", (answer: IncomingMessage) => {
+    // Another answer can begin while that server still reads.
+    answer.once("end", stop);
+    if ((answer.statusCode ?? 0) >= 400) {
+      stop();
+    }
+  });
+}
+
 /** Whether somebody has answered. With "nothing", that server has nothing there, and with "away", there's none. */
 export type Became = "answered" | "nothing" | "away";
+/** What somebody reads then. */
+export const AWAY = "Nothing answers there. Is the app's own server running?";
 export interface Behind {
   /** Hands a request on. With `isOurs`, a 404 of that server is no answer, because the app has one of its own. */
   readonly answer: (
@@ -37,16 +70,19 @@ const [PATIENCE, PAUSE] = [5000, 100];
 export function behind(address: URL, patience = PATIENCE): Behind {
   // In brackets, a number of version 6 is only part of an address.
   const hostname = address.hostname.replace(/^\[|\]$/g, "");
-  const to = ({ method, url, headers }: IncomingMessage, more: Headers = {}): ClientRequest =>
-    ask({
+  const to = (request: IncomingMessage, more: Headers = {}): ClientRequest => {
+    const { method, url, headers } = request;
+    return ask({
       ...{ hostname, port: address.port || 80, method, path: url },
       // One that has been kept from before would break when that server starts again.
       agent: false,
       headers: {
         // The name that somebody has opened stays, or a server that compares it with `Origin` refuses its own pages.
         ...{ "x-forwarded-host": headers.host, ...onward(headers), ...more },
+        "x-forwarded-for": askersOf(request),
       },
     });
+  };
   return {
     answer: (request, response, isOurs) =>
       new Promise((then) => {
@@ -83,7 +119,7 @@ export function behind(address: URL, patience = PATIENCE): Behind {
           if (isAgain) {
             asked.end();
           } else {
-            request.pipe(asked);
+            sendOn(request, asked);
           }
         };
         go();

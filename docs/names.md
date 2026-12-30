@@ -174,6 +174,7 @@ What an app can import, and through which door. The door is what stands behind t
 /lab        statesAsText    function
 /marks      marked          function
 /marks      Words           type
+/node       serve           function
 /scene      Plot            type
 /scene      scene           function
 /scene      Scene           type
