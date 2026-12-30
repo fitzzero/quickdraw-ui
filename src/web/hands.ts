@@ -252,7 +252,8 @@ export class Hands {
     }
     // Enter and Space press nowhere, and neither does a screen reader. By a label, Safari says the same.
     tops.isByKey = detail === 0 && target !== labelled;
-    this.labelled = usedAt(target);
+    const used = usedAt(target);
+    this.labelled = used?.contains(target) ? undefined : used;
     const front = tops.front();
     const before = front && tops.openedBy(front);
     // With the mouse, somebody can mark words in a row. That's no press.
