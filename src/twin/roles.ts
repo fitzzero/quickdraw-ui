@@ -44,8 +44,11 @@ export function roleOf(cell: Cell): string | undefined {
 export function sortOf({ given }: Part, { at, column }: Cell): Said {
   const { sorted } = handsOf(given[at]);
   const ways = { up: "ascending", down: "descending" };
-  return { "aria-sort": column?.isHead && sorted ? ways[sorted] : undefined };
+  return column?.isHead ? { "aria-sort": sorted && ways[sorted] } : {};
 }
+/** Whether another element around a box has its role: its cell, or the row of a list that it is. */
+export const isInCell = (cell: Cell): boolean =>
+  cell.up < 0 || cell.column?.isShared === true || isWrapped(cell);
 /** Whether a row is the one that somebody has chosen. In a table, one hears that it's selected. */
 function chosenOf(part: Part, cell: Cell): Said {
   const is = cell.box.kind === undefined && isOn(cell, part.given[cell.at]) ? "true" : undefined;
@@ -94,19 +97,21 @@ function tableSays(part: Part, cell: Cell): Said {
   };
 }
 /** All that a box says about the rows of a table: as the table itself, or as one of them. */
-export const rowsSay = (part: Part, cell: Cell): Said => {
-  const index = cell.lined && cell.up >= 0 ? indexOf(part, cell) : undefined;
-  return {
-    ...(cell.table && tableSays(part, cell)),
-    ...chosenOf(part, cell),
-    ...(cell.lined && { "aria-rowindex": index === undefined ? undefined : String(index) }),
-  };
-};
+export const rowsSay = (part: Part, cell: Cell): Said => ({
+  ...(cell.table && tableSays(part, cell)),
+  ...chosenOf(part, cell),
+  ...(isInCell(cell) ? {} : sortOf(part, cell)),
+  // For the rows of a list, their list knows it.
+  ...(cell.lined && cell.up >= 0 && { "aria-rowindex": indexOf(part, cell)?.toString() }),
+});
 /** What the element around a row of a list says, when that stands in a table. Its row says the rest itself. */
-export const outsideIn = ({ number }: Part, list: Cell, count: number): Said =>
+const outsideIn = (row: Part, list: Cell, count: number): Said =>
   list.column
-    ? { role: cellRole(list), style: `${NTH}:${number}` }
-    : { "data-nth": isLong(list, count) ? String(number + 1) : undefined };
+    ? {
+        ...{ role: cellRole(list), style: `${NTH}:${row.number}` },
+        ...sortOf(row, row.list.cells[0] as Cell),
+      }
+    : { "data-nth": isLong(list, count) ? String(row.number + 1) : undefined };
 /** Whether the rows of a list are those of a table, or stand in its columns. */
 export const isLinedUp = ({ rows, column }: Cell): boolean => {
   const [first] = rows?.cells ?? [];

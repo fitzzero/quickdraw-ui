@@ -14,7 +14,7 @@ import type { Color, Off, Skin } from "#skin/skin";
 import { css } from "#twin/color";
 import { cellsOf, hasFaces, sheetOf } from "#twin/css";
 import { hintOf, ITSELF, offOf } from "#twin/off";
-import { SHOWS } from "#twin/shown";
+import { CHOSEN, SHOWS } from "#twin/shown";
 
 const px = (size: number): string => `${size}px`;
 const rule = (where: string, says: readonly string[]): string =>
@@ -163,10 +163,11 @@ const inState = ({ look: { line } }: Cell, { fill, edge, ink }: Off): string[] =
 ];
 /** Another box that somebody can press. While they press something in it, only that one looks like it. */
 const pressRule = (me: string, cell: Cell): string => {
-  const { fill, pressed } = cell.look;
+  const { fill, pressed, on } = cell.look;
   const others = cell.holdsUsed ? ITSELF : "";
   return canBePressed(cell) && pressed !== fill
-    ? rule(`${me}[data-press]:active${others}`, [`background:${css(pressed)}`])
+    ? rule(`${me}[data-press]:active${others}`, [`background:${css(pressed)}`]) +
+        rule(`${me}:is(${CHOSEN})`, inState(cell, on))
     : "";
 };
 /** A toggle has no box around it, only its switch and its words. */

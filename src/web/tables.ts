@@ -23,7 +23,7 @@ import {
   TRACKS,
   WANTS,
 } from "#twin/table";
-import { indexOf, rowsSay, sortOf } from "#twin/roles";
+import { indexOf, isInCell, rowsSay, sortOf } from "#twin/roles";
 import { barOf } from "#web/bar";
 import { setAll } from "#web/rows";
 import type { Twin } from "#web/twin";
@@ -90,9 +90,9 @@ export class Tables {
       setAll(this.twin.elementAt(row, rows ? 0 : at), { "aria-rowindex": nth });
     }
   }
-  /** Which way the rows are sorted by a column, the cell around what stands in its head says. */
+  /** Which way the rows are sorted by a column, the cell around its head says, unless that is one itself. */
   sort(part: Part, cell: Cell, { parentElement: outside }: Element): void {
-    if (cell.column?.isHead && outside) {
+    if (outside && isInCell(cell)) {
       setAll(outside, sortOf(part, cell));
     }
   }

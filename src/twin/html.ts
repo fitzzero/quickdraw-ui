@@ -29,7 +29,7 @@ import {
   rowsSay,
   sortOf,
 } from "#twin/roles";
-import { heightsIn, type RowsAt, sharedIn, slotsOf } from "#twin/table";
+import { canSort, heightsIn, type RowsAt, sharedIn, slotsOf, SORTED } from "#twin/table";
 
 export { indexOf, listNameOf, placeOf } from "#twin/roles";
 
@@ -287,7 +287,10 @@ export function imageOf(part: Part, cell: Cell): Attributes | undefined {
         src,
       };
 }
-/** Where boxes share the rest or scroll, what is inside of them stands a step further in. `style` is for a table's own. */
+/**
+ * Where boxes share the rest or scroll, what is inside of them stands a step further in, and so do the words in the head of a
+ * column. `style` is for a table's own.
+ */
 function wrap(cell: Cell, inside: string, style?: string): string {
   if (isScroller(cell)) {
     const { name, scrolls } = cell.box;
@@ -300,7 +303,7 @@ function wrap(cell: Cell, inside: string, style?: string): string {
     const own = written({ class: "in", ...(cell.table && { style }) });
     return `<div${written(about)}><div${own}>${inside}</div></div>`;
   }
-  if (!cell.isShared || (!cell.holds && cell.box.kind === "field")) {
+  if (!canSort(cell) && (!cell.isShared || (!cell.holds && cell.box.kind === "field"))) {
     return inside;
   }
   const tag = cell.holds ? "div" : "span";
@@ -439,8 +442,9 @@ export const canChange = ({ needed, box }: Cell): boolean =>
 export function saidOf(part: Part, cell: Cell): Attributes {
   const { at, box, holds } = cell;
   const [says = "", name] = [part.words[at], heardName(part, cell)];
+  const sign = canSort(cell) ? { [SORTED]: handsOf(part.given[at]).sorted } : {};
   if (!isUsed(box.kind)) {
-    return pressOf(part, cell, says, name);
+    return { ...pressOf(part, cell, says, name), ...sign };
   }
   // Without words, the name of the box is better than nothing in a field, also for whoever sees it.
   const hint = says.trim() === "" ? box.name : says;
@@ -448,6 +452,7 @@ export function saidOf(part: Part, cell: Cell): Attributes {
   return {
     ...usedOf(part, cell, hint, name),
     ...labelIf(box.kind === "field" || !isTold, name),
+    ...sign,
   };
 }
 /** Whether the menu of a button is open, and which one that is. The drawing says that it belongs to it. */

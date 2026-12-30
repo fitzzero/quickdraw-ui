@@ -23,7 +23,7 @@ import {
 import { type Letters, type Skin, SWITCH } from "#skin/skin";
 import { standRules } from "#twin/beside";
 import { longRow, placeIn } from "#twin/room";
-import { flowInRow, sharedRules, tableRules } from "#twin/table";
+import { canSort, flowInRow, sharedRules, signRules, tableRules } from "#twin/table";
 import { HIGH, SHOWS } from "#twin/shown";
 
 const px = (size: number): string => `${size}px`;
@@ -68,6 +68,7 @@ export const sizes = (page: Page): string =>
         sizesOf(cell, around) +
         (cell.table ? tableRules(list, cell) : "") +
         (cell.lined ? sharedRules(list, cell) : "") +
+        (canSort(cell) ? signRules(`.b${cell.id}`, cell) : "") +
         (cell.stands ? standRules(`.b${cell.id}`, list, cell) : "") +
         nameRule(`.b${cell.id}`, cell, page.skin),
     ),

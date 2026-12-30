@@ -4,6 +4,7 @@ import type { Part } from "#engine/given";
 import type { Ruler } from "#engine/layout";
 import { type Cell, scrollerOf } from "#engine/page";
 import { fontOf } from "#twin/css";
+import { BEFORE_SIGN, signOf } from "#twin/table";
 import { barOf } from "#web/bar";
 import { inContext, RIGHT_TO_LEFT } from "#web/context";
 import { hasCursor } from "#web/focus";
@@ -27,6 +28,8 @@ export interface Lines {
   /** A line ended because there was no more room, and not because the words say so. */
   readonly isBroken: boolean;
   readonly isRtl: boolean;
+  /** What stands behind the last word, and how far from it. It takes no room, so nobody has to lay it out. */
+  readonly sign?: { readonly says: string; readonly far: number };
 }
 const NONE: Lines = { words: "", lines: [], isBroken: false, isRtl: false };
 
@@ -75,7 +78,12 @@ export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
     return isRoundedUp ? Math.ceil(wide * 64 - 0.01) / 64 : wide;
   };
   return {
-    linesOf,
+    linesOf: (part, at) => {
+      const [all, cell] = [linesOf(part, at), part.list.cells[at] as Cell];
+      const sign = signOf(part, cell);
+      const { size } = cell.look.words;
+      return sign ? { ...all, sign: { says: sign, far: size * BEFORE_SIGN } } : all;
+    },
     placeOf: (at) => flat(() => placeAt(twin, twin.part, at)),
     known: new WeakMap(),
     wide: (part, at) => (knownOf(part, at).wide ??= wideOf(part, at)),

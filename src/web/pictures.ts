@@ -181,17 +181,21 @@ export class Pictures {
     shapes.picture(rect, { ...piece, wide }, place, mask);
   }
 
-  /** Puts lines below each other, the first one in this spot. */
+  /** Puts lines below each other, the first one in this spot. A sign stands behind the last word, to where one reads. */
   putLines(
-    { words, lines, isRtl }: Lines,
+    { words, lines, isRtl, sign }: Lines,
     { letters, ink }: Pick<Words, "letters" | "ink">,
     { x, y, place }: Spot,
     shapes: Shapes,
   ): void {
-    for (const [k, { from, to, cuts, x: left }] of lines.entries()) {
+    for (const [k, { from, to, cuts, x: left, wide }] of lines.entries()) {
       const said = cuts ? words.slice(from, to) : inContext(words, from, to, isRtl);
       const spot = { x: x + left, y: y + k * letters.line, place };
       this.put({ words: said, letters, ink, isRtl, cuts }, spot, shapes);
+      if (sign && k === lines.length - 1) {
+        const by = isRtl ? -sign.far - this.wideOf(sign.says, letters) : wide + sign.far;
+        this.put({ words: sign.says, letters, ink }, { ...spot, x: spot.x + by }, shapes);
+      }
     }
   }
   /** Puts a picture on the list, on exactly the pixels that its box has. */

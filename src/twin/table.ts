@@ -7,8 +7,16 @@
 // some browsers would count twice.
 import type { Sits } from "#bones/place";
 import { type Measured, type Says, saysOf, spanOf, startOf, tellersIn } from "#engine/columns";
-import type { Part } from "#engine/given";
-import { type Cell, type Cells, isHollow, isLifted, isScroller, scrollsDown } from "#engine/page";
+import { handsOf, type Part } from "#engine/given";
+import {
+  type Cell,
+  type Cells,
+  isHollow,
+  isLifted,
+  isScroller,
+  scrollsDown,
+  showsWords,
+} from "#engine/page";
 import { edgesOf, hasBar, NO_ROWS, standingIn, type Stood } from "#engine/table";
 
 const px = (size: number): string => `${size}px`;
@@ -89,6 +97,39 @@ export const sharedRules = (list: Cells, row: Cell): string =>
       ),
     )
     .join("");
+
+// --- by which column the rows are sorted
+
+/**
+ * Whether the head of a column can show that. The sign stands right behind its words, so it needs some. One that holds other
+ * boxes draws that itself, however it likes.
+ */
+export const canSort = (cell: Cell): boolean => cell.column?.isHead === true && showsWords(cell);
+const SIGNS = { up: "↑", down: "↓" };
+/** The sign for the way in which code says that the rows are sorted. */
+export function signOf({ given }: Part, cell: Cell): string | undefined {
+  const { sorted } = handsOf(given[cell.at]);
+  return sorted && canSort(cell) ? SIGNS[sorted] : undefined;
+}
+/** So far from the words it stands, counted in their size. */
+export const BEFORE_SIGN = 0.2;
+/** By this, an element says so. */
+export const SORTED = "data-sorted";
+/** The words stand one step further in for that. The sign takes no room, so nothing moves when another column has it. */
+export function signRules(me: string, { look }: Cell): string {
+  const sign = (which: string): string => `content:"${which}" / ""`;
+  const place = `text-indent:${look.words.size * BEFORE_SIGN}px`;
+  return [
+    rule(`${me}>.in`, "display:block"),
+    rule(
+      `${me}[${SORTED}]>.in::after`,
+      ...[sign(SIGNS.up), "display:inline-block", "width:0", "white-space:nowrap", place],
+    ),
+    rule(`${me}[${SORTED}=down]>.in::after`, sign(SIGNS.down)),
+  ].join("");
+}
+
+// --- the tracks
 
 /** How wide one of the columns is, as a track. */
 type Track = (nth: number) => string;
