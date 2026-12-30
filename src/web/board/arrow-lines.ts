@@ -11,6 +11,10 @@ interface Look {
   readonly color?: Color;
   /** So far from its beginning, and so far before its end, one shall see less of it, in pixels of the board. */
   readonly quiet?: readonly [begin: number, end: number];
+  /** So far from its box it begins, and so far before the other one it ends, in the same pixels. */
+  readonly apart?: readonly [begin: number, end: number];
+  /** So much of all that is drawn so far, from 0 to 1. Its head goes along. */
+  readonly drawn?: number;
 }
 /** So much one still sees there. */
 const QUIET = 0.4;
@@ -21,17 +25,22 @@ const AWAY = 20;
 export const arrowNearOf = (zoom: number): number => Math.min(1, Math.max(0, (zoom - 0.07) / 0.23));
 
 export function drawArrow(over: Over, path: Path, look: Look = {}): void {
-  const { color = over.tint.hand, quiet = [0, 0] } = look;
+  const { color = over.tint.hand, quiet = [0, 0], apart = [0, 0], drawn = 1 } = look;
   const near = arrowNearOf(over.view.zoom);
   const line = look.line === undefined ? 1 + near : 1.75 + (look.line - 1.75) * near;
   const headSize = look.line === undefined ? 3.5 + 4.5 * near : 5 + 3 * near;
   const roundSize = 3 + 3 * near;
   const [begin, end] = quiet;
   const [long, pale] = [longOf(path), faded(color, QUIET)];
-  drawLine(over, partOf(path, 0, begin), line, roundSize, pale);
-  drawLine(over, partOf(path, begin, long - end), line, roundSize, color);
-  drawLine(over, partOf(path, long - end, long), line, roundSize, pale);
-  drawHead(over, path, line, headSize, end > 0 ? pale : color);
+  const [first, last] = [apart[0], long - apart[1]];
+  const tip = first + (last - first) * drawn;
+  const seen = (from: number, to: number): Path =>
+    partOf(path, Math.max(first, from), Math.min(to, tip));
+  drawLine(over, seen(0, begin), line, roundSize, pale);
+  drawLine(over, seen(begin, long - end), line, roundSize, color);
+  drawLine(over, seen(long - end, long), line, roundSize, pale);
+  const isPale = tip < begin || tip > long - end;
+  drawHead(over, tip < long ? seen(0, long) : path, line, headSize, isPale ? pale : color);
 }
 function drawLine(over: Over, path: Path, line: number, roundSize: number, color: Color): void {
   const way = path.map((point) => onPane(over.view, over.pane, point));

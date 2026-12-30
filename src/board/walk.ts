@@ -44,6 +44,8 @@ export interface Moment {
   readonly isSaid: boolean;
   /** What the view looks at, by address. When no step has said so, it's what has come last. */
   readonly looks: readonly string[];
+  /** The one box on a page that it's about, when a step looks at nothing else. It gets a ring. */
+  readonly marks: string | undefined;
 }
 /** The whole board, for the view. */
 export const ALL = "";
@@ -59,11 +61,11 @@ export const endsOf = (name: string): readonly string[] => name.split(" -> ");
  */
 export function momentAt(tree: Tree, steps: readonly Step[], at: number): Moment {
   const { own, firsts } = known(tree, steps);
-  const { says, shows, looks, about, sees } = own[at] ?? BEGINNING;
+  const { says, shows, looks, about, sees, marks } = own[at] ?? BEGINNING;
   const seen = lookingAt(tree, about.flatMap(endsOf));
   let later: ReadonlySet<string> | undefined = undefined;
   return {
-    ...{ says, ...seen, news: shows, isSaid: looks.length > 0, looks: sees },
+    ...{ says, ...seen, news: shows, isSaid: looks.length > 0, looks: sees, marks },
     // It takes the longest, and whoever only wants to know where a step looks mostly needs none of it.
     get later(): ReadonlySet<string> {
       later ??= laterAt(tree, firsts, at, seen.states);
@@ -81,9 +83,13 @@ interface Own {
   readonly about: readonly string[];
   /** What the view looks at. */
   readonly sees: readonly string[];
+  readonly marks: string | undefined;
 }
 /** Before the first step, one sees the whole board. */
-const BEGINNING: Own = { says: "", shows: [], looks: [], about: [], sees: [ALL] };
+const BEGINNING: Own = {
+  ...{ says: "", shows: [], looks: [], about: [] },
+  ...{ sees: [ALL], marks: undefined },
+};
 interface Known {
   readonly tree: Tree;
   readonly own: readonly Own[];
@@ -121,7 +127,13 @@ function ownOf(tree: Tree, { says, shows = [], looks = [] }: Step, before: Own):
     says: says === "" ? before.says : says,
     about: about.length > 0 ? about : before.about,
     sees: own.looks.length > 0 ? own.looks : stillSeen(tree, before.sees, about.flatMap(endsOf)),
+    marks: about.length > 0 ? onlyOne(tree, own.looks) : before.marks,
   };
+}
+/** The box that a step looks at, if it's a single one. A page needs no ring, because the view shows nothing else then. */
+function onlyOne(tree: Tree, looks: readonly string[]): string | undefined {
+  const { path = "" } = (looks.length === 1 && boxNamed(tree, looks[0] ?? "")) || {};
+  return around(path) === "" ? undefined : path;
 }
 
 // --- what a name in a step means

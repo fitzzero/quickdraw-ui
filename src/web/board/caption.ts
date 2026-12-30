@@ -69,8 +69,8 @@ export class Caption {
       }
     });
   }
-  /** Says whether it takes another room than before. */
-  show({ isOn, at, steps, hasLeft, moment }: Walk): boolean {
+  /** Says whether it takes another room than before. `news` is for whoever doesn't see what has come. */
+  show({ isOn, at, steps, hasLeft, moment }: Walk, news: string): boolean {
     const { element, heard, says, every, back, next, count, room } = this;
     const [words, where] = [moment?.says ?? "", `${at + 1} of ${steps.length}`];
     element.hidden = !isOn;
@@ -78,7 +78,7 @@ export class Caption {
       // Whoever has scrolled the last ones begins with the first line again.
       [says.scrollTop, says.textContent] = [0, words];
     }
-    tell(heard, isOn ? `${where}. ${words}` : "");
+    tell(heard, isOn ? [`${where}.`, words, news].filter((one) => one !== "").join(" ") : "");
     tell(count, hasLeft ? `Back to step ${at + 1}` : where);
     turnOff(count, !hasLeft);
     turnOff(back, at === 0);

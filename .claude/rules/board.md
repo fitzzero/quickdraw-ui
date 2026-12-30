@@ -44,7 +44,7 @@ What people do there stands in [docs/by-hand.md](../../docs/by-hand.md), and wha
 
 ## A walk, and "Try"
 
-- **A step of a walk names boxes, and never places, sizes or times.** What one sees there follows from that, once for all windows: `momentAt` says what is there (`src/board/walk.ts`), and `frame` how the view shows it (`src/board/framing.ts`). So whoever asks which states or arrows one sees asks `Surface.playing` first, and nothing of a step is kept anywhere else.
-- **What stands around a board is away during a walk** (`.walks` in `src/web/board/walk-style.ts`). A new bar, sign or panel belongs into that line, and whatever listens to keys looks at `Surface.playing`.
+- **A step of a walk names boxes, and never places, sizes or times.** What one sees there follows from that, once for all windows: `momentAt` says what is there (`src/board/walk.ts`), and `frame` how the view shows it (`src/board/framing.ts`). So whoever asks which states or arrows one sees asks `Surface.playing` first, and `Surface.leading` says how far the ring and a new arrow are in this picture. Nothing of a step is kept anywhere else.
+- **What stands around a board is away during a walk** (`.walks` in `src/web/board/walk-style.ts`), and so is what stands at the edges of boxes (`Ink.isWalk`). A new bar, sign or panel belongs into that line, and whatever listens to keys looks at `Surface.playing`.
 - **While somebody tries a page, the board is away** (`src/web/board/trying.ts`), and lets go of the graphics card. So whatever is new on a board stands inside of `.board`, or it would lie over that page.
 - **A page that somebody tries looks as it does in an app.** What stands around it (`src/web/try/style.ts`) is in the same shadow root, so each rule there names a class of its own, and never a bare `button`. `browser/try-same.spec.ts` compares every computed style.

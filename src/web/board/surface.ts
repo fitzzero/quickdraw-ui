@@ -93,6 +93,15 @@ export interface Playing {
   /** What this step brings, and all that comes with a later one: boxes and arrows, by address and by name. */
   readonly news: readonly string[];
   readonly later: ReadonlySet<string>;
+  /** The one box that it's about, among all others. */
+  readonly marks: string | undefined;
+}
+/** What leads the eye to that, in this very picture: from 0, when it hasn't begun yet, to 1. */
+interface Leading {
+  /** So far the ring has closed around that box. */
+  readonly ring: number;
+  /** So much of this arrow is drawn, from its beginning. */
+  readonly drawnOf: (arrow: string) => number;
 }
 /** Where the view is after so many milliseconds, and how fast. At the end, it's `to` itself. */
 interface Flying {
@@ -171,6 +180,7 @@ export class Surface {
   mayDraw = true;
   /** The step that one is at in the walk through the drawing. Without one, one is on the board. */
   playing: Playing | undefined;
+  leading: Leading = { ring: 1, drawnOf: () => 1 };
   /** An app can have none. */
   talk: Talking | undefined;
   /** How everything looks right now, and how wide words are. */

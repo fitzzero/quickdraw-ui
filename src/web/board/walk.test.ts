@@ -283,6 +283,127 @@ Ben: screen, 390 x 844`;
     expect([surface.camera, isIn(surface, "P1"), walk.hasLeft]).toEqual([undefined, true, false]);
   });
 });
+describe("what leads the eye", () => {
+  const LED = `${TEXT}\nP1.Card.Save -> P2.Card: goes on\nP2.Card -> P3: ends`;
+  const [ONE, TWO] = ["P1.Card.Save -> P2.Card", "P2.Card -> P3"];
+  const steps: readonly Step[] = [
+    { id: "a", n: 1, says: "All.", looks: [""] },
+    { id: "b", n: 2, says: "A card.", looks: ["P1.Card"] },
+    { id: "c", n: 3, says: "More about it." },
+    { id: "d", n: 4, says: "Its button.", looks: ["P1.Card.Save"] },
+    { id: "e", n: 5, says: "Where it leads.", shows: ["P2.Card", ONE, TWO] },
+    { id: "f", n: 6, says: "All of it again.", looks: [""] },
+  ];
+  /** Picture by picture until everything rests: how much there is of the ring and of both arrows. */
+  const watch = ({ walk, pass }: Walked): readonly (readonly number[])[] => {
+    const all = [];
+    do {
+      all.push([walk.ring, walk.drawnOf(ONE), walk.drawnOf(TWO)]);
+    } while (pass(1) > 0);
+    return [...all, [walk.ring, walk.drawnOf(ONE), walk.drawnOf(TWO)]];
+  };
+  /** Whether it only gets more, from nothing to all of it, and not in one go. */
+  const grows = (all: readonly (number | undefined)[]): boolean =>
+    all[0] === 0 &&
+    all.at(-1) === 1 &&
+    all.every((one, k) => k === 0 || (one ?? 0) >= (all[k - 1] ?? 0)) &&
+    new Set(all).size > 8;
+
+  it("is a ring that closes around the one box, while the view arrives", () => {
+    const walked = open(steps, LED);
+    const { surface, walk, pass } = walked;
+    walk.go(0);
+    pass();
+    expect(surface.playing?.marks).toBeUndefined();
+    walk.go(1);
+    expect(surface.playing?.marks).toBe("P1.Card");
+    const rings: number[] = [];
+    while (surface.goal) {
+      rings.push(walk.ring);
+      pass(1);
+    }
+    expect(rings[0]).toBe(0);
+    // It has begun before the view is there, and doesn't end long after that.
+    expect(walk.ring).toBeGreaterThan(0.3);
+    expect(pass()).toBeLessThan(20);
+    expect(walk.ring).toBe(1);
+    // It's still about the same box, so the ring stays. Around another one, it closes anew.
+    walk.go(2);
+    expect([walk.ring, surface.playing?.marks]).toEqual([1, "P1.Card"]);
+    pass();
+    walk.go(3);
+    expect(grows(watch(walked).map(([ring]) => ring))).toBe(true);
+  });
+  it("is an arrow that draws itself once its boxes are open, and then the next one", () => {
+    const walked = open(steps, LED);
+    const { surface, walk, pass } = walked;
+    walk.go(3);
+    pass();
+    walk.go(4);
+    const all = watch(walked);
+    expect([1, 2].map((at) => grows(all.map((one) => one[at])))).toEqual([true, true]);
+    // The second one only begins when the first is there.
+    expect(all.filter(([, one = 0, two = 0]) => two > 0 && one < 1)).toEqual([]);
+    const card = surface.sheetNamed("P2")?.glide;
+    expect(card?.isWaiting).toBe(false);
+    // It's there for whoever comes back to that step, and draws itself again after the one before.
+    walk.go(5);
+    pass();
+    walk.go(4);
+    expect([walk.drawnOf(ONE), walk.drawnOf(TWO)]).toEqual([1, 1]);
+    walk.go(3);
+    pass();
+    walk.go(4);
+    expect([walk.drawnOf(ONE), walk.drawnOf(TWO)]).toEqual([0, 0]);
+    // Whoever goes on meanwhile has all of it.
+    pass(3);
+    walk.go(5);
+    expect([walk.drawnOf(ONE), walk.drawnOf(TWO)]).toEqual([1, 1]);
+  });
+  it("doesn't move for whoever opens the board there, or wants no motion", () => {
+    const { walk, pass } = open(steps, LED);
+    const all = (): readonly number[] => [walk.ring, walk.drawnOf(ONE), walk.drawnOf(TWO)];
+    walk.go(4, true);
+    expect(all()).toEqual([1, 1, 1]);
+    expect(pass()).toBeLessThan(2);
+    for (const step of [1, 3, 4]) {
+      walk.go(step);
+      expect(walk.step(Number.POSITIVE_INFINITY)).toBe(false);
+      expect(all()).toEqual([1, 1, 1]);
+    }
+    // On the board, everything is there again.
+    walk.go(3);
+    walk.go(4);
+    walk.leave();
+    expect(all()).toEqual([1, 1, 1]);
+  });
+  it("is the view, too: it goes where a new arrow leads, as long as one can still read there", () => {
+    const far = `${TEXT}\nP1.Card.Save -> P4.Card: goes far`;
+    const own: readonly Step[] = [
+      { id: "a", n: 1, says: "A page.", looks: ["P1"] },
+      { id: "b", n: 2, says: "Its card.", shows: ["P1.Card"] },
+      { id: "c", n: 3, says: "Far away.", shows: ["P1.Foot", "P1.Card.Save -> P4.Card"] },
+    ];
+    const both = ({ surface, walk, pass }: Walked): readonly (readonly boolean[])[] =>
+      [1, 2].map((step) => {
+        walk.go(step);
+        pass();
+        return [isIn(surface, "P1"), isIn(surface, "P4")];
+      });
+    expect(both(open(own, far))).toEqual([
+      [true, false],
+      [true, true],
+    ]);
+    // On a phone, one could read nothing any more with both of them in sight. So it stays, and the arrow leads out.
+    const phone = open(own, far);
+    phone.size(390, 844);
+    phone.walk.go(1);
+    phone.pass();
+    const { view } = phone.surface;
+    expect(both(phone)[1]).toEqual([true, false]);
+    expect(phone.surface.view).toBe(view);
+  });
+});
 describe("the board", () => {
   it("can be turned, and one is still at the step", () => {
     const { surface, walk, pass } = open();

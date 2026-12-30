@@ -272,6 +272,23 @@ Side: 200 wide
       ...[["Ada"], ["Ada"], ["Server.Door"], [""], [""]],
     ]);
   });
+  it("marks the one box that it looks at, until it's about something else", () => {
+    const step = walkOn(tree, [
+      { says: "A list.", looks: ["Ada.List"] },
+      { says: "There is more to say about it." },
+      { says: "A message in there.", shows: ["Ada.List.New"] },
+      { says: "The dialog.", shows: ["Ada.No connection"], looks: ["Ada.No connection"] },
+      { says: "The list again, with nothing in it.", looks: ["Ada.List.empty"] },
+      { says: "Two of them.", looks: ["Ada.List", "Server.Door"] },
+      { says: "A page has no ring, and the whole board has none.", looks: ["Server"] },
+      { says: "All of it.", looks: [""] },
+      { says: "This one is on no board.", looks: ["Ada.Gone"] },
+    ]);
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => step(k).marks)).toEqual([
+      ...["Ada.List", "Ada.List", undefined, "Ada.No connection", "Ada.List"],
+      ...[undefined, undefined, undefined, undefined],
+    ]);
+  });
   it("leaves out what is on no board", () => {
     const step = walkOn(tree, [
       { says: "What?", shows: ["Ada.Gone", "Ada -> Nowhere", "Ada.List.full"], looks: ["Bob"] },
