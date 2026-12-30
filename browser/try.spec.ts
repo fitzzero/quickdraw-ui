@@ -298,3 +298,26 @@ onBoth("a screen reader finds Header, Footer, Nav and Main by their roles", asyn
   await expect(trying.main.getByRole("heading", { name: "High scores" })).toBeVisible();
   await expect(over.getByRole("contentinfo")).toHaveText("MIT");
 });
+
+const SIZES_PAGE = `Shirts: screen, 390 x 844
+  Size label: text "Size", for Size
+  Size: choice "Choose a size"
+  Buy: button "Buy"
+`;
+onBoth("one can choose out of a list, although no code says what is in it", async (page) => {
+  const trying = await Trying.open(page, { text: SIZES_PAGE, at: "Shirts" });
+  const size = trying.main.getByRole("combobox", { name: "Size" });
+  // Nobody has chosen anything yet.
+  await expect(size).toHaveValue("");
+  await expect(size.locator("option")).toHaveText([
+    ...["Choose a size", "First", "Second", "Third"],
+  ]);
+  await size.selectOption({ label: "Second" });
+  await expect(size.locator("option:checked")).toHaveText("Second");
+  // Keys that somebody presses in a list are only for the list, and no tool of the board hears them.
+  await size.focus();
+  await page.keyboard.press("t");
+  await expect(size.locator("option:checked")).toHaveText("Third");
+  await trying.back.click();
+  await trying.isBack();
+});

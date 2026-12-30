@@ -29,6 +29,7 @@ const MADE = [
   ["Button", '  "Ask": button, middle', '  "Ask": button, N wide, middle', true],
   ["Field", '  "Ask": field, middle', '  "Ask": field, N wide, middle', true],
   ["Picture", "  Ask: picture, N x N, middle", "  Ask: picture, N x N, middle", true],
+  ["Choice", '  "Ask": choice, middle', '  "Ask": choice, N wide, middle', true],
   ["Link", '  "Ask": link, middle', '  "Ask": link, N wide, middle', true],
   ["Switch", '  "Ask": switch, middle', '  "Ask": switch, N wide, middle', true],
   ["Title", '  "Ask": title, middle', '  "Ask": title, N wide, middle', true],

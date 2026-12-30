@@ -2,9 +2,8 @@
 // the board painter turns small lines into gray bars, and then nothing.
 import { canWrap, labelOf, type Lettering, linesOn, ROOM, slabFor } from "#board/labels";
 import type { BoardRuler, Line } from "#board/letters";
-import { looksLikeField } from "#bones/tree";
 import { type Part, rectOf } from "#engine/given";
-import type { Cell } from "#engine/page";
+import { type Cell, isChoice, isEntry } from "#engine/page";
 import type { Pen } from "#engine/part";
 import type { Rect, Shapes } from "#engine/shape";
 import { type Color, SIGN, type Skin } from "#skin/skin";
@@ -81,7 +80,7 @@ export class Ink implements Pen {
     const { at, look, box, place, rolls = place } = cell;
     const { kind } = box;
     const words = part.words[at] ?? "";
-    const isList = kind === "choice";
+    const isList = isChoice(cell);
     if (isList) {
       this.putSign(part, cell, ink, shapes);
     }
@@ -92,7 +91,7 @@ export class Ink implements Pen {
     const whole: Line = { from: 0, to: words.length, wide: (part.w[at] ?? 0) - padX * 2 - tail };
     const lines = canWrap(cell) ? this.ruler.linesOf(this.goal ?? part, at) : [whole];
     // A field shows what it asks for, and so does a choice. When nobody can use it, that's as gray as everything else.
-    const color = looksLikeField(kind) && ink === look.ink ? this.skin.paper.hint : ink;
+    const color = isEntry(cell) && ink === look.ink ? this.skin.paper.hint : ink;
     for (const [k, { x, y }] of linesOn(part, cell, lines).entries()) {
       const { from, to } = lines[k] ?? whole;
       const said = inContext(words, from, to, false);

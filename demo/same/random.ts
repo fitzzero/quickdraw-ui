@@ -125,15 +125,19 @@ class Dice {
     const on = TURNS.has(kind) && this.is(0.4) && { on: true as const };
     const disabled = USED.has(kind) && this.is(0.25) && { disabled: true as const };
     const size = this.size([30, 20], [260, 90]);
-    const lines = this.lines(kind, size.high);
-    // Some fields are a choice instead, and that has no lines.
-    const isChoice = kind === "field" && this.nextChoice() < 0.4;
-    const own = isChoice ? { kind: "choice" as const } : { ...(kind && { kind }), ...lines };
-    return { ...about, ...own, ...words, ...on, ...disabled, ...size };
+    return { ...about, ...this.as(kind, size.high), ...words, ...on, ...disabled, ...size };
   }
-  /** Only a field has any, and no other height beside them. */
-  private lines(kind: Kind | undefined, high: number | undefined): Pick<Facts, "lines"> {
-    if (kind !== "field" || high !== undefined) {
+  /** Some fields are a choice instead, and that has no lines. */
+  private as(kind: Kind | undefined, high: number | undefined): Pick<Facts, "kind" | "lines"> {
+    if (kind !== "field") {
+      return kind ? { kind } : {};
+    }
+    const lines = this.lines(high);
+    return this.nextChoice() < 0.4 ? { kind: "choice" } : { kind, ...lines };
+  }
+  /** There is no other height beside them. */
+  private lines(high: number | undefined): Pick<Facts, "lines"> {
+    if (high !== undefined) {
       return {};
     }
     const lines = LINES[Math.floor(this.nextLines() * LINES.length * 1.7)];
