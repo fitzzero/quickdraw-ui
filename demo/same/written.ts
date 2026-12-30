@@ -1,7 +1,7 @@
 // A page with a table as a build writes it, before its code comes. All rows of the table share one grid there, and the browser itself
 // finds out how wide the columns are. Then the code takes over, and nothing may move.
-import type { Tree } from "#bones/tree";
 import type { Filled } from "#draw/fill";
+import { isLow } from "#engine/columns";
 import { layOut } from "#engine/layout";
 import { type Cell, isHanging, prepare } from "#engine/page";
 import type { Skin } from "#skin/skin";
@@ -15,7 +15,7 @@ export function resize(root: HTMLElement, wide: number, high: number): void {
   root.style.cssText = `width:${wide}px;height:${high}px`;
 }
 interface Shown {
-  readonly tree: Tree;
+  readonly tree: Parameters<typeof prepare>[0];
   readonly screen: string;
   /** Each row has to say the same whenever somebody asks. Two pages are made of them. */
   readonly values: unknown;
@@ -29,8 +29,9 @@ export function* written(
 ): Generator<Difference> {
   const page = prepare(tree, screen, skin);
   const cells = [...cellsOf(page)];
+  const isInLow = cells.some(isLowRow) && cells.some(isNumbered);
   // A build only writes pages for letters of the usual size.
-  if ((skin.larger ?? 1) > 1 || cells.some(isOdd)) {
+  if ((skin.larger ?? 1) > 1 || isInLow || cells.some(isOdd)) {
     return;
   }
   // The page before it has said how wide a scroll bar is, and nobody has done that yet when a new one comes.
@@ -67,6 +68,10 @@ const isOdd = ([cell, around]: Around): boolean =>
   (isAmongRows(around) && cell.sits[1] === "middle") ||
   cell.column?.isShared === true ||
   (IS_FIREFOX && cell.table !== undefined && isByItself(cell, around));
+/** Words that have no room at all, in a row for one line and in a column that is too narrow, go on below only once the code is there. */
+const isLowRow = ([cell]: Around): boolean => cell.lined !== undefined && isLow(cell);
+const isNumbered = ([{ column, rows, size }]: Around): boolean =>
+  column !== undefined && (rows?.cells[0]?.size ?? size)[0] >= 0;
 const isAmongRows = (around: Cell | undefined): boolean =>
   (around?.table ?? around?.isBetween) !== undefined;
 const isByItself = ({ box, sits }: Cell, around: Cell | undefined): boolean =>

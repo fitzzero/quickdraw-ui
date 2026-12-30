@@ -6,6 +6,7 @@ import {
   besideIn,
   type Columns,
   columnsIn,
+  isLow,
   leastBy,
   type Measured,
   type Says,
@@ -62,7 +63,7 @@ export function columnsAt({ list, columns, lined }: Part, at: number): Columns |
 }
 /** The boxes of a row that are there, by the column that they stand in. Mostly that's one, or none. */
 function inColumns(
-  { cell, kids }: Node,
+  { cell, kids }: Pick<Node, "cell" | "kids">,
   { counts }: Pick<Measured, "counts">,
 ): ReadonlyMap<number, readonly Node[]> {
   const found = new Map<number, readonly Node[]>();
@@ -248,19 +249,20 @@ export class Widths {
       }
     }
     const [widest, longest]: [number[], number[]] = [[], []];
-    const add = (nth: number, kids: readonly Node[], gaps: number): void => {
-      const sizes = kids.map((kid) => this.natural(kid));
-      const own = most(sizes) * kids.length + gaps;
+    const add = (row: Cell, nth: number, kids: readonly Node[]): void => {
+      const gaps = gapsIn(row, kids);
+      const own = most(kids.map((kid) => this.natural(kid))) * kids.length + gaps;
+      const least = sum(kids.map((kid) => this.slim(kid))) + gaps;
       widest[nth] = Math.max(widest[nth] ?? 0, own);
-      longest[nth] = Math.max(longest[nth] ?? 0, sum(kids.map((kid) => this.slim(kid))) + gaps);
+      longest[nth] = Math.max(longest[nth] ?? 0, isLow(row) ? own : least);
     };
-    for (const row of rows) {
-      for (const [nth, kids] of inColumns(row, { counts })) {
+    for (const { cell, kids: all } of rows) {
+      for (const [nth, kids] of inColumns({ cell, kids: all }, { counts })) {
         const [first] = kids;
         if (first?.cell.rows) {
-          first.kids.forEach((kid, k) => add(nth + k, [kid], 0));
+          first.kids.forEach((kid, k) => add(cell, nth + k, [kid]));
         } else {
-          add(nth, kids, gapsIn(row.cell, kids));
+          add(cell, nth, kids);
         }
       }
     }

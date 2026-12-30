@@ -79,10 +79,10 @@ export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
   };
   return {
     linesOf: (part, at) => {
-      const [all, cell] = [linesOf(part, at), part.list.cells[at] as Cell];
-      const sign = signOf(part, cell);
+      const [own, cell] = [linesOf(part, at), part.list.cells[at] as Cell];
+      const says = signOf(part, cell);
       const { size } = cell.look.words;
-      return sign ? { ...all, sign: { says: sign, far: size * BEFORE_SIGN } } : all;
+      return says ? { ...own, sign: { says, far: size * BEFORE_SIGN } } : own;
     },
     placeOf: (at) => flat(() => placeAt(twin, twin.part, at)),
     known: new WeakMap(),

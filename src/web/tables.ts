@@ -4,7 +4,7 @@
 //
 // Of a long list, only those rows count that somebody has seen. So a column can get wider while one scrolls, and never
 // narrower. When the items are others, it only counts those that are still in there.
-import { besideIn, leastBy, type Measured, saysOf, wantedBy } from "#engine/columns";
+import { besideIn, isLow, leastBy, type Measured, saysOf, wantedBy } from "#engine/columns";
 import type { Part, Spot } from "#engine/given";
 import { type Id, idOf, type List } from "#engine/list";
 import type { Cell } from "#engine/page";
@@ -263,6 +263,9 @@ export class Tables {
   private leastOf(known: Known, rows: readonly Lined[], all: readonly Row[]): Sizes {
     const open = rows.flatMap((row) => {
       const own = known.rows.get(row[0])?.get(row[1].at);
+      if (own && !own.least && isLow(row[1])) {
+        own.least = own.most;
+      }
       return own && !own.least ? [{ row, own, isThere: own.most.map((size) => size >= 0) }] : [];
     });
     for (const [k, least] of this.sizesOf(open, "min-content").entries()) {

@@ -6,7 +6,15 @@
 // as well, and so is all the room beside them. So a column that isn't there takes no room, and no box needs a padding that
 // some browsers would count twice.
 import type { Sits } from "#bones/place";
-import { type Measured, type Says, saysOf, spanOf, startOf, tellersIn } from "#engine/columns";
+import {
+  isLow,
+  type Measured,
+  type Says,
+  saysOf,
+  spanOf,
+  startOf,
+  tellersIn,
+} from "#engine/columns";
 import { handsOf, type Part } from "#engine/given";
 import {
   type Cell,
@@ -343,7 +351,7 @@ export function tableRules({ cells }: Cells, table: Cell): string {
       ...['content:""', "display:block", `width:var(${WANTS},0px)`, "max-width:100%"],
     ),
     // By this, the longest word counts for how narrow a column can get, and not only a letter of it.
-    rule(`.b${table.id} :is(h1,h2,p,span,button,a)`, "overflow-wrap:break-word"),
+    rule(`.b${table.id} ${WORDS}`, "overflow-wrap:break-word"),
     rule(
       `${shares}>.w>.in`,
       ...grid(table),
@@ -355,6 +363,7 @@ export function tableRules({ cells }: Cells, table: Cell): string {
     ...rules,
   ].join("");
 }
+const WORDS = ":is(h1,h2,p,span,button,a)";
 const OUTSIDE: Lines = [1, 1];
 /** In a grid, each of these would be a row of its own. So the box behind it has all the room that is left, and stands at the end. */
 const noSpacers = (around: string): string =>
@@ -393,7 +402,8 @@ function placeRules(shares: string, { cell, of }: Stood, place: string, isAtBar:
   const { padY } = cell.look;
   const { foot = 0 } = cell;
   if (cell.lined) {
-    return list + rule(me, place, SUBGRID, "contain:none");
+    const words = isLow(cell) ? rule(`${me} ${WORDS}`, "white-space:pre") : "";
+    return list + rule(me, place, SUBGRID, "contain:none") + words;
   }
   if (!cell.isBetween) {
     return list + rule(me, place, `justify-self:${ACROSS[cell.sits[0]]}`, "align-self:auto");

@@ -25,6 +25,12 @@ export interface Columns extends Pick<Measured, "counts"> {
 /** How wide a column is by what the drawing says. Without a word, that follows from what is in it. */
 export type Says = "rest" | number | undefined;
 
+/**
+ * Whether somebody has drawn a row so low that it only has room for one line. Then no word in it goes on in another one, because that
+ * would lie over the next row. So no column gets narrower than what stands in such a row.
+ */
+export const isLow = ({ size: [, high], look: { padY, words } }: Cell): boolean =>
+  high >= 0 && high - padY * 2 < words.line * 2;
 /** So many columns stand before a box of a row. */
 export const startOf = ({ column }: Pick<Cell, "column">, counts: Measured["counts"]): number =>
   (column?.nth ?? 0) + sum((column?.lists ?? []).map((list) => counts.get(list) ?? 0));
