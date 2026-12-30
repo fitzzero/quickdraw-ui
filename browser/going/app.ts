@@ -30,6 +30,13 @@ export const app = pages(
     skin: ({ isNight }: Shared) => (isNight ? night : day),
     widths: [700],
     start: (): Shared => ({ me: "Ada", isNight: false, isOpen: false }),
+    follow: () => {
+      // As for whoever isn't signed in, and before any page is there. A test says so.
+      if (sessionStorage.getItem("sent away")) {
+        app.replace("/week");
+      }
+      return undefined;
+    },
   },
 );
 export const NIGHT = night;

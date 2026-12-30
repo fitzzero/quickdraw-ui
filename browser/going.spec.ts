@@ -249,6 +249,15 @@ test("a page that leads elsewhere can also be the first one", async ({ page }) =
   expect(app.mistakes).toEqual([]);
 });
 
+test("the app can send somebody elsewhere before any page is there", async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem("sent away", "yes"));
+  const app = await Going.open(page, "/", "The week of ADA");
+  await app.isAt("Week 1", "/week");
+  // Nobody has been anywhere else.
+  expect(await app.call(({ app: own }) => own.back())).toBe(false);
+  expect(app.mistakes).toEqual([]);
+});
+
 const AGAIN: Readonly<Record<string, (app: Going) => Promise<void>>> = {
   "by its link": (app) => app.link("Dishes").click(),
   "by code": (app) => app.call(({ app: own }) => own.go("/")),

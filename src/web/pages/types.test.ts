@@ -24,6 +24,7 @@ export const links = [app.to("/"), app.to("/", { find: "Soup" }), app.to("/dish/
 export const go = () => app.go("/dish/[id]", { id: "2" });
 export const later = pages({ "/dish/[id]": async () => ({ default: dish }) }, more);
 export const bar = ({ me, here: { path, from, wide, goingTo } }: Now<Shop>) => [me, path, from, wide, goingTo];
+export const guarded = pages({ "/": nowhere, "/in": nowhere }, { ...more, follow: () => void guarded.replace("/in") });
 export const week: Page<Shop, "/week?at", { all: string[] }> = {
   tab: "Our week",
   start: ({ at }, before) => ({ all: before?.all ?? (at ? [at] : []) }),
