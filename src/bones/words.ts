@@ -156,8 +156,8 @@ export function saidWith(word: string, box: Facts): Said | undefined {
     : fact && { [fact]: box[fact] };
 }
 
-/** Makes an address as short as it can be. A part used again also names its screen. */
-export type Shorten = (address: string, withScreen?: boolean) => string;
+/** Makes an address as short as it can be. A part used again also names its screen. And a text for a field finds the nearest one. */
+export type Shorten = (address: string, withScreen?: boolean, isField?: boolean) => string;
 
 type Say = (box: Said, short: Shorten) => string;
 const [sayWide, sayHigh, sayThick] = SIZES.map(
@@ -174,7 +174,7 @@ const SAYS: readonly Say[] = [
   ({ kind, words }) =>
     [kind ? nameOf(kind) : [], words === undefined ? [] : JSON.stringify(words)].flat().join(" "),
   ({ example }) => (example ? "example" : ""),
-  ({ for: field }, short) => (field === undefined ? "" : `for ${short(field)}`),
+  ({ for: field }, short) => (field === undefined ? "" : `for ${short(field, false, true)}`),
   ({ takes }) => (takes === undefined ? "" : `takes ${takes}`),
   saySize,
   ({ lines }) => (lines === undefined ? "" : sayLines(lines)),

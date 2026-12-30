@@ -74,14 +74,15 @@ function rowOf(tree: Tree, entry: Entry): Entry | undefined {
 }
 
 /**
- * The field or the switch that a text is for by this address: the nearest one that is called so, because on two pages there can be
- * a field with the same name. Nothing else can be meant, so nobody has to say which of them it is. Nothing comes back when there
- * is none, and a sentence when two are equally near.
+ * The field or the switch that a text is for by this address. When it means one box anyway, that's the one. Otherwise, it's the
+ * nearest one that is called so, because on two pages there can be a field with the same name. Nothing else can be meant, so nobody
+ * has to say which of them it is. Nothing comes back when there is none, and a sentence when two are equally near.
  */
 export function fieldFor(tree: Tree, address: string, from: Entry): Entry | string | undefined {
-  const exact = entryAt(tree, address);
-  if (exact && isFilled(tree, exact.box)) {
-    return exact;
+  for (const one of [entryAt(tree, address), seek(tree, address)]) {
+    if (typeof one === "object" && isFilled(tree, one.box)) {
+      return one;
+    }
   }
   const all = [...fits(tree, address)].filter(({ box }) => isFilled(tree, box));
   for (let home = from.parent; home; home = home.parent) {
@@ -93,6 +94,16 @@ export function fieldFor(tree: Tree, address: string, from: Entry): Entry | stri
     }
   }
   return outerOf(all);
+}
+
+/** The shortest address by which a text finds the field at this path. So on each of two pages, "for Email" means its own one. */
+export function shortFor(tree: Tree, path: string, from: Entry): string {
+  const names = path.split(".");
+  const last = names.pop() ?? path;
+  const tries = [last, ...names.map((name) => `${name}.${last}`).reverse()];
+  const isIt = (found: ReturnType<typeof fieldFor>): boolean =>
+    typeof found === "object" && found.path === path;
+  return tries.find((address) => isIt(fieldFor(tree, address, from))) ?? path;
 }
 
 /** So many of them are named at most. */

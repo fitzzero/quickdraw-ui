@@ -1,5 +1,6 @@
 // Writes a drawing as typed code, the way the formatter leaves it.
 import { short } from "#bones/address";
+import { shortFor } from "#bones/fields";
 import {
   type Box,
   entries,
@@ -36,7 +37,8 @@ const fact = (value: string | number | undefined, word: string): Word[] =>
   value === undefined ? [] : [say(word, value)];
 const linesWord = (lines: Lines | undefined): Word[] =>
   typeof lines === "object" ? fact(lines.upTo, "linesUpTo") : fact(lines, "lines");
-type Shorten = (path: string, screen?: boolean) => string;
+/** `from` is a text, and the path that of the field that it's for. */
+type Shorten = (path: string, screen?: boolean, from?: Box) => string;
 
 function startWord(box: Box, way: "row" | "column" | undefined, shorten: Shorten): Word {
   if (box.same !== undefined) {
@@ -59,9 +61,8 @@ function wayWord(box: Box, way: "row" | "column" | undefined): Word[] {
 function chainOf(box: Box, shorten: Shorten): Word[] {
   const way = box.row ? "row" : box.inside?.length ? "column" : undefined;
   const { near = [], turned } = box;
-  const [over, field] = [box.over, box.for].map((path) =>
-    path === undefined ? undefined : shorten(path),
-  );
+  const over = box.over === undefined ? undefined : shorten(box.over);
+  const field = box.for === undefined ? undefined : shorten(box.for, false, box);
   return [
     startWord(box, way, shorten),
     ...flag(box.example, "example"),
@@ -197,15 +198,18 @@ export function writeCode(
   { from = "@fitzzero/quickdraw-ui/draw" }: { readonly from?: string | undefined } = {},
 ): string {
   const { tree } = named(raw);
-  const shorten: Shorten = (path, screen = false) => short(tree, path, screen);
+  const all = new Map(entries(tree).map((entry) => [entry.box, entry]));
+  const shorten: Shorten = (path, screen = false, from = undefined) => {
+    const entry = from && all.get(from);
+    return entry ? shortFor(tree, path, entry) : short(tree, path, screen);
+  };
   const used = new Set(["drawing"]);
-  const paths = new Map(entries(tree).map((entry) => [entry.box, entry.path]));
   /** One box with everything inside it. `state` is the one that a line around it names. */
   const lines = (box: Box, depth: number, state?: string): string[] => {
     const pad = "  ".repeat(depth);
     const kids = box.inside ?? [];
     const grouped = inStates(kids);
-    const arrows = tree.arrows.filter((arrow) => arrow.from === paths.get(box));
+    const arrows = tree.arrows.filter((arrow) => arrow.from === all.get(box)?.path);
     const ownStates = saidStates(box).filter((one) => one !== state);
     const chain = [
       ...chainOf(box, shorten),
