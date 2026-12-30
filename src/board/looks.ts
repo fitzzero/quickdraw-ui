@@ -30,6 +30,10 @@ export function lookOf(tree: Tree, page: Box): Look["seen"] {
 export function lookAt(tree: Tree, page: string, over = ""): string {
   const laid = layPage(tree, page, { ...MEANS, ...(over !== "" && { over }) });
   const { isThere, x, y, w, h, words } = laid.part;
-  const cells = laid.page.cells.map(({ look, box, named }) => [look, box.name, box.kind, named]);
+  // A text stays that of its field.
+  const cells = laid.page.cells.map(({ look, box, named, field = -1 }) => [
+    ...[look, box.name, box.kind, named, box.takes],
+    ...[field < 0 ? undefined : laid.page.cells[field]?.box.name, box.onlyIn],
+  ]);
   return JSON.stringify([isThere, x, y, w, h, words, cells]);
 }
