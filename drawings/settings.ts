@@ -1,6 +1,7 @@
 import {
   box,
   button,
+  choice,
   drawing,
   field,
   link,
@@ -28,6 +29,9 @@ export default drawing({
       Team: field("Team name").rest.disabled,
     }),
     About: field("A few words about you").lines(4),
+    "Size label": text("Shirt size").for("Size"),
+    Size: choice("Choose a size"),
+    Berth: choice("Choose a berth").disabled,
     Rest: box.rest,
     Menu: row({
       Home: link("Home"),
