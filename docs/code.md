@@ -104,7 +104,7 @@ const commit = code("4faeec6");
 - **Whoever can't see them hears the plain words,** and one finds and copies them as such. When somebody has the page translated, a bit of code stays as it is.
 - **A button, a link, a field and a switch take plain words only,** because each of them is one thing. The compiler says so.
 - **An answer that comes in bit by bit** can be put together anew each time. The page only writes what is different, and only draws the lines that have changed. What somebody has marked in it stays marked.
-- **What somebody has typed is never read as HTML,** and nothing in there is looked at: `bold(name)` is bold, whatever the name is.
+- **What somebody has typed is never read as HTML,** and nothing in there is looked at: `bold(name)` is bold, whatever the name is. Neither is anything that a server sends, whatever that looks like: only what these three have made stands out. So keep the text in your state, and let `show` make the words of it.
 - **How they look, [a look says](looks.md#words-that-stand-out).** Without a word about it, bold is bold, and code has letters of one width on a quiet ground.
 
 ## Pictures

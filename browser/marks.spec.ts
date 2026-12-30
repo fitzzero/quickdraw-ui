@@ -150,6 +150,30 @@ test("the rules for such words come with the first of them, and only once", asyn
   expect(await sheets(page)).toEqual([before + 3 - 3, 0]);
 });
 
+test("nothing that a server sends gets into the page as HTML, whatever it looks like", async ({
+  page,
+}) => {
+  await play(page);
+  const html = "<img src=x onerror=alert(1)>";
+  await page.evaluate((stranger) => {
+    const { app } = window as unknown as Shown;
+    const { words, bold } = app.make;
+    // It says that it's one of ours, and no compiler looks at that.
+    const like = { says: "hello", stretches: [{ says: "hello" }], html: stranger, kit: {} };
+    const sent = JSON.parse(JSON.stringify(like)) as ReturnType<typeof words>;
+    const all = [sent, words("See ", sent, bold(sent), "."), { says: sent } as unknown as string];
+    app.set({
+      ...{ heading: stranger, intro: sent },
+      messages: all.map((says, id) => ({ id, says })),
+    });
+  }, html);
+  await expect(page.locator("#app h1")).toHaveText(html);
+  expect(await htmlOf(page)).toEqual(["hello", "See .", ""]);
+  await expect(page.locator("#app").getByText("hello")).toHaveCount(2);
+  await expect(page.locator("#app img")).toHaveCount(0);
+  expect(await said(page)).toEqual([expect.stringContaining("its words are an object")]);
+});
+
 test("a page that a build has written goes on with its words, and nobody writes them once more", async ({
   page,
 }) => {

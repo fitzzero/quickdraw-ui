@@ -4,13 +4,17 @@
 import type { Page } from "#engine/page";
 import type { Color, Full, Letters } from "#skin/skin";
 
-declare const written: unique symbol;
+/**
+ * What `words`, `bold` and `code` put on all that they give. There is HTML in that which goes into a page as it is. So nothing that a
+ * server sends may pass for it, whatever that looks like, and no JSON can hold a symbol. Two copies of this package have the same one.
+ */
+const WRITTEN: unique symbol = Symbol.for("@fitzzero/quickdraw-ui/words");
 /**
  * What `words`, `bold` and `code` give, for a `text` or a `title` of the drawing. Nobody else can write one. So one can know more some
  * day, and no app has to change.
  */
 export interface Words {
-  readonly [written]: true;
+  readonly [WRITTEN]: true;
 }
 /** Some of them that stand beside each other and look the same. */
 export interface Stretch {
@@ -27,8 +31,12 @@ export interface OwnWords extends Words {
   readonly html: string;
   readonly kit: MarksKit;
 }
-/** Only this package makes them. */
-export const closed = (own: Omit<OwnWords, typeof written>): Words => own as OwnWords;
+/** Only this package makes them, and nobody changes one. A copy of one is none any more, whatever somebody has mixed into it. */
+export const closed = (own: Omit<OwnWords, typeof WRITTEN>): Words =>
+  Object.freeze(Object.defineProperty(own, WRITTEN, { value: true })) as OwnWords;
+/** Whether `words`, `bold` or `code` made this. */
+export const isMarked = (value: unknown): value is OwnWords =>
+  typeof value === "object" && value !== null && WRITTEN in value;
 
 /** What lies behind some words. Without any color, there is nothing. */
 export interface Patch {

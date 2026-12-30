@@ -1,14 +1,12 @@
 // Code gives these where some words of a text stand out: `words("Run ", code("bun dev"), " first. ", bold("Today."))`. All that it
 // takes to show them comes along from here.
-import { closed, type OwnWords, type Stretch, type Words } from "#engine/marks";
+import { closed, isMarked, type Stretch, type Words } from "#engine/marks";
 import { htmlOf } from "#marks/html";
 import { KIT } from "#marks-kit";
 
-/** A dev server doesn't ask the compiler. So a number is what one would read, and nothing is no word at all. */
+/** A dev server doesn't ask the compiler. So a number is what one would read. And nothing is no word at all, as is any other object. */
 const stretchesOf = (one: string | Words | null | undefined): readonly Stretch[] =>
-  typeof one === "object"
-    ? ((one as OwnWords | null)?.stretches ?? [])
-    : [{ says: `${one ?? ""}` }];
+  isMarked(one) ? one.stretches : typeof one === "object" ? [] : [{ says: `${one ?? ""}` }];
 const isAlike = (one: Stretch, other: Stretch): boolean =>
   one.isBold === other.isBold && one.isCode === other.isCode;
 /** As a browser reads them: it knows only one end of a line, and no letter with the number 0. */

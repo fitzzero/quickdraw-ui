@@ -1,13 +1,13 @@
 // What code gave to a list of boxes: to the page, or to one row. From that follows which boxes are
 // there right now, and what they say.
 import type { Each, Field, Press, Toggle } from "#draw/needs";
-import type { OwnWords } from "#engine/marks";
+import { isMarked, type OwnWords } from "#engine/marks";
 import { type Cell, type Cells, isRolling, type Scope, wordsOf } from "#engine/page";
 import type { Rect } from "#engine/shape";
 import type { Color } from "#skin/skin";
 import { isUsed, statesOf } from "#bones/tree";
 
-export type { MarksKit, OwnWords, Stretch } from "#engine/marks";
+export { isMarked, type MarksKit, type OwnWords, type Stretch } from "#engine/marks";
 /** How far something is from its place, in pixels of the page, and how much one sees of it, from 0 to 1. */
 export interface Glide {
   readonly x: number;
@@ -179,9 +179,6 @@ const ownOf = ({ needed }: Cell, given: unknown): unknown =>
       ? given
       : undefined;
 const saysOf = ({ box }: Cell, own: unknown): string => (isMarked(own) ? own.says : wordsOf(box));
-/** Whether `words`, `bold` or `code` made this. */
-export const isMarked = (value: unknown): value is OwnWords & Values =>
-  isObject(value) && "stretches" in value;
 /** Keeps which words stand out, and says whether they're others than before. That's only for what one reads: what somebody uses is one thing. */
 function mark({ marks }: Part, { at, box }: Cell, own: unknown): boolean {
   const before = marks[at];
