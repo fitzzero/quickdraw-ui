@@ -24,7 +24,7 @@ export class App {
     mkdirSync(dirname(join(this.folder, file)), { recursive: true });
     symlinkSync(to, join(this.folder, file));
   }
-  write(file: string, text: string): void {
+  write(file: string, text: string | Uint8Array): void {
     mkdirSync(dirname(join(this.folder, file)), { recursive: true });
     writeFileSync(join(this.folder, file), text);
   }
