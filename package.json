@@ -24,7 +24,11 @@
     "type": "git",
     "url": "git+https://github.com/fitzzero/quickdraw-ui.git"
   },
+  "bin": {
+    "quickdraw-ui": "bin/quickdraw-ui.js"
+  },
   "files": [
+    "bin",
     "src",
     "!src/**/*.test.ts",
     "docs/*.md",
@@ -91,6 +95,14 @@
     "keep": "bun scripts/keep.ts",
     "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run size && bun run site && bun run package",
     "postprepare": "husky && conveyor-skills link"
+  },
+  "peerDependencies": {
+    "esbuild": "*"
+  },
+  "peerDependenciesMeta": {
+    "esbuild": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@fitzzero/quickdraw-lint": "^5.3.0",

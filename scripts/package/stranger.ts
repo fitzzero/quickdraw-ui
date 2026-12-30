@@ -17,6 +17,7 @@ import type { BuildOptions } from "esbuild";
 import { weigh, type Weight } from "../size/weigh";
 import type { Manifest } from "./make";
 import { pack, type Packed } from "./pack";
+import { tryProgram } from "./program";
 
 export interface Tried {
   readonly packed: Packed;
@@ -108,6 +109,7 @@ export async function tryPackage(folder: string): Promise<Tried> {
       compare("the README's app", small(home), small("demo/dinner")),
       compare("an app with every part", all(home), all(".")),
       run(home, "node", "load.js"),
+      tryProgram(home, name),
       ...APPS.map(([compiler, path]) => run(home, compiler, "-p", path)),
     ]);
     return { packed, parts: parts.length, app };
