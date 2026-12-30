@@ -2,10 +2,10 @@
 // out. heard.txt has all of it for every page of the drawing that a new board begins with, so whoever changes a name sees that
 // there. `bun run test:browser -- heard --update-snapshots` writes it anew.
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { expect, type Page, test } from "playwright/test";
 import { readText } from "#bones/text";
 import type { App, Sized } from "./any-app";
+import { type Axe, bringAxe, HOW } from "./axe";
 import { runApp } from "./run-app";
 
 type Shown = Window & { app: App };
@@ -13,19 +13,6 @@ const TEXT = readFileSync("src/board/app.txt", "utf8");
 const SCREENS = readText(TEXT)
   .tree.boxes.filter(({ kind }) => kind === "screen")
   .map(({ name }) => name);
-/** Finds what is wrong with a page for whoever can't see it. It looks at the HTML, and that is the same in all browsers. */
-const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
-interface Axe {
-  readonly run: (
-    where: Element | null,
-    how: object,
-  ) => Promise<{
-    readonly violations: readonly {
-      readonly id: string;
-      readonly nodes: readonly { readonly html: string; readonly failureSummary?: string }[];
-    }[];
-  }>;
-}
 
 test.beforeEach(({ browserName }) => {
   test.skip(browserName !== "chromium", "only Chrome says what it tells a screen reader");
@@ -141,21 +128,22 @@ for (const screen of SCREENS) {
     if (size) {
       await show(page, size);
     }
-    await page.addScriptTag({ path: AXE });
-    const wrong = await page.evaluate(async (name) => {
-      const { app, axe } = window as unknown as Shown & { readonly axe: Axe };
-      // Which part of a page is its menu, and which its main part, it doesn't say yet.
-      const how = { resultTypes: ["violations"], rules: { region: { enabled: false } } };
-      const found: string[] = [];
-      for (const picked of app.picks(name)) {
-        app.show({ screen: name, picked });
-        const { violations } = await axe.run(document.body, how);
-        for (const { id, nodes } of violations) {
-          found.push(...nodes.map(({ html }) => `${id}: ${html} in ${JSON.stringify(picked)}`));
+    await bringAxe(page);
+    const wrong = await page.evaluate(
+      async ([name, how]) => {
+        const { app, axe } = window as unknown as Shown & { readonly axe: Axe };
+        const found: string[] = [];
+        for (const picked of app.picks(name)) {
+          app.show({ screen: name, picked });
+          const { violations } = await axe.run(document.body, how);
+          for (const { id, nodes } of violations) {
+            found.push(...nodes.map(({ html }) => `${id}: ${html} in ${JSON.stringify(picked)}`));
+          }
         }
-      }
-      return found;
-    }, screen);
+        return found;
+      },
+      [screen, HOW] as const,
+    );
     expect(wrong).toEqual([]);
   });
 }

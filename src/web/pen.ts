@@ -39,8 +39,9 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
     // This is one line, whatever stands in the drawing. In a field that grows, it's the first one.
     const words = (isEmpty ? field.placeholder : field.value).replaceAll(/[\r\n]/g, "");
     const own = isEmpty ? { ...letters, size: letters.size * twin.fields.hintBy(field) } : letters;
-    const top = isRolling(cell) ? padY : (high - letters.line) / 2;
-    const spot = { x: x + padX, y: y + top, place: rolls, room: wide - padX * 2 };
+    // A field for many lines cuts off at its edge what is too long for it, and one for a line before the padding.
+    const [top, end] = isRolling(cell) ? [padY, 0] : [(high - letters.line) / 2, padX];
+    const spot = { x: x + padX, y: y + top, place: rolls, room: wide - padX - end };
     pictures.put({ words, letters: own, ink }, spot, shapes);
   };
   const writeWords = (part: Part, cell: Cell, ink: Color, shapes: Shapes): void => {
@@ -49,12 +50,14 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
     const { x, y, high } = rectOf(part, cell.at);
     const spare = high - padY * 2 - all.lines.length * letters.line;
     const top = y + padY + Math.max(0, spare) / 2;
-    const spot = { x: x + padX + lead, y: top, place: cell.place };
+    const { by = 0 } = all.sign ?? {};
+    const spot = { x: x + padX + lead + (all.isRtl ? by : -by), y: top, place: cell.place };
     if (all.put) {
       all.put(pictures, { look: cell.look, ink }, spot, shapes);
     } else {
       pictures.putLines(all, { letters, ink }, spot, shapes);
     }
+    pictures.putSign(all, { letters, ink }, spot, shapes);
   };
   return {
     begin: () => {

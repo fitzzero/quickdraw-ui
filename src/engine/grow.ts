@@ -33,7 +33,7 @@ export function letGrow(
   }
   // Where code puts what stands in it, that only waits there, and needs no lines.
   const isWaiting = kids.some(({ box }) => box.placed);
-  cell.wraps = isOpen && cell.along === 0 && speaking.length > 0 && !isWaiting;
+  cell.wraps = isOpen && cell.along === 0 && speaking.length > 0 && !isWaiting && !isLined(cell);
   growAcross(skin, cell, speaking, isTaking);
   wantWords(skin, cells, cell.wraps ? speaking : []);
   if (cell.wraps || (isOpen && cell.along === 1)) {
@@ -73,9 +73,15 @@ function holdBack(cells: readonly Draft[], from: number, around: Cell, most: num
     holdBack(cell.rows?.cells ?? [], 0, cell, most);
   }
 }
-/** What scrolls stays as high as it is, and so does a picture. */
-const isStill = ({ scrolls, rolls, box, holds }: Cell): boolean =>
-  scrolls || rolls !== undefined || (isPicture(box.kind) && !holds);
+/**
+ * Whether what is in a box stands in the columns of a table: in a row, or in a list there. It stays in there, however wide that
+ * gets, and the table scrolls to the side.
+ */
+const isLined = ({ lined, rows, column }: Cell): boolean =>
+  lined !== undefined || (rows !== undefined && column !== undefined);
+/** What scrolls stays as high as it is, and so does a picture. A table only scrolls to the side. */
+const isStill = ({ scrolls, table, rolls, box, holds }: Cell): boolean =>
+  (scrolls && !table) || rolls !== undefined || (isPicture(box.kind) && !holds);
 const hasWords = ({ box, rows }: Cell): boolean =>
   speaks(box.kind) || box.words !== undefined || rows?.cells.some(hasWords) === true;
 
@@ -98,9 +104,9 @@ function growAcross(
     one.size = [wide < 0 ? wide : Math.round(wide * larger), high];
   };
   // In a row, whatever gets wider takes that room from the others. So a sidebar stays as it is, on every page, also with a
-  // column around it. Only words themselves need more there, such as a number in a table.
-  const wider = speaking.filter(({ holds }) =>
-    cell.along === 1 ? !isTaking || !holds : cell.wraps && !holds,
+  // column around it. Only words themselves need more there, such as a number in a row.
+  const wider = speaking.filter(
+    ({ holds }) => isLined(cell) || (cell.along === 1 ? !isTaking || !holds : cell.wraps && !holds),
   );
   wider.forEach(widen);
   if (cell.box.over !== undefined && cell.up >= 0 && (speaking.length > 0 || hasWords(cell))) {

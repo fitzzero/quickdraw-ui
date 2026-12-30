@@ -183,7 +183,7 @@ When your server is away for a moment, as with `node --watch` after each change,
 
 ## Finished files
 
-`quickdraw-ui build` puts them into `dist/`, and says how large they are, compressed: `A page needs 63.8 KB, and 26.5 KB come later.`
+`quickdraw-ui build` puts them into `dist/`, and says how large they are, compressed: `A page needs 65.8 KB, and 29.0 KB come later.`
 
 - **`index.html` is for every address of the app.** `404.html` is the same file, because many hosts send that one for whatever they don't have. With any other host, say that it should send `index.html` then.
 - **Everything in `assets` can be kept for good:** `cache-control: public, max-age=31536000, immutable`. What is in a file stands in its name, so with other code it has another one. All else is only right until your next version: `cache-control: no-cache`.

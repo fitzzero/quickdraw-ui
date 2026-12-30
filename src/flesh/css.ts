@@ -17,7 +17,7 @@ import {
 } from "#skin/skin";
 import { css } from "#twin/color";
 import { hintOf, ITSELF, offOf } from "#twin/off";
-import { SHOWS } from "#twin/shown";
+import { CHOSEN, SHOWS } from "#twin/shown";
 
 const WAYS = {
   down: "bottom",
@@ -144,7 +144,7 @@ function statesOf(cell: Cell, states: States): readonly When[] {
     { is: `${me}:hover`, state: hover, needsMouse: true },
     { is: held, state: isField ? undefined : press, ms },
     { is: `${held}:hover`, state: isField ? undefined : both, ms, needsMouse: true },
-    { is: ON, state: isLive && !isField ? on : undefined },
+    { is: isLive ? ON : CHOSEN, state: isField ? undefined : on },
     { is: offOf(cell), state: isLive ? off : undefined },
   ];
 }

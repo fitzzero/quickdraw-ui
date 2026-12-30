@@ -4,25 +4,39 @@ import type { Change } from "#bones/act";
 import type { Way } from "#bones/place";
 import { whyNoRest } from "#bones/resolve";
 import { type Box, isSame, type Lines, mostOf } from "#bones/tree";
-import { aboutBox, type Flag, hasContent, isFlagged, type There, thereIn } from "#board/about";
-import { saidIn, sized, SIZES } from "#board/adjust-size";
+import {
+  aboutBox,
+  columnOf,
+  type Flag,
+  isFlagged,
+  type Order,
+  orderOf,
+  type There,
+  thereIn,
+} from "#board/about";
+import { saidIn, sized, SIZES, tellWidth } from "#board/adjust-size";
 import { Draft } from "#board/draft";
 import { hasNoEnd, type Home, homeAt } from "#board/home";
-import { type Kid, type Laid, rectOf } from "#board/lay";
+import { hasContent, type Kid, type Laid, rectOf } from "#board/lay";
 import { size } from "#board/rect";
 
-/** What is in it goes from left to right from now on, or from top to bottom. */
-export function inRow(laid: Laid, path: string, isRow: boolean): readonly Change[] {
+/** What is in it goes from left to right from now on, or from top to bottom, also when those are the rows of a table. */
+export function inOrder(laid: Laid, path: string, to: Order): readonly Change[] {
   const { cell, box } = thereIn(laid, path) ?? {};
-  if (!cell || !box || (box.row === true) === isRow) {
+  const was = box && orderOf(box);
+  if (!cell || !box || was === to) {
     return [];
   }
   const draft = new Draft();
-  const way = isRow ? 0 : 1;
-  letGo(draft, path, box, SIZES[way]);
-  draft.set(path, isRow ? { row: true } : {}, isRow ? [] : ["row"]);
-  const isEndless = hasNoEnd(laid, cell, way);
-  homeAt(laid, cell.at).kids.forEach((kid) => keepThere(draft, kid, way, isEndless));
+  const [way, isOther] = [to === "row" ? 0 : 1, (was === "row") !== (to === "row")] as const;
+  if (isOther) {
+    letGo(draft, path, box, SIZES[way]);
+  }
+  draft.set(path, to === "column" ? {} : { [to]: true }, was === "column" ? [] : [was ?? "row"]);
+  if (isOther) {
+    const isEndless = hasNoEnd(laid, cell, way);
+    homeAt(laid, cell.at).kids.forEach((kid) => keepThere(draft, kid, way, isEndless));
+  }
   return draft.changes;
 }
 /**
@@ -88,7 +102,11 @@ export function flagged(laid: Laid, path: string, flag: Flag): readonly Change[]
   const draft = new Draft();
   switch (flag) {
     case "rest":
-      return isOn ? noRest(there.home, there.kid) : takeRest(laid, path, there);
+      return there.cell.column
+        ? columnRest(laid, path, there)
+        : isOn
+          ? noRest(there.home, there.kid)
+          : takeRest(laid, path, there);
     case "over":
       return isOn ? backDown(path, box) : onTop(laid, path, box);
     case "from the end":
@@ -100,6 +118,19 @@ export function flagged(laid: Laid, path: string, flag: Flag): readonly Change[]
       draft.set(path, isOn ? {} : { [flag]: true }, isOn ? [flag] : []);
       return draft.changes;
   }
+}
+/** In a table, the column of a box takes the rest. Where it can't follow from what is in it, it stays as wide as it is. */
+function columnRest(laid: Laid, path: string, { cell, box }: There): readonly Change[] {
+  const column = columnOf(laid, cell);
+  if (!column?.isTeller) {
+    // Only the head can say that. So wherever else it stands, it says nothing.
+    return box.rest ? [{ do: "set", box: path, facts: {}, not: ["rest"] }] : [];
+  }
+  const { says, canFollow, rect } = column;
+  const draft = new Draft();
+  const back = canFollow ? undefined : pixels(rect.wide);
+  tellWidth(draft, column, says === "rest" ? back : "rest");
+  return draft.changes;
 }
 const takeRest = (laid: Laid, path: string, { home }: There): readonly Change[] =>
   home ? sized(laid, path, home.along, "rest") : [];

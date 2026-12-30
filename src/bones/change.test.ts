@@ -237,6 +237,13 @@ it("lets what is new win over what was there, where a box can't have both", () =
     ["set Side: 80 wide", "Side: 80 wide"],
     ["set Side: row", "Side: row, no longer same as Page.Head"],
     ["set Side: same as Head", "Side: same as Page.Head, no longer row"],
+    // It's a table or a row. The one that was said last counts.
+    ["set Side: table", "Side: table, no longer same as Page.Head"],
+    ["set Side: row", "Side: row, no longer table"],
+    ["set Side: table, scrolls", "Side: table, scrolls, no longer row"],
+    ["set Side: 3D model", "Side: 3D model, no longer table"],
+    ["set Side: not 3D model, table", "Side: table, no longer 3D model"],
+    ["set Side: same as Head", "Side: same as Page.Head, no longer table"],
     ['set Side: text "Hi"', 'Side: text "Hi", no longer same as Page.Head'],
     ["set Side: same as Title", 'Side: same as Page.Title, no longer text "Hi"'],
     ["set Foot: not button", 'Foot: no longer button "Go"'],

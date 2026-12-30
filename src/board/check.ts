@@ -119,6 +119,7 @@ const FACT_CHECKS: {
   words: (v) => checkFreeText("words", v),
   example: (v) => checkTrue("example", v),
   row: (v) => checkTrue("row", v),
+  table: (v) => checkTrue("table", v),
   wide: (v) => checkPositiveSize("wide", v),
   high: (v) => checkPositiveSize("high", v),
   lines: checkLines,

@@ -173,7 +173,7 @@ All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much 
 - **`moves`** is for one of many: in so many milliseconds it glides to its new place when its list changes, or fades in or out when it comes or goes. Without it, that's `240`, and with `0` all of it is at once. In `many` it's for all lists, and in `boxes` for those of one.
 - **`crossed: true`** draws a cross from corner to corner, for a picture that isn't there yet.
 - **`hover` and `press`** say what is different while the mouse is on it, and while somebody holds it down: `fill`, `edge`, `ink`, `shadow`, `glow` or `light`. With `ms`, it takes so many milliseconds.
-- **`on` and `off`** say the same for the one that somebody has chosen, such as the tab they are on, and for what nobody can use right now. Without `on`, that one looks as if somebody held it down.
+- **`on` and `off`** say the same for the one that somebody has chosen, such as the tab they are on, and for what nobody can use right now. Without `on`, that one looks as if somebody held it down. And a row of a list or of a table for which a look says neither has the color of marked words then, `mark`.
 - **`thick`, `rises` and `leans`** make a thing of it: [Things that one can press](#things-that-one-can-press).
 - **`turned`** lets a panel stand at an angle. Only `boxes` knows that word: [Panels at an angle](#panels-at-an-angle).
 

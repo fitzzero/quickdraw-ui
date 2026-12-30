@@ -69,10 +69,10 @@ export function standsStill({ cell, rect }: Kid, slot: Slot, slack: number): Sta
     isFull: isFull && !slot.canGrow,
   };
 }
-/** Among others, no word is needed for the start. */
+/** Among others, no word is needed for the start. In a column of a table, that says that it doesn't fill it. */
 const inLine = (cell: Cell, way: Way): Sits => {
   const sits = saidBy(cell)[way];
-  return sits === "start" ? "fill" : sits;
+  return sits === "start" && !(way === 0 && cell.column) ? "fill" : sits;
 };
 /**
  * What a box says across the others. There, the start only needs a word for what is as big as what is in it,
@@ -161,8 +161,9 @@ export function askAgain(
   home: Home,
   kid?: Kid,
 ): Kid | undefined {
-  const { along, gap, kids } = home;
-  if (kid?.cell.sits[along] !== "middle" || kids.some(({ box }) => box.rest)) {
+  const { along, gap, kids, cell } = home;
+  // In a table, that's the middle of its column.
+  if (kid?.cell.sits[along] !== "middle" || cell.lined || kids.some(({ box }) => box.rest)) {
     return kid;
   }
   const at = kids.indexOf(kid);

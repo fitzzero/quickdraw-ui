@@ -1,7 +1,9 @@
 // Why the boxes in a row or in a column are as large as they are. From its beginning to its end there's either a box or room
 // in it, and each of them has a reason: a number, the words in it, the rest of the room, or the place where it stands.
 import type { Way } from "#bones/place";
-import { aboutBox, type By, byIn } from "#board/about";
+import { aboutBox, type By } from "#board/about";
+import { sizedIn } from "#board/about-size";
+import { edgesOf } from "#board/columns";
 import { type Home, homeAt } from "#board/home";
 import { cellAt, type Kid, type Laid, numberOf } from "#board/lay";
 import { end, start } from "#board/rect";
@@ -47,17 +49,20 @@ export function whyIn(laid: Laid, path: string): Why | undefined {
   }
   const [cell, own] = [cellAt(page, at), homeAt(laid, at)];
   if (own.kids.length > 0) {
-    return whyOf(own);
+    return whyOf(laid, own);
   }
-  return cell.up < 0 || isLifted(cell) ? undefined : whyOf(homeAt(laid, cell.up));
+  return cell.up < 0 || isLifted(cell) ? undefined : whyOf(laid, homeAt(laid, cell.up));
 }
-function whyOf(home: Home): Why | undefined {
+function whyOf(laid: Laid, home: Home): Why | undefined {
   const { along, inner, kids } = home;
   const ones = kids
-    .map((kid) => ({
-      ...{ kid, by: byIn({ cell: kid.cell, box: kid.box, home, kid }, along) },
-      ...seenIn(home, { from: start(kid.rect, along), to: end(kid.rect, along) }),
-    }))
+    .map((kid) => {
+      const { cell, box } = kid;
+      const { by } = sizedIn(laid, { cell, box, home, kid }, along);
+      // In a row of a table, it's about the columns.
+      const rect = along === 0 ? edgesOf(laid, cell.at) : kid.rect;
+      return { kid, by, ...seenIn(home, { from: start(rect, along), to: end(rect, along) }) };
+    })
     .filter((one) => isSeen(one) || home.cell.box.scrolls === undefined);
   if (ones.length === 0) {
     return undefined;
@@ -71,7 +76,7 @@ const seenIn = ({ along, cell, rect }: Home, { from, to }: Span): Span =>
     ? { from, to }
     : { from: Math.max(from, start(rect, along)), to: Math.min(to, end(rect, along)) };
 /** All the room before the boxes, between them and behind them. */
-function roomsIn({ gap }: Home, ones: readonly One[], whole: Span): readonly Room[] {
+function roomsIn({ gap, cell }: Home, ones: readonly One[], whole: Span): readonly Room[] {
   const [first, last] = [ones[0], ones.at(-1)];
   if (!first || !last) {
     return [];
@@ -80,7 +85,9 @@ function roomsIn({ gap }: Home, ones: readonly One[], whole: Span): readonly Roo
     { from: whole.from, to: first.from, is: first.kid.side === "start" ? "free" : "push" },
     ...ones.slice(1).map((one, k): Room => {
       const { to: from } = ones[k] ?? one;
-      return { from, to: one.from, is: one.from - from > gap + NOTHING ? "push" : "gap" };
+      const isWider = one.from - from > gap + NOTHING;
+      // In a table, that's a column in which this row has nothing.
+      return { from, to: one.from, is: isWider ? (cell.lined ? "free" : "push") : "gap" };
     }),
     { from: last.to, to: whole.to, is: last.kid.side === "middle" ? "push" : "free" },
   ];
@@ -96,7 +103,7 @@ function outOf({ along, cell, kids, over }: Home, { to: last }: Span): Span | un
 }
 
 /** What a press on the line beside a box makes of it, one after another. */
-const TURNS = ["content", "rest", "number"] as const;
+const TURNS = ["content", "column", "rows", "rest", "number"] as const;
 /** Whatever comes after what makes it so long now, or nothing when it can't be anything else. A number is the one that it has. */
 export function nextFor(laid: Laid, path: string, way: Way): Turned | undefined {
   const size = aboutBox(laid, path)?.sizes[way];
@@ -108,4 +115,4 @@ export function nextFor(laid: Laid, path: string, way: Way): Turned | undefined 
   const next = all[(all.findIndex((one) => one === by) + 1) % all.length];
   return next === undefined || next === by ? undefined : next === "number" ? now : next;
 }
-export type Turned = number | "content" | "rest";
+export type Turned = number | "content" | "column" | "rows" | "rest";

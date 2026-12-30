@@ -3,11 +3,11 @@
 import type { Part } from "#engine/given";
 import type { Ruler } from "#engine/layout";
 import { scrollerOf } from "#engine/page";
-import type { Shapes } from "#engine/shape";
-import type { Color, Full } from "#skin/skin";
+import type { Sign } from "#twin/table";
+import { barOf } from "#web/bar";
 import { inContext, RIGHT_TO_LEFT } from "#web/context";
 import { hasCursor } from "#web/focus";
-import type { Pictures, Spot } from "#web/pictures";
+import type { PutWords } from "#web/pictures";
 import type { Twin } from "#web/twin";
 import { homeOf, playerOf } from "#web/words";
 
@@ -31,13 +31,10 @@ export interface Lines {
   /** A line ended because there was no more room, and not because the words say so. */
   readonly isBroken: boolean;
   readonly isRtl: boolean;
+  /** What stands behind the last of them. */
+  readonly sign?: Sign;
   /** Only where some of the words stand out. Whoever has read those draws them as well, piece by piece. */
-  readonly put?: (
-    pictures: Pictures,
-    how: { readonly look: Full; readonly ink: Color },
-    spot: Spot,
-    shapes: Shapes,
-  ) => void;
+  readonly put?: PutWords;
 }
 const NONE: Lines = { words: "", lines: [], isBroken: false, isRtl: false };
 
@@ -47,6 +44,8 @@ interface Known {
   readonly html: string | undefined;
   /** How wide they are in one piece. */
   wide?: number;
+  /** How wide the longest one of them is. */
+  word?: number;
   lines?: Lines;
   /** The room that they had when the browser broke them into these lines. */
   room?: number;
@@ -65,7 +64,6 @@ type Flat = <T>(then: () => T) => T;
  */
 export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
   const all = new WeakMap<Part, Known[]>();
-  let bar: number | undefined;
   let isRoundedUp: boolean | undefined;
   const knownOf = (part: Part, at: number): Known => {
     const list = all.get(part) ?? [];
@@ -93,10 +91,15 @@ export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
     return isRoundedUp ? Math.ceil(wide * 64 - 0.01) / 64 : wide;
   };
   return {
-    linesOf,
+    linesOf: (part, at) => {
+      const [own, sign] = [linesOf(part, at), twin.fields.tables?.signAt(part, at)];
+      return sign ? { ...own, sign } : own;
+    },
     placeOf: (at) => flat(() => placeAt(twin, twin.part, at)),
     known: new WeakMap(),
     wide: (part, at) => (knownOf(part, at).wide ??= wideOf(part, at)),
+    // Only a table asks for that.
+    word: (part, at) => (knownOf(part, at).word ??= twin.fields.tables?.wordAt(part, at) ?? 0),
     lines: (part, at, room) => {
       const known = knownOf(part, at);
       if (known.room !== undefined && known.room !== room) {
@@ -110,7 +113,8 @@ export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
       const list = twin.listAt(part, at);
       return list?.isLong ? list.count : (list?.rows ?? []);
     },
-    bar: () => (bar ??= barOf(twin)),
+    bar: () => barOf(twin),
+    columns: (part, at) => twin.fields.tables?.measured(part, at),
     scrolled: (part, at) => twin.scrolledTo(part, at),
     stays: (part, at) => hasCursor(twin.root, twin.elementAt(part, at)),
   };
@@ -166,19 +170,6 @@ function inOnePiece(element: HTMLElement, zoom: number, read: () => Lines): Line
   style.cssText = before;
   return lines;
 }
-/** Not always a whole number, and `clientWidth` would round it. */
-function barOf(twin: Twin): number {
-  const [probe, inside] = [document.createElement("div"), document.createElement("div")];
-  probe.style.cssText =
-    "position:absolute;visibility:hidden;width:100px;height:9px;overflow:hidden auto;scrollbar-width:thin;scrollbar-gutter:stable";
-  inside.style.height = "1px";
-  probe.append(inside);
-  twin.root.append(probe);
-  const { width } = inside.getBoundingClientRect();
-  probe.remove();
-  return 100 - width / twin.zoom;
-}
-
 /** Only made with the first line, because a server loads this file too, and has no document. */
 let range: Range | undefined;
 function rectsOf(node: Text, from: number, to: number): DOMRectList {

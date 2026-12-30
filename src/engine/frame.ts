@@ -1,6 +1,6 @@
 // Puts a frame together: the shapes of a page, and between them those of the rows that can be seen.
 import { HERE, type Part, rectOf } from "#engine/given";
-import { type Cell, sharesBox, isBlock } from "#engine/page";
+import { type Cell, sharesBox, isBlock, scrollWay } from "#engine/page";
 import { type Drawn, dye } from "#engine/part";
 import { type Clip, Places, TIE } from "#engine/places";
 import { type Point, type Rect, Shapes } from "#engine/shape";
@@ -300,8 +300,7 @@ const apart = (rest: View, now: View): Point => [
 ];
 /** What is inside of a box that scrolls: where it lies now, and what can be seen of it. */
 function scrolled(part: Part, at: number, around: View, scene: Pick<Scene, "scrolledTo">): View {
-  const { along, box } = part.list.cells[at] as Cell;
-  const way = box.scrolls === undefined ? 1 : along;
+  const way = scrollWay(part.list.cells[at] as Cell);
   const by = part.isThere[at] ? whole(scene.scrolledTo(part, at) * around.scale, around) : 0;
   const [, , clip] = windowOf(part, at, around);
   return {

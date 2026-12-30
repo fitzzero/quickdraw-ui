@@ -47,6 +47,10 @@
       "types": "./src/sketch/kit.ts",
       "default": "./src/web/kit.ts"
     },
+    "#table-kit": {
+      "types": "./src/twin/table-kit.ts",
+      "default": "./src/web/table-kit.ts"
+    },
     "#marks-kit": {
       "types": "./src/marks/kit.ts",
       "default": "./src/web/marks-kit.ts"

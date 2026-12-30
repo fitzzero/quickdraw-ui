@@ -10,7 +10,8 @@ import { sketchOf } from "#engine/sketch";
 export const isSpoken = (words = ""): boolean => /[\p{L}\p{N}]/u.test(words.replaceAll("ℹ", ""));
 /** Whether a name only says what a box is, and not what it's for. A board gives such a name to each new box. */
 export const isPlainName = (name: string): boolean =>
-  /^(box|row|column|screen|button|link|text|title|picture|image|icon|field|toggle|switch|model)( ?\d+)?$/i.test(
+  name === "" ||
+  /^(box|row|column|table|screen|button|link|text|title|picture|image|icon|field|toggle|switch|model)( ?\d+)?$/i.test(
     name,
   );
 

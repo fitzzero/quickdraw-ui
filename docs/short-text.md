@@ -12,7 +12,7 @@ One drawing, two notations. [Typed code](drawing.md) is what a repository keeps,
 | 2 inside               | indented below it. In an address a dot says so: `Home.Sidebar`          | in the brackets of the box around it: `column({ … })`                                         |
 | 3 screen               | `Home: screen, 1280 x 800`                                              | `Home: screen.wide(1280).high(800)({ … })`                                                    |
 | 4 side by side         | `row`. Without it, from top to bottom                                   | `row({ … })` or `column({ … })`, also `service.column({ … })`. Only a screen may leave it out |
-| 5 kind                 | `Save: button`, `Mute: switch, on`, `Send: button, disabled`            | `Save: button`, `Mute: toggle.on`, `Send: button.disabled`                                    |
+| 5 kind                 | `Save: button`, `Mute: switch, on`, `Send: button, disabled`, `table`   | `Save: button`, `Mute: toggle.on`, `Send: button.disabled`, `table({ … })`                    |
 | 6 words                | `Save: button "Save changes"`, `Who: text "Ada", example`               | `Save: button("Save changes")`, `Who: text("Ada").example`                                    |
 | 7 size                 | `280 wide`, `64 high`, `12 thick`, `rest`, `up to 5 lines`              | `.wide(280)`, `.high(64)`, `.thick(12)`, `.rest`, `.linesUpTo(5)`                             |
 | 8 many                 | `many`                                                                  | `.many`                                                                                       |
@@ -39,6 +39,8 @@ One line is one box.
              service, database, files, queue, job, external.
              on: a switch that is on, or the button or link of the page one is on, such as a tab.
              disabled: a button, link, field or switch that is there but can't be used
+             table: all rows in it line up, column by column. The first row that isn't many is its head.
+             A column is as wide as its head says (60 wide, or rest), or else as its widest words
  6 words     Save: button "Save changes" is what the screen says. "Save": button has it as its name too.
              Links, fields and switches say something as well: "Mute": switch.
              example: whatever only the app knows, such as a name, a number or a time. Who: text "Ada", example.

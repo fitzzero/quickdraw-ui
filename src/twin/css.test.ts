@@ -15,7 +15,8 @@ import {
 import { type Page, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 import { larger } from "#skin/skin";
-import { colors, hands, sizes } from "#twin/css";
+import { colors, hands } from "#twin/colors";
+import { sizes } from "#twin/css";
 import { SHOWS } from "#twin/shown";
 
 const all = drawing({

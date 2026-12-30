@@ -4,7 +4,7 @@
 // where nothing runs, it finds a place by itself (src/twin/beside.ts).
 import type { Sits, Way } from "#bones/place";
 import type { Part } from "#engine/given";
-import { type Cell, scrollerOf, type Stand } from "#engine/page";
+import { type Cell, scrollerOf, scrollWay, type Stand } from "#engine/page";
 
 /** As close as this it comes to the edge of what it lies on. Only a box that is closer takes it along. */
 export const EDGE = 8;
@@ -133,7 +133,7 @@ export function seenAt(
       move(1, (part.y[at] ?? 0) + row.top + (row.glide?.y ?? 0));
     }
     for (const scroller of scrollersOf(part, at)) {
-      move(scroller.box.scrolls ? scroller.along : 1, -scrolledTo(part, scroller.at));
+      move(scrollWay(scroller), -scrolledTo(part, scroller.at));
       views.push(spansOf(part, scroller.at));
     }
   }

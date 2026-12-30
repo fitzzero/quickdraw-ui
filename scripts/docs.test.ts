@@ -183,6 +183,9 @@ describe("how large something is", () => {
   const MARKED = `${SMALL}
     import { bold, code, words } from "@fitzzero/quickdraw-ui/draw";
     console.log(words(bold("one"), code("two")));`;
+  const TABLED = `${SMALL}
+    import { row, table } from "@fitzzero/quickdraw-ui/draw";
+    console.log(table({ Head: row({}) }));`;
   const BOARD = `
     import { alone } from "@fitzzero/quickdraw-ui/board";
     import { bones } from "@fitzzero/quickdraw-ui/skin";
@@ -214,6 +217,7 @@ describe("how large something is", () => {
     ["a dressed look", "docs/speed.md", /adds about (\S+) KB/, dressed("flesh"), SMALL, 1.5],
     ["with a thickness", "docs/speed.md", /(\S+) KB more/, dressed("solid"), dressed("flesh"), 1.5],
     ["words that stand out", "docs/speed.md", /in a text\*\* add about (\S+) KB/, MARKED, SMALL, 1],
+    ["a table", "docs/speed.md", /\*\*\[A table\]\S+ adds about (\S+) KB/, TABLED, SMALL, 1.5],
     [
       "several pages",
       "docs/speed.md",

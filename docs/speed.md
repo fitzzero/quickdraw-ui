@@ -2,13 +2,14 @@
 
 ## What an app downloads
 
-[The small app](../README.md#use-it-in-an-app) is about 58 KB, compressed, with all that its page needs to be there and to work. Right behind it comes [what draws the page](#what-comes-behind-the-page), with another 27 KB. An app loads only the parts that it imports:
+[The small app](../README.md#use-it-in-an-app) is about 58 KB, compressed, with all that its page needs to be there and to work. Right behind it comes [what draws the page](#what-comes-behind-the-page), with another 29 KB. An app loads only the parts that it imports:
 
 - **An app that stays in `bones`** loads nothing of what goes beyond flat colors. A dressed look adds about 13 KB, and one in which [things have a thickness](looks.md#things-that-one-can-press), or panels stand at an angle, 6 KB more.
 - **[Words that stand out](code.md#words-that-stand-out) in a text** add about 3 KB.
+- **[A table](drawing.md#tables)** adds about 9 KB.
 - **What [code draws by itself](code.md#what-code-draws-by-itself)** adds about 19 KB, with light, glass and round things. [A chart](charts.md) needs that as well, and is 19 KB more, with its ring and its meter. [A scene](scenes.md) is 16 KB more, and both together 34.
 - **Several pages** are about 5.5 KB, for [the way from one to the next](pages.md). An app with one page loads none of it.
-- **A board** is about 259 KB. An app without one loads none of it.
+- **A board** is about 265 KB. An app without one loads none of it.
 - **Trying a page** on a board comes with an `import()` of its own, as soon as the board is at rest.
 
 `bun run size` says how large each part is, and for two apps also what comes first and what later. Each has a budget, and CI refuses whatever goes beyond it.
@@ -21,7 +22,7 @@
 - **Until then, nothing glides.** A row goes to its new place at once, and nothing comes toward the mouse.
 - **When it doesn't come, the page stays HTML, and works.** So it is without a line, or when a release of your app has taken the old files away. The page asks four times more in the first seconds, then as soon as the browser is online again, and whenever somebody comes back to the tab. One line in the console says so, and nothing is thrown. Vite tells the window of each try, as for every script that comes later: whoever loads the page anew at `vite:preloadError` does that here, too.
 - **Where the browser draws anyway, nobody loads it:** with `isPlain`, and in somebody's own colors.
-- **[Our own program](develop.md#finished-files), Vite, webpack, Rollup and Next.js make two scripts by themselves.** Ours also names what both of them share in each HTML. esbuild makes two with `--splitting --format=esm`, and bun with `--splitting`. Those two put what both scripts share into a third one. So name that in the page, with a `modulepreload`, or it comes a trip later. Without any of this, all of it is one script, and the small app is 83 KB.
+- **[Our own program](develop.md#finished-files), Vite, webpack, Rollup and Next.js make two scripts by themselves.** Ours also names what both of them share in each HTML. esbuild makes two with `--splitting --format=esm`, and bun with `--splitting`. Those two put what both scripts share into a third one. So name that in the page, with a `modulepreload`, or it comes a trip later. Without any of this, all of it is one script, and the small app is 88 KB.
 - **When all of it has to be one classic script,** as with `format: "iife"`, Vite and esbuild put it together by themselves. Rollup alone refuses until you say `inlineDynamicImports: true`, and also when `output` has a `file` and no `dir`.
 - **`script-src 'self'` is enough** for a page with a strict policy.
 - **It's one more file.** Whoever lists the files of an app by hand, such as for a service worker, adds it there.
@@ -64,6 +65,8 @@ A build or a server that [writes the page itself](code.md#a-page-that-is-there-b
 ## Long lists
 
 **Give the rows of a long list a height,** such as `row.many.high(72)`. From 200 rows on, only those around what one sees exist then, so a list of 1,000 costs no more than one of 200. That works for rows below each other. The browser's own search only finds words in rows that exist. For whoever has larger letters, each row gets as high as its words, so up to 1,000 of them exist then. In a longer list, all rows stay equally high, and are as much higher as the letters are larger. What still has no room in one is cut off there.
+
+**The same goes for [a table](drawing.md#tables),** and only rows that somebody has seen say how wide its columns are. So a column can get wider when a longer word comes into sight, and it never gets narrower again. A number in the head, such as `.wide(120)`, keeps it as it is. To scroll through 10,000 rows with six columns takes the browser about as long as a list in which each box has a width.
 
 ## Measure it
 

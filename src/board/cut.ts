@@ -3,7 +3,7 @@
 import type { Box, Facts } from "#bones/tree";
 import { Draft } from "#board/draft";
 import { type Home, homeAt, isOpen, slotIn, stateIn } from "#board/home";
-import { cellAt, insideOf, type Kid, type Laid, pathOf, rectOf } from "#board/lay";
+import { cellAt, insideOf, isAsTable, type Kid, type Laid, pathOf, rectOf } from "#board/lay";
 import { Names } from "#board/names";
 import type { Run } from "#board/pair";
 import { plainly, type Pull, type Reading } from "#board/reading";
@@ -52,11 +52,13 @@ export function cut(laid: Laid, { from, to, slack }: Pull): Reading | undefined 
 
 function partsOf(line: Line): Parts | undefined {
   const { laid, home, way } = line;
-  // A box that scrolls has no end, so there is nothing to divide.
-  if (Math.min(...sizesOf(line)) < 12 || home.cell.box.scrolls) {
+  const { cell } = home;
+  // A box that scrolls has no end, so there is nothing to divide. And the columns of a table go through all of its rows.
+  const isInOne = way === 0 && (cell.table !== undefined || isAsTable(cell));
+  if (Math.min(...sizesOf(line)) < 12 || cell.box.scrolls || isInOne) {
     return undefined;
   }
-  const isEmpty = insideOf(laid.page, home.cell.at).length === 0;
+  const isEmpty = insideOf(laid.page, cell.at).length === 0;
   if (isEmpty && isPartOfRow(line)) {
     return twoOfIt(line);
   }
@@ -115,8 +117,8 @@ function twoOfIt(line: Line): Parts {
   const { rect, path, gap, cell } = home;
   const { onlyIn } = cell.box;
   const [first, last] = [at - start(rect, way) - gap / 2, end(rect, way) - at - gap / 2];
-  // The bigger one takes the rest, if there was a rest to take.
-  const isRest = cell.box.rest === true;
+  // The bigger one takes the rest, if there was a rest to take. In a table, its column has done so.
+  const isRest = cell.column?.isRest ?? cell.box.rest === true;
   const draft = new Draft();
   if (!isRest || first <= last) {
     draft.set(path, sizeIn(way, inSteps(first)), isRest ? ["rest"] : []);
