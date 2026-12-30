@@ -267,6 +267,27 @@ for (const [name, kept] of [
   });
 }
 
+test("whatever somebody has chosen before the code came, code hears as well", async ({ page }) => {
+  const kind = page.getByRole("combobox", { name: "Any kind" });
+  const shown = kind.locator("option:checked");
+  await open(page);
+  // A build writes all that there is to choose from, however much that is.
+  await expect(kind.locator("option")).toHaveCount(16);
+  await kind.selectOption("Lava");
+  await play(page, {});
+  await expect.poll(() => now(page)).toMatchObject({ kind: "Lava" });
+  // The next change doesn't take it back.
+  await set(page, { isAsking: false, draft: "Red" });
+  await expect(find(page)).toHaveValue("Red");
+  await expect(shown).toHaveText("Lava");
+  // What the build has chosen itself is no news.
+  await open(page, { kind: "Tent" });
+  await play(page, {});
+  await frames(page, 10);
+  expect(await now(page)).toMatchObject({ kind: "Tent" });
+  await expect(shown).toHaveText("Tent");
+});
+
 test("a dialog that somebody opens right after the code came stays open", async ({ page }) => {
   await open(page);
   await play(page, { at: PLACE });
@@ -280,8 +301,10 @@ test("a page of another version or drawing goes with its sheets, and is written 
   page,
 }) => {
   /** All that the page says, its sheets, and where its boxes are. */
-  const seen = (): Promise<unknown> =>
-    page.evaluate(() => {
+  const seen = async (): Promise<unknown> => {
+    // On a page that runs, most of a long list only comes a moment after the page.
+    await expect(page.locator("#app option")).toHaveCount(16);
+    return page.evaluate(() => {
       const boxes = [...document.querySelectorAll("#app > .b0, #app > .b0 *")];
       return {
         sheets: [...document.querySelectorAll("style[data-qd]")].map((one) => one.textContent),
@@ -289,6 +312,7 @@ test("a page of another version or drawing goes with its sheets, and is written 
         places: boxes.map((one) => JSON.stringify(one.getBoundingClientRect())),
       };
     });
+  };
   await open(page);
   const made = await page.locator("#app > .b0").getAttribute("data-made");
   const [version = "", drawing = ""] = made?.split("-") ?? [];

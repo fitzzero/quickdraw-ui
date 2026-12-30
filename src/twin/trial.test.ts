@@ -137,6 +137,47 @@ it("remembers what somebody has typed and turned, for each row, and also when th
   expect(tryIt().at("Search")["value"]).toBe("");
 });
 
+it("remembers what somebody has chosen, for each row, and follows the arrow of a choice", () => {
+  const { tree } = readText(`Order: screen
+  Size: choice "Choose a size"
+  Shirt: many
+    Fit: choice "Fit"
+  Done: choice "Ready?", disabled
+
+Thanks: screen
+  Back: button
+
+Order.Shirt.Fit -> Thanks: goes there
+Thanks.Back -> Order: goes back
+`);
+  interface Order extends Values {
+    readonly Size: Values & { readonly onChoose: (option: string) => void };
+    readonly Shirt: { readonly row: (item: number) => { readonly Fit: Order["Size"] } };
+    readonly Back: { readonly onPress: () => void };
+  }
+  const begin = (isFilled: boolean): { readonly trial: Trial; readonly at: () => Order } => {
+    const trial = new Trial({ tree, page: "Order", isFilled, onChange: vi.fn(), onSay: vi.fn() });
+    return { trial, at: () => trial.filled().values as Order };
+  };
+  const { trial, at } = begin(false);
+  const chosen = ({ Size, Shirt: { row } }: Order): readonly unknown[] =>
+    [Size, row(0).Fit, row(1).Fit].map(({ value }) => value);
+  // Nobody knows what there is. So it's three of which one sees that.
+  expect(at().Size).toMatchObject({ value: null, options: ["First", "Second", "Third"] });
+  expect(at()["Done"]).not.toHaveProperty("options");
+  at().Size.onChoose("Second");
+  expect([trial.at, chosen(at())]).toEqual(["Order", ["Second", null, null]]);
+  at().Shirt.row(1).Fit.onChoose("Third");
+  expect(trial.at).toBe("Thanks");
+  at().Back.onPress();
+  expect(chosen(at())).toEqual(["Second", null, "Third"]);
+  const { tree: next, moved } = change(tree, "rename Order.Size: Shirt size");
+  trial.show(next, (path) => now(path, moved));
+  expect(at()["Shirt size"]).toMatchObject({ value: "Second" });
+  // Where somebody wants to see something in all of them, that's the first one.
+  expect(chosen(begin(true).at())).toEqual(["First", "First", "First"]);
+});
+
 it("says what a drawing can't do alone, and when what one presses has no arrow yet", () => {
   const { trial, says, at, press, draw, onChange } = tryIt();
   press("Send");
@@ -219,6 +260,38 @@ it("shows a state together with the one that something in there needs as well", 
   for (const stateOf of [() => "slow", () => ["loading", "slow"]]) {
     expect(isOf(new Trial({ ...begin, stateOf }))).toEqual(["loading", "slow"]);
   }
+});
+
+it("shows what is wrong with a field once somebody chooses that, and nothing is wrong with the others", () => {
+  const { tree } = readText(`Join: screen
+  Name label: text "Name", for Name
+  Name: field "Ada Lovelace"
+  Name mistake: text "Say who you are", for Name, only in wrong
+  Email: field "you@example.com", takes email
+  Email mistake: text "That's no address", for Email, only in wrong, over Join, below Name
+  Code: field, takes code
+`);
+  const trial = new Trial({ tree, page: "Join", onChange: vi.fn(), onSay: vi.fn() });
+  const wrong = (): unknown => {
+    const values = trial.filled().values as Readonly<Record<string, Values>>;
+    return ["Name", "Email", "Code"].map((name) => values[name]?.["wrong"]);
+  };
+  const names = trial.looks.map(({ name, all }) => [name, ...all.map(({ says }) => says)]);
+  expect(names).toEqual([
+    ["Name", "wrong"],
+    ["Email", "wrong"],
+  ]);
+  expect(wrong()).toEqual([undefined, undefined, undefined]);
+  const [name, email] = trial.looks.map(({ all }) => all[0]);
+  // The text that says so stands at another field, and that isn't wrong because of it.
+  email?.choose();
+  expect(wrong()).toEqual([undefined, true, undefined]);
+  expect(trial.looks.map(({ all }) => all[0]?.isOn)).toEqual([false, true]);
+  name?.choose();
+  expect(wrong()).toEqual([true, true, undefined]);
+  // A second press lets it go again.
+  trial.looks[1]?.all[0]?.choose();
+  expect(wrong()).toEqual([true, undefined, undefined]);
 });
 
 it("changes nothing in the drawing, whatever somebody does", () => {

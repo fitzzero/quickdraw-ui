@@ -123,7 +123,7 @@ npm install @fitzzero/quickdraw-ui esbuild
 npx quickdraw-ui dev
 ```
 
-Change a word in one of these files, and the open page has it. `npx quickdraw-ui build` makes finished files. [One command for an app](docs/develop.md) has all of that, and an app with several pages and a server.
+Change a word in one of these files, and the open page has it. `npx quickdraw-ui build` makes finished files, and `npx quickdraw-ui start` sends them. [One command for an app](docs/develop.md) has all of that, and an app with several pages and a server.
 
 - **In a folder that lies in another project,** `npm init -y` comes first. Otherwise npm takes the package into that one.
 - **The package has several doors,** and none is called `@fitzzero/quickdraw-ui` alone. Most apps need these four: `/draw` for the drawing and for what its boxes hold, `/engine` for the types of a page with a state, `/skin` for the plain look, and `/web` to run it. With several pages, that's `/web/pages`. [Every name](docs/names.md) says where the others come from.
@@ -132,15 +132,15 @@ Change a word in one of these files, and the open page has it. `npx quickdraw-ui
 - **`bones` is the plain look,** by day and by night. It draws an edge around a box, but not around one that is [called `Row` or `Column`](docs/drawing.md#names-and-addresses). [Looks](docs/looks.md) says how to write one of your own.
 - **You have a bundler already?** Then keep it, and leave `esbuild` out of the first line. With Vite, the second one is `npx vite`, and with esbuild alone `npx esbuild main.ts --bundle --outdir=. --servedir=. --watch=forever`.
 - **In a `tsconfig.json`,** TypeScript 6 and 7 need nothing but `"strict": true`. 5.9 also wants `"module": "esnext"`, `"moduleResolution": "bundler"` and `"target": "es2022"`. If you set `lib`, it has to hold `"ES2022"`, `"DOM"` and `"DOM.Iterable"`.
-- **`^0.5.0` takes fixes,** and never a release that asks something of your app. [CHANGELOG.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CHANGELOG.md) says what each one changes.
+- **`^0.6.0` takes fixes,** and never a release that asks something of your app. [CHANGELOG.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CHANGELOG.md) says what each one changes.
 - **What isn't released yet** comes from GitHub, with the full commit: `npm install --allow-git=root github:fitzzero/quickdraw-ui#<commit>`. That's TypeScript as we write it, without a build, and your bundler compiles it like your own files. pnpm and bun take the same address without the flag.
 
 ## What it can't do yet
 
 - **There is no player for iOS.** Today it runs in browsers.
 - **In [a table](docs/drawing.md#tables), no cell goes over several columns,** and nobody can pull a column wider.
-- **A field knows no password,** opens no number keys on a phone, and the browser fills nothing in.
-- **Of what appears, only notes on top and what others write in a chat are read out** to whoever can't see the page. [An app says the rest itself](docs/accessibility.md#what-you-say-yourself).
+- **A field knows no date and no file.** And [whoever chooses out of a list](docs/drawing.md#choosing) gets the one of their browser, which has no search.
+- **Of what appears, only notes on top, what others write in a chat and what is wrong with a field are read out** to whoever can't see the page. [An app says the rest itself](docs/accessibility.md#what-you-say-yourself).
 - **A page goes from left to right,** also in a language that goes the other way.
 - **A picture from code is at most 256 pixels large.** In a larger box, one only sees its letter.
 - **Words that have no room go on in the next line.** None of them ends with "…".
@@ -152,9 +152,10 @@ These pages come along with the package, without their pictures, in `node_module
 
 - [Parts to take](docs/parts.md): a list from a server, a question, a menu, the frame of an app and five more, each with all of its code. Look there before you draw one yourself. [All of them run on a page](https://fitzzero.github.io/quickdraw-ui/parts/).
 - [The words of a drawing](docs/drawing.md): boxes, sizes, places, lists, states and menus.
-- [Code for it](docs/code.md): what each box gets, a page with a state, lists, fields, pictures, menus, and tests.
+- [Code for it](docs/code.md): what each box gets, a page with a state, lists, fields, choices, pictures, menus, and tests.
 - [Several pages](docs/pages.md): an address for each, the way there and back, and what all of them share.
 - [One command for an app](docs/develop.md): it shows the app while you write it, and makes finished files. With a whole app to copy.
+- [Where an app runs](docs/hosts.md): one folder for your own server, for Cloudflare, for an image and for any host of plain files.
 - [Data from a server](docs/data.md): a list that is on its way, one that can't come, and "Try again".
 - [Several languages](docs/languages.md): one drawing, and the words of each language in code.
 - [Whoever can't see the page](docs/accessibility.md): what comes by itself, which names one hears, and what an app has to say. Also for larger letters, other colors, and a page that somebody has translated.

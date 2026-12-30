@@ -61,6 +61,7 @@ export const mapBox = (box: Box, map: MapAddress): Box => ({
   ...(box.over !== undefined && { over: map(box.over) }),
   ...(box.same !== undefined && { same: map(box.same) }),
   ...(box.near && { near: box.near.map((near) => ({ ...near, to: map(near.to) })) }),
+  ...(box.for !== undefined && { for: map(box.for) }),
   ...(box.inside && { inside: box.inside.map((one) => mapBox(one, map)) }),
 });
 

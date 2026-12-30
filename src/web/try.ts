@@ -3,7 +3,7 @@
 // the drawing. A board only loads this once somebody wants to try something.
 import type { Tree } from "#bones/tree";
 import type { Skin } from "#skin/skin";
-import { bringThem } from "#table-kit";
+import { bringThem } from "#web/kits";
 import { TriedPage } from "#web/try/page";
 
 /** Where a page stands in the element, in pixels. */

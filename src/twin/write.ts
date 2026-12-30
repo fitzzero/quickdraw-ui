@@ -11,14 +11,15 @@ import {
   FIRST,
   firstOf,
   indexOf,
+  keyOf,
   pageHtml,
   roomBefore,
   rowHtml,
   type RowsOf,
 } from "#twin/html";
+import { bringThem } from "#twin/kits";
 import { MADE, madeBy } from "#twin/made";
 import { type Sheet, sheetHtml, sheetsAhead } from "#twin/sheets";
-import { bringThem } from "#twin/table-kit";
 
 export interface Written {
   /** Its style sheets. A page shows nothing before it has them, so they come first. */
@@ -124,6 +125,7 @@ function makeRows(part: Part, list: Cell, marks: Part["marks"]): readonly Part[]
     take(one, row(item as never, shared as never));
     marks.push(...one.marks);
     one.number = from + k;
+    one.key = keyOf(part, item);
     return one;
   });
 }

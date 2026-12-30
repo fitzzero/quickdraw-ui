@@ -20,7 +20,7 @@
 
 **Nobody publishes by hand.** A release into `main` does that by itself, and `"private": true` in `package.json` makes sure that nobody sends out this repository instead of the package. [Releasing](docs/releasing.md) has all of it.
 
-[CLAUDE.md](CLAUDE.md) has the commands and the rules of the code, for people as much as for agents.
+**The rules of the code** are for people as much as for agents. [CLAUDE.md](CLAUDE.md) has the commands and what holds everywhere, and [`.claude/rules`](.claude/rules) has a file for each part. A new rule goes into the file of its part, and only when no test can refuse the same. `scripts/rules.test.ts` is red when one of them names something that is gone.
 
 ## The folders
 
@@ -47,8 +47,8 @@
 | `src/web/try`   | A drawn page that fills the window and works, although no code is behind it.                 |
 | `src/web/pages` | Several pages: which one stands at an address, the way there and back, and code for later.   |
 | `src/web/lab`   | The lab in the browser: a list, some switches and the looks. All but the looks is a drawing. |
-| `src/node`      | The program: an app's files, each answer, finished files. In the page: `src/web/develop`.    |
-| `bin`           | Where `quickdraw-ui` begins. It finds the app's own copy of the package, and esbuild.        |
+| `src/node`      | The program: an app's files, each answer, finished files. And `serve`, for an app's server.  |
+| `bin`           | Where `quickdraw-ui` begins. It finds the app's own copy of the package, and its esbuild.    |
 | `src/unstable`  | What only the starter borrows from the inside of a board. No app can rely on it.             |
 | `demo`          | [The lab](docs/lab.md#the-lab-of-this-repository), a board, apps, parts to take, test pages. |
 | `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                       |

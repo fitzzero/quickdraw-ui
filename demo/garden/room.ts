@@ -13,6 +13,7 @@ const px = (size: number): string => `${Math.round(size * 10) / 10}`;
 
 /** Knows the name of each box, by the class of its element. */
 export type Names = Readonly<Record<string, string>>;
+type Entry = FieldElement | HTMLSelectElement;
 /** All of them on a page of this drawing, also those in the rows of a list. */
 export function namesOn(tree: Tree, page: string, skin: Skin): Names {
   const { cells } = prepare(tree, page, skin);
@@ -39,7 +40,7 @@ class Room {
   }
 
   *fingers(): Generator<string> {
-    for (const element of this.all("button,a,input,textarea,[data-press]")) {
+    for (const element of this.all("button,a,input,textarea,select,[data-press]")) {
       const { width, height } = element.getBoundingClientRect();
       if (width < LEAST || height < LEAST) {
         const size = `${px(width)} x ${px(height)}`;
@@ -69,20 +70,23 @@ class Room {
       }
     }
   }
+  /** What stands in an empty field, and what one reads in a choice. */
   *hints(): Generator<string> {
     const pen = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
-    for (const field of this.all("input,textarea") as readonly FieldElement[]) {
+    for (const field of this.all("input,textarea,select") as readonly Entry[]) {
+      const isField = "placeholder" in field;
+      const says = isField ? field.placeholder : (field.selectedOptions[0]?.text ?? "");
       const { paddingLeft, paddingRight } = getComputedStyle(field);
       const { fontFamily, fontSize, fontWeight, whiteSpace } = getComputedStyle(
         field,
-        "::placeholder",
+        isField ? "::placeholder" : undefined,
       );
       if (whiteSpace.startsWith("pre-wrap")) {
         // There it goes on in the next line.
         continue;
       }
       pen.font = `${fontWeight} ${fontSize} ${fontFamily}`;
-      const wide = pen.measureText(field.placeholder).width;
+      const wide = pen.measureText(says).width;
       // For a field, `clientWidth` is without its padding in some browsers, and with it in others.
       const room =
         field.getBoundingClientRect().width -

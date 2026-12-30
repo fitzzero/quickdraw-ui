@@ -2,6 +2,7 @@
 // of its own.
 import {
   button,
+  choice,
   column,
   drawing,
   each,
@@ -24,6 +25,7 @@ const Shop = drawing({
   Home: screen({
     Head: row.high(64)({ Logo: picture.wide(48).high(48), Heading: title("The lamp shop").rest }),
     Find: field("Find a lamp"),
+    Kind: choice("Any kind"),
     Ask: button("Ask us"),
     Lamps: column.rest.scrolls({
       Lamp: row.many.high(50)({ Name: text.rest, Buy: button("Buy") }),
@@ -35,6 +37,7 @@ const Shop = drawing({
 interface State {
   readonly page: "Home" | "Other";
   readonly draft: string;
+  readonly kind: string | null;
   readonly isAsking: boolean;
   /** Without any, they're still on their way. */
   readonly lamps: readonly number[] | undefined;
@@ -56,6 +59,12 @@ export interface App {
   begun: number;
 }
 
+/** More than a page that runs would write at once. */
+export const KINDS: readonly string[] = [
+  ...["Desk", "Floor", "Wall", "Ceiling", "Garden", "Street", "Storm", "Reading", "Night"],
+  ...["Bicycle", "Ship", "Tent", "Piano", "Lava", "Pocket"],
+];
+
 const root = document.getElementById("app") as HTMLElement;
 const nothing = (): void => undefined;
 const drawn = (path: string) => ({
@@ -64,17 +73,18 @@ const drawn = (path: string) => ({
 });
 const [FULL, RING] = [drawn("M0 0h48v48H0z"), drawn("M0 0h48v48H0zM6 6v36h36V6z")];
 let state: State = {
-  ...{ page: "Home", draft: "", isAsking: false, isRing: false },
+  ...{ page: "Home", draft: "", kind: null, isAsking: false, isRing: false },
   lamps: Array.from({ length: 100 }, (_, at) => at),
 };
 let change: (more: Partial<State>) => void = nothing;
-function pageOf({ page, draft, isAsking, lamps, isRing }: State): Filled {
+function pageOf({ page, draft, kind, isAsking, lamps, isRing }: State): Filled {
   const Logo = isRing ? RING : FULL;
   if (page === "Other") {
     return fill(Shop, page, { Head: { Logo } });
   }
   return fill(Shop, page, {
     ...{ Logo, Find: { value: draft, onType: (now) => change({ draft: now }) } },
+    Kind: { value: kind, options: KINDS, onChoose: (next: string) => change({ kind: next }) },
     Ask: () => change({ isAsking: true }),
     Lamp: each(
       lamps?.map((id) => ({ id })),

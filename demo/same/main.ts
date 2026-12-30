@@ -10,6 +10,7 @@ import { pagesOf } from "./pages";
 import { type Compared, Comparison } from "./compare";
 import { compareMenus } from "./menus";
 import {
+  forming,
   marking,
   numbers,
   randomMenu,
@@ -56,6 +57,8 @@ const WINDOWS = [
 ] as const;
 /** In their texts, some of the words stand out: `?marks`. */
 const sayIt = wanted.has("marks") ? marking : (): undefined => undefined;
+/** Most of their texts are for a field: `?fields`. */
+const formed: typeof forming = wanted.has("fields") ? forming : (tree) => tree;
 /** So long at a time. In between, the browser can draw and scroll. */
 const TURN = 40;
 
@@ -104,7 +107,7 @@ function* work(comparison: Comparison): Generator<void> {
   }
   for (const seed of [...Array.from({ length: SCREENS }, (_, k) => FROM + k), ...ALSO]) {
     // Every second one has lists in it, and every third one is a wide screen.
-    const tree = randomTree(seed, seed % 2 === 0);
+    const tree = formed(randomTree(seed, seed % 2 === 0), seed);
     const [wide, high] = seed % 3 === 0 ? [900, 600] : [390, 844];
     const values = randomValues(tree, "Page", seed, sayIt(seed));
     add(`seed ${seed}`, comparison.of(tree, "Page", values, wide, high));
@@ -114,14 +117,14 @@ function* work(comparison: Comparison): Generator<void> {
     yield;
   }
   for (let seed = FROM; seed < FROM + TABLES; seed++) {
-    const tree = randomTable(seed);
+    const tree = formed(randomTable(seed), seed);
     const [wide, high] = WINDOWS[seed % WINDOWS.length] ?? [390, 844];
     const values = steady(randomValues(tree, "Page", seed, sayIt(seed)));
     add(`table ${seed}`, comparison.of(tree, "Page", values, wide, high));
     yield;
   }
   for (let seed = FROM; seed < FROM + MENUS; seed++) {
-    const tree = randomMenu(seed, seed % 2 === 0);
+    const tree = formed(randomMenu(seed, seed % 2 === 0), seed);
     const values = randomValues(tree, "Page", seed, sayIt(seed));
     add(`menu ${seed}`, compareMenus(comparison, tree, values, numbers(seed)));
     if (seed % 4 === 0) {
@@ -193,11 +196,11 @@ function manyChats(many: number): Filled {
 }
 /**
  * `one-chat/Chat page|Confirm` is that page with the dialog Confirm on top, and `random/12` the random
- * screen with the number 12. In `marks/12`, some of its words stand out.
+ * screen with the number 12. In `marks/12`, some of its words stand out, and in `fields/12`, most texts are for its fields.
  */
 function pageAt(address: string): Filled | undefined {
   const [key = "", ...onTop] = address.split("|");
-  const [, kind, seed] = /^(random|marks|table)\/(\d+)$/.exec(key) ?? [];
+  const [, kind, seed] = /^(random|marks|table|fields)\/(\d+)$/.exec(key) ?? [];
   const [, many] = MANY.exec(key) ?? [];
   if (many !== undefined) {
     return manyChats(Number(many));

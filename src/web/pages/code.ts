@@ -51,16 +51,21 @@ const answers = (href: string): Promise<boolean> =>
     () => false,
   );
 /**
- * The browser can have kept the app's own scripts, and a name such as "/main.js" doesn't say of which version they are. An old one would
- * ask for the same files as before.
+ * The browser can have kept the app's own files, and a name such as "/main.js" doesn't say of which version one is. An old one would ask for
+ * the same files as before. It can also have kept that a file isn't there, for as long as that one could be kept: during a deploy, the new
+ * page can ask a server that only has the old version. So this asks for all scripts and style sheets that the page has loaded or wanted. Its
+ * data isn't among them.
  */
-const askForScripts = (): Promise<unknown> =>
-  Promise.allSettled(
-    Array.from(
-      document.scripts,
-      async ({ src }) => new URL(src).origin === location.origin && (await ask(src)),
-    ),
-  );
+function askForFiles(): Promise<unknown> {
+  const wanted = performance
+    .getEntriesByType("resource")
+    .filter((one) => /^(?:script|link)$/.test((one as PerformanceResourceTiming).initiatorType));
+  const all = [
+    ...Array.from(document.scripts, ({ src }) => src),
+    ...wanted.map(({ name }) => name),
+  ].filter((href) => href.startsWith(`${location.origin}/`));
+  return Promise.allSettled(Array.from(new Set(all), ask));
+}
 /** Loads this address for real. Whoever is there already gets the one where they are by now. */
 export function loadNow({ href, coming }: Pick<Wish, "href" | "coming">): void {
   if (coming === "is there" || href === location.href) {
@@ -82,7 +87,7 @@ export async function load(wish: Wish, isFirst = false): Promise<undefined> {
     await pause(PAUSE * 2 ** tries);
     isThere = isWanted() && (await answers(href));
   }
-  await (isWanted() && askForScripts());
+  await (isWanted() && askForFiles());
   if (isWanted()) {
     if (isFirst) {
       keepAt(location.href, { ...(keptNow() ?? newKept()), tries: tries + 1 });

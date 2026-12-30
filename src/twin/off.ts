@@ -1,22 +1,28 @@
-// When nobody can use a box, as a selector: for the style sheets of the twin, and for those of a look.
-import { type Cell, isHollow } from "#engine/page";
+// When nobody can use a box, or something is wrong with it, as a selector: for the style sheets of the twin, and for those of a look.
+import { looksLikeField } from "#bones/tree";
+import { type Cell, isChoice, isHollow } from "#engine/page";
 
-/** A field says it in two ways, because one that code has turned off keeps the focus (`WAITING` in src/twin/html.ts). */
+/** A field says it in two ways, because one that code has turned off keeps the focus (`WAITING` in src/twin/says.ts). */
 const FIELD = ":is(:disabled,[aria-disabled=true])";
-/** This goes behind the selector of the box. A field can stand one step inside of its box. */
+/** This goes behind the selector of the box. A field can stand one step inside of its box, and a choice always does. */
 export function offOf(cell: Cell): string {
   const { kind } = cell.box;
-  if (kind === "field") {
+  if (looksLikeField(kind)) {
     return isHollow(cell) ? `:has(>${FIELD})` : FIELD;
   }
   return kind === "link" ? "[aria-disabled=true]" : ":disabled";
 }
-/** The hint in a field, behind the selector of its box. */
+/** Something is wrong with what somebody has typed there, or with how a switch stands. This goes behind the selector of the box as well. */
+export const wrongOf = (cell: Cell): string => (isHollow(cell) ? `:has(>${WRONG})` : WRONG);
+export const WRONG = "[aria-invalid=true]";
+/** The hint in a field or a choice, behind the selector of its box. */
 export const hintOf = (field: string, cell: Cell): string =>
-  `${field}${isHollow(cell) ? " " : ""}::placeholder`;
+  isChoice(cell) ? `${field} ${EMPTY}` : `${field}${isHollow(cell) ? " " : ""}::placeholder`;
+/** A choice in which nothing is chosen. For the browser, its hint is one more entry, and that one is. */
+export const EMPTY = 'select:has(>[value=""]:checked)';
 /**
  * While somebody presses something in a box, only that is held down. A browser also says so of words, and pressing those
  * presses the box. As long as there is nothing else in it that one can press, the box is a button.
  */
 export const ITSELF =
-  ":is([role=button],:not(:has(:is(button,a,input,textarea,[data-press]):active)))";
+  ":is([role=button],:not(:has(:is(button,a,input,textarea,select,[data-press]):active)))";

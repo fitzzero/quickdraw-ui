@@ -153,7 +153,9 @@ export function stateIn(
   return onlyIn === undefined ? {} : { onlyIn };
 }
 
-const NEVER = new Set<Kind | undefined>(["title", "text", "picture", "field", "toggle", "model"]);
+const NEVER = new Set<Kind | undefined>([
+  ...(["title", "text", "picture", "field", "choice", "toggle", "model"] as const),
+]);
 /** Whether others can stand in a box: in whatever says nothing itself. A card can be a button and hold some. */
 export function canHold({
   box: { kind, words, same },

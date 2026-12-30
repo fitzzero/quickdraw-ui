@@ -402,6 +402,10 @@ export class Player implements Stage {
     const picture = this.pictureNow();
     // The mouse may be on something else by then, and that is one more picture.
     this.isDue = picture.draw(painter, this.now(at), () => this.hands.lookAgain()) || this.isDue;
+    if (!this.isDrawn) {
+      // With its own colors, the browser lays a button that nobody can use lower. So they go before anybody asks where a box is.
+      this.sheets.color(false);
+    }
     const { checks, sketched } = this.faces;
     checks?.picture(this.twin.part, picture.placeOf, sketched?.lies);
   }
@@ -526,7 +530,7 @@ export class Player implements Stage {
     const { root, sheets, faces, forced, calm } = this;
     const { signal } = this.over;
     const scrolled = ({ target }: Event): void => {
-      const isBox = target instanceof Element && !target.matches("input,textarea");
+      const isBox = target instanceof Element && !target.matches("input,textarea,select");
       const spot = this.twin.fields.rolled(target);
       if (spot) {
         this.change(spot);

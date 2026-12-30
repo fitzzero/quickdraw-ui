@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { needs } from "#bones/needs";
 import {
   button,
+  choice,
   column,
   drawing,
   field,
@@ -112,6 +113,23 @@ it("lets somebody type into a field, although no code is behind it", () => {
   expect(Rename.value).toBe("");
   Rename.onType("Bakery");
   expect(Rename.value).toBe("Bakery");
+});
+
+it("lets somebody choose one of three, although no code says what there is", () => {
+  interface Choosing {
+    readonly value: string | null;
+    readonly options: readonly string[];
+    readonly onChoose: (option: string) => void;
+  }
+  const order = drawing({
+    Order: screen({ Size: choice("Choose a size"), Dead: choice.disabled }),
+  });
+  const { Size, Dead } = sample(order, "Order") as Values;
+  const size = Size as Choosing;
+  expect([size.value, size.options]).toEqual([null, ["First", "Second", "Third"]]);
+  size.onChoose("Second");
+  expect(size.value).toBe("Second");
+  expect(Dead).toEqual({ says: "Dead" });
 });
 
 it("is in the states that somebody says, also in each row of a list", () => {

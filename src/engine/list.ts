@@ -33,6 +33,12 @@ const SLACK = 16;
 export type Id = string | number;
 /** In data from a server, an item can be `null`. That one has no id, and may cost its own row, but not the page. */
 export const idOf = (item: Item | null): Id => (typeof item === "object" ? (item?.id as Id) : item);
+/**
+ * By this, a row and its boxes have other names than all other rows, also when it stands in a row itself. It goes by its item, so a
+ * build and a page that runs have the same.
+ */
+export const keyIn = ({ key }: Pick<Part, "key">, id: Id | undefined): string =>
+  `${key === "" ? "" : `${key}.`}${String(id).replaceAll(/[^\w-]|_/g, (mark) => `_${mark.charCodeAt(0)}_`)}`;
 const NOTHING: Each<unknown> = { items: undefined, row: () => undefined, shared: undefined };
 
 export class List {

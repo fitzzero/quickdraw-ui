@@ -290,6 +290,11 @@ test("one finds every line with keys alone, and gets back to the board", async (
   await expect(named(board, "Up to")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(field(board, "Lines")).toBeFocused();
+  // Only a field has these as well: what somebody types there, and the texts for it.
+  for (const next of ["What somebody types there: anything", "Add a label", "Add a mistake"]) {
+    await page.keyboard.press("Tab");
+    await expect(named(board, next)).toBeFocused();
+  }
   await page.keyboard.press("Tab");
   await expect(named(board, "Middle left")).toBeFocused();
   await page.keyboard.press("ArrowUp");

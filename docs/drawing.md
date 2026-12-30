@@ -29,25 +29,26 @@ export default drawing({
 
 Every box has a name, and then one of these words. All others follow with a dot, in any order: `row.many.high(72)`.
 
-| Word                                                       | What it is                                                                                                                             |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `screen({ ... })`                                          | A page. It stands at the top of the drawing, and what is in it goes from top to bottom. With `screen.row`, it goes from left to right. |
-| `row({ ... })`, `column({ ... })`                          | They hold other boxes, side by side or below each other.                                                                               |
-| `table({ ... })`                                           | It holds rows, and all of them line up, column by column: [Tables](#tables).                                                           |
-| `box`                                                      | A plain box that holds nothing.                                                                                                        |
-| `title("Letters")`, `text("Monday")`                       | Words to read.                                                                                                                         |
-| `button("Write")`, `link("Home")`                          | Something to press. A link leads to another page, and code says to which address.                                                      |
-| `field("Your name")`                                       | Something to type into, one line high, or [as many as you say](#fields-with-many-lines). Its words stand there while it's empty.       |
-| `toggle("Mute")`                                           | A switch. `toggle("Mute").on` is one that is on.                                                                                       |
-| `picture`                                                  | A photo, a face, an icon. Code says which one, and until then it's a cross.                                                            |
-| `same("Letters.Head")`                                     | The same part once more, by its address. Whoever changes the part changes it everywhere.                                               |
-| `model`                                                    | Something solid, in 3D. A page only shows its room so far.                                                                             |
-| `service`, `database`, `files`, `queue`, `job`, `external` | The parts of a back end, for a board. No page shows them.                                                                              |
+| Word                                                       | What it is                                                                                                                                  |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `screen({ ... })`                                          | A page. It stands at the top of the drawing, and what is in it goes from top to bottom. With `screen.row`, it goes from left to right.      |
+| `row({ ... })`, `column({ ... })`                          | They hold other boxes, side by side or below each other.                                                                                    |
+| `table({ ... })`                                           | It holds rows, and all of them line up, column by column: [Tables](#tables).                                                                |
+| `box`                                                      | A plain box that holds nothing.                                                                                                             |
+| `title("Letters")`, `text("Monday")`                       | Words to read.                                                                                                                              |
+| `button("Write")`, `link("Home")`                          | Something to press. A link leads to another page, and code says to which address.                                                           |
+| `field("Your name")`                                       | [Something to type into](#fields), one line high, or [as many as you say](#fields-with-many-lines). Its words stand there while it's empty. |
+| `choice("Choose a size")`                                  | [One out of a list](#choosing), which code gives. Its words stand there as long as nothing is chosen.                                       |
+| `toggle("Mute")`                                           | A switch. `toggle("Mute").on` is one that is on.                                                                                            |
+| `picture`                                                  | A photo, a face, an icon. Code says which one, and until then it's a cross.                                                                 |
+| `same("Letters.Head")`                                     | The same part once more, by its address. Whoever changes the part changes it everywhere.                                                    |
+| `model`                                                    | Something solid, in 3D. A page only shows its room so far.                                                                                  |
+| `service`, `database`, `files`, `queue`, `job`, `external` | The parts of a back end, for a board. No page shows them.                                                                                   |
 
 - **Each word goes once with a box.** Only `.onlyIn` and `.to` can come more often.
 - **Words in the brackets are what the page says.** Without any, code gives them: `Name: text`.
 - **What only the app knows is an example,** and that word stands behind the others: `text("Ada").example`, and in the same way `title("Your trips").example` or `link("Lisbon").example`. So you can judge a list on a board, and the compiler asks code for the real names. In a page that runs, nobody ever sees the example.
-- **A button, a link, a field and a toggle always say something,** because not everybody can see them. If the drawing leaves that open, the compiler asks code for it.
+- **A button, a link, a field, a choice and a toggle always say something,** because not everybody can see them. If the drawing leaves that open, the compiler asks code for it. Only a field, a choice and a toggle [with a label](#fields) need nothing more.
 - **`button("Mine").on`** is the button or the link that somebody has chosen, such as the tab they are on. **`button("Send").disabled`** is there, but nobody can use it.
 - **A button can hold others:** `button.row({ Face: picture, Name: text })`.
 - **For solid things,** there are also `.thick(12)`, `.turned(30, "left")`, `.behind("Letters", 400)` and `.inFrontOf("Letters")`. No page shows them yet.
@@ -60,7 +61,7 @@ Three sentences are the whole rule:
 2. **`.wide(280)` and `.high(64)`** say it in pixels. In a column, no box gets wider than the column. In a row, it keeps its width, also where there is no room for it.
 3. **`.rest`** takes all the room that the others leave. Several of them share it.
 
-**In a row, whatever one reads or uses stands in the middle by itself:** words, a button, a link, a field, a toggle, and a picture with a height. A box that holds others gets as high as the row, and what is in it begins at the top. One more column puts that into the middle, too: `Column: column.rest({ "Column 2": column.at("left middle")({ ... }) })`.
+**In a row, whatever one reads or uses stands in the middle by itself:** words, a button, a link, a field, a choice, a toggle, and a picture with a height. A box that holds others gets as high as the row, and what is in it begins at the top. One more column puts that into the middle, too: `Column: column.rest({ "Column 2": column.at("left middle")({ ... }) })`.
 
 <img src="pictures/sizes.webp" width="414" alt="Three rows and a column: one as large as its content, one with a size, one in which the words take the rest, and a column that takes what is left below." />
 
@@ -148,6 +149,116 @@ export default drawing({
   }),
 });
 ```
+
+## Fields
+
+Three small words, and a form is one for everybody: `.for("Email")` says which field a text belongs to, `.takes("email")` what somebody types there, and `.onlyIn("wrong")` that a text is about a mistake.
+
+<img src="pictures/fields.webp" width="824" alt="The same page twice: a form with a label above each field, and the same form with a mistake. There, the field for the address has a thick edge, and below it stands: That's no address." />
+
+```ts
+import {
+  button,
+  drawing,
+  field,
+  row,
+  screen,
+  text,
+  title,
+  toggle,
+} from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Join: screen.wide(390).high(410)({
+    Heading: title("A berth for your boat"),
+    "Email label": text("E-mail address").for("Email"),
+    Email: field("you@example.com").takes("email"),
+    "Email mistake": text("That's no address.").for("Email").onlyIn("wrong"),
+    "Password label": text("Password").for("Password"),
+    Password: field.takes("new password"),
+    "Password hint": text("At least 8 letters or signs.").for("Password"),
+    Row: row({
+      "Storms label": text("Tell me when a storm comes").for("Storms").rest,
+      Storms: toggle,
+    }),
+    Send: button("Join"),
+  }),
+});
+```
+
+- **A text before its field is the label.** Whoever can't see the page hears it as the name of the field, and a press on it goes into the field. A switch can have one as well, and there a press turns the switch. With a label, neither of them needs words of its own.
+- **A text after it is a hint,** which one hears after the name.
+- **With `.onlyIn("wrong")`, it says what is wrong with that field,** and it's only there for as long. That's no state of the box around it: [code says it for each field by itself](code.md#what-is-wrong-with-a-field). The field gets a thicker edge meanwhile, in the color that [the look](looks.md#what-it-says-about-a-box) has for that.
+- **`.for("Email")` means the nearest field with that name,** so each page can have its own `Email`. And in the rows of a list, a text is for the field in its own row.
+- **With `.takes("email")`, a phone shows the right keys,** and the browser offers what it knows: an address, a name, a saved password, or the code from a message. Without it, a browser fills in nothing.
+- **Nobody sees a password.** There's a dot for each letter, until [code shows it](code.md#fields). It always has one line.
+
+None of these words is only ours. Each has its place in [the list of HTML](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#autofill) that browsers, phones and password managers read, and most of them have a name on [schema.org](https://schema.org/):
+
+| `.takes(...)`    | `autocomplete`                                                  | On a phone                                       | schema.org        |
+| ---------------- | --------------------------------------------------------------- | ------------------------------------------------ | ----------------- |
+| `"name"`         | `name`                                                          | Each word begins with a capital letter           | `name`            |
+| `"first name"`   | `given-name`                                                    | Each word begins with a capital letter           | `givenName`       |
+| `"last name"`    | `family-name`                                                   | Each word begins with a capital letter           | `familyName`      |
+| `"user name"`    | `username`                                                      | Nothing is corrected                             | `alternateName`   |
+| `"email"`        | `email`                                                         | Keys for an address, and nothing is corrected    | `email`           |
+| `"phone"`        | `tel`                                                           | Keys for a phone number                          | `telephone`       |
+| `"web address"`  | `url`                                                           | Keys for a web address, and nothing is corrected | `url`             |
+| `"password"`     | `current-password`                                              | Dots                                             |                   |
+| `"new password"` | `new-password`                                                  | Dots                                             |                   |
+| `"code"`         | `one-time-code`                                                 | Digits                                           |                   |
+| `"street"`       | `address-line1`, or `street-address` in a field with many lines |                                                  | `streetAddress`   |
+| `"postcode"`     | `postal-code`                                                   |                                                  | `postalCode`      |
+| `"city"`         | `address-level2`                                                |                                                  | `addressLocality` |
+| `"region"`       | `address-level1`                                                |                                                  | `addressRegion`   |
+| `"country"`      | `country-name`                                                  |                                                  | `addressCountry`  |
+| `"company"`      | `organization`                                                  |                                                  | `legalName`       |
+| `"job title"`    | `organization-title`                                            | Each word begins with a capital letter           | `jobTitle`        |
+| `"number"`       | `off`                                                           | Digits, and a sign for parts of one              | `value`           |
+| `"search"`       | `off`                                                           | Enter says "Search"                              | `query`           |
+
+- **A contract with your server is easiest to read when its columns have the names of the last one:** `givenName`, `postalCode`, `telephone`. Whoever reads it knows them already.
+- **An `"email"` right before a `"password"` is a `username` for the browser,** because it wants to know who has that password.
+- **There's no word for the number of a credit card.** That belongs into the form of whoever takes the money, and not into yours.
+
+[Something new](parts.md#something-new) is a dialog with such a field, to take with the code behind it.
+
+## Choosing
+
+`choice("Choose a size")` is a field in which one chooses, and doesn't type. A press opens the list that the device has for that: a wheel on an iPhone, and the browser's own list on a computer. So everybody knows their way in it, also with keys alone, and whoever can't see it.
+
+<img src="pictures/choices.webp" width="824" alt="The same page twice, with a small triangle at the right end of a field for the size of a shirt. At first, it says: Choose a size. Then Medium is chosen, and below it stands: None of these is left." />
+
+```ts
+import { button, choice, drawing, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Order: screen.wide(390).high(230)({
+    Heading: title("A shirt for the crew"),
+    "Size label": text("Size").for("Size"),
+    Size: choice("Choose a size"),
+    "Size mistake": text("None of these is left.").for("Size").onlyIn("wrong"),
+    Send: button("Order it"),
+  }),
+});
+```
+
+- **What there is to choose from never stands in the drawing,** because only the app knows it: [code gives it](code.md#choices). On a board, in the lab and in "Try", it's "First", "Second" and "Third".
+- **It's always exactly one.** For yes or no, there is a `toggle`.
+- **A label, a hint and a mistake belong to it as to [a field](#fields).**
+- **It's as wide as a field would be there,** and never as wide as the longest of all that is in it. So nothing moves when somebody chooses something else. Words that have no room end before the triangle.
+- **It looks like the fields of [your look](looks.md),** until that says something else about a `choice`.
+
+What somebody chooses often has a name in a standard already. Then take that as its `id`, and nobody has to translate it, on your server or anywhere else:
+
+| What somebody chooses | Such as    | Whose names these are | schema.org       |
+| --------------------- | ---------- | --------------------- | ---------------- |
+| A country             | `"DE"`     | ISO 3166-1            | `addressCountry` |
+| A currency            | `"EUR"`    | ISO 4217              | `currency`       |
+| A language            | `"pt-BR"`  | BCP 47                | `inLanguage`     |
+| A day of the week     | `"Friday"` | schema.org            | `dayOfWeek`      |
+
+A list of your own, such as the sizes of a shirt, is an [`Enumeration`](https://schema.org/Enumeration) there.
 
 ## Tables
 

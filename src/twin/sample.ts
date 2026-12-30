@@ -3,7 +3,7 @@
 // see: a state, or what lies on top.
 import { whole } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
-import { type Box, packedStates, statesOf, statesTogether, type Tree } from "#bones/tree";
+import { type Box, packedStates, statesOf, statesTogether, type Tree, WRONG } from "#bones/tree";
 
 /** Something that a page can show in more than one way. */
 export interface Choice {
@@ -41,9 +41,12 @@ function choicesOf(tree: Tree, one: Needed, before: string): readonly Choice[] {
     : [...states, ...inside];
 }
 function stateOf(tree: Tree, one: Needed, name: string, key: string): readonly Choice[] {
-  const { states, entry } = one;
+  const { states, entry, canBeWrong } = one;
   const state = { key: `${key}/is`, name, path: entry.path, states };
-  return states.length === 0 ? [] : [{ ...state, isAlwaysInOne: isAlwaysInOne(tree, one) }];
+  return [
+    ...(states.length === 0 ? [] : [{ ...state, isAlwaysInOne: isAlwaysInOne(tree, one) }]),
+    ...(canBeWrong ? [{ ...state, key: `${key}/wrong`, states: [WRONG] }] : []),
+  ];
 }
 /** Whether a box is only there in a state of the one around it. A part that is used again has that from there. */
 export const isInState = (tree: Tree, box: Box): boolean => whole(tree, box).onlyIn !== undefined;
@@ -129,9 +132,10 @@ function rowOf(sampling: Sampling, one: Needed, { key, at }: Around, row: number
   const me = { key, at: `${at}/${row}` };
   return Object.assign(sampling.give(one, me.at), valuesIn(sampling, one.inside, within(me)), is);
 }
-function stateNow({ tree, picked, states, inState }: Sampling, one: Needed, key: string): Values {
+function stateNow(sampling: Sampling, one: Needed, key: string): Values {
+  const { tree, picked, states, inState } = sampling;
   if (one.states.length === 0) {
-    return {};
+    return faultNow(sampling, one, key);
   }
   const pick = picked[`${key}/is`];
   const isPicked = pick !== undefined && pick !== true;
@@ -141,7 +145,12 @@ function stateNow({ tree, picked, states, inState }: Sampling, one: Needed, key:
   const own = isPicked ? pick : inState(one);
   const is = own ?? (isAlwaysInOne(tree, one) ? (first ?? []) : []);
   states.set(one.box, is);
-  return { is };
+  return { is, ...faultNow(sampling, one, key) };
+}
+/** Whether something is wrong with a field. Then one sees the words that the drawing has for that. */
+function faultNow({ picked, inState }: Sampling, one: Needed, key: string): Values {
+  const pick = one.canBeWrong ? (picked[`${key}/wrong`] ?? inState(one)) : undefined;
+  return pick !== undefined && pick !== true && pick.includes(WRONG) ? { wrong: true } : {};
 }
 
 /** What a box says while no code gives it any words. */
@@ -150,11 +159,14 @@ export const saysOf = ({ box, entry }: Needed): string => box.words ?? entry.box
 const HILLS =
   "<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><rect width='240' height='240' fill='#b9cbd8'/>" +
   "<circle cx='168' cy='76' r='26' fill='#f3ead2'/><path d='M0 176 70 96l62 74 40-42 68 66v46H0z' fill='#6d8a7d'/></svg>";
-/** What fields and pictures get where they aren't empty: a field its own words, and a picture that one. */
+/** What there is to choose from while no code says it. */
+export const OPTIONS: readonly string[] = ["First", "Second", "Third"];
+/** What fields and pictures get where they aren't empty: a field its own words, a choice its first option, and a picture that one. */
 export const filledOf = (one: Needed): Values => {
   const { kind } = one.box;
   return {
     ...(kind === "field" && { value: saysOf(one) }),
+    ...(kind === "choice" && { value: OPTIONS[0] }),
     ...(kind === "picture" && {
       ...{ src: `data:image/svg+xml,${encodeURIComponent(HILLS)}`, says: one.entry.box.name },
     }),
@@ -167,6 +179,8 @@ const PLAIN = {
   to: "#",
   value: "",
   onType: nothing,
+  options: OPTIONS,
+  onChoose: nothing,
   on: true,
   onToggle: nothing,
 };
@@ -178,11 +192,15 @@ export function ownOf(one: Needed): Values {
   if ("on" in values) {
     values["on"] = box.on === true;
   }
+  // A field shows what code says. So it has to remember, or nobody could type into it. And so does a choice.
+  const remember = (value: unknown): void => {
+    values["value"] = value;
+  };
   if ("onType" in values) {
-    // A field shows what code says. So it has to remember, or nobody could type into it.
-    values["onType"] = (text: string) => {
-      values["value"] = text;
-    };
+    values["onType"] = remember;
+  }
+  if ("onChoose" in values) {
+    Object.assign(values, { value: null, onChoose: remember });
   }
   return values;
 }

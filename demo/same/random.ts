@@ -2,15 +2,18 @@
 // states, lists, what scrolls, and what lies on top. They follow the rules of a drawing, so
 // anybody could draw them, even if nobody would.
 import type { Drawing, Filled, Each } from "@fitzzero/quickdraw-ui/draw";
+import { change as withChanges } from "#bones/change";
 import { type Needed, needs } from "#bones/needs";
 import { resolve } from "#bones/resolve";
 import {
   type Box,
   entries,
   type Facts,
+  isFilled,
   isUsed,
   type Kind,
   type Lines,
+  looksLikeField,
   type Place,
   PLACES,
   SIDES,
@@ -18,9 +21,9 @@ import {
 } from "#bones/tree";
 import { isMarked } from "#engine/given";
 import { cut } from "#marks/fixture";
-import { bringThem } from "#table-kit";
+import { bringThem } from "#web/kits";
 
-/** These drawings are no code, so no word in them has brought along what a table needs. */
+/** These drawings are no code, so no word in them has brought along what a table or a choice needs. */
 bringThem();
 
 /** The same numbers for the same seed, on every machine. */
@@ -64,10 +67,12 @@ class Dice {
   private readonly next: () => number;
   /** These have numbers of their own. So all pages stay as they were before there were any. */
   private readonly nextLines: () => number;
+  private readonly nextChoice: () => number;
   private readonly hasLists: boolean;
   private count = 0;
   constructor(seed: number, hasLists: boolean) {
     [this.next, this.nextLines] = [numbers(seed), numbers(seed + 2_000_000)];
+    this.nextChoice = numbers(seed + 6_000_000);
     this.hasLists = hasLists;
   }
   is(chance: number): boolean {
@@ -120,12 +125,19 @@ class Dice {
     const on = TURNS.has(kind) && this.is(0.4) && { on: true as const };
     const disabled = USED.has(kind) && this.is(0.25) && { disabled: true as const };
     const size = this.size([30, 20], [260, 90]);
-    const lines = this.lines(kind, size.high);
-    return { ...about, ...(kind && { kind }), ...words, ...on, ...disabled, ...size, ...lines };
+    return { ...about, ...this.as(kind, size.high), ...words, ...on, ...disabled, ...size };
   }
-  /** Only a field has any, and no other height beside them. */
-  private lines(kind: Kind | undefined, high: number | undefined): Pick<Facts, "lines"> {
-    if (kind !== "field" || high !== undefined) {
+  /** Some fields are a choice instead, and that has no lines. */
+  private as(kind: Kind | undefined, high: number | undefined): Pick<Facts, "kind" | "lines"> {
+    if (kind !== "field") {
+      return kind ? { kind } : {};
+    }
+    const lines = this.lines(high);
+    return this.nextChoice() < 0.4 ? { kind: "choice" } : { kind, ...lines };
+  }
+  /** There is no other height beside them. */
+  private lines(high: number | undefined): Pick<Facts, "lines"> {
+    if (high !== undefined) {
       return {};
     }
     const lines = LINES[Math.floor(this.nextLines() * LINES.length * 1.7)];
@@ -268,6 +280,25 @@ export function randomTable(seed: number): Tree {
 }
 
 /**
+ * The same page, but most texts on it are for one of its fields or switches: a label, a hint, or what is wrong with it. These have
+ * numbers of their own, too.
+ */
+export function forming(tree: Tree, seed: number): Tree {
+  const next = numbers(seed + 5_000_000);
+  const fields = entries(tree).filter(({ box }) => isFilled(box.kind));
+  const texts = entries(tree).filter(({ box }) => box.kind === "text");
+  let now = tree;
+  for (const { path } of fields.length > 0 ? texts : []) {
+    const field = fields[Math.floor(next() * fields.length)]?.path ?? "";
+    const facts: Facts = { for: field, ...(next() < 0.4 && { onlyIn: "wrong" }) };
+    const { tree: after, wrong } = withChanges(now, [{ do: "set", box: path, facts }]);
+    // One in a row of a list can only be for a field in the same row.
+    now = wrong.length > 0 || next() < 0.2 ? now : after;
+  }
+  return now;
+}
+
+/**
  * The same page, but it scrolls, and so does every box in it that takes the rest. Nobody can draw that. But whoever tries a
  * page in a low window gets it.
  */
@@ -306,6 +337,8 @@ export function marking(seed: number): typeof asTheyAre {
   return (says, { kind }) => (isUsed(kind) ? says : cut(says, next));
 }
 const asTheyAre = (says: string, _box: Box): unknown => says;
+/** What there is to choose from: words of all lengths. */
+const OPTIONS = SAYS.map((says, id) => ({ id, says }));
 
 const nothing = (): void => undefined;
 /** Values for a screen, as code would give them. `sayIt` says how the words of a box are given. */
@@ -313,10 +346,16 @@ export function randomValues(tree: Tree, screen: string, seed: number, sayIt = a
   const [next, nextFace] = [numbers(seed), numbers(-seed)];
   const one = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
   const [nextTyped, nextSorted] = [numbers(seed + 2_000_000), numbers(seed + 4_000_000)];
+  const [nextWrong, nextChosen] = [numbers(seed + 5_000_000), numbers(seed + 6_000_000)];
   /** What stands in a field: mostly nothing, and only in one for many lines some of them. */
   const typedIn = ({ lines }: Box): string => {
     const typed = SAYS[Math.floor(nextTyped() * SAYS.length * 2)] ?? "";
     return lines === undefined ? typed.replaceAll("\n", " ") : typed.repeat(3);
+  };
+  /** In one out of three choices, nothing is chosen. And now and then, there is nothing to choose from. */
+  const chosenIn = (): object => {
+    const at = Math.floor(nextChosen() * OPTIONS.length * 1.5);
+    return { value: OPTIONS[at]?.id ?? null, options: nextChosen() < 0.1 ? undefined : OPTIONS };
   };
   const ownOf = (name: string, box: Box): unknown => {
     if (name === "says") {
@@ -329,13 +368,19 @@ export function randomValues(tree: Tree, screen: string, seed: number, sayIt = a
    * gets any.
    */
   const sortedOf = ({ box, own }: Needed): object =>
-    own.length > 0 && box.kind !== "field" && (box.wide ?? 100) >= 100 && nextSorted() < 0.3
+    own.length > 0 && !looksLikeField(box.kind) && (box.wide ?? 100) >= 100 && nextSorted() < 0.3
       ? { sorted: "up" }
       : {};
+  /** What is wrong with a field: nothing, what the drawing says, or something else. */
+  const wrongIn = (): object => ({
+    wrong: [false, true, ...SAYS][Math.floor(nextWrong() * (SAYS.length + 2))],
+  });
   const all = ({ box, own, states, inside, ...others }: Needed): object => ({
     ...(box.kind === "picture" && FACES[Math.floor(nextFace() * FACES.length)]),
+    ...(others.canBeWrong && wrongIn()),
     ...sortedOf({ box, own, states, inside, ...others }),
     ...Object.fromEntries(own.map((name) => [name, ownOf(name, box)])),
+    ...(own.includes("onChoose") && chosenIn()),
     ...Object.fromEntries(inside.map((kid) => [kid.key, valueOf(kid)])),
     ...(states.length > 0 && { is: next() < 0.2 ? null : one(states) }),
   });
@@ -389,10 +434,13 @@ function inPlainWords<T>(value: T): T {
     ? (Object.fromEntries(Object.entries(value).map(([key, one]) => [key, inPlainWords(one)])) as T)
     : value;
 }
-/** A random screen as a page: one with plain words, one in which some of them stand out, or one of those with a table on it. */
-export function randomPage(seed: number, kind: "random" | "marks" | "table"): Filled {
+/**
+ * A random screen as a page: one with plain words, one in which some of them stand out, one of those with a table on it, or one whose
+ * texts are for its fields.
+ */
+export function randomPage(seed: number, kind: "random" | "marks" | "table" | "fields"): Filled {
   const tree = kind === "table" ? randomTable(seed) : randomTree(seed, true);
-  const drawing = tree as unknown as Drawing;
+  const drawing = (kind === "fields" ? forming(tree, seed) : tree) as unknown as Drawing;
   const mark = kind === "random" ? asTheyAre : marking(seed);
   const sayIt: typeof asTheyAre = (says, box) => mark(inPlainWords(says), box);
   const values = randomValues(drawing, "Page", seed, sayIt);

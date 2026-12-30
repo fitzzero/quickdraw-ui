@@ -28,8 +28,10 @@ const LONG = 2000;
 /** Whoever does any of this has gone on by themselves. */
 const DOES = ["pointerdown", "keydown", "wheel"] as const;
 const FIELDS = "input:enabled,textarea:enabled";
-/** What somebody can use. */
+/** What somebody can use, and goes on with. Nobody gains anything from a list that has the focus by itself. */
 const USED = `button:enabled,a[href],${FIELDS},[data-press]`;
+/** Where Tab stops. */
+const STOPS = `${USED},select:enabled`;
 
 /** An element, and then everything around it. */
 type Way = readonly Element[];
@@ -509,9 +511,10 @@ function besideOf(gone: Element, home: Element): Element {
   }
   const kids = [...home.children];
   const at = kids.indexOf(gone);
-  const isQuiet = (kid: Element): boolean => !isGone(kid) && !kid.matches(`.o,.s,${USED}`);
+  // The sign at the end of a choice is only for the eye.
+  const isQuiet = (kid: Element): boolean => !isGone(kid) && !kid.matches(`.o,.s,.e,${STOPS}`);
   const [after] = kids.slice(at + 1).filter(isQuiet);
   // Tab goes into what is in it, and that would be one step back.
-  const before = kids.slice(0, Math.max(0, at)).filter((kid) => !kid.querySelector(USED));
+  const before = kids.slice(0, Math.max(0, at)).filter((kid) => !kid.querySelector(STOPS));
   return after ?? before.filter(isQuiet).at(-1) ?? home;
 }

@@ -1,7 +1,7 @@
 // What stands at the edge of a box: its name at the left, and at the right the states that it can show. How large all of
 // that is, and where. One reads it, and a hand takes the box by its name, or presses a state. So the pen and the hand ask
 // the same functions.
-import type { Box, Kind } from "#bones/tree";
+import { type Box, type Kind, looksLikeField } from "#bones/tree";
 import { nameOf } from "#bones/words";
 import type { Line } from "#board/letters";
 import { statesAt } from "#board/shown";
@@ -156,8 +156,9 @@ const [ASIDE, BESIDE] = [18, ROOM * 2 + 6];
 /** Nothing comes back for a box without states, or when nobody could read them. Those of a page stand beside its name. */
 export function statesOf(part: Part, cell: Cell, lettering: Lettering): readonly Word[] {
   const { letters, zoom, isHeld } = lettering;
-  const { at, up, box } = cell;
-  const isOwn = box.same === undefined && (up >= 0 || isHeld);
+  const { at, up, box, texts } = cell;
+  // What is wrong with a field is said beside it, also when it's a part used again.
+  const isOwn = (box.same === undefined || texts !== undefined) && (up >= 0 || isHeld);
   const given = isOwn && part.isThere[at] ? statesAt(part, at) : undefined;
   if (!given || letters.size * zoom < LEAST) {
     return [];
@@ -215,9 +216,9 @@ export function signOf(
 
 // --- where all of that stands
 
-/** Whether what a box says goes on in the next line. In a field, it only does where there are always several. */
+/** Whether what a box says goes on in the next line. In a field, it only does where there are always several, and in a choice never. */
 export const canWrap = (cell: Cell): boolean =>
-  cell.box.kind !== "field" || (isRolling(cell) && cell.upTo === undefined);
+  !looksLikeField(cell.box.kind) || (isRolling(cell) && cell.upTo === undefined);
 /** So far below its upper edge the words of a box begin. In a field for many lines, that's where the first one always is. */
 export function topOf(cell: Cell, high: number, lines: number): number {
   const { padY, words } = cell.look;

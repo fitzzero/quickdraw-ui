@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { clipHere, clipOf } from "#board/clip";
-import { oddTree, withSame } from "#board/drawings";
+import { anyTree, oddTree } from "#board/drawings";
 import { lookOf } from "#board/looks";
 import { type Drawn, pasted, type Target } from "#board/paste";
 import { Dice } from "#board/robot";
@@ -165,10 +165,27 @@ Log: same as Shop.Lines
   expect(clipOf(tree, "Shop.Orders")).toBe("Orders: service\n  Log: files, 40 high\n");
 });
 
+it("lets nothing on a page that comes along stand at a box that no page can show any more", () => {
+  const { tree, wrong } = readText(`Shop: screen, 390 x 844
+  Log: service
+  Card: 20 high, over Shop.Log
+    Tip: text "New", right of Side.Store.Lines
+Side
+  Store: database
+    Lines: job
+      Log: same as Shop.Log
+`);
+  expect(wrong).toEqual([]);
+  // Alone, the store is a part of a back end, and no part for pages like the one that it stood in.
+  const text = clipOf(tree, "Side.Store");
+  expect(readText(text).wrong).toEqual([]);
+  expect(text).toBe("Store: database\n  Lines: job\n    Log: service\n");
+});
+
 it("any box of any drawing goes out and comes in, here and elsewhere", () => {
   for (let seed = 1; seed <= 2000; seed++) {
     const dice = new Dice(seed);
-    const tree = seed % 2 === 0 ? oddTree(dice) : withSame(dice, oddTree(dice));
+    const tree = anyTree(dice, seed);
     const other = seed % 3 === 0 ? tree : oddTree(dice);
     const { path } = dice.pick(entries(tree));
     const into = dice.next() < 0.5 ? dice.pick(entries(other)).path : undefined;

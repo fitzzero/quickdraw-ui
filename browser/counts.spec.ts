@@ -4,6 +4,7 @@ import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Setter, State } from "../demo/team/main";
 import { middleOf, openDrawn } from "./board";
 import { costs, countIn, type Counted, layoutsOf, NOTHING, now, PICTURE, rests } from "./counts";
+import { runApp } from "./run-app";
 import { focus, nothingFor, PATIENT, quiet, stretch } from "./waits";
 
 type Hatch = Window & { set: Setter<State> };
@@ -62,6 +63,14 @@ test("in a field that grows, only a letter that begins a new line costs a pictur
   await rests(page);
   await costs(page, () => page.keyboard.press("Enter"), PICTURE);
   await expect(field).toHaveValue("");
+});
+
+test("choosing one out of a list is one picture", async ({ page }) => {
+  await runApp(page, "choice-app.ts", [390, 844], false);
+  await rests(page);
+  const size = page.getByRole("combobox", { name: "Shirt size" });
+  await costs(page, () => size.selectOption("Medium"), PICTURE);
+  await costs(page, () => size.selectOption("Large"), PICTURE);
 });
 
 test("a new size of the window is one picture as well", async ({ page }) => {

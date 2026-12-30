@@ -3,6 +3,7 @@ import type { Change } from "#bones/act";
 import { nameIn } from "#bones/address";
 import { change } from "#bones/change";
 import { resolve } from "#bones/resolve";
+import { TAKES } from "#bones/takes";
 import { type Box, entries, type Facts, KINDS, PLACES, SIDES, type Tree } from "#bones/tree";
 import type { Dice } from "#board/robot";
 
@@ -10,11 +11,19 @@ const TOPS = ["Page", "Home", "Part"];
 const NAMES = [...TOPS, "Box", "Head", "Row", "Column", "Hint", "List"];
 const OTHERS = [...TOPS, "Page.Box", "Box", "Page.Row.Box", "Home.List", "Nobody"];
 
+/** All of them but the one that has come last. Some boxes get that one by their throw, so all others are still what they were. */
+const FIRST_KINDS = KINDS.filter((kind) => kind !== "choice");
 /** A box with any facts at all, whether they go together or not. */
 function oddBox(dice: Dice, name: string, deep: number): Box {
   const other = (): string => dice.pick(OTHERS);
   const some: readonly (readonly [often: number, facts: (thrown: number) => Facts])[] = [
-    [0.35, () => ({ kind: dice.pick(KINDS) })],
+    [
+      0.35,
+      (thrown) => {
+        const kind = dice.pick(FIRST_KINDS);
+        return { kind: thrown > 0.33 ? "choice" : kind };
+      },
+    ],
     [0.25, () => ({ words: dice.pick(["Hello", "", "A long line of words", "x"]) })],
     // Code gives some of them a place. That's the same throw, so every other drawing is still the one that it was.
     [0.3, (thrown) => ({ row: true, ...(thrown < 0.06 && { placed: true }) })],
@@ -68,4 +77,41 @@ export function withSame(dice: Dice, tree: Tree): Tree {
     add({ do: "connect", arrow: { from: any(now), to: any(now), does: `does ${k}` } });
   }
   return now;
+}
+/** A few fields, choices and switches more, each with texts for it. */
+export function withFields(dice: Dice, tree: Tree): Tree {
+  let now = tree;
+  for (let k = 0; k < 4; k++) {
+    for (const one of fieldWith(dice, now, `Field ${k}`)) {
+      now = change(now, [one]).tree;
+    }
+  }
+  return now;
+}
+/** Any drawing. In every other one, much repeats something, and in half of all, there are fields with their texts. */
+export function anyTree(dice: Dice, seed: number): Tree {
+  const odd = oddTree(dice);
+  const tree = seed % 2 === 0 ? odd : withSame(dice, odd);
+  return seed % 4 < 2 ? tree : withFields(dice, tree);
+}
+/** A field, a choice or a switch, and texts for it: a label, a hint, and what is wrong with it. Not all of them can be where they are. */
+function fieldWith(dice: Dice, tree: Tree, name: string): readonly Change[] {
+  const all = entries(tree);
+  const { path: into, parent } = dice.pick(all);
+  const thrown = dice.next();
+  const kind = thrown < 0.65 ? "field" : thrown < 0.8 ? "choice" : "toggle";
+  const field = `${into}.${name}`;
+  const text = (says: string, more: Facts = {}): Change => ({
+    do: "add",
+    into: dice.next() < 0.6 ? into : (parent?.path ?? dice.pick(all).path),
+    place: dice.pick(["first", "last"]),
+    box: { name: `${name} ${says}`, kind: "text", words: says, for: field, ...more },
+  });
+  const takes = dice.pick([undefined, ...TAKES]);
+  return [
+    { do: "add", into, box: { name, kind, ...(kind === "field" && takes && { takes }) } },
+    ...[text("label"), text("hint"), text("mistake", { onlyIn: "wrong" })].filter(
+      () => dice.next() < 0.7,
+    ),
+  ];
 }

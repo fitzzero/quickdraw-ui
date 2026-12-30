@@ -22,6 +22,8 @@ const withoutLater: Plugin = {
       kind === "dynamic-import" ? { path, external: true } : undefined,
     ),
 };
+/** Only a server takes this part, so nobody downloads it. */
+const SERVERS = "./node";
 const SMALL = "demo/dinner";
 /** What a page of quickdraw-starter takes, with a look whose things one can press. */
 const STARTER = `
@@ -37,7 +39,9 @@ const read = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
  */
 async function sizesIn(folder: string): Promise<Sizes> {
   const { exports } = read(join(folder, "package.json")) as { exports: Record<string, string> };
-  const parts = Object.entries(exports).filter(([, file]) => file.endsWith(".ts"));
+  const parts = Object.entries(exports).filter(
+    ([name, file]) => file.endsWith(".ts") && name !== SERVERS,
+  );
   const core = parts.filter(([name]) => !TOOLS.has(name));
   const all = core.map(([, file], at) => `export * as e${at} from "${file}";`);
   const asEntry = (contents: string): BuildOptions => ({

@@ -2,7 +2,7 @@
 // is cut off then, and nothing lies over anything: a box gets higher and wider with its words, and a row goes on in a new
 // line. What scrolls needs none of that. Both layouts read what stands here, and with usual letters there is nothing.
 import { isPicture } from "#bones/place";
-import { speaks } from "#bones/tree";
+import { looksLikeField, speaks } from "#bones/tree";
 import type { Cell } from "#engine/page";
 import type { Skin } from "#skin/skin";
 
@@ -123,7 +123,7 @@ function wantWords(
 ): void {
   for (const kid of speaking) {
     const letters = Math.max(16 * larger, lettersIn(cells.slice(kid.at, kid.end)));
-    kid.wants = Math.round(letters * (kid.box.kind === "field" ? FIELD_WANTS : WANTS));
+    kid.wants = Math.round(letters * (looksLikeField(kid.box.kind) ? FIELD_WANTS : WANTS));
   }
 }
 /** How large the largest letters in these boxes are. */

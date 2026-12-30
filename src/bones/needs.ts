@@ -1,10 +1,24 @@
 // What code has to give to a drawing, for running code. The types in draw/needs.ts say the same
 // to the compiler, and a test holds the two together.
 import { find, whole } from "#bones/address";
-import { type Box, type Entry, type Kind, speaks, statesOf, type Tree } from "#bones/tree";
+import {
+  type Box,
+  type Entry,
+  isMistake,
+  type Kind,
+  speaks,
+  statesOf,
+  type Tree,
+} from "#bones/tree";
 
 /** A value that a box needs itself, under the name that `fill` gives it. */
-export type Own = "says" | "onPress" | "to" | "value" | "onType" | "on" | "onToggle";
+export type Own =
+  | "says"
+  | "onPress"
+  | "to"
+  | ("value" | "onType")
+  | ("options" | "onChoose")
+  | ("on" | "onToggle");
 
 /** What code gives to one box. */
 export interface Needed {
@@ -31,11 +45,13 @@ export interface Needed {
   readonly isOptional: boolean;
   /** Why it has an object of its own. The other boxes share the one around them. */
   readonly group?: "rows" | "part" | "on top";
+  /** For a field: the drawing has words for what can be wrong with it. Code says as `wrong` that it is, and what. */
+  readonly canBeWrong?: true;
   /** What the boxes in its object need. */
   readonly inside: readonly Needed[];
 }
 
-const known = new WeakMap<Tree, Map<string, Needed>>();
+const worked = new WeakMap<Tree, Map<string, Needed>>();
 /** So many boxes are looked at, as on a page that is laid out. More are only there when a part shows a part, again and again. */
 const MOST = 20_000;
 /** How many of them are left. */
@@ -46,8 +62,8 @@ interface Room {
 /** What code gives to a screen, a row or a part, by its address. Worked out once a tree. */
 export function needs(tree: Tree, address: string): Needed {
   const entry = find(tree, address);
-  const before = known.get(tree) ?? new Map<string, Needed>();
-  known.set(tree, before);
+  const before = worked.get(tree) ?? new Map<string, Needed>();
+  worked.set(tree, before);
   const found = before.get(entry.path) ?? inObject(tree, entry, false, { left: MOST });
   before.set(entry.path, found);
   return found;
@@ -107,7 +123,8 @@ function alone(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
     entry,
     box,
     // An arrow from a whole screen is no press. But a small one inside another page can be pressed.
-    own: entry.box.kind === "screen" ? [] : ownOf(box, isStart),
+    own: entry.box.kind === "screen" ? [] : ownOf(box, isStart, hasText(tree, entry)),
+    ...(textsIn(tree).wrong.has(entry.path) && { canBeWrong: true as const }),
     states: [...states],
     isMaybe,
     ...(group && { group }),
@@ -134,16 +151,45 @@ const USED: Readonly<Partial<Record<Kind, readonly Own[]>>> = {
   button: ["onPress"],
   link: ["to"],
   field: ["value", "onType"],
+  choice: ["value", "options", "onChoose"],
   toggle: ["on", "onToggle"],
 };
 /**
  * Any other box can be pressed when an arrow starts from it. Words that aren't drawn come from code, and so do those that
- * are only an example.
+ * are only an example. What is wrong with a field, code says there. And one that has a text says what it's for by that.
  */
-function ownOf({ kind, words, example, disabled }: Box, isStart: boolean): readonly Own[] {
+function ownOf(box: Box, isStart: boolean, hasLabel: boolean): readonly Own[] {
+  const { kind, words, example, disabled } = box;
   const own = disabled ? [] : ((kind && USED[kind]) ?? (isStart ? ["onPress"] : []));
-  return speaks(kind) && (words === undefined || example) ? [...own, "says"] : own;
+  const isSaid = (words !== undefined && !example) || hasLabel || isMistake(box);
+  return speaks(kind) && !isSaid ? [...own, "says"] : own;
 }
+/**
+ * The addresses of all fields, choices and switches that have a text, such as a label, and of those that have one for what can be
+ * wrong.
+ */
+interface Texts {
+  readonly said: ReadonlySet<string>;
+  readonly wrong: ReadonlySet<string>;
+}
+const known = new WeakMap<Tree, Texts>();
+function textsIn(tree: Tree): Texts {
+  const before = known.get(tree);
+  if (before) {
+    return before;
+  }
+  const [said, wrong] = [new Set<string>(), new Set<string>()];
+  const walk = (box: Box): void => {
+    if (box.for !== undefined) {
+      (isMistake(box) ? wrong : said).add(box.for);
+    }
+    box.inside?.forEach(walk);
+  };
+  tree.boxes.forEach(walk);
+  known.set(tree, { said, wrong });
+  return { said, wrong };
+}
+const hasText = (tree: Tree, { path }: Entry): boolean => textsIn(tree).said.has(path);
 
 /** One that holds other boxes only puts them in order. */
 const isPicture = ({ kind, inside = [] }: Box): boolean =>

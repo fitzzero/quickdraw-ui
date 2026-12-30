@@ -10,9 +10,9 @@ export interface Way<Entry> {
   readonly entry: Entry;
 }
 
-const partsOf = (path: string): readonly string[] => path.split("/").filter(Boolean);
+export const partsOf = (path: string): readonly string[] => path.split("/").filter(Boolean);
 /** What a part of a path is called that can be anything. */
-const nameOf = (part: string): string | undefined => /^\[(.+)\]$/.exec(part)?.[1];
+export const nameOf = (part: string): string | undefined => /^\[(.+)\]$/.exec(part)?.[1];
 /** One can still read an address with these signs in it, and nobody takes them for something else there. */
 const plain = (text: string): string => text.replace(/%(2C|3A|40)/g, decodeURIComponent);
 const read = (part: string): string => {

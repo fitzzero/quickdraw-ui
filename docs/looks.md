@@ -142,8 +142,8 @@ export const dinner = dress(Dinner, { ...evening, boxes: { Dish: { round: 16 } }
 - **`names`** are the letters for the names of the boxes. Without it, none shows its name.
 - **`marks`** says how [some words of a text stand out](#words-that-stand-out).
 - **`behind`** is what the page lies on: a `fill`, and if you like `dots: { every: 32, size: 1, ink: 0x14281f40 }`. In `dark`, `dots` is only their color. With `far: { from: 0x5f8df52e, to: 0xb04cc824 }`, two soft lights stand far behind the page, one to the left and one to the right, as of a city at night.
-- **`paper`** has the colors that belong to no box: `ink` for words, `hint` in an empty field, `ring` around what has the focus, `mark` over words that somebody marks, `shade` between a dialog and the page below it, `shadow` for all shadows, and `names` for the names of boxes. `depths` is the `fill` of boxes that say none themselves: the first color is for those right on the page, the next one for those inside of them. `depths: [0]` says that no box has one of its own. And it has [the colors for charts](#colors-for-charts).
-- **`kinds`** says how each kind of box looks: `screen`, `row`, `column`, `title`, `text`, `picture`, `button`, `link`, `field`, `toggle`, and `box` for a plain one.
+- **`paper`** has the colors that belong to no box: `ink` for words, `hint` in an empty field, also for a choice in which nothing is chosen, `ring` around what has the focus, `mark` over words that somebody marks, `shade` between a dialog and the page below it, `shadow` for all shadows, and `names` for the names of boxes. `depths` is the `fill` of boxes that say none themselves: the first color is for those right on the page, the next one for those inside of them. `depths: [0]` says that no box has one of its own. And it has [the colors for charts](#colors-for-charts).
+- **`kinds`** says how each kind of box looks: `screen`, `row`, `column`, `title`, `text`, `picture`, `button`, `link`, `field`, `choice`, `toggle`, and `box` for a plain one. Without a `choice`, it looks like your `field`.
 - **`many`** is for one of many: each row of a list.
 - **`placed`** is for a word that [code gives a place](code.md#words-in-a-sketch), such as the name of a line in a chart. Several of them often stand right below each other, so it's small, and has no edge. It can also lie on something in a strong color, such as the roof of a tower in [a scene](scenes.md). With the color of the page as its `fill`, and `cc` at the end of that, one can still read it there.
 - **`low`** is for what holds others inside of a low row, where there's little room.
@@ -174,6 +174,7 @@ All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much 
 - **`crossed: true`** draws a cross from corner to corner, for a picture that isn't there yet.
 - **`hover` and `press`** say what is different while the mouse is on it, and while somebody holds it down: `fill`, `edge`, `ink`, `shadow`, `glow` or `light`. With `ms`, it takes so many milliseconds.
 - **`on` and `off`** say the same for the one that somebody has chosen, such as the tab they are on, and for what nobody can use right now. Without `on`, that one looks as if somebody held it down. And a row of a list or of a table for which a look says neither has the color of marked words then, `mark`. The `ink` of both is also for the words of a `text` or a `title` in there, unless `boxes` gives these an `ink`, or they lie on a `fill` of their own.
+- **`wrong`** says it for a field, a choice or a switch with [something wrong](drawing.md#fields). Its edge is always thicker then, by a pixel or more, because not everybody can tell two colors apart. Without `wrong`, that edge has the color of `alarm`, or of the words of the page if `paper` has none.
 - **`thick`, `rises` and `leans`** make a thing of it: [Things that one can press](#things-that-one-can-press).
 - **`turned`** lets a panel stand at an angle. Only `boxes` knows that word: [Panels at an angle](#panels-at-an-angle).
 
@@ -221,7 +222,7 @@ const toggle: BoxLook = {
 ```
 
 - **`fill`** is its track, and **`edge`** the line around that, and also its knob.
-- **`on`** says what the two look like while it's on. **`press`** is for holding it down, and **`off`** for one that nobody can use, as everywhere.
+- **`on`** says what the two look like while it's on. **`press`** is for holding it down, and **`off`** for one that nobody can use, as everywhere. Of **`wrong`**, it only takes the edge, because one still has to see whether it's on.
 - **`ink`** is for the words beside it. A `shadow` and a `glow` go around the track.
 
 ## Things that one can press

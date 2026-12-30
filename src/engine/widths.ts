@@ -1,6 +1,7 @@
 // How wide every box is, from the outside in. This is the first half of a layout: how high a box gets follows from how many lines
 // its words need in there (layout.ts). A table asks what is in all of its rows first, and tells each of them its columns.
 import type { Sits, Way } from "#bones/place";
+import { looksLikeField } from "#bones/tree";
 import {
   areSame,
   besideIn,
@@ -397,7 +398,7 @@ export class Widths {
     }
     const own = this.natural(kid);
     // A look says how wide a field is, and no other box gets smaller than what it says.
-    const least = Math.max(slimmest(cell, 0), cell.box.kind === "field" ? 0 : leastOf(cell, 0));
+    const least = Math.max(slimmest(cell, 0), looksLikeField(cell.box.kind) ? 0 : leastOf(cell, 0));
     return wraps ? Math.max(least, Math.min(room, own)) : own;
   }
 }

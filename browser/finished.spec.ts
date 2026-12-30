@@ -6,7 +6,6 @@ import { filesOn } from "../scripts/examples";
 import { NOBODY, Reader } from "./develop";
 import { Copy } from "./develop-copy";
 import { freeAddress, Host } from "./finished-host";
-import { PATIENT } from "./waits";
 
 test.use({ viewport: { width: 900, height: 600 } });
 
@@ -25,11 +24,11 @@ test.beforeAll(async () => {
   );
   copy = new Copy(Object.fromEntries(files));
   const { scripts } = JSON.parse(copy.read("package.json")) as { scripts: Record<string, string> };
-  expect(scripts).toEqual({ dev: `quickdraw-ui dev ${api}`, build: "quickdraw-ui build" });
+  expect(scripts).toEqual({
+    ...{ dev: `quickdraw-ui dev ${api}`, build: "quickdraw-ui build", start: "node server.ts" },
+  });
   words = [api];
-  copy.serve("server.ts");
-  const asks = async (): Promise<number> => (await fetch(`${api}/api/dishes`)).status;
-  await expect.poll(() => asks().catch(() => 0), PATIENT).toBe(200);
+  await copy.serve("server.ts", `${api}/api/dishes`);
 });
 test.afterAll(() => copy.end());
 
@@ -105,6 +104,16 @@ test("the finished files work at any host that sends the 404.html", async ({ pag
   await goNowhere(page, host.site);
   expect(mistakes).toEqual([]);
   host.stop();
+});
+
+test("its own server sends them as well, with the data at the same address", async ({ page }) => {
+  await copy.build();
+  // It reads the folder when it starts.
+  await copy.serve("server.ts", `${api}/`);
+  const { mistakes } = new Reader(page);
+  await goAround(page, api);
+  await goNowhere(page, api);
+  expect(mistakes).toEqual([]);
 });
 
 test("the small app of the README works as well, with a lab beside it", async ({ page }) => {

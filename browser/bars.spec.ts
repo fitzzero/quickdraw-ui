@@ -59,10 +59,10 @@ test("a screen reader hears a toolbar, and the arrows go along it", async ({ pag
   await expect(board.part("tip")).toHaveText(/^Pull draws a box/);
   // A tool that is chosen in "More" shows there.
   await enter(tools.getByRole("button", { name: "More" }));
-  await at("Link");
+  await at("Choice");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
-  await board.expectTool("Switch");
+  await board.expectTool("Link");
   await expect(board.panel).toHaveCount(0);
   expect(board.errors).toEqual([]);
 });
@@ -232,7 +232,7 @@ for (const { width, height } of [DESK, PHONE]) {
       });
     expect(await look("start a")).toBe(await look("end .talks"));
     await board.part("start a").click();
-    await expect(page).toHaveURL(/3061\/index\.html/);
+    await expect(page).toHaveURL(/:\d+\/index\.html/);
     expect(board.errors).toEqual([]);
   });
 }

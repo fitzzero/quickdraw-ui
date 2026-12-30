@@ -17,6 +17,7 @@ import { type ChangedTree, change as changeByData, inTurn } from "#bones/change"
 import { withKnownNames } from "#bones/line-names";
 import {
   arrowLine,
+  besideField,
   canonicalVerb,
   IS_CHANGE,
   isOwnLine,
@@ -27,7 +28,7 @@ import {
   type Verb,
   verbIn,
 } from "#bones/line-verbs";
-import { boxInOrder, type Look } from "#bones/resolve";
+import { boxInOrder, forFields, type Look } from "#bones/resolve";
 import {
   type Fail,
   named,
@@ -267,11 +268,14 @@ function add(line: Line): Step | undefined {
   const own = named(name, together(readPieces(on, fail)));
   const { boxes, lineOf } = readRows(below, failAt);
   const raw = withInside(own, boxes);
-  const target = spot.into ?? "";
+  // A text for a field says by that where it goes.
+  const isAnywhere = spot.into === undefined && spot.place === undefined;
+  const at = (isAnywhere ? besideField(tree, own) : undefined) ?? spot;
+  const target = at.into ?? "";
   const box = boxInOrder(tree, target, raw, lookFrom(join(target, raw.name)), (lost) => {
     failAt(lost.of === raw ? line.line : lineOf(lost.of), sayLost(lost));
   });
-  return box && act(tree, { do: "add", ...spot, box });
+  return box && act(tree, { do: "add", ...at, box });
 }
 /** The box that a new one goes into, and the name of the new one as it was written. */
 function newIn(tree: Tree, address: string): { into: string | undefined; name: string } {
@@ -301,7 +305,8 @@ const lookFrom =
   };
 
 function set({ tree, address, parts, fail }: Line): Step | undefined {
-  const { box, path } = look(tree, address);
+  const entry = look(tree, address);
+  const { box, path } = entry;
   const facts = parts.filter((part) => {
     if (isPlace(part)) {
       fail(leftOut(part, "that's what move is for"));
@@ -310,7 +315,7 @@ function set({ tree, address, parts, fail }: Line): Step | undefined {
   });
   const others = facts.map((part) => (isFromStart(box, part) ? "scrolls" : part));
   const read = (some: readonly string[]): readonly Piece[] =>
-    readPieces(some, fail, box).flatMap((piece) => wholePiece(tree, piece, fail));
+    readPieces(some, fail, box).flatMap((piece) => wholePiece({ tree, fail }, entry, piece));
   const off = others.filter(isOff).flatMap((part) => {
     const word = part.replace(OFF, "");
     const said = saidWith(word, box) ?? read([word])[0]?.said;
@@ -337,11 +342,17 @@ const isOff = (part: string): boolean => OFF.test(part);
 /** Whoever says that it doesn't scroll from the end wants it to scroll all the same. */
 const isFromStart = ({ scrolls }: Box, part: string): boolean =>
   scrolls === "from the end" && isOff(part) && part.replace(OFF, "") === FROM_THE_END;
-/** The piece with whole addresses in it. When one means no box, the whole piece is left out. */
-function wholePiece(tree: Tree, { text, said }: Piece, fail: Line["fail"]): readonly Piece[] {
+/** The piece of a line about this box with whole addresses in it. When one means no box, the whole piece is left out. */
+function wholePiece(
+  { tree, fail }: Pick<Line, "tree" | "fail">,
+  from: Entry,
+  { text, said }: Piece,
+): readonly Piece[] {
   let why: string | undefined;
-  const { name: _none, ...whole } = withAddresses({ name: "", ...said } as Box, (address) => {
-    const other = meant(tree, address);
+  const raw = { name: "", ...said } as Box;
+  const find = forFields(meant, tree);
+  const { name: _none, ...whole } = withAddresses(raw, (address, isField) => {
+    const other = find(tree, address, from, isField ? "for" : "over");
     why = typeof other === "string" ? other : why;
     return typeof other === "string" ? address : other.path;
   });

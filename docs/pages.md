@@ -172,7 +172,7 @@ app.play(document.getElementById("app") as HTMLElement);
 ```
 
 - **With [our own program](develop.md),** `app` stands in `src/app.ts`, with `export` before it, and the last line isn't needed. Then `npx quickdraw-ui dev` shows all of it, without any HTML. The next line is for whoever has another bundler.
-- **Every address has to answer with the same HTML,** because somebody can open each of them, or load it again. `npx vite` does that by itself, and esbuild with `--serve-fallback=index.html`. Many hosts for plain files take a copy of it that is called `404.html`. In there, the address of the script begins with a slash: `src="/main.js"`.
+- **Every address has to answer with the same HTML,** because somebody can open each of them, or load it again. `npx vite` does that by itself, and esbuild with `--serve-fallback=index.html`. Many hosts for plain files take a copy of it that is called `404.html`. In there, the address of the script begins with a slash: `src="/main.js"`. With our own program, each page has an HTML of its own, and [that folder is right at every host](hosts.md).
 - **`nowhere` stands at every address that no page has.** For one with any number of parts, such as `/help/a/b/c`, it can look at `here.path` and show another page. That path is as the browser writes it, with `%20` for a space. A link to such an address is the browser's, as one to another site: it loads the app anew.
 - **An app below a folder** has that in each of its addresses: `"/shop/dish/[id]"`.
 - **What the pages share lives as long as the app does.** `follow` is its live data. When something has to be there from the first moment on, `start` says how that begins. Any other code changes it with `app.set`. And when `follow` finds out at once that somebody has to sign in first, `app.replace` sends them there before any other page is asked for.
@@ -186,7 +186,7 @@ Write `"/week?at": () => import("./week")` in the place of the page, and in that
 - **`app` has a file of its own then,** `export const app = pages(...)`, because every page takes it from there for its links. `main.ts` only calls `app.play`.
 - **While you develop with [our program](develop.md#when-you-save-a-file),** a page with a file of its own changes in the open window, and everything that somebody has typed or opened there stays.
 - **While it's on its way, one can use the page before it.** After a second, `here.goingTo` has the address that somebody is going to, for a bar that says so.
-- **After a new version of your app, the files of the old one are gone.** Then the address is loaded for real, but only once a server answers. That asks for the address and the app's own scripts past the browser's cache, so a strict policy needs `connect-src 'self'`. When the first page lacks its code, that's tried five times, in about a minute. If it still doesn't come, `play` says why, so an app can tell somebody.
+- **After a new version of your app, the files of the old one are gone.** Then the address is loaded for real, but only once a server answers. That asks for the address and for the app's own scripts and style sheets past the browser's cache, so a strict policy needs `connect-src 'self'`. When the first page lacks its code, that's tried five times, in about a minute. If it still doesn't come, `play` says why, so an app can tell somebody.
 - **A mistake in the code of a page keeps that one away,** and the page before it stays. The console says why.
 
 ## From one page to the next, and back

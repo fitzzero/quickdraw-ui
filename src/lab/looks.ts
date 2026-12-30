@@ -5,7 +5,7 @@ import { around, entryAt, nameIn, short, whole, writtenAt } from "#bones/address
 import { USUAL } from "#lab/address";
 import { isUndrawn } from "#bones/names";
 import { type Needed, needs } from "#bones/needs";
-import { isSame, statesTogether, type Tree } from "#bones/tree";
+import { isSame, statesTogether, type Tree, WRONG } from "#bones/tree";
 import { isInState } from "#twin/sample";
 
 export interface Look {
@@ -85,10 +85,12 @@ function guestsOf(within: In, one: Needed, from: Look): readonly Found[] {
  * Something can be there only while two of them hold, such as the words "The server is slow". So a look isn't one state, but
  * all that it takes to see something: "loading" for the gray lines, and "loading, slow" for them and these words.
  */
-function statesOf({ tree }: In, { entry, box }: Needed, from: Look): readonly Found[] {
-  const at = writtenAt(tree, entry.path);
+function statesOf({ tree }: In, { entry, box, canBeWrong }: Needed, from: Look): readonly Found[] {
+  // What is wrong with a field is said beside it, and not in the part that it can be.
+  const at = canBeWrong ? entry.path : writtenAt(tree, entry.path);
   const usual = statesNow(tree, from.states, at);
-  return statesTogether((box.inside ?? []).map((kid) => whole(tree, kid)))
+  const inside = (box.inside ?? []).map((kid) => whole(tree, kid));
+  return [...statesTogether(inside), ...(canBeWrong ? [[WRONG]] : [])]
     .filter((all) => !isSame(all, usual))
     .map((all) => ({
       ...{ ...from, says: all.join(", "), of: [at], isGuest: false },

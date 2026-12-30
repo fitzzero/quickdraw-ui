@@ -10,6 +10,8 @@ const PICTURES = 40;
 const MARKED = 24;
 /** And so many with a table. */
 const TABLES = 24;
+/** And so many in which texts are for fields. */
+const FORMS = 16;
 
 for (const [what, asked] of [
   ["random screens", "screens=700&menus=0&tables=0"],
@@ -42,6 +44,9 @@ for (const [what, asked] of [
   ["300 random screens with words that stand out", "screens=300&menus=60&tables=0&marks"],
   ["the same in letters twice as large", "screens=300&menus=30&tables=0&letters=2&marks"],
   ["150 random tables with words that stand out", "screens=0&menus=0&tables=150&marks"],
+  // A label is another element than other texts, and what is wrong with a field comes and goes by itself.
+  ["300 random screens with labels and mistakes", "screens=300&menus=30&tables=0&fields"],
+  ["150 random tables with labels and mistakes", "screens=0&menus=0&tables=150&fields"],
 ] as const) {
   test(`both lay out ${what} the same way`, async ({ page, browserName }) => {
     await page.goto(`/same/index.html?${asked}`);
@@ -63,6 +68,7 @@ for (const key of [
   ...pictures("random", PICTURES),
   ...pictures("marks", MARKED),
   ...pictures("table", TABLES),
+  ...pictures("fields", FORMS),
 ]) {
   test(`both draw ${key} the same way`, async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });

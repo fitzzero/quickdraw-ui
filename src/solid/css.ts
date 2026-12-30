@@ -156,7 +156,7 @@ const LIGHTS = `.qd{${LIGHT}:2px}${lightOn(1.5, "1px")}${lightOn(2.5, ".7px")}`;
 const AT_ONCE =
   "@media(prefers-reduced-motion:reduce){.qd.qd *{transition-property:background-color,color,--qd-from,--qd-via,--qd-to}}";
 /** Nobody presses anything there, and nothing lies lower than what is beside it. And it doesn't glide away while somebody prints. */
-const ON_PAPER = `@media print{.qd *,.qd ::after{${SIDE}:${NONE}!important;transition:none!important}.qd :is(button,a,input,textarea,[data-press]){transform:none!important}}`;
+const ON_PAPER = `@media print{.qd *,.qd ::after{${SIDE}:${NONE}!important;transition:none!important}.qd :is(button,a,input,textarea,select,[data-press]){transform:none!important}}`;
 /** Whoever has colors of their own sees no side, and even a ring without a color. So a second one would be too much. */
 const FORCED = "@media(forced-colors:active){.qd ::after{outline:none!important}}";
 export const CSS: Css = {

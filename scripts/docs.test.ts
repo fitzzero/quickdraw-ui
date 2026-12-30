@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 import ts from "typescript";
@@ -38,7 +38,7 @@ const PAGES = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "*.m
 })
   .trim()
   .split("\n")
-  .filter((path) => !path.startsWith(".") && existsSync(path));
+  .filter((path) => /^(?!\.)|^\.claude\/rules\//.test(path) && existsSync(path));
 /** Exactly the files that npm takes out of a repository on GitHub. */
 const PACKED = pack(".", "--dry-run").files.map(({ path }) => path);
 
@@ -152,7 +152,7 @@ describe("the app with several pages", () => {
     const { scripts } = JSON.parse(files["package.json"] ?? "") as { scripts: Paths };
     const { bin } = JSON.parse(read("package.json")) as { bin: Paths };
     const programs = Object.values(scripts).map((line) => line.split(" ")[0] ?? "");
-    expect([...new Set(programs)]).toEqual(Object.keys(bin));
+    expect([...new Set(programs)]).toEqual([...Object.keys(bin), "node"]);
     expect(Object.values(bin).filter((path) => !PACKED.includes(path))).toEqual([]);
   });
 });
@@ -189,6 +189,9 @@ describe("how large something is", () => {
   const TABLED = `${SMALL}
     import { row, table } from "@fitzzero/quickdraw-ui/draw";
     console.log(table({ Head: row({}) }));`;
+  const CHOSEN = `${SMALL}
+    import { choice } from "@fitzzero/quickdraw-ui/draw";
+    console.log(choice("Choose a size"));`;
   const BOARD = `
     import { alone } from "@fitzzero/quickdraw-ui/board";
     import { bones } from "@fitzzero/quickdraw-ui/skin";
@@ -222,6 +225,7 @@ describe("how large something is", () => {
     ["words that stand out", "docs/speed.md", /in a text\*\* add about (\S+) KB/, MARKED, SMALL, 1],
     ["what people type", "docs/speed.md", /#what-people-type\) (\S+) KB more/, TYPED, MARKED, 1],
     ["a table", "docs/speed.md", /\*\*\[A table\]\S+ adds about (\S+) KB/, TABLED, SMALL, 1.5],
+    ["a choice", "docs/speed.md", /\[a choice\]\S+ about (\S+) KB/, CHOSEN, SMALL, 0.5],
     [
       "several pages",
       "docs/speed.md",
@@ -330,6 +334,10 @@ describe("the code on a page", () => {
            }),
          }),
        });`,
+    ],
+    "docs/hosts.md": [
+      "demo/dinner",
+      "declare const app: { readonly use: (sends: ReturnType<typeof serve>) => void };",
     ],
     "docs/short-text.md": [
       "demo/board",
@@ -491,6 +499,7 @@ describe("an app outside of this repository", () => {
        import { type Board, openBoard } from "@fitzzero/quickdraw-ui/web/board";
        import { type Now, type Page, pages } from "@fitzzero/quickdraw-ui/web/pages";
        import { type Tried, tryPage } from "@fitzzero/quickdraw-ui/web/try";
+       import { serve } from "@fitzzero/quickdraw-ui/node";
        import Drawing from "./drawing";
        export const [wire, room, read] = [alone(), new Room(undefined, Date.now), readText("")];
        export const talks = new TalkRoom(room, Date.now);
@@ -507,6 +516,7 @@ describe("an app outside of this repository", () => {
        export const says = [marked("**Gone.**"), words("Gone. ", undo)];
        export const shown = (one: Playing, board: Board, tried: Tried) => [one.place(), board.where(""), tried.at()];
        export const shows = [play, openBoard, tryPage];
+       export const pagesIn = (folder: string) => serve(folder);
        const show = () => page;
        export const [dish, nowhere]: [Page<{ me?: string }, "/dish/[id]">, Page<{ me?: string }>] = [{ tab: "", show }, { tab: "", show }];
        export const app = pages({ "/dish/[id]": dish }, { nowhere, skin: bones });
@@ -517,7 +527,8 @@ describe("an app outside of this repository", () => {
     const how = { moduleResolution: ts.ModuleResolutionKind.Bundler, declaration: true };
     const program = ts.createProgram([file], {
       ...{ ...options, ...how, target: ts.ScriptTarget.ES2022 },
-      ...{ strict: true, types: [], outDir: join(home, "out") },
+      ...{ strict: true, types: ["node"], typeRoots: [resolve("node_modules/@types")] },
+      outDir: join(home, "out"),
     });
     const said = ts.getPreEmitDiagnostics(program).map(({ messageText }) => messageText);
     expect(said).toEqual([]);

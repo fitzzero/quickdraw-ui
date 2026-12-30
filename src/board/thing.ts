@@ -27,6 +27,7 @@ const SIZES: Partial<Record<Kind, Size>> = {
   button: { wide: 96, high: 44 },
   link: { wide: 72, high: 32 },
   field: { wide: 160, high: 44, isWhole: true },
+  choice: { wide: 160, high: 44, isWhole: true },
   toggle: { wide: 120, high: 44, isWhole: true },
   picture: { wide: 120, high: 120 },
   model: { wide: 160, high: 160 },

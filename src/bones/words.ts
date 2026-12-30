@@ -8,11 +8,12 @@ import {
   KINDS,
   packedStates,
   PLACES,
+  saidStates,
   sayLines,
   type Side,
   SIDES,
-  statesOf,
 } from "#bones/tree";
+import { takenAs, TAKES } from "#bones/takes";
 
 /** What a word says about a box. A fact that is there as `undefined` is one that it takes away. */
 export type Said = { readonly [F in keyof Facts]?: Facts[F] | undefined };
@@ -41,10 +42,11 @@ const FLAGS = [
 ] as const;
 /** One of them can be there in another way as well. */
 export const FROM_THE_END = "scrolls from the end";
-/** Every word but the kinds and the places. # is a number, @ the name of a state or an address. */
+/** Every word but the kinds, the places and what a field takes. # is a number, @ the name of a state or an address. */
 const WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["same as @", (same) => ({ same })],
   ["example", () => ({ example: true })],
+  ["for @", (field) => ({ for: field })],
   ["# x #", (wide, high) => ({ wide: Number(wide), high: Number(high) })],
   ...SIZES.map((fact) => [`# ${fact}`, (size: string) => ({ [fact]: Number(size) })] as const),
   ["# lines", (lines) => ({ lines: Number(lines) })],
@@ -95,6 +97,8 @@ const WITHOUT = new Map<string, Said>([
   ["off", { on: undefined }],
   ["enabled", { disabled: undefined }],
 ]);
+/** What somebody types into a field, said with a word before it as well: "takes an email". */
+const TAKING = /^takes (?:an? |the )?(.+)$/;
 /** Reads one fact. Nothing comes back when nobody knows the word. */
 export function readFact(text: string): Said | undefined {
   const [, word = text, quoted] = QUOTED.exec(text) ?? [];
@@ -120,6 +124,11 @@ export function readFact(text: string): Said | undefined {
   if (at) {
     return { at };
   }
+  const takes = takenAs(TAKING.exec(text)?.[1] ?? "");
+  return takes ? { takes } : byPattern(text);
+}
+/** A word with a number, a name or an address in it. */
+function byPattern(text: string): Said | undefined {
   for (const { means, pattern } of PATTERNS) {
     const found = pattern.exec(text);
     if (found) {
@@ -129,12 +138,13 @@ export function readFact(text: string): Said | undefined {
   return undefined;
 }
 
-const OTHER_FACTS: ReadonlyMap<string, "wide" | "high" | "scrolls"> = new Map([
+const OTHER_FACTS: ReadonlyMap<string, "wide" | "high" | "scrolls" | "takes"> = new Map([
   ["tall", "high"],
   ["height", "high"],
   ["width", "wide"],
-  // Whichever way it does that.
+  // Whichever way it does that, and whatever that is.
   ["scrolls", "scrolls"],
+  ["takes", "takes"],
 ]);
 /** What a box says with this word, for somebody who leaves the value out: "not wide", "not behind". */
 export function saidWith(word: string, box: Facts): Said | undefined {
@@ -150,8 +160,8 @@ export function saidWith(word: string, box: Facts): Said | undefined {
     : fact && { [fact]: box[fact] };
 }
 
-/** Makes an address as short as it can be. A part used again also names its screen. */
-export type Shorten = (address: string, withScreen?: boolean) => string;
+/** Makes an address as short as it can be. A part used again also names its screen. And a text for a field finds the nearest one. */
+export type Shorten = (address: string, withScreen?: boolean, isField?: boolean) => string;
 
 type Say = (box: Said, short: Shorten) => string;
 const [sayWide, sayHigh, sayThick] = SIZES.map(
@@ -168,6 +178,8 @@ const SAYS: readonly Say[] = [
   ({ kind, words }) =>
     [kind ? nameOf(kind) : [], words === undefined ? [] : JSON.stringify(words)].flat().join(" "),
   ({ example }) => (example ? "example" : ""),
+  ({ for: field }, short) => (field === undefined ? "" : `for ${short(field, false, true)}`),
+  ({ takes }) => (takes === undefined ? "" : `takes ${takes}`),
   saySize,
   ({ lines }) => (lines === undefined ? "" : sayLines(lines)),
   sayThick,
@@ -182,8 +194,8 @@ const SAYS: readonly Say[] = [
     near.map(({ side, to, by }) => `${by ?? ""} ${side} ${short(to)}`.trim()).join(", "),
   ({ turned }) =>
     turned === undefined ? "" : `turned ${Math.abs(turned)} ${turned > 0 ? "left" : "right"}`,
-  ({ onlyIn }) =>
-    statesOf({ onlyIn })
+  (box) =>
+    saidStates(box)
       .map((one) => `only in ${saidAs(one)}`)
       .join(", "),
 ];
@@ -263,13 +275,13 @@ const slotsOf = ({
   ...facts
 }: Said): readonly (readonly [string, unknown])[] => [
   ...Object.entries(facts),
-  ...statesOf({ onlyIn }).map((one) => [`only in ${one}`, one] as const),
+  ...saidStates({ onlyIn }).map((one) => [`only in ${one}`, one] as const),
   ...near.map((one) => [one.side, one] as const),
 ];
 /** What several parts of a line say. */
 export function together(pieces: readonly Piece[]): Said {
   const near = new Map(pieces.flatMap(({ said }) => said.near ?? []).map((one) => [one.side, one]));
-  const states = packedStates(pieces.flatMap(({ said }) => statesOf(said)));
+  const states = packedStates(pieces.flatMap(({ said }) => saidStates(said)));
   const all = Object.fromEntries(pieces.flatMap(({ said }) => Object.entries(said))) as Said;
   return {
     ...all,
@@ -284,13 +296,21 @@ export function unknown(text: string, isState = false): string {
   if (text.replaceAll(/"(?:[^"\\]|\\.)*"/g, "").includes('"')) {
     return leftOut(text, "a quote is missing");
   }
-  const guess = nearest(text);
+  const [, taken] = TAKING.exec(text) ?? [];
+  const guess = taken === undefined ? nearest(text) : nearTaking(taken);
+  if (guess === undefined && taken !== undefined) {
+    return `I don't know \`${text}\`, so it's left out. A field takes one of these: ${TAKES.join(", ")}`;
+  }
   if (guess === undefined && isState) {
     return leftOut(text, "it looks like another state, and a box is there in one state only");
   }
   const ask = guess === undefined ? "" : `. Did you mean \`${guess}\`?`;
   return `I don't know \`${text}\`, so it's left out${ask}`;
 }
+const nearTaking = (word: string): string | undefined => {
+  const best = nearestOf(word, TAKES);
+  return best && `takes ${best}`;
+};
 /** The word that somebody probably meant, with the numbers, the name and the quotes as they wrote them. */
 function nearest(text: string): string | undefined {
   const [, plain = text, quoted = ""] = QUOTED.exec(text) ?? [];
@@ -299,7 +319,8 @@ function nearest(text: string): string | undefined {
     const numbers = plain.match(/\d+/g) ?? [];
     return one.replace("@", name).replaceAll("#", () => numbers.shift() ?? "9");
   });
-  const best = nearestOf(plain, [...KINDS.map(nameOf), ...PLACES, ...says]);
+  const takes = TAKES.map((one) => `takes ${one}`);
+  const best = nearestOf(plain, [...KINDS.map(nameOf), ...PLACES, ...takes, ...says]);
   return best && `${best} ${quoted}`.trim();
 }
 /** The one of these that somebody meant with a slip or two. Nothing, when two are equally near. */

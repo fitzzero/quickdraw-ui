@@ -1,5 +1,6 @@
 // The words of a drawing as types. Each one hands on a chain that knows a bit more. So the
 // compiler knows every box, and an editor lists only the words that fit.
+import type { Takes } from "#bones/takes";
 import type { Kind, Place } from "#bones/tree";
 import type { Press } from "#draw/needs";
 import type {
@@ -19,7 +20,7 @@ type Start = Kind | "box" | "row" | "column" | "table" | "part";
 /** What can be on. */
 type Turning = "button" | "link" | "toggle";
 /** What shows words. */
-type Speaking = "title" | "text" | "field" | Turning;
+type Speaking = "title" | "text" | "field" | "choice" | Turning;
 
 declare const drawn: unique symbol;
 /** What the types know about a box: its start, facts such as "to Ask", and what is inside it. */
@@ -97,7 +98,7 @@ interface Words<K extends Start, F extends string, H extends boolean>
   /** An arrow to a box of this drawing: `.to("Ask", "opens")`. Where a link leads, code says. */
   to<const A extends string>(box: A, does?: string): Next<K, F | `to ${A}`, H>;
 }
-/** What can also follow a button, a link, a field or a toggle. */
+/** What can also follow a button, a link, a field, a choice or a toggle. */
 interface Usable<K extends Start, F extends string, H extends boolean> {
   /** It's there, but nobody can use it. So code has nothing to give for it. */
   readonly disabled: Next<K, F | "disabled", H>;
@@ -110,8 +111,18 @@ interface Turned<K extends Start, F extends string, H extends boolean> {
    */
   readonly on: Next<K, F, H>;
 }
-/** What can also follow a field. A longer text needs more than one line. */
-interface Lined<F extends string, H extends boolean> {
+/** What can also follow a text. */
+interface Meant<F extends string, H extends boolean> {
+  /**
+   * It's for this field, this choice or this switch: `text("E-mail address").for("Email")`. Before that, it's its label, and whoever
+   * presses it is in the field. After it, it's a hint. And with `.onlyIn("wrong")`, it says what is wrong with what somebody has typed.
+   */
+  for<const A extends string>(field: A): Next<"text", F | `for ${A}`, H>;
+}
+/** What can also follow a field. */
+interface Typed<F extends string, H extends boolean> {
+  /** What somebody types there: `takes("email")`. A phone shows the right keys for that, and the browser can fill it in. */
+  takes(what: Takes): Next<"field", F, H>;
   /** It's always so many lines high. Whatever doesn't fit rolls in it. */
   lines(count: number): Next<"field", F | "high", H>;
   /** It's one line high at first, and grows up to so many while somebody writes. */
@@ -135,19 +146,25 @@ export interface Worded<K extends Speaking, F extends string, H extends boolean>
 }
 type Chained<K extends Start, F extends string, H extends boolean> = K extends "screen"
   ? Page<F>
-  : H extends true
-    ? K extends "field"
-      ? FieldWith<F>
-      : K extends Turning
-        ? ControlWith<K, F>
-        : Holder<K, F>
-    : K extends "part"
-      ? Part<F>
-      : K extends "field"
-        ? PlainField<F>
-        : K extends Turning
-          ? Control<K, F>
-          : Plain<K, F>;
+  : K extends "choice"
+    ? PlainChoice<F>
+    : H extends true
+      ? K extends "field"
+        ? FieldWith<F>
+        : K extends "text"
+          ? TextWith<F>
+          : K extends Turning
+            ? ControlWith<K, F>
+            : Holder<K, F>
+      : K extends "part"
+        ? Part<F>
+        : K extends "field"
+          ? PlainField<F>
+          : K extends "text"
+            ? PlainText<F>
+            : K extends Turning
+              ? Control<K, F>
+              : Plain<K, F>;
 
 interface Holds<K extends Start, F extends string> {
   /** What is inside, in its order. */
@@ -192,9 +209,15 @@ export interface ControlWith<K extends Turning, F extends string>
   extends Holder<K, F>, Usable<K, F, true>, Turned<K, F, true> {}
 /** The same for a field. That's never on, and it can have many lines. */
 export interface PlainField<F extends string>
-  extends Plain<"field", F>, Usable<"field", F, false>, Lined<F, false> {}
+  extends Plain<"field", F>, Usable<"field", F, false>, Typed<F, false> {}
 export interface FieldWith<F extends string>
-  extends Holder<"field", F>, Usable<"field", F, true>, Lined<F, true> {}
+  extends Holder<"field", F>, Usable<"field", F, true>, Typed<F, true> {}
+/** One out of a list. It holds no boxes, and what there is to choose from comes from code. */
+export interface PlainChoice<F extends string>
+  extends Words<"choice", F, false>, Usable<"choice", F, false> {}
+/** And for a text, which can be for one of them. */
+export interface PlainText<F extends string> extends Plain<"text", F>, Meant<F, false> {}
+export interface TextWith<F extends string> extends Holder<"text", F>, Meant<F, true> {}
 
 /** A kind, which can show words. */
 export interface Says<K extends Start> extends Words<K, never, false>, Turns<K, never> {
@@ -206,7 +229,12 @@ export interface Says<K extends Start> extends Words<K, never, false>, Turns<K, 
 /** The same for what somebody can use. */
 export interface SaysUsed<K extends Start> extends Says<K>, Usable<K, never, false> {}
 export interface SaysTurned<K extends Start> extends SaysUsed<K>, Turned<K, never, false> {}
-export interface SaysField extends SaysUsed<"field">, Lined<never, false> {}
+export interface SaysField extends SaysUsed<"field">, Typed<never, false> {}
+export interface SaysChoice extends PlainChoice<never> {
+  /** What stands there as long as nothing is chosen. Without words here, code gives them. */
+  <const V extends string>(words: V): Next<"choice", "says", false>;
+}
+export interface SaysText extends Says<"text">, Meant<never, false> {}
 /** Some of the words that code gives to a text. */
 interface Among {
   /**

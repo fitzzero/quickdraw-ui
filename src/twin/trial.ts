@@ -2,6 +2,7 @@
 // typed and turned, and what a press does. None of that is in the drawing, and nothing here changes one. It knows no
 // browser, so every player can use it.
 import { entriesIn, entryAt, find, insideOf, isIn, join, whole, writtenAt } from "#bones/address";
+import { statesBeside } from "#bones/beside-field";
 import type { Needed } from "#bones/needs";
 import { type Box, type Entry, isSame, statesOf, statesWith, type Tree } from "#bones/tree";
 import type { Drawing } from "#draw/check";
@@ -11,6 +12,7 @@ import {
   choices,
   filledOf,
   isInState,
+  OPTIONS,
   type Picked,
   sample,
   saysOf,
@@ -65,7 +67,7 @@ export class Trial {
   private tops: readonly string[] = [];
   /** The states that somebody has chosen here, by the address of the box or of the part that it repeats. */
   private states = new Map<string, string | undefined>();
-  /** What stands in the fields, and how switches are turned. The keys are those that `sample` gives. */
+  /** What stands in the fields, what is chosen, and how switches are turned. The keys are those that `sample` gives. */
   private typed = new Map<string, string>();
   private turned = new Map<string, boolean>();
   /** Boxes with more in them than there is room for, although nobody has drawn them as something that scrolls. */
@@ -115,9 +117,11 @@ export class Trial {
     const all = typeof is === "string" ? statesWith(this.insideOf(at), is) : is;
     return all.length > 0 || isChosen ? all : undefined;
   }
+  /** What stands in there, or what can be wrong with it when it's a field. */
   private insideOf(path: string): readonly Box[] {
     const { drawn } = this;
-    return insideOf(drawn, find(drawn, path).box).map((one) => whole(drawn, one));
+    const inside = insideOf(drawn, find(drawn, path).box);
+    return [...inside.map((one) => whole(drawn, one)), ...statesBeside(drawn, path)];
   }
   private rowsIn({ entry }: Needed): number {
     let one = entry.parent;
@@ -130,7 +134,7 @@ export class Trial {
     }
     return FEW;
   }
-  /** What a box gets: a press follows its arrow, a field remembers, and a switch turns. */
+  /** What a box gets: a press follows its arrow, a field and a choice remember, and a switch turns. */
   private give(one: Needed, at: string): Values {
     const { own, entry, box, group } = one;
     const press = (): void => this.press(one, at);
@@ -153,6 +157,14 @@ export class Trial {
         // For a field, that's what a press is for a button.
         values["onEnter"] = press;
       }
+    }
+    if (own.includes("onChoose")) {
+      Object.assign(values, { value: this.typed.get(at) ?? (first || null), options: OPTIONS });
+      values["onChoose"] = (option: string) => {
+        this.typed.set(at, option);
+        press();
+        this.how.onChange();
+      };
     }
     if (own.includes("onToggle")) {
       values["on"] = this.turned.get(at) ?? box.on === true;

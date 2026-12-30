@@ -60,6 +60,7 @@ it.each<[line: string, facts: Facts]>([
   ["Hint: switch, on, disabled", { kind: "toggle", on: true, disabled: true }],
   ['Hint: button "Go", 90 wide, on', { kind: "button", words: "Go", wide: 90, on: true }],
   ["Hint: field, rest, disabled", { kind: "field", rest: true, disabled: true }],
+  ["Hint: choice, rest, disabled", { kind: "choice", rest: true, disabled: true }],
   ["Hint: field, 6 lines", { kind: "field", lines: 6 }],
   ["Hint: field, up to 5 lines", { kind: "field", lines: { upTo: 5 } }],
   [
@@ -117,7 +118,7 @@ it.each<[line: string, left: string, wrong?: string]>([
   [
     "Hint: text, disabled",
     "Hint: text",
-    "`disabled` is left out: only a button, a link, a field or a switch can be disabled",
+    "`disabled` is left out: only a button, a link, a field, a choice or a switch can be disabled",
   ],
   [
     "Name: field, on",

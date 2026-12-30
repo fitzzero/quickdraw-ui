@@ -1,6 +1,7 @@
 // The tree: one drawing as plain data. Layout, painter, board and running code read nothing
 // else. Every notation is written from it and read back into it.
 import { onPage } from "#bones/on-page";
+import type { Takes } from "#bones/takes";
 
 /** The parts of a back end. */
 export const BACK_END = ["service", "database", "files", "queue", "job", "external"] as const;
@@ -13,15 +14,28 @@ export const KINDS = [
   "button",
   "link",
   "field",
+  "choice",
   "toggle",
   "model",
   ...BACK_END,
 ] as const;
 export type Kind = (typeof KINDS)[number];
 export const isPart = (kind: Kind | undefined): boolean => BACK_END.some((one) => one === kind);
+/**
+ * What looks like a field: one types into it, or chooses one out of a list there. Its words only stand there as long as nothing
+ * else does.
+ */
+export const looksLikeField = (kind: Kind | undefined): boolean =>
+  kind === "field" || kind === "choice";
+/**
+ * What somebody fills in, because they type into it, choose something there or turn it. A text can be for that, and something can
+ * be wrong with it.
+ */
+export const isFilled = (kind: Kind | undefined): boolean =>
+  looksLikeField(kind) || kind === "toggle";
 /** What somebody can use. */
 export const isUsed = (kind: Kind | undefined): boolean =>
-  kind === "button" || kind === "link" || kind === "field" || kind === "toggle";
+  kind === "button" || kind === "link" || isFilled(kind);
 /** What shows words of its own, and not its name. */
 export const speaks = (kind: Kind | undefined): boolean =>
   isUsed(kind) || kind === "title" || kind === "text";
@@ -74,6 +88,13 @@ export interface Facts {
    * nobody does, because code gives the real ones.
    */
   readonly example?: true;
+  /**
+   * The address of the field, the choice or the switch that this text is for. Before that, it's its label. After it, it's a hint,
+   * or what is wrong with it.
+   */
+  readonly for?: string;
+  /** What somebody types into this field, such as an email address. A phone shows the keys for it, and a browser can fill it in. */
+  readonly takes?: Takes;
   /** What is inside goes from left to right. Without it, from top to bottom. */
   readonly row?: true;
   /** All rows in it line up, column by column. The first one that isn't one of many is its head. */
@@ -92,7 +113,7 @@ export interface Facts {
   readonly scrolls?: true | "from the end";
   /** A switch that is on. Or the button or the link that somebody has chosen, such as the tab one is on. */
   readonly on?: true;
-  /** It's there, but nobody can use it: a button, a link, a field or a switch. */
+  /** It's there, but nobody can use it: a button, a link, a field, a choice or a switch. */
   readonly disabled?: true;
   /** The address of the box it lies on. It takes no room there. */
   readonly over?: string;
@@ -104,16 +125,27 @@ export interface Facts {
   readonly placed?: true;
   /** The address of the part it repeats. */
   readonly same?: string;
-  /** It's there only in this state of the box around it, or when all of these hold. */
+  /**
+   * It's there only in this state of the box around it, or when all of these hold. In a text that is for a field, "wrong" is the
+   * state of that one.
+   */
   readonly onlyIn?: string | readonly string[];
 }
 
-/** The states of the box around it that have to hold for this box to be there. */
-export const statesOf = ({
-  onlyIn,
+/** All states that a box says. Several are the same list as in the box. */
+export const saidStates = ({
+  onlyIn = [],
 }: {
   readonly onlyIn?: Facts["onlyIn"] | undefined;
-}): readonly string[] => [onlyIn ?? []].flat();
+}): readonly string[] => (typeof onlyIn === "string" ? [onlyIn] : onlyIn);
+/** The state of a field in which something is wrong with what stands there. */
+export const WRONG = "wrong";
+/** Whether this text says what is wrong with the field that it's for. It's only there as long as something is. */
+export const isMistake = (box: Pick<Facts, "for" | "onlyIn">): boolean =>
+  box.for !== undefined && saidStates(box).includes(WRONG);
+/** The states of the box around it that have to hold for this box to be there. */
+export const statesOf = (box: Pick<Facts, "for" | "onlyIn">): readonly string[] =>
+  isMistake(box) ? saidStates(box).filter((one) => one !== WRONG) : saidStates(box);
 /** As `onlyIn` keeps them: one state as its name, several as a list. */
 export function packedStates(all: readonly string[]): Facts["onlyIn"] {
   const states = [...new Set(all)];

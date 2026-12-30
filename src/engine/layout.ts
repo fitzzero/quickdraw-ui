@@ -35,6 +35,7 @@ import { cutsOff } from "#engine/list";
 import {
   type Cell,
   isBlock,
+  isEntry,
   isHanging,
   isLifted,
   isScroller,
@@ -149,7 +150,7 @@ class Layout extends Widths {
   private wordsHigh(node: Node): number {
     const { part, cell, wide } = node;
     const { line } = cell.look.words;
-    if (!cell.holds && cell.box.kind === "field") {
+    if (isEntry(cell)) {
       const { upTo = 1 } = cell;
       return upTo > 1 ? within(1, this.ruler.typed?.(part, cell.at) ?? 1, upTo) * line : line;
     }

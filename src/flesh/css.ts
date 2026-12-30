@@ -3,7 +3,7 @@
 import { isUsed } from "#bones/tree";
 import { hasInk } from "#engine/around";
 import type { Css } from "#engine/flesh";
-import { canBePressed, type Cell, hasOffInk, isFace, isScroller } from "#engine/page";
+import { canBePressed, type Cell, hasOffInk, isEntry, isFace, isScroller } from "#engine/page";
 import { canGlide, FAR, FAR_REACH, farAt, flatOf } from "#flesh/numbers";
 import { faded, seenOf } from "#skin/mix";
 import {
@@ -17,7 +17,7 @@ import {
   SWITCH,
 } from "#skin/skin";
 import { css } from "#twin/color";
-import { hintOf, ITSELF, offOf } from "#twin/off";
+import { hintOf, ITSELF, offOf, WRONG, wrongOf } from "#twin/off";
 import { CHOSEN, SHOWS } from "#twin/shown";
 
 const WAYS = {
@@ -73,12 +73,10 @@ const shadowsOf = ({ glow, shadow }: Settled, { thick = 0 }: Made): readonly str
   ];
 };
 /** The edge as a shadow inside, which takes no room. */
-const lineOf = (look: Made, { edge }: Settled): readonly string[] =>
-  look.line === 0 || isRun(edge) || seenOf(edge) === 0
-    ? []
-    : [`inset 0 0 0 ${px(look.line)} ${css(edge)}`];
-const pictureOf = (look: Made, { edge }: Settled): readonly string[] =>
-  look.line > 0 && isRun(edge) ? [edgePicture(edge, look)] : [];
+const lineOf = (look: Made, { edge, line = look.line }: Settled): readonly string[] =>
+  line === 0 || isRun(edge) || seenOf(edge) === 0 ? [] : [`inset 0 0 0 ${px(line)} ${css(edge)}`];
+const pictureOf = (look: Made, { edge, line = look.line }: Settled): readonly string[] =>
+  line > 0 && isRun(edge) ? [edgePicture(edge, { ...look, line })] : [];
 
 /**
  * What another kind of look has more in a state: shadows that lie before all others, whatever else a box says then, and what
@@ -136,16 +134,18 @@ function statesOf(cell: Cell, states: States): readonly When[] {
   if (!isLive && !canBePressed(cell)) {
     return [];
   }
-  const { hover, press, both, on, off } = states;
+  const { hover, press, both, on, off, wrong, wrongOn } = states;
   const [me, ms] = [isLive ? "" : "[data-press]", states.ms[1]];
   const held = `${me}:active${isLive ? "" : ITSELF}`;
-  // Whoever types into a field doesn't hold it down, and nobody chooses one.
-  const isField = box.kind === "field" && !holds;
+  // Whoever types into a field doesn't hold it down, and nobody chooses one. A choice looks like them.
+  const [isField, isSwitch] = [isEntry(cell), box.kind === "toggle" && !holds];
   return [
     { is: `${me}:hover`, state: hover, needsMouse: true },
     { is: held, state: isField ? undefined : press, ms },
     { is: `${held}:hover`, state: isField ? undefined : both, ms, needsMouse: true },
     { is: isLive ? ON : CHOSEN, state: isField ? undefined : on },
+    { is: wrongOf(cell), state: isField || isSwitch ? wrong : undefined },
+    { is: `[aria-checked=true]${WRONG}`, state: isSwitch ? wrongOn : undefined },
     { is: offOf(cell), state: isLive ? off : undefined },
   ];
 }
@@ -154,7 +154,7 @@ const runsIn = (states: readonly (Settled | undefined)[]): boolean =>
   states.some((state) => state && isRun(state.fill));
 
 const boxRules = (me: string, cell: Cell, more: More, gliding: string): string => {
-  const { look, box, holds } = cell;
+  const { look } = cell;
   const { states } = look;
   if (!states) {
     return "";
@@ -183,7 +183,7 @@ const boxRules = (me: string, cell: Cell, more: More, gliding: string): string =
     rule(`${me}${SHOWS}`, gone),
     isApart ? rule(`${me}::after`, [...edgeOf(look, rest), ...along]) : "",
     ...others.map(when),
-    box.kind === "field" && !holds && hasOffInk(cell)
+    isEntry(cell) && hasOffInk(cell)
       ? rule(hintOf(`${me}${offOf(cell)}`, cell), [`color:${css(off.ink)}`])
       : "",
   ].join("");

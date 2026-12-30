@@ -34,7 +34,7 @@ const topPageOf = (address: string): string => address.split(".", 1)[0] ?? "";
 const nameKey = (container: string, leaf: string): string => `${container}\0${leaf.toLowerCase()}`;
 
 const factsHavePointers = (facts: Facts): boolean =>
-  facts.over !== undefined || facts.same !== undefined || (facts.near?.length ?? 0) > 0;
+  (facts.over ?? facts.same ?? facts.for) !== undefined || (facts.near?.length ?? 0) > 0;
 
 function boxHasPointers(box: Box): boolean {
   return factsHavePointers(box) || box.inside?.some(boxHasPointers) === true;

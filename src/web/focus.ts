@@ -4,6 +4,18 @@
 export type FieldElement = HTMLInputElement | HTMLTextAreaElement;
 export const isField = (element: unknown): element is FieldElement =>
   element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+/** Whether somebody chooses something out of a list there. For Firefox, a press in an open list is one on what stands in it. */
+export const isList = (element: unknown): boolean =>
+  element instanceof Element && element.closest("select") !== null;
+/**
+ * What somebody uses with a press on this element: the innermost thing that one can press, type in or choose in. On a label, it's what
+ * that is for, and a browser itself goes there or presses it.
+ */
+export function usedAt(element: Element | null | undefined): Element | undefined {
+  const one = element?.closest<HTMLElement>("button,a,input,textarea,select,label,[data-press]");
+  const isLabel = one instanceof HTMLLabelElement && !one.matches("[data-press]");
+  return (isLabel ? one.control : one) ?? undefined;
+}
 /** The element that has it. In a shadow root, that's the one in there. */
 export function focusedIn(root: HTMLElement): Element | null {
   const { activeElement } = root.getRootNode() as Document | ShadowRoot;

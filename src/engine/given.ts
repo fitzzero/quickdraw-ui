@@ -1,12 +1,13 @@
 // What code gave to a list of boxes: to the page, or to one row. From that follows which boxes are
 // there right now, and what they say.
-import type { Each, Field, Press, Toggle } from "#draw/needs";
+import type { Choice, Each, Field, Press, Toggle } from "#draw/needs";
+import { choiceKit } from "#engine/choice-kit";
 import type { Columns } from "#engine/columns";
 import { isMarked, type OwnWords } from "#engine/marks";
 import { type Cell, type Cells, isRolling, type Scope, wordsOf } from "#engine/page";
 import type { Rect } from "#engine/shape";
 import type { Color } from "#skin/skin";
-import { isUsed, statesOf } from "#bones/tree";
+import { isMistake, isUsed, statesOf } from "#bones/tree";
 
 export { isMarked, type MarksKit, type OwnWords, type Stretch } from "#engine/marks";
 /** How far something is from its place, in pixels of the page, and how much one sees of it, from 0 to 1. */
@@ -44,6 +45,8 @@ export interface Part {
   top: number;
   /** Which row it is in its list. It's -1 once the row is gone. */
   number: number;
+  /** By which items one knows it, the outermost first. A page has none, and no two rows of a list have the same. */
+  key: string;
   /** All rows of its list are equally high, whatever is in them. So this one cuts off what has no room. */
   isCut: boolean;
   /** Where one sees a row that is on its way, counted from there. Without it, it has arrived. */
@@ -76,7 +79,7 @@ export const newPart = (list: Cells): Part => ({
   values: undefined,
   ...{ given: [], isThere: [], words: [], marks: [] },
   ...{ x: [], y: [], w: [], h: [] },
-  ...{ changes: 0, moves: 0, left: 0, top: 0, number: 0 },
+  ...{ changes: 0, moves: 0, left: 0, top: 0, number: 0, key: "" },
   ...{ isCut: false, glide: undefined },
   ...{ away: new Set(), rowsFor: new Map(), open: new Set() },
 });
@@ -101,7 +104,7 @@ export function take(part: Part, values: unknown): readonly number[] {
   for (const cell of cells) {
     const { at } = cell;
     const isNow = isShown(cells, given, cell);
-    const own = ownOf(cell, given[at]);
+    const own = isMistake(cell.box) ? mistakeIn(cell, given) : ownOf(cell, given[at]);
     const says = typeof own === "string" ? own : saysOf(cell, own);
     // Nearly all words are plain ones, and there are thousands of them. So whatever is only for the others waits behind this.
     const isOther = (isMarked(own) || marks[at] !== undefined) && mark(part, cell, own);
@@ -155,6 +158,9 @@ function isShown(cells: readonly Cell[], given: readonly unknown[], cell: Cell):
   if (writtenIn && !statesOf(box).every((state) => isIn(given[within], state))) {
     return false;
   }
+  if (isMistake(box) && !mistakeIn(cell, given)?.trim()) {
+    return false;
+  }
   return (
     (!around || isShown(cells, given, around)) &&
     (!writtenIn || within === up || isShown(cells, given, writtenIn)) &&
@@ -175,6 +181,14 @@ function isGiven({ rows, up, needed }: Cell, given: unknown): boolean {
 function isIn(given: unknown, state: string): boolean {
   const is = isObject(given) ? given["is"] : given;
   return is === state || (Array.isArray(is) && is.includes(state));
+}
+/**
+ * What a text says that is there only while something is wrong with its field: what code says, or else what the drawing does. Nothing
+ * comes back as long as nothing is wrong. Those words can come from a server, so whatever else that sends is no text of ours.
+ */
+function mistakeIn({ box, field = -1 }: Cell, given: readonly unknown[]): string | undefined {
+  const { wrong } = handsOf(given[field]);
+  return isWrong(given[field]) ? (typeof wrong === "string" ? wrong : wordsOf(box)) : undefined;
 }
 /** What code gave for the words of a box: alone, or beside something else. For a link, what stands alone is where that leads. */
 const ownOf = ({ needed }: Cell, given: unknown): unknown =>
@@ -216,7 +230,9 @@ export const rowsOf = ({ given }: Part, { at, rows }: Cell): Each<unknown> | und
 export interface Hands {
   readonly onPress?: Press;
   readonly to?: string;
-  readonly value?: string;
+  readonly value?: Field["value"] | Choice["value"];
+  readonly options?: Choice["options"];
+  readonly onChoose?: Choice["onChoose"];
   readonly onType?: Field["onType"];
   readonly onEnter?: () => void;
   readonly onEscape?: () => void;
@@ -224,6 +240,8 @@ export interface Hands {
   readonly on?: boolean;
   readonly sorted?: "up" | "down" | undefined;
   readonly called?: string;
+  readonly wrong?: Field["wrong"];
+  readonly shown?: boolean;
   readonly onToggle?: Toggle["onToggle"];
   readonly onClose?: Press;
 }
@@ -241,23 +259,32 @@ export function handsOf(given: unknown): Hands {
 export const canPress = (given: unknown): boolean => handsOf(given).onPress !== null;
 /**
  * Whether nobody can use a box right now that is there for that. Code says so with `null`. And whatever the drawing
- * calls disabled stays that, until code gives it something to do.
+ * calls disabled stays that, until code gives it something to do. Without anything to choose from, nobody can choose either.
  */
 export function isOff({ box, needed }: Cell, given: unknown): boolean {
   if (!isUsed(box.kind)) {
     return false;
   }
   // Alone, a text can also be the words that the drawing leaves out.
-  const { onPress, to, onType, onToggle } =
+  const { onPress, to, onType, onToggle, onChoose } =
     needed?.own[0] === "says" && !isObject(given) ? {} : handsOf(given);
-  const isByCode = [onPress, onType, onToggle].includes(null);
-  return isByCode || (box.disabled === true && !(onPress ?? to ?? onType ?? onToggle));
+  const isByCode = [onPress, onType, onToggle, onChoose].includes(null);
+  // On a board, there's no code that could give any.
+  const isEmpty =
+    box.kind === "choice" && needed !== undefined && !choiceKit().options?.hasOptions(given);
+  const isLeft = box.disabled === true && !(onPress ?? to ?? onType ?? onToggle ?? onChoose);
+  return isByCode || isEmpty || isLeft;
+}
+/** Whether something is wrong with what somebody has typed there, or with how a switch stands. Words that say nothing are none. */
+export function isWrong(given: unknown): boolean {
+  const { wrong } = handsOf(given);
+  return typeof wrong === "string" ? wrong.trim() !== "" : Boolean(wrong);
 }
 /** Whether a switch is on, or a button or a link the one that somebody has chosen. Code counts more than the drawing. */
 export const isOn = ({ box }: Cell, given: unknown): boolean =>
   (handsOf(given).on ?? box.on) === true;
 /** What stands in a field. One line has no other one below it, and a browser leaves out whatever ends one by itself. */
 export function typedIn(cell: Cell, given: unknown): string {
-  const { value = "" } = handsOf(given);
+  const value = (handsOf(given).value ?? "") as string;
   return isRolling(cell) ? value.replaceAll(/\r\n?/g, "\n") : value.replaceAll(/[\r\n]/g, "");
 }

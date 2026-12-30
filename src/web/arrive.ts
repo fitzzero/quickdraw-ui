@@ -150,8 +150,8 @@ export class Arrival {
       if (focus && this.focus(entriesOf(twin, tree, focus))) {
         // That has arrived, and from now on it can go elsewhere.
         focus = undefined;
-      } else if (needsTitle && !focused.closest("input,textarea,dialog")) {
-        // Whoever types in a field that is still there goes on with it, and an open dialog has the focus already.
+      } else if (needsTitle && !focused.closest("input,textarea,select,dialog")) {
+        // Whoever types in a field that is still there goes on with it, or chooses there, and an open dialog has the focus already.
         this.focusTitle(twin);
       }
     }

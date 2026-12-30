@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import {
   bold,
   button,
+  choice,
   code,
   column,
   drawing,
@@ -37,6 +38,7 @@ const Dinner = drawing({
       empty: { Hint: text, Ask: button("Ask them").to("Sure", "opens") },
     }),
     Idea: field("Something else?"),
+    Size: choice("Choose a size"),
     Loud: toggle("Loud"),
     Home: link("Home"),
     Note: text.to("Sure", "opens"),
@@ -54,6 +56,7 @@ const RIGHT = {
   Count: "One dish",
   ...{ Hint: undefined, Ask: undefined },
   Idea: { value: "", onType: go },
+  Size: { value: "m", options: ["s", { id: "m", says: "Medium" }, 3], onChoose: go },
   Loud: { on: false, onToggle: go },
   Home: "/",
   Note: { says: "Until eight", onPress: go },
@@ -89,8 +92,13 @@ it("says nothing about a page that is right, or that waits for its data", () => 
   const waiting = {
     ...{ ...RIGHT, List: null, Dish: each(undefined, () => ({})), Count: undefined, Sure: null },
     ...{ Question: undefined, Home: undefined, Idea: undefined, Bar: { Who: undefined } },
+    // Until somebody knows what there is, nobody can know either whether the chosen one is in there.
+    Size: { value: "m", options: undefined, onChoose: go },
   };
   expect(saidOf(waiting)).toEqual([]);
+  expect(saidOf({ ...waiting, Size: undefined })).toEqual([]);
+  expect(saidOf({ ...waiting, Size: { value: "m", options: [], onChoose: go } })).toEqual([]);
+  expect(saidOf({ ...waiting, Size: { ...RIGHT.Size, value: null } })).toEqual([]);
   expect(saidOf({ ...waiting, Question: "", Bar: { Who: "" } })).toEqual([]);
   // Some words can stand out in what one reads.
   const marked = {
@@ -104,6 +112,7 @@ it("says nothing about a page that is right, or that waits for its data", () => 
   // What nobody can use right now, says so.
   const off = {
     ...{ Idea: { value: "", onType: null }, Loud: { on: true, onToggle: null } },
+    ...{ Size: { ...RIGHT.Size, onChoose: null } },
     ...{ Note: { says: "Until eight", onPress: null }, Send: undefined },
   };
   expect(saidOf({ ...RIGHT, ...off })).toEqual([]);
@@ -175,6 +184,51 @@ const MISTAKES: readonly Mistake[] = [
     "a field whose words are no text, or that has none",
     { ...RIGHT, Idea: { value: 5, onType: go } },
     "Dinner.Idea: nobody can type in it, because its `value` is a number. Give it text, such as `${count}`",
+  ],
+  [
+    "a choice that forgets what there is to choose from, or whom to tell",
+    { ...RIGHT, Size: { value: "m", onChoose: go } },
+    "Dinner.Size: without `options`, there is nothing to choose from. As long as nobody knows them, write `options: undefined`",
+  ],
+  [
+    "a choice that tells nobody",
+    { ...RIGHT, Size: { value: "m", options: ["s", "m"] } },
+    "Dinner.Size: without `onChoose`, nobody can choose anything there. If that's meant so, write `onChoose: null`",
+  ],
+  [
+    "a value that no option has",
+    { ...RIGHT, Size: { ...RIGHT.Size, value: "xl" } },
+    'Dinner.Size: it has the value "xl", and none of its options is called that. As long as nothing is chosen, write `value: null`',
+  ],
+  [
+    "a number for a text, because no option is called that either",
+    { ...RIGHT, Size: { ...RIGHT.Size, value: "3" } },
+    'Dinner.Size: it has the value "3", and none of its options is called that. As long as nothing is chosen, write `value: null`',
+  ],
+  [
+    "a choice without a value",
+    { ...RIGHT, Size: { options: ["s"], onChoose: go } },
+    "Dinner.Size: without `value`, nobody sees what they choose. As long as nothing is chosen, write `value: null`",
+  ],
+  [
+    "a value that is a whole option",
+    { ...RIGHT, Size: { ...RIGHT.Size, value: { id: "m", says: "Medium" } } },
+    "Dinner.Size: nobody sees what they choose, because its `value` is an object. Give it the `id` of an option. As long as nothing is chosen, write `value: null`",
+  ],
+  [
+    "options that a server has sent in some other form",
+    { ...RIGHT, Size: { ...RIGHT.Size, options: { s: "Small" } } },
+    "Dinner.Size: there is nothing to choose from, because its `options` is an object. Give it an array",
+  ],
+  [
+    "an option that is none",
+    { ...RIGHT, Size: { ...RIGHT.Size, options: ["m", { says: "Small" }, null] } },
+    'Dinner.Size: nobody can choose `options[1]`, because that is an object without an `id`. Give it a text, a number, or `{ id: "s", says: "Small" }`',
+  ],
+  [
+    "an option without words",
+    { ...RIGHT, Size: { ...RIGHT.Size, options: [{ id: "m", says: 5 }] } },
+    'Dinner.Size: one only sees the `id` of `options[0]`, because its words are a number. Give it a text, a number, or `{ id: "s", says: "Small" }`',
   ],
   [
     "words that stand out where somebody uses them, and none there",
