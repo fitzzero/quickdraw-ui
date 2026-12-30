@@ -76,6 +76,8 @@ it.concurrent("without an `app` in it, the line says what is missing", async (te
   expect(await mistake()).toBe(`src/app.ts: ${missing}`);
   app.write("src/app.ts", "export const app = { play: () => undefined };");
   expect(await mistake()).toBe(`src/app.ts: ${missing}`);
+  app.write("src/app.ts", "");
+  expect(await mistake()).toBe(`src/app.ts: ${missing}`);
   // In JavaScript, esbuild finds that before anything runs.
   app.write("src/app.js", "export const other = 1;");
   expect(await mistake("src/app.js")).toBe(`src/app.js: ${missing}`);

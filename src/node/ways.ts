@@ -60,7 +60,8 @@ function mistakeOf(error: unknown, folder: string): unknown {
   const places = [...stack.matchAll(/\(?((?:file:\/\/)?\/?[^\s()]+):(\d+):\d+\)?$/gm)];
   const own = places.flatMap(([, path = "", line]) => {
     const file = relative(folder, path.startsWith("file:") ? fileURLToPath(path) : path);
-    const isOwn = !/^(?:\.\.|[a-z]:)|node_modules/i.test(file) && file !== ASKS;
+    // Node has files of its own in there, and what asks for `app` is one of ours. Neither is a file of the app.
+    const isOwn = !/^(?:\.\.|[\w-]+:)|node_modules/.test(file);
     return isOwn ? [[file, Number(line)] as const] : [];
   });
   const [file, line] = own[0] ?? [];
