@@ -6,22 +6,22 @@
 
 `fill(Drawing, "Chats", { ... })` gives a page whatever its drawing leaves open. The compiler asks for each value, and refuses one too many.
 
-| In the drawing                                         | What code gives                                                                                                          |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `title` or `text` without words, or with an `.example` | `"Ada"`. A number has to be text as well: `` `${count}` ``. Some of the words [can stand out](#words-that-stand-out)     |
-| `button("Save")`                                       | `() => save()`. With `null`, nobody can press it right now                                                               |
-| `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                        |
-| `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                |
-| `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`: [Fields](#fields)                                          |
-| `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`. With `onToggle: null`, nobody can turn it right now                            |
-| `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures). Or [a sketch](#what-code-draws-by-itself)         |
-| `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                      |
-| A button in the head of a table                        | `{ onPress: sort, sorted: "up" }`: [Tables](#tables)                                                                     |
-| A box in which others are only there in a state        | That state: `"empty"`, or several: `["online", "late"]`. For any other it's `null`. Beside other values it's called `is` |
-| Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose`. If it needs nothing, `true`      |
-| A row, a text or a picture with an arrow               | `onPress`, as for a button                                                                                               |
-| `same("Chats.List")`                                   | An object with all that this part needs                                                                                  |
-| Anything with `.disabled`                              | Nothing                                                                                                                  |
+| In the drawing                                         | What code gives                                                                                                                         |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `title` or `text` without words, or with an `.example` | `"Ada"`. A number has to be text as well: `` `${count}` ``. Some of the words [can stand out, or lead somewhere](#words-that-stand-out) |
+| `button("Save")`                                       | `() => save()`. With `null`, nobody can press it right now                                                                              |
+| `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                                       |
+| `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                               |
+| `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`: [Fields](#fields)                                                         |
+| `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`. With `onToggle: null`, nobody can turn it right now                                           |
+| `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures). Or [a sketch](#what-code-draws-by-itself)                        |
+| `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                                     |
+| A button in the head of a table                        | `{ onPress: sort, sorted: "up" }`: [Tables](#tables)                                                                                    |
+| A box in which others are only there in a state        | That state: `"empty"`, or several: `["online", "late"]`. For any other it's `null`. Beside other values it's called `is`                |
+| Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose`. If it needs nothing, `true`                     |
+| A row, a text or a picture with an arrow               | `onPress`, as for a button                                                                                                              |
+| `same("Chats.List")`                                   | An object with all that this part needs                                                                                                 |
+| Anything with `.disabled`                              | Nothing                                                                                                                                 |
 
 **A sign says little to whoever can't see it.** So a button, a link or a switch that only shows one is called like its box: `"Open menu": button("☰")`. Where the same sign stands in each row of a list, code says whose it is: `More: { onPress: open, called: "Options for Passport" }`. [Which name one hears](accessibility.md#which-name-one-hears) has the rest.
 
@@ -144,13 +144,14 @@ const pierOf = (now: Now, set: Setter<Now>): Filled =>
 
 ## Words that stand out
 
-In a `text` or a `title`, some of the words can be bold, or a bit of code:
+In a `text` or a `title`, some of the words can be bold, a bit of code, or a link:
 
 ```ts
-import { bold, code, words } from "@fitzzero/quickdraw-ui/draw";
+import { bold, code, link, words } from "@fitzzero/quickdraw-ui/draw";
 
 const hint = words("Run ", code("bun dev"), " first. ", bold("Then tell everybody."));
 const commit = code("4faeec6");
+const gone = words("It's gone. ", link("Undo", undo), ", or see ", link("the plan", "/plans/7"));
 ```
 
 - **They go wherever a text or a title takes its words,** alone or as `says` beside a press. In `words`, each piece is a text or one of the others. And bold words can have code in them: `bold(words("Run ", code("bun dev")))`.
@@ -158,8 +159,31 @@ const commit = code("4faeec6");
 - **Whoever can't see them hears the plain words,** and one finds and copies them as such. When somebody has the page translated, a bit of code stays as it is.
 - **A button, a link, a field and a switch take plain words only,** because each of them is one thing. The compiler says so.
 - **An answer that comes in bit by bit** can be put together anew each time. The page only writes what is different, and only draws the lines that have changed. What somebody has marked in it stays marked.
-- **What somebody has typed is never read as HTML,** and nothing in there is looked at: `bold(name)` is bold, whatever the name is. Neither is anything that a server sends, whatever that looks like: only what these three have made stands out. So keep the text in your state, and let `show` make the words of it.
-- **How they look, [a look says](looks.md#words-that-stand-out).** Without a word about it, bold is bold, and code has letters of one width on a quiet ground.
+- **What somebody has typed is never read as HTML,** and nothing in there is looked at: `bold(name)` is bold, whatever the name is. Neither is anything that a server sends, whatever that looks like: only what these have made stands out. So keep the text in your state, and let `show` make the words of it.
+- **How they look, [a look says](looks.md#words-that-stand-out).** Without a word about it, bold is bold, code has letters of one width on a quiet ground, and a link has a line below it.
+
+### A link in a text
+
+- **It leads where [a link of the drawing](pages.md#from-one-page-to-the-next-and-back) would,** and in the same way: your app hears of the press, and with Ctrl or the middle button the browser opens it beside the page. One can copy its address, and Tab goes to it.
+- **With a function in the place of the address, a press calls that.** It's always the last one that code has given. With `null`, there are only words.
+- **A text that is nothing but a link is a `link` in the drawing,** and its address goes to that box. The compiler says so. Whoever draws the page knows then that somebody can press something there.
+- **In a row or a text that one can press as a whole, it's only itself.** A press on the link does what that says, and a press anywhere else is one on the row. In a `button` or a `link` that holds a text, it's only its words, because those are one thing.
+- **No address runs anything.** One that begins with `https:`, `http:`, `mailto:` or `tel:` leads there, and so does one on your own site, such as `/plans/7`. Any other, such as `javascript:`, leaves only the words, and your app never hears of it. That goes for each link, so the address can come from anybody.
+
+### What people type
+
+`marked` makes such words of what somebody has typed in a chat, or of what an agent writes:
+
+```ts
+import { marked } from "@fitzzero/quickdraw-ui/marks";
+
+const says = marked("See [the plan](/plans/7) or `bun dev`. **Today**, at https://example.com");
+```
+
+- **It knows four marks:** `**bold words**`, `` `a bit of code` ``, `[words](address)`, and an address alone that begins with `https://` or `http://`. Everything else stays as it was typed, also headings, lists, and the lines between two fences of ` ``` `.
+- **Only what is certain is a mark.** Nothing in code is read any further. One that isn't closed in its line stays as it is, so an answer can come in letter by letter. And `x**2 + y**2`, `f(**all)` and ``don`t`` are no marks.
+- **Where one reads an address, a link leads to that site.** With another address in its words, as in `[https://bank.example](https://other.example)`, it stays as it was typed. The same goes for several links that say an address together, and for a link with the words beside it. An address is what begins with `https://`, `http://` or `www.`. Any other words can lead anywhere: `[bank.example](https://other.example)` is a link like all others, and only the browser shows where it leads.
+- **Keep what somebody has typed in your state,** and let the row make the words: `Says: marked(message.says)`. So they can still change it, and nobody hears their own message.
 
 ## Pictures
 

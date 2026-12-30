@@ -5,9 +5,9 @@ import type { Entry } from "#web/pages/code";
 
 export type Find = (address: Pick<URL, "pathname" | "search">) => Way<Entry> | undefined;
 
-/** The link that a hand is on. */
+/** The link that a hand is on. In a text, one can also call a function. That one has no address, and leads nowhere. */
 const linkAt = (target: EventTarget | null): HTMLAnchorElement | null =>
-  target instanceof Element ? target.closest("a") : null;
+  target instanceof Element ? target.closest<HTMLAnchorElement>("a[href]") : null;
 /** What stands there, if that's a page of this app. */
 const wayTo = (link: HTMLAnchorElement | null, find: Find): Way<Entry> | undefined =>
   link && link.origin === location.origin && !link.matches("[download],[target]")

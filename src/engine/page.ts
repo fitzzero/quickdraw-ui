@@ -33,6 +33,8 @@ export interface Cell {
   readonly isBare: boolean;
   /** Something in it can be used, such as a button. Only known where code gives something to the box. */
   readonly holdsUsed: boolean;
+  /** It stands in something like that itself. */
+  readonly isInUsed: boolean;
   /** Something can lie over it. */
   readonly carries: boolean;
   /** Another box beside it takes the rest as well, so they share. */

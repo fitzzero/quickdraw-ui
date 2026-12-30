@@ -31,8 +31,8 @@ interface Message {
   /** Its list, and its item. */
   readonly home: Spot;
   readonly id: Id;
-  /** What one has heard of it, by the names of its boxes. */
-  readonly said: Map<string, string>;
+  /** What one has heard of it, by the names of its boxes, and the same as somebody has typed it. */
+  readonly said: Map<string, readonly [words: string, typed: string]>;
 }
 type Note = readonly Words[];
 /** What somebody has written themselves. */
@@ -141,7 +141,8 @@ export class Aloud {
     const beside = cell ? besideOf(part, this.listAt, cell) : [];
     const isThere = (id?: Id): boolean =>
       id !== undefined && beside.some((one) => one.numberOf(id) >= 0);
-    const says = this.wordsOf(list, number).map(([, words]) => words.trim());
+    // One hears no marks, and somebody has typed them all the same.
+    const says = this.wordsOf(list, number).flatMap((one) => [one[1].trim(), typedOf(one).trim()]);
     const own = this.sent.find(({ words, id }) => says.includes(words) && !isThere(id));
     if (own) {
       own.id = idOf(list.all[number] ?? null);
@@ -176,7 +177,7 @@ export class Aloud {
     }
     notes.forEach((note) => known.add(plain(note)));
     for (const message of messages) {
-      this.nowIn(message).forEach(([name, words]) => message.said.set(name, words));
+      this.nowIn(message).forEach((one) => message.said.set(one[0], [one[1], typedOf(one)]));
     }
     this.waiting = "";
   }
@@ -192,7 +193,8 @@ export class Aloud {
   private restOf({ said, ...message }: Message): readonly string[] {
     return this.nowIn(message).flatMap((one) => {
       const [name, words] = one;
-      const added = addedTo(said.get(name) ?? "", words);
+      const [before, typed] = said.get(name) ?? ["", ""];
+      const added = addedTo(before, words, typedOf(one).startsWith(typed));
       return (added === words ? this.seen(one) : added) || [];
     });
   }
@@ -215,6 +217,8 @@ export class Aloud {
     }
   }
 }
+/** The words of a box as somebody has typed them, with their marks. */
+const typedOf = ([, words, part, at]: Words): string => part.marks[at]?.typed ?? words;
 const messageOf = ({ part, at, list, number }: Come): Message => ({
   home: { part, at },
   id: idOf(list.all[number] ?? null),

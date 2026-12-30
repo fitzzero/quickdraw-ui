@@ -17,9 +17,16 @@ function sideOf(letters: Iterable<string>): "left" | "right" | undefined {
   }
   return undefined;
 }
+/** The letters before a place, the nearest one first. A line can have a thousand pieces, and nobody copies all of it for each of them. */
+function* backFrom(words: string, at: number): Generator<string> {
+  for (let [from, to] = [at, at]; to > 0; to = from) {
+    from = to - ((words.codePointAt(to - 2) ?? 0) > 0xffff ? 2 : 1);
+    yield words.slice(from, to);
+  }
+}
 /** What belongs to neither side goes where the letters around it go, when those agree. */
 function markAt(words: string, at: number, isRtl: boolean): string {
-  const before = sideOf([...words.slice(0, at)].reverse());
+  const before = sideOf(backFrom(words, at));
   // A number is read with the letters before it.
   const behind = words.slice(at);
   const after = NUMBER.test(behind) ? before : sideOf(behind);

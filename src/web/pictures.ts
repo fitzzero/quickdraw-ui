@@ -22,10 +22,10 @@ export interface Words {
   /** They stand in a line of these letters, and so on the same height as all others there. Without this, it's a line of their own. */
   readonly on?: Letters | undefined;
 }
-/** Draws words of which some stand out, piece by piece. The first line goes into this spot. */
+/** Draws words of which some stand out, piece by piece. The first line goes into this spot. A hand can be on a link in them. */
 export type PutWords = (
   pictures: Pictures,
-  how: { readonly look: Full; readonly ink: Color },
+  how: { readonly look: Full; readonly ink: Color; readonly lit?: Element | undefined },
   spot: Spot,
   shapes: Shapes,
 ) => void;
@@ -86,7 +86,7 @@ export class Pictures {
   private readonly root: HTMLElement;
   private readonly density: number;
   /** How many pixels of the screen one of the page has. */
-  private readonly scale: number;
+  readonly scale: number;
   private shelves: Shelves;
   private context: CanvasRenderingContext2D;
   /** So much smaller than on the screen a picture is kept. That's 1 for as long as there is room for all that one sees. */
@@ -360,7 +360,7 @@ export class Pictures {
    * How far below the top of its line a font stands. Every browser rounds this its own way, so we ask.
    * Only on a page that is shown smaller than it is, none of them rounds.
    */
-  private baseOf(letters: Letters): number {
+  baseOf(letters: Letters): number {
     const { density, scale, bases } = this;
     const key = `${fontOf(letters)}/${letters.line}`;
     const known = bases.get(key);

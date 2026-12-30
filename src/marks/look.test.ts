@@ -38,6 +38,7 @@ const Plan = drawing({
 const MARKS: Marks = {
   bold: { weight: 800, ink: 0x9a3412ff },
   code: { font: "Mono", size: 13, fill: 0x2155c414, round: 5, pad: 4 },
+  link: { ink: 0x2155c4ff, under: true, hover: { ink: 0x1b47a6ff, under: false } },
 };
 const plain = withoutNames(inLight(bones));
 const [BOLD, CODE, BOTH] = [{ isBold: true }, { isCode: true }, { isBold: true, isCode: true }].map(
@@ -63,6 +64,68 @@ it("makes bold words bold, and code a bit smaller on a quiet ground, when no loo
   expect(KIT.patchOf(look, BOLD, "b", ink)).toEqual({ fill: 0, round: 0 });
   // In both, each of them has its say.
   expect(KIT.lettersOf(look, BOTH, ink)[0]).toEqual({ ...own, weight: 700 });
+});
+
+it("puts a line below a link, in whole pixels, and lets a look say otherwise", () => {
+  const look = lookOf(plain, "Intro");
+  const { words: letters, ink } = look;
+  const link: Stretch = { says: "x", to: "/x" };
+  // It has the letters and the color of the words around it.
+  expect(KIT.lettersOf(look, link, ink)).toEqual([letters, ink]);
+  expect(KIT.patchOf(look, link, "a", ink)).toEqual({ fill: 0, round: 3 });
+  expect(KIT.underOf(look, link, ink)).toEqual({ ink, thick: 1, far: 2 });
+  expect(KIT.underOf(look, { says: "x" }, ink)).toBeUndefined();
+  expect(KIT.underOf(look, { ...BOLD, to: "/x" }, ink)).toEqual({ ink, thick: 1, far: 2 });
+  // In a title, and in larger letters, it's as much thicker and further away.
+  const Heading = { words: { size: 30, line: 40 } };
+  const heading = lookOf({ ...plain, boxes: { "Plan.Heading": Heading } }, "Heading");
+  expect(KIT.underOf(heading, link, 0xff)).toEqual({ ink: 0xff, thick: 2, far: 4 });
+
+  const [blue, red, white] = [0x2155c4ff, 0xc42121ff, 0xffffffff];
+  const hover = { ink: red, fill: 0xc4212126 };
+  const Intro = { marks: { link: { ink: white, hover: { under: false } } } };
+  const marks = { link: { ink: blue, hover }, bold: { ink: 0x9a3412ff } };
+  const skin: Skin = { ...plain, marks, boxes: { "Plan.Intro": Intro } };
+  const [quiet, intro] = [lookOf(skin, "Quiet"), lookOf(skin, "Intro")];
+  expect(KIT.lettersOf(quiet, link, ink)[1]).toBe(blue);
+  expect(KIT.lettersOf(quiet, link, ink, true)[1]).toBe(red);
+  expect(KIT.patchOf(quiet, link, "a", ink, true).fill).toBe(hover.fill);
+  // Its line has its own color, also below some bold words in it. And code in it has a ground of that color.
+  const both: Stretch = { ...BOTH, to: "/x" };
+  expect(KIT.lettersOf(quiet, both, ink)[1]).toBe(0x9a3412ff);
+  expect(KIT.underOf(quiet, both, ink)?.ink).toBe(blue);
+  expect(KIT.patchOf(quiet, { ...CODE, to: "/x" }, "code", ink).fill).toBe(faded(blue, 0.08));
+  // What a box says counts more, and all else is as on the page.
+  expect(KIT.lettersOf(intro, link, ink)[1]).toBe(white);
+  expect(KIT.underOf(intro, link, ink)?.ink).toBe(white);
+  expect(KIT.lettersOf(intro, link, ink, true)[1]).toBe(red);
+  expect(KIT.underOf(intro, link, ink, true)).toBeUndefined();
+});
+
+it("writes the same about links for a browser, and what is different below a hand", () => {
+  const Intro = { marks: { link: { hover: { under: false } } } };
+  const link = { ink: 0x2155c4ff, under: true, hover: { ink: 0xc42121ff } };
+  const Quiet = { marks: { link: { under: false } } };
+  const boxes = { "Plan.Intro": Intro, "Plan.Quiet": Quiet };
+  const skin: Skin = { ...plain, marks: { link }, boxes };
+  const { cells } = prepare(Plan, "Plan", skin);
+  const [, , intro = "", quiet = ""] = cells.map(({ id }) => `.b${id} a`);
+  const [sizes = "", colors = ""] = rulesOf(skin);
+  const LINE = "text-decoration-line:underline";
+  const lines =
+    "text-decoration-thickness:1px;text-underline-offset:2px;text-decoration-skip-ink:none";
+  expect(sizes).toContain(`{border-radius:3px;${LINE};${lines}}`);
+  expect(sizes).toContain(`${quiet}{border-radius:3px;${lines}}`);
+  // On paper, nobody sees which grey is a color.
+  expect(sizes).toContain(`@media print{${quiet}{${LINE}!important}}`);
+  expect(colors).toMatch(/^(\.b\d+ a,?)+\{color:#2155c4ff\}/);
+  const lit = "{color:#c42121ff;text-decoration-line:none}";
+  expect(colors).toMatch(/@media \(hover:hover\)\{[^@]*:hover\{color:#c42121ff\}/);
+  expect(colors).toContain(`${intro}:hover${lit}`);
+  expect(colors).toContain(`${intro}:active${lit}`);
+  expect(colors).toMatch(/forced-colors:active\)\{[^@]* a\{color:LinkText!important;/);
+  // Without a word about them, there is nothing to say about a hand.
+  expect(rulesOf(plain).join("\n")).not.toMatch(/:hover|:active\{|print/);
 });
 
 it("never makes bold words thinner than those around them", () => {
@@ -139,13 +202,17 @@ it("writes rules for them only when some of the words stand out, on the page or 
       "day",
       "night",
     ]);
-    expect(head).toContain(".qd :is(b,code){line-height:0}");
+    // Each `a` of a page ends its lines by itself. In a text, that would be one opinion too many.
+    expect(head).toContain(".qd :is(b,code,a:not([class^=b])){line-height:0;white-space:inherit;");
     expect(body).toMatch(/<code translate="no">bun dev<\/code>|It's <b>ready<\/b>/);
   }
 });
 
 it("goes through a look by day and at night, where only its colors are others", () => {
-  const night = { bold: { ink: 0xffb48aff }, code: { fill: 0x5b8bf433 } };
+  const night = {
+    ...{ bold: { ink: 0xffb48aff }, code: { fill: 0x5b8bf433 } },
+    link: { ink: 0x9ec3ffff, hover: { ink: 0xffffffff } },
+  };
   const own = { bold: { ink: 0x111111ff } };
   const { paper } = asLook(bones);
   const look = dress(Plan, {
@@ -160,7 +227,11 @@ it("goes through a look by day and at night, where only its colors are others", 
   const [day, dark] = [inLight(look), inDark(look)];
   expect(lookOf(day, "Quiet").marks?.all).toEqual([MARKS]);
   expect(lookOf(dark, "Quiet").marks?.all).toEqual([
-    { bold: { ...MARKS.bold, ...night.bold }, code: { ...MARKS.code, ...night.code } },
+    {
+      ...{ bold: { ...MARKS.bold, ...night.bold }, code: { ...MARKS.code, ...night.code } },
+      // What the light says about a hand on it that is no color stays as it is.
+      link: { ...night.link, under: true, hover: { under: false, ink: 0xffffffff } },
+    },
   ]);
   // What a box says by day also counts at night, as all of its other colors do.
   expect(lookOf(day, "Intro").marks?.all.at(-1)).toEqual(own);

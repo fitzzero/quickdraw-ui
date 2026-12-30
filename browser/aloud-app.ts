@@ -13,6 +13,7 @@ import {
   text,
   title,
 } from "@fitzzero/quickdraw-ui/draw";
+import { marked } from "@fitzzero/quickdraw-ui/marks";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 
@@ -41,6 +42,8 @@ export interface Line {
   readonly id: number | string;
   readonly name: string;
   readonly says: string;
+  /** What stands in there as **a mark** is one. */
+  readonly hasMarks?: boolean;
 }
 export interface State {
   readonly on: "Chat" | "Log" | "Tides";
@@ -83,7 +86,9 @@ function pageNow(): Filled {
     default:
       return fill(Harbour, "Chat", {
         is,
-        Line: each(lines, ({ name, says }) => ({ Name: name, Says: says })),
+        Line: each(lines, ({ name, says, hasMarks }) => ({
+          ...{ Name: name, Says: hasMarks ? marked(says) : says },
+        })),
         Draft: { value: draft, onType: (words) => app.set({ draft: words }), onEnter: send },
         Send: send,
         Toast: note === null ? null : { Happened: note, Undo: nothing, Close: nothing },

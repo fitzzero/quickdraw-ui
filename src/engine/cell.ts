@@ -53,6 +53,7 @@ export function cellOf(book: Book, node: Node, at: number, around: Around, paren
     holds,
     isBare,
     holdsUsed: holdsUsed(tree, node),
+    isInUsed: around.isInUsed,
     carries: node.over.length > 0,
     isShared: around.isShared,
     isDialog: isDialogOf(tree, part, box, sits, parent),
