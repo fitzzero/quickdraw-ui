@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream, readFileSync, type Stats } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { pipeline } from "node:stream";
 import { promisify } from "node:util";
 import { brotliCompress, gzipSync } from "node:zlib";
 import { typeOf } from "#node/types";
@@ -135,9 +136,8 @@ export class File {
       response.end(method === "HEAD" ? undefined : bytes);
       return;
     }
-    createReadStream(this.path, { start: from, end: to })
-      // Somebody can have taken it away since then.
-      .on("error", () => response.destroy())
-      .pipe(response);
+    // When one of the two breaks, this ends the other one as well: somebody can have taken the file away since then, and most people leave
+    // before a film is over. The file would stay open otherwise.
+    pipeline(createReadStream(this.path, { start: from, end: to }), response, () => undefined);
   }
 }

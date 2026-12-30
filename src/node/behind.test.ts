@@ -8,6 +8,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { type AddressInfo, connect, type Socket } from "node:net";
+import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { behind } from "#node/behind";
 
@@ -223,6 +224,22 @@ describe("a server that answers before it has read everything", () => {
     // One that says nothing at all is away.
     await instead(({ socket }) => socket.destroy());
     expect(await says("POST", "/up", {}, MUCH)).toMatchObject({ status: 502, text: "ours: away" });
+  });
+  it("nobody stays on the line when it breaks off, and whoever has sent it goes away", async () => {
+    await instead(({ socket }) => socket.destroy());
+    // A browser wants to ask more on the same line. Otherwise, ours would close it right behind the answer.
+    const headers = { connection: "keep-alive" };
+    const asked = ask({ port, host: "127.0.0.1", method: "POST", path: "/up", headers });
+    asked.on("error", () => undefined);
+    // So much that a part of it still waits in here.
+    for (let k = 0; k < 10; k += 1) {
+      asked.write(MUCH);
+    }
+    const [answer] = (await once(asked, "response")) as [IncomingMessage];
+    expect(answer.statusCode).toBe(502);
+    asked.destroy();
+    const count = promisify(ours.getConnections.bind(ours));
+    await vi.waitFor(async () => expect(await count()).toBe(0));
   });
   it("can also begin its answer and read on, and gets all of it", async () => {
     await instead((request, response) => {

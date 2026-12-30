@@ -38,9 +38,11 @@ function sendOn(request: IncomingMessage, asked: ClientRequest): void {
   const stop = (): void => {
     waits.unpipe(asked);
     request.unpipe(waits);
-    // Whoever sends it only reads the answer once all of that has gone somewhere.
+    // Whoever sends it only reads the answer once all of that has gone somewhere. And we only hear that they have gone while we read.
     request.resume();
   };
+  // That server can also break off without a word.
+  asked.once("close", stop);
   asked.once("response", (answer: IncomingMessage) => {
     // Another answer can begin while that server still reads.
     answer.once("end", stop);

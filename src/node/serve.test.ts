@@ -6,10 +6,11 @@ import {
   type RequestListener,
 } from "node:http";
 import { once } from "node:events";
+import { existsSync, readdirSync, readlinkSync, truncateSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "#node/fixture";
 import { headersFor, redirectsFor } from "#node/lists";
 import { serve } from "#node/serve";
@@ -47,7 +48,7 @@ type Says = (
   headers?: Readonly<Record<string, string>>,
   method?: string,
 ) => Promise<Said>;
-async function serving(listener: RequestListener): Promise<Says> {
+async function serving(listener: RequestListener): Promise<Says & { readonly port: number }> {
   const server = createServer(listener);
   await once(server.listen(0, "127.0.0.1"), "listening");
   open.push(() => {
@@ -55,7 +56,7 @@ async function serving(listener: RequestListener): Promise<Says> {
     server.closeAllConnections();
   });
   const { port } = server.address() as AddressInfo;
-  return async (path, headers = {}, method = "GET") => {
+  const says: Says = async (path, headers = {}, method = "GET") => {
     const asked = ask({ port, host: "127.0.0.1", path, headers, method, agent: false }).end();
     const [answer] = (await once(asked, "response")) as [IncomingMessage];
     const parts: Buffer[] = [];
@@ -64,8 +65,9 @@ async function serving(listener: RequestListener): Promise<Says> {
     }
     return { status: answer.statusCode, headers: answer.headers, body: Buffer.concat(parts) };
   };
+  return Object.assign(says, { port });
 }
-const newPages = (): Promise<Says> => serving(serve(join(app.folder, "dist")));
+const newPages = (): ReturnType<typeof serving> => serving(serve(join(app.folder, "dist")));
 const short = ({ status, body }: Said): readonly unknown[] => [status, String(body)];
 
 it("sends each page and each file with what a browser has to know of it", async () => {
@@ -183,6 +185,36 @@ describe("a part of a file", () => {
     expect((await says("/ink.png", { ...asked, "if-range": etag })).status).toBe(200);
   });
 });
+/** Linux says there which files a program has open. */
+const OPEN = "/proc/self/fd";
+it.skipIf(!existsSync(OPEN))(
+  "nobody who leaves in the middle of a film keeps it open",
+  async () => {
+    const film = join(app.folder, "dist/film.mp4");
+    const count = (): number =>
+      readdirSync(OPEN).filter((name) => {
+        try {
+          return readlinkSync(join(OPEN, name)) === film;
+        } catch {
+          // It's closed by now.
+          return false;
+        }
+      }).length;
+    // No line has room for so much. The disk only writes down that there's nothing in it.
+    truncateSync(film, 100 * MB);
+    const { port } = await newPages();
+    for (let times = 0; times < 3; times += 1) {
+      const asked = ask({ port, host: "127.0.0.1", path: "/film.mp4" });
+      const [answer] = (await once(asked.on("error", () => undefined).end(), "response")) as [
+        IncomingMessage,
+      ];
+      await once(answer, "data");
+      expect(count()).toBe(1);
+      asked.destroy();
+      await vi.waitFor(() => expect(count()).toBe(0));
+    }
+  },
+);
 it("whoever only wants to know gets the length, and no more", async () => {
   const says = await newPages();
   for (const [path, length] of [
