@@ -331,6 +331,10 @@ describe("the code on a page", () => {
          }),
        });`,
     ],
+    "docs/hosts.md": [
+      "demo/dinner",
+      "declare const app: { readonly use: (sends: ReturnType<typeof serve>) => void };",
+    ],
     "docs/short-text.md": [
       "demo/board",
       `import { writeFileSync } from "node:fs";
