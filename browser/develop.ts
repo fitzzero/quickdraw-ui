@@ -3,6 +3,9 @@ import { type Locator, type Page, test as base } from "playwright/test";
 import { Copy, GOING } from "./develop-copy";
 import { Theirs } from "./develop-theirs";
 
+/** What Chrome and Firefox say about a name that nobody has, and what Safari does. */
+export const NOBODY = "(nobody is not defined|Can't find variable: nobody)";
+
 /** Somebody who has the app open in a browser. */
 export class Reader {
   readonly page: Page;

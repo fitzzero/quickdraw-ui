@@ -44,10 +44,23 @@ function say(words: string | undefined): void {
   line.setAttribute("role", "alert");
   line.style.cssText = `position:fixed;inset:0 0 auto;z-index:9;margin:0;padding:6px 12px;overflow:hidden;background:#b3261e;color:#fff;
     font:13px/18px ui-monospace,monospace;text-overflow:ellipsis;white-space:nowrap`;
-  document.body.append(line);
+  // A script in the head of somebody's own HTML can fail before there is a body.
+  (document.querySelector("body") ?? document.documentElement).append(line);
 }
 const whyOf = (error: unknown): string =>
   (error instanceof Error ? error.message : String(error)).replaceAll(/\s+/g, " ");
+/** The file of the app in which that was. A package can have found it, and then it's the file that has called that. */
+function fileOf(error: unknown): string | undefined {
+  const { stack = "" } = error instanceof Error ? error : {};
+  const files = new Map(Object.entries(made.later).map(([file, address]) => [address, file]));
+  return Array.from(stack.matchAll(/\/assets\/[^\s:?)]+/g), ([address]) => files.get(address)).find(
+    (file) => file !== undefined,
+  );
+}
+const lineOf = (error: unknown, saved: string): string => {
+  const file = fileOf(error) ?? saved;
+  return file === "" ? whyOf(error) : `${file}: ${whyOf(error)}`;
+};
 
 /** New code has just come, and nobody knows yet whether it can do what the old one did. */
 let isFresh = false;
@@ -58,8 +71,7 @@ function whenWrong(error: unknown): void {
   const file = error instanceof Error ? wrongIn.get(error) : undefined;
   const isThere = hasBegun();
   if (file !== undefined || isFresh || !isThere) {
-    const where = file ?? (isFresh ? made.saved : "");
-    say(where === "" ? whyOf(error) : `${where}: ${whyOf(error)}`);
+    say(lineOf(error, file ?? (isFresh ? made.saved : "")));
     [isFresh, isLost] = [false, !isThere];
   }
 }
@@ -109,7 +121,7 @@ async function take(now: Made): Promise<void> {
   } catch (error) {
     // The new code can't do what the old one does. So what was there stays, and the next change is one from that.
     others.forEach(([file, was]) => used.set(file, was));
-    say(`${now.saved}: ${whyOf(error)}`);
+    say(lineOf(error, now.saved));
     throw error;
   }
 }
@@ -157,6 +169,9 @@ async function listen(): Promise<void> {
 }
 Object.assign(window, { develops, lately });
 document.addEventListener("DOMContentLoaded", () => {
-  say(made.mistake);
+  // The page's own code runs before this. When something was wrong in there, that line stays.
+  if (made.mistake !== undefined) {
+    say(made.mistake);
+  }
   void listen();
 });

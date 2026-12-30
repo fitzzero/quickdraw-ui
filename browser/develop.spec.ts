@@ -1,7 +1,7 @@
 // An app while somebody writes it: `quickdraw-ui dev`, as somebody starts it, for an app in a folder of its own. Which answer each address
 // gets, src/node/develop.test.ts asks. Here, somebody has a page open.
 import { expect, type Page } from "playwright/test";
-import { Reader, test } from "./develop";
+import { NOBODY, Reader, test } from "./develop";
 import { stops, wheel } from "./waits";
 
 test.use({ viewport: { width: 900, height: 600 } });
@@ -11,8 +11,6 @@ const DRAFT = "What do you think of it?";
 /** What one changes in the page of a dish, and what somebody sees then. */
 const [FROM, REALLY] = ["`From ${", "`Really from ${"] as const;
 const SAYS = "Really from elsewhere";
-/** What Chrome and Firefox say about a name that nobody has, and what Safari does. */
-const NOBODY = "(nobody is not defined|Can't find variable: nobody)";
 
 /** Somebody is on the page of a dish, has opened something in the bar, and is in the middle of a word. */
 async function inTheMiddle(reader: Reader, site: string): Promise<void> {
@@ -234,6 +232,10 @@ test("a page that can't begin says why, and comes by itself once that is right",
   await reader.link("A broken one").click();
   await expect(reader.title("There is nothing here")).toBeVisible();
   expect(reader.loads).toBe(0);
+  // In the head of somebody's own HTML, there isn't even a body yet.
+  const html = `<!doctype html><title>Dinner</title><script>nobody.knows;</script><div id="app"></div>`;
+  copy.write("index.html", html);
+  await expect(reader.line).toHaveText(new RegExp(`^${NOBODY}$`));
 });
 
 test("a tab that nobody looks at asks for nothing, and has the newest code once somebody does", async ({

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "playwright/test";
 import { filesOn } from "../scripts/examples";
-import { Reader } from "./develop";
+import { NOBODY, Reader } from "./develop";
 import { Copy } from "./develop-copy";
 import { freeAddress, Host } from "./finished-host";
 import { PATIENT } from "./waits";
@@ -130,6 +130,16 @@ test("the small app of the README works as well, with a lab beside it", async ({
     await works(small.site);
     small.save("drawing.ts", "What do we eat tonight?", "Who is hungry?");
     await expect(reader.title("Who is hungry?")).toBeVisible();
+    await isDrawn(page);
+    // Its code runs before the page is complete, and what goes wrong in there stays to be read.
+    small.save("main.ts", "play(document", "nobody(document");
+    await expect(reader.line).toHaveText(new RegExp(`^main\\.ts: ${NOBODY}$`));
+    await page.waitForLoadState("load");
+    await expect(reader.line).toBeVisible();
+    small.save("main.ts", "nobody(document", "play(document");
+    await expect(reader.title("Who is hungry?")).toBeVisible();
+    await expect(reader.line).toHaveCount(0);
+    reader.mistakes.length = 0;
     await isDrawn(page);
     await hasLab(`${small.site}/lab`);
     await small.build();
