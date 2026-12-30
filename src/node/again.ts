@@ -18,7 +18,8 @@ export const withoutRemarks = (html: string): string =>
   html.replaceAll(/<!--[\s\S]*?-->/g, (remark) => " ".repeat(remark.length));
 /** What stands behind the name of an element, up to its ">". */
 const REST = `(?:[^>"']|"[^"]*"|'[^']*')*`;
-const SCRIPTS = new RegExp(`<script\\b(${REST})>([\\s\\S]*?)</script\\s*>`, "gi");
+/** Each script, and each remark. Whichever begins first holds the other one, so a script keeps what looks like a remark in it. */
+const SCRIPTS = new RegExp(`<!--[\\s\\S]*?-->|<script\\b(${REST})>([\\s\\S]*?)</script\\s*>`, "gi");
 /** The value of an attribute, with its signs around it or without. */
 function valueOf(name: string, rest: string): string | undefined {
   const found = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]*))`, "i").exec(rest);
@@ -34,8 +35,11 @@ const hashOf = (script: string): string =>
  * touch the HTML after this.
  */
 export function policyFor(html: string): string {
-  const own = [...withoutRemarks(html).matchAll(SCRIPTS)].flatMap(([, rest = "", script = ""]) =>
-    valueOf("src", rest) === undefined && !isData(rest) ? [hashOf(script)] : [],
+  const own = [...html.matchAll(SCRIPTS)].flatMap(([, rest, script = ""]) =>
+    // Only a script has a group of its own.
+    rest !== undefined && valueOf("src", rest) === undefined && !isData(rest)
+      ? [hashOf(script)]
+      : [],
   );
   const scripts = ["'self'", ...new Set(own)].join(" ");
   return `script-src ${scripts}; object-src 'none'; base-uri 'none'`;

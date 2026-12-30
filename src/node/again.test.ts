@@ -147,6 +147,11 @@ describe("the policy", () => {
     expect(policyFor(html)).toBe(
       `script-src 'self' ${await hashOf(one)} ${await hashOf(two)}; object-src 'none'; base-uri 'none'`,
     );
+    // In a script, what looks like a remark is a part of it, and a browser counts that as well.
+    const three = `document.title = "<!-- a -->";`;
+    expect(policyFor(`<!-- <script>none()</script> --><script>${three}</script>`)).toBe(
+      `script-src 'self' ${await hashOf(three)}; object-src 'none'; base-uri 'none'`,
+    );
     expect(policyFor("<p>Only words</p>")).toBe(
       "script-src 'self'; object-src 'none'; base-uri 'none'",
     );
