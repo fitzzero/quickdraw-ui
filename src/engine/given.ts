@@ -1,6 +1,6 @@
 // What code gave to a list of boxes: to the page, or to one row. From that follows which boxes are
 // there right now, and what they say.
-import type { Each, Field, Press, Toggle } from "#draw/needs";
+import type { Choice, Each, Field, Press, Toggle } from "#draw/needs";
 import type { Columns } from "#engine/columns";
 import { isMarked, type OwnWords } from "#engine/marks";
 import { type Cell, type Cells, isRolling, type Scope, wordsOf } from "#engine/page";
@@ -229,7 +229,9 @@ export const rowsOf = ({ given }: Part, { at, rows }: Cell): Each<unknown> | und
 export interface Hands {
   readonly onPress?: Press;
   readonly to?: string;
-  readonly value?: string;
+  readonly value?: Field["value"] | Choice["value"];
+  readonly options?: Choice["options"];
+  readonly onChoose?: Choice["onChoose"];
   readonly onType?: Field["onType"];
   readonly onEnter?: () => void;
   readonly onEscape?: () => void;
@@ -256,17 +258,20 @@ export function handsOf(given: unknown): Hands {
 export const canPress = (given: unknown): boolean => handsOf(given).onPress !== null;
 /**
  * Whether nobody can use a box right now that is there for that. Code says so with `null`. And whatever the drawing
- * calls disabled stays that, until code gives it something to do.
+ * calls disabled stays that, until code gives it something to do. Without anything to choose from, nobody can choose either.
  */
 export function isOff({ box, needed }: Cell, given: unknown): boolean {
   if (!isUsed(box.kind)) {
     return false;
   }
   // Alone, a text can also be the words that the drawing leaves out.
-  const { onPress, to, onType, onToggle } =
+  const { onPress, to, onType, onToggle, onChoose } =
     needed?.own[0] === "says" && !isObject(given) ? {} : handsOf(given);
-  const isByCode = [onPress, onType, onToggle].includes(null);
-  return isByCode || (box.disabled === true && !(onPress ?? to ?? onType ?? onToggle));
+  const isByCode = [onPress, onType, onToggle, onChoose].includes(null);
+  // On a board, there's no code that could give any.
+  const isEmpty = box.kind === "choice" && needed !== undefined && !hasOptions(given);
+  const isLeft = box.disabled === true && !(onPress ?? to ?? onType ?? onToggle ?? onChoose);
+  return isByCode || isEmpty || isLeft;
 }
 /** Whether something is wrong with what somebody has typed there, or with how a switch stands. Words that say nothing are none. */
 export function isWrong(given: unknown): boolean {
@@ -278,6 +283,44 @@ export const isOn = ({ box }: Cell, given: unknown): boolean =>
   (handsOf(given).on ?? box.on) === true;
 /** What stands in a field. One line has no other one below it, and a browser leaves out whatever ends one by itself. */
 export function typedIn(cell: Cell, given: unknown): string {
-  const { value = "" } = handsOf(given);
+  const value = (handsOf(given).value ?? "") as string;
   return isRolling(cell) ? value.replaceAll(/\r\n?/g, "\n") : value.replaceAll(/[\r\n]/g, "");
+}
+
+// --- what there is to choose from
+
+/** One of those that somebody can choose: what code calls it, and what one reads. */
+export interface OptionNow {
+  readonly id: string | number;
+  readonly says: string;
+}
+/**
+ * What code says about one of them. That can come from a server. So nothing comes back for what is none, and one without words is
+ * called by its id. A browser joins blanks and leaves out those at both ends, and the picture shows the same.
+ */
+function optionNow(one: unknown): OptionNow | undefined {
+  const { id, says }: Values = isObject(one) ? one : { id: one };
+  if (typeof id !== "string" && typeof id !== "number") {
+    return undefined;
+  }
+  const [words, name] = [says, String(id)].map((text) =>
+    typeof text === "string" ? text.replaceAll(/[\t\n\f\r ]+/g, " ").replaceAll(/^ | $/g, "") : "",
+  );
+  return { id, says: words || name || "" };
+}
+const givenOptions = (given: unknown): readonly unknown[] => {
+  const options: unknown = handsOf(given).options;
+  return Array.isArray(options) ? options : [];
+};
+const hasOptions = (given: unknown): boolean => givenOptions(given).some(optionNow);
+/** All of them, in their order. */
+export const optionsIn = (given: unknown): readonly OptionNow[] =>
+  givenOptions(given).flatMap((one) => optionNow(one) ?? []);
+/** The one that is chosen. Nothing comes back as long as none is, or when code calls none of them so. */
+export function chosenIn(given: unknown): OptionNow | undefined {
+  const { value } = handsOf(given);
+  // There can be hundreds of them, and only one is of any interest here.
+  return optionNow(
+    givenOptions(given).find((one) => (isObject(one) ? one["id"] : one) === value),
+  );
 }

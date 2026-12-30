@@ -137,6 +137,47 @@ it("remembers what somebody has typed and turned, for each row, and also when th
   expect(tryIt().at("Search")["value"]).toBe("");
 });
 
+it("remembers what somebody has chosen, for each row, and follows the arrow of a choice", () => {
+  const { tree } = readText(`Order: screen
+  Size: choice "Choose a size"
+  Shirt: many
+    Fit: choice "Fit"
+  Done: choice "Ready?", disabled
+
+Thanks: screen
+  Back: button
+
+Order.Shirt.Fit -> Thanks: goes there
+Thanks.Back -> Order: goes back
+`);
+  interface Order extends Values {
+    readonly Size: Values & { readonly onChoose: (option: string) => void };
+    readonly Shirt: { readonly row: (item: number) => { readonly Fit: Order["Size"] } };
+    readonly Back: { readonly onPress: () => void };
+  }
+  const begin = (isFilled: boolean): { readonly trial: Trial; readonly at: () => Order } => {
+    const trial = new Trial({ tree, page: "Order", isFilled, onChange: vi.fn(), onSay: vi.fn() });
+    return { trial, at: () => trial.filled().values as Order };
+  };
+  const { trial, at } = begin(false);
+  const chosen = ({ Size, Shirt: { row } }: Order): readonly unknown[] =>
+    [Size, row(0).Fit, row(1).Fit].map(({ value }) => value);
+  // Nobody knows what there is. So it's three of which one sees that.
+  expect(at().Size).toMatchObject({ value: null, options: ["First", "Second", "Third"] });
+  expect(at()["Done"]).not.toHaveProperty("options");
+  at().Size.onChoose("Second");
+  expect([trial.at, chosen(at())]).toEqual(["Order", ["Second", null, null]]);
+  at().Shirt.row(1).Fit.onChoose("Third");
+  expect(trial.at).toBe("Thanks");
+  at().Back.onPress();
+  expect(chosen(at())).toEqual(["Second", null, "Third"]);
+  const { tree: next, moved } = change(tree, "rename Order.Size: Shirt size");
+  trial.show(next, (path) => now(path, moved));
+  expect(at()["Shirt size"]).toMatchObject({ value: "Second" });
+  // Where somebody wants to see something in all of them, that's the first one.
+  expect(chosen(begin(true).at())).toEqual(["First", "First", "First"]);
+});
+
 it("says what a drawing can't do alone, and when what one presses has no arrow yet", () => {
   const { trial, says, at, press, draw, onChange } = tryIt();
   press("Send");

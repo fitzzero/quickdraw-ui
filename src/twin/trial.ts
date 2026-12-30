@@ -12,6 +12,7 @@ import {
   choices,
   filledOf,
   isInState,
+  OPTIONS,
   type Picked,
   sample,
   saysOf,
@@ -66,7 +67,7 @@ export class Trial {
   private tops: readonly string[] = [];
   /** The states that somebody has chosen here, by the address of the box or of the part that it repeats. */
   private states = new Map<string, string | undefined>();
-  /** What stands in the fields, and how switches are turned. The keys are those that `sample` gives. */
+  /** What stands in the fields, what is chosen, and how switches are turned. The keys are those that `sample` gives. */
   private typed = new Map<string, string>();
   private turned = new Map<string, boolean>();
   /** Boxes with more in them than there is room for, although nobody has drawn them as something that scrolls. */
@@ -133,7 +134,7 @@ export class Trial {
     }
     return FEW;
   }
-  /** What a box gets: a press follows its arrow, a field remembers, and a switch turns. */
+  /** What a box gets: a press follows its arrow, a field and a choice remember, and a switch turns. */
   private give(one: Needed, at: string): Values {
     const { own, entry, box, group } = one;
     const press = (): void => this.press(one, at);
@@ -156,6 +157,14 @@ export class Trial {
         // For a field, that's what a press is for a button.
         values["onEnter"] = press;
       }
+    }
+    if (own.includes("onChoose")) {
+      Object.assign(values, { value: this.typed.get(at) ?? (first || null), options: OPTIONS });
+      values["onChoose"] = (option: string) => {
+        this.typed.set(at, option);
+        press();
+        this.how.onChange();
+      };
     }
     if (own.includes("onToggle")) {
       values["on"] = this.turned.get(at) ?? box.on === true;

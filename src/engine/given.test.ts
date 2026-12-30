@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
   bold,
   button,
+  choice,
   code,
   column,
   drawing,
@@ -22,11 +23,13 @@ import {
 } from "#draw/index";
 import {
   canPress,
+  chosenIn,
   givenTo,
   handsOf,
   isOff,
   isOn,
   newPart,
+  optionsIn,
   type Part,
   rowsOf,
   take,
@@ -378,6 +381,65 @@ it("lets code count more than the drawing, for whether something can be used, an
   expect(is("Tab", { onPress: go, on: false })).toEqual(live);
   expect(is("Save", { onPress: go, on: true })).toEqual([false, true]);
   expect(is("Hint", null)).toEqual(live);
+});
+
+it("lets nobody choose where code says so, where there is nothing to choose from, and where the drawing says it", () => {
+  const all = drawing({
+    Home: screen({
+      Size: choice("Choose a size"),
+      Color: choice("Choose a color").disabled,
+      Role: choice.disabled,
+    }),
+  });
+  const { cells } = prepare(all, "Home", bones);
+  const isDead = (name: string, given?: unknown): boolean =>
+    isOff(cells.find(({ box }) => box.name === name) as Cell, given);
+  const live = { value: null, options: ["s", "m"], onChoose: nothing };
+  for (const name of ["Size", "Color", "Role"]) {
+    expect(isDead(name, live), name).toBe(false);
+    expect(isDead(name, { ...live, onChoose: null }), name).toBe(true);
+    // As long as nobody knows what there is, or when there is nothing.
+    expect(isDead(name, { ...live, options: undefined }), name).toBe(true);
+    expect(isDead(name, { ...live, options: [] }), name).toBe(true);
+    // A server can send anything, and nobody can choose one of these.
+    expect(isDead(name, { ...live, options: [null, {}, { says: "Small" }] }), name).toBe(true);
+    expect(isDead(name, { ...live, options: { s: "Small" } }), name).toBe(true);
+    expect(isDead(name), name).toBe(true);
+  }
+  expect(isDead("Role", "Role")).toBe(true);
+  // Without any code, such as on a board, only the drawing says it.
+  const Bare = prepare(all, "Home", bones).cells.map(({ needed: _, ...cell }) => cell as Cell);
+  expect(Bare.filter((cell) => isOff(cell, undefined)).map(({ box }) => box.name)).toEqual([
+    "Color",
+    "Role",
+  ]);
+});
+
+it("reads what there is to choose from, whatever a server sends", () => {
+  const given = (value: unknown, ...options: readonly unknown[]): object => ({ value, options });
+  const sizes = given("m", "s", { id: "m", says: "Medium" }, 40);
+  expect(optionsIn(sizes)).toEqual([
+    { id: "s", says: "s" },
+    { id: "m", says: "Medium" },
+    { id: 40, says: "40" },
+  ]);
+  expect(chosenIn(sizes)).toEqual({ id: "m", says: "Medium" });
+  expect(chosenIn({ ...sizes, value: 40 })).toEqual({ id: 40, says: "40" });
+  // A text isn't the number that looks the same.
+  for (const value of ["40", "xl", "Medium", null, undefined, { id: "m" }, Number.NaN]) {
+    expect(chosenIn({ ...sizes, value }), String(value)).toBeUndefined();
+  }
+  // Whatever isn't one is left out. One without words that are text is called by its id.
+  const odd = given(undefined, null, ["s"], {}, { id: null }, { id: "l", says: 3 }, { id: "xs" });
+  expect(optionsIn(odd)).toEqual([
+    { id: "l", says: "l" },
+    { id: "xs", says: "xs" },
+  ]);
+  expect(chosenIn(odd)).toBeUndefined();
+  // Words are one line, as a browser shows them. A blank that keeps two words together stays.
+  const long = given("a", { id: "a", says: "  North\n\tRhine\u00A0 " }, { id: "b", says: " \n " });
+  expect(optionsIn(long).map(({ says }) => says)).toEqual(["North Rhine\u00A0", "b"]);
+  expect([undefined, null, "s", nothing, {}].flatMap(optionsIn)).toEqual([]);
 });
 
 it("shows a box with two states only when both of them hold", () => {
