@@ -6,16 +6,17 @@ They need Node 22 or newer, and [esbuild](https://esbuild.github.io), which your
 
 ## A whole app
 
-These are all files of an app with three pages and a server: 57 lines of code beside its drawing. [Several pages](pages.md) says what stands in there.
+These are all files of an app with three pages and a server: 59 lines of code beside its drawing. [Several pages](pages.md) says what stands in there.
 
-`package.json` has two commands. npm writes the rest of it:
+`package.json` has the commands. npm writes the rest of it:
 
 ```json
 {
   "type": "module",
   "scripts": {
     "dev": "quickdraw-ui dev http://localhost:4000",
-    "build": "quickdraw-ui build"
+    "build": "quickdraw-ui build",
+    "start": "node server.ts"
   }
 }
 ```
@@ -97,19 +98,21 @@ export const app = pages(
 );
 ```
 
-`server.ts` has the dishes, and any other server does as well:
+`server.ts` has the dishes, and sends the finished app. Any other server does as well:
 
 ```ts
 import { createServer } from "node:http";
+import { serve } from "@fitzzero/quickdraw-ui/node";
 
 const dishes = [
   { id: 1, name: "Soup", how: "Cut all of it, and boil it." },
   { id: 2, name: "Pancakes", how: "Stir it, fry it, and turn it once." },
 ];
-createServer(({ url }, response) => {
-  response.writeHead(url === "/api/dishes" ? 200 : 404, { "content-type": "application/json" });
-  response.end(url === "/api/dishes" ? JSON.stringify(dishes) : "{}");
-}).listen(4000);
+const finished = serve("dist");
+createServer((request, response) => {
+  if (request.url === "/api/dishes") response.end(JSON.stringify(dishes));
+  else finished(request, response);
+}).listen(process.env.PORT ?? 4000);
 ```
 
 Then start it, and open the address that it says:

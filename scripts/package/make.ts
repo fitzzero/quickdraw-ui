@@ -2,7 +2,7 @@
 // beside them. An app that takes the package from GitHub gets none of this, and compiles src/ itself.
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { pack } from "./pack";
 
 type Paths = Readonly<Record<string, string>>;
@@ -16,8 +16,10 @@ export interface Manifest {
 
 /** What only this repository needs. Nothing that is a script may run in an app. */
 const OURS = ["private", "files", "scripts", "devDependencies", "engines", "packageManager"];
-/** Nobody imports these two: the program behind `bin`, and the script that it puts into a page while somebody develops. */
-const [PROGRAM, HEARS] = ["src/node/program.ts", "src/web/develop/changes.ts"];
+/** These run in Node: the program behind `bin`, which nobody imports, and what an app's own server takes. */
+const [PROGRAM, SERVER] = ["src/node/program.ts", "src/node/index.ts"];
+/** Nobody imports these either. The program puts the first two into a page, and asks an app with the third one. */
+const PUT_IN = ["src/web/develop/changes.ts", "src/web/again.ts", "src/web/pages/ahead.ts"];
 /** npm shows the README on its own page, and has no pictures there. */
 const PICTURES = "https://raw.githubusercontent.com/fitzzero/quickdraw-ui/main/docs/pictures/";
 
@@ -75,15 +77,14 @@ export function makePackage(folder: string): Manifest {
   const others = Object.values(ours.imports).flatMap((paths) =>
     typeof paths === "string" ? [] : Object.values(paths),
   );
-  compile(folder, [...Object.values(ours.exports), ...others, HEARS].filter(isSource));
-  // This one runs in Node, and has no types for anybody.
-  const without = { declaration: false, declarationMap: false };
-  compile(folder, [PROGRAM], { ...without, types: ["node"] });
+  const inPages = Object.values(ours.exports).filter((path) => join(path) !== SERVER);
+  compile(folder, [...inPages, ...others, ...PUT_IN].filter(isSource));
+  const inNode = { types: ["node"] };
+  compile(folder, [PROGRAM], { ...inNode, declaration: false, declarationMap: false });
+  compile(folder, [SERVER], inNode);
   // An editor leads from the types to these.
   const isNeeded = (path: string): boolean =>
-    isSource(path) &&
-    !path.startsWith(`${dirname(PROGRAM)}/`) &&
-    existsSync(join(folder, built(path, ".js")));
+    isSource(path) && existsSync(join(folder, built(path, ".d.ts")));
   files
     .filter((path) => path.startsWith("src/") && !isNeeded(path))
     .forEach((path) => rmSync(join(folder, path)));
