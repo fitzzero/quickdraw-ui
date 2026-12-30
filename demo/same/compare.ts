@@ -6,6 +6,7 @@ import { layOut } from "#engine/layout";
 import { type Cell, prepare } from "#engine/page";
 import type { Skin } from "#skin/skin";
 import { sizes } from "#twin/css";
+import { KIT } from "#marks-kit";
 import { newRuler } from "#web/ruler";
 import { Twin } from "#web/twin";
 import { newBoard, type Text, textsOf } from "./texts";
@@ -49,7 +50,9 @@ export class Comparison {
   open(tree: Tree, screen: string, values: unknown, wide: number, high: number): Twin {
     const { root, sheet, skin } = this;
     const page = prepare(tree, screen, skin);
-    sheet.textContent = sizes(page);
+    // Those for words that stand out come along, whether there are any or not.
+    const [marks] = KIT.sheets(page, undefined, (rules) => rules);
+    sheet.textContent = `${sizes(page)}\n${marks}`;
     this.resize(wide, high);
     root.replaceChildren();
     return new Twin(root, page, values);

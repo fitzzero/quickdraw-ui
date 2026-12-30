@@ -20,6 +20,24 @@ export interface Letters {
   readonly caps?: boolean;
 }
 
+/** How words look that stand out in a text. What a look doesn't say about them is as in the text around them. */
+export interface Mark {
+  readonly font?: string;
+  /** As large as beside the words of the page. In a larger title, they are as much larger. */
+  readonly size?: number;
+  readonly weight?: number;
+  readonly ink?: Color;
+  /** What they lie on, how round its corners are, and so many pixels it has more than the words on both sides. */
+  readonly fill?: Color;
+  readonly round?: number;
+  readonly pad?: number;
+}
+/** The words of a text that code lets stand out. Without a word about them, bold ones are bold, and code lies on a quiet ground. */
+export interface Marks {
+  readonly bold?: Mark;
+  readonly code?: Mark;
+}
+
 /** The colors of a box in another state. */
 export interface Off {
   readonly fill: Color;
@@ -60,6 +78,8 @@ export interface Look extends Colors {
    */
   readonly moves?: number;
   readonly words?: Partial<Letters>;
+  /** Those of its words that stand out, where they look otherwise than on the rest of the page. */
+  readonly marks?: Marks;
   /** Its words stand in the middle and not at the left. */
   readonly middle?: boolean;
   /** A cross from corner to corner: a picture goes here. */
@@ -138,8 +158,16 @@ export interface Skin extends Looks<Look> {
   readonly words: Letters;
   /** Every box shows its name, in these letters. Without them, none does. */
   readonly names?: Partial<Letters>;
-  /** The same skin in the dark. It holds only colors, so nothing moves when the light changes. */
-  readonly dark?: Looks<Colors & Pick<Look, "more">> & { readonly paper: Paper };
+  /** Words that stand out in a text. */
+  readonly marks?: Marks;
+  /**
+   * The same skin in the dark. It holds only colors, so nothing moves when the light changes. But `marks` are whole there: their colors
+   * stand beside their sizes, and those have to be the same.
+   */
+  readonly dark?: Looks<Colors & Pick<Look, "more" | "marks">> & {
+    readonly paper: Paper;
+    readonly marks?: Marks;
+  };
   /** How much larger its words are than it says itself. */
   readonly larger?: number;
   /** Who draws what goes beyond flat colors. The bones need nobody for that. */
@@ -225,8 +253,12 @@ export interface OwnLook extends BoxLook {
   /** Everything on it goes along. On a phone, on paper, and for whoever wants less motion, it lies flat. */
   readonly turned?: Turned;
 }
+type DarkMark = Pick<Mark, "ink" | "fill">;
+/** Words that stand out, in the dark. */
+export type DarkMarks = { readonly [K in keyof Marks]: DarkMark };
 /** The same in the dark, where nothing but colors is another one. */
 export interface DarkLook extends DarkState {
+  readonly marks?: DarkMarks;
   readonly hover?: DarkState;
   readonly press?: DarkState;
   readonly off?: DarkState;
@@ -263,7 +295,10 @@ export interface WholeLook extends Looks<BoxLook> {
   readonly words: Letters;
   /** With it, every box shows its name, in these letters. */
   readonly names?: Partial<Letters>;
+  /** Words that stand out in a text. */
+  readonly marks?: Marks;
   readonly dark?: Partial<Looks<DarkLook>> & {
+    readonly marks?: DarkMarks;
     readonly paper: LookPaper;
     readonly behind: { readonly fill: Color | Run; readonly dots?: Color; readonly far?: Far };
   };
@@ -283,6 +318,8 @@ export interface Full {
   readonly high: number;
   readonly moves: number;
   readonly words: Letters;
+  /** All that is said about words that stand out in it, the strongest last. Their sizes are meant beside letters of this size. */
+  readonly marks?: { readonly all: readonly Marks[]; readonly beside: number };
   readonly middle: boolean;
   readonly crossed: boolean;
   readonly fill: Color;
@@ -381,7 +418,7 @@ function looksOf(skin: Skin, seen: Seen): readonly Look[] {
 }
 
 /** Only these can stay open. They follow from the others, or nobody asks for them. */
-type Open = "pressed" | "off" | "on" | "more";
+type Open = "pressed" | "off" | "on" | "more" | "marks";
 type Said = Required<Omit<Look, Open>> & Pick<Look, Open>;
 const PLAIN = {
   ...{ pad: 0, gap: 0, apart: 6, line: 0, round: 0, wide: 0, high: 0 },
@@ -420,14 +457,19 @@ function newLook(skin: Skin, seen: Seen): Full {
   const { ink, depths } = skin.paper;
   const looks = looksOf(skin, seen);
   const start = { ...PLAIN, ink, fill: depths[Math.min(depth, depths.length - 1)] ?? 0 };
-  const { pad, more: _more, ...look } = Object.assign(start, ...looks) as Said;
+  const { pad, more: _more, marks: _marks, ...look } = Object.assign(start, ...looks) as Said;
   const [padY, padX] = typeof pad === "number" ? [pad, pad] : pad;
+  const marks = [skin, ...looks].flatMap((one) => one.marks ?? []);
   const full = {
     ...look,
     padY,
     padX,
     lead: box.kind === "toggle" && !holds ? SWITCH.wide + SWITCH.gap : 0,
     words: Object.assign({}, skin.words, ...looks.map(({ words }) => words)) as Letters,
+    // With larger letters, theirs are as much larger, so nobody has to touch what a look says about them.
+    ...(marks.length > 0 && {
+      marks: { all: marks, beside: skin.words.size / (skin.larger ?? 1) },
+    }),
     pressed: look.pressed ?? look.fill,
     off: look.off ?? look,
     on: look.on ?? { fill: look.pressed ?? look.fill, edge: look.edge, ink: look.ink },
@@ -464,9 +506,10 @@ export function dyed(skin: Omit<Skin, "paper" | "dark">, side: Side, isAnew = fa
     over = {},
     ...others
   } = skin;
-  const { paper, kinds: ownKinds, boxes: ownBoxes, ...layers } = side;
+  const { paper, marks, kinds: ownKinds, boxes: ownBoxes, ...layers } = side;
   return {
     ...others,
+    ...(marks && { marks }),
     paper,
     ...dye({ many, placed, low, inOver, over }, { ...layers }, isAnew),
     kinds: dye(kinds, ownKinds, isAnew),

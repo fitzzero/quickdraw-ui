@@ -37,7 +37,8 @@ export function* textsOf(
     for (const row of part.isThere[at] ? twin.rowsAt(part, at) : []) {
       yield* textsOf(twin, [page, board], row);
     }
-    const hasLines = !holds && box.kind !== "picture" && canWrap(cell);
+    // On a board, no words stand out.
+    const hasLines = !holds && box.kind !== "picture" && canWrap(cell) && !part.marks[at];
     if (!part.isThere[at] || words === "" || !hasLines || room < LEAST) {
       continue;
     }

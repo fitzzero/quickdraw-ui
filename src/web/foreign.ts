@@ -5,7 +5,7 @@
 import type { Part } from "#engine/given";
 import { type Cell, showsWords } from "#engine/page";
 import type { Spot, Twin } from "#web/twin";
-import { homeOf, saysOnly, writeWords } from "#web/words";
+import { isMixed, saysOnly, writeWords } from "#web/words";
 
 /** The page that somebody looks at right now. */
 interface Shown {
@@ -49,7 +49,8 @@ export class Foreign {
   }
   private isOurs({ part, at }: Spot): boolean {
     const isSaid = showsWords(part.list.cells[at] as Cell);
-    return !isSaid || saysOnly(this.shown.twin.elementAt(part, at), part.words[at]);
+    const element = this.shown.twin.elementAt(part, at);
+    return !isSaid || saysOnly(element, part.words[at], part.marks[at]);
   }
   /**
    * Whether others have put elements into the words of a page. Only other words can also be those of an older build, and then
@@ -62,10 +63,10 @@ export class Foreign {
         return twin.rowsAt(part, at).some((row) => this.isMixed(row));
       }
       const element = twin.elementAt(part, at);
-      if (this.isOurs({ part, at }) || homeOf(element).childElementCount > 0) {
+      if (this.isOurs({ part, at }) || isMixed(element)) {
         return !this.isOurs({ part, at });
       }
-      writeWords(element, part.words[at]);
+      writeWords(element, part.words[at], part.marks[at]);
       return false;
     });
   }

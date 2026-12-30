@@ -1,13 +1,14 @@
 // Random screens, each from a number: rows, columns, every kind of box, sizes, `rest`, places,
 // states, lists, what scrolls, and what lies on top. They follow the rules of a drawing, so
 // anybody could draw them, even if nobody would.
-import type { Filled, Each } from "@fitzzero/quickdraw-ui/draw";
+import type { Drawing, Filled, Each } from "@fitzzero/quickdraw-ui/draw";
 import { type Needed, needs } from "#bones/needs";
 import { resolve } from "#bones/resolve";
 import {
   type Box,
   entries,
   type Facts,
+  isUsed,
   type Kind,
   type Lines,
   type Place,
@@ -15,6 +16,8 @@ import {
   SIDES,
   type Tree,
 } from "#bones/tree";
+import { isMarked } from "#engine/given";
+import { cut } from "#marks/fixture";
 
 /** The same numbers for the same seed, on every machine. */
 export function numbers(seed: number): () => number {
@@ -228,9 +231,16 @@ const FACES = [
   { src: flag(["#5c4b7d", "#f0e6ff"], 10, 30), says: "", fit: "whole" },
 ] as const;
 
+/** Lets some words stand out in all that one reads. These have numbers of their own as well. */
+export function marking(seed: number): typeof asTheyAre {
+  const next = numbers(seed + 3_000_000);
+  return (says, { kind }) => (isUsed(kind) ? says : cut(says, next));
+}
+const asTheyAre = (says: string, _box: Box): unknown => says;
+
 const nothing = (): void => undefined;
-/** Values for a screen, as code would give them. */
-export function randomValues(tree: Tree, screen: string, seed: number): unknown {
+/** Values for a screen, as code would give them. `sayIt` says how the words of a box are given. */
+export function randomValues(tree: Tree, screen: string, seed: number, sayIt = asTheyAre): unknown {
   const [next, nextFace] = [numbers(seed), numbers(-seed)];
   const one = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
   const nextTyped = numbers(seed + 2_000_000);
@@ -241,7 +251,7 @@ export function randomValues(tree: Tree, screen: string, seed: number): unknown 
   };
   const ownOf = (name: string, box: Box): unknown => {
     if (name === "says") {
-      return one(SAYS);
+      return sayIt(one(SAYS), box);
     }
     return name === "value" ? typedIn(box) : ({ to: "/there", on: true }[name] ?? nothing);
   };
@@ -259,6 +269,35 @@ export function randomValues(tree: Tree, screen: string, seed: number): unknown 
     return { items, shared: undefined, row: () => all(needed) };
   };
   return all(needs(tree, screen));
+}
+
+/** Arabic letters join. A box can be so narrow that it breaks them apart, and there a canvas gives up. */
+function inPlainWords<T>(value: T): T {
+  if (isMarked(value)) {
+    // Its words have been plain before they were marked.
+    return value;
+  }
+  if (typeof value === "string") {
+    return (/[\u0600-\u06ff]/.test(value) ? "Good morning, I bring coffee" : value) as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map(inPlainWords) as T;
+  }
+  if (typeof value === "function" && value.length === 0) {
+    return ((...all: unknown[]) =>
+      inPlainWords((value as (...some: unknown[]) => unknown)(...all))) as T;
+  }
+  return typeof value === "object" && value !== null
+    ? (Object.fromEntries(Object.entries(value).map(([key, one]) => [key, inPlainWords(one)])) as T)
+    : value;
+}
+/** A random screen as a page. With `hasMarks`, some of its words stand out. */
+export function randomPage(seed: number, hasMarks: boolean): Filled {
+  const drawing = randomTree(seed, true) as unknown as Drawing;
+  const mark = hasMarks ? marking(seed) : asTheyAre;
+  const sayIt: typeof asTheyAre = (says, box) => mark(inPlainWords(says), box);
+  const values = randomValues(drawing, "Page", seed, sayIt);
+  return { drawing: inPlainWords(drawing), screen: "Page", values: inPlainWords(values) };
 }
 
 /** The same page, but code gives something to each picture as well, and always the same to one with the same address. */

@@ -1,8 +1,9 @@
-// Why a box stays blank, or why nobody can use it: because of what code gives to it, or forgets. The compiler refuses most of
-// that. But a dev server asks none, and a server can send something else than its type says. Only what watches a page loads this.
+// Why a box stays blank, why nobody can use it, or why none of its words stands out: because of what code gives to it, or forgets. The
+// compiler refuses most of that. But a dev server asks none, and a server can send something else than its type says. Only what watches a
+// page loads this.
 import type { Needed, Own } from "#bones/needs";
 import { isUsed } from "#bones/tree";
-import { handsOf, isObject, type Part, placeIn } from "#engine/given";
+import { handsOf, isMarked, isObject, type Part, placeIn } from "#engine/given";
 import type { Cell } from "#engine/page";
 
 const BARE =
@@ -34,7 +35,7 @@ export function whyBlank(part: Part, cell: Cell): string | undefined {
   if (rows) {
     return Array.isArray(value) ? BARE : undefined;
   }
-  return whyNoText(needed, value) ?? whatLacks(cell, needed, value);
+  return whyNoText(cell, needed, value) ?? whatLacks(cell, needed, value);
 }
 const asks = ({ isOptional, group, own, states, inside }: Needed): boolean =>
   !isOptional && (group === "rows" || own.length + states.length + inside.length > 0);
@@ -50,8 +51,12 @@ function whyNothing({ list, values }: Part, { at, box }: Cell, isRow: boolean): 
   const isMeant = !isObject(object) || (name in object && !isRow);
   return isMeant ? undefined : `${why} ${isRow ? "Each row" : "`fill`"} needs \`${name}\``;
 }
-function whyNoText({ own }: Needed, value: unknown): string | undefined {
+function whyNoText({ box }: Cell, { own }: Needed, value: unknown): string | undefined {
   const says = isObject(value) ? value["says"] : own[0] === "says" ? value : undefined;
+  if (isMarked(value) || isMarked(says)) {
+    const isOne = `because a ${box.kind} is one thing. Only words that one reads can do that`;
+    return isUsed(box.kind) ? `none of its words stands out, ${isOne}` : undefined;
+  }
   if (says !== undefined && typeof says !== "string") {
     return `it stays blank, because its words are ${kindOf(says)}. Give it text, such as \`\${count}\``;
   }

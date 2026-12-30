@@ -155,6 +155,9 @@ describe("how large something is", () => {
     import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
     import { dress as put } from "@fitzzero/quickdraw-ui/${door}";
     put(Drawing, asLook(bones));`;
+  const MARKED = `${SMALL}
+    import { bold, code, words } from "@fitzzero/quickdraw-ui/draw";
+    console.log(words(bold("one"), code("two")));`;
   const BOARD = `
     import { alone } from "@fitzzero/quickdraw-ui/board";
     import { bones } from "@fitzzero/quickdraw-ui/skin";
@@ -182,6 +185,7 @@ describe("how large something is", () => {
     ["the small app", "docs/speed.md", /is about (\S+) KB, compressed/, SMALL, "", 4],
     ["a dressed look", "docs/speed.md", /adds about (\S+) KB/, dressed("flesh"), SMALL, 1.5],
     ["with a thickness", "docs/speed.md", /(\S+) KB more/, dressed("solid"), dressed("flesh"), 1.5],
+    ["words that stand out", "docs/speed.md", /in a text\*\* add about (\S+) KB/, MARKED, SMALL, 1],
     ["a board", "docs/speed.md", /\*\*A board\*\* is about (\S+) KB/, BOARD, "", 12],
     ["the lab", "docs/lab.md", /The lab is about (\S+) KB/, LAB, "", 5],
   ])("%s: %s says it", async (_, page, says, code, without, room) => {

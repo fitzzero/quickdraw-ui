@@ -43,6 +43,18 @@ it("keeps the bones as they are when somebody makes a look of them", () => {
     expect(after.paper).toMatchObject({ ground: before.paper.ground, ink: before.paper.ink });
   }
 });
+it("keeps what a skin says about words that stand out, by day and at night", () => {
+  const marks = { bold: { weight: 800 }, code: { size: 13, fill: 0x11111111 } };
+  const dark = { bold: { weight: 800, ink: 0x222222ff }, code: { size: 13, fill: 0x33333333 } };
+  const own = { bold: { ink: 0x444444ff } };
+  const skin: Skin = {
+    ...{ ...bones, marks, boxes: { Settings: { marks: own } } },
+    dark: { ...(bones.dark as NonNullable<Skin["dark"]>), marks: dark },
+  };
+  const again = dress(Settings, asLook(skin));
+  expect([again.marks, again.dark?.marks]).toEqual([marks, dark]);
+  expect(inDark(again).boxes?.["Settings"]?.marks).toEqual(own);
+});
 it("knows that what a skin calls pressed is on for a switch, and not held down", () => {
   const Switch = drawing({ Home: screen({ Mute: toggle("Mute") }) });
   const look = dress(Switch, asLook(bones));
