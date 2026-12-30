@@ -136,7 +136,7 @@ npx vite
 ## What it can't do yet
 
 - **There is no player for iOS.** Today it runs in browsers.
-- **There is no table.**
+- **In [a table](docs/drawing.md#tables), no cell goes over several columns,** and nobody can pull a column wider.
 - **A field knows no password,** opens no number keys on a phone, and the browser fills nothing in.
 - **Of what appears, only notes on top and what others write in a chat are read out** to whoever can't see the page. [An app says the rest itself](docs/accessibility.md#what-you-say-yourself).
 - **A page goes from left to right,** also in a language that goes the other way.

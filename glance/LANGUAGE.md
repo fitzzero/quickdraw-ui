@@ -12,6 +12,7 @@ Here they were fifteen. The last one is a step of a presentation, such as `step 
 - **`6 lines` and `up to 5 lines`** were read right at first sight by a small model, and written right as well. They're one fact, so a field never says both.
 - **A menu has a line on the page, with an example.** Without it, Claude's small model wrote `Menu: below More` and forgot that it lies `over Home`: right in 1 of 20 answers, and with the line in 46 of 50.
 - **`placed` came later, with charts,** and nobody has asked the models about it yet. It's a word like `on`, without any number, because only code knows the place.
+- **`table` came later as well,** with the pages of real apps, and nobody has asked the models about it yet. It's one word at the box around the rows, and there is none for a cell: rows stay rows, and a column is whatever stands at the same place in each. So whoever doesn't know the word still reads right what stands in which row. How wide a column is stands in the head, in words that every box has anyway: `60 wide` and `rest`.
 - **Both read equally well.** The short text is the shortest, and typed code takes a quarter more tokens. HTML takes twice as many, and JSON four times.
 
 ## What a reader needs to be told

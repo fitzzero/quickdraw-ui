@@ -16,6 +16,7 @@
 | `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`. With `onToggle: null`, nobody can turn it right now                            |
 | `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures). Or [a sketch](#what-code-draws-by-itself)         |
 | `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                      |
+| A button in the head of a table                        | `{ onPress: sort, sorted: "up" }`: [Tables](#tables)                                                                     |
 | A box in which others are only there in a state        | That state: `"empty"`, or several: `["online", "late"]`. For any other it's `null`. Beside other values it's called `is` |
 | Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose`. If it needs nothing, `true`      |
 | A row, a text or a picture with an arrow               | `onPress`, as for a button                                                                                               |
@@ -79,6 +80,59 @@ const chats: Screen<State> = {
 - **A row glides to its new place** when its list changes, and those that make room for it do so as well. One that comes fades in, and one that goes fades out. An app has nothing to do for that, because it's the `id` of an item that says which row is which. A row that goes from one list and comes in another one with the same change is still the same row when both lists stand directly in the same box. What one sees is what one presses, also on the way. And only what moves on the screen glides: older messages that come in above a chat move nobody, also when the one below them no longer has to say who wrote it. Whoever wants less motion gets everything at once. A look says how many milliseconds it takes: `many: { moves: 260 }` is for all lists, and `0` is at once. [`moves`](looks.md#what-it-says-about-a-box) can also be for the rows of a single one.
 - **In a list that [scrolls from the end](drawing.md#lists-states-and-what-scrolls),** what one sends oneself comes into sight wherever one was, as long as it's in the state when the press is over. So show it at once, and let the server confirm it later. Until then it can stand in a list of its own, right after all others, and nobody sees it go over from there. For that it keeps its `id`, so the app gives it one, and not only the server. [`demo/talk`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/talk/screen.ts) does it like that.
 - **A list of more than 200 rows** wants a height for them: [Speed](speed.md#long-lists).
+
+## Tables
+
+[A table](drawing.md#tables) is filled like any other boxes: its head once, and its rows with `each`.
+
+```ts
+import { button, drawing, row, screen, table, text } from "@fitzzero/quickdraw-ui/draw";
+
+const Pier = drawing({
+  Pier: screen({
+    Boats: table.rest.scrolls({
+      Head: row({ "By name": button("Boat").rest, Night: text.many }),
+      Boat: row.many({ Name: text, Watch: text.many }),
+    }),
+  }),
+});
+interface Guest {
+  readonly id: number;
+  readonly name: string;
+  /** Who is awake, night by night. */
+  readonly awake: Readonly<Record<string, string>>;
+}
+interface Now {
+  /** In the order in which one sees them. */
+  readonly boats: readonly Guest[];
+  readonly nights: readonly string[];
+  readonly chosen: number | undefined;
+}
+const turned = ({ boats }: Now): Partial<Now> => ({ boats: [...boats].reverse() });
+const pierOf = (now: Now, set: Setter<Now>): Filled =>
+  fill(Pier, "Pier", {
+    "By name": { onPress: () => set(turned), sorted: "up" },
+    Night: each(now.nights, (night) => night),
+    Boat: each(
+      now.boats,
+      ({ id, name, awake }, { nights, chosen }) => ({
+        Name: name,
+        Watch: each(nights, (night) => awake[night] ?? "Nobody"),
+        on: id === chosen,
+        onPress: () => set(() => ({ chosen: id })),
+      }),
+      now,
+    ),
+  });
+```
+
+- **The app sorts the rows,** and hands them on in that order. `sorted: "up"` or `"down"` at a button or a text of the head only says so: with an arrow behind its words, and to whoever can't see that.
+- **`on: true` is for the row that somebody has chosen,** such as the one whose details stand beside the table. Every row can have an `onPress` as well.
+- **Columns are a list in each row.** Give all rows the same items, in the same order, and hand them on in the third value of `each`. When one more comes, it's there in all rows at once.
+- **Nobody measures anything.** When a word gets longer, all rows make room with the same picture, and whoever has scrolled down or to the side still sees the same rows and columns.
+- **For more than 200 rows,** give them a height: [Long lists](speed.md#long-lists).
+
+[`demo/moorings`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/moorings/screen.ts) has all of this: 1,000 boats that one can sort and choose, and a watch whose nights are columns.
 
 ## Fields
 
