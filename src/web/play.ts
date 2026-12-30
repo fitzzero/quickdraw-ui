@@ -504,6 +504,7 @@ export class Player implements Stage {
     this.easel.use(skin.flesh?.program, goesOn);
   }
   readonly light: WebPainter["light"] = (program) => this.easel.light(program);
+  readonly mark: Sheets["mark"] = (kit) => this.sheets.mark(kit);
   readonly refresh = (): void => {
     this.isDue = true;
     this.ask();

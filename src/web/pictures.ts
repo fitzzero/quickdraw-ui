@@ -19,6 +19,8 @@ export interface Words {
   readonly ink: Color;
   readonly isRtl?: boolean;
   readonly cuts?: readonly Cut[] | undefined;
+  /** They stand in a line of these letters, and so on the same height as all others there. Without this, it's a line of their own. */
+  readonly on?: Letters | undefined;
 }
 /** Where a line goes. Everything counts in pixels of the page. */
 export interface Spot {
@@ -135,15 +137,16 @@ export class Pictures {
     this.isMounted = false;
   }
 
-  wideOf(words: string, letters: Letters): number {
-    this.set(letters);
+  wideOf(words: string, letters: Letters, isRtl = false): number {
+    this.set(letters, isRtl);
     return this.context.measureText(this.said(words, letters)).width;
   }
-  private set(letters: Letters): void {
+  private set(letters: Letters, isRtl: boolean): void {
     const { context } = this;
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.font = fontOf(letters);
     context.letterSpacing = `${letters.track ?? 0}px`;
+    context.direction = isRtl ? "rtl" : "ltr";
   }
   /** Capitals follow the language of the page, as in CSS: a Turkish i keeps its dot. */
   private said(words: string, { caps = false }: Letters): string {
@@ -174,7 +177,7 @@ export class Pictures {
     const wide = Math.max(0, Math.min(piece.wide, most));
     const rect = {
       x: (whole - left) / scale,
-      y: y + (this.baseOf(line.letters) * fine - up) / scale,
+      y: y + (this.baseOf(line.on ?? line.letters) * fine - up) / scale,
       wide: wide / scale,
       high: piece.high / scale,
     };
@@ -262,9 +265,8 @@ export class Pictures {
     const scale = this.scale * fine;
     const onWhole = (size: number): number => Math.ceil(size / fine) * fine;
     this.mount();
-    this.set(letters);
+    this.set(letters, isRtl);
     context.textAlign = "left";
-    context.direction = isRtl ? "rtl" : "ltr";
     const size = context.measureText(this.said(words, letters));
     // Letters can be a pixel bigger than a browser says, and nothing of the next picture may shine in.
     const edge = Math.ceil(scale) + 1;

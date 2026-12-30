@@ -3,6 +3,7 @@
 import { expect, type Locator, type Page, test } from "playwright/test";
 import { runApp } from "./run-app";
 import type { App, State } from "./translated-app";
+import { WAYS } from "./translating";
 import { nothingFor } from "./waits";
 
 type Shown = Window & { app: App };
@@ -19,42 +20,6 @@ const words = (page: Page): Promise<readonly string[]> =>
 /** Whether one sees them, or only what lies below them. */
 const isSeen = (page: Page): Promise<boolean> =>
   page.locator("#app h1").evaluate((one) => getComputedStyle(one).color !== "rgba(0, 0, 0, 0)");
-
-/** The two ways in which browsers do that. Each word gets a mark, so a test knows who has written it. */
-const WAYS = {
-  // Chrome and Edge put elements of their own in the place of each text.
-  "with elements around the words": (): void => {
-    for (const text of textsNow()) {
-      const [outer, inner] = [document.createElement("font"), document.createElement("font")];
-      outer.style.verticalAlign = "inherit";
-      inner.style.verticalAlign = "inherit";
-      inner.textContent = `«${text.data}»`;
-      outer.append(inner);
-      text.replaceWith(outer);
-    }
-    document.documentElement.classList.add("translated-ltr");
-    function textsNow(): readonly Text[] {
-      const [all, walker] = [[] as Text[], document.createTreeWalker(document.body, 4)];
-      while (walker.nextNode()) {
-        const { currentNode: node } = walker;
-        if (node instanceof Text && node.parentElement?.closest("#app") && node.data.trim()) {
-          all.push(node);
-        }
-      }
-      return all;
-    }
-  },
-  // Safari and Firefox change the words themselves.
-  "in the place of the words": (): void => {
-    const walker = document.createTreeWalker(document.getElementById("app") as Element, 4);
-    while (walker.nextNode()) {
-      const { currentNode: node } = walker;
-      if (node instanceof Text && node.data.trim()) {
-        node.data = `«${node.data}»`;
-      }
-    }
-  },
-} as const;
 
 test.beforeEach(({ page }) => {
   page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());

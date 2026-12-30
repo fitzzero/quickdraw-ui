@@ -3,9 +3,13 @@
 import type { Part } from "#engine/given";
 import type { Ruler } from "#engine/layout";
 import { scrollerOf } from "#engine/page";
+import type { Shapes } from "#engine/shape";
+import type { Color, Full } from "#skin/skin";
 import { inContext, RIGHT_TO_LEFT } from "#web/context";
 import { hasCursor } from "#web/focus";
+import type { Pictures, Spot } from "#web/pictures";
 import type { Twin } from "#web/twin";
+import { homeOf, playerOf } from "#web/words";
 
 /** A piece of a line that is drawn on its own, and where it begins. */
 export type Cut = readonly [says: string, x: number];
@@ -17,6 +21,8 @@ export interface Line {
   readonly wide: number;
   /** Only where a canvas would put the letters somewhere else than the page does. */
   readonly cuts?: readonly Cut[] | undefined;
+  /** Where its middle is in the window. The letters of another font reach further up or down, but hardly move that. */
+  readonly middle: number;
 }
 /** How the browser broke the words of a box. */
 export interface Lines {
@@ -25,12 +31,20 @@ export interface Lines {
   /** A line ended because there was no more room, and not because the words say so. */
   readonly isBroken: boolean;
   readonly isRtl: boolean;
+  /** Only where some of the words stand out. Whoever has read those draws them as well, piece by piece. */
+  readonly put?: (
+    pictures: Pictures,
+    how: { readonly look: Full; readonly ink: Color },
+    spot: Spot,
+    shapes: Shapes,
+  ) => void;
 }
 const NONE: Lines = { words: "", lines: [], isBroken: false, isRtl: false };
 
-/** What is known about the words of a box. */
+/** What is known about the words of a box, and about which of them stand out. */
 interface Known {
   readonly words: string;
+  readonly html: string | undefined;
   /** How wide they are in one piece. */
   wide?: number;
   lines?: Lines;
@@ -56,17 +70,25 @@ export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
   const knownOf = (part: Part, at: number): Known => {
     const list = all.get(part) ?? [];
     all.set(part, list);
-    const [before, words = ""] = [list[at], part.words[at]];
-    return before?.words === words ? before : (list[at] = { words });
+    const [before, words = "", html] = [list[at], part.words[at], part.marks[at]?.html];
+    const isSame = before?.words === words && before.html === html;
+    return isSame ? before : (list[at] = { words, html });
   };
-  const read = (part: Part, at: number): Lines =>
-    flat(() => readLines(twin.elementAt(part, at), twin.zoom));
-  const linesOf = (part: Part, at: number): Lines => (knownOf(part, at).lines ??= read(part, at));
+  /** Where some of the words stand out, whoever brings those along reads them, piece by piece. */
+  const read = (part: Part, at: number): Lines => {
+    const [element, marks] = [twin.elementAt(part, at), part.marks[at]];
+    return marks
+      ? playerOf(marks).read(marks, homeOf(element) as HTMLElement, twin.zoom, readText)
+      : readLines(element, twin.zoom);
+  };
+  const linesOf = (part: Part, at: number): Lines =>
+    (knownOf(part, at).lines ??= flat(() => read(part, at)));
   const wideOf = (part: Part, at: number): number => {
     const { lines, isBroken } = linesOf(part, at);
     // They are in several lines right now, because there isn't enough room.
-    const whole = (): readonly Line[] => inOnePiece(twin.elementAt(part, at), twin.zoom);
-    const wide = widest(isBroken ? flat(whole) : lines);
+    const whole = (): Lines =>
+      inOnePiece(twin.elementAt(part, at), twin.zoom, () => read(part, at));
+    const wide = widest(isBroken ? flat(whole).lines : lines);
     isRoundedUp ??= roundsUp(twin.root);
     return isRoundedUp ? Math.ceil(wide * 64 - 0.01) / 64 : wide;
   };
@@ -135,12 +157,12 @@ function roundsUp(root: HTMLElement): boolean {
  * Lets go of the twin's width for a moment, so that only the words themselves say where lines end. The box keeps its
  * height. Or a list around it would get shorter meanwhile, and whoever is at the far end of that would be pushed.
  */
-function inOnePiece(element: HTMLElement, zoom: number): readonly Line[] {
+function inOnePiece(element: HTMLElement, zoom: number, read: () => Lines): Lines {
   const { style } = element;
   const { cssText: before } = style;
   const { height } = element.getBoundingClientRect();
   style.cssText = `${before};white-space:pre;min-height:${height / zoom}px`;
-  const { lines } = readLines(element, zoom);
+  const lines = read();
   style.cssText = before;
   return lines;
 }
@@ -165,26 +187,20 @@ function rectsOf(node: Text, from: number, to: number): DOMRectList {
   range.setEnd(node, to);
   return range.getClientRects();
 }
-/** Words stand in their box, or one step further in where it shares the rest. */
-const wordsIn = (element: HTMLElement): HTMLElement =>
-  (element.firstElementChild ?? element) as HTMLElement;
-
-interface Row {
+interface Row extends Pick<Line, "middle"> {
   readonly top: number;
   left: number;
   right: number;
 }
 /** The lines in an element, or only some of them. */
-export function readLines(
-  outside: HTMLElement,
-  zoom: number,
-  [first, last]: readonly [from: number, to: number] = ALL,
-): Lines {
-  const element = wordsIn(outside);
+export function readLines(outside: HTMLElement, zoom: number, some = ALL): Lines {
+  const element = homeOf(outside) as HTMLElement;
   const node = element.firstChild;
-  if (!(node instanceof Text)) {
-    return NONE;
-  }
+  return node instanceof Text ? readText(node, element, zoom, some) : NONE;
+}
+/** The lines of a text. Their places count from the left of the room that all words in this element have. */
+export function readText(node: Text, element: HTMLElement, zoom: number, some = ALL): Lines {
+  const [first, last] = some;
   const words = node.data;
   const { direction, paddingLeft } = getComputedStyle(element);
   const left = element.getBoundingClientRect().left / zoom + Number.parseFloat(paddingLeft);
@@ -205,7 +221,8 @@ export function readLines(
       return [inContext(words, start, end, isRtl), Number.isFinite(x) ? x : 0];
     };
     const cuts = where && cutsOf(words, from, to, where, sayOf);
-    return { from, to, x: row.left - left, wide: row.right - row.left, cuts };
+    const { middle } = row;
+    return { from, to, x: row.left - left, wide: row.right - row.left, cuts, middle };
   });
   const isBroken = starts.some((from, k) => k > 0 && words[from - 1] !== "\n");
   return { words, lines, isBroken, isRtl };
@@ -217,7 +234,7 @@ function rowsIn(rects: DOMRectList, zoom: number): readonly Row[] {
     const [top, left, right] = [rect.top / zoom, rect.left / zoom, rect.right / zoom];
     const last = rows.at(-1);
     if (!last || Math.abs(last.top - top) >= 3) {
-      rows.push({ top, left, right });
+      rows.push({ top, left, right, middle: (top + rect.bottom / zoom) / 2 });
     } else if (rect.width > 0) {
       last.left = Math.min(last.left, left);
       last.right = Math.max(last.right, right);
@@ -225,7 +242,8 @@ function rowsIn(rects: DOMRectList, zoom: number): readonly Row[] {
   }
   return rows;
 }
-const ALL = [0, Number.POSITIVE_INFINITY] as const;
+type Some = readonly [from: number, to: number];
+const ALL: Some = [0, Number.POSITIVE_INFINITY];
 /** With which letter each line begins. `isAtStart`: the first of them is the first one of all. */
 function startsOf(
   node: Text,

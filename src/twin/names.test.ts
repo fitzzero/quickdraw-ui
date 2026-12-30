@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
 import {
+  bold,
   box,
   button,
+  code,
   column,
   type Drawing,
   drawing,
@@ -16,6 +18,7 @@ import {
   text,
   title,
   toggle,
+  words,
 } from "#draw/index";
 import { type Cells, prepare } from "#engine/page";
 import { chart } from "#chart/chart";
@@ -293,4 +296,31 @@ it("calls a dialog by its first title that says something", () => {
     )?.[1];
   };
   expect([labelIn("Delete it?"), labelIn("")]).toEqual(["Delete it?", "Sure"]);
+});
+
+it("hears words of which some stand out as it hears all others", () => {
+  const Plans = drawing({
+    Home: screen({
+      Go: button("Go"),
+      Plan: button.many.column({ Name: title, About: text }),
+      Sure: column.over("Home").at("middle")({ What: title, No: button("No") }),
+    }),
+  });
+  const page = fill(Plans, "Home", {
+    ...{ Go: nothing, Sure: { No: nothing, What: words("Delete ", bold("plan 7"), "?") } },
+    Plan: each([1], () => ({
+      onPress: nothing,
+      ...{ Name: words("Plan ", bold("7")), About: words("Run ", code("bun dev")) },
+    })),
+  } as never);
+  // A card is called by what stands in it, and there's nothing to say about that. A dialog has a name of its own.
+  expect(heard(page)).toMatchObject({ Plan: "button", Name: "h2", About: "span" });
+  const { body } = write(page, skin);
+  expect(body).toContain('aria-label="Delete plan 7?"');
+  expect(body).toContain(">Delete <b>plan 7</b>?</h2>");
+  // A sign that code gives is what somebody has written, also when it stands out.
+  const Sign = drawing({ Home: screen({ Says: text, Plus: text("+") }) });
+  expect(heard(fill(Sign, "Home", { Says: bold("👍") }))).toMatchObject({
+    ...{ Says: "p", Plus: 'p aria-hidden="true"' },
+  });
 });

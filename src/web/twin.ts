@@ -210,7 +210,7 @@ export class Twin {
     const lists = new Map<number, List>();
     this.held.set(part, { elements: [], lists, home });
     take(part, values);
-    this.faces?.checks?.part(part);
+    this.faces?.took(part);
     for (const cell of part.list.cells) {
       if (cell.rows) {
         lists.set(cell.at, new List(cell.rows, cell.pitch));
@@ -436,7 +436,7 @@ export class Twin {
     const { cells } = part.list;
     const before = this.isForeign ? cells.map((cell) => heardOf(part, cell)) : [];
     const changed = take(part, values);
-    this.faces?.checks?.part(part);
+    this.faces?.took(part);
     for (const at of changed) {
       this.tell(part, cells[at] as Cell);
       change.parts.add(part);
@@ -464,7 +464,8 @@ export class Twin {
   private tell(part: Part, cell: Cell): void {
     this.turn(this.coverOf(part, cell), part.isThere[cell.at] === true);
     if (showsWords(cell)) {
-      writeWords(this.elementAt(part, cell.at), part.words[cell.at]);
+      const { at } = cell;
+      writeWords(this.elementAt(part, at), part.words[at], part.marks[at]);
     }
   }
   /** Lets a box come or go. */

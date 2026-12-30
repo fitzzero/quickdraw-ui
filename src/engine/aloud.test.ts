@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
 import {
+  bold,
   box,
   button,
+  code,
   column,
   type Drawing,
   drawing,
@@ -13,6 +15,7 @@ import {
   screen,
   text,
   title,
+  words as mixed,
 } from "#draw/index";
 import {
   addedTo,
@@ -343,4 +346,28 @@ it("knows the words of a row that nobody has made yet", () => {
   });
   show(many(500));
   expect(show(many(501))).toEqual(["Line 500"]);
+});
+
+it("says a message with words that stand out as the plain ones, and only what somebody adds to them", () => {
+  const Plans = drawing({
+    Home: screen({
+      Said: column.rest.scrollsFromTheEnd({ Message: column.many({ Who: text, Says: text }) }),
+      Saved: text.over("Home").at("bottom"),
+    }),
+  });
+  const { show, notes } = run(Plans);
+  interface Message {
+    readonly id: number;
+    readonly says: ReturnType<typeof mixed>;
+  }
+  const page = (...all: readonly Message[]): object => ({
+    Saved: null,
+    Message: each(all, ({ says }) => ({ Who: "Ada", Says: says })),
+  });
+  const first = { id: 1, says: mixed("Hello") };
+  show(page(first));
+  const next = { id: 2, says: mixed("Run ", code("bun dev"), ", ", bold("now")) };
+  expect(show(page(first, next))).toEqual(["Ada, Run bun dev, now"]);
+  show({ ...page(first, next), Saved: mixed("Saved ", bold("plan 7")) });
+  expect(notes()).toEqual(["Saved plan 7"]);
 });

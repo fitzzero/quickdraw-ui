@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import {
+  bold,
   button,
+  code,
   column,
   drawing,
   each,
@@ -16,6 +18,7 @@ import {
   text,
   title,
   toggle,
+  words as mixed,
 } from "#draw/index";
 import {
   canPress,
@@ -128,6 +131,55 @@ it("takes new values into the same arrays, and says which boxes that changes", (
   const Ask = { Question: "Sure?", Yes: { onPress: nothing, says: "Yes" } };
   const asked = take(part, { ...values, Title: "Later", Ask });
   expect(namesOf(asked)).toEqual(["Ask", "Question", "Yes"]);
+});
+
+/** The words of a page of which some stand out, as HTML and by the names of their boxes. */
+const standsOut = ({ list, marks }: Part): object =>
+  Object.fromEntries(
+    marks.flatMap((one, at) => (one ? [[list.cells[at]?.box.name, one.html] as const] : [])),
+  );
+it("keeps which words stand out beside all of them, so whoever only needs those never sees a difference", () => {
+  const part = partOf(fill(chats, "Chats", values));
+  expect(part.marks).toEqual([]);
+  const change = (Title: string | ReturnType<typeof mixed>): readonly number[] =>
+    take(part, { ...values, Title });
+  expect(change(mixed("Your ", bold("chats")))).toEqual([1]);
+  expect(seen(part)).toContain("Title: Your chats");
+  expect(standsOut(part)).toEqual({ Title: "Your <b>chats</b>" });
+  // The same ones, made anew, as with every new state of an app.
+  expect(change(mixed("Your ", bold("chats")))).toEqual([]);
+  expect(change(mixed(bold("Your"), " chats"))).toEqual([1]);
+  expect(change("Your chats")).toEqual([1]);
+  expect([seen(part)[1], standsOut(part)]).toEqual(["Title: Your chats", {}]);
+});
+it("takes them alone or beside a press, in a row and in a dialog, and only where one reads them", () => {
+  const Plans = drawing({
+    Plans: screen({
+      Note: text.to("Plans"),
+      Open: button,
+      Fixed: text("Fixed"),
+      Line: row.many({ Hash: text }),
+      Ask: column.over("Plans")({ Question: title }),
+    }),
+  });
+  const Row = (): object => ({ Hash: code("4faeec6") });
+  const part = newPart(prepare(Plans, "Plans", bones));
+  // No compiler has looked at this: a button can't have such words, and one box has its own in the drawing.
+  take(part, {
+    Note: { says: mixed("See ", bold("plan 7")), onPress: nothing },
+    Open: { says: bold("Open"), onPress: nothing },
+    Fixed: bold("Other words"),
+    Line: each([1], Row as never),
+    Ask: { Question: bold("Sure?") },
+  });
+  expect(standsOut(part)).toEqual({ Note: "See <b>plan 7</b>", Question: "<b>Sure?</b>" });
+  expect(seen(part)).toEqual([
+    ...["Plans", "Note: See plan 7", "Open: Open", "Fixed: Fixed", "Line", "Ask"],
+    "Question: Sure?",
+  ]);
+  const line = newPart(part.list.cells.find(({ rows }) => rows)?.rows as Cells);
+  take(line, Row());
+  expect(standsOut(line)).toEqual({ Hash: '<code translate="no">4faeec6</code>' });
 });
 
 it("finds what code gives to a single box", () => {

@@ -1,7 +1,9 @@
 // What somebody hears who develops a page and sees nothing of it, or can't use it. Whoever only waits for data hears nothing.
 import { expect, it } from "vitest";
 import {
+  bold,
   button,
+  code,
   column,
   drawing,
   each,
@@ -14,6 +16,7 @@ import {
   text,
   title,
   toggle,
+  words,
 } from "#draw/index";
 import { watcher } from "#engine/checks";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
@@ -87,6 +90,15 @@ it("says nothing about a page that is right, or that waits for its data", () => 
   };
   expect(saidOf(waiting)).toEqual([]);
   expect(saidOf({ ...waiting, Question: "", Bar: { Who: "" } })).toEqual([]);
+  // Some words can stand out in what one reads.
+  const marked = {
+    ...{ Question: words("What do we ", bold("eat")), Count: code("1") },
+    ...{
+      Note: { says: bold("Until eight"), onPress: go },
+      ...dishes({ Name: bold("Soup"), "Me too": go }),
+    },
+  };
+  expect(saidOf({ ...RIGHT, ...marked })).toEqual([]);
   // What nobody can use right now, says so.
   const off = {
     ...{ Idea: { value: "", onType: null }, Loud: { on: true, onToggle: null } },
@@ -102,6 +114,7 @@ const dishes = (...rows: readonly unknown[]): object => ({
   ),
 });
 type Mistake = readonly [mistake: string, values: unknown, ...said: readonly string[]];
+const READ = "Only words that one reads can do that";
 const MISTAKES: readonly Mistake[] = [
   [
     "a number for a text, once for all rows",
@@ -160,6 +173,24 @@ const MISTAKES: readonly Mistake[] = [
     "a field whose words are no text, or that has none",
     { ...RIGHT, Idea: { value: 5, onType: go } },
     "Dinner.Idea: nobody can type in it, because its `value` is a number. Give it text, such as `${count}`",
+  ],
+  [
+    "words that stand out where somebody uses them, and none there",
+    {
+      ...RIGHT,
+      ...{
+        Sure: { ...RIGHT.Sure, Yes: { says: bold("Yes"), onPress: go } },
+        Note: { says: words() },
+      },
+      ...{
+        Home: { says: words("Home"), to: "/" },
+        Idea: { value: "", says: code("x"), onType: go },
+      },
+    },
+    `Dinner.Idea: none of its words stands out, because a field is one thing. ${READ}`,
+    `Dinner.Home: none of its words stands out, because a link is one thing. ${READ}`,
+    "Dinner.Note: without `onPress`, nobody can press it. If that's meant so, write `onPress: null`",
+    `Dinner.Sure.Yes: none of its words stands out, because a button is one thing. ${READ}`,
   ],
   [
     "a field without a value, and a press without words",

@@ -1,0 +1,256 @@
+// Words of which some stand out, as pieces of a line: where each of them stands, asked from the browser as for all others (`ruler.ts`),
+// and how they become shapes. Only the engine needs this. But it comes along with such words (`marks-kit.ts`), and not with the engine,
+// or an app without any would load it as well.
+import type { OwnWords, Stretch } from "#engine/marks";
+import type { Rect } from "#engine/shape";
+import type { Color, Letters } from "#skin/skin";
+import { inContext, RIGHT_TO_LEFT } from "#web/context";
+import type { Words } from "#web/pictures";
+import type { Line, Lines, readText } from "#web/ruler";
+
+/** Some words of one stretch that stand beside each other in a line. `nth` says which stretch. */
+interface Strip extends Line {
+  readonly nth: number;
+}
+/** Where the element with this tag is around a stretch, from the left of all the room and from the top of its line. */
+interface Patch extends Rect {
+  readonly nth: number;
+  readonly tag: string;
+}
+/** The words of one text in a line. `before` says how many letters there are before that text. */
+interface Own {
+  readonly nth: number;
+  readonly node: Text;
+  readonly before: number;
+  readonly line: Line;
+}
+interface Row {
+  readonly middle: number;
+  left: number;
+  right: number;
+  readonly all: Own[];
+  readonly patches: Patch[];
+}
+/** The room that the words have in an element. */
+interface Room {
+  readonly zoom: number;
+  readonly left: number;
+  readonly top: number;
+  readonly high: number;
+  /** How high each line is, whatever stands in it. */
+  readonly line: number;
+  readonly isRtl: boolean;
+}
+
+/** Reads the lines in an element, text by text. All of them stand on the same height, whichever letters they have. */
+export function read(
+  marks: OwnWords,
+  home: HTMLElement,
+  zoom: number,
+  readOne: typeof readText,
+): Lines {
+  const room = roomIn(home, zoom);
+  const nodes = textsIn(home);
+  const words = nodes.map(({ data }) => data).join("");
+  const rows: Row[] = [];
+  let [before, isBroken] = [0, false];
+  for (const [nth, node] of nodes.entries()) {
+    const own = readOne(node, home, zoom);
+    isBroken ||= own.isBroken;
+    for (const [k, line] of own.lines.entries()) {
+      const { middle, x, wide } = line;
+      const last = rows.at(-1);
+      if (last && isIn(last, middle, room)) {
+        widen(last, x, wide);
+        last.all.push({ nth, node, before, line });
+      } else {
+        // It ends between two stretches. That's as well because there was no more room, unless the words say so.
+        isBroken ||= k === 0 && before > 0 && words[before - 1] !== "\n";
+        const all = [{ nth, node, before, line }];
+        rows.push({ middle, left: x, right: x + wide, all, patches: [] });
+      }
+    }
+    before += node.length;
+  }
+  addPatches(rows, home, nodes, room);
+  const isMixed = RIGHT_TO_LEFT.test(words);
+  const strips = rows.map(({ all }) => stripsOf(all, isMixed ? room : undefined));
+  let joins = isMixed ? undefined : NOWHERE;
+  const { isRtl } = room;
+  return {
+    ...{ words, isBroken, isRtl },
+    lines: rows.map(({ middle, left, right }) => ({
+      ...{ from: 0, to: 0, x: left, wide: right - left, middle },
+    })),
+    put: (pictures, { look, ink }, { x, y, place }, shapes) => {
+      const { stretches, kit } = marks;
+      const lettersOf = ({ nth }: Pick<Strip, "nth">): readonly [Letters, Color] =>
+        kit.lettersOf(look, stretches[nth] as Stretch, ink);
+      joins ??= joinsIn(words, strips.flat(), (strip, some) => {
+        const [[letters], said] = [lettersOf(strip), sayIt(words, strip, isRtl, some)];
+        return Math.abs(pictures.wideOf(said.words, letters, said.isRtl) - strip.wide);
+      });
+      for (const [k, { patches }] of rows.entries()) {
+        const top = y + k * look.words.line;
+        for (const { nth, tag, ...rect } of patches) {
+          const { fill, round } = kit.patchOf(look, stretches[nth] as Stretch, tag, ink);
+          if (fill % 256 > 0) {
+            shapes.box({ ...rect, x: x + rect.x, y: top + rect.y }, { place, fill, round });
+          }
+        }
+        // Each strip is a picture of its own, in its own letters.
+        for (const strip of strips[k] ?? []) {
+          const [letters, own] = lettersOf(strip);
+          const line = { ...sayIt(words, strip, isRtl, joins), letters, ink: own, on: look.words };
+          pictures.put(line, { x: x + strip.x, y: top, place }, shapes);
+        }
+      }
+    },
+  };
+}
+function roomIn(home: HTMLElement, zoom: number): Room {
+  const { direction, paddingLeft, paddingTop, paddingBottom, lineHeight } = getComputedStyle(home);
+  const [padX, above, below, line] = [paddingLeft, paddingTop, paddingBottom, lineHeight].map(
+    Number.parseFloat,
+  ) as [number, number, number, number];
+  const { left, top, height } = home.getBoundingClientRect();
+  return {
+    ...{ zoom, line, isRtl: direction === "rtl" },
+    ...{ left: left / zoom + padX, top: top / zoom + above, high: height / zoom - above - below },
+  };
+}
+const isIn = ({ middle }: Row, other: number, { line }: Room): boolean =>
+  Math.abs(middle - other) < line / 2;
+function widen(row: Row, x: number, wide: number): void {
+  [row.left, row.right] = [Math.min(row.left, x), Math.max(row.right, x + wide)];
+}
+/** Finds the elements in which words stand out, line by line. They can have some room at both sides of their words. */
+function addPatches(
+  rows: readonly Row[],
+  home: HTMLElement,
+  nodes: readonly Text[],
+  room: Room,
+): void {
+  const { zoom, left, line } = room;
+  // All lines stand in the middle of what is there.
+  const top = room.top + Math.max(0, room.high - rows.length * line) / 2;
+  for (const element of home.querySelectorAll("*")) {
+    const [nth, tag] = [nodes.findIndex((node) => element.contains(node)), element.localName];
+    for (const rect of element.getClientRects()) {
+      const k = rows.findIndex((one) => isIn(one, middleOf(rect) / zoom, room));
+      const row = rows[k];
+      if (row) {
+        const [x, y] = [rect.left / zoom - left, rect.top / zoom - top - k * line];
+        const [wide, high] = [rect.width / zoom, rect.height / zoom];
+        row.patches.push({ nth, tag, x, y, wide, high });
+        widen(row, x, wide);
+      }
+    }
+  }
+}
+/** What is to be drawn in a line. With `room`, some of the words are read from the right. */
+const stripsOf = (all: readonly Own[], room: Room | undefined): readonly Strip[] =>
+  all.flatMap(({ nth, node, before, line }, k) => {
+    // Where another one goes on behind it, all of its room counts. At the end of a line, nobody sees that.
+    const own = k < all.length - 1 ? { ...line, to: node.length } : line;
+    return (room ? piecesOf(node, own, room) : [own])
+      .filter(({ from, to }) => node.data.slice(from, to).trim() !== "")
+      .map((one) => ({ ...one, from: before + one.from, to: before + one.to, nth }));
+  });
+/**
+ * Where a line is read from both sides, others can stand between words that follow each other. So each piece that stands alone goes to its
+ * own place. For a part of a text, Safari only says in whole pixels where it is. What it says about all of it counts where both agree.
+ */
+function piecesOf(node: Text, { from, to, middle }: Line, { zoom, left }: Room): readonly Line[] {
+  const seen = [...rectsOf(node, from, to)].sort((one, other) => one.left - other.left);
+  const gaps = seen.filter(({ right }, k) => (seen[k + 1]?.left ?? right) - right > 0.5);
+  const starts = [from];
+  let last: number | undefined;
+  for (let at = from; at < to && gaps.length > 0; at++) {
+    const [letter] = rectsOf(node, at, at + 1);
+    const here = letter && gaps.filter(({ right }) => right < letter.left + letter.width / 2);
+    if (last !== undefined && here && here.length !== last) {
+      starts.push(at);
+    }
+    last = here?.length ?? last;
+  }
+  const exact = rectsOf(node, 0, node.length).filter(
+    (rect) => Math.abs(middleOf(rect) / zoom - middle) < 1,
+  );
+  return starts.flatMap((start, k): readonly Line[] => {
+    const end = starts[k + 1] ?? to;
+    const own = rectsOf(node, start, end);
+    const about = Math.min(...own.map((rect) => rect.left));
+    const x = exact.find((rect) => Math.abs(rect.left - about) < 1)?.left ?? about;
+    const wide = own.reduce((sum, { width }) => sum + width, 0) / zoom;
+    return own.length === 0 ? [] : [{ from: start, to: end, x: x / zoom - left, wide, middle }];
+  });
+}
+
+/** The numbers of some letters. There, one joins with the letter before it, although that stands in another strip. */
+type Joins = ReadonlySet<number>;
+const NOWHERE: Joins = new Set();
+/** Whether all of these letters are read from the right. Then it's the same from whichever side the line is read. */
+const isAllRight = (words: string): boolean =>
+  [...words].every((letter) => letter === " " || RIGHT_TO_LEFT.test(letter)) &&
+  /[\p{L}\p{M}]$/u.test(words);
+/** The words of a strip as a canvas needs them. */
+function sayIt(
+  words: string,
+  { from, to, cuts }: Strip,
+  isRtl: boolean,
+  joins: Joins,
+): Pick<Words, "words" | "cuts" | "isRtl"> {
+  const own = words.slice(from, to);
+  if (cuts) {
+    return { words: own, cuts, isRtl };
+  }
+  // Nobody sees this sign. A letter beside it looks as if there was another one.
+  const [start, end] = [from, to].map((at) => (joins.has(at) ? "\u200d" : "")) as [string, string];
+  const said = `${start}${own}${end}`;
+  // Before a letter, Firefox only knows it in a canvas that is read from the right.
+  const isRight = isRtl || (start !== "" && isAllRight(own));
+  const all = words.slice(0, from) + said + words.slice(to);
+  return { words: inContext(all, from, from + said.length, isRight), isRtl: isRight };
+}
+/**
+ * Arabic letters join, also where one stretch ends and the next one begins. Some browsers always keep that there, and others only where
+ * both have the same letters. None of them says so. But a letter that joins is seldom as wide as one that doesn't, and it's always both
+ * or none. `offBy` says how far a strip is from its width on the page when it joins in these places.
+ */
+function joinsIn(
+  words: string,
+  strips: readonly Strip[],
+  offBy: (strip: Strip, joins: Joins) => number,
+): Joins {
+  const isRead = (at: number): boolean => RIGHT_TO_LEFT.test(words[at] ?? "");
+  const joins = new Set<number>();
+  for (const next of strips) {
+    const { from: at } = next;
+    const last = strips.find(({ to }) => to === at);
+    if (last && isRead(at - 1) && isRead(at)) {
+      // What they do at their other ends is another matter.
+      const least = (strip: Strip, here: readonly number[], other: number): number =>
+        Math.min(offBy(strip, new Set(here)), offBy(strip, new Set([...here, other])));
+      const off = (here: readonly number[]): number =>
+        least(last, here, last.from) + least(next, here, next.to);
+      if (off([at]) < off([]) - 0.01) {
+        joins.add(at);
+      }
+    }
+  }
+  return joins;
+}
+
+const textsIn = (home: Node): readonly Text[] =>
+  [...home.childNodes].flatMap((one) => (one instanceof Text ? one : textsIn(one)));
+/** Only made with the first ones, because a server loads this file too, and has no document. */
+let range: Range | undefined;
+/** Where one sees these letters. At its end, a line has some that nobody does. */
+function rectsOf(node: Text, from: number, to: number): readonly DOMRect[] {
+  range ??= document.createRange();
+  range.setStart(node, from);
+  range.setEnd(node, to);
+  return [...range.getClientRects()].filter(({ width }) => width > 0);
+}
+const middleOf = ({ top, bottom }: DOMRect): number => (top + bottom) / 2;

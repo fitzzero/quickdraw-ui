@@ -49,12 +49,12 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
     const { x, y, high } = rectOf(part, cell.at);
     const spare = high - padY * 2 - all.lines.length * letters.line;
     const top = y + padY + Math.max(0, spare) / 2;
-    pictures.putLines(
-      all,
-      { letters, ink },
-      { x: x + padX + lead, y: top, place: cell.place },
-      shapes,
-    );
+    const spot = { x: x + padX + lead, y: top, place: cell.place };
+    if (all.put) {
+      all.put(pictures, { look: cell.look, ink }, spot, shapes);
+    } else {
+      pictures.putLines(all, { letters, ink }, spot, shapes);
+    }
   };
   return {
     begin: () => {

@@ -259,7 +259,7 @@ function wordsIn({ part }: Writing, cell: Cell): string {
   if (kind === "picture" || kind === "model") {
     return imageHtml(part, cell) + tableHtml(sketchOf(part, cell)?.table?.());
   }
-  return clean(part.words[cell.at] ?? "");
+  return part.marks[cell.at]?.html ?? clean(part.words[cell.at] ?? "");
 }
 /** What code draws there, as a table. Nobody sees it, and a screen reader goes through it cell by cell. */
 export const tableHtml = (table: string | undefined): string =>
