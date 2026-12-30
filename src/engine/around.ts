@@ -3,7 +3,8 @@ import { isUsed, statesOf } from "#bones/tree";
 import { isLarge } from "#engine/grow";
 import { isList, type Node } from "#engine/nodes";
 import type { Cell } from "#engine/page";
-import type { Skin } from "#skin/skin";
+import { seenOf } from "#skin/mix";
+import type { Seen, Skin } from "#skin/skin";
 
 export interface Around {
   readonly depth: number;
@@ -24,6 +25,11 @@ export interface Around {
   /** It stands in a button or a link, and that's one thing. So nobody can use anything in there by itself. */
   readonly isInUsed: boolean;
   /**
+   * The button, the link or the row on which one sees its words, as a number in the same list. When that is on or off, they have
+   * its ink.
+   */
+  readonly inkFrom?: number | undefined;
+  /**
    * The box around it is a table, or stands in one and has rows of it inside. Or it's such a row. Or it stands in one of those
    * itself, however deep.
    */
@@ -40,13 +46,39 @@ const LOW = 100;
 const isLow = ({ along, size: [, high], box }: Cell): boolean =>
   along === 0 && high >= 0 && (box.high ?? 0) < LOW;
 
+/** Whether a box has an ink for all words on it while it's on or off: a button, a link, or a row that somebody can choose. */
+const givesInk = ({ box: { kind, many }, at }: Cell): boolean =>
+  kind === "button" || kind === "link" || (many === true && at === 0);
+/** Whether its element needs an ink: for words of its own, or for those that take theirs from it. */
+export const hasInk = (cell: Cell): boolean => !cell.holds || givesInk(cell);
+/** Whether one sees more of its own fill than of what lies below. Then its words needn't care what that looks like. */
+const covers = ({ fill }: Cell["look"]): boolean => seenOf(fill) >= 128;
+/**
+ * From which box the words in this one get their ink while that is on or off. What a skin says about the ink of a single box is
+ * always stronger.
+ */
+export function inkFor(
+  { boxes = {} }: Skin,
+  { box: { kind }, holds, addresses }: Pick<Seen, "box" | "holds" | "addresses">,
+  look: Cell["look"],
+  { inkFrom }: Around,
+): number | undefined {
+  const isWritten = !holds && (kind === "text" || kind === "title");
+  const hasOwn = covers(look) || addresses.some((one) => boxes[one]?.ink !== undefined);
+  return isWritten && !hasOwn ? inkFrom : undefined;
+}
+
+const inkIn = (cell: Cell, inkFrom: number | undefined): number | undefined =>
+  givesInk(cell) ? cell.at : covers(cell.look) ? undefined : inkFrom;
+
 /** What the boxes in this one get from it. */
 export const aroundIn = (
   cell: Cell,
-  { depth, isInOver, isInLow, isWide, isInUsed, ...around }: Around,
+  { depth, isInOver, isInLow, isWide, isInUsed, inkFrom, ...around }: Around,
 ): Around => ({
   ...around,
   isInUsed: isInUsed || isUsed(cell.box.kind),
+  inkFrom: inkIn(cell, inkFrom),
   depth: depth + (cell.isBare ? 0 : 1),
   isInOver: isInOver || cell.box.over !== undefined,
   isInLow: (isInLow || isLow(cell)) && !cell.box.scrolls,

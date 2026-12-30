@@ -35,6 +35,8 @@ export interface Cell {
   readonly holdsUsed: boolean;
   /** It stands in something like that itself. */
   readonly isInUsed: boolean;
+  /** Its words have the ink of this box while that is on or off: a button, a link or a row around it, in the same list. */
+  readonly inkFrom?: number | undefined;
   /** Something can lie over it. */
   readonly carries: boolean;
   /** Another box beside it takes the rest as well, so they share. */
@@ -333,7 +335,8 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   node.at = cell.at;
   const isWide = around.isWide && fillsAcross(cell, parent);
   if (parent && isList(node)) {
-    const inRow = { ...around, isShared: false, isKept: false, isWide };
+    // A row counts its own boxes, so no number from out here means anything in there.
+    const inRow = { ...around, isShared: false, isKept: false, isWide, inkFrom: undefined };
     const rows = listOf(book, node.box, node.needed, inRow);
     const least = isHollow(cell) ? 0 : cell.look.padY * 2;
     const list = wholeList(cell, rows, parent, { isWide: around.isWide, least });

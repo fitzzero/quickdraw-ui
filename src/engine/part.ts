@@ -109,6 +109,8 @@ class Drawing {
   private readonly drawn: Drawn;
   private readonly pressed: number;
   private readonly heights: Heights;
+  /** What a dresser has said about the boxes that hold others. Their colors can be on their way. */
+  private readonly inks = new Map<number, Color>();
   constructor(part: Part, paper: Paper, pen: Pen, drawn: Drawn, pressed: number, heights: Heights) {
     this.part = part;
     this.paper = paper;
@@ -245,9 +247,28 @@ class Drawing {
       });
     }
     this.end(at);
-    if (!holds) {
-      pen.write(part, cell, part.inks?.get(at) ?? ink, shapes);
+    if (holds) {
+      this.inks.set(at, ink);
+    } else {
+      pen.write(part, cell, this.inkAround(cell) ?? ink, shapes);
     }
+  }
+  /**
+   * The ink that code gives to these words, or else that of the button, the link or the row that they stand in, while that is on
+   * or off. In flat colors, also while somebody holds it down. The style sheets say the same (`inkRule` in src/twin/colors.ts).
+   */
+  private inkAround({ at, inkFrom = -1 }: Cell): Color | undefined {
+    const { part, pen, pressed } = this;
+    const from = part.list.cells[inkFrom];
+    const own = part.inks?.get(at);
+    if (own !== undefined || !from) {
+      return own;
+    }
+    const given = part.given[inkFrom];
+    const isHeld = inkFrom === pressed && (!pen.dresser || from.look.crossed);
+    return isHeld || isOff(from, given) || isOn(from, given)
+      ? (this.inks.get(inkFrom) ?? colorsOf(part, from).ink)
+      : undefined;
   }
   /** Whatever comes from here on is in this box. */
   private end(at: number): void {

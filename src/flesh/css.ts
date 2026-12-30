@@ -1,6 +1,7 @@
 // A box with flesh as CSS, for the page that the browser draws. It says the same as the shader does. Only the edge
 // whose colors run needs a picture for that: CSS has none that follows round corners and takes no room.
 import { isUsed } from "#bones/tree";
+import { hasInk } from "#engine/around";
 import type { Css } from "#engine/flesh";
 import { canBePressed, type Cell, hasOffInk, isFace, isScroller } from "#engine/page";
 import { canGlide, FAR, FAR_REACH, farAt, flatOf } from "#flesh/numbers";
@@ -163,7 +164,7 @@ const boxRules = (me: string, cell: Cell, more: More, gliding: string): string =
   const isRunning = runsIn([rest, ...others.map(({ state }) => state)]);
   const canShow = isFace(cell);
   const isApart = isScroller(cell) || canShow;
-  const way: Way = { look, isRunning, isApart, hasWords: !holds, more };
+  const way: Way = { look, isRunning, isApart, hasWords: hasInk(cell), more };
   const glides = others.length > 0 && canGlide(states) ? [gliding, taking(times[0])] : [];
   const when = ({ is, state = rest, ms, needsMouse }: When): string => {
     const time = ms === undefined ? [] : [taking(ms)];

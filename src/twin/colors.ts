@@ -1,6 +1,7 @@
 // The colors of a page as CSS, in two style sheets: what a browser always draws by itself, such as a cursor, and all others. While the
 // engine draws, the second one is off. Sizes and places are in css.ts, so nothing moves when it comes or goes.
 import { isUsed } from "#bones/tree";
+import { hasInk } from "#engine/around";
 import {
   canBePressed,
   type Cell,
@@ -77,7 +78,11 @@ export function colors(page: Page): string {
     rule(".qd ::placeholder", [`color:${css(paper.hint)}`]),
     rule(".qd dialog.o", [`background:${css(paper.shade)}`]),
     ...(hasFaces(page) ? SEEN : []),
-    ...[...cellsOf(page)].map(([cell]) => (cell.rows ? "" : colorsOf(cell, page.skin))),
+    ...[...cellsOf(page)].map(([cell, , { cells }]) =>
+      cell.rows
+        ? ""
+        : colorsOf(cell, page.skin) + inkRule(cell, cells[cell.inkFrom ?? -1], page.skin),
+    ),
   ]);
 }
 /** Where its picture is, one sees nothing of a box but its edge, its shadow and its light. */
@@ -101,12 +106,34 @@ function colorsOf(cell: Cell, { paper: { names }, flesh }: Skin): string {
   const fill = fillOf(cell);
   const isApart = isScroller(cell) || isFace(cell);
   return [
-    rule(me, [...fill, ...(isApart ? [] : edge), ...(holds ? [] : [`color:${css(look.ink)}`])]),
+    rule(me, [
+      ...fill,
+      ...(isApart ? [] : edge),
+      ...(hasInk(cell) ? [`color:${css(look.ink)}`] : []),
+    ]),
     isApart ? rule(`${me}::after`, edge) : "",
     name,
     box.kind === "button" || box.kind === "link" ? turnedRules(me, cell) : pressRule(me, cell),
     isUsed(box.kind) ? offRules(me, cell) : "",
   ].join("");
+}
+/**
+ * Words have the ink of the button, the link or the row that they stand in while that is on or off. In flat colors, also while
+ * somebody holds it down. The engine does the same (`inkAround` in src/engine/part.ts).
+ */
+function inkRule({ id }: Cell, from: Cell | undefined, { flesh }: Skin): string {
+  if (!from) {
+    return "";
+  }
+  const { box, look } = from;
+  const isLive = isUsed(box.kind);
+  const isFlat = !flesh || look.crossed;
+  const states = [
+    isLive ? turnedOf(from) : CHOSEN,
+    ...(isLive ? [offOf(from)] : []),
+    ...(isFlat ? [isLive ? ":active" : `[data-press]:active${ITSELF}`] : []),
+  ];
+  return rule(`.b${from.id}:is(${states.join(",")}) .b${id}`, ["color:inherit"]);
 }
 /** A name has the color of its own box behind it, so it reads as a part of it. And so has a letter on a cross. */
 function nameColors(me: string, cell: Cell, names: Color): string {
@@ -133,16 +160,16 @@ function crossOf(side: string, line: number, color: string): string {
   const [soft, full] = [line / 2 + 0.25, line / 2 - 0.25];
   return `linear-gradient(to top ${side},transparent ${at(-soft)},${color} ${at(-full)},${color} ${at(full)},transparent ${at(soft)})`;
 }
+/** When it's the one that they have chosen, as a selector. */
+const turnedOf = ({ box }: Cell): string =>
+  `[${box.kind === "link" ? "aria-current" : "aria-pressed=true"}]`;
 /** While somebody presses it, and when it's the one that they have chosen. */
 const turnedRules = (me: string, cell: Cell): string => {
-  const { box, look } = cell;
+  const { look } = cell;
   const pressed = [`background:${css(look.pressed)}`];
   return (
     (look.pressed === look.fill ? "" : rule(`${me}:active`, pressed)) +
-    rule(
-      `${me}[${box.kind === "link" ? "aria-current" : "aria-pressed=true"}]`,
-      inState(cell, look.on),
-    )
+    rule(`${me}${turnedOf(cell)}`, inState(cell, look.on))
   );
 };
 /** Nobody can use it. */
