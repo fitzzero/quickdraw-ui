@@ -17,7 +17,7 @@ export interface Found {
   /** The HTML files in `public`, each at its address: "/board/[id]" is public/board/[id].html. */
   readonly documents: readonly Way<string>[];
 }
-type Environment = Readonly<Record<string, string | undefined>>;
+export type Environment = Readonly<Record<string, string | undefined>>;
 
 /** What goes to a browser as it is. */
 export const PUBLIC = "public";
