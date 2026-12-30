@@ -2,6 +2,45 @@
 
 What changes for an app that uses this package, the newest first.
 
+## [2026.12.6], version 0.5.0
+
+### In short
+
+- **A page downloads up to a third less before it works,** and on a slow phone, its first picture comes sooner than with any version that has a number. An app writes nothing for that.
+- **What draws the page comes right behind it.** Until then, the browser shows the page, and one can do everything on it. Nobody sees when the engine takes over.
+
+### What to change in your app
+
+**Most apps change nothing but the number:** `^0.4.0` doesn't take this version by itself, so write `^0.5.0`. Every name that you can import is still there.
+
+**Two rare setups change something:**
+
+- **You build with Rollup alone, and into one file,** with `file` or with `format: "iife"`? Add `inlineDynamicImports: true` to `output`, or give it a `dir` instead of the `file`, for two scripts. Rollup refuses to build until then.
+- **Your server adds something to the address of the first script,** such as `?v=2`, and you build with Vite or Rollup? Leave that away, or your app runs twice.
+
+**What you may notice all the same:**
+
+- **There is one more script.** Whoever lists the files of an app by hand, such as for a service worker, adds it there.
+- **Whoever listens to `vite:preloadError` hears of it** when that script doesn't come. An app that loads itself anew then does so here, too, although the page would work on without it.
+- **On a slow phone, rows begin to glide a moment later than before,** because what draws them comes last. A page can name that script in its HTML with a `modulepreload`, and `docs/speed.md` has the lines for it.
+
+**An app downloads less before it works, and nearly as much as before in total,** compressed:
+
+|                                               | 0.4.1  | Now, first | Now, later |
+| --------------------------------------------- | ------ | ---------- | ---------- |
+| The small app of the README                   | 86 KB  | 58 KB      | 27 KB      |
+| An app with a look whose things one can press | 103 KB | 78 KB      | 24 KB      |
+| The lab                                       | 117 KB | 92 KB      | 24 KB      |
+
+A board needs the engine at once, so it's as large as before.
+
+### Everything
+
+- **A page loads up to a third less before it's there and works.** The small app of the README is 58 KB, compressed, and was 86. What draws the page comes right behind that, in a script of its own with 27 KB. Until then, the browser shows the page as HTML, and one can do everything on it. Nobody sees when the engine takes over, and when its script never comes, the page goes on as it is. Most apps write nothing for that: Vite, webpack, Rollup and Next.js make a second script of it by themselves. `docs/speed.md` says how esbuild and bun do, and how a page can save a trip.
+- **An app in which code draws nothing loads nothing for that any more.** Before, every app had the half of it that speaks with the browser. Now that comes along with the first sketch, chart or scene.
+- **To change:** when you build with Rollup alone and into one file, with `file` or with `format: "iife"`, write `inlineDynamicImports: true` beside that. Before, one of these was enough, and now Rollup refuses to build without it. With a `dir` instead of the `file`, it makes two scripts. Vite, webpack, esbuild and bun need nothing.
+- **To change:** when your server adds something to the address of the first script, such as `?v=2`, and you build with Vite or Rollup, leave that away. The second script asks for the first one without it, so a browser would load that twice, and your app would run twice. With Vite, the files of each version have names of their own, so nobody gets an old one. With Rollup alone, they do with `entryFileNames: "[name]-[hash].js"`.
+
 ## [2026.12.5], version 0.4.1
 
 ### In short
