@@ -3,34 +3,9 @@
 import { type Coming, keepAt, keptNow, newKept, triesNow } from "#web/pages/kept";
 import type { Loose } from "#web/pages/visit";
 
-/** A page, or how its code comes. */
-export type Entry = Loose | (() => Promise<{ readonly default: Loose } | undefined>);
+// While somebody develops, that's another file: package.json says which one.
+export { codeOf, type Entry } from "#code-of";
 
-const codes = new WeakMap<Entry, Loose | Promise<Loose>>();
-/** The page itself, once its code is there. Nobody asks for one twice, unless it hasn't come. */
-export function codeOf(entry: Entry): Loose | Promise<Loose> {
-  if (typeof entry !== "function") {
-    return entry;
-  }
-  const known = codes.get(entry);
-  if (known) {
-    return known;
-  }
-  const coming = entry().then((file) => {
-    if (!file) {
-      // Vite can keep it to itself that a file is gone.
-      throw new TypeError("Importing a page gave nothing");
-    }
-    if (!file.default) {
-      throw new Error("The file of a page has no `export default`");
-    }
-    codes.set(entry, file.default);
-    return file.default;
-  });
-  codes.set(entry, coming);
-  coming.catch(() => codes.delete(entry));
-  return coming;
-}
 /**
  * One of the app's files hasn't come. That's what Chrome and Firefox say then, Safari, also when a host sends its HTML in the place of
  * the file, webpack with all its relatives, and Vite about a style sheet. Anything else is a mistake in the code of the page. Loading

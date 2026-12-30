@@ -38,6 +38,8 @@ openLab(document.body, {
 
 Your bundler makes `lab.js` out of `lab.ts`, as it does with the app. With `npx vite`, the lab is at `/lab.html`. There is no command to run and nothing to set up, and a new drawing is one more word in `drawings`.
 
+**With [our own program](develop.md),** that HTML is `public/lab.html`, and names the script from there: `../lab.js`, or `../src/lab.js`. Then the lab is at `/lab`. A finished app has it, too, so delete `dist/lab.html` when nobody should see it there.
+
 - **`drawings` are what `drawing({ … })` gives you,** each by a name that people will look for, such as that of its file. Several of them can hold the same box, such as a frame around all pages that each takes from one file. The lab shows that one once.
 - **`skins` are the looks of your app, by their names.** The first one is the usual one. Without `skins`, everything is in the bones.
 - **Where each drawing has a look of its own,** give a function. It gets the name of the drawing: `skins: { Ours: (name) => looks[name] }`.

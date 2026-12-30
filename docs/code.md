@@ -398,6 +398,8 @@ The page then says what is wrong with it, and what to do. Each thing comes once,
 - **What costs too much, or looks wrong:** rows that run for nothing, a picture that one doesn't see, a style sheet that reaches in, or a box that covers a [chart](charts.md) or a [scene](scenes.md) behind the page.
 - **Which numbers are none:** a lane of a chart or a thing in a scene with `NaN`, or a lane that goes below 0.
 
+With [our own program](develop.md), an app that leaves the first step to it has all of that while somebody develops, and nothing of it once it's finished.
+
 It says nothing while data is on its way: `each` takes `undefined` for its items until then. Leave `watch` out of what you ship. Without it, no app loads any of this.
 
 ## In an app with style sheets of its own
