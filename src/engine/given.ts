@@ -268,7 +268,7 @@ export function isOff({ box, needed }: Cell, given: unknown): boolean {
   const isByCode = [onPress, onType, onToggle].includes(null);
   return isByCode || (box.disabled === true && !(onPress ?? to ?? onType ?? onToggle));
 }
-/** Whether something is wrong with what somebody has typed there. Words that say nothing are none. */
+/** Whether something is wrong with what somebody has typed there, or with how a switch stands. Words that say nothing are none. */
 export function isWrong(given: unknown): boolean {
   const { wrong } = handsOf(given);
   return typeof wrong === "string" ? wrong.trim() !== "" : Boolean(wrong);

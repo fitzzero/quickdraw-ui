@@ -23,6 +23,8 @@ export const isPart = (kind: Kind | undefined): boolean => BACK_END.some((one) =
 /** What somebody can use. */
 export const isUsed = (kind: Kind | undefined): boolean =>
   kind === "button" || kind === "link" || kind === "field" || kind === "toggle";
+/** What somebody fills in, because they type into it or turn it. A text can be for that, and something can be wrong with it. */
+export const isFilled = (kind: Kind | undefined): boolean => kind === "field" || kind === "toggle";
 /** What shows words of its own, and not its name. */
 export const speaks = (kind: Kind | undefined): boolean =>
   isUsed(kind) || kind === "title" || kind === "text";
@@ -119,12 +121,12 @@ export interface Facts {
   readonly onlyIn?: string | readonly string[];
 }
 
-/** All states that a box says. */
+/** All states that a box says. Several are the same list as in the box. */
 export const saidStates = ({
-  onlyIn,
+  onlyIn = [],
 }: {
   readonly onlyIn?: Facts["onlyIn"] | undefined;
-}): readonly string[] => [onlyIn ?? []].flat();
+}): readonly string[] => (typeof onlyIn === "string" ? [onlyIn] : onlyIn);
 /** The state of a field in which something is wrong with what stands there. */
 export const WRONG = "wrong";
 /** Whether this text says what is wrong with the field that it's for. It's only there as long as something is. */

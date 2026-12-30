@@ -11,7 +11,7 @@ import { Copy } from "#board/copy";
 import { gone } from "#board/gone";
 import { partsOn } from "#board/as-shown";
 import { lookOf } from "#board/looks";
-import { oddTree, withSame } from "#board/drawings";
+import { anyTree } from "#board/drawings";
 import { Dice } from "#board/robot";
 import { Room } from "#board/room";
 import type { Sent } from "#board/wire";
@@ -490,10 +490,6 @@ it("lets two people delete the two boxes of a row in the same moment", () => {
     }
   }
 });
-
-/** Any drawing, and in every other one much repeats something. */
-const anyTree = (dice: Dice, seed: number): Tree =>
-  seed % 2 === 0 ? oddTree(dice) : withSame(dice, oddTree(dice));
 
 it("deletes any box of any drawing", () => {
   for (let seed = 1; seed <= 200; seed++) {

@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { drawing, screen, text } from "#draw/index";
 import { asLook, dress } from "#flesh/dress";
 import { bones } from "#skin/bones";
-import { type Full, lookOf, type Seen, type Skin, type WholeLook } from "#skin/skin";
+import { type Full, lookOf, type Seen, type Skin, type States, type WholeLook } from "#skin/skin";
 
 const Page = drawing({ Home: screen({ Hint: text("Hi") }) });
 const PAPER = { ...asLook(bones).paper, shadow: 0x101010ff, depths: [] };
@@ -29,7 +29,25 @@ it("leaves nothing open, and what isn't said is nothing", () => {
   );
   const rest = { fill: 0x10ff, edge: 0, ink: PAPER.ink, shadow: NOTHING, glow: NOTHING };
   const wrong = { ...rest, edge: PAPER.ink, line: 2 };
-  expect(states).toEqual({ rest, off: rest, on: rest, wrong, ms: [140, 70] });
+  expect(states).toEqual({ rest, off: rest, on: rest, wrong, wrongOn: wrong, ms: [140, 70] });
+});
+
+it("gives what is wrong a thicker edge, whatever the look says, and a switch that is on stays that", () => {
+  const field = { fill: 0x10ff, edge: 0x11ff, line: 1 };
+  const wrongOf = (look: object, paper: object = {}): States =>
+    lookOf(
+      skinOf({ paper: { ...PAPER, ...paper }, kinds: { field: { ...field, ...look } } }),
+      seen({ kind: "field" }),
+    ).states as States;
+  // The color of an alarm, if there is one, and else that of the words.
+  expect(wrongOf({}).wrong).toMatchObject({ fill: 0x10ff, edge: PAPER.ink, line: 2 });
+  expect(wrongOf({}, { alarm: 0xa0ff }).wrong).toMatchObject({ edge: 0xa0ff, line: 2 });
+  // A look can say more, but never that nobody sees it.
+  const own = wrongOf({ wrong: { fill: 0xb0ff, edge: 0xb1ff, ink: 0xb2ff } }, { alarm: 0xa0ff });
+  expect(own.wrong).toMatchObject({ fill: 0xb0ff, edge: 0xb1ff, ink: 0xb2ff, line: 2 });
+  const on = wrongOf({ on: { fill: 0xc0ff, rises: 3 }, wrong: { fill: 0xb0ff, edge: 0xb1ff } });
+  expect(on.wrongOn).toMatchObject({ fill: 0xc0ff, edge: 0xb1ff, line: 2 });
+  expect(on.wrongOn).not.toHaveProperty("rises");
 });
 
 it("lets the same words count more when they fit the box better", () => {

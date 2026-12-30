@@ -65,16 +65,29 @@ export function withSame(dice: Dice, tree: Tree): Tree {
     const box = { name: dice.next() < 0.4 ? nameIn(same) : `Same ${k}`, same, ...facts };
     add({ do: "add", ...(dice.next() < 0.6 && { into: any(now) }), box });
   }
-  for (let k = 0; k < 4; k++) {
-    withField(dice, now, `Field ${k}`).forEach(add);
-  }
   for (let k = 0; k < 12; k++) {
     add({ do: "connect", arrow: { from: any(now), to: any(now), does: `does ${k}` } });
   }
   return now;
 }
+/** A few fields and switches more, each with texts for it. */
+export function withFields(dice: Dice, tree: Tree): Tree {
+  let now = tree;
+  for (let k = 0; k < 4; k++) {
+    for (const one of fieldWith(dice, now, `Field ${k}`)) {
+      now = change(now, [one]).tree;
+    }
+  }
+  return now;
+}
+/** Any drawing. In every other one, much repeats something, and in half of all, there are fields with their texts. */
+export function anyTree(dice: Dice, seed: number): Tree {
+  const odd = oddTree(dice);
+  const tree = seed % 2 === 0 ? odd : withSame(dice, odd);
+  return seed % 4 < 2 ? tree : withFields(dice, tree);
+}
 /** A field or a switch, and texts for it: a label, a hint, and what is wrong with it. Not all of them can be where they are. */
-export function withField(dice: Dice, tree: Tree, name: string): readonly Change[] {
+function fieldWith(dice: Dice, tree: Tree, name: string): readonly Change[] {
   const all = entries(tree);
   const { path: into, parent } = dice.pick(all);
   const kind = dice.next() < 0.8 ? "field" : "toggle";

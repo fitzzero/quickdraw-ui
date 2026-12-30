@@ -3,7 +3,7 @@
 import { canSee, colorsOf } from "#engine/colors";
 import { faceOf } from "#engine/face";
 import type { Dresser } from "#engine/flesh";
-import { isOff, isOn, type Part } from "#engine/given";
+import { isOff, isOn, isWrong, type Part } from "#engine/given";
 import { type Heights, STEP } from "#engine/heights";
 import { type Cell, isLifted, isRaised, isScroller } from "#engine/page";
 import { type Paint, type Rect, Shapes } from "#engine/shape";
@@ -342,9 +342,10 @@ class Drawing {
     }
     // On a board, there's nobody who draws more than flat colors, also when the look has them.
     const isDead = isOff(cell, given);
-    const { fill: empty, edge } = isDead ? look.off : isTurned && look.states ? look.on : look;
+    const { fill: empty, edge: own } = isDead ? look.off : isTurned && look.states ? look.on : look;
     const fill = isTurned && !isDead && !look.states ? look.pressed : empty;
-    this.slab(cell, track, { place, fill, edge, line: look.line, round: SWITCH.high / 2 });
+    const { edge, line } = !isDead && isWrong(given) ? look.wrong : { edge: own, line: look.line };
+    this.slab(cell, track, { place, fill, edge, line, round: SWITCH.high / 2 });
     shapes.box(knob, { place, fill: edge, round: size / 2 });
     shapes.height = this.heights.foot[at] ?? 0;
     return ink;

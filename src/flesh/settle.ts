@@ -58,13 +58,11 @@ export function settle(full: Full, looks: readonly Look[], paper: Paper, isRow =
     return all.length === 0 ? undefined : (Object.assign({}, ...all) as TouchLook);
   });
   const quick = hover?.ms ?? HOVER;
+  const chosen = resolve(rest, on ?? press ?? (isRow ? { fill: paper.mark } : {}));
+  const fault = { ...resolve(rest, { edge: own.edge }, wrong ?? {}), line: own.line };
   const states: States = {
-    ...{
-      rest: resolve(rest),
-      off: resolve(rest, lowered(off)),
-      on: resolve(rest, on ?? press ?? (isRow ? { fill: paper.mark } : {})),
-      wrong: { ...resolve(rest, { edge: own.edge }, wrong ?? {}), line: own.line },
-    },
+    ...{ rest: resolve(rest), off: resolve(rest, lowered(off)), on: chosen, wrong: fault },
+    wrongOn: { ...flatOn(chosen), edge: fault.edge, line: fault.line },
     hover: hover && resolve(rest, hover),
     press: press && resolve(rest, press),
     both: hover && press && resolve(rest, hover, press),
@@ -82,6 +80,8 @@ const STATES = ["hover", "press", "off", "on", "wrong"] as const;
 /** What nobody can use never stands out further than what one can. */
 const lowered = ({ rises, ...off }: OffLook = {}): OffLook =>
   rises === undefined ? off : { ...off, rises: Math.min(0, rises) };
+/** A switch that is on stands out as far as one that is off, whatever a press does with it. */
+const flatOn = ({ rises: _rises, leans: _leans, ...on }: Settled): Settled => on;
 const flat = ({ fill, edge, ink }: Settled): Off => ({
   ...{ fill: flatOf(fill), edge: flatOf(edge), ink },
 });

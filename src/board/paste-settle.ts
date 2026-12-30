@@ -141,10 +141,15 @@ export function withoutLater(
   const box = eachIn(own, path, (one, at) => {
     const late = pointsOf(one).filter(({ to }) => next.some((other) => isIn(to, other)));
     const facts = Object.fromEntries(late.map(({ as }) => [as, one[as]]));
-    if (late.length > 0) {
-      rest.push({ do: "set", box: at, facts });
+    if (late.length === 0) {
+      return one;
     }
-    return withFacts(one, none(Object.keys(facts)));
+    // What is wrong with a field is no state of the box around the text. So that waits for the field as well.
+    const free = "for" in facts ? forNobody(one) : one;
+    const { onlyIn } = one;
+    const isLate = onlyIn !== undefined && onlyIn !== free.onlyIn;
+    rest.push({ do: "set", box: at, facts: { ...facts, ...(isLate && { onlyIn }) } });
+    return withFacts(free, none(Object.keys(facts)));
   });
   return { box, rest };
 }

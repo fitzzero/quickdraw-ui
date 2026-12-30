@@ -129,6 +129,7 @@ What an app can import, and through which door. The door is what stands behind t
 /draw       Picture         type
 /draw       Plain           type
 /draw       PlainField      type
+/draw       PlainText       type
 /draw       Press           type
 /draw       queue           function
 /draw       row             function
@@ -136,12 +137,14 @@ What an app can import, and through which door. The door is what stands behind t
 /draw       Says            type
 /draw       SaysField       type
 /draw       SaysLink        type
+/draw       SaysText        type
 /draw       SaysTurned      type
 /draw       SaysUsed        type
 /draw       screen          function
 /draw       service         function
 /draw       table           function
 /draw       text            function
+/draw       TextWith        type
 /draw       title           function
 /draw       toggle          function
 /draw       Toggle          type

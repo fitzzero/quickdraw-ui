@@ -16,7 +16,16 @@ import {
   wrongDoes,
 } from "#bones/resolve";
 import { sayArrow, sayBox } from "#bones/text";
-import { type Arrow, type Box, type Entry, type Facts, isSame, type Tree } from "#bones/tree";
+import {
+  type Arrow,
+  type Box,
+  type Entry,
+  type Facts,
+  isMistake,
+  isSame,
+  type Tree,
+  WRONG,
+} from "#bones/tree";
 import { sayNews, type Shorten } from "#bones/words";
 
 export type { Where } from "#bones/edit";
@@ -138,7 +147,9 @@ function set(tree: Tree, { box: path, facts, not = [] }: Of<"set">): Step {
   });
   // Everything that is different now, also what had to go. So both ways are exact.
   const names = Object.keys({ ...box, ...after }) as (keyof Box)[];
-  const touched = names.filter((name) => !isSame(box[name], after[name]));
+  const isOther = (name: keyof Box): boolean => !isSame(box[name], after[name]);
+  // Without its field, a text also loses the state of that. So whoever says one of the two says both.
+  const touched = names.filter((name) => isOther(name) || (name === "onlyIn" && isOther("for")));
   const news = sayNews(box, after, shortIn(next));
   return {
     tree: next,
@@ -168,9 +179,11 @@ function move(tree: Tree, { box: path, into = around(path), place }: Of<"move">)
   }
   checkLevels(box, levelIn(into));
   const to = join(into, box.name);
-  // At the top it isn't in any box. So there is no state that it could be there for.
+  // At the top it isn't in any box. So there is no state that it could be there for, but that of its field.
   const after =
-    into === "" ? withFacts(box, { onlyIn: undefined }) : makeRoom(box, {}, must(tree, into).box);
+    into === ""
+      ? withFacts(box, { onlyIn: isMistake(box) ? WRONG : undefined })
+      : makeRoom(box, {}, must(tree, into).box);
   const lost = (["rest", "onlyIn"] as const).filter((fact) => box[fact] !== after[fact]);
   const next = insert(tree, { from: path, into, box: after, place });
   const news = after === box ? "" : `, ${sayNews(box, after, shortIn(tree))}`;

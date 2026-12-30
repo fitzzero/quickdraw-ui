@@ -2,8 +2,8 @@
 import { isPicture } from "#bones/place";
 import { isUsed } from "#bones/tree";
 import { faceOf } from "#engine/face";
-import { handsOf, holdsMore, isOff, isOn, type Part } from "#engine/given";
-import { heardName, isMute, isToldInside, isUnit, textsFor } from "#engine/heard";
+import { handsOf, holdsMore, isOff, isOn, isWrong, type Part } from "#engine/given";
+import { hasLabel, heardName, isMute, isToldInside, isUnit } from "#engine/heard";
 import { canSort, type Cell, isLifted } from "#engine/page";
 import { sketchOf } from "#engine/sketch";
 import { tableKit } from "#engine/table-kit";
@@ -58,7 +58,7 @@ export function saidOf(part: Part, cell: Cell): Attributes {
   if (!isUsed(box.kind)) {
     return { ...pressOf(part, cell, says, name), ...sign, ...meantFor(part, cell) };
   }
-  const isLabelled = cell.texts !== undefined && textsFor(part, cell)[0].length > 0;
+  const isLabelled = hasLabel(part, cell);
   // Without words, the name of the box is better than nothing in a field, also for whoever sees it.
   const hint = says.trim() === "" ? (isLabelled ? "" : box.name) : says;
   const isTold = holds ? name === box.name && isToldInside(part, cell) : name === says;
@@ -93,13 +93,17 @@ function usedOf(part: Part, cell: Cell, hint: string, name: string | undefined):
     case "field":
       return {
         // One that grows is one line high while it's empty, and Safari would end a line where the words do.
-        placeholder: cell.upTo === undefined ? hint : hint.replaceAll(/\s+/g, " "),
+        placeholder: (cell.upTo === undefined ? hint : hint.replaceAll(/\s+/g, " ")) || undefined,
         "aria-label": name,
         ...fieldNow(part, cell),
         ...(onType === null ? WAITING : { ...TYPING, disabled }),
       };
     case "toggle":
-      return { role: "switch", "aria-checked": String(isTurned), disabled };
+      return {
+        ...{ role: "switch", "aria-checked": String(isTurned) },
+        "aria-invalid": isWrong(given) ? "true" : undefined,
+        disabled,
+      };
     case "link":
       return {
         href: isSafe(to) && to !== "" && disabled === undefined ? to : undefined,

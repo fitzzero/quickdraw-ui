@@ -122,8 +122,7 @@ function sound(boxes: readonly Box[], into: string, notes: Notes, around?: Box):
     }
     names.set(box.name.toLowerCase(), box.name);
     notes.written.set(path, box);
-    let own =
-      box.onlyIn === undefined ? box : withFacts(box, { onlyIn: packedStates(saidStates(box)) });
+    let own = withFacts(box, { onlyIn: packedStates(saidStates(box)) });
     for (const [why, gone] of wrongFacts(own, around)) {
       notes.fail({ box: path, what: why, of: box, gone });
       own = withFacts(own, none(Object.keys(gone)));

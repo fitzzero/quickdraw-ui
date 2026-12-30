@@ -46,6 +46,22 @@ export type Takes = keyof typeof ALL;
 /** All of them, in the order in which a list shows them. */
 export const TAKES = Object.keys(ALL) as readonly Takes[];
 export const aboutTaking = (takes: Takes): Typed => ALL[takes];
+/**
+ * The one that somebody means. Whoever knows the names in HTML or on schema.org writes one of those, such as "tel", "given-name" or
+ * "postalCode", and "e-mail" is no other word either.
+ */
+export function takenAs(word: string): Takes | undefined {
+  const plain = (one: string): string => one.toLowerCase().replaceAll(/[^a-z\d]/g, "");
+  const isIt = (one: string | undefined): boolean =>
+    one !== undefined && one !== "off" && plain(one) === plain(word);
+  return (
+    TAKES.find(isIt) ??
+    TAKES.find((one) => {
+      const { fills, inLines, schema } = aboutTaking(one);
+      return [fills, inLines, schema].some(isIt);
+    })
+  );
+}
 /** Whether nobody shall ever see what stands in such a field. */
 export const isSecret = (takes: Takes | undefined): boolean =>
   takes !== undefined && aboutTaking(takes).isSecret === true;

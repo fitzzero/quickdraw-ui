@@ -13,7 +13,7 @@ import {
   type Side,
   SIDES,
 } from "#bones/tree";
-import { TAKES } from "#bones/takes";
+import { takenAs, TAKES } from "#bones/takes";
 
 /** What a word says about a box. A fact that is there as `undefined` is one that it takes away. */
 export type Said = { readonly [F in keyof Facts]?: Facts[F] | undefined };
@@ -97,6 +97,8 @@ const WITHOUT = new Map<string, Said>([
   ["off", { on: undefined }],
   ["enabled", { disabled: undefined }],
 ]);
+/** What somebody types into a field, said with a word before it as well: "takes an email". */
+const TAKING = /^takes (?:an? |the )?(.+)$/;
 /** Reads one fact. Nothing comes back when nobody knows the word. */
 export function readFact(text: string): Said | undefined {
   const [, word = text, quoted] = QUOTED.exec(text) ?? [];
@@ -122,10 +124,11 @@ export function readFact(text: string): Said | undefined {
   if (at) {
     return { at };
   }
-  const takes = TAKES.find((one) => one === /^takes (?:an? |the )?(.+)$/.exec(text)?.[1]);
-  if (takes) {
-    return { takes };
-  }
+  const takes = takenAs(TAKING.exec(text)?.[1] ?? "");
+  return takes ? { takes } : byPattern(text);
+}
+/** A word with a number, a name or an address in it. */
+function byPattern(text: string): Said | undefined {
   for (const { means, pattern } of PATTERNS) {
     const found = pattern.exec(text);
     if (found) {
@@ -293,13 +296,21 @@ export function unknown(text: string, isState = false): string {
   if (text.replaceAll(/"(?:[^"\\]|\\.)*"/g, "").includes('"')) {
     return leftOut(text, "a quote is missing");
   }
-  const guess = nearest(text);
+  const [, taken] = TAKING.exec(text) ?? [];
+  const guess = taken === undefined ? nearest(text) : nearTaking(taken);
+  if (guess === undefined && taken !== undefined) {
+    return `I don't know \`${text}\`, so it's left out. A field takes one of these: ${TAKES.join(", ")}`;
+  }
   if (guess === undefined && isState) {
     return leftOut(text, "it looks like another state, and a box is there in one state only");
   }
   const ask = guess === undefined ? "" : `. Did you mean \`${guess}\`?`;
   return `I don't know \`${text}\`, so it's left out${ask}`;
 }
+const nearTaking = (word: string): string | undefined => {
+  const best = nearestOf(word, TAKES);
+  return best && `takes ${best}`;
+};
 /** The word that somebody probably meant, with the numbers, the name and the quotes as they wrote them. */
 function nearest(text: string): string | undefined {
   const [, plain = text, quoted = ""] = QUOTED.exec(text) ?? [];

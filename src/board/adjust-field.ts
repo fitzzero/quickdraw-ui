@@ -35,13 +35,11 @@ export function aboutField({ tree, page }: Laid, path: string): AboutField | und
   const { texts = [] } = cellAt(page, at);
   const hasLabel = texts.some((one) => one < at && !isMistake(cellAt(page, one).box));
   const hasMistake = texts.some((one) => isMistake(cellAt(page, one).box));
-  // Code can't say yet that something is wrong with a switch.
-  const lacksMistake = canTake(box) && !hasMistake;
   return {
     // What a part says about itself, nobody can say where it's used again.
     canTake: canTake(entry.box),
     takes: box.takes,
-    lacks: [...(hasLabel ? [] : ["label" as const]), ...(lacksMistake ? ["mistake" as const] : [])],
+    lacks: [...(hasLabel ? [] : ["label" as const]), ...(hasMistake ? [] : ["mistake" as const])],
   };
 }
 

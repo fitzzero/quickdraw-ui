@@ -11,9 +11,9 @@ export function offOf(cell: Cell): string {
   }
   return kind === "link" ? "[aria-disabled=true]" : ":disabled";
 }
-/** Something is wrong with what somebody has typed there. This goes behind the selector of the box as well. */
+/** Something is wrong with what somebody has typed there, or with how a switch stands. This goes behind the selector of the box as well. */
 export const wrongOf = (cell: Cell): string => (isHollow(cell) ? `:has(>${WRONG})` : WRONG);
-const WRONG = "[aria-invalid=true]";
+export const WRONG = "[aria-invalid=true]";
 /** The hint in a field, behind the selector of its box. */
 export const hintOf = (field: string, cell: Cell): string =>
   `${field}${isHollow(cell) ? " " : ""}::placeholder`;

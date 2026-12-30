@@ -7,7 +7,7 @@ import { copiesOf } from "#board/copy-of";
 import { canLift, lift } from "#board/lift";
 import { lookAt, lookOf } from "#board/looks";
 import { othersIn } from "#board/presses";
-import { oddTree, withSame } from "#board/drawings";
+import { oddTree, withFields, withSame } from "#board/drawings";
 import { Dice } from "#board/robot";
 import type { Change } from "#bones/act";
 import { entryAt } from "#bones/address";
@@ -290,7 +290,8 @@ it("never gets stuck, whatever lies over what in there, and lets every press lea
   let count = 0;
   for (let seed = 1; seed <= 600; seed++) {
     const dice = new Dice(seed);
-    let tree = withSame(dice, oddTree(dice));
+    const odd = withSame(dice, oddTree(dice));
+    let tree = seed % 2 === 0 ? odd : withFields(dice, odd);
     const some = entries(tree).filter(({ path }) => canLift(tree, path));
     const large = some.filter(({ box }) => (box.inside?.length ?? 0) > 1);
     if (large.length === 0) {
@@ -344,7 +345,8 @@ it("says of no box that it's the same when one would see a difference, in 600 co
         ...{ do: "add", box: { name, wide: 40, high: name === "Round" ? 40 : 80 } },
       }),
     );
-    const odd = seed % 2 === 0 ? withSame(dice, oddTree(dice)) : randomMenu(seed, false);
+    const any = seed % 2 === 0 ? withSame(dice, oddTree(dice)) : randomMenu(seed, false);
+    const odd = seed % 4 < 2 ? any : withFields(dice, any);
     let tree = change(odd, parts).tree;
     const some = entries(tree).filter((one) => canLift(tree, one.path));
     if (some.length === 0) {

@@ -106,7 +106,7 @@ describe("the number of what a version knows", () => {
     const free = wordsOf().filter((word) => /^(?:drawing|start\.beside)\b.*: string$/.test(word));
     expect(free, "Is there a new one? Then src/board/limits.ts has to count it as well.").toEqual([
       ...["does", "from", "to"].map((name) => `drawing.arrows[].${name}: string`),
-      ...["name", "near[].to", "onlyIn", "onlyIn[]", "over", "same", "words"].map(
+      ...["for", "name", "near[].to", "onlyIn", "onlyIn[]", "over", "same", "words"].map(
         (name) => `drawing.boxes[].${name}: string`,
       ),
       ...["by", "id", "on", "says", "step.looks[]", "step.shows[]"].map(

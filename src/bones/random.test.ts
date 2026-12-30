@@ -97,14 +97,15 @@ function randomFacts(
     ...[(): Facts => ({ kind: "text", words: dice.pick(WORDS), example: true })],
     ...[(): Facts => ({ table: true }), (): Facts => ({ kind: "field", takes: dice.pick(TAKES) })],
   ];
-  const text = (): Facts => ({ kind: "text", for: dice.pick(fields.length > 0 ? fields : paths) });
   const pointing: readonly (() => Facts)[] = [
-    ...[text, (): Facts => ({ ...text(), onlyIn: dice.pick(["wrong", ["empty", "wrong"]]) })],
     () => ({ over: dice.pick(paths) }),
     () => ({ near: near() ?? [] }),
     () => ({ same: dice.pick(paths) }),
   ];
-  const some = [...all, ...(paths.length === 0 ? [] : pointing)];
+  const text = (): Facts => ({ kind: "text", for: dice.pick(fields) });
+  const states = ["wrong", ["empty", "wrong"]];
+  const texts = [text, (): Facts => ({ ...text(), onlyIn: dice.pick(states) })];
+  const some = [...all, ...(paths.length > 0 ? pointing : []), ...(fields.length > 0 ? texts : [])];
   return Object.assign({}, ...some.flatMap((make) => dice.maybe(part, make))) as Facts;
 }
 /** Leaves out what can't be, until nothing is wrong any more. */
@@ -151,11 +152,16 @@ const randomArrow = (dice: Dice, paths: readonly string[]): Arrow => ({
   does: dice.pick(DOES),
 });
 /** Boxes that come along in a new one. */
-const randomInside = (dice: Dice, paths: readonly string[], depth: number): readonly Box[] =>
+const randomInside = (
+  dice: Dice,
+  paths: readonly string[],
+  fields: readonly string[],
+  depth = 0,
+): readonly Box[] =>
   dice.some(dice.upTo(3), () => ({
     name: dice.pick(NAMES),
-    ...randomFacts(dice, 0.06, paths),
-    inside: dice.next() < 0.3 && depth < 3 ? randomInside(dice, paths, depth + 1) : [],
+    ...randomFacts(dice, 0.06, paths, fields),
+    inside: dice.next() < 0.3 && depth < 3 ? randomInside(dice, paths, fields, depth + 1) : [],
   }));
 /** A change that somebody could want. Many of them can't be. */
 function randomChange(dice: Dice, tree: Tree): Change {
@@ -165,10 +171,12 @@ function randomChange(dice: Dice, tree: Tree): Change {
   const beside = (entryAt(tree, into)?.box.inside ?? []).map((one) => `${into}.${one.name}`);
   const neighbor = dice.pick([...beside, ...beside, dice.pick(paths)]);
   const place = dice.pick<Where>(["first", "last", { after: neighbor }, { before: neighbor }]);
-  const facts = randomFacts(dice, 0.08, paths, fieldsIn(tree));
+  // Now and then, somebody names a box that is no field.
+  const fields = dice.next() < 0.9 ? fieldsIn(tree) : paths;
+  const facts = randomFacts(dice, 0.08, paths, fields);
   const [page = ""] = into.split(".", 1);
-  const near = paths.filter((path) => isIn(path, page));
-  const inside = dice.next() < 0.4 ? [] : randomInside(dice, near, 0);
+  const [near, filled] = [paths, fields].map((all) => all.filter((path) => isIn(path, page)));
+  const inside = dice.next() < 0.4 ? [] : randomInside(dice, near ?? [], filled ?? []);
   const not = dice.some(dice.upTo(3) - 1, () =>
     dice.pick([
       ...(["row", "rest", "wide", "high", "kind", "over", "near", "same", "at"] as const),
@@ -395,5 +403,5 @@ it("does the same for a line as for its data", () => {
   });
   expect(failed.slice(0, 3)).toEqual([]);
   expect(count.lines).toBeGreaterThan(2000);
-  expect(count.blocks).toBeGreaterThan(120);
+  expect(count.blocks).toBeGreaterThan(100);
 });

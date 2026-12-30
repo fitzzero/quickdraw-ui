@@ -230,3 +230,39 @@ it("leaves every tie of every drawing as it was, whatever somebody copies, paste
   }
   expect(Math.min(...Object.values(counts))).toBeGreaterThan(100);
 });
+
+// --- the texts of fields
+
+const FIELDS = `Desk: screen, 1280 x 800
+  Mail label: text "Mail", for Mail
+  Mail: field
+  Mail fault: text "No address", for Mail, only in wrong
+`;
+it("copies a text together with its field, and alone it's for nobody", () => {
+  const desk = drawn(FIELDS);
+  expect(cloned(desk, ["Desk.Mail fault", "Desk.Mail"])).toBe(`${FIELDS}  Mail 2: field
+  Mail fault 2: text "No address", for Mail 2, only in wrong
+`);
+  expect(cloned(desk, ["Desk.Mail label"])).toContain('  Mail label 2: text "Mail"\n');
+});
+
+it("gives another page what it has borrowed of a form, also what is wrong with a field", () => {
+  const phone = `Phone: screen, 390 x 844
+  Mail: same as Desk.Mail
+  Mail fault: same as Desk.Mail fault
+`;
+  const own = `Phone: screen, 390 x 844
+  Mail: field
+  Mail fault: text "No address", for Mail, only in wrong
+`;
+  const app = drawn(FIELDS + phone);
+  const orders = [["Desk"], ["Desk.Mail", "Desk.Mail fault"], ["Desk.Mail fault", "Desk.Mail"]];
+  for (const names of orders) {
+    expect(without(app, names), names.join()).toContain(own);
+  }
+  // Without its field, a label on the desk is only a text, and nothing can be wrong there any more.
+  expect(without(app, ["Desk.Mail"])).toBe(`Desk: screen, 1280 x 800
+  Mail label: text "Mail"
+
+${own}`);
+});

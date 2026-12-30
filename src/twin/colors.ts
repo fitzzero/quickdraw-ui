@@ -16,7 +16,7 @@ import {
 import type { Color, Off, Skin } from "#skin/skin";
 import { css } from "#twin/color";
 import { cellsOf, hasFaces, sheetOf } from "#twin/css";
-import { hintOf, ITSELF, offOf, wrongOf } from "#twin/off";
+import { hintOf, ITSELF, offOf, WRONG, wrongOf } from "#twin/off";
 import { CHOSEN, SHOWS } from "#twin/shown";
 
 const px = (size: number): string => `${size}px`;
@@ -226,12 +226,14 @@ const pressRule = (me: string, cell: Cell): string => {
 };
 /** A toggle has no box around it, only its switch and its words. */
 function toggleRules(me: string, cell: Cell): string {
-  const { line, fill, edge, ink, pressed, off } = cell.look;
+  const { line, fill, edge, ink, pressed, off, wrong } = cell.look;
   return [
     rule(me, [`color:${css(ink)}`]),
     rule(`${me}::before`, [`background:${css(fill)}`, `box-shadow:${edgeOf(line, edge)}`]),
     rule(`${me}::after`, [`background:${css(edge)}`]),
     rule(`${me}[aria-checked=true]::before`, [`background:${css(pressed)}`]),
+    rule(`${me}${WRONG}::before`, [`box-shadow:${edgeOf(wrong.line, wrong.edge)}`]),
+    rule(`${me}${WRONG}::after`, [`background:${css(wrong.edge)}`]),
     rule(`${me}:disabled`, [`color:${css(off.ink)}`]),
     rule(`${me}:disabled::before`, [
       ...[`background:${css(off.fill)}`, `box-shadow:${edgeOf(line, off.edge)}`],

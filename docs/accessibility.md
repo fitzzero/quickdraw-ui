@@ -11,6 +11,8 @@ What one sees is a picture, but real HTML lies on top of it. The keyboard, a scr
 - **The focus is always somewhere:** on the title of [the next page](pages.md#from-one-page-to-the-next-and-back), and [where one goes on](code.md#where-the-focus-goes) when something goes away.
 - **A note on top of the page is read out once,** such as "Saved" or "Reconnecting…". It comes when whatever is said right now is over. That's for a box [that lies on top](drawing.md#what-lies-on-top) and only says something, with one or two buttons at most. A dialog and a menu take the focus instead.
 - **So is what others write in a chat,** which is a list that [scrolls from the end](drawing.md#lists-states-and-what-scrolls). Nobody hears their own message, older ones that come in above, or a chat that has just been loaded. One that somebody is still writing comes as soon as it's quiet for half a second, and then what is added to it.
+- **What is wrong with a field is read out when it comes,** with the name of the field before it: "E-mail address. That's no address." Whoever is in that field only hears the sentence. Whoever comes back to the field hears it again, after its name, and also that something is wrong there.
+- **A press on [a label](drawing.md#fields) goes into its field,** or turns its switch.
 - **Words that [stand out in a text](code.md#words-that-stand-out)** are heard like those around them, in one go, and so are the ones in a note or in a chat.
 - **A link in a text** is one for whoever listens, and a stop for Tab with a ring of its own. In a row that one can press, the row is no button any more then, or nobody would find the link in it.
 - **[A table](drawing.md#tables) is a table,** with its rows, its heads and its cells. A long one says how many rows it has, and which one each of them is. The head of a column says which way the rows are sorted, and the row that somebody has chosen says that it's the current one, as in every list. In a table whose rows one can press, the arrow keys go from row to row, as in a list. When nothing in it can be used and it's wider than its place, it's a stop for Tab itself, and the arrow keys scroll it.
@@ -19,16 +21,18 @@ What one sees is a picture, but real HTML lies on top of it. The keyboard, a scr
 
 ## Which name one hears
 
-| What it is                             | What it's called                                                                                                          |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| A button, a link, a field and a switch | Its words, from the drawing or from `says`. When that is only a sign such as ☰, or nothing at all, like its box          |
-| The same sign in each row of a list    | What code says for each: `More: { onPress: open, called: "Options for Passport" }`. Nobody sees that                      |
-| A picture                              | What `says` says. With `""`, or right beside the same words, nobody hears of it. Without anything from code, like its box |
-| A text that is only a sign, such as 🏆 | Nobody hears of one that stands in the drawing. One that code gives can be a message, so that's read out                  |
-| A list                                 | Like its box, such as "Dish". With `{ ...each(dishes, DishRow), says: "Dishes" }`, code gives it a better name            |
-| A table                                | Like its box                                                                                                              |
-| A dialog                               | Like the first title in it. Without one, like its box                                                                     |
-| A box that scrolls                     | Like its box                                                                                                              |
+| What it is                                     | What it's called                                                                                                          |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| A field with [a label](drawing.md#fields)      | Like that label. Then come its hint, and what is wrong with it                                                            |
+| A switch with a label                          | Like that label, and then its own words, if it has any                                                                    |
+| Any other field or switch, a button and a link | Its words, from the drawing or from `says`. When that is only a sign such as ☰, or nothing at all, like its box          |
+| The same sign in each row of a list            | What code says for each: `More: { onPress: open, called: "Options for Passport" }`. Nobody sees that                      |
+| A picture                                      | What `says` says. With `""`, or right beside the same words, nobody hears of it. Without anything from code, like its box |
+| A text that is only a sign, such as 🏆         | Nobody hears of one that stands in the drawing. One that code gives can be a message, so that's read out                  |
+| A list                                         | Like its box, such as "Dish". With `{ ...each(dishes, DishRow), says: "Dishes" }`, code gives it a better name            |
+| A table                                        | Like its box                                                                                                              |
+| A dialog                                       | Like the first title in it. Without one, like its box                                                                     |
+| A box that scrolls                             | Like its box                                                                                                              |
 
 So give your boxes names that anybody can hear: `"Open menu": button("☰")`. "Button 2" or "Column" says nothing about what it's for, and [`watch`](code.md#while-you-develop) tells you where somebody would hear that of a button.
 
@@ -49,7 +53,7 @@ news.textContent = "The dishes couldn't come.";
 
 - **`<html lang="en">` says how to read the words,** and `document.title` on which page one is.
 - **A look can make words hard to read.** [garden/README.md](../garden/README.md#what-every-look-has-to-hold) has what each look of ours has to hold.
-- **A few things are missing so far,** also for a password: [What it can't do yet](../README.md#what-it-cant-do-yet).
+- **A few things are missing so far:** [What it can't do yet](../README.md#what-it-cant-do-yet).
 
 ## Larger letters, other colors, another language
 

@@ -1,6 +1,7 @@
 // A board that people and an agent have used for a while, stroke by stroke. Together, these strokes say all that one can say
 // on a board. So whoever adds a word says it here as well, in a stroke at the end with the new number.
 import type { Change } from "#bones/act";
+import type { Takes } from "#bones/takes";
 import { BACK_END, type Box, type Facts, PLACES, SIDES } from "#bones/tree";
 import type { Beside, Who } from "#board/wire";
 
@@ -32,6 +33,13 @@ const box = (name: string, facts: Facts = {}, ...inside: readonly Box[]): Box =>
 const put = (into: string, own: Box): Extract<Change, { readonly do: "add" }> => ({
   ...{ do: "add", into, box: own },
 });
+
+/** What else somebody can type into a field since number 3. A word that comes later needs a stroke with its own number. */
+const TYPED = [
+  ...["name", "first name", "last name", "user name", "phone", "web address"],
+  ...["password", "new password", "code", "street", "postcode", "city", "region", "country"],
+  ...["company", "job title", "number", "search"],
+] as readonly Takes[];
 
 /** Pins of threads: where one was put after this stroke, and the box that it was on. */
 export const PINS: readonly (readonly [after: string, on: string])[] = [
@@ -292,6 +300,42 @@ export const USED: readonly Drawn[] = [
       ),
       put("Room", box("Seats", { table: true }, box("Seat", { row: true, many: true }))),
       { do: "set", box: "Room.Seats", facts: { row: true }, not: ["table"] },
+    ],
+  },
+  {
+    // A form: what each field is for, what somebody types there, and what is wrong with it.
+    ...{ since: "3", id: "e3", by: eve },
+    changes: [
+      put(
+        "",
+        box(
+          "Join",
+          { kind: "screen", wide: 390, high: 1200 },
+          box("Email label", { kind: "text", words: "E-mail address", for: "Join.Email" }),
+          box("Email", { kind: "field", words: "you@example.com", takes: "email" }),
+          box("Email hint", { kind: "text", words: "Nobody else sees it", for: "Join.Email" }),
+          box("Email mistake", {
+            ...{ kind: "text", words: "That's no address", for: "Join.Email", onlyIn: "wrong" },
+          }),
+          ...TYPED.map((takes) => box(`The ${takes}`, { kind: "field", takes })),
+          box(
+            "Rules",
+            { row: true },
+            box("Rules label", { kind: "text", words: "I've read them", for: "Join.Rules.Read" }),
+            box("Read", { kind: "toggle" }),
+          ),
+        ),
+      ),
+    ],
+  },
+  {
+    ...{ since: "3", id: "a10", by: ada },
+    changes: [
+      { do: "rename", box: "Join.Email", name: "Address" },
+      { do: "set", box: "Join.Email hint", facts: {}, not: ["for"] },
+      { do: "set", box: "Join.The number", facts: { words: "Anything" }, not: ["takes"] },
+      { do: "set", box: "Join.The search", facts: { takes: "email" } },
+      { do: "set", box: "Join.Email hint", facts: { for: "Join.The search", onlyIn: "wrong" } },
     ],
   },
 ];

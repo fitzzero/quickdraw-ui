@@ -27,6 +27,9 @@ export function textsFor(
     .map((at) => cells[at] as Cell);
   return [all.filter(isLabel), all.filter((one) => !isLabel(one))];
 }
+/** Whether a label says right now what a field or a switch is for. Then nobody asks that one for words of its own. */
+export const hasLabel = (part: Part, cell: Cell): boolean =>
+  cell.texts !== undefined && textsFor(part, cell)[0].length > 0;
 /** What a box is called: as code says, or by its label, or by its own words, or else as in the drawing. */
 export function heardName(part: Part, cell: Cell): string {
   const { at, box, texts } = cell;

@@ -7,6 +7,7 @@ import { isSecret } from "#bones/takes";
 import {
   type Box,
   type Entry,
+  isFilled,
   isMistake,
   mostOf,
   packedStates,
@@ -20,9 +21,8 @@ export const ONLY_TYPED = "only a field can say what it takes";
 /** Whether a box can be for a field, and whether it can say what somebody types there. That goes with its kind. */
 export const canBeFor = ({ kind }: Pick<Box, "kind">): boolean => kind === "text";
 export const canTake = ({ kind }: Pick<Box, "kind">): boolean => kind === "field";
-/** Whether a text can be for this box: somebody types into it, or turns it. */
-export const canHaveLabel = ({ kind }: Pick<Box, "kind">): boolean =>
-  kind === "field" || kind === "toggle";
+/** Whether a text can be for this box. */
+export const canHaveLabel = ({ kind }: Pick<Box, "kind">): boolean => isFilled(kind);
 
 /** What a box can't say about that, and the facts that have to go. */
 export function* wrongFields(box: Box): Generator<readonly [why: string, gone: Changed]> {
@@ -62,8 +62,9 @@ function partsOf(tree: Tree, box: Box): readonly Box[] {
   }
   return [...all];
 }
-/** Whether somebody can fill it in, also when it's a part that is used again. */
-const isFilled = (tree: Tree, box: Box): boolean => canHaveLabel(partsOf(tree, box).at(-1) ?? box);
+/** The same for a part that is used again: it's what that part is. */
+const canBeMeant = (tree: Tree, box: Box): boolean =>
+  canHaveLabel(partsOf(tree, box).at(-1) ?? box);
 /** The box of which there are many, and that this one is or stands in. */
 function rowOf(tree: Tree, entry: Entry): Entry | undefined {
   let one: Entry | undefined = entry;
@@ -80,11 +81,11 @@ function rowOf(tree: Tree, entry: Entry): Entry | undefined {
  */
 export function fieldFor(tree: Tree, address: string, from: Entry): Entry | string | undefined {
   for (const one of [entryAt(tree, address), seek(tree, address)]) {
-    if (typeof one === "object" && isFilled(tree, one.box)) {
+    if (typeof one === "object" && canBeMeant(tree, one.box)) {
       return one;
     }
   }
-  const all = [...fits(tree, address)].filter(({ box }) => isFilled(tree, box));
+  const all = [...fits(tree, address)].filter(({ box }) => canBeMeant(tree, box));
   for (let home = from.parent; home; home = home.parent) {
     const { path } = home;
     const near = all.filter((one) => isIn(one.path, path));
@@ -114,7 +115,7 @@ export function fieldsBeside(tree: Tree, from: Entry): string {
   while (top.parent) {
     top = top.parent;
   }
-  const all = [...onPage(top.box).those((box) => isFilled(tree, box))];
+  const all = [...onPage(top.box).those((box) => canBeMeant(tree, box))];
   const names = all.slice(0, FEW).map(({ path }) => short(tree, path));
   const more = all.length > FEW ? ` and ${all.length - FEW} more` : "";
   return names.length === 0
@@ -124,7 +125,7 @@ export function fieldsBeside(tree: Tree, from: Entry): string {
 
 /** Why a text can't be for this box, if it can't. */
 export function whyNotFor(tree: Tree, from: Entry, other: Entry): string | undefined {
-  if (!isFilled(tree, other.box)) {
+  if (!canBeMeant(tree, other.box)) {
     return `"${other.box.name}" is no field and no switch. ${fieldsBeside(tree, from)}`;
   }
   const [page = from.path] = from.path.split(".", 1);

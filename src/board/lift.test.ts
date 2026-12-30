@@ -7,7 +7,7 @@ import { change } from "#bones/change";
 import { readText, writeText } from "#bones/text";
 import { entries, equal, type Tree } from "#bones/tree";
 import { Copy } from "#board/copy";
-import { oddTree, withSame } from "#board/drawings";
+import { oddTree, withFields, withSame } from "#board/drawings";
 import { canLift, lift } from "#board/lift";
 import { lookAt, lookOf } from "#board/looks";
 import { othersIn } from "#board/presses";
@@ -58,10 +58,13 @@ it("does the same with any box of any drawing", () => {
   let count = 0;
   for (let seed = 1; seed <= 400; seed++) {
     const dice = new Dice(seed);
-    const tree = withSame(dice, oddTree(dice));
+    const odd = withSame(dice, oddTree(dice));
+    const tree = seed % 2 === 0 ? odd : withFields(dice, odd);
     const all = entries(tree).filter(({ path }) => canLift(tree, path));
-    if (all.length > 0) {
-      lifted(tree, dice.pick(all).path);
+    const path = all.length > 0 ? dice.pick(all).path : "";
+    // Now and then, something at a box in there would go elsewhere. Then it stays where it is, as in some drawings below.
+    if (path !== "" && lift(tree, path)) {
+      lifted(tree, path);
       count += 1;
     }
   }

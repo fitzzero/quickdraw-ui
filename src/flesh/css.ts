@@ -17,7 +17,7 @@ import {
   SWITCH,
 } from "#skin/skin";
 import { css } from "#twin/color";
-import { hintOf, ITSELF, offOf, wrongOf } from "#twin/off";
+import { hintOf, ITSELF, offOf, WRONG, wrongOf } from "#twin/off";
 import { CHOSEN, SHOWS } from "#twin/shown";
 
 const WAYS = {
@@ -134,17 +134,18 @@ function statesOf(cell: Cell, states: States): readonly When[] {
   if (!isLive && !canBePressed(cell)) {
     return [];
   }
-  const { hover, press, both, on, off, wrong } = states;
+  const { hover, press, both, on, off, wrong, wrongOn } = states;
   const [me, ms] = [isLive ? "" : "[data-press]", states.ms[1]];
   const held = `${me}:active${isLive ? "" : ITSELF}`;
   // Whoever types into a field doesn't hold it down, and nobody chooses one.
-  const isField = box.kind === "field" && !holds;
+  const [isField, isSwitch] = [box.kind === "field" && !holds, box.kind === "toggle" && !holds];
   return [
     { is: `${me}:hover`, state: hover, needsMouse: true },
     { is: held, state: isField ? undefined : press, ms },
     { is: `${held}:hover`, state: isField ? undefined : both, ms, needsMouse: true },
     { is: isLive ? ON : CHOSEN, state: isField ? undefined : on },
-    { is: wrongOf(cell), state: isField ? wrong : undefined },
+    { is: wrongOf(cell), state: isField || isSwitch ? wrong : undefined },
+    { is: `[aria-checked=true]${WRONG}`, state: isSwitch ? wrongOn : undefined },
     { is: offOf(cell), state: isLive ? off : undefined },
   ];
 }

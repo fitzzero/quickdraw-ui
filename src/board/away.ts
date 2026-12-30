@@ -45,6 +45,19 @@ export interface Away {
 /** The changes that delete this box. */
 export function away(tree: Tree, path: string): Away {
   const work = new Work(tree);
+  goOut(work, path);
+  tieAgain(work, tree);
+  if (work.isStuck) {
+    // The language says why it can't be, and nothing else happens.
+    return { changes: [{ do: "remove", box: path }], given: new Map() };
+  }
+  // One that went into another part in there has gone along with that one.
+  const given = [...work.given].filter(([, to]) => !isIn(to, path));
+  return { changes: work.changes, given: new Map(given) };
+}
+
+/** The box goes, and whatever others need of it goes to them. */
+function goOut(work: Work, path: string): void {
   shorten(work, path);
   for (let need = needIn(work.tree, path); need; need = needIn(work.tree, path)) {
     handOver(work, need);
@@ -56,14 +69,6 @@ export function away(tree: Tree, path: string): Away {
     letGo(work, path);
     work.do({ do: "remove", box: path });
   }
-  tieAgain(work, tree);
-  if (work.isStuck) {
-    // The language says why it can't be, and nothing else happens.
-    return { changes: [{ do: "remove", box: path }], given: new Map() };
-  }
-  // One that went into another part in there has gone along with that one.
-  const given = [...work.given].filter(([, to]) => !isIn(to, path));
-  return { changes: work.changes, given: new Map(given) };
 }
 
 const pageOf = (path: string): string => path.split(".")[0] ?? path;
@@ -298,7 +303,7 @@ function tieAgain(work: Work, before: Tree): void {
       const facts = {
         ...(over !== undefined && over !== says.over && { over }),
         ...(near.length > 0 && !isSame(near, says.near) && { near }),
-        ...fieldAgain(was, says, here(was.for)),
+        ...fieldAgain(was, says, here(was.for)[0]),
       };
       if (Object.keys(facts).length > 0) {
         work.try({ do: "set", box: at, facts });
@@ -307,7 +312,7 @@ function tieAgain(work: Work, before: Tree): void {
   }
 }
 /** A text is for its field once more. And when it says what is wrong with that, it's there for that again. */
-function fieldAgain(was: Box, is: Box, [field = is.for]: readonly string[]): Facts {
+function fieldAgain(was: Box, is: Box, field: string | undefined): Facts {
   const { onlyIn } = isMistake(was) ? was : is;
   return field === undefined || field === is.for
     ? {}
@@ -336,13 +341,15 @@ function loosen(work: Work, part: string): readonly string[] {
 }
 /** What lay over something in this box from outside lies over the one around it now, and nothing stands beside it. */
 function letGo(work: Work, gone: string): void {
-  for (const { path, box } of pointingInto(work.tree, gone)) {
-    // Nothing can be wrong any more with a field that isn't there. So what says that goes along.
-    const isLost = isMistake(box) && isIn(box.for ?? "", gone);
-    if (!isIn(path, gone) && !(isLost && work.try({ do: "remove", box: path }))) {
-      const under = around(gone) || (path.includes(".") ? pageUnder(work.tree, path, gone) : "");
-      forget(work, path, (to) => isIn(to, gone), under);
-    }
+  const all = pointingInto(work.tree, gone).filter(({ path }) => !isIn(path, gone));
+  // Nothing can be wrong any more with a field that isn't there. So what says that goes along.
+  const isLost = ({ box }: Entry): boolean => isMistake(box) && isIn(box.for ?? "", gone);
+  for (const { path } of all.filter((one) => !isLost(one))) {
+    const under = around(gone) || (path.includes(".") ? pageUnder(work.tree, path, gone) : "");
+    forget(work, path, (to) => isIn(to, gone), under);
+  }
+  for (const { path } of all.filter(isLost)) {
+    goOut(work, path);
   }
 }
 /** What stands in a part can lie over a page that shows it. When that one goes, it lies over the next one, or over the part. */

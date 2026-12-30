@@ -125,7 +125,7 @@ function whatLacks({ box }: Cell, { own, states }: Needed, value: unknown): stri
     const isMeant = lost.startsWith("on") ? `. If that's meant so, write \`${lost}: null\`` : "";
     return `without \`${lost}\`, ${WITHOUT[lost]}${isMeant}`;
   }
-  // What somebody can use needs words in any case, and `wrongWords` says so.
+  // What somebody can use needs words in any case, or a label, and `whyNameless` says so.
   if (isObject(value) && own.includes("says") && !isUsed(box.kind) && hands.says === undefined) {
     return "without `says`, it stays blank";
   }

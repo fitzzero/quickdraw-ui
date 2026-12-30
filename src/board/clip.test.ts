@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { clipHere, clipOf } from "#board/clip";
-import { oddTree, withSame } from "#board/drawings";
+import { anyTree, oddTree } from "#board/drawings";
 import { lookOf } from "#board/looks";
 import { type Drawn, pasted, type Target } from "#board/paste";
 import { Dice } from "#board/robot";
@@ -185,7 +185,7 @@ Side
 it("any box of any drawing goes out and comes in, here and elsewhere", () => {
   for (let seed = 1; seed <= 2000; seed++) {
     const dice = new Dice(seed);
-    const tree = seed % 2 === 0 ? oddTree(dice) : withSame(dice, oddTree(dice));
+    const tree = anyTree(dice, seed);
     const other = seed % 3 === 0 ? tree : oddTree(dice);
     const { path } = dice.pick(entries(tree));
     const into = dice.next() < 0.5 ? dice.pick(entries(other)).path : undefined;

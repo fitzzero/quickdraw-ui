@@ -11,6 +11,14 @@ export type Press = (() => void) | null;
 interface Closing {
   onClose?: Press;
 }
+interface Faulty {
+  /**
+   * What is wrong with it right now, such as "That's no address". As long as it has words, the text says them that is `for` this one and
+   * `only in wrong`, the field or the switch looks like it, and whoever listens hears them. With `true`, that text says what the
+   * drawing says.
+   */
+  readonly wrong?: string | boolean | undefined;
+}
 interface Called {
   /**
    * What it's called for whoever can't see it, when its words don't say that. That's for a sign in each row of a list, such
@@ -33,7 +41,7 @@ interface Chosen extends Called {
 export type Button = Press | ({ readonly onPress: Press } & Chosen);
 /** Where it goes. */
 export type Link = string | ({ readonly to: string } & Chosen);
-export interface Field {
+export interface Field extends Faulty {
   readonly value: string;
   /** `null` says that nobody can type now. It keeps its words, the focus and the cursor. */
   readonly onType: ((text: string) => void) | null;
@@ -46,16 +54,10 @@ export interface Field {
    */
   readonly onLeave?: () => void;
   readonly says?: string;
-  /**
-   * What is wrong with what stands in there, such as "That's no address". As long as it has words, the text says them that is `for`
-   * this field and `only in wrong`, the field looks like it, and whoever listens hears them. With `true`, that text says what the
-   * drawing says.
-   */
-  readonly wrong?: string | boolean | undefined;
   /** One sees a password, and not only a dot for each letter: `true` after a press on a button such as "Show password". */
   readonly shown?: boolean;
 }
-export interface Toggle extends Called {
+export interface Toggle extends Called, Faulty {
   readonly on: boolean;
   /** `null` says that nobody can turn it now. */
   readonly onToggle: ((on: boolean) => void) | null;

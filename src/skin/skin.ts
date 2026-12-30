@@ -66,7 +66,7 @@ export interface Colors {
   readonly on?: Off;
   /**
    * Something is wrong with what somebody has typed there. Its edge is always thicker then, so nobody has to tell colors apart for
-   * that. Without a word about it, that edge has the color of an alarm, or of the words.
+   * that. Without a word about it, that edge has the color of an alarm, or of the words. A switch only takes the edge of this.
    */
   readonly wrong?: Off;
 }
@@ -382,6 +382,8 @@ export interface States {
   readonly off: Settled;
   readonly on: Settled;
   readonly wrong: Settled;
+  /** Only a switch can be on, and wrong all the same. */
+  readonly wrongOn: Settled;
   /** Without them, it looks the same under the mouse or held down. */
   readonly hover?: Settled | undefined;
   readonly press?: Settled | undefined;

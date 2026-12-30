@@ -167,7 +167,7 @@ export class Aloud {
   /** Whether somebody is in the field of such a text right now. */
   private isIn([, , part, at]: Words): boolean {
     const { field = -1 } = part.list.cells[at] ?? {};
-    return this.twin.fields.elementAt(part, field).matches(":focus");
+    return this.twin.elementAt(part, field).matches(":focus-within");
   }
   /** Whoever has gone into that field since then has heard all about it. And whoever was in there knows which one it is. */
   private aboutFault({ says, isHere }: Fault): readonly string[] {
