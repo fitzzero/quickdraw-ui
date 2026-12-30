@@ -2,8 +2,9 @@
 // wrong on the way is in going-away.spec.ts, what stands in the address in going-address.spec.ts, and what is around a page in
 // going-around.spec.ts.
 import { expect, test } from "playwright/test";
+import { costs, countIn, NOTHING, rests } from "./counts";
 import { APP, Going, going } from "./going";
-import { focus, stretch, wheel } from "./waits";
+import { focus, nothingFor, stretch, wheel } from "./waits";
 
 test.use({ viewport: { width: 900, height: 600 } });
 
@@ -365,3 +366,26 @@ going(
   "/week?from=mail&at=2",
   "The week of ADA",
 );
+
+test("another page is one picture, and nothing runs once its address says what one looks at", async ({
+  page,
+}) => {
+  await countIn(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const app = await Going.open(page);
+  // By then, the code of both is there, and so are their letters.
+  await app.link("Our week").press("Enter");
+  await app.isAt("Week 1", "/week");
+  await app.link("Dishes").press("Enter");
+  await app.isAt("What do we eat tonight?", "/");
+  await rests(page);
+  await costs(page, () => app.link("Our week").press("Enter"), { pictures: 1 });
+  await costs(page, () => page.goBack(), { pictures: 1 });
+  await app.field("Find a dish").fill("Dish 2");
+  // The browser writes that down half a second later, and one sees nothing of it.
+  await rests(page);
+  await costs(page, () => expect(page).toHaveURL(/find=Dish/), NOTHING);
+  const writes = await app.countWrites();
+  await costs(page, () => nothingFor(page, 1500), NOTHING);
+  expect(await writes()).toBe(0);
+});

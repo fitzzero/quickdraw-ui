@@ -1,6 +1,6 @@
 // What stands behind the `?` of an address: it says what somebody looks at on a page. The page changes at once, and the address once
 // they rest. Only a step is something that Back takes back.
-import { expect, type Page, test } from "playwright/test";
+import { expect, test } from "playwright/test";
 import { APP, going } from "./going";
 import { nothingFor, stretch } from "./waits";
 
@@ -48,28 +48,13 @@ going("a step is one that Back takes back, and Forward brings it again", async (
   expect(app.loads).toBe(0);
 });
 
-/** Counts how often the page writes something into the history, from now on. */
-async function countWrites(page: Page): Promise<() => Promise<number>> {
-  const counts = await page.evaluateHandle(() => {
-    const all = { times: 0 };
-    for (const name of ["pushState", "replaceState"] as const) {
-      const own = history[name].bind(history);
-      history[name] = (...what) => {
-        all.times += 1;
-        own(...what);
-      };
-    }
-    return all;
-  });
-  return async () => (await counts.jsonValue()).times;
-}
 going("whoever types for long changes the address once", async (app) => {
   const { page } = app;
   const find = app.field("Find a dish");
   await find.focus();
   // The focus is something that the browser keeps, too.
   await expect.poll(async () => JSON.stringify(await app.state())).toContain("Find");
-  const writes = await countWrites(page);
+  const writes = await app.countWrites();
   await page.evaluate(() => {
     const field = document.activeElement as HTMLInputElement;
     for (let k = 1; k <= 150; k += 1) {

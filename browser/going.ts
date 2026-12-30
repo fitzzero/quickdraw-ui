@@ -161,6 +161,21 @@ export class Going {
   state(): Promise<Record<string, unknown>> {
     return this.page.evaluate(() => history.state as Record<string, unknown>);
   }
+  /** Counts how often anybody writes something into the history, from now on. */
+  async countWrites(): Promise<() => Promise<number>> {
+    const counts = await this.page.evaluateHandle(() => {
+      const all = { times: 0 };
+      for (const name of ["pushState", "replaceState"] as const) {
+        const own = history[name].bind(history);
+        history[name] = (...what) => {
+          all.times += 1;
+          own(...what);
+        };
+      }
+      return all;
+    });
+    return async () => (await counts.jsonValue()).times;
+  }
   /** Calls something of the app, as its own code would. */
   call<T>(does: (shown: Shown) => T): Promise<T> {
     return this.page.evaluate(`(${String(does)})(window)`);
