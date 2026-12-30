@@ -249,19 +249,26 @@ test("a page that leads elsewhere can also be the first one", async ({ page }) =
   expect(app.mistakes).toEqual([]);
 });
 
-going("the link of the page that one is on begins it anew, without a step", async (app) => {
-  const { page } = app;
-  const dish = app.link("Dish 15");
-  const [atFirst, steps] = [await app.topOf(dish), await page.evaluate(() => history.length)];
-  await app.list.hover();
-  await wheel(page, 0, 500);
-  await expect.poll(() => app.topOf(dish)).toBe(atFirst - 500);
-  await app.link("Dishes").click();
-  await expect(app.title("What do we eat tonight?")).toBeFocused();
-  expect(await app.topOf(dish)).toBe(atFirst);
-  expect(await page.evaluate(() => history.length)).toBe(steps);
-  expect(app.loads).toBe(0);
-});
+const AGAIN: Readonly<Record<string, (app: Going) => Promise<void>>> = {
+  "by its link": (app) => app.link("Dishes").click(),
+  "by code": (app) => app.call(({ app: own }) => own.go("/")),
+};
+for (const [how, goAgain] of Object.entries(AGAIN)) {
+  going(`whoever goes to the page that they are on begins it anew, ${how}`, async (app) => {
+    const { page } = app;
+    const dish = app.link("Dish 15");
+    const [atFirst, steps] = [await app.topOf(dish), await page.evaluate(() => history.length)];
+    await app.list.hover();
+    await wheel(page, 0, 500);
+    await expect.poll(() => app.topOf(dish)).toBe(atFirst - 500);
+    await goAgain(app);
+    await expect(app.title("What do we eat tonight?")).toBeFocused();
+    expect(await app.topOf(dish)).toBe(atFirst);
+    // Back has no step for that.
+    expect(await page.evaluate(() => history.length)).toBe(steps);
+    expect(app.loads).toBe(0);
+  });
+}
 
 going("with another #, the page stays as it is, there and back", async (app) => {
   const { page } = app;

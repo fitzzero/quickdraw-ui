@@ -4,7 +4,7 @@ import { type Values, type Way, wayOf, wordsIn } from "#web/pages/address";
 import type { On } from "#web/pages/around";
 import { codeFor, codeOf, type Entry, load, type Wish } from "#web/pages/code";
 import type { Coming } from "#web/pages/entries";
-import { type Find, handsIn, pressesIn } from "#web/pages/links";
+import { type Find, handsIn, pressesIn, toStart } from "#web/pages/links";
 import type { How } from "#web/pages/stage";
 import { type Options, turnsIn } from "#web/pages/turns";
 import { notInShow, safely } from "#web/pages/visit";
@@ -67,9 +67,14 @@ export function goIn(
       open(next, page, address, coming);
     }
   };
-  const go = (address: string, coming: Coming = "goes"): void => {
+  const go = (address: string, coming: Coming = "goes", link: Element | null = null): void => {
     notInShow();
-    void arrive(new URL(address, location.href).href, coming);
+    const { href, pathname } = new URL(address, location.href);
+    const isHere = pathname === location.pathname;
+    void arrive(href, coming);
+    if (isHere) {
+      toStart(root, link);
+    }
   };
 
   on(window, "popstate", () => {
@@ -95,7 +100,9 @@ export function goIn(
     begin: () => {
       stop = safely(() => options.follow?.(around.share));
       // The player hears of a press before this does. Afterwards, there can be another page.
-      void stage.first.then(() => pressesIn(root, on, find, go, entries.write));
+      void stage.first.then(() =>
+        pressesIn(root, on, find, (link) => go(link.href, "goes", link), entries.write),
+      );
       // Whoever is sent elsewhere at once sees that one first.
       return Promise.race([stage.first, arrive(location.href).then(() => stage.first)]);
     },

@@ -25,7 +25,7 @@ function isPlain(event: MouseEvent, { href }: HTMLAnchorElement): boolean {
  * As after a load, the main part of the page begins at its start. A list that has the same rows as before would stay where it is. What
  * is around the link stays as well, such as a long menu. In a list that opens at its end, 0 is there.
  */
-function toStart(root: HTMLElement, link: Element): void {
+export function toStart(root: HTMLElement, link: Element | null): void {
   for (const view of root.querySelectorAll("main .v")) {
     if (!view.contains(link)) {
       view.scrollTo(0, 0);
@@ -37,18 +37,14 @@ export const pressesIn = (
   root: HTMLElement,
   on: On,
   find: Find,
-  go: (href: string) => void,
+  go: (link: HTMLAnchorElement) => void,
   leave: () => void,
 ): void =>
   on(root, "click", (event) => {
     const link = linkAt(event.target);
     if (link && wayTo(link, find) && isPlain(event as MouseEvent, link)) {
-      const isHere = link.pathname === location.pathname;
       event.preventDefault();
-      go(link.href);
-      if (isHere) {
-        toStart(root, link);
-      }
+      go(link);
     } else if (link) {
       leave();
     }
