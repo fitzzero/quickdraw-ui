@@ -2,6 +2,7 @@
 // begins with, and two lists beside them say what a host does with each address (lists.ts). What is in a file of `assets` stands in its
 // name, so a browser may keep it for good. All of it is made in memory first. So when there's a mistake, what was there before stays.
 import { againWith } from "#node/again";
+import { coreIn } from "#node/core";
 import { about, type Given, lineOf, MAIN, OPTIONS } from "#node/esbuild";
 import { htmlsOf, ITSELF, refuseHeavy, type Weight } from "#node/finished";
 import { copiedFrom, ownList, placeFor, put, TO } from "#node/folder";
@@ -43,9 +44,14 @@ export async function buildApp(asked: Building): Promise<Built> {
   // has `"sideEffects": false` in their package.json doesn't need a file from which nobody takes anything.
   const begins = [...(app === undefined ? [] : [main]), ...askedIn(found)];
   const names = `${MADE_IN}/[name]-[hash]`;
+  const { forPages } = (await coreIn(folder)) ?? {};
   const built = await esbuild.build({
     ...{ ...OPTIONS, define, minify: true, splitting: true, absWorkingDir: folder, outdir: TO },
-    ...{ entryNames: names, chunkNames: names, plugins: [about(folder, mainFor(found))] },
+    ...{
+      entryNames: names,
+      chunkNames: names,
+      plugins: [about(folder, mainFor(found)), ...(forPages ? [forPages] : [])],
+    },
     entryPoints: begins.map((file) => (file === MAIN ? { in: MAIN, out: "main" } : `./${file}`)),
   });
   const outputs = outputsOf(built, folder, TO);
