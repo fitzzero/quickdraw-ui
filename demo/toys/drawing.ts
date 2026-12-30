@@ -27,7 +27,6 @@ export default drawing({
         }),
       }),
     }),
-    // It crawls over some of the toys, and every press goes through it.
     Crawler: picture.over("Toy box"),
   }),
 });
