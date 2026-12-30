@@ -26,10 +26,10 @@ export default drawing({
       }),
       Devices: row({
         Where: column.rest({
-          "My devices": text("Signed in on three devices").example,
+          "My devices": text("Signed in on two other devices").example,
           Last: text("The last one an hour ago").example,
         }),
-        Out: button("Sign out").at("right middle"),
+        Out: button("Sign out there").at("right middle"),
       }),
     }),
     "No way back": column({

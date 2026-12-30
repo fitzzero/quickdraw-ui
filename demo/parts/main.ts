@@ -53,10 +53,12 @@ function show(next: Partial<Now>): void {
   // It stands beside what this page is about.
   list.shadowRoot?.querySelector("main")?.setAttribute("role", "group");
 }
-/** The part that one looks at is in sight in the list, however long that is. */
+/** Whatever somebody has chosen is in sight in the list, however long that is. */
 function find(): void {
-  const here = list.shadowRoot?.querySelector("a[aria-current]");
-  here?.scrollIntoView({ block: "nearest", inline: "center" });
+  const chosen = list.shadowRoot?.querySelectorAll("[aria-current],[aria-pressed=true]");
+  for (const one of chosen ?? []) {
+    one.scrollIntoView({ block: "nearest", inline: "center" });
+  }
 }
 
 show({});
@@ -71,6 +73,7 @@ const dress = playPart(app, now.part, {
 function follow(): void {
   const { look: before } = now;
   show(askedBy(location.search));
+  find();
   if (now.look !== before) {
     void dress.then((to) => to(now.look));
   }

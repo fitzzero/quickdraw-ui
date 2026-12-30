@@ -168,13 +168,15 @@ test("with keys alone, one gets to a part, a look and its code", async ({ page }
 
 test.describe("on a phone", () => {
   test.use({ viewport: SIZES.phone });
-  test("the part that one is at is in sight, and nothing is wider than the window", async ({
+  test("what one has chosen is in sight, and nothing is wider than the window", async ({
     page,
   }) => {
-    for (const asked of ["&part=nothing", "&part=nothing&code"]) {
+    for (const asked of ["&part=nothing&look=night", "&part=nothing&look=night&code"]) {
       await open(page, asked);
-      // It can end between two pixels.
-      await expect(list(page).locator("[aria-current]")).toBeInViewport({ ratio: 0.98 });
+      for (const chosen of [list(page).locator("[aria-current]"), choice(page, "Night")]) {
+        // It can end between two pixels.
+        await expect(chosen).toBeInViewport({ ratio: 0.98 });
+      }
       const wide = await page.evaluate(() => document.documentElement.scrollWidth);
       expect(wide).toBeLessThanOrEqual(SIZES.phone.width);
     }

@@ -16,11 +16,11 @@ Whatever nearly every app needs in its first week, drawn once and right: a list 
 | begin a page with its name, a way back and a message                        | [The head of a page](#the-head-of-a-page)     |
 | say why one doesn't see what one came for                                   | [Nothing here](#nothing-here)                 |
 
-- **Each part is a small app of its own,** in two files. Put both into a folder, and `play(element, app, { skin: bones })` runs it, as [the small app](../README.md#use-it-in-an-app) in the README does.
+- **Each part is a small app of its own,** in two files. Put both into a folder, and `play(element, app, { skin: withoutNames(bones) })` runs it, as [the small app](../README.md#use-it-in-an-app) in the README does.
 - **What stands around a part is an example.** Below each heading, the text says which boxes are the part itself. In the code, those are the functions that end with `Of`, and all that they use. `app` at the end is the example.
 - **What isn't in the code, the page does by itself:** keys, focus, what a screen reader says. That stands below each part. So don't write it again, and never a line for a key or a role.
 - **Once a second page has the part,** two boxes have its name. So whatever names it says the whole address: `.to("Lists.Question", "closes")` in the drawing, and `Fill<typeof Drawing, "Lists.Question">` in the code. The compiler says where.
-- **For how it looks,** `bones` needs nothing. [A look of your own](looks.md#a-look-of-your-own) says once how all buttons and all rows look, and gives the few that are special a line in `boxes`.
+- **For how it looks,** the bones need nothing from you. `bones` alone also shows what each box is called, which only helps while somebody draws. [A look of your own](looks.md#a-look-of-your-own) says once how all buttons and all rows look, and gives the few that are special a line in `boxes`.
 
 ## A list from a server
 
@@ -361,7 +361,7 @@ export default drawing({
       From: text("Ada Moss").example.rest,
       More: button("⋯").to("Menu", "opens"),
     }),
-    Menu: column.wide(200).over("Letters").at("right").below("More")({
+    Menu: column.wide(220).over("Letters").at("right").below("More")({
       Read: link("Read"),
       Keep: button("Keep it on top").to("Menu", "closes"),
       Delete: button("Delete").to("Menu", "closes"),
@@ -626,10 +626,10 @@ export default drawing({
       }),
       Devices: row({
         Where: column.rest({
-          "My devices": text("Signed in on three devices").example,
+          "My devices": text("Signed in on two other devices").example,
           Last: text("The last one an hour ago").example,
         }),
-        Out: button("Sign out").at("right middle"),
+        Out: button("Sign out there").at("right middle"),
       }),
     }),
     "No way back": column({
@@ -651,35 +651,37 @@ import Drawing from "./drawing";
 interface State {
   readonly hasSounds: boolean;
   readonly isQuiet: boolean;
-  /** On so many somebody is signed in, and this one is one of them. */
-  readonly devices: number;
+  /** On so many other devices somebody is signed in. */
+  readonly others: number;
 }
 
 function settingsOf(
-  { hasSounds, isQuiet, devices }: State,
+  { hasSounds, isQuiet, others }: State,
   set: Setter<State>,
 ): Fill<typeof Drawing, "Settings"> {
-  const isAlone = devices === 1;
+  const isAlone = others === 0;
   return {
     Sounds: { on: hasSounds, onToggle: (on) => set(() => ({ hasSounds: on })) },
     Night: { on: isQuiet, onToggle: (on) => set(() => ({ isQuiet: on })) },
     Address: "ada@example.com",
-    "My devices": isAlone ? "Signed in here only" : `Signed in on ${devices} devices`,
+    "My devices": isAlone
+      ? "Signed in here only"
+      : `Signed in on ${others} other ${others === 1 ? "device" : "devices"}`,
     Last: isAlone ? "Right now" : "The last one an hour ago",
-    Out: isAlone ? null : () => set(() => ({ devices: 1 })),
+    Out: isAlone ? null : () => set(() => ({ others: 0 })),
     // Before anything goes for good, ask: see "A question".
     Delete: () => undefined,
   };
 }
 
 export const app: Screen<State> = {
-  start: () => ({ hasSounds: true, isQuiet: false, devices: 3 }),
+  start: () => ({ hasSounds: true, isQuiet: false, others: 2 }),
   show: (now, set) => fill(Drawing, "Settings", settingsOf(now, set)),
 };
 ```
 
 - **One can press the words of a switch as well,** and one hears whether it's on.
-- **"Sign out" is off once no other device is left.** Whoever has just pressed it with the keyboard goes on from right there.
+- **"Sign out there" is off once no other device is left.** Whoever has just pressed it with the keyboard goes on from right there. "Sign out" alone could also mean the device that they're holding.
 - **Each group begins with a title,** so a screen reader goes from one to the next.
 - **"Delete it" does nothing here yet.** Ask first, with [A question](#a-question).
 
@@ -858,7 +860,7 @@ export default drawing({
     Main: column.at("middle").states({
       "not found": {
         "No such page": title("There is no such page").at("middle"),
-        Moved: text("It may have moved, or somebody has deleted it.").at("middle"),
+        Moved: text("It may have moved, or it's gone.").at("middle"),
         Home: link("Home").at("middle"),
       },
       "signed out": {

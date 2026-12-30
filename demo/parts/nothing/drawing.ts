@@ -5,7 +5,7 @@ export default drawing({
     Main: column.at("middle").states({
       "not found": {
         "No such page": title("There is no such page").at("middle"),
-        Moved: text("It may have moved, or somebody has deleted it.").at("middle"),
+        Moved: text("It may have moved, or it's gone.").at("middle"),
         Home: link("Home").at("middle"),
       },
       "signed out": {

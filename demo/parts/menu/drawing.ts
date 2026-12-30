@@ -16,7 +16,7 @@ export default drawing({
       From: text("Ada Moss").example.rest,
       More: button("⋯").to("Menu", "opens"),
     }),
-    Menu: column.wide(200).over("Letters").at("right").below("More")({
+    Menu: column.wide(220).over("Letters").at("right").below("More")({
       Read: link("Read"),
       Keep: button("Keep it on top").to("Menu", "closes"),
       Delete: button("Delete").to("Menu", "closes"),

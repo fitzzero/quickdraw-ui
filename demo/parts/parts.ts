@@ -84,8 +84,8 @@ export const PARTS: readonly Part[] = [
   {
     ...{ name: "settings", title: "Settings", takes: ["Settings"] },
     moments: [
-      { sees: "Signed in on 3 devices" },
-      { sees: "Signed in here only", presses: ["Quiet at night", "Sign out"] },
+      { sees: "Signed in on 2 other devices" },
+      { sees: "Signed in here only", presses: ["Quiet at night", "Sign out there"] },
     ],
   },
   {

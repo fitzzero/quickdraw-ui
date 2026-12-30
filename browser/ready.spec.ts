@@ -273,10 +273,10 @@ both("settings count at once, and one can't sign out where nobody is", async (on
   await one.presses(night, "Space");
   await expect(sounds).not.toBeChecked();
   await expect(night).toBeChecked();
-  await expect(one.words("Signed in on 3 devices")).toBeVisible();
-  await one.presses(one.button("Sign out"));
+  await expect(one.words("Signed in on 2 other devices")).toBeVisible();
+  await one.presses(one.button("Sign out there"));
   await expect(one.words("Signed in here only")).toBeVisible();
-  await expect(one.button("Sign out")).toBeDisabled();
+  await expect(one.button("Sign out there")).toBeDisabled();
 });
 
 both("buttons with a sign say what they're for, and one how much is new", async (one) => {
