@@ -123,6 +123,11 @@ export class Hands {
       this.point();
     });
     this.look();
+    on("animationstart", ({ target, animationName }) => {
+      if (isField(target) && stage.twin.fields.hears(animationName, target)) {
+        this.about(target, (spot) => stage.change(spot));
+      }
+    });
     on("focusin", ({ target }) => this.focus(target, true));
     on("focusout", ({ target }) => this.focus(target, false));
     for (const name of ["compositionstart", "compositionupdate"] as const) {

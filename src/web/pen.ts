@@ -11,6 +11,8 @@ import type { WebRuler } from "#web/ruler";
 import type { Twin } from "#web/twin";
 import { newReader } from "#web/typed";
 
+/** What one sees of a letter in a password. */
+const DOT = "•";
 export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Skin): Pen {
   const names = { ...skin.words, ...skin.names };
   const readLong = newReader(twin, ruler.bar);
@@ -18,8 +20,8 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
 
   const writeField = (part: Part, cell: Cell, color: Color, shapes: Shapes): void => {
     const field = twin.fields.elementAt(part, cell.at);
-    // The one with the focus shows its words by itself, with the cursor in them.
-    if (field.matches(":focus")) {
+    // The one with the focus shows its words by itself, with the cursor in them, and so does one that a browser has filled in.
+    if (field.matches(":focus") || twin.fields.isFilled(field)) {
       return;
     }
     const { look, place, upTo, rolls = place } = cell;
@@ -37,7 +39,8 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
       return;
     }
     // This is one line, whatever stands in the drawing. In a field that grows, it's the first one.
-    const words = (isEmpty ? field.placeholder : field.value).replaceAll(/[\r\n]/g, "");
+    const typed = field.type === "password" ? DOT.repeat([...field.value].length) : field.value;
+    const words = (isEmpty ? field.placeholder : typed).replaceAll(/[\r\n]/g, "");
     const own = isEmpty ? { ...letters, size: letters.size * twin.fields.hintBy(field) } : letters;
     // A field for many lines cuts off at its edge what is too long for it, and one for a line before the padding.
     const [top, end] = isRolling(cell) ? [padY, 0] : [(high - letters.line) / 2, padX];

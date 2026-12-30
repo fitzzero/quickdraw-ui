@@ -3,6 +3,7 @@
 import { type Cell, isLifted, type Page } from "#engine/page";
 import type { Color, Full, Run } from "#skin/skin";
 import { cellsOf } from "#twin/css";
+import { wrongOf } from "#twin/off";
 
 const isInk = (color: Color | Run): boolean => typeof color === "object" || color % 256 > 0;
 /** Whether a look shows where a box ends, by its edge or by its fill, also when that's only so while nobody can use it. */
@@ -39,6 +40,10 @@ export function contrast(page: Page): string {
     ".qd [aria-checked=true]::after{background:HighlightText!important}",
     // What somebody has chosen. With another fill, a browser would put a patch behind its words.
     `.qd :is([aria-pressed=true],[aria-current]):not(:focus-visible){${edge(3, "Highlight")}}`,
+    // It's no color that says that something is wrong, but a thicker edge.
+    ...seen
+      .filter(({ box }) => box.kind === "field")
+      .map((cell) => `.b${cell.id}${wrongOf(cell)}:not(:focus-visible){${edge(3, "CanvasText")}}`),
     ".qd :is(:disabled,[aria-disabled=true]){color:GrayText!important;outline-color:GrayText}",
     ".qd :focus-visible{outline-color:Highlight!important}",
     "}",

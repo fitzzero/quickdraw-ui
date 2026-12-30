@@ -33,7 +33,7 @@ const mistakes: readonly Mistake[] = [
     "a plain box that holds others",
     "Main: box.rest({ Hint: text }),",
     1,
-    `Argument of type '{ Hint: Says<"text">; }' is not assignable to parameter of type '"a box that holds others is a row({ ... }) or a column({ ... })"'.`,
+    `Argument of type '{ Hint: SaysText; }' is not assignable to parameter of type '"a box that holds others is a row({ ... }) or a column({ ... })"'.`,
   ],
   [
     "a button that holds others",
@@ -135,7 +135,7 @@ const mistakes: readonly Mistake[] = [
     "a fact after the boxes",
     "Main: column({ Hint: text }).rest,",
     1,
-    `Property 'rest' does not exist on type 'Drawn<"column", never, { Hint: Says<"text">; }>'.`,
+    `Property 'rest' does not exist on type 'Drawn<"column", never, { Hint: SaysText; }>'.`,
   ],
   [
     "a row that is a column too",
@@ -171,7 +171,7 @@ const mistakes: readonly Mistake[] = [
     "a state with a box instead of boxes",
     "List: column.states({ empty: text }),",
     1,
-    `Type 'Says<"text">' is not assignable to type '{ readonly [x: string]: AnyBox; }'.`,
+    `Type 'SaysText' is not assignable to type '{ readonly [x: string]: AnyBox; }'.`,
   ],
   [
     "one name twice",
@@ -183,7 +183,7 @@ const mistakes: readonly Mistake[] = [
     "one name in two states",
     "List: column.states({\n  empty: { Hint: text },\n  failed: { Hint: text },\n}),",
     2,
-    `Property '"Hint is in another state too, give one of them another name"' is missing in type 'Says<"text">'`,
+    `Property '"Hint is in another state too, give one of them another name"' is missing in type 'SaysText'`,
   ],
   [
     "a dot in a name",
@@ -377,13 +377,15 @@ it.each([
   // Only what somebody can use can be disabled, and a field is never on.
   ['button("Save").', `${FACTS} row column on disabled example`],
   ["toggle.row.", `${FACTS} states on disabled`],
-  ["field.", `${FACTS} row column disabled lines linesUpTo`],
-  ['field("Name").linesUpTo(5).', `${FACTS} row column disabled lines linesUpTo example`],
-  ["field.row.", `${FACTS} states disabled lines linesUpTo`],
-  ['text("Hello").', `${FACTS} row column example`],
+  ["field.", `${FACTS} row column disabled lines linesUpTo takes`],
+  ['field("Name").linesUpTo(5).', `${FACTS} row column disabled lines linesUpTo takes example`],
+  ["field.row.", `${FACTS} states disabled lines linesUpTo takes`],
+  // And only a text is for a field.
+  ['text("Hello").', `${FACTS} row column example for`],
   // Once is enough, and without words there is none.
-  ['text("Hello").wide(90).example.', `${FACTS} row column`],
-  ["text.", `${FACTS} row column`],
+  ['text("Hello").wide(90).example.', `${FACTS} row column for`],
+  ["text.", `${FACTS} row column for`],
+  ["text.row.", `${FACTS} states for`],
   ['screen("Home").', `${FACTS} states row`],
   ["service.row.", `${FACTS} states`],
   ["column.", `${FACTS} states`],

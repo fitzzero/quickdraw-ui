@@ -201,8 +201,9 @@ export function seeing(tree: Tree, states: States, path: string): States {
   let next = states;
   const paths = [path];
   for (const at of paths) {
-    const { onlyIn, over, near = [] } = boxAt(tree, at);
-    const needed = statesOf({ onlyIn });
+    const box = boxAt(tree, at);
+    const { over, near = [] } = box;
+    const needed = statesOf(box);
     const home = around(at);
     if (home === "") {
       continue;

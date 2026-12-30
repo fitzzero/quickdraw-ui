@@ -22,6 +22,8 @@ export interface Node {
   carrier?: Node;
   /** The boxes that it stands at. */
   readonly beside: { readonly near: Near; readonly to: Found }[];
+  /** The field or the switch that this text is for. */
+  field?: Node;
   /** Its number in the list, once it has one. */
   at: number;
   /** It's what scrolls below the head of a table. No drawing has this box. */
@@ -62,11 +64,20 @@ export function read(tree: Tree, first: Box, code: Needed | undefined): Read {
       }
     }
   }
+  others.forEach((node) => aim(tree, nodes, node));
   const standing = tops.filter(({ beside }) => beside.length > 0);
   for (const { over } of standing.length > 0 ? nodes : []) {
     over.splice(0, over.length, ...inTurn(over));
   }
   return { nodes, objects, standing: inTurn(standing) };
+}
+/** Finds the field that a text is for. In the rows of a list, or on another page, nobody would know which one that is. */
+function aim(tree: Tree, nodes: readonly Node[], node: Node): void {
+  const { for: address } = node.whole;
+  const found = address === undefined ? undefined : nodeAt(tree, nodes, node, address);
+  if (found?.names.length === 0 && !isList(found.node)) {
+    node.field = found.node;
+  }
 }
 /**
  * No page has more. A part can show another one ten times, and that one the next, so a few lines could be more than any

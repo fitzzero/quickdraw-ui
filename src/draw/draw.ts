@@ -9,14 +9,24 @@ import {
   type Kind,
   packedStates,
   type Place,
+  saidStates,
   type Side,
-  statesOf,
   type Tree,
 } from "#bones/tree";
+import type { Takes } from "#bones/takes";
 import { bringThem } from "#table-kit";
 import type { Drawing, Right, Tops } from "#draw/check";
 import { HOLDS_NOTHING, SAY_WHICH, TWIN, WORDS_FIRST } from "#draw/sentences";
-import type { EmptyScreen, Holder, Part, Plain, Says, SaysField, SaysTurned } from "#draw/words";
+import type {
+  EmptyScreen,
+  Holder,
+  Part,
+  Plain,
+  Says,
+  SaysField,
+  SaysText,
+  SaysTurned,
+} from "#draw/words";
 
 /** What a chain has said so far. */
 interface Said {
@@ -68,6 +78,8 @@ const WORDS = Object.create(null, {
   example: word((from) => add(from, { example: true })),
   on: word((from) => add(from, { on: true })),
   disabled: word((from) => add(from, { disabled: true })),
+  for: given((from, field: string) => add(from, { for: field })),
+  takes: given((from, takes: Takes) => add(from, { takes })),
   row: word((from) => hold(from, { row: true })),
   column: word((from) => hold(from, {})),
   wide: given((from, wide: number) => add(from, { wide })),
@@ -132,7 +144,7 @@ function hold(from: Chain, facts: Facts): Chain {
 /** Another state that has to hold as well. One from `.states` comes first, so the writer groups by it. */
 function withState(from: Chain, state: string, isOuter = false): Chain {
   const said = from[SAID];
-  const before = statesOf(said.facts);
+  const before = saidStates(said.facts);
   const onlyIn = packedStates(isOuter ? [state, ...before] : [...before, state]);
   return chain({ ...said, facts: { ...said.facts, ...(onlyIn !== undefined && { onlyIn }) } });
 }
@@ -188,7 +200,7 @@ export const screen: EmptyScreen = start({ kind: "screen" }, true);
 /** A heading: `title("Your chats")`. Without words, code gives them. */
 export const title = kind("title");
 /** Words to read: `text("No chats yet.")`. Without words, code gives them. */
-export const text = kind("text");
+export const text: SaysText = start({ kind: "text" });
 /** A photo, an icon or a chart. */
 export const picture = kind("picture");
 /** Something to press: `button("Save")`. */

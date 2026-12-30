@@ -6,7 +6,7 @@
 // `follow` only writes what is different. Rows are the only thing that comes, goes and moves. Of a long
 // list, only those around what one sees are there. In the place of the others there's nothing but room.
 import { givenTo, newPart, type Part, rowsOf, type Spot, take } from "#engine/given";
-import { type Id, List } from "#engine/list";
+import { type Id, keyIn, List } from "#engine/list";
 import {
   canLift,
   type Cell,
@@ -212,6 +212,7 @@ export class Twin {
   private fill(part: Part, values: unknown, home?: Spot): void {
     const lists = new Map<number, List>();
     this.held.set(part, { elements: [], lists, home });
+    part.key = home ? keyIn(home.part, this.listAt(home.part, home.at)?.idOf(part)) : "";
     take(part, values);
     this.faces?.took(part);
     for (const cell of part.list.cells) {
@@ -299,6 +300,7 @@ export class Twin {
       if (isFace(cell)) {
         this.faces?.mark(this, part, cell);
       }
+      this.fields.begin(part, cell);
     }
     return true;
   }

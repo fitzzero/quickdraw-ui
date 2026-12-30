@@ -150,10 +150,10 @@ export function withFar(look: Skin, far: Far): Skin {
 
 /** A skin with nothing but flat colors as a look, for whoever wants to begin with one. */
 export function asLook({ paper, dark, name, words, names, marks, ...looks }: Skin): WholeLook {
-  const wide = ({ pressed, off, on, more: _more, ...look }: Look): BoxLook => ({
+  const wide = ({ pressed, off, on, wrong, more: _more, ...look }: Look): BoxLook => ({
     ...look,
     ...(pressed !== undefined && { press: { fill: pressed } }),
-    ...{ ...(off && { off }), ...(on && { on }) },
+    ...{ ...(off && { off }), ...(on && { on }), ...(wrong && { wrong }) },
   });
   // What a skin calls pressed is for a switch what it looks like while it's on. Holding it down changes nothing in the bones.
   const turned = ({ pressed, ...look }: Look): BoxLook => ({
@@ -212,7 +212,7 @@ function each<A, B>(looks: Partial<Looks<A>>, change: (look: A) => B): Looks<B> 
 /** What the dark side says, on top of what the same box says in the light. Only colors come out. */
 function both(day: Looks<BoxLook>, night: Partial<Looks<DarkLook>>): Partial<Looks<BoxLook>> {
   const pick = (one: BoxLook = {}, other: DarkLook = {}): BoxLook => {
-    const { fill, edge, ink, light, shadow, glow, hover, press, off, on } = one;
+    const { fill, edge, ink, light, shadow, glow, hover, press, off, on, wrong } = one;
     return known<BoxLook>({
       ...{ fill, edge, ink, light, shadow, glow, ...other },
       marks: other.marks && marksIn(one.marks, other.marks),
@@ -220,6 +220,7 @@ function both(day: Looks<BoxLook>, night: Partial<Looks<DarkLook>>): Partial<Loo
       press: over(press, other.press),
       off: over(off, other.off),
       on: over(on, other.on),
+      wrong: over(wrong, other.wrong),
     });
   };
   const all = (one: Named<BoxLook> = {}, other: Named<DarkLook> = {}): Named<BoxLook> =>
@@ -249,8 +250,8 @@ const known = <T extends object>(all: { readonly [K in keyof T]: T[K] | undefine
 
 /** A look as the engine reads it: flat colors for everybody, and beside them all that goes further. */
 function split(look: BoxLook): Look {
-  const { fill, edge, ink, light, shadow, glow, hover, press, off, on, ...others } = look;
-  const more = known<More>({ fill, edge, light, shadow, glow, hover, press, off, on });
+  const { fill, edge, ink, light, shadow, glow, hover, press, off, on, wrong, ...others } = look;
+  const more = known<More>({ fill, edge, light, shadow, glow, hover, press, off, on, wrong });
   const flat = (paint: BoxLook["fill"]): Color | undefined =>
     paint === undefined ? undefined : flatOf(paint);
   return known<Look>({ ...others, fill: flat(fill), edge: flat(edge), ink, more });

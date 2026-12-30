@@ -1,7 +1,7 @@
 // Draws the boxes of a page with flesh, and knows which of them the mouse is on. A box glides from one state to the
 // next, and it can turn around on its way. There's no clock in here: the player says what time it is.
 import type { Dresser, Spot, Switch } from "#engine/flesh";
-import { isOff, isOn, type Part } from "#engine/given";
+import { isOff, isOn, isWrong, type Part } from "#engine/given";
 import { type Cell, isScroller } from "#engine/page";
 import type { Rect, Shapes } from "#engine/shape";
 import {
@@ -144,9 +144,12 @@ export class Tailor implements Dresser {
     if (!states || isOff(cell, part.given[at])) {
       return states?.off;
     }
-    // Whatever somebody has chosen stays like that, also under the mouse.
+    // Whatever somebody has chosen stays like that, also under the mouse. And so does what is wrong.
     if (isOn(cell, part.given[at])) {
       return states.on;
+    }
+    if (cell.box.kind === "field" && isWrong(part.given[at])) {
+      return states.wrong;
     }
     const isIt = (spot: Spot | undefined): boolean => spot?.part === part && spot.at === at;
     const [isOver, isHeld] = [this.hovered.some(isIt), isIt(this.held)];

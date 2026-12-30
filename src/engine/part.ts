@@ -228,7 +228,7 @@ class Drawing {
       this.covered(cell, picture);
       return;
     }
-    const { fill: own, edge, ink: flat } = colorsOf(part, cell);
+    const { fill: own, edge, ink: flat, line: thin } = colorsOf(part, cell);
     let ink = flat;
     if (box.kind === "toggle" && !holds) {
       ink = this.toggle(cell, flat);
@@ -237,7 +237,7 @@ class Drawing {
     } else {
       const fill = at === this.pressed && own === look.fill ? look.pressed : own;
       // The edge of what scrolls comes later, over its rows.
-      const line = isScroller(cell) ? 0 : look.line;
+      const line = isScroller(cell) ? 0 : thin;
       const { round, crossed: isCrossed } = look;
       const isDotted = pen.isDotted?.(cell) === true;
       this.slab(cell, this.rectOf(at), {

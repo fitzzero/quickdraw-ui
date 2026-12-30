@@ -56,6 +56,11 @@ export interface Colors {
   readonly off?: Off;
   /** It's the button or the link that somebody has chosen, such as the tab one is on. */
   readonly on?: Off;
+  /**
+   * Something is wrong with what somebody has typed there. Its edge is always thicker then, so nobody has to tell colors apart for
+   * that. Without a word about it, that edge has the color of an alarm, or of the words.
+   */
+  readonly wrong?: Off;
 }
 /** How one kind of box looks. */
 export interface Look extends Colors {
@@ -230,6 +235,8 @@ export interface More extends StateLook {
   readonly off?: OffLook;
   /** It's the button or the link that somebody has chosen, such as the place one is at. */
   readonly on?: StateLook;
+  /** Something is wrong with what somebody has typed there. Its edge is always thicker then. */
+  readonly wrong?: StateLook;
 }
 /** How one kind of box looks, with everything that a look can say. */
 export interface BoxLook extends Omit<Look, keyof Colors | "more">, More {
@@ -263,6 +270,7 @@ export interface DarkLook extends DarkState {
   readonly press?: DarkState;
   readonly off?: DarkState;
   readonly on?: DarkState;
+  readonly wrong?: DarkState;
 }
 type DarkState = Pick<StateLook, "fill" | "edge" | "ink" | "light">;
 
@@ -328,6 +336,8 @@ export interface Full {
   readonly pressed: Color;
   readonly off: Off;
   readonly on: Off;
+  /** With an edge that is so much thicker. */
+  readonly wrong: Off & { readonly line: number };
   /** Everything beyond flat colors, for each state that the box can be in. */
   readonly states?: States | undefined;
   /** So far its shadow or its light goes beyond it. */
@@ -352,11 +362,14 @@ export interface Settled {
   readonly glow: Shine;
   readonly rises?: number;
   readonly leans?: number;
+  /** How thick its edge is then, where that's another than at rest. */
+  readonly line?: number;
 }
 export interface States {
   readonly rest: Settled;
   readonly off: Settled;
   readonly on: Settled;
+  readonly wrong: Settled;
   /** Without them, it looks the same under the mouse or held down. */
   readonly hover?: Settled | undefined;
   readonly press?: Settled | undefined;
@@ -393,7 +406,7 @@ function looksOfKind({ kinds }: Skin, { box, holds }: Seen): readonly (Look | un
   return [plain, own && partOf(own, true)];
 }
 const COLORS: Record<keyof Colors | "more", 1> = {
-  ...{ fill: 1, edge: 1, ink: 1, pressed: 1, off: 1, on: 1 },
+  ...{ fill: 1, edge: 1, ink: 1, pressed: 1, off: 1, on: 1, wrong: 1 },
   more: 1,
 };
 /** Only the colors of a look, or everything but them. */
@@ -418,7 +431,7 @@ function looksOf(skin: Skin, seen: Seen): readonly Look[] {
 }
 
 /** Only these can stay open. They follow from the others, or nobody asks for them. */
-type Open = "pressed" | "off" | "on" | "more" | "marks";
+type Open = "pressed" | "off" | "on" | "wrong" | "more" | "marks";
 type Said = Required<Omit<Look, Open>> & Pick<Look, Open>;
 const PLAIN = {
   ...{ pad: 0, gap: 0, apart: 6, line: 0, round: 0, wide: 0, high: 0 },
@@ -452,6 +465,15 @@ function sortOf({ paper }: Skin, { box, holds, isBare, depth, isInLow, isInOver 
   return marks + 256 * Math.min(depth, paper.depths.length);
 }
 const bit = (is: boolean | undefined, value: number): number => (is ? value : 0);
+/** So thick the edge of a field is at least while something is wrong, and always thicker than at rest. */
+const WRONG = 2;
+const wrongOf = (
+  { fill, ink, line, wrong }: Omit<Said, "pad">,
+  { alarm = ink }: Paper,
+): Full["wrong"] => ({
+  ...(wrong ?? { fill, edge: alarm, ink }),
+  line: Math.max(WRONG, line + 1),
+});
 function newLook(skin: Skin, seen: Seen): Full {
   const { box, holds, depth } = seen;
   const { ink, depths, mark } = skin.paper;
@@ -478,6 +500,7 @@ function newLook(skin: Skin, seen: Seen): Full {
       fill: look.pressed ?? (isRow ? mark : look.fill),
       ...{ edge: look.edge, ink: look.ink },
     },
+    wrong: wrongOf(look, skin.paper),
   };
   return skin.flesh?.settle(full, looks, skin.paper, isRow) ?? full;
 }

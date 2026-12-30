@@ -1,11 +1,13 @@
 // The colors of a page as CSS, in two style sheets: what a browser always draws by itself, such as a cursor, and all others. While the
 // engine draws, the second one is off. Sizes and places are in css.ts, so nothing moves when it comes or goes.
-import { isUsed } from "#bones/tree";
+import { aboutTaking } from "#bones/takes";
+import { type Box, isUsed } from "#bones/tree";
 import {
   canBePressed,
   type Cell,
   hasOffInk,
   isFace,
+  isHollow,
   isRolling,
   isScroller,
   type Page,
@@ -13,7 +15,7 @@ import {
 import type { Color, Off, Skin } from "#skin/skin";
 import { css } from "#twin/color";
 import { cellsOf, hasFaces, sheetOf } from "#twin/css";
-import { hintOf, ITSELF, offOf } from "#twin/off";
+import { hintOf, ITSELF, offOf, wrongOf } from "#twin/off";
 import { CHOSEN, SHOWS } from "#twin/shown";
 
 const px = (size: number): string => `${size}px`;
@@ -21,6 +23,14 @@ const rule = (where: string, says: readonly string[]): string =>
   says.length === 0 ? "" : `${where}{${says.join(";")}}`;
 const edgeOf = (line: number, color: Color): string => `inset 0 0 0 ${px(line)} ${css(color)}`;
 
+/** By these, a field tells that a browser has filled it in, and that what stands there isn't from the browser any more. */
+export const [COMES, GOES] = ["qd-filled", "qd-open"] as const;
+const FILLED = [
+  ...[COMES, GOES].map((name) => `@keyframes ${name}{from{opacity:1}}`),
+  // A browser gives it a ground of its own, and no rule is stronger than that. But one can say that it takes long to get there.
+  `.qd :is(input,textarea):autofill{animation:${COMES} 1ms;transition:background-color 1ms 1e6s}`,
+  `.qd [data-filled]:not(:autofill){animation:${GOES} 1ms}`,
+];
 /** The ring around the focus, marked words, scroll bars, and the field that somebody types in. */
 export function hands(page: Page): string {
   const { paper, flesh } = page.skin;
@@ -33,6 +43,7 @@ export function hands(page: Page): string {
     rule(".qd::selection", marked),
     `@supports not (appearance:base-select){${rule(".qd ::selection", marked)}}`,
     rule(".qd :focus::placeholder", [`color:${css(paper.hint)}`]),
+    ...([...cellsOf(page)].some(([{ box }]) => canFill(box)) ? FILLED : []),
     // Below a dialog nobody can scroll, and the bar would shine through it, because it lies on the picture.
     // Phones hide it by themselves. There, this rule would only cost time. The color goes on to everything
     // inside. So without the second rule, every row would get another look as well.
@@ -60,10 +71,20 @@ function handsOf(cell: Cell): string {
   const off = `${me}${offOf(cell)}`;
   return (
     rule(me, [`color:${css(look.ink)}`, "text-shadow:none"]) +
+    (canFill(box) ? filledRule(cell) : "") +
     (hasOffInk(cell) ? rule(`${off},${hintOf(off, cell)}`, [`color:${css(look.off.ink)}`]) : "") +
     (isRolling(cell) ? rule(`.b${id}>.in`, bar) : "")
   );
 }
+
+/** Whether a browser may fill in a field. */
+const canFill = ({ takes }: Box): boolean =>
+  takes !== undefined && aboutTaking(takes).fills !== "off";
+/** Then it draws the words there as well, and they have the color that all others have. */
+const filledRule = (cell: Cell): string => {
+  const field = `.b${cell.id}${isHollow(cell) ? ">*" : ""}:autofill`;
+  return rule(field, [`-webkit-text-fill-color:${css(cell.look.ink)}`, "text-shadow:none"]);
+};
 
 // --- colors
 
@@ -145,18 +166,22 @@ const turnedRules = (me: string, cell: Cell): string => {
     )
   );
 };
-/** Nobody can use it. */
+/** Something is wrong with what stands there, or nobody can use it. */
 function offRules(me: string, cell: Cell): string {
   const { box, look } = cell;
   const off = `${me}${offOf(cell)}`;
   return (
+    (box.kind === "field" ? rule(`${me}${wrongOf(cell)}`, inState(cell, look.wrong)) : "") +
     rule(off, inState(cell, look.off)) +
     (box.kind === "field" && hasOffInk(cell)
       ? rule(hintOf(off, cell), [`color:${css(look.off.ink)}`])
       : "")
   );
 }
-const inState = ({ look: { line } }: Cell, { fill, edge, ink }: Off): string[] => [
+const inState = (
+  { look }: Cell,
+  { fill, edge, ink, line = look.line }: Off & { readonly line?: number },
+): string[] => [
   `background:${css(fill)}`,
   `color:${css(ink)}`,
   ...(line > 0 && edge % 256 > 0 ? [`box-shadow:${edgeOf(line, edge)}`] : []),

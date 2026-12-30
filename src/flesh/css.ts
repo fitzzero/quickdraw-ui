@@ -16,7 +16,7 @@ import {
   SWITCH,
 } from "#skin/skin";
 import { css } from "#twin/color";
-import { hintOf, ITSELF, offOf } from "#twin/off";
+import { hintOf, ITSELF, offOf, wrongOf } from "#twin/off";
 import { CHOSEN, SHOWS } from "#twin/shown";
 
 const WAYS = {
@@ -72,12 +72,10 @@ const shadowsOf = ({ glow, shadow }: Settled, { thick = 0 }: Made): readonly str
   ];
 };
 /** The edge as a shadow inside, which takes no room. */
-const lineOf = (look: Made, { edge }: Settled): readonly string[] =>
-  look.line === 0 || isRun(edge) || seenOf(edge) === 0
-    ? []
-    : [`inset 0 0 0 ${px(look.line)} ${css(edge)}`];
-const pictureOf = (look: Made, { edge }: Settled): readonly string[] =>
-  look.line > 0 && isRun(edge) ? [edgePicture(edge, look)] : [];
+const lineOf = (look: Made, { edge, line = look.line }: Settled): readonly string[] =>
+  line === 0 || isRun(edge) || seenOf(edge) === 0 ? [] : [`inset 0 0 0 ${px(line)} ${css(edge)}`];
+const pictureOf = (look: Made, { edge, line = look.line }: Settled): readonly string[] =>
+  line > 0 && isRun(edge) ? [edgePicture(edge, { ...look, line })] : [];
 
 /**
  * What another kind of look has more in a state: shadows that lie before all others, whatever else a box says then, and what
@@ -135,7 +133,7 @@ function statesOf(cell: Cell, states: States): readonly When[] {
   if (!isLive && !canBePressed(cell)) {
     return [];
   }
-  const { hover, press, both, on, off } = states;
+  const { hover, press, both, on, off, wrong } = states;
   const [me, ms] = [isLive ? "" : "[data-press]", states.ms[1]];
   const held = `${me}:active${holdsUsed && !isLive ? ITSELF : ""}`;
   // Whoever types into a field doesn't hold it down, and nobody chooses one.
@@ -145,6 +143,7 @@ function statesOf(cell: Cell, states: States): readonly When[] {
     { is: held, state: isField ? undefined : press, ms },
     { is: `${held}:hover`, state: isField ? undefined : both, ms, needsMouse: true },
     { is: isLive ? ON : CHOSEN, state: isField ? undefined : on },
+    { is: wrongOf(cell), state: isField ? wrong : undefined },
     { is: offOf(cell), state: isLive ? off : undefined },
   ];
 }

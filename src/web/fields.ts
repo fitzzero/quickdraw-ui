@@ -1,14 +1,17 @@
 // The fields of a page: what stands in them, and how high those get that grow with what somebody writes. Its tables belong to that,
 // because their columns are as wide as what is in them.
+import { isSecret } from "#bones/takes";
 import { type Part, typedIn } from "#engine/given";
 import { highWith } from "#engine/lines";
 import type { Cell } from "#engine/page";
 import { tableKit } from "#engine/table-kit";
-import type { Full, Letters } from "#skin/skin";
+import { COMES, GOES } from "#twin/colors";
 import { lying } from "#web/angles";
 import type { FieldElement } from "#web/focus";
 import type { Tables } from "#web/tables";
 import type { Spot, Twin } from "#web/twin";
+
+type Full = Cell["look"];
 
 export class Fields {
   /** The one in which somebody is putting a word together out of several keys, as in Japanese. */
@@ -32,6 +35,13 @@ export class Fields {
   elementAt(part: Part, at: number): FieldElement {
     const element = this.twin.elementAt(part, at);
     return (element.firstElementChild ?? element) as FieldElement;
+  }
+  /** A password never stands in the HTML. So it comes here, unless somebody has typed one already, or a browser has. */
+  begin(part: Part, { at, box }: Cell): void {
+    const value = isSecret(box.takes) ? valueOf(part, at) : "";
+    if (value !== "" && this.elementAt(part, at).value === "") {
+      this.elementAt(part, at).value = value;
+    }
   }
   /** Whether a field shows something else than what code gives, because somebody has just typed it. */
   isTyped({ part, at }: Spot): boolean {
@@ -67,6 +77,25 @@ export class Fields {
   rolled(target: EventTarget | null): Spot | undefined {
     const isSeen = target instanceof HTMLTextAreaElement && !target.matches(":focus");
     return isSeen ? this.twin.boxAt(target.parentElement) : undefined;
+  }
+
+  // --- those that a browser fills in
+
+  /**
+   * Whether it has filled in this one. Chrome does so as soon as the page is there, and shows what it knows, but tells no script about
+   * that before somebody has pressed anything. So such a field shows by itself what stands in there.
+   */
+  isFilled(field: FieldElement): boolean {
+    return field.matches((filled ??= CSS.supports("selector(:autofill)") ? FILLED[0] : FILLED[1]));
+  }
+  /** Something in a style sheet has begun to move. Says whether that's how it tells that a field is filled in, or isn't any more. */
+  hears(name: string, field: FieldElement): boolean {
+    const isIt = name === COMES || name === GOES;
+    if (isIt) {
+      // From here on, the sheet also says when it's over.
+      field.toggleAttribute("data-filled", name === COMES);
+    }
+    return isIt;
   }
 
   // --- those that grow
@@ -161,11 +190,14 @@ export class Fields {
     return (wide - padX * 2) / wideOf(field.placeholder, words);
   }
 }
+const FILLED = [":autofill", ":-webkit-autofill"] as const;
+let filled: string | undefined;
 /** So large are the letters of a hint, compared with those of its field. The style sheet asks for the same. */
 const HINT = "--hint";
 let pen: CanvasRenderingContext2D | null = null;
 /** How wide a line of these words is, as a browser measures it. */
-function wideOf(words: string, { font, size, weight, track = 0, caps }: Letters): number {
+function wideOf(words: string, letters: Full["words"]): number {
+  const { font, size, weight, track = 0, caps } = letters;
   pen ??= document.createElement("canvas").getContext("2d");
   if (!pen) {
     return 0;

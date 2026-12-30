@@ -37,10 +37,13 @@ export type {
   Part,
   Plain,
   PlainField,
+  PlainText,
   Says,
   SaysField,
+  SaysText,
   SaysTurned,
   SaysUsed,
   EmptyScreen,
+  TextWith,
   Worded,
 } from "#draw/words";

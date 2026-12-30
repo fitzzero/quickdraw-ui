@@ -67,9 +67,9 @@ function seen(within: In, box: Box, { written, path }: Where): Box {
   }
   const now = statesNow(tree, look.states, at);
   const isThere = (kid: Box): boolean => {
-    const { over, onlyIn } = whole(tree, kid);
-    const states = statesOf({ onlyIn });
-    const isOpen = over === undefined || look.open.includes(join(at, kid.name));
+    const own = whole(tree, kid);
+    const states = statesOf(own);
+    const isOpen = own.over === undefined || look.open.includes(join(at, kid.name));
     return states.length === 0 ? isOpen : states.every((one) => now.includes(one));
   };
   const inside = (partOf(tree, box).inside ?? []).filter(isThere).map((kid) => {

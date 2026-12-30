@@ -1,7 +1,15 @@
 // What code has to give to a drawing, for running code. The types in draw/needs.ts say the same
 // to the compiler, and a test holds the two together.
 import { find, whole } from "#bones/address";
-import { type Box, type Entry, type Kind, speaks, statesOf, type Tree } from "#bones/tree";
+import {
+  type Box,
+  type Entry,
+  isMistake,
+  type Kind,
+  speaks,
+  statesOf,
+  type Tree,
+} from "#bones/tree";
 
 /** A value that a box needs itself, under the name that `fill` gives it. */
 export type Own = "says" | "onPress" | "to" | "value" | "onType" | "on" | "onToggle";
@@ -107,7 +115,7 @@ function alone(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
     entry,
     box,
     // An arrow from a whole screen is no press. But a small one inside another page can be pressed.
-    own: entry.box.kind === "screen" ? [] : ownOf(box, isStart),
+    own: entry.box.kind === "screen" ? [] : ownOf(box, isStart, hasText(tree, entry)),
     states: [...states],
     isMaybe,
     ...(group && { group }),
@@ -138,11 +146,31 @@ const USED: Readonly<Partial<Record<Kind, readonly Own[]>>> = {
 };
 /**
  * Any other box can be pressed when an arrow starts from it. Words that aren't drawn come from code, and so do those that
- * are only an example.
+ * are only an example. What is wrong with a field, code says there. And one that has a text says what it's for by that.
  */
-function ownOf({ kind, words, example, disabled }: Box, isStart: boolean): readonly Own[] {
+function ownOf(box: Box, isStart: boolean, hasLabel: boolean): readonly Own[] {
+  const { kind, words, example, disabled } = box;
   const own = disabled ? [] : ((kind && USED[kind]) ?? (isStart ? ["onPress"] : []));
-  return speaks(kind) && (words === undefined || example) ? [...own, "says"] : own;
+  const isSaid = (words !== undefined && !example) || hasLabel || isMistake(box);
+  return speaks(kind) && !isSaid ? [...own, "says"] : own;
+}
+const labelled = new WeakMap<Tree, ReadonlySet<string>>();
+/** Whether a text is for this field or switch, such as its label. */
+function hasText(tree: Tree, { path }: Entry): boolean {
+  let texts = labelled.get(tree);
+  if (!texts) {
+    const all = new Set<string>();
+    const walk = (box: Box): void => {
+      if (box.for !== undefined && !isMistake(box)) {
+        all.add(box.for);
+      }
+      box.inside?.forEach(walk);
+    };
+    tree.boxes.forEach(walk);
+    labelled.set(tree, all);
+    texts = all;
+  }
+  return texts.has(path);
 }
 
 /** One that holds other boxes only puts them in order. */

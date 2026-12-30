@@ -28,7 +28,8 @@ it("leaves nothing open, and what isn't said is nothing", () => {
     seen({ kind: "button" }),
   );
   const rest = { fill: 0x10ff, edge: 0, ink: PAPER.ink, shadow: NOTHING, glow: NOTHING };
-  expect(states).toEqual({ rest, off: rest, on: rest, ms: [140, 70] });
+  const wrong = { ...rest, edge: PAPER.ink, line: 2 };
+  expect(states).toEqual({ rest, off: rest, on: rest, wrong, ms: [140, 70] });
 });
 
 it("lets the same words count more when they fit the box better", () => {

@@ -1,6 +1,15 @@
 // Writes a drawing as typed code, the way the formatter leaves it.
 import { short } from "#bones/address";
-import { type Box, entries, type Lines, type Side, statesOf, type Tree } from "#bones/tree";
+import {
+  type Box,
+  entries,
+  isMistake,
+  type Lines,
+  saidStates,
+  type Side,
+  type Tree,
+  WRONG,
+} from "#bones/tree";
 import { named } from "#code/names";
 
 const BESIDE: Readonly<Record<Side, string>> = {
@@ -50,10 +59,14 @@ function wayWord(box: Box, way: "row" | "column" | undefined): Word[] {
 function chainOf(box: Box, shorten: Shorten): Word[] {
   const way = box.row ? "row" : box.inside?.length ? "column" : undefined;
   const { near = [], turned } = box;
-  const over = box.over === undefined ? undefined : shorten(box.over);
+  const [over, field] = [box.over, box.for].map((path) =>
+    path === undefined ? undefined : shorten(path),
+  );
   return [
     startWord(box, way, shorten),
     ...flag(box.example, "example"),
+    ...fact(field, "for"),
+    ...fact(box.takes, "takes"),
     ...wayWord(box, way),
     ...flag(box.rest, "rest"),
     ...flag(box.many, "many"),
@@ -76,7 +89,11 @@ function chainOf(box: Box, shorten: Shorten): Word[] {
 
 const canBeStateKey = (state: string | undefined): state is string =>
   state !== undefined && !/^\d+$/.test(state) && !(state in {});
-const firstState = (box: Box): string | undefined => statesOf(box)[0];
+/** The state by which a box stands among others. That something is wrong with a field, each of its texts says by itself. */
+function firstState(box: Box): string | undefined {
+  const [first] = saidStates(box);
+  return first === WRONG && isMistake(box) ? undefined : first;
+}
 
 /** Whether everything inside is there only in a state, and those of one state stand together. */
 function inStates(kids: readonly Box[]): boolean {
@@ -189,7 +206,7 @@ export function writeCode(
     const kids = box.inside ?? [];
     const grouped = inStates(kids);
     const arrows = tree.arrows.filter((arrow) => arrow.from === paths.get(box));
-    const ownStates = statesOf(box).filter((one) => one !== state);
+    const ownStates = saidStates(box).filter((one) => one !== state);
     const chain = [
       ...chainOf(box, shorten),
       ...ownStates.map((one) => say("onlyIn", one)),

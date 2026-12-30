@@ -4,7 +4,16 @@
 import { entryAt, find, hasIn, partOf } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
 import { isPicture, type Sits, type Way } from "#bones/place";
-import { type Box, entries, type Entry, isPart, isUsed, type Side, type Tree } from "#bones/tree";
+import {
+  type Box,
+  entries,
+  type Entry,
+  isMistake,
+  isPart,
+  isUsed,
+  type Side,
+  type Tree,
+} from "#bones/tree";
 import { type Around, aroundIn, holdsIn, isKeeping, OUTSIDE } from "#engine/around";
 import { cellOf, fillsAcross, wholeList } from "#engine/cell";
 import { type Draft, keepRoom, letGrow } from "#engine/grow";
@@ -81,6 +90,10 @@ export interface Cell {
   readonly menus?: readonly Menu[];
   /** It's the only menu of its kind on the page, and a button names it. */
   readonly isMenu?: boolean;
+  /** For a text: the number of the field or the switch that it's for. */
+  readonly field?: number;
+  /** And for that one: the numbers of all texts for it, in their order. */
+  readonly texts?: readonly number[];
   /** What code gives to it, and in which object of `fill` that stands. */
   readonly needed?: Needed | undefined;
   readonly scope: number;
@@ -155,6 +168,8 @@ export interface Cells {
   readonly hasStanding: boolean;
   /** So far a shadow or light in there goes beyond it. A row that is out of sight can still be seen by that. */
   readonly reach: number;
+  /** Whether something in here can say what is wrong with a field, or in the rows of a list. */
+  readonly hasMistakes: boolean;
 }
 export interface Page extends Cells {
   /** The address of the screen. */
@@ -221,6 +236,13 @@ function listOf(book: Book, first: Box, code: Needed | undefined, around: Around
     stand(cells, node);
     tellButtons(book, nodes, cells, node, around.depth > 0);
   }
+  for (const { at, field } of nodes) {
+    const [text, own] = [cells[at], field && cells[field.at]];
+    if (text && own) {
+      text.field = own.at;
+      own.texts = [...(own.texts ?? []), at];
+    }
+  }
   return {
     cells,
     scopes: objects.map(({ up, key, node }) => ({ up, key, cell: node.at })),
@@ -229,6 +251,7 @@ function listOf(book: Book, first: Box, code: Needed | undefined, around: Around
     standing: standing.map(({ at }) => at),
     hasStanding: standing.length > 0 || cells.some(({ rows }) => rows?.hasStanding),
     reach: Math.max(...cells.map(({ look }) => look.reach ?? 0)),
+    hasMistakes: cells.some(({ box, rows }) => rows?.hasMistakes ?? isMistake(box)),
   };
 }
 /**
