@@ -39,11 +39,13 @@ export interface Needed {
   readonly isOptional: boolean;
   /** Why it has an object of its own. The other boxes share the one around them. */
   readonly group?: "rows" | "part" | "on top";
+  /** For a field: the drawing has words for what can be wrong with it. Code says as `wrong` that it is, and what. */
+  readonly canBeWrong?: true;
   /** What the boxes in its object need. */
   readonly inside: readonly Needed[];
 }
 
-const known = new WeakMap<Tree, Map<string, Needed>>();
+const worked = new WeakMap<Tree, Map<string, Needed>>();
 /** So many boxes are looked at, as on a page that is laid out. More are only there when a part shows a part, again and again. */
 const MOST = 20_000;
 /** How many of them are left. */
@@ -54,8 +56,8 @@ interface Room {
 /** What code gives to a screen, a row or a part, by its address. Worked out once a tree. */
 export function needs(tree: Tree, address: string): Needed {
   const entry = find(tree, address);
-  const before = known.get(tree) ?? new Map<string, Needed>();
-  known.set(tree, before);
+  const before = worked.get(tree) ?? new Map<string, Needed>();
+  worked.set(tree, before);
   const found = before.get(entry.path) ?? inObject(tree, entry, false, { left: MOST });
   before.set(entry.path, found);
   return found;
@@ -116,6 +118,7 @@ function alone(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
     box,
     // An arrow from a whole screen is no press. But a small one inside another page can be pressed.
     own: entry.box.kind === "screen" ? [] : ownOf(box, isStart, hasText(tree, entry)),
+    ...(textsIn(tree).wrong.has(entry.path) && { canBeWrong: true as const }),
     states: [...states],
     isMaybe,
     ...(group && { group }),
@@ -154,24 +157,29 @@ function ownOf(box: Box, isStart: boolean, hasLabel: boolean): readonly Own[] {
   const isSaid = (words !== undefined && !example) || hasLabel || isMistake(box);
   return speaks(kind) && !isSaid ? [...own, "says"] : own;
 }
-const labelled = new WeakMap<Tree, ReadonlySet<string>>();
-/** Whether a text is for this field or switch, such as its label. */
-function hasText(tree: Tree, { path }: Entry): boolean {
-  let texts = labelled.get(tree);
-  if (!texts) {
-    const all = new Set<string>();
-    const walk = (box: Box): void => {
-      if (box.for !== undefined && !isMistake(box)) {
-        all.add(box.for);
-      }
-      box.inside?.forEach(walk);
-    };
-    tree.boxes.forEach(walk);
-    labelled.set(tree, all);
-    texts = all;
-  }
-  return texts.has(path);
+/** The addresses of all fields and switches that have a text, such as a label, and of those that have one for what can be wrong. */
+interface Texts {
+  readonly said: ReadonlySet<string>;
+  readonly wrong: ReadonlySet<string>;
 }
+const known = new WeakMap<Tree, Texts>();
+function textsIn(tree: Tree): Texts {
+  const before = known.get(tree);
+  if (before) {
+    return before;
+  }
+  const [said, wrong] = [new Set<string>(), new Set<string>()];
+  const walk = (box: Box): void => {
+    if (box.for !== undefined) {
+      (isMistake(box) ? wrong : said).add(box.for);
+    }
+    box.inside?.forEach(walk);
+  };
+  tree.boxes.forEach(walk);
+  known.set(tree, { said, wrong });
+  return { said, wrong };
+}
+const hasText = (tree: Tree, { path }: Entry): boolean => textsIn(tree).said.has(path);
 
 /** One that holds other boxes only puts them in order. */
 const isPicture = ({ kind, inside = [] }: Box): boolean =>

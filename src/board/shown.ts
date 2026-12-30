@@ -4,13 +4,13 @@ import { isIn, join, nameIn, partAt } from "#bones/address";
 import { type Box, isMistake, packedStates, speaks, statesOf, type Tree, WRONG } from "#bones/tree";
 import type { Rect } from "#board/rect";
 import {
-  fieldWith,
   type Given,
   givenFor,
   hasState,
   isThereIn,
   NO_STATES,
   type States,
+  statesFrom,
 } from "#board/states";
 import { type Says, saysOf as saidIn, startOf } from "#engine/columns";
 import { isWrong, newPart, type Part } from "#engine/given";
@@ -124,18 +124,27 @@ function givenOn(tree: Tree, page: Page, states: States): (Given | undefined)[] 
       (inside[within] ??= []).push(box);
     }
   }
-  const given: (Given | undefined)[] = [];
-  for (const { at, texts = [] } of page.cells) {
-    const all = inside[at] ?? fieldWith(texts.map((one) => cellAt(page, one).box));
-    const shown = states.size > 0 ? states.get(writtenAt(at)) : undefined;
+  const givenTo = ({ at, within, texts = [] }: Cell): Given | undefined => {
+    const faults = statesFrom(texts.map((one) => cellAt(page, one).box));
+    const all = [...(inside[at] ?? []), ...faults];
+    // What is wrong with a field is said beside it, and not in the part that it can be.
+    const [path, home] = faults.length > 0 ? [pathIn, within] : [writtenAt, at];
+    const shown = states.size > 0 ? states.get(path(at)) : undefined;
     const own = shown || all.some(({ onlyIn }) => onlyIn) ? givenFor(all, shown) : undefined;
-    if (own) {
-      const isField = texts.length > 0 && hasState(own, WRONG);
-      given[at] = {
+    const isNow = own !== undefined && faults.length > 0 && hasState(own, WRONG);
+    return (
+      own && {
         ...own,
-        ...(isField && { wrong: true }),
-        ...(isAgain(page, at) && { isAgain: true }),
-      };
+        ...(isNow && { wrong: true }),
+        ...(isAgain(page, home) && { isAgain: true }),
+      }
+    );
+  };
+  const given: (Given | undefined)[] = [];
+  for (const cell of page.cells) {
+    const own = givenTo(cell);
+    if (own) {
+      given[cell.at] = own;
     }
   }
   return given;

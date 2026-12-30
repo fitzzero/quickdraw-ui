@@ -10,6 +10,8 @@ import { button, make, type Wants } from "#web/board/layer-parts";
 import { PlacesPart } from "#web/board/layer-places";
 import type { Popup } from "#web/board/popup";
 
+export type { Spots } from "#web/board/layer-places";
+
 /** A change, or only another state that one wants to look at. */
 export type Ask = Want | { readonly do: "look"; readonly at: string };
 /** What the editor asks for. */
@@ -46,6 +48,9 @@ export class Lines {
   readonly newLook: FieldPart;
   readonly sizes: readonly [wide: NumberPart, high: NumberPart];
   readonly count: CountPart;
+  /** For a field: what somebody types there, and the texts for it that nobody has drawn yet. */
+  readonly takes: ListPart;
+  readonly texts = { label: button("Add a label"), mistake: button("Add a mistake") };
   readonly screens: ChipsPart<Screen>;
   readonly places: PlacesPart;
   readonly fills = button("Fills its room");
@@ -92,6 +97,10 @@ export class Lines {
       );
     this.sizes = [number("W", "Wide", 0), number("H", "High", 1)];
     this.count = new CountPart(this.asks((to) => ({ do: "lines", to })));
+    this.takes = new ListPart("What somebody types there", popup);
+    for (const as of ["label", "mistake"] as const) {
+      this.texts[as].addEventListener("click", () => want({ do: "text", as }));
+    }
     this.screens = new ChipsPart(
       "Screen",
       "chips",
@@ -137,6 +146,8 @@ export class Lines {
       ["", make("hr")],
       ["size", line("Size", make("div", "sizes", wide.element, high.element))],
       ["lines", line("Lines", this.count.element)],
+      ["takes", line("Takes", this.takes.element)],
+      ["texts", line("Around it", make("div", "late", this.texts.label, this.texts.mistake))],
       ["screens", line("", this.screens.element)],
       ["places", line("Stands", stands)],
       ["flags", this.flags.element],

@@ -6,7 +6,7 @@ import { ownMoveOf } from "#board/since";
 import type { Change } from "#bones/act";
 import { around, entryAt, find, insideOf, isIn, join, whole } from "#bones/address";
 import { pointingInto } from "#bones/edit";
-import { canHaveLabel } from "#bones/fields";
+import { canHaveLabel, statesFrom } from "#bones/fields";
 import { cleaned } from "#bones/names";
 import {
   type Box,
@@ -21,6 +21,8 @@ import {
   WRONG,
 } from "#bones/tree";
 import { wayTo } from "#engine/nodes";
+
+export { statesFrom } from "#bones/fields";
 
 /** What somebody looks at in one box. */
 export interface Shown {
@@ -64,19 +66,15 @@ const boxAt = (tree: Tree, path: string): Box =>
   whole(tree, entryAt(tree, path)?.box ?? { name: "" });
 /** Whether a box lies on top of its page. Where it's a part used again, that part can say so. */
 export const isOnTop = (tree: Tree, path: string): boolean => boxAt(tree, path).over !== undefined;
-/** What is written in the box at this address, or what can be wrong with it when it's a field. */
+/** What is written in the box at this address. And when it's a field, what can be wrong with it. */
 function allIn(tree: Tree, path: string): readonly Box[] {
   const box = boxAt(tree, path);
-  return canHaveLabel(box)
-    ? fieldWith(pointingInto(tree, path).flatMap((one) => (one.box.for === path ? one.box : [])))
-    : insideOf(tree, box).map((one) => whole(tree, one));
+  const texts = canHaveLabel(box) ? pointingInto(tree, path) : [];
+  return [
+    ...insideOf(tree, box).map((one) => whole(tree, one)),
+    ...statesFrom(texts.flatMap((one) => (one.box.for === path ? one.box : []))),
+  ];
 }
-/**
- * These texts are for a field. It has one more state as soon as one of them says what is wrong with it, and that's an addition: the
- * field itself is always there.
- */
-export const fieldWith = (texts: readonly Box[]): readonly Box[] =>
-  texts.some(isMistake) ? [{ name: "" }, { name: "", onlyIn: WRONG }] : [];
 
 /** What takes room in there, and doesn't lie on top. */
 const solidIn = (all: readonly Box[]): readonly Box[] =>

@@ -11,6 +11,7 @@ import { hasContent, isAsTable, type Kid, type Laid, rectOf } from "#board/lay";
 import { other, size } from "#board/rect";
 import { placeFor } from "#board/size";
 
+export { sized } from "#board/adjust-size";
 export type Spot = "start" | "middle" | "end";
 type Cell = There["cell"];
 

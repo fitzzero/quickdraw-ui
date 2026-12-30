@@ -4,7 +4,16 @@ import { entryAt, fits, isIn, outerOf, seek, short } from "#bones/address";
 import { type Changed, withFacts } from "#bones/anew";
 import { onPage } from "#bones/on-page";
 import { isSecret } from "#bones/takes";
-import { type Box, type Entry, mostOf, packedStates, statesOf, type Tree } from "#bones/tree";
+import {
+  type Box,
+  type Entry,
+  isMistake,
+  mostOf,
+  packedStates,
+  statesOf,
+  type Tree,
+  WRONG,
+} from "#bones/tree";
 
 export const ONLY_TEXT = "only a text can be for a field or a switch";
 export const ONLY_TYPED = "only a field can say what it takes";
@@ -34,6 +43,13 @@ export function* wrongFields(box: Box): Generator<readonly [why: string, gone: C
  */
 export const forNobody = (box: Box): Box =>
   withFacts(box, { for: undefined, onlyIn: packedStates(statesOf(box)) });
+
+/**
+ * What a field can look like, said as if it held boxes that know states: with a text that says what is wrong with it, it has that
+ * state, and the field itself is always there. `texts` are those for it.
+ */
+export const statesFrom = (texts: readonly Box[]): readonly Box[] =>
+  texts.some(isMistake) ? [{ name: "" }, { name: "", onlyIn: WRONG }] : [];
 
 /** A box, and each part that it repeats. While somebody reads a drawing, that can still lead nowhere, or to itself. */
 function partsOf(tree: Tree, box: Box): readonly Box[] {
