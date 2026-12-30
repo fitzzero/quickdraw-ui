@@ -255,11 +255,11 @@ export class Player implements Stage {
     }
     return isComing;
   }
-  /** Something around the page has given it another shape. One still sees the same. */
-  private keep(): void {
+  /** Something around the page has given it another shape, or another font has come. One still sees the same. */
+  private keep(isOtherFont = false): void {
     this.twin.zoom = this.size.zoom;
     this.angles.tell(this.twin, this.size.wide);
-    this.twin.fields.fit();
+    this.twin.fields.fit(isOtherFont);
     this.atRest(() => {
       if (!this.arrive(true)) {
         this.arrival.rest.hold(this);
@@ -551,7 +551,7 @@ export class Player implements Stage {
     document.fonts.addEventListener("loadingdone", () => this.onFonts(), { signal });
   }
   private onFonts(): void {
-    this.keep();
+    this.keep(true);
     this.renew();
   }
   /** The HTML stays, and its style sheets know both sides already. */

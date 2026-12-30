@@ -12,6 +12,8 @@ const WORDS = `One line is one box.
              service, database, files, queue, job, external.
              on: a switch that is on, or the button or link of the page one is on, such as a tab.
              disabled: a button, link, field or switch that is there but can't be used
+             table: all rows in it line up, column by column. The first row that isn't many is its head.
+             A column is as wide as its head says (60 wide, or rest), or else as its widest words
  6 words     Save: button "Save changes" is what the screen says. "Save": button has it as its name too.
              Links, fields and switches say something as well: "Mute": switch.
              example: whatever only the app knows, such as a name, a number or a time. Who: text "Ada", example.

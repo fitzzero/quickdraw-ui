@@ -23,6 +23,11 @@ interface Called {
 interface Chosen extends Called {
   readonly says?: string;
   readonly on?: boolean;
+  /**
+   * For the head of a table: its rows are sorted by this column, from the smallest one down with `"up"`, or from the largest.
+   * It only says so. The app sorts them, and hands them on in that order.
+   */
+  readonly sorted?: "up" | "down" | undefined;
 }
 export type Button = Press | ({ readonly onPress: Press } & Chosen);
 /** Where it goes. */
@@ -253,7 +258,12 @@ type AloneOr<V, O, More> = [V] extends [never]
     : [Extract<V, string | Press>] extends [never]
       ? Flat<O & More>
       : V | Flat<O & More>;
-/** What one item needs. A row can always be pressed. */
+/** A row can always be pressed. And `on` says that it's the one that somebody has chosen, such as the one whose details one sees. */
+interface Pressable {
+  onPress?: Press;
+  on?: boolean;
+}
+/** What one item needs. */
 type Row<D, K, F, In> = RowOf<
   D,
   K,
@@ -262,7 +272,7 @@ type Row<D, K, F, In> = RowOf<
   Has<F, `over ${string}`> extends true ? Closing : Nothing
 >;
 type RowOf<D, K, F, In, More> = [Alone<K, F>] extends [never]
-  ? Flat<Values<D, In> & { onPress?: Press } & More> | Shown<K, F, { onPress?: Press } & More>
+  ? Flat<Values<D, In> & Pressable & More> | Shown<K, F, { onPress?: Press } & More>
   : Together<D, K, F, In, More>;
 
 type Last<P> = P extends `${string}.${infer R}` ? Last<R> : Text<P>;

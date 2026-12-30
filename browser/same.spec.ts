@@ -8,22 +8,30 @@ import { PATIENT } from "./waits";
 const PICTURES = 40;
 
 for (const [what, asked] of [
-  ["random screens", "screens=700&menus=0"],
+  ["random screens", "screens=700&menus=0&tables=0"],
   // Two of them have boxes that share the room in a list which opens at its end, and is as high as what is in it.
-  ["six more", "screens=6&from=2914&menus=0"],
+  ["six more", "screens=6&from=2914&menus=0&tables=0"],
   // Each in five windows, before somebody scrolls everything in it and after that.
-  ["200 random screens with a menu at any of their boxes", "screens=0&menus=200"],
+  ["200 random screens with a menu at any of their boxes", "screens=0&menus=200&tables=0"],
+  // Each by what the browser has measured, by our own layout alone, and as a build writes it, before its code comes.
+  ["300 random tables", "screens=0&menus=0&tables=300"],
+  ["150 random tables in letters twice as large", "screens=0&menus=0&tables=150&letters=2"],
   // Then boxes grow, and rows go on in new lines. The last ones have a list in a row, and beside it a column in the middle.
   [
     "300 random screens in letters a quarter larger, and one more",
-    "screens=300&also=978&menus=30&letters=1.25",
+    "screens=300&also=978&menus=30&tables=0&letters=1.25",
   ],
   [
     "300 random screens in letters twice as large, and three more",
-    "screens=300&also=347,978,1513&menus=30&letters=2",
+    "screens=300&also=347,978,1513&menus=30&tables=0&letters=2",
   ],
   // So large are they on an iPhone at most.
-  ["300 random screens in letters three times as large", "screens=300&menus=30&letters=3.1"],
+  [
+    "300 random screens in letters three times as large",
+    "screens=300&menus=30&tables=0&letters=3.1",
+  ],
+  ["100 random tables in letters a quarter larger", "screens=0&menus=0&tables=100&letters=1.25"],
+  ["100 random tables in letters three times as large", "screens=0&menus=0&tables=100&letters=3.1"],
 ] as const) {
   test(`both lay out ${what} the same way`, async ({ page, browserName }) => {
     await page.goto(`/same/index.html?${asked}`);
@@ -31,9 +39,11 @@ for (const [what, asked] of [
     await expect(result).toBeAttached(PATIENT);
     console.log(`${browserName}: ${await result.textContent()}`);
     expect(await result.getAttribute("data-different")).toBe("0");
-    // Nobody sees half a pixel. But on a screen with one pixel for each, the two agree to the hundredth.
+    // Nobody sees half a pixel. But on a screen with one pixel for each, the two agree to the hundredth. Firefox counts in 60ths,
+    // and with many columns that adds up.
     const worst = await result.getAttribute("data-worst");
-    expect(Number(await result.getAttribute("data-most")), worst ?? "").toBeLessThan(0.1);
+    const most = what.includes("tables") ? 0.2 : 0.1;
+    expect(Number(await result.getAttribute("data-most")), worst ?? "").toBeLessThan(most);
   });
 }
 

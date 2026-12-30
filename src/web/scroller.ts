@@ -1,5 +1,5 @@
 // A box that scrolls, across or down: how far, and what one sees at its beginning.
-import { isHanging } from "#engine/page";
+import { isHanging, isScroller, scrollWay } from "#engine/page";
 import { thingsIn } from "#engine/slip";
 import type { Twin } from "#web/twin";
 
@@ -50,7 +50,7 @@ export class Scroller {
     const { part, at = 0 } = twin.boxAt(view.parentElement) ?? {};
     const cell = part?.list.cells[at];
     [this.twin, this.view] = [twin, view];
-    this.isAcross = cell?.box.scrolls !== undefined && cell.along === 0;
+    this.isAcross = cell !== undefined && isScroller(cell) && scrollWay(cell) === 0;
     this.isHanging = cell !== undefined && isHanging(cell);
     const { padX = 0, padY = 0 } = cell?.look ?? {};
     this.room = this.isAcross ? padX : padY;

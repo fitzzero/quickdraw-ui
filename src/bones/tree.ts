@@ -76,6 +76,8 @@ export interface Facts {
   readonly example?: true;
   /** What is inside goes from left to right. Without it, from top to bottom. */
   readonly row?: true;
+  /** All rows in it line up, column by column. The first one that isn't one of many is its head. */
+  readonly table?: true;
   readonly wide?: number;
   readonly high?: number;
   /** How high a field is, for whoever writes in it. Without it, it's for one line, unless it's drawn higher than that. */

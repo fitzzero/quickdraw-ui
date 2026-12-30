@@ -5,6 +5,7 @@ import type { Way } from "#bones/place";
 import { type Cell, isHollow, isRolling, type Page } from "#engine/page";
 import { cellsOf, insideOf } from "#twin/css";
 import { mostAcross, sizeRule } from "#twin/room";
+import { wideOf } from "#twin/table";
 
 /** What a look means by a pixel is a sixteenth of this. */
 const USUAL = 16;
@@ -34,9 +35,11 @@ export function inLetters(page: Page, large: Page): string {
     }
     const [big, around, { cells }] = others[k] ?? [cell, undefined, page];
     // A row can't go on in a new line before its code comes. So a box only gets wider there when another one gives way.
-    const isInRow = around?.along === 0 && big.box.over === undefined;
+    // In a table it does, with all of its column.
+    const isInRow = around?.along === 0 && !around.lined && big.box.over === undefined;
     const isFree = !isInRow || cells.some(({ up, box }) => up === big.up && box.rest);
-    for (const says of [...(isFree ? wideIn(cell, big) : []), ...highIn(cell, big)]) {
+    const columns = columnsIn(cell, big);
+    for (const says of [...(isFree ? wideIn(cell, big) : []), ...highIn(cell, big), ...columns]) {
       add(me, says);
     }
   }
@@ -65,9 +68,19 @@ function sizeIn(cell: Cell, way: Way, other: number): readonly string[] {
   const drawn = cell.size[way];
   // Where the words stand one step further in, the box around them has the letters of the page.
   const own = hasLetters(cell) && !isHollow(cell) ? cell.look.words.size : USUAL;
-  return drawn < 0 || drawn === other
-    ? []
-    : [sizeRule(cell, way, `max(${drawn}px,${whole(drawn, own)})`)];
+  return drawn < 0 || drawn === other ? [] : [sizeRule(cell, way, largest(drawn, own))];
+}
+const largest = (drawn: number, own = USUAL): string => `max(${drawn}px,${whole(drawn, own)})`;
+/** The columns of a table that have a width in the drawing. All of its rows share one grid, so the table itself says it. */
+function columnsIn({ table }: Cell, { table: big }: Cell): readonly string[] {
+  const widthsOf = (one: Cell["table"]): readonly (readonly [Cell, number])[] =>
+    (one?.rows ?? []).flatMap(({ cells }) =>
+      cells.map((cell) => [cell, (cell.rows?.cells[0] ?? cell).size[0]] as const),
+    );
+  const others = widthsOf(big);
+  return widthsOf(table).flatMap(([cell, drawn], k) =>
+    drawn < 0 || drawn === others[k]?.[1] ? [] : [`${wideOf(cell.id)}:${largest(drawn)}`],
+  );
 }
 const wideIn = (cell: Cell, big: Cell): readonly string[] => [
   ...sizeIn(cell, 0, big.size[0]),

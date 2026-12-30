@@ -2,7 +2,9 @@
 // again would only be a second opinion.
 import type { Part } from "#engine/given";
 import type { Ruler } from "#engine/layout";
-import { scrollerOf } from "#engine/page";
+import { type Cell, scrollerOf } from "#engine/page";
+import { fontOf } from "#twin/css";
+import { barOf } from "#web/bar";
 import { inContext, RIGHT_TO_LEFT } from "#web/context";
 import { hasCursor } from "#web/focus";
 import type { Twin } from "#web/twin";
@@ -33,6 +35,8 @@ interface Known {
   readonly words: string;
   /** How wide they are in one piece. */
   wide?: number;
+  /** How wide the longest one of them is. */
+  word?: number;
   lines?: Lines;
   /** The room that they had when the browser broke them into these lines. */
   room?: number;
@@ -75,6 +79,7 @@ export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
     placeOf: (at) => flat(() => placeAt(twin, twin.part, at)),
     known: new WeakMap(),
     wide: (part, at) => (knownOf(part, at).wide ??= wideOf(part, at)),
+    word: (part, at) => (knownOf(part, at).word ??= longestWord(twin, part, at)),
     lines: (part, at, room) => {
       const known = knownOf(part, at);
       if (known.room !== undefined && known.room !== room) {
@@ -89,6 +94,7 @@ export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
       return list?.isLong ? list.count : (list?.rows ?? []);
     },
     bar: () => (bar ??= barOf(twin)),
+    columns: (part, at) => twin.fields.tables.measured(part, at),
     scrolled: (part, at) => twin.scrolledTo(part, at),
     stays: (part, at) => hasCursor(twin.root, twin.elementAt(part, at)),
   };
@@ -144,19 +150,17 @@ function inOnePiece(element: HTMLElement, zoom: number): readonly Line[] {
   style.cssText = before;
   return lines;
 }
-/** Not always a whole number, and `clientWidth` would round it. */
-function barOf(twin: Twin): number {
-  const [probe, inside] = [document.createElement("div"), document.createElement("div")];
-  probe.style.cssText =
-    "position:absolute;visibility:hidden;width:100px;height:9px;overflow:hidden auto;scrollbar-width:thin;scrollbar-gutter:stable";
-  inside.style.height = "1px";
-  probe.append(inside);
+/** The words stand in an element of their own for that, so nothing on the page moves meanwhile. */
+function longestWord(twin: Twin, part: Part, at: number): number {
+  const probe = document.createElement("span");
+  const { words } = (part.list.cells[at] as Cell).look;
+  probe.style.cssText = `position:absolute;visibility:hidden;width:min-content;white-space:pre-wrap;overflow-wrap:break-word;${fontOf(words)}`;
+  probe.textContent = part.words[at] ?? "";
   twin.root.append(probe);
-  const { width } = inside.getBoundingClientRect();
+  const { width } = probe.getBoundingClientRect();
   probe.remove();
-  return 100 - width / twin.zoom;
+  return width / twin.zoom;
 }
-
 /** Only made with the first line, because a server loads this file too, and has no document. */
 let range: Range | undefined;
 function rectsOf(node: Text, from: number, to: number): DOMRectList {

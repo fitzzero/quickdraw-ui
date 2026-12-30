@@ -1,6 +1,6 @@
 // How several boxes share some room: those that take the rest of it, and those that get smaller when there's too little.
-import { fine, gapsOf, isRest, type Node, slimmest, sum } from "#engine/laying";
-import { isHollow, isScroller, leastOf } from "#engine/page";
+import { fine, gapsOf, isRest, type Node, padsOf, slimmest, sum } from "#engine/laying";
+import { isHollow, leastOf, scrollsDown } from "#engine/page";
 
 const takesShare = (kid: Node): boolean => isRest(kid) || kid.cell.shrinks;
 const leastHigh = ({ cell, needed }: Node): number =>
@@ -19,16 +19,16 @@ export function heightsOf(node: Node, isEqual: boolean): readonly number[] {
     return kids.map((kid) => kid.high);
   }
   const leasts = kids.map((kid) => (takesShare(kid) ? leastHigh(kid) : kid.high));
-  const goal = high - cell.look.padY * 2 - gapsOf(node);
+  const goal = high - padsOf(cell, 1) - gapsOf(node);
   const rests = kids.filter(isRest);
   if (rests.length > 0 && !isEqual) {
-    if (isScroller(cell) || sum(kids.map((kid) => kid.high)) <= goal) {
+    if (scrollsDown(cell) || sum(kids.map((kid) => kid.high)) <= goal) {
       return growMore(kids, leasts, goal);
     }
   }
   const settled =
     isEqual && rests.length > 0 ? growEqual(kids, leasts, goal) : kids.map((k) => k.high);
-  return !isScroller(cell) && sum(settled) > goal
+  return !scrollsDown(cell) && sum(settled) > goal
     ? shrinkSome(kids, settled, leasts, goal)
     : settled;
 }
@@ -98,12 +98,22 @@ const shrinkSome = (
   start: readonly number[],
   leasts: readonly number[],
   goal: number,
+): readonly number[] =>
+  shrinkTo(
+    goal,
+    start,
+    leasts.map((least, k) => (takesShare(kids[k] as Node) ? least : (start[k] ?? 0))),
+    start.map((size, k) => Math.max(0, size - innerPad(kids[k] as Node))),
+  );
+/** Some sizes that are too much together. Each gives as much of that as its base says, but only down to its least. */
+export const shrinkTo = (
+  goal: number,
+  start: readonly number[],
+  leasts: readonly number[],
+  bases: readonly number[],
 ): readonly number[] => {
   const sizes = [...start];
-  const bases = start.map((size, k) => Math.max(0, size - innerPad(kids[k] as Node)));
-  const free = new Set(
-    kids.flatMap((kid, k) => (takesShare(kid) && (sizes[k] ?? 0) > (leasts[k] ?? 0) ? [k] : [])),
-  );
+  const free = new Set(start.flatMap((size, k) => (size > (leasts[k] ?? 0) ? [k] : [])));
   return settleShares(sizes, leasts, free, () => {
     const deficit = Math.max(0, sum(sizes) - goal);
     const total = sum([...free].map((k) => bases[k] ?? 0));

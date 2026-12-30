@@ -15,7 +15,7 @@ import { type Page, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 import { withoutNames } from "#skin/skin";
 import { contrast } from "#twin/contrast";
-import { colors } from "#twin/css";
+import { colors } from "#twin/colors";
 import office from "../../garden/office";
 import quickdraw from "../../garden/quickdraw";
 

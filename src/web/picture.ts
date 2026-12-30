@@ -165,7 +165,8 @@ export class Picture implements Scene {
    */
   draw(painter: WebPainter, now: Now, settle: () => void): boolean {
     const { pictures, twin, own, change, touched } = this;
-    if (this.isLaidOut) {
+    // A row that has just come can have made a column wider.
+    if (this.isLaidOut && !twin.fields.tables.hasMoved()) {
       // Something may have been scrolled, and an open menu goes along with its button.
       layOutStanding(twin.part, own.ruler);
     } else {

@@ -3,21 +3,12 @@
 import type { Filled } from "#draw/fill";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
 import { AT_REST, type OwnSketch, placesAny, sketchOf } from "#engine/sketch";
-import { isLong } from "#engine/list";
 import { type Cell, prepare } from "#engine/page";
 import { inDark, type Skin } from "#skin/skin";
-import {
-  FIRST,
-  firstOf,
-  frameHtml,
-  groupHtml,
-  highOf,
-  pageHtml,
-  rowHtml,
-  type RowsOf,
-  type Stills,
-} from "#twin/html";
+import { frameHtml, groupHtml, highOf } from "#twin/frame";
+import { type Ahead, pageHtml, rowHtml, type RowsOf } from "#twin/html";
 import { MADE, madeBy } from "#twin/made";
+import { FIRST, firstOf, indexOf, roomBefore } from "#twin/roles";
 import { type Sheet, sheetHtml, sheetsAhead } from "#twin/sheets";
 
 export interface Written {
@@ -35,17 +26,18 @@ export function write(filled: Filled, skin: Skin): Written {
   const part = newPart(page);
   take(part, values);
   const sheets = sheetsAhead(page, drawing, behind !== undefined);
-  const stills: Stills = (one, cell) => {
+  const still: Ahead["still"] = (one, cell) => {
     const isPage = one === part && cell.up < 0;
     const own = isPage ? (behind as OwnSketch | undefined) : sketchOf(one, cell);
-    const still = own ? stillOf(own, isPage ? part : cell, skin) : "";
-    return own && isPage ? still + groupHtml(own) : still;
+    const text = own ? stillOf(own, isPage ? part : cell, skin) : "";
+    return own && isPage ? text + groupHtml(own) : text;
   };
+  const ahead = { still, rowsAt: rowsOnce() };
   const made = ` ${MADE}="${madeBy(filled)}"`;
   return {
     head: sheets.map(({ rules, when, isColors }) => sheetHtml(rules, when, isColors)).join(""),
     sheets,
-    body: pageHtml(page, part, rowsWith(stills), stills).replace(/^<\w+/, (tag) => tag + made),
+    body: pageHtml(page, part, rowsWith(ahead), ahead).replace(/^<\w+/, (tag) => tag + made),
   };
 }
 /** Nobody knows yet how large a box is that no drawing says a size of, or a window. So it's drawn for this, and stretches. */
@@ -78,26 +70,43 @@ function stillOf(sketch: OwnSketch, home: Cell | Part, skin: Skin): string {
     })
     .join("");
 }
-const rowsWith = (stills: Stills): RowsOf => {
-  const rowsHtml: RowsOf = (list, part) => rowsIn(list, part, rowsHtml, stills);
+const rowsWith = (ahead: Ahead): RowsOf => {
+  const rowsHtml: RowsOf = (list, part) => {
+    const count = rowsOf(part, list)?.items?.length ?? 0;
+    const index = indexOf(part, list);
+    return ahead
+      .rowsAt(part, list)
+      .map((row, k) => {
+        const room = k === 0 ? roomBefore(list, row, count) : 0;
+        return rowHtml(row, rowsHtml, list, count, { room, index, ahead });
+      })
+      .join("");
+  };
   return rowsHtml;
 };
-function rowsIn(list: Cell, part: Part, rowsHtml: RowsOf, stills: Stills): string {
+/** The rows that the page has of each list. The player adds the others. A table wants to know all of them before it's written. */
+function rowsOnce(): Ahead["rowsAt"] {
+  const known = new WeakMap<Part, Map<number, readonly Part[]>>();
+  return (part, list) => {
+    const lists = known.get(part) ?? new Map<number, readonly Part[]>();
+    known.set(part, lists);
+    const rows = lists.get(list.at) ?? makeRows(part, list);
+    lists.set(list.at, rows);
+    return rows;
+  };
+}
+function makeRows(part: Part, list: Cell): readonly Part[] {
   const given = rowsOf(part, list);
-  if (!given?.items || !list.rows) {
-    return "";
+  const { rows } = list;
+  if (!given?.items || !rows || !part.isThere[list.at]) {
+    return [];
   }
   const { items, row, shared } = given;
-  const one = newPart(list.rows);
-  // The player adds the others.
   const from = firstOf(part.list, list, items.length);
-  const room = isLong(list, items.length) ? from * (list.pitch ?? 0) : 0;
-  return items
-    .slice(from, from + FIRST)
-    .map((item, k) => {
-      take(one, row(item as never, shared as never));
-      one.number = from + k;
-      return rowHtml(one, rowsHtml, list, items.length, k === 0 ? room : 0, stills);
-    })
-    .join("");
+  return items.slice(from, from + FIRST).map((item, k) => {
+    const one = newPart(rows);
+    take(one, row(item as never, shared as never));
+    one.number = from + k;
+    return one;
+  });
 }

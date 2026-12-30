@@ -2,7 +2,7 @@
 // a keyboard would have to walk through every row to get past them. A long list doesn't have all of its
 // rows, so here a row is found by its number.
 import { handsOf, type Part } from "#engine/given";
-import { MOST } from "#engine/list";
+import { type List, MOST } from "#engine/list";
 import { type Cell, isLifted } from "#engine/page";
 import { isUsed } from "#bones/tree";
 import { type Attributes, saidOf } from "#twin/html";
@@ -133,6 +133,30 @@ export function sightOf(list: Element, { root, zoom }: Twin): readonly [from: nu
     [top, bottom] = [Math.max(top, rect.top), Math.min(bottom, rect.bottom)];
   }
   return [(top - start) / zoom - 1, (bottom - start) / zoom + 1];
+}
+
+/** How much room there is above a row, for others that aren't there. */
+const rooms = new WeakMap<Part, number>();
+const pixels = (room: number): string => (room > 0 ? `${room}px` : "");
+/** What isn't there of a list is room. A screen reader has nothing to skip then, and a scroll bar is right. */
+export function makeRoom(
+  box: HTMLElement,
+  { rows, count, pitch }: List,
+  outsideOf: (row: Part) => HTMLElement | undefined,
+): void {
+  let number = 0;
+  for (const row of rows) {
+    const room = (row.number - number) * pitch;
+    if ((rooms.get(row) ?? 0) !== room) {
+      rooms.set(row, room);
+      (outsideOf(row) as HTMLElement).style.marginTop = pixels(room);
+    }
+    number = row.number + 1;
+  }
+  const below = pixels((count - number) * pitch);
+  if (box.style.paddingBottom !== below) {
+    box.style.paddingBottom = below;
+  }
 }
 
 /** Whoever goes on from something that nobody can use any more doesn't come back to it with Tab. */

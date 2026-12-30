@@ -1,0 +1,401 @@
+// A table as CSS. While no code runs, all of its rows share one grid, and the browser itself finds out how wide a column is.
+// In a page with many rows that takes longer than a picture may. So once code runs, each row is a grid of its own, and gets
+// its columns as numbers (src/web/columns.ts).
+//
+// Both have the same tracks, so nothing moves when the one takes over from the other. What is between two columns is a track
+// as well, and so is all the room beside them. So a column that isn't there takes no room, and no box needs a padding that
+// some browsers would count twice.
+import type { Sits } from "#bones/place";
+import { type Measured, type Says, saysOf, spanOf, startOf, tellersIn } from "#engine/columns";
+import type { Part } from "#engine/given";
+import { type Cell, type Cells, isHollow, isLifted, isScroller, scrollsDown } from "#engine/page";
+import { edgesOf, hasBar, NO_ROWS, standingIn, type Stood } from "#engine/table";
+
+const px = (size: number): string => `${size}px`;
+const rule = (where: string, ...says: readonly string[]): string => `${where}{${says.join(";")}}`;
+
+/** A table says this as long as its rows share one grid. */
+export const SHARES = "data-grid";
+/** The tracks of its columns, from the first one to the last. */
+export const TRACKS = "--qd-cols";
+/** So wide a table is inside at least. With less room, it scrolls to the side. */
+export const LEAST = "--qd-least";
+/** And so wide it is when nothing around it says how wide. */
+export const WANTS = "--qd-wants";
+/** How wide a scroll bar is. */
+export const BAR = "--qd-bar";
+/** How wide each box is that shares a column with others. While somebody asks how wide those want to be, it's `ASKED`. */
+export const SHARE = "--qd-share";
+export const ASKED = "minmax(min-content,1fr)";
+/** How many columns a list in a row has. */
+export const countOf = (list: number): string => `--qd-n${list}`;
+/** Which one of them a row of that list has. */
+export const NTH = "--qd-nth";
+/** How high all rows of a long list are together that aren't there yet. */
+export const BELOW = "--qd-below";
+/** How wide a column is by the drawing. With larger letters, that's more. */
+export const wideOf = (cell: number): string => `--qd-w${cell}`;
+
+// --- the tracks
+
+/** So many tracks stand before a box in a row of a table, without those beside all columns. */
+function tracksBefore({ column }: Cell): string {
+  const { nth = 0, lists = [] } = column ?? {};
+  return lists.length === 0
+    ? String(nth * 2)
+    : `2*(${[nth, ...lists.map((list) => `var(${countOf(list)},0)`)].join(" + ")})`;
+}
+/** Where a box stands in its row. `around` is that row, or a list in it. */
+export function placeInRow(cell: Cell, around: Cell): readonly string[] {
+  const { column, rows, id } = cell;
+  if (around.rows) {
+    return [`grid-area:1/calc(2*var(${NTH},0) + 1)`];
+  }
+  if (column?.isShared) {
+    return [];
+  }
+  const start = startIn(cell, around);
+  return [`grid-area:1/${start}${rows ? `/auto/span calc(2*var(${countOf(id)},1) - 1)` : ""}`];
+}
+const startIn = (cell: Cell, { lined }: Cell): string => {
+  const before = tracksBefore(cell);
+  const first = (lined?.steps.length ?? 0) + 1;
+  return /^\d+$/.test(before) ? String(first + Number(before)) : `calc(${before} + ${first})`;
+};
+/** The boxes of a row, those together that stand in one column. */
+export function slotsOf(list: Cells, row: Cell): readonly (readonly [Cell, ...Cell[]])[] {
+  const found = new Map<string, [Cell, ...Cell[]]>();
+  for (const kid of kidsOf(list, row)) {
+    const where = tracksBefore(kid);
+    const others = found.get(where);
+    if (others && kid.column?.isShared) {
+      others.push(kid);
+    } else {
+      found.set(kid.column?.isShared ? where : `${where} ${kid.id}`, [kid]);
+    }
+  }
+  return [...found.values()];
+}
+/** What several boxes of a row stand in that have one column. Those that are there share it. */
+export const sharedRules = (list: Cells, row: Cell): string =>
+  slotsOf(list, row)
+    .filter(([, ...others]) => others.length > 0)
+    .map(([first]) =>
+      rule(
+        `.c${first.id}`,
+        ...["display:grid", `grid:minmax(0,1fr)/auto-flow var(${SHARE},minmax(0,1fr))`],
+        `column-gap:${px(row.look.gap)}`,
+        `grid-area:1/${startIn(first, row)}`,
+      ),
+    )
+    .join("");
+
+/** How wide one of the columns is, as a track. */
+type Track = (nth: number) => string;
+/** What stands in `TRACKS`. A column in which nothing is at all has no room, and nothing before it. */
+function tracksOf(
+  isThere: readonly boolean[],
+  hasRest: boolean,
+  gap: number,
+  trackOf: Track,
+): string {
+  let isAfter = false;
+  const all = isThere.flatMap((is, nth) => {
+    const between = nth === 0 ? [] : [is && isAfter ? px(gap) : "0px"];
+    isAfter ||= is;
+    return [...between, is ? trackOf(nth) : "0px"];
+  });
+  // Where nothing takes the rest, it's left free behind the last column.
+  return [...all, hasRest ? "0px" : "minmax(0,1fr)"].join(" ");
+}
+/** The same in numbers, by what stands in these columns. */
+export function measuredTracks(
+  { most, least }: Measured,
+  says: readonly Says[],
+  gap: number,
+): string {
+  const isThere = most.map((size) => size >= 0);
+  return tracksOf(isThere, hasRestIn(says, isThere), gap, (nth) => {
+    const [said, from, to] = [says[nth], least[nth] ?? 0, most[nth] ?? 0];
+    return typeof said === "number"
+      ? px(said)
+      : `minmax(${px(from)},${said === "rest" ? "1fr" : px(Math.max(from, to))})`;
+  });
+}
+const hasRestIn = (says: readonly unknown[], isThere: readonly boolean[]): boolean =>
+  isThere.some((is, nth) => is && says[nth] === "rest");
+/** What a table says while its rows share one grid. Each number has a name, so that it can grow with the letters. */
+export function sharedStyle(part: Part, table: Cell, { counts, isThere }: Filled): string {
+  const [says, tellers] = [saysOf(part, table, counts), tellersIn(part, table, counts)];
+  const { gap } = table.table ?? NO_ROWS;
+  const tracks = tracksOf(isThere, hasRestIn(says, isThere), gap, (nth) => {
+    const said = says[nth];
+    return typeof said === "number"
+      ? `var(${wideOf(tellers[nth]?.id ?? 0)},${px(said)})`
+      : `minmax(min-content,${said === "rest" ? "1fr" : "max-content"})`;
+  });
+  return [`${TRACKS}:${tracks}`, ...countsStyle(counts)].join(";");
+}
+export const countsStyle = (counts: Measured["counts"]): readonly string[] =>
+  [...counts].map(([list, count]) => `${countOf(list)}:${count}`);
+
+// --- what is there
+
+/** The rows of a list, whoever has them. */
+export type RowsAt = (part: Part, list: Cell) => readonly Part[];
+/** A row of a table: its box, and the part that it's in. */
+export type Lined = readonly [part: Part, row: Cell];
+/** All rows of a table that are there, also those in other boxes. */
+export function* linedIn(part: Part, around: Cell, rowsAt: RowsAt): Generator<Lined> {
+  const { cells } = part.list;
+  for (let at = around.at + 1; at < around.end; at = cells[at]?.end ?? around.end) {
+    const cell = cells[at] as Cell;
+    if (part.isThere[at]) {
+      yield* linedAt(part, cell, rowsAt);
+    }
+  }
+}
+function* linedAt(part: Part, cell: Cell, rowsAt: RowsAt): Generator<Lined> {
+  const [first] = cell.rows?.cells ?? [];
+  if (cell.lined) {
+    yield [part, cell];
+  } else if (cell.isBetween) {
+    yield* linedIn(part, cell, rowsAt);
+  } else if (first?.lined ?? first?.isBetween) {
+    for (const row of rowsAt(part, cell)) {
+      yield* linedAt(row, first as Cell, rowsAt);
+    }
+  }
+}
+/** The boxes of a row that each have a column, or several. */
+export const kidsOf = ({ cells }: Cells, row: Cell): readonly Cell[] =>
+  cells.slice(row.at + 1, row.end).filter(({ up, column }) => up === row.at && column);
+
+/** How many columns each list has, and in which of all columns there is something. */
+export interface Filled extends Pick<Measured, "counts"> {
+  readonly isThere: readonly boolean[];
+}
+/** `known` says how many columns the lists have in the whole table. */
+export function filledBy(
+  rows: readonly Lined[],
+  rowsAt: RowsAt,
+  known?: Measured["counts"],
+): Filled {
+  const counts = known ?? countsIn(rows, rowsAt);
+  const isThere: boolean[] = [];
+  for (const [part, row] of rows) {
+    for (const kid of kidsOf(part.list, row).filter(({ at }) => part.isThere[at])) {
+      const start = startOf(kid, counts);
+      const own = kid.rows ? rowsAt(part, kid).length : spanOf(kid, counts);
+      for (let nth = start; nth < start + own; nth++) {
+        isThere[nth] = true;
+      }
+    }
+  }
+  return { counts, isThere: Array.from(isThere, (is) => is === true) };
+}
+function countsIn(rows: readonly Lined[], rowsAt: RowsAt): Measured["counts"] {
+  const counts = new Map<number, number>();
+  for (const [part, row] of rows) {
+    for (const kid of kidsOf(part.list, row).filter((one) => one.rows && part.isThere[one.at])) {
+      counts.set(kid.id, Math.max(counts.get(kid.id) ?? 0, rowsAt(part, kid).length));
+    }
+  }
+  return counts;
+}
+
+/** Before which boxes of a column there is all the room that is left. */
+export type SpacersOf = (list: Cells, around: Cell) => ReadonlySet<number>;
+/**
+ * Before any code runs, the rows of a table share one grid. What scrolls below its head then says that it takes all the room
+ * that is left.
+ */
+export function sharedIn(
+  part: Part,
+  cell: Cell,
+  spacersOf: SpacersOf,
+  rowsAt: RowsAt,
+): Readonly<Record<string, string | undefined>> {
+  if (cell.isBetween && !isScroller(cell)) {
+    return { style: heightsIn(part, cell, spacersOf, rowsAt) };
+  }
+  if (!cell.table) {
+    return {};
+  }
+  const rows = [...linedIn(part, cell, rowsAt)];
+  return rows.length === 0
+    ? {}
+    : { [SHARES]: "", style: sharedStyle(part, cell, filledBy(rows, rowsAt)) };
+}
+/**
+ * How high the boxes in one of a table's are in such a grid. One of them can take the rest, or stand at the end of it, or give way
+ * when there is too little.
+ */
+export function heightsIn(
+  part: Part,
+  around: Cell,
+  spacersOf: SpacersOf,
+  rowsAt: RowsAt,
+): string | undefined {
+  const { list, isThere } = part;
+  const spacers = spacersOf(list, around);
+  const kids = list.cells
+    .slice(around.at + 1, around.end)
+    .filter((kid) => kid.up === around.at && isThere[kid.at] && !isLifted(kid));
+  const hasRest = kids.some(({ box }) => box.rest);
+  // What scrolls is as high as what is in it, so nothing in there has too little room.
+  const isTight = !isScroller(around) || !scrollsDown(around);
+  const tracks = kids.map(({ at, box, shrinks, rows }) => {
+    const isOpen = hasRest ? box.rest === true : spacers.has(at) && !rows;
+    const count = rows ? Math.max(1, rowsAt(part, list.cells[at] as Cell).length) : 1;
+    const own = count > 1 ? `repeat(${count},${WHOLE})` : WHOLE;
+    return isOpen ? "1fr" : shrinks && isTight ? "auto" : own;
+  });
+  return tracks.every((track) => track.endsWith(WHOLE) || track.endsWith(`${WHOLE})`))
+    ? undefined
+    : `grid-template-rows:${tracks.join(" ")}`;
+}
+const WHOLE = "max-content";
+
+// --- the rules
+
+/** Between which lines of the shared grid a box stands. Both count from the outside in, and begin with 1. */
+type Lines = readonly [from: number, to: number];
+
+/** All that only the whole table knows. Its other rules are those of every box. */
+export function tableRules({ cells }: Cells, table: Cell): string {
+  const all = [...standingIn(cells, table)];
+  const { before, after } = table.table ?? NO_ROWS;
+  const lefts = edgesOf(before, ...all.map(({ left }) => left));
+  const rights = edgesOf(after, ...all.map(({ right }) => right));
+  const scroller = all.find(({ cell }) => hasBar(cell));
+  const bar = scroller && barAt(all, scroller);
+  const linesOf = ({ left, right, bars }: Stood): Lines => {
+    const isInside = bar !== undefined && (bars > 0 || right > bar);
+    return [lefts.indexOf(left) + 1, rights.indexOf(right) + (isInside ? 2 : 1)];
+  };
+  const found = new Map<Cell, Lines>([[table, OUTSIDE]]);
+  const shares = `.b${table.id}[${SHARES}]`;
+  const rules = all.map((one) => {
+    const around = found.get(one.around) ?? OUTSIDE;
+    const own = linesOf(one);
+    // What scrolls below the head is as wide as all of the box around it.
+    found.set(one.cell, one.cell.isBelow ? around : own);
+    const place = `grid-column:${own[0] - around[0] + 1}/${around[1] - own[1] - 1}`;
+    // Only one of them has a track. In such a box, others can scroll as well, but then nobody sees two bars side by side.
+    const isAtBar = hasBar(one.cell) && one.bars === 0 && barAt(all, one) === bar;
+    return placeRules(shares, one, place, isAtBar);
+  });
+  // From the last column to the edge of the table. The bar has a track as well, and that is as wide as it is.
+  const behind = [...rights.entries()]
+    .reverse()
+    .flatMap(([k, right]) => [
+      ...(right === bar ? ["max-content"] : []),
+      ...(k > 0 ? [px(right - (rights[k - 1] ?? 0))] : []),
+    ]);
+  const steps = lefts.slice(1).map((left, k) => px(left - (lefts[k] ?? 0)));
+  const inside = `.b${table.id}>.w>.in`;
+  return [
+    rule(inside, `min-width:max(100%,var(${LEAST},0px))`),
+    rule(
+      `.b${table.id}>.w::before`,
+      ...['content:""', "display:block", `width:var(${WANTS},0px)`, "max-width:100%"],
+    ),
+    // By this, the longest word counts for how narrow a column can get, and not only a letter of it.
+    rule(`.b${table.id} :is(h1,h2,p,span,button,a)`, "overflow-wrap:break-word"),
+    rule(
+      `${shares}>.w>.in`,
+      ...grid(table),
+      `grid-template-columns:${[...steps, `var(${TRACKS})`, ...behind].join(" ")}`,
+      "min-width:min-content",
+    ),
+    rule(shares, `${SHARE}:${ASKED}`),
+    noSpacers(`${shares}>.w>.in`),
+    ...rules,
+  ].join("");
+}
+const OUTSIDE: Lines = [1, 1];
+/** In a grid, each of these would be a row of its own. So the box behind it has all the room that is left, and stands at the end. */
+const noSpacers = (around: string): string =>
+  rule(`${around}>.s`, "display:none") +
+  rule(`${around}>.s+*`, "align-self:end") +
+  rule(`${around}>.s+:has(+.s)`, "align-self:center");
+/** How far from the edge of the table a box scrolls, so that a bar stands there. */
+function barAt(all: readonly Stood[], { cell, around, right }: Stood): number {
+  return cell.isBelow ? (all.find((one) => one.cell === around)?.right ?? 0) : right;
+}
+const grid = ({ look }: Cell): readonly string[] => [
+  // With "auto", a browser would only keep the least height of a button, and not all of its lines.
+  ...["display:grid", "grid-auto-rows:max-content", "align-content:start"],
+  `gap:${px(look.gap)} 0`,
+];
+/** How the boxes in a row of a table follow each other. It has as many tracks before its columns as all of them together. */
+export function flowInRow({ look: { padY }, lined }: Cell): readonly string[] {
+  const { steps = [], after = 0, bars = 0 } = lined ?? {};
+  // Beside a row that doesn't scroll with the others, as much room is free as their bar takes.
+  const bar = bars > 0 ? `calc(${bars}*var(${BAR},0px))` : "0";
+  return [
+    `display:grid;grid:minmax(0,1fr)/${[...steps.map(px), `var(${TRACKS},)`, px(after)].join(" ")}`,
+    `padding:${px(padY)} ${bar} ${px(padY)} 0`,
+    // The table says how wide it wants to be. So no browser has to add that up in every row.
+    "contain:inline-size",
+  ];
+}
+const SUBGRID = "grid-template-columns:subgrid";
+/**
+ * One of its boxes while all rows share one grid. `place` says between which lines of the box around it. And with `isAtBar`, its
+ * scroll bar stands in the track for that.
+ */
+function placeRules(shares: string, { cell, of }: Stood, place: string, isAtBar: boolean): string {
+  const me = `${shares} .b${cell.id}`;
+  const list = of ? listRules(`${shares} .b${of.id}`, of) : "";
+  const { padY } = cell.look;
+  const { foot = 0 } = cell;
+  if (cell.lined) {
+    return list + rule(me, place, SUBGRID, "contain:none");
+  }
+  if (!cell.isBetween) {
+    return list + rule(me, place, `justify-self:${ACROSS[cell.sits[0]]}`, "align-self:auto");
+  }
+  if (!isScroller(cell)) {
+    const inside = isHollow(cell) ? `${me}>.in` : me;
+    return [
+      ...[list, rule(me, place, ...grid(cell), SUBGRID, `padding:${px(padY)} 0`)],
+      ...[inside === me ? "" : rule(inside, "display:contents"), noSpacers(inside)],
+    ].join("");
+  }
+  const view = `${me}>.${cell.box.scrolls ? "v" : "w"}`;
+  return [
+    list,
+    cell.isBelow
+      ? rule(me, "display:contents")
+      : rule(me, place, "display:grid", SUBGRID, "padding:0"),
+    rule(
+      view,
+      ...["grid-column:1/-1", ...grid(cell), SUBGRID, "min-height:0"],
+      `padding:${px(padY)} 0 ${px(padY + foot)}`,
+      ...(cell.isBelow ? [`margin:${px(-padY)} 0 ${px(-padY - foot)}`] : []),
+      // Safari would lose the columns without a bar that is always there.
+      "overflow:hidden scroll",
+    ),
+    ...(isAtBar ? [rule(`${view}::after`, 'content:""', "grid-area:1/-2/2/-1")] : []),
+    rule(`${view}>.in`, "display:contents"),
+    noSpacers(`${view}>.in`),
+  ].join("");
+}
+/** A long list has only its first rows, and room for all others. And one without any still stands between two others. */
+const listRules = (me: string, { look, pitch }: Cell): string =>
+  rule(`${me}:not(:empty),${me}>.r`, "display:contents") +
+  (pitch === undefined
+    ? ""
+    : rule(
+        `${me}[style]::after`,
+        ...['content:""', "grid-column:1/-1", `margin-top:${px(-look.gap)}`],
+        `height:var(${BELOW},0px)`,
+      ));
+export const ACROSS: Readonly<Record<Sits, string>> = {
+  fill: "stretch",
+  start: "start",
+  middle: "center",
+  end: "end",
+};

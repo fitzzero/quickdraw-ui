@@ -3,7 +3,7 @@
 // on its way.
 import { HERE, type Part, rectOf } from "#engine/given";
 import type { Id } from "#engine/list";
-import { type Cell, type Cells, scrollerOf } from "#engine/page";
+import { type Cell, type Cells, scrollerOf, scrollWay } from "#engine/page";
 import type { Rect } from "#engine/shape";
 import { calledIn, type Host, type Rows, type SketchRoom, type Stage } from "#engine/sketch";
 import { homeOf, isWithin } from "#sketch/seats";
@@ -138,8 +138,7 @@ function seenIn(stage: Stage, part: Part, at: number): readonly [x: number, y: n
   const around = ({ place }: Cell): Cell | undefined => scrollerOf(list, place);
   for (let one = around(list.cells[at] as Cell); one; one = around(one)) {
     const by = stage.scrolledTo(part, one.at);
-    // What lies on top without a scroller in it scrolls as a whole, and always down.
-    if (one.box.scrolls !== undefined && one.along === 0) {
+    if (scrollWay(one) === 0) {
       x -= by;
     } else {
       y -= by;

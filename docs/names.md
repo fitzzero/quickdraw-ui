@@ -136,6 +136,7 @@ What an app can import, and through which door. The door is what stands behind t
 /draw       SaysUsed        type
 /draw       screen          function
 /draw       service         function
+/draw       table           function
 /draw       text            function
 /draw       title           function
 /draw       toggle          function

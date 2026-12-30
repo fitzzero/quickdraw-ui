@@ -196,6 +196,71 @@ export function randomMenu(seed: number, hasLists = false): Tree {
 }
 
 /**
+ * A page with a table on it, wherever that is. It has a head or none, rows that are always there and lists of them, in boxes
+ * around some of them or not. In a row stands anything, also a list whose rows are columns.
+ */
+export function randomTable(seed: number): Tree {
+  const dice = new Dice(seed + 3_000_000, false);
+  let count = 0;
+  const cellIn = (row: Box, isMany = dice.is(0.12)): Box => {
+    const { rest, onlyIn, ...box } = dice.boxIn(row, dice.is(0.75) ? 4 : 3);
+    const isRest = rest && box.wide === undefined;
+    return {
+      ...{ ...box, name: `C${count++}` },
+      ...(isRest && { rest }),
+      ...(isMany ? { many: true as const } : onlyIn !== undefined && { onlyIn }),
+    };
+  };
+  const rowOf = (facts: Partial<Box> = {}): Box => {
+    const number = count++;
+    const row: Box = {
+      name: dice.is(0.3) ? `Row ${number}` : `R${number}`,
+      ...{ row: true, ...facts },
+      ...(dice.is(0.25) && { high: 30 + dice.upTo(60) }),
+      ...(dice.is(0.2) && { onlyIn: dice.one(["one", "two"]) }),
+    };
+    return { ...row, inside: dice.list(1, 6, () => cellIn(row)) };
+  };
+  const many = { many: true as const };
+  const rowsOf = (depth: number): readonly Box[] => {
+    const head = dice.is(0.7) ? [rowOf()] : [];
+    const others = dice.list(1, 2, () => {
+      if (depth < 2 && dice.is(0.25)) {
+        const number = count++;
+        const name = dice.is(0.5) ? `Column ${number}` : `G${number}`;
+        const how = dice.is(0.3) ? many : dice.is(0.3) ? scrollsBy(number) : {};
+        const state = dice.is(0.3) && !("many" in how) && { onlyIn: dice.one(["one", "two"]) };
+        return { name, ...how, ...state, inside: rowsOf(depth + 1) };
+      }
+      return rowOf(dice.is(0.75) ? many : {});
+    });
+    const words = dice.is(0.25) ? [dice.box(4)].map(({ rest: _rest, ...box }) => box) : [];
+    return dice.is(0.5) ? [...words, ...head, ...others] : [...head, ...others, ...words];
+  };
+  const page: Box = { name: "Page", kind: "screen", ...(dice.is(0.25) && { row: true as const }) };
+  const isOnTop = dice.is(0.15);
+  const { rest = dice.is(0.4) || undefined, onlyIn: _onlyIn, ...about } = dice.box(4);
+  const place = isOnTop
+    ? { over: "Page", ...(about.at && { at: about.at }) }
+    : rest
+      ? { rest: true as const }
+      : { ...(about.at && { at: about.at }) };
+  const table: Box = {
+    name: "Runs",
+    ...{ table: true, ...place },
+    ...(dice.is(0.5) && scrollsBy(seed)),
+    ...(!rest && dice.is(0.2) && { wide: 120 + dice.upTo(400) }),
+    ...(!rest && dice.is(0.2) && { high: 100 + dice.upTo(300) }),
+    inside: rowsOf(0),
+  };
+  const others = dice.list(0, 3, () => dice.boxIn(page, 3));
+  const inside = isOnTop ? [...others, table] : dice.shuffled([...others, table]);
+  const { tree, wrong } = resolve({ boxes: [{ ...page, inside }], arrows: [] });
+  // Two boxes with one name, or the rest beside a size: whatever can't be is gone by now.
+  return wrong.length > 0 ? resolve(tree).tree : tree;
+}
+
+/**
  * The same page, but it scrolls, and so does every box in it that takes the rest. Nobody can draw that. But whoever tries a
  * page in a low window gets it.
  */
@@ -259,6 +324,26 @@ export function randomValues(tree: Tree, screen: string, seed: number): unknown 
     return { items, shared: undefined, row: () => all(needed) };
   };
   return all(needs(tree, screen));
+}
+
+/** The same values, but each row says the same whenever somebody asks. So two can make a page of them. */
+export function steady(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(steady);
+  }
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+  const { row, ...others } = value as { readonly row?: (...all: unknown[]) => unknown };
+  const known = new Map<unknown, unknown>();
+  const own = Object.fromEntries(Object.entries(others).map(([name, one]) => [name, steady(one)]));
+  const rowOnce = (item: unknown, ...all: unknown[]): unknown => {
+    if (!known.has(item)) {
+      known.set(item, steady(row?.(item, ...all)));
+    }
+    return known.get(item);
+  };
+  return row ? { ...value, row: rowOnce } : own;
 }
 
 /** The same page, but code gives something to each picture as well, and always the same to one with the same address. */

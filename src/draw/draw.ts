@@ -169,6 +169,11 @@ export const box: Plain<"box"> = start({});
 export const row: Holder<"row"> = start({ row: true }, true);
 /** A box that holds others, from top to bottom. */
 export const column: Holder<"column"> = start({}, true);
+/**
+ * A box that holds rows, and all of them line up, column by column. The first one that isn't one of many is its head: that
+ * says how wide a column is.
+ */
+export const table: Holder<"table"> = start({ table: true }, true);
 /** A page. What is inside goes from top to bottom, unless it says `row`. */
 export const screen: EmptyScreen = start({ kind: "screen" }, true);
 

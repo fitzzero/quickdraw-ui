@@ -63,6 +63,7 @@ export function layPage(tree: Tree, screen: string, room: Room, fixed: Fixed = {
   const ruler: Ruler = {
     wide: (one, at) => wide(one.words[at]),
     lines: (one, at, most) => Math.max(1, Math.ceil(wide(one.words[at]) / Math.max(1, most))),
+    word: (one, at) => Math.max(...(one.words[at] ?? "").split(" ").map(wide)),
     rows: rowsAt,
     bar: () => BAR,
     typed: (one, at) => typed[one.list.cells[at]?.box.name ?? ""] ?? 0,
