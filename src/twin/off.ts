@@ -1,7 +1,7 @@
 // When nobody can use a box, or something is wrong with it, as a selector: for the style sheets of the twin, and for those of a look.
 import { type Cell, isHollow } from "#engine/page";
 
-/** A field says it in two ways, because one that code has turned off keeps the focus (`WAITING` in src/twin/html.ts). */
+/** A field says it in two ways, because one that code has turned off keeps the focus (`WAITING` in src/twin/says.ts). */
 const FIELD = ":is(:disabled,[aria-disabled=true])";
 /** This goes behind the selector of the box. A field can stand one step inside of its box. */
 export function offOf(cell: Cell): string {

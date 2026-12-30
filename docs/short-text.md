@@ -68,7 +68,7 @@ One line is one box.
              it's a hint, or what is wrong with it: Mistake: text "That's no address", for Email, only in wrong.
              Such a text can be for a switch, too.
              takes email: what somebody types there. Also: password, new password, code, name, phone, number, web address,
-             search, and the parts of an address. "Email": field, takes email.
+             search, and the parts of an address: street, postcode, city, region, country. "Email": field, takes email.
              A phone shows the right keys for it, and the browser can fill it in
 A name has no . : , or quotes in it and is used once among neighbors. Where it fits two boxes, use the address.
 If one of the two is inside the other, the name alone means the outer one.
@@ -97,6 +97,8 @@ add Save -> Confirm: closes                       if it's there already, it says
 ```
 
 **They're read kindly.** `box` for a plain box, a comma in place of the first colon, `64px high`, `at bottom`, quotes around a name and a list with numbers all do no harm. What nobody understands is left out, and the answer names it: ``line 3: I don't know `red`, so it's left out``. An address that fits no box, or two, is never guessed.
+
+**A new text for a field needs no place.** `add Mistake: text "That's no address", for Email, only in wrong` goes below that field. Its first text is the label and goes above it, unless it says what is wrong, and every other one below.
 
 **A name can hold an arrow or curly quotes,** and it comes back as somebody has written it. So that nobody takes those for anything else, the text has them in quotes: `Checkout "→" Paid: screen`. A line that changes such a box does without them, so an agent can say the name as it reads it in a sentence: `remove Checkout → Paid`. Between two boxes called `Checkout` and `Paid`, that's still an arrow.
 

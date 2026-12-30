@@ -199,6 +199,49 @@ describe("a change", () => {
     expect(wrong).toEqual([]);
     expect(find(tree, "Group.Email label").box.for).toBe("Join.Group.Email");
   });
+  it("puts a new text at its field when the line says no place: a label above it, all others below", () => {
+    const page = `Join: screen
+  Row: row
+    Email: field "x"
+    "Look": button
+  Guest: row, many
+    Phone: field
+`;
+    const after = (...lines: readonly string[]): string => {
+      const { tree, wrong } = change(read(page), lines.join("\n"));
+      expect(wrong).toEqual([]);
+      return writeText(tree);
+    };
+    // There's no room for it in a row, unless that's one of many.
+    expect(
+      after(
+        `add Mistake: text "No", for Email, only in wrong`,
+        `add Label: text "Mail", for Email`,
+        `add Hint: text "Nobody sees it", for Email`,
+        `add Wrong: text "No", for Phone, only in wrong`,
+      ),
+    ).toBe(`Join: screen
+  Label: text "Mail", for Email
+  Row: row
+    Email: field "x"
+    "Look": button
+  Hint: text "Nobody sees it", for Email
+  Mistake: text "No", for Email, only in wrong
+  Guest: row, many
+    Phone: field
+    Wrong: text "No", for Phone, only in wrong
+`);
+    // Whoever says a place gets that one.
+    expect(after(`add Join.Label: text "Mail", for Email`)).toMatch(/Phone: field\n {2}Label/);
+    expect(after(`add Label: text "Mail", for Email, after Guest`)).toMatch(
+      /Phone: field\n {2}Label/,
+    );
+    // And whoever means no field hears that, as before.
+    const { wrong } = change(read(page), 'add Label: text "Mail", for Fax');
+    expect(wrong.map(({ what }) => what)).toEqual([
+      expect.stringContaining('`for Fax` is left out: no box is called "Fax"'),
+    ]);
+  });
   it("lets the texts follow a field that gets another name or goes elsewhere", () => {
     const { tree } = change(read(`${FORM}Card\n`), "rename Email: Mail\nmove Mail: into Card");
     expect(find(tree, "Email label").box.for).toBe("Card.Mail");

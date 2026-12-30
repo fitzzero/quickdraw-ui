@@ -17,6 +17,7 @@ import { type ChangedTree, change as changeByData, inTurn } from "#bones/change"
 import { withKnownNames } from "#bones/line-names";
 import {
   arrowLine,
+  besideField,
   canonicalVerb,
   IS_CHANGE,
   isOwnLine,
@@ -267,11 +268,14 @@ function add(line: Line): Step | undefined {
   const own = named(name, together(readPieces(on, fail)));
   const { boxes, lineOf } = readRows(below, failAt);
   const raw = withInside(own, boxes);
-  const target = spot.into ?? "";
+  // A text for a field says by that where it goes.
+  const isAnywhere = spot.into === undefined && spot.place === undefined;
+  const at = (isAnywhere ? besideField(tree, own) : undefined) ?? spot;
+  const target = at.into ?? "";
   const box = boxInOrder(tree, target, raw, lookFrom(join(target, raw.name)), (lost) => {
     failAt(lost.of === raw ? line.line : lineOf(lost.of), sayLost(lost));
   });
-  return box && act(tree, { do: "add", ...spot, box });
+  return box && act(tree, { do: "add", ...at, box });
 }
 /** The box that a new one goes into, and the name of the new one as it was written. */
 function newIn(tree: Tree, address: string): { into: string | undefined; name: string } {

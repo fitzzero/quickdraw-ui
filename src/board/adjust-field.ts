@@ -1,11 +1,11 @@
 // What a field says beside its words, and the changes for that: what somebody types there, and the texts that are for it, such as its
 // label. Each of those goes where one looks for it, and is for the field already.
 import type { Change } from "#bones/act";
-import { around, entryAt, join, whole } from "#bones/address";
-import { listIn } from "#bones/edit";
+import { entryAt, join, whole } from "#bones/address";
+import { besideAt } from "#bones/beside-field";
 import { canHaveLabel, canTake } from "#bones/fields";
 import { isSecret, type Takes } from "#bones/takes";
-import { type Box, isMistake, mostOf, type Tree, WRONG } from "#bones/tree";
+import { type Box, isMistake, mostOf, WRONG } from "#bones/tree";
 import { Draft } from "#board/draft";
 import { freeName } from "#board/fit";
 import { cellAt, type Laid, numberOf } from "#board/lay";
@@ -70,32 +70,16 @@ function textFor({ tree }: Laid, path: string, as: TextFor): readonly Change[] {
   if (!box) {
     return [];
   }
-  const beside = outOfRows(tree, path);
-  const into = around(beside);
+  const { spot, others } = besideAt(tree, path, as === "mistake");
   const text: Box = {
-    ...{ name: freeName(`${box.name} ${as}`, listIn(tree, into)), kind: "text" },
+    ...{ name: freeName(`${box.name} ${as}`, others), kind: "text" },
     ...{ words: WORDS[as](whole(tree, box)), for: path },
     ...(as === "mistake" && { onlyIn: WRONG }),
   };
   const draft = new Draft();
-  draft.add(into, text, as === "label" ? { before: beside } : { after: beside });
+  draft.add(spot.into, text, spot.place);
   return draft.changes;
 }
 /** Where that text is after such a change. */
 export const addedBy = (changes: readonly Change[]): string | undefined =>
   changes.flatMap((one) => (one.do === "add" ? [join(one.into ?? "", one.box.name)] : []))[0];
-/**
- * Beside a button, there is no room for more words. So they go above that row and below it. But whatever belongs to one of many, to
- * a state or to something on top stays in there with its field.
- */
-function outOfRows(tree: Tree, path: string): string {
-  let at = path;
-  for (;;) {
-    const home = entryAt(tree, around(at));
-    const { row, many, over, onlyIn } = home?.box ?? {};
-    if (!home?.parent || !row || (many ?? over ?? onlyIn) !== undefined) {
-      return at;
-    }
-    at = home.path;
-  }
-}
