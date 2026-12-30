@@ -157,7 +157,7 @@ export class Going {
     await expect(this.title(title)).toBeVisible();
     await expect(this.page).toHaveURL(APP + address);
   }
-  /** What stands in the place of the address in the history. */
+  /** All that the browser keeps with the address, also for others. */
   state(): Promise<Record<string, unknown>> {
     return this.page.evaluate(() => history.state as Record<string, unknown>);
   }

@@ -173,16 +173,24 @@ going(
     await app.button("The week after").click();
     await app.button("The week after").click();
     await app.isAt("Week 3", "/week?at=3");
-    // The same one twice is no other place, so a browser makes one entry of it.
+    // The same one twice is no other place, so a browser makes one entry of it. Firefox forgets what was kept there.
     for (let times = 0; times < 2; times += 1) {
+      const heard = await page.evaluateHandle(() => ({
+        step: new Promise((then) => {
+          window.addEventListener("popstate", then, { once: true });
+        }),
+      }));
       await app.link("Further down").click();
+      await heard.evaluate(async (all) => {
+        await all.step;
+      });
       await expect(page).toHaveURL(`${APP}/week?at=3#further`);
     }
-    const out = await app.call(({ app: own }) => [own.back(), own.back()]);
-    expect(out).toEqual([true, true]);
+    expect(await app.call(({ app: own }) => own.back())).toBe(true);
     await app.isAt("Dish 5", "/dish/5");
     await expect(app.link("Our week")).toBeFocused();
-    await app.button("Close").click();
+    // A browser takes a moment for that, and by then somebody can have pressed once more.
+    expect(await app.call(({ app: own }) => [own.back(), own.back()])).toEqual([true, true]);
     await app.isAt("What do we eat tonight?", "/");
     await expect(app.link("Dish 5")).toBeFocused();
     // Before that, there is nothing of this app.

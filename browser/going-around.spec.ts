@@ -3,7 +3,7 @@
 import { expect, type Page, test } from "playwright/test";
 import { APP, Going, going } from "./going";
 import { colorsAt } from "./pictures";
-import { quiet } from "./waits";
+import { nothingFor, quiet } from "./waits";
 
 test.use({ viewport: { width: 900, height: 600 } });
 
@@ -132,6 +132,8 @@ going("a tab that nobody looks at has the right title, also when that comes late
   await app.link("Dish 5").click();
   await expect(page).toHaveTitle("A dish");
   await hide(page, true);
+  // Until then, the browser may still write down where somebody is, and that looks at the page as well.
+  await nothingFor(page, 700);
   letGo();
   await expect(page).toHaveTitle("Dish 5");
   await app.link("Our week").evaluate((link: HTMLElement) => link.click());
