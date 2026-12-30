@@ -56,7 +56,7 @@ export function placeOn(twin: Twin, tree: Tree): PagePlace {
     });
     return [{ box, by: round(scroller.by), sees }];
   });
-  const behind = twin.faces?.sketched.own?.place();
+  const behind = twin.faces?.sketched?.own.place();
   return { ...(focus && { focus }), views, ...(behind !== undefined && { behind }) };
 }
 

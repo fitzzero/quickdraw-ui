@@ -6,7 +6,7 @@ For whoever brings `dev` to `main`. An app needs nothing of this, so the package
 
 **A release is a merge into `main`,** and what comes after that goes by itself.
 
-1. **Run `bun run changes 2026.12.6`,** with the name of the new release, on its branch or in a pull request into `dev` right before it. The files of [`changes/`](../changes/README.md) go into [CHANGELOG.md](../CHANGELOG.md), and the release gets its number.
+1. **Run `bun run changes 2026.12.7`,** with the name of the new release, on its branch or in a pull request into `dev` right before it. The files of [`changes/`](../changes/README.md) go into [CHANGELOG.md](../CHANGELOG.md), and the release gets its number.
 2. **Merge into `main`** when CI is green. It's red as long as `changes/` still has something in it.
 3. **[`publish.yml`](../.github/workflows/publish.yml) asks npm for that number.** When npm doesn't have it yet, the workflow makes the package, tries it, sends it out and tags the commit, for example with `v0.3.1`.
 4. **Bring `main` back into `dev`.** Then the next release counts on from there.

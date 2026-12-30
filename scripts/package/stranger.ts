@@ -13,16 +13,16 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { gzipSync } from "node:zlib";
-import { build, type BuildOptions } from "esbuild";
+import type { BuildOptions } from "esbuild";
+import { weigh, type Weight } from "../size/weigh";
 import type { Manifest } from "./make";
 import { pack, type Packed } from "./pack";
 
 export interface Tried {
   readonly packed: Packed;
   readonly parts: number;
-  /** The app of the README, in KB. */
-  readonly size: number;
+  /** The app of the README. */
+  readonly app: Weight;
 }
 
 /** Two bundles of the same code are never the same to the byte. In KB. */
@@ -75,24 +75,19 @@ async function run(home: string, command: string, ...args: readonly string[]): P
     },
   );
 }
-/** What an app downloads, in KB. */
-async function sizeOf(app: BuildOptions): Promise<number> {
-  const { outputFiles = [], warnings } = await build({
-    ...{ bundle: true, minify: true, format: "esm", target: "es2022", write: false, ...app },
-  });
-  if (warnings.length > 0) {
-    throw new Error(`esbuild warns: ${warnings.map(({ text }) => text).join("\n")}`);
+/** An app from npm next to the same one from GitHub, which this repository builds out of src/. Neither half may be larger. */
+async function compare(what: string, npm: BuildOptions, github: BuildOptions): Promise<Weight> {
+  const [app, before] = await Promise.all([weigh(npm), weigh(github)]);
+  for (const when of ["first", "later"] as const) {
+    const [size, other] = [app[when].compressed, before[when].compressed];
+    if (size > other + ROOM) {
+      const sizes = `${size.toFixed(1)} KB, and ${other.toFixed(1)} KB from GitHub`;
+      throw new Error(
+        `From npm, what ${what} loads ${when} is ${sizes}. Is something in there twice?`,
+      );
+    }
   }
-  return gzipSync(outputFiles[0]?.contents ?? "", { level: 9 }).byteLength / 1024;
-}
-/** An app from npm next to the same one from GitHub, which this repository builds out of src/. */
-async function compare(what: string, npm: BuildOptions, github: BuildOptions): Promise<number> {
-  const [size, before] = await Promise.all([sizeOf(npm), sizeOf(github)]);
-  if (size > before + ROOM) {
-    const sizes = `${size.toFixed(1)} KB, and ${before.toFixed(1)} KB from GitHub`;
-    throw new Error(`From npm, ${what} is ${sizes}. Is something in there twice?`);
-  }
-  return size;
+  return app;
 }
 
 /** Takes the package that lies in this folder. It throws when something doesn't work. */
@@ -109,13 +104,13 @@ export async function tryPackage(folder: string): Promise<Tried> {
       stdin: { contents: every(parts), loader: "ts", resolveDir },
     });
     const small = (at: string): BuildOptions => ({ entryPoints: [join(at, "main.ts")] });
-    const [size] = await Promise.all([
+    const [app] = await Promise.all([
       compare("the README's app", small(home), small("demo/dinner")),
       compare("an app with every part", all(home), all(".")),
       run(home, "node", "load.js"),
       ...APPS.map(([compiler, path]) => run(home, compiler, "-p", path)),
     ]);
-    return { packed, parts: parts.length, size };
+    return { packed, parts: parts.length, app };
   } finally {
     rmSync(home, { recursive: true });
   }

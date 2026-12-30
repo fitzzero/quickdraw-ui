@@ -20,7 +20,7 @@ import { each } from "#draw/fill";
 import type { Id } from "#engine/list";
 import { closed, type Sketch } from "#engine/sketch";
 import { itemsOf, same } from "#sketch/same";
-import { KIT } from "#sketch/sketch";
+import { KIT } from "#kit";
 
 /** What stands around a chart are boxes of the drawing, so a look says how they look. */
 export interface Chart extends Sketch {

@@ -7,9 +7,12 @@ const TO = "npm";
 const inMb = (bytes: number): string => `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 
 const { name, version } = makePackage(TO);
-const { packed, parts, size } = await tryPackage(TO);
+const { packed, parts, app } = await tryPackage(TO);
 const download = `${inMb(packed.size)} to download, ${inMb(packed.unpackedSize)} on the disk`;
 console.log(`${TO}/ has ${name} ${version}: ${packed.files.length} files, ${download}.`);
+const [first, later] = [app.first, app.later].map(
+  ({ compressed }) => `${compressed.toFixed(1)} KB`,
+);
 console.log(
-  `An empty app took it: all ${parts} parts work there, and the README's app is ${size.toFixed(1)} KB.`,
+  `An empty app took it: all ${parts} parts work there. The README's app is ${first}, and ${later} come behind its page.`,
 );

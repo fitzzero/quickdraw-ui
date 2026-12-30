@@ -1,8 +1,7 @@
 // A look can let a panel stand at an angle. Its style sheet says so, for whoever draws the page. On a phone, for whoever wants
 // less motion, and when code asks for that, everything lies flat. So it does while somebody measures.
-import type { Part } from "#engine/given";
 import type { Cells } from "#engine/page";
-import { isSteep, NARROW } from "#skin/skin";
+import { NARROW } from "#skin/skin";
 import type { Twin } from "#web/twin";
 
 /** With this class, all of it lies flat, as the style sheet says. */
@@ -30,22 +29,6 @@ export function lying<T>(twin: Twin, then: () => T): T {
   const result = then();
   root.classList.remove(FLAT);
   return result;
-}
-
-/** So many times finer words are drawn that lie on something at an angle. The screen makes them smaller again. */
-const FINE = 2;
-/** The same for the words of a box, and 1 for those that stand upright. */
-export const finenessOf = (twin: Twin, part: Part, at: number): number =>
-  !isFlat(twin) && liesTurned(twin, part, at) ? FINE : 1;
-function liesTurned(twin: Twin, part: Part, at: number): boolean {
-  const { cells } = part.list;
-  for (let cell = cells[at]; cell; cell = cells[cell.up]) {
-    if (isSteep(cell.look)) {
-      return true;
-    }
-  }
-  const home = twin.homeOf(part);
-  return home !== undefined && liesTurned(twin, home.part, home.at);
 }
 
 export class Angles {

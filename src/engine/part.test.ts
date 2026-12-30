@@ -11,9 +11,10 @@ import {
   title,
   toggle,
 } from "#draw/index";
+import { isInTheWay } from "#engine/colors";
 import { BARE, layPage } from "#engine/fixture";
 import type { Part } from "#engine/given";
-import { type Drawn, drawPart, isInTheWay, newDrawn, type Pen } from "#engine/part";
+import { type Drawn, drawPart, newDrawn, type Pen } from "#engine/part";
 import { BOX, CROSSED, DOTTED, PICTURE, SHAPE } from "#engine/shape";
 import type { Skin } from "#skin/skin";
 

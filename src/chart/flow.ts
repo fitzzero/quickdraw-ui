@@ -3,7 +3,7 @@ import type { Id } from "#engine/list";
 import type { Lights } from "#engine/lights";
 import { closed, type Live, type OwnSketch, type Sketch, type SketchRoom } from "#engine/sketch";
 import { type Pencil, pencilFor } from "#sketch/pencil";
-import { KIT } from "#sketch/sketch";
+import { KIT } from "#kit";
 import { SvgPencil } from "#sketch/svg";
 
 /** What is drawn: the numbers of each thing right now, and all that doesn't flow. */

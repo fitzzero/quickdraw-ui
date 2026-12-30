@@ -2,21 +2,62 @@
 
 ## What an app downloads
 
-[The small app](../README.md#use-it-in-an-app) is about 86 KB, compressed and with everything in it. An app loads only the parts that it imports:
+[The small app](../README.md#use-it-in-an-app) is about 58 KB, compressed, with all that its page needs to be there and to work. Right behind it comes [what draws the page](#what-comes-behind-the-page), with another 27 KB. An app loads only the parts that it imports:
 
-- **An app that stays in `bones`** loads nothing of what goes beyond flat colors. A dressed look adds about 11 KB, and one in which [things have a thickness](looks.md#things-that-one-can-press), or panels stand at an angle, 6 KB more.
-- **What [code draws by itself](code.md#what-code-draws-by-itself)** adds about 13 KB, with light, glass and round things. [A chart](charts.md) needs that as well, and is 19 KB more, with its ring and its meter. [A scene](scenes.md) is 16 KB more, and both together 32.
+- **An app that stays in `bones`** loads nothing of what goes beyond flat colors. A dressed look adds about 13 KB, and one in which [things have a thickness](looks.md#things-that-one-can-press), or panels stand at an angle, 6 KB more.
+- **What [code draws by itself](code.md#what-code-draws-by-itself)** adds about 19 KB, with light, glass and round things. [A chart](charts.md) needs that as well, and is 19 KB more, with its ring and its meter. [A scene](scenes.md) is 16 KB more, and both together 34.
 - **A board** is about 259 KB. An app without one loads none of it.
 - **Trying a page** on a board comes with an `import()` of its own, as soon as the board is at rest.
 
-`bun run size` says how large each part is. Each has a budget, and CI refuses whatever goes beyond it.
+`bun run size` says how large each part is, and for two apps also what comes first and what later. Each has a budget, and CI refuses whatever goes beyond it.
+
+## What comes behind the page
+
+**First, the browser shows the page as HTML, and all of it works.** One can press, type, scroll, open a menu, and have it read out. Then comes the script that draws: the painter, its letters, the layout of the engine, and the rows that glide. Most apps write nothing for that.
+
+- **Nobody sees when it comes.** The browser draws every look as well, with its light and its shadows. And whoever does something in that moment goes on with it: a word that is half there, a finger on the glass, an open menu, the focus, and where somebody has scrolled to.
+- **Until then, nothing glides.** A row goes to its new place at once, and nothing comes toward the mouse.
+- **When it doesn't come, the page stays HTML, and works.** So it is without a line, or when a release of your app has taken the old files away. The page asks four times more in the first seconds, then as soon as the browser is online again, and whenever somebody comes back to the tab. One line in the console says so, and nothing is thrown. Vite tells the window of each try, as for every script that comes later: whoever loads the page anew at `vite:preloadError` does that here, too.
+- **Where the browser draws anyway, nobody loads it:** with `isPlain`, and in somebody's own colors.
+- **Vite, webpack, Rollup and Next.js make two scripts by themselves.** esbuild does with `--splitting --format=esm`, and bun with `--splitting`. Those two put what both scripts share into a third one. So name that in the page, with a `modulepreload`, or it comes a trip later. Without any of this, all of it is one script, and the small app is 83 KB.
+- **When all of it has to be one classic script,** as with `format: "iife"`, Vite and esbuild put it together by themselves. Rollup alone refuses until you say `inlineDynamicImports: true`, and also when `output` has a `file` and no `dir`.
+- **`script-src 'self'` is enough** for a page with a strict policy.
+- **It's one more file.** Whoever lists the files of an app by hand, such as for a service worker, adds it there.
+- **The first script keeps the address that the bundler gave it.** With Vite and Rollup, the second one takes what both need from there. When a server adds something to that address, such as `?v=2`, a browser loads it as another file, and the app runs twice. So leave that away. With Vite, the files of each version have names of their own anyway, and with Rollup alone they do with `entryFileNames: "[name]-[hash].js"`.
+
+### One trip less
+
+A page asks for that script when its first one has run. It can also name it in its HTML, and then both are on their way at the same time. With Vite, `vite.config.js` does that:
+
+```js
+/** Names the script that draws, at the end of the page. */
+const ahead = {
+  name: "ahead",
+  transformIndexHtml: {
+    order: "post",
+    handler: (html, { bundle = {} }) =>
+      Object.values(bundle)
+        .filter(({ name }) => name === "engine")
+        .map(({ fileName }) => ({
+          tag: "link",
+          injectTo: "body",
+          attrs: { rel: "modulepreload", fetchpriority: "low", href: `/${fileName}` },
+        })),
+  },
+};
+export default { plugins: [ahead] };
+```
+
+A build or a server that [writes the page itself](code.md#a-page-that-is-there-before-its-script) finds the name of that file in Vite's `manifest.json`, at the entry with the `name` "engine".
+
+**Measure it before you keep it.** On a slow phone with a slow line, the engine drew 0.2 seconds earlier, but only from a host that sends first what is urgent. From any other, both scripts share the line, and the first press worked 0.1 seconds later. On a usual line, it changed nothing: the phone was still busy with the first picture when the script came.
 
 ## What makes a page quick
 
 - **Nothing runs while nothing changes.** There is no timer and no frame in a page at rest.
 - **One change is one picture,** however much comes in at once. Only rows that glide take a few more, for a quarter of a second.
 - **Only what is different is worked out again.** For a list, that needs items that get replaced and never changed: [Lists](code.md#lists).
-- **HTML comes first.** The browser shows the page as plain HTML, and the engine takes over as soon as it can. Without a graphics card, on paper, in somebody's own colors, and once it's translated, the HTML is the page.
+- **HTML comes first.** The browser shows the page as plain HTML, and the engine takes over as soon as [its script](#what-comes-behind-the-page) is there. Without a graphics card, on paper, in somebody's own colors, and once it's translated, the HTML is the page.
 
 ## Long lists
 

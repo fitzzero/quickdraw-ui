@@ -5,10 +5,10 @@ import type { BoardRuler } from "#board/letters";
 import type { Rect } from "#board/rect";
 import { entryAt, join } from "#bones/address";
 import { isPart, type Tree } from "#bones/tree";
+import { hasBox } from "#engine/colors";
 import type { Part } from "#engine/given";
 import { type Heights, heightsOf } from "#engine/heights";
 import type { Cell, Page } from "#engine/page";
-import { hasBox } from "#engine/part";
 
 interface Known {
   readonly tree: Tree;

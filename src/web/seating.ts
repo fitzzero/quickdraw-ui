@@ -3,16 +3,9 @@
 // and marked words belong to what one sees there. One that has no place isn't there for anybody: no key gets to it, and nobody
 // hears it.
 import type { Scene } from "#engine/frame";
-import type { Point } from "#engine/shape";
 import type { Sketches } from "#engine/sketch";
-import { setAll } from "#web/rows";
+import { tell, toldOf } from "#web/told";
 import type { Twin } from "#web/twin";
-
-/** What an element is told that has no place. `isGone` in focus.ts knows it by the attribute. */
-const GONE = "gone";
-const AWAY = "data-away";
-/** In steps of a 64th of a pixel, as a browser counts them itself. */
-const short = (size: number): number => Math.round(size * 64) / 64;
 
 export class Seating {
   private readonly twin: Twin;
@@ -22,7 +15,7 @@ export class Seating {
   constructor(twin: Twin) {
     this.twin = twin;
     // A browser may have drawn the page until now, and brought them to their places by itself.
-    this.told = twin.faces?.sketched.placed ?? this.told;
+    this.told = twin.faces?.sketched?.placed ?? this.told;
   }
   /** Another picture begins. */
   begin(): void {
@@ -30,7 +23,7 @@ export class Seating {
   }
   /** Whoever looks after all that code draws by itself, if there is any. */
   get sketches(): Sketches | undefined {
-    return this.twin.faces?.sketched.own;
+    return this.twin.faces?.sketched?.own;
   }
   readonly sketchedIn: Scene["sketchedIn"] = (part, at) => this.sketches?.shapesIn(part, at);
   readonly seatOf: Scene["seatOf"] = (part, at, row) =>
@@ -54,8 +47,9 @@ export class Seating {
       }
     }
     this.told = next;
-    if (this.twin.faces) {
-      this.twin.faces.sketched.placed = next;
+    const { sketched } = this.twin.faces ?? {};
+    if (sketched) {
+      sketched.placed = next;
     }
     return hasMoved;
   }
@@ -73,20 +67,4 @@ export class Seating {
     this.settle();
     return result;
   }
-}
-/** What an element is told that belongs so far from where it is at rest. Without that, it isn't there. */
-export function toldOf(by: Point | undefined): string {
-  const [x, y] = by?.map(short) ?? [];
-  return by ? (x === 0 && y === 0 ? "" : `${x}px ${y}px`) : GONE;
-}
-export function tell(element: HTMLElement, says: string): void {
-  const { style, parentElement: row } = element;
-  const isAway = says === GONE;
-  style.translate = isAway ? "" : says;
-  style.visibility = isAway ? "hidden" : "";
-  if (row?.matches(".r")) {
-    // A screen reader would count a row with nothing in it as well. But whoever had the focus in there waits in it.
-    setAll(row, { role: isAway ? "none" : "listitem" });
-  }
-  element.toggleAttribute(AWAY, isAway);
 }
