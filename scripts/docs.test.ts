@@ -38,7 +38,7 @@ const PAGES = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "*.m
 })
   .trim()
   .split("\n")
-  .filter((path) => !path.startsWith(".") && existsSync(path));
+  .filter((path) => /^(?!\.)|^\.claude\/rules\//.test(path) && existsSync(path));
 /** Exactly the files that npm takes out of a repository on GitHub. */
 const PACKED = pack(".", "--dry-run").files.map(({ path }) => path);
 

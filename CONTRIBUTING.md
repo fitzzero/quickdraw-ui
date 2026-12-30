@@ -20,7 +20,7 @@
 
 **Nobody publishes by hand.** A release into `main` does that by itself, and `"private": true` in `package.json` makes sure that nobody sends out this repository instead of the package. [Releasing](docs/releasing.md) has all of it.
 
-[CLAUDE.md](CLAUDE.md) has the commands and the rules of the code, for people as much as for agents.
+**The rules of the code** are for people as much as for agents. [CLAUDE.md](CLAUDE.md) has the commands and what holds everywhere, and [`.claude/rules`](.claude/rules) has a file for each part. A new rule goes into the file of its part, and only when no test can refuse the same. `scripts/rules.test.ts` is red when one of them names something that is gone.
 
 ## The folders
 
