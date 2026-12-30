@@ -3,18 +3,21 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { filesOn } from "../examples";
 
 /** Not each program says at which port it listens. So it gets one that is free right now. */
 async function freePort(): Promise<number> {
-  const server = createServer().listen(0);
+  const server = createServer();
+  server.listen(0);
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;
-  await once(server.close(), "close");
+  // bun runs this, and in some of its versions, none of these gives the server back.
+  const isOver = once(server, "close");
+  server.close();
+  await isOver;
   return port;
 }
 /** So often somebody asks a program that has just begun, with so many milliseconds in between. */
