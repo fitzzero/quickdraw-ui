@@ -39,7 +39,7 @@ export class Copy {
   site = "";
   /** All that the program has said. */
   said = "";
-  private readonly was = new Map<string, string | undefined>();
+  private readonly was = new Map<string, Uint8Array | undefined>();
   private program: ChildProcess | undefined;
   /** The app's own server, when it has one in its folder. */
   private server: ChildProcess | undefined;
@@ -64,7 +64,7 @@ export class Copy {
   private at(file: string): string {
     return join(this.folder, file);
   }
-  private put(file: string, text: string): void {
+  private put(file: string, text: string | Uint8Array): void {
     mkdirSync(dirname(this.at(file)), { recursive: true });
     writeFileSync(this.at(file), text);
   }
@@ -109,9 +109,17 @@ export class Copy {
     this.server?.kill();
     rmSync(this.folder, { recursive: true, force: true });
   }
-  /** Starts the server that lies in the app's folder. */
-  serve(file: string): void {
+  /** Starts the server that lies in the app's folder, or starts it again, and comes back once it answers at this address. */
+  async serve(file: string, address: string): Promise<void> {
+    const { server } = this;
+    if (server) {
+      const gone = once(server, "exit");
+      server.kill();
+      await gone;
+    }
     this.server = this.run(file);
+    const asks = async (): Promise<number> => (await fetch(address)).status;
+    await expect.poll(() => asks().catch(() => 0), PATIENT).toBe(200);
   }
   /** Makes finished files, and comes back with what the program says about them. */
   async build(): Promise<string> {
@@ -134,9 +142,9 @@ export class Copy {
     return readFileSync(this.at(file), "utf8");
   }
   /** Puts this into a file, which can also be a new one. */
-  write(file: string, text: string): void {
+  write(file: string, text: string | Uint8Array): void {
     if (!this.was.has(file)) {
-      this.was.set(file, existsSync(this.at(file)) ? this.read(file) : undefined);
+      this.was.set(file, existsSync(this.at(file)) ? readFileSync(this.at(file)) : undefined);
     }
     this.put(file, text);
   }
