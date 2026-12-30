@@ -338,4 +338,22 @@ export const USED: readonly Drawn[] = [
       { do: "set", box: "Join.Email hint", facts: { for: "Join.The search", onlyIn: "wrong" } },
     ],
   },
+  {
+    // One out of a list, where nobody types. A field for the same becomes one as well.
+    ...{ since: "4", id: "b7", by: ben, behind: 1 },
+    changes: [
+      put("Join", box("Size", { kind: "choice", words: "Choose a size" })),
+      {
+        ...put("Join", box("Size label", { kind: "text", words: "Shirt size", for: "Join.Size" })),
+        place: { before: "Join.Size" },
+      },
+      put(
+        "Join",
+        box("Size mistake", {
+          ...{ kind: "text", words: "Choose a size first", for: "Join.Size", onlyIn: "wrong" },
+        }),
+      ),
+      { do: "set", box: "Join.The country", facts: { kind: "choice" }, not: ["takes"] },
+    ],
+  },
 ];
