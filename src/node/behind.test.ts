@@ -95,7 +95,8 @@ async function says(
   body = "",
 ): Promise<Said> {
   const asked = ask({ port, host: "127.0.0.1", method, path, headers });
-  asked.end(body);
+  // The answer can be there before all of that is sent. When the test ends then, this line breaks, and that's no mistake.
+  asked.on("error", () => undefined).end(body);
   const [answer] = (await once(asked, "response")) as [IncomingMessage];
   let text = "";
   for await (const part of answer) {
@@ -168,7 +169,8 @@ it("each request has a line of its own, because one that is kept breaks when tha
   expect(opened).toBe(3);
 });
 it("a line on which something comes bit by bit is open at once", async () => {
-  const asked = ask({ port, host: "127.0.0.1", path: "/lines" }).end();
+  const asked = ask({ port, host: "127.0.0.1", path: "/lines" });
+  asked.on("error", () => undefined).end();
   const [answer] = (await once(asked, "response")) as [IncomingMessage];
   expect(answer.headers["content-type"]).toBe("text/event-stream");
   lines[0]?.("data: 1\n\n");
@@ -243,7 +245,7 @@ it("says who has asked, behind all those that somebody has said before", async (
 
 /** Says this on a line that stays open, and gives back what comes until this is in it, or until the line ends. */
 async function line(path: string, until: string, ...words: readonly string[]): Promise<string> {
-  const socket = connect(port, "127.0.0.1");
+  const socket = connect(port, "127.0.0.1").on("error", () => undefined);
   socket.write(
     `GET ${path} HTTP/1.1\r\nHost: app.test\r\nOrigin: http://app.test\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: abc\r\n\r\n`,
   );

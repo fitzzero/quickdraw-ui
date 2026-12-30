@@ -195,12 +195,13 @@ it("whoever takes too long at the end is cut off, also with a line that stays op
     },
   );
   const port = Number(new URL(addresses[0] ?? "").port);
-  const socket = connect(port, "127.0.0.1");
+  const socket = connect(port, "127.0.0.1").on("error", () => undefined);
   socket.write(
     `GET / HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`,
   );
   await once(socket, "data");
-  const [answer] = await once(ask({ port, host: "127.0.0.1" }).end(), "response");
+  const asked = ask({ port, host: "127.0.0.1" }).on("error", () => undefined);
+  const [answer] = await once(asked.end(), "response");
   const [isGone, isCutOff] = [
     once(socket.resume(), "close"),
     expect(once((answer as IncomingMessage).resume(), "end")).rejects.toThrow("aborted"),
