@@ -43,6 +43,8 @@ export interface Stage {
   readonly grow: (spot: Spot) => void;
   /** And by now, code has heard of that. The field may show something else than the state says. */
   readonly check: (spot: Spot) => void;
+  /** Something is left to do for the next picture. */
+  readonly ask: () => void;
   /** Does something while everything is at its place, also what one sees on its way there, or coming toward the hand. */
   readonly atRest: <T>(then: () => T) => T;
   /** The same, but what is on its way stays where one sees it. */
@@ -88,7 +90,7 @@ export class Hands {
   readonly tops: Tops;
   readonly own: Own;
   readonly onward: Onward;
-  private readonly typing: Typing;
+  readonly typing: Typing;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
   private readonly turning: Turning;

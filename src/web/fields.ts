@@ -68,6 +68,10 @@ export class Fields {
       this.elementAt(part, at).value = value;
     }
   }
+  /** Somebody goes through a palette. Code hears with the next picture which color it is by then. */
+  get hasColor(): boolean {
+    return this.composing?.matches("[type=color]") === true;
+  }
   /** Whether a field shows something else than what code gives, because somebody has just typed it. */
   isTyped({ part, at }: Spot): boolean {
     const field = this.elementAt(part, at);

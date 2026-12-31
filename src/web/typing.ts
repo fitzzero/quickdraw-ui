@@ -15,6 +15,7 @@ interface Stage {
   readonly change: (spot: Spot) => void;
   readonly grow: (spot: Spot) => void;
   readonly check: (spot: Spot) => void;
+  readonly ask: () => void;
 }
 
 export class Typing {
@@ -80,14 +81,27 @@ export class Typing {
     const isHalf = isColor || picked.isHalf(field);
     fields.composing = isHalf ? field : undefined;
     if (isColor) {
-      // A palette says several colors within one picture, while a hand goes through it. The last one of them counts.
-      requestAnimationFrame(() => {
-        if (this.stage.twin.fields.composing === field) {
-          this.finish();
-        }
-      });
+      this.stage.ask();
     }
     return isHalf;
+  }
+  /**
+   * The next picture is about to come. A palette can have said several colors since the last one, while a hand goes through it, and the last
+   * of them counts. And each field shows by then what the state says, whatever somebody has typed.
+   */
+  settle(): void {
+    const { stage } = this;
+    if (stage.twin.fields.hasColor) {
+      this.finish();
+    }
+    const { fields } = stage.twin;
+    const { typed } = fields;
+    if (typed) {
+      if (fields.write(typed)) {
+        stage.change(typed);
+      }
+      stage.grow(typed);
+    }
   }
   /** Somebody goes on from a day or a color, so whatever stands in there counts now. A word that several keys make isn't over by that. */
   finish(): void {

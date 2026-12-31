@@ -19,6 +19,7 @@ import {
   start,
   typeDay,
 } from "./picked";
+import type { App } from "./picked-app";
 import { focus, quiet } from "./waits";
 
 test.use({ viewport: SIZE });
@@ -84,13 +85,16 @@ always("whoever goes on from the middle of a year means it", async (page, browse
   await expectSilence(page);
   await page.getByRole("button", { name: "Save" }).click();
   await expectHeard(page, ["start 0028-03-12", "save 0028-03-12", "start left"]);
-  // And the same without any press.
-  await set(page, { start: "" });
-  await focus(start(page));
-  await typeDay(page, browserName, "03", "12", "29");
-  await expectSilence(page);
-  await focus(name(page));
-  await expectHeard(page, ["start 0029-03-12", "start left"]);
+  // And the same without any press, whether they go to something else or to nothing.
+  const ways = { "29": () => focus(name(page)), "31": () => start(page).blur() };
+  for (const [year, leave] of Object.entries(ways)) {
+    await set(page, { start: "" });
+    await focus(start(page));
+    await typeDay(page, browserName, "03", "12", year);
+    await expectSilence(page);
+    await leave();
+    await expectHeard(page, [`start 00${year}-03-12`, "start left"]);
+  }
 });
 
 always("a color can be black at first, and nobody hears of one that nobody chose", async (page) => {
@@ -143,6 +147,18 @@ always(
     await pull(["#111111", "#c43a21"], "Save");
     await expectHeard(page, ["ink #c43a21", "save "]);
     await expectRead(ink(page), "#c43a21");
+    // And it isn't lost when more happens before the next picture.
+    await ink(page).evaluate((one: HTMLInputElement) => {
+      const type = (field: HTMLInputElement | null, value: string): void => {
+        Object.assign(field ?? {}, { value });
+        field?.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      };
+      type(one, "#00aa88");
+      (window as unknown as { app: App }).app.set(() => ({ born: "1990-05-17" }));
+      type(document.querySelector("[autocomplete=name]"), "Ada");
+    });
+    await expectHeard(page, ["name Ada", "ink #00aa88"]);
+    await expectRead(ink(page), "#00aa88");
     await expectSilence(page);
   },
 );

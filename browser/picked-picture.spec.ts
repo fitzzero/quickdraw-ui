@@ -27,8 +27,8 @@ const show = (page: Page, state: State): Promise<void> =>
   page.evaluate((to) => (window as unknown as Shown).app.show(to), state);
 const setPlain = (page: Page, isPlain: boolean): Promise<void> =>
   page.evaluate((is) => (window as unknown as Shown).app.setPlain(is), isPlain);
-/** The engine's picture is the one that the browser draws of the same page. */
-async function expectBoth(page: Page, info: TestInfo): Promise<void> {
+/** The engine's picture is the one that the browser draws of the same page, also when `then` happens while the engine draws it. */
+async function expectBoth(page: Page, info: TestInfo, then?: () => Promise<void>): Promise<void> {
   await setPlain(page, true);
   await expect(page.locator("canvas")).toBeHidden();
   await quiet(page);
@@ -36,6 +36,7 @@ async function expectBoth(page: Page, info: TestInfo): Promise<void> {
   await setPlain(page, false);
   await expect(page.locator("canvas")).toBeVisible();
   await quiet(page);
+  await then?.();
   await expectSoon(page, info, drawn, () => photoOf(page));
 }
 
@@ -64,8 +65,13 @@ for (const look of ["bones", ...LOOKS.filter((name) => name !== "bones")]) {
         }
       }
       // With the focus, the browser shows its own parts on top of either picture.
-      await focus(page.locator("input[type=date]").first());
-      await expectBoth(page, info);
+      const day = page.locator("input[type=date]").first();
+      await focus(day);
+      await expectBoth(page, info, async () => {
+        await day.blur();
+        await quiet(page);
+        await focus(day);
+      });
     });
   }
 }
