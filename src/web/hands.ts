@@ -438,7 +438,7 @@ export class Hands {
     chosen: ReadonlyMap<Element, Chosen>,
   ): void {
     const { stage, tops } = this;
-    const isSame = this.isStill(element);
+    const isSame = this.isAsBefore(element);
     if (typed.has(element)) {
       unheard.delete(element);
       if (isSame) {
@@ -462,7 +462,7 @@ export class Hands {
    * Whether this is still what somebody has used before. A row that says something else by now can be another one: on a new day, the first
    * one of a week is about another day.
    */
-  private isStill(element: Element): boolean {
+  private isAsBefore(element: Element): boolean {
     let row = element.closest(".r");
     const isOther = (box: Element): boolean =>
       strange.has(box) && box.closest(".r") === row && box.textContent !== strange.get(box);

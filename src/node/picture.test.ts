@@ -81,19 +81,21 @@ const read = (one: OnePage): unknown => {
 it("says what scrolls in each window, and no word of it can end the element", () => {
   const views = { "Home.</script>": [3, 0] } as const;
   expect(read(page("/", [{ ...phone, views }, desk]))).toEqual({
+    path: "/",
     windows: [
       [0, views],
       [900, {}],
     ],
   });
 });
-it("says which address a page is for, only when one would read the name of a word there", () => {
+it("says which address a page is for, and whether one would read the name of a word there", () => {
   const windows = [[0, {}]];
-  expect(read(page("/dish/[id]", [phone]))).toEqual({ windows });
-  expect(read(page("/dish/[id]", [phone], "Dish [id]"))).toEqual({ path: "/dish/[id]", windows });
+  const path = "/dish/[id]";
+  expect(read(page(path, [phone]))).toEqual({ path, windows });
+  expect(read(page(path, [phone], "Dish [id]"))).toEqual({ path, lacks: true, windows });
   const link = { ...phone, body: `<a href="/dish/%5Bid%5D/edit">Edit</a>` };
-  expect(read(page("/dish/[id]", [link]))).toEqual({ path: "/dish/[id]", windows });
-  expect(read(page("/about", [phone], "What [id] means"))).toEqual({ windows });
+  expect(read(page(path, [link]))).toEqual({ path, lacks: true, windows });
+  expect(read(page("/about", [phone], "What [id] means"))).toEqual({ path: "/about", windows });
 });
 it("the page for all other addresses knows those of the app", () => {
   expect(read(page(undefined, [phone]))).toEqual({

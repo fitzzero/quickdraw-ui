@@ -1,11 +1,10 @@
 // A page in the place of another one, with a drawing of its own. A build never sees it.
-import { drawing, fill, same, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+import { drawing, fill, link, row, same, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
 import type { Page } from "@fitzzero/quickdraw-ui/web/pages";
 import { bar, type Shared } from "./app";
-import { barDrawn } from "./drawing";
 
 const Closed = drawing({
-  Bar: barDrawn,
+  Bar: row({ Dishes: link("All"), About: link("Us"), Days: link("Days") }),
   Closed: screen({
     Why: title("It's always night down here"),
     Bar: same("Bar"),

@@ -8,13 +8,15 @@ export const HOME = "app";
 /** And in one with this id stands what a build says about it. */
 export const FIRST_ID = "quickdraw-ui-first";
 export interface First {
+  /** The path of this page. A host can send it for another address as well, and then nobody sees it. */
+  readonly path?: string | undefined;
+  /** One would still read the name of a word of that there: "[id]". */
+  readonly lacks?: boolean | undefined;
   /**
    * The paths of all pages. They only stand in the HTML that many hosts send for each address that they don't have. The app can know that
    * address all the same, and then this isn't its page.
    */
   readonly ways?: readonly string[] | undefined;
-  /** The path of this page, when one would still read the name of a word there: "[id]". */
-  readonly path?: string | undefined;
   /** What scrolls, for each window that has a picture of its own. The narrowest one comes first. */
   readonly windows: readonly (readonly [wide: number, scrollers: Scrollers])[];
 }

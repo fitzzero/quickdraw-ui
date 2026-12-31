@@ -207,7 +207,7 @@ const aboutUs: Page<Shared> = {
 [Our own program](develop.md#finished-files) writes each page into its HTML, for a phone and for each of the app's `widths`. So one sees it before its script comes, and whatever somebody does there counts as soon as that is there. For this, the build runs the page once in Node: `start`, `show`, `tab`, `skin` and `about`, but never `follow`.
 
 - **A page knows less then.** What all of them share is what the app's own `start` says. `now.id` is `"[id]"`, whatever can stand behind a `?` is `undefined`, and no data has come yet. So show then what is there in any case, and [that the rest is on its way](data.md). When `show` gives `nowhere` for a dish that isn't there, as above, one only sees the ground of the page until the script comes.
-- **In the browser, `[id]` is the word of the address at once,** also in a link. But what your code has made of it is still what it was: `Number(now.id)` is `NaN` there.
+- **In the browser, `[id]` is the word of the address at once,** also in a link. But what your code has made of it is still what it was: `Number(now.id)` is `NaN` there. And a picture whose address has that word in it only comes with the script.
 - **What only a browser knows, a build doesn't:** what lies in `localStorage`, for example, or which language somebody reads. When a page asks for that right away, its HTML stays empty, and the build says which line it was. It also runs on the day of the build. As soon as the script is there, all of that is right. If it shows another page then, such as one to sign in, what somebody has done on the first one is gone with it.
 
 ## The code of each page can come later

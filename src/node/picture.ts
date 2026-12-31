@@ -81,8 +81,7 @@ export function withPicture(html: string, windows: readonly WrittenWindow[]): st
 export function saidOf({ path, title = "", windows }: OnePage, paths: readonly string[]): string {
   const all = [title, ...windows.map(({ body }) => body)].join("\n");
   const first: First = {
-    ways: path === undefined ? paths : undefined,
-    path: path !== undefined && lacksWord(all, path) ? path : undefined,
+    ...(path === undefined ? { ways: paths } : { path, lacks: lacksWord(all, path) || undefined }),
     windows: windows.map(({ wide, views }) => [wide, views]),
   };
   const json = JSON.stringify(first).replaceAll("<", "\\u003c");

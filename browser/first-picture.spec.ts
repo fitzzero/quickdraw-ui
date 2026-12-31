@@ -162,17 +162,23 @@ test("whatever stands in the address is on the page at once, and never more than
     // The state of the page has begun with this word as well.
     await expect(slow.text(`${word} has been eaten 0 times`)).toBeVisible();
   }
-  // In the place of a picture stands the first letter of its name. Until the script comes, that isn't one of "[id]".
+  expect(slow.reader.mistakes).toEqual([]);
+});
+test("in the place of a picture stands the first letter of its name, and never one of a word that nobody knows yet", async ({
+  page,
+  slow,
+}) => {
   for (const [word, letter] of [
     ["Crème", "C"],
+    // The build knew this one as "[id]", and that begins with the same letter.
     ["ice cream", "i"],
   ] as const) {
+    const photo = page.getByRole("img", { name: word, exact: true });
     await slow.open(`/dish/${encodeURIComponent(word)}`);
-    await expect(photo(word)).not.toHaveAttribute("data-letter");
+    await expect(photo).not.toHaveAttribute("data-letter");
     await slow.run();
-    await expect(photo(word)).toHaveAttribute("data-letter", letter);
+    await expect(photo).toHaveAttribute("data-letter", letter);
   }
-  expect(slow.reader.mistakes).toEqual([]);
 });
 
 test("what only a browser knows is right as soon as the script is there", async ({
@@ -242,16 +248,21 @@ test("nobody sees the page of another address, whatever a host sends", async ({
   site,
   copy,
 }) => {
-  // Somebody's own line for their host can lead there.
-  const [sends, more] = inTwo(copy.read("dist/dish/any.html"), 0);
-  more();
-  site.pages = sends;
-  await slow.open("/about");
-  await expect(page.locator("#app > *")).toHaveCount(0);
-  await expect(page).toHaveTitle("");
-  await slow.run();
-  await expect(slow.reader.title("We are hungry")).toBeVisible();
-  await expect(page).toHaveTitle("About us");
+  // Many let their own server send the first page for each address that it doesn't have.
+  for (const [file, path, heading, tab] of [
+    ["index.html", "/dish/7", "Dish 7", "Dish 7"],
+    ["dish/any.html", "/about", "We are hungry", "About us"],
+  ] as const) {
+    const [sends, more] = inTwo(copy.read(`dist/${file}`), 0);
+    more();
+    site.pages = sends;
+    await slow.open(path);
+    await expect(page.locator("#app > *")).toHaveCount(0);
+    await expect(page).toHaveTitle("");
+    await slow.run();
+    await expect(slow.reader.title(heading)).toBeVisible();
+    await expect(page).toHaveTitle(tab);
+  }
   expect(slow.reader.mistakes).toEqual([]);
 });
 

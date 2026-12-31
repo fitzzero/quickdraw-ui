@@ -14,11 +14,8 @@ import {
   toggle,
 } from "@fitzzero/quickdraw-ui/draw";
 
-/** All pages have this. */
-export const barDrawn = row({ Dishes: link("All"), About: link("Us"), Days: link("Days") });
-
 export default drawing({
-  Bar: barDrawn,
+  Bar: row({ Dishes: link("All"), About: link("Us"), Days: link("Days") }),
   "All dishes": screen({
     Bar: same("Bar"),
     Question: title("What do we eat tonight?").example,

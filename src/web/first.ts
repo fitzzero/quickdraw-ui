@@ -107,7 +107,7 @@ function goBack(root: Element, scrollers: Scrollers): void {
   }
 }
 
-function begin({ ways = [], path, windows }: First): void {
+function begin({ path, lacks = false, ways = [], windows }: First): void {
   const early = listen();
   writeDown(early);
   const wordsAt = (one: string): Values | undefined => wordsIn(wayOf(one, undefined), location);
@@ -122,7 +122,7 @@ function begin({ ways = [], path, windows }: First): void {
   veil.append(`#${HOME}>*{visibility:hidden}`);
   // Nor its name in the tab. The first title in the head is the one that counts.
   const nameless = document.createElement("title");
-  const isUntold = isElsewhere || path !== undefined;
+  const isUntold = isElsewhere || lacks;
   document.head.prepend(...(isUntold ? [veil, nameless] : wide > 0 ? [veil] : []));
 
   const go = (): void => {
