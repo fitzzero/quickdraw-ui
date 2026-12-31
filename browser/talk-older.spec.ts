@@ -1,8 +1,10 @@
 // Whoever asks for older messages goes on reading where they are. Until the server has answered, the button is off. By then, it
 // stands far above them, with all of those that have come in between.
 import { expect, type Locator, type Page, test } from "playwright/test";
+import { messageOf } from "../demo/talk/screen";
+import { layoutsOf } from "./counts";
 import { now } from "./onward";
-import { button, messages } from "./talk";
+import { button, drawn, messages, type Talk } from "./talk";
 import { focus } from "./waits";
 
 const WINDOW = { width: 390, height: 700 };
@@ -63,3 +65,42 @@ for (const isPlain of [false, true]) {
     });
   }
 }
+
+test("a talk with 600 messages lays out no more often than one with 300, also when older ones come in", async ({
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Only Chrome counts layouts");
+  const measure = async (count: number, more: number): Promise<readonly [number, number]> => {
+    const page = await context.newPage();
+    try {
+      const layouts = await layoutsOf(page, browserName);
+      await page.goto(`/talk/index.html?shipped&every=0&count=${count}`);
+      await expect(page.locator("canvas")).toBeVisible();
+      await drawn(page);
+      const start = await layouts();
+      await messages(page).evaluate((view) => {
+        view.scrollTop = -view.scrollHeight;
+      });
+      await drawn(page);
+      const before = await layouts();
+      const added = Array.from({ length: more }, (_, k) => messageOf(1 - more + k));
+      await page.evaluate((older) => {
+        (window as unknown as Talk).set(({ messages: all }) => ({
+          messages: [...older, ...all],
+        }));
+      }, added);
+      await expect(page.getByRole("listitem")).toHaveCount(count + more);
+      await drawn(page);
+      return [start, (await layouts()) - before];
+    } finally {
+      await page.close();
+    }
+  };
+  const [start300, older50] = await measure(300, 50);
+  const [start600, older100] = await measure(600, 100);
+  expect(start300).toBeGreaterThan(0);
+  expect(start600).toBe(start300);
+  expect(older50).toBeGreaterThan(0);
+  expect(older100).toBe(older50);
+});
