@@ -11,6 +11,7 @@ import {
   type Choice,
   choices,
   filledOf,
+  HALF,
   isInState,
   optionsFor,
   type Picked,
@@ -70,7 +71,7 @@ export class Trial {
   private states = new Map<string, string | undefined>();
   /** What stands in the fields, what is chosen, and how switches are turned. The keys are those that `sample` gives. */
   private typed = new Map<string, string>();
-  private chosen = new Map<string, string | readonly string[] | null>();
+  private chosen = new Map<string, number | string | readonly string[] | null>();
   private turned = new Map<string, boolean>();
   /** Boxes with more in them than there is room for, although nobody has drawn them as something that scrolls. */
   private long: ReadonlySet<string> = new Set();
@@ -136,10 +137,15 @@ export class Trial {
     }
     return FEW;
   }
-  /** What a box gets: a press follows its arrow, a field and a choice remember, and a switch turns. */
+  /** What a box gets: a press follows its arrow, a field, a choice and a slider remember, and a switch turns. */
   private give(one: Needed, at: string): Values {
     const { own, entry, box, group } = one;
     const press = (): void => this.press(one, at);
+    const choose = (next: number | string | readonly string[]): void => {
+      this.chosen.set(at, next);
+      press();
+      this.how.onChange();
+    };
     const { value: first = "", ...filled } = this.how.isFilled ? filledOf(one) : {};
     const values: Values = { ...filled, ...(own.includes("says") && { says: saysOf(one) }) };
     if (own.includes("onPress")) {
@@ -165,7 +171,7 @@ export class Trial {
       Object.assign(values, { onFiles: press, several: takesSeveral(box) });
     }
     if (own.includes("onChoose")) {
-      this.giveChoice(values, one, at, first, press);
+      Object.assign(values, { ...this.chosenIn(one, at, first), onChoose: choose });
     }
     if (own.includes("onToggle")) {
       values["on"] = this.turned.get(at) ?? box.on === true;
@@ -180,15 +186,13 @@ export class Trial {
     }
     return values;
   }
-  private giveChoice(
-    values: Values,
-    { box }: Needed,
-    at: string,
-    first: unknown,
-    press: () => void,
-  ): void {
-    const options = optionsFor(box);
+  /** What there is to choose from, and what somebody has chosen. A slider begins in the middle, as one has seen it on a board. */
+  private chosenIn({ box }: Needed, at: string, first: unknown): Values {
     const stored = this.chosen.get(at);
+    if (box.kind === "slider") {
+      return { value: typeof stored === "number" ? stored : HALF };
+    }
+    const options = optionsFor(box);
     const value = box.several
       ? Array.isArray(stored)
         ? stored
@@ -200,12 +204,7 @@ export class Trial {
         : typeof first === "string" && first !== ""
           ? first
           : null;
-    Object.assign(values, { value, options });
-    values["onChoose"] = (next: string | readonly string[]) => {
-      this.chosen.set(at, next);
-      press();
-      this.how.onChange();
-    };
+    return { value, options };
   }
 
   // --- what a press does

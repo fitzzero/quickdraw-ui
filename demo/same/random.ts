@@ -23,7 +23,7 @@ import { isMarked } from "#engine/given";
 import { cut } from "#marks/fixture";
 import { bringThem } from "#web/kits";
 
-/** These drawings are no code, so no word in them has brought along what a table or a choice needs. */
+/** These drawings are no code, so no word in them has brought along what a table, a choice or a slider needs. */
 bringThem();
 
 /** The same numbers for the same seed, on every machine. */
@@ -65,7 +65,7 @@ const SPEAKS = new Set<Kind | undefined>([
 ]);
 /** What can be on, and what can be there without being of any use. */
 const TURNS = new Set<Kind | undefined>(["button", "link", "toggle", "tick"]);
-const USED = new Set<Kind | undefined>([...TURNS, "field", "choice"]);
+const USED = new Set<Kind | undefined>([...TURNS, "field", "choice", "slider"]);
 /** So many lines a field has now and then, whatever else is said about it. */
 const LINES: readonly Lines[] = [2, 4, { upTo: 3 }, { upTo: 6 }];
 /** How deep boxes stand in each other. */
@@ -76,11 +76,13 @@ class Dice {
   /** These have numbers of their own. So all pages stay as they were before there were any. */
   private readonly nextLines: () => number;
   private readonly nextChoice: () => number;
+  private readonly nextSlider: () => number;
   private readonly hasLists: boolean;
   private count = 0;
   constructor(seed: number, hasLists: boolean) {
     [this.next, this.nextLines] = [numbers(seed), numbers(seed + 2_000_000)];
     this.nextChoice = numbers(seed + 6_000_000);
+    this.nextSlider = numbers(seed + 8_000_000);
     this.hasLists = hasLists;
   }
   is(chance: number): boolean {
@@ -133,7 +135,12 @@ class Dice {
     const on = TURNS.has(kind) && this.is(0.4) && { on: true as const };
     const disabled = USED.has(kind) && this.is(0.25) && { disabled: true as const };
     const size = this.size([30, 20], [260, 90]);
-    return { ...about, ...this.as(kind, size.high), ...words, ...on, ...disabled, ...size };
+    const own = { ...this.as(kind, size.high), ...words, ...on };
+    return { ...about, ...this.orSlider(kind, own), ...disabled, ...size };
+  }
+  /** Some switches are a slider instead, and that shows no words and is never on. */
+  private orSlider(kind: Kind | undefined, own: Facts): Facts {
+    return kind === "toggle" && this.nextSlider() < 0.4 ? { kind: "slider" } : own;
   }
   /** Some fields are a choice instead, and that has no lines. */
   private as(
@@ -394,6 +401,7 @@ export function randomValues(tree: Tree, screen: string, seed: number, sayIt = a
   const one = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
   const [nextTyped, nextSorted] = [numbers(seed + 2_000_000), numbers(seed + 4_000_000)];
   const [nextWrong, nextChosen] = [numbers(seed + 5_000_000), numbers(seed + 6_000_000)];
+  const nextPulled = numbers(seed + 8_000_000);
   /** What stands in a field: mostly nothing, and only in one for many lines some of them. */
   const typedIn = ({ lines, takes }: Box): string => {
     const typed = SAYS[Math.floor(nextTyped() * SAYS.length * 2)] ?? "";
@@ -419,9 +427,18 @@ export function randomValues(tree: Tree, screen: string, seed: number, sayIt = a
     }
     return { value: OPTIONS[at]?.id ?? null, options };
   };
+  /** Some have no number yet, and some have one that no step leads to, or that is beyond their ends. */
+  const pulledIn = (): object => {
+    const value = nextPulled() < 0.25 ? null : Math.round(nextPulled() * 1400 - 200) / 10;
+    const range = [{}, {}, { least: -50, most: 50, step: 5 }, { most: 7 }, { least: 3, step: 0.1 }];
+    return { value, ...range[Math.floor(nextPulled() * range.length)] };
+  };
   const ownOf = (name: string, box: Box): unknown => {
     if (name === "says") {
       return sayIt(one(SAYS), box);
+    }
+    if (box.kind === "slider") {
+      return nothing;
     }
     return name === "value" ? typedIn(box) : ({ to: "/there", on: true }[name] ?? nothing);
   };
@@ -442,7 +459,7 @@ export function randomValues(tree: Tree, screen: string, seed: number, sayIt = a
     ...(others.canBeWrong && wrongIn()),
     ...sortedOf({ box, own, states, inside, ...others }),
     ...Object.fromEntries(own.map((name) => [name, ownOf(name, box)])),
-    ...(own.includes("onChoose") && chosenIn(box)),
+    ...(own.includes("onChoose") && (box.kind === "slider" ? pulledIn() : chosenIn(box))),
     ...Object.fromEntries(inside.map((kid) => [kid.key, valueOf(kid)])),
     ...(states.length > 0 && { is: next() < 0.2 ? null : one(states) }),
   });

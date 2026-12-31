@@ -11,7 +11,8 @@ import { type Cell, isLifted, isRolling } from "#engine/page";
 import type { Rect } from "#engine/shape";
 import type { Letters } from "#skin/skin";
 
-// The same goes for how large a box is from the side when one sees nothing of it but words.
+// The same goes for how large a box is from the side when one sees nothing of it but words. And whoever writes those asks where lines end.
+export type { BoardRuler, Line } from "#board/letters";
 export { slabFor } from "#board/stands-out";
 
 export interface Label {

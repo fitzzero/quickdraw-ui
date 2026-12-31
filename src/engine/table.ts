@@ -2,7 +2,7 @@
 // follows from the drawing, so it's worked out once for a page. How wide a column gets, columns.ts says.
 import { insideOf, whole } from "#bones/address";
 import { isPicture } from "#bones/place";
-import { type Box, type Facts, speaks, statesOf, type Tree } from "#bones/tree";
+import { type Box, type Facts, hasOwnSize, statesOf, type Tree } from "#bones/tree";
 import type { Around } from "#engine/around";
 import type { Draft } from "#engine/grow";
 import { hasBar } from "#engine/laying";
@@ -338,7 +338,7 @@ function* kidsOf(cells: readonly Cell[], around: Cell): Generator<Cell> {
  */
 function giveWidth(cell: Draft, column: Column): void {
   const [wide, high] = cell.size;
-  if (wide >= 0 && cell.sits[0] !== "fill" && (cell.holds || speaks(cell.box.kind))) {
+  if (wide >= 0 && cell.sits[0] !== "fill" && (cell.holds || hasOwnSize(cell.box.kind))) {
     [cell.column, cell.size] = [{ ...column, wide }, [-1, high]];
   }
 }

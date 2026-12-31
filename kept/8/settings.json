@@ -1,0 +1,121 @@
+{
+  "start": {
+    "n": 0,
+    "text": "Settings: screen, 390 x 844\n  Tabs: row\n    \"Mine\": button, on\n    \"Team\": button\n    \"Bills\": button, disabled\n  \"Sounds\": title\n  \"Mute\": switch, on\n  Loud: switch \"Louder at night\"\n  \"Buzz\": switch, on, disabled\n  \"Blink\": switch, disabled\n  Name: row\n    Hint: text \"For owners only\"\n    Team: field \"Team name\", rest, disabled\n  About: field \"A few words about you\", 2 lines\n  Size label: text \"Shirt size\", for Size\n  Size: choice \"Choose a size\"\n  Berth: choice \"Choose a berth\", disabled\n  Open: row\n    Fit: choice \"Slim\", \"Loose\", row\n    Extras: choice \"Bag\", \"Tag\", row, several\n  Ticks: row\n    \"Packed\": tick, on\n    \"Terms\": tick\n    \"Locked\": tick, on, disabled\n  Rest: rest\n  Menu: row\n    \"Home\": link\n    \"You\": link, on\n    \"Shop\": link, disabled\n\nAway: screen, 390 x 844\n  Heading: title \"While you're away\"\n  Row: row\n    Column: rest\n      From label: text \"From\", for From\n      From: field \"Choose a day\", takes date\n    Column 2: rest\n      To label: text \"To\", for To\n      To: field \"Choose a day\", takes date\n  To mistake: text \"That's before you leave.\", for To, only in wrong\n  Quiet label: text \"When does your day end?\", for Quiet\n  Quiet: field \"Choose a time\", takes time\n  Ink label: text \"Your color in the calendar\", for Ink\n  Ink: field \"Choose a color\", takes color\n  Born label: text \"Your birthday\", for Born\n  Born: field \"Nobody else sees it\", takes birthday\n  Closed: row\n    Since: field \"Here since\", takes date, rest, disabled\n    Team: field \"Team color\", takes color, rest, disabled\n  Rest: rest\n  \"Save\": button\n\nBoat: screen, 390 x 844\n  Heading: title \"Your boat\"\n  Photo label: text \"Photo\", for Photo\n  Photo: field \"Choose a picture, or drop one here\", takes picture, 120 high\n  Photo mistake: text \"That's larger than 10 MB.\", for Photo, only in wrong\n  Papers label: text \"Papers\", for Papers\n  Papers: field \"Add files\", takes files\n  Pass label: text \"Passport\", for Pass\n  Pass: field \"Only the captain adds one\", takes picture, disabled\n  Rest: rest\n  \"Save\": button\n",
+    "words": 8,
+    "beside": { "places": {}, "notes": [] },
+    "since": 0,
+    "moved": [],
+    "done": [],
+    "from": {},
+    "runs": [[0, "8dyuj0"]]
+  },
+  "boxes": {
+    "Settings": { "kind": "screen", "wide": 390, "high": 844 },
+    "Settings.Tabs": { "row": true },
+    "Settings.Tabs.Mine": { "kind": "button", "on": true, "words": "Mine" },
+    "Settings.Tabs.Team": { "kind": "button", "words": "Team" },
+    "Settings.Tabs.Bills": { "kind": "button", "disabled": true, "words": "Bills" },
+    "Settings.Sounds": { "kind": "title", "words": "Sounds" },
+    "Settings.Mute": { "kind": "toggle", "on": true, "words": "Mute" },
+    "Settings.Loud": { "kind": "toggle", "words": "Louder at night" },
+    "Settings.Buzz": { "kind": "toggle", "on": true, "disabled": true, "words": "Buzz" },
+    "Settings.Blink": { "kind": "toggle", "disabled": true, "words": "Blink" },
+    "Settings.Name": { "row": true },
+    "Settings.Name.Hint": { "kind": "text", "words": "For owners only" },
+    "Settings.Name.Team": { "kind": "field", "words": "Team name", "rest": true, "disabled": true },
+    "Settings.About": { "kind": "field", "words": "A few words about you", "lines": 2 },
+    "Settings.Size label": { "kind": "text", "words": "Shirt size", "for": "Settings.Size" },
+    "Settings.Size": { "kind": "choice", "words": "Choose a size" },
+    "Settings.Berth": { "kind": "choice", "words": "Choose a berth", "disabled": true },
+    "Settings.Open": { "row": true },
+    "Settings.Open.Fit": { "kind": "choice", "words": "Slim", "moreWords": ["Loose"], "row": true },
+    "Settings.Open.Extras": {
+      "kind": "choice",
+      "words": "Bag",
+      "moreWords": ["Tag"],
+      "row": true,
+      "several": true
+    },
+    "Settings.Ticks": { "row": true },
+    "Settings.Ticks.Packed": { "kind": "tick", "on": true, "words": "Packed" },
+    "Settings.Ticks.Terms": { "kind": "tick", "words": "Terms" },
+    "Settings.Ticks.Locked": { "kind": "tick", "on": true, "disabled": true, "words": "Locked" },
+    "Settings.Rest": { "rest": true },
+    "Settings.Menu": { "row": true },
+    "Settings.Menu.Home": { "kind": "link", "words": "Home" },
+    "Settings.Menu.You": { "kind": "link", "on": true, "words": "You" },
+    "Settings.Menu.Shop": { "kind": "link", "disabled": true, "words": "Shop" },
+    "Away": { "kind": "screen", "wide": 390, "high": 844 },
+    "Away.Heading": { "kind": "title", "words": "While you're away" },
+    "Away.Row": { "row": true },
+    "Away.Row.Column": { "rest": true },
+    "Away.Row.Column.From label": {
+      "kind": "text",
+      "words": "From",
+      "for": "Away.Row.Column.From"
+    },
+    "Away.Row.Column.From": { "kind": "field", "words": "Choose a day", "takes": "date" },
+    "Away.Row.Column 2": { "rest": true },
+    "Away.Row.Column 2.To label": { "kind": "text", "words": "To", "for": "Away.Row.Column 2.To" },
+    "Away.Row.Column 2.To": { "kind": "field", "words": "Choose a day", "takes": "date" },
+    "Away.To mistake": {
+      "kind": "text",
+      "words": "That's before you leave.",
+      "for": "Away.Row.Column 2.To",
+      "onlyIn": "wrong"
+    },
+    "Away.Quiet label": { "kind": "text", "words": "When does your day end?", "for": "Away.Quiet" },
+    "Away.Quiet": { "kind": "field", "words": "Choose a time", "takes": "time" },
+    "Away.Ink label": { "kind": "text", "words": "Your color in the calendar", "for": "Away.Ink" },
+    "Away.Ink": { "kind": "field", "words": "Choose a color", "takes": "color" },
+    "Away.Born label": { "kind": "text", "words": "Your birthday", "for": "Away.Born" },
+    "Away.Born": { "kind": "field", "words": "Nobody else sees it", "takes": "birthday" },
+    "Away.Closed": { "row": true },
+    "Away.Closed.Since": {
+      "kind": "field",
+      "words": "Here since",
+      "takes": "date",
+      "rest": true,
+      "disabled": true
+    },
+    "Away.Closed.Team": {
+      "kind": "field",
+      "words": "Team color",
+      "takes": "color",
+      "rest": true,
+      "disabled": true
+    },
+    "Away.Rest": { "rest": true },
+    "Away.Save": { "kind": "button", "words": "Save" },
+    "Boat": { "kind": "screen", "wide": 390, "high": 844 },
+    "Boat.Heading": { "kind": "title", "words": "Your boat" },
+    "Boat.Photo label": { "kind": "text", "words": "Photo", "for": "Boat.Photo" },
+    "Boat.Photo": {
+      "kind": "field",
+      "words": "Choose a picture, or drop one here",
+      "takes": "picture",
+      "high": 120
+    },
+    "Boat.Photo mistake": {
+      "kind": "text",
+      "words": "That's larger than 10 MB.",
+      "for": "Boat.Photo",
+      "onlyIn": "wrong"
+    },
+    "Boat.Papers label": { "kind": "text", "words": "Papers", "for": "Boat.Papers" },
+    "Boat.Papers": { "kind": "field", "words": "Add files", "takes": "files" },
+    "Boat.Pass label": { "kind": "text", "words": "Passport", "for": "Boat.Pass" },
+    "Boat.Pass": {
+      "kind": "field",
+      "words": "Only the captain adds one",
+      "takes": "picture",
+      "disabled": true
+    },
+    "Boat.Rest": { "rest": true },
+    "Boat.Save": { "kind": "button", "words": "Save" }
+  },
+  "arrows": [],
+  "pins": [],
+  "strokes": []
+}

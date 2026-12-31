@@ -3,9 +3,10 @@
 // see-through, on all of its box, and one sees what lies on it: a line, the bar on that, and the knob. Only the word `slider` brings this
 // along.
 import { handsOf, type Part } from "#engine/given";
-import type { Cell } from "#engine/page";
+import { type Cell, isSlider } from "#engine/page";
 import { rangeOf, shareOf } from "#engine/slider";
-import { type Color, type Full, SLIDE } from "#skin/skin";
+import type { Color, Full } from "#skin/skin";
+import { SLIDE } from "#skin/slider";
 import { css } from "#twin/color";
 import { offOf, WRONG, wrongOf } from "#twin/off";
 import type { Attributes } from "#twin/says";
@@ -23,10 +24,13 @@ export function sliderHtml(part: Part, cell: Cell, says: string): string {
   return `<input class="in" type="range" autocomplete="off"${says}${now}><i class="t" aria-hidden="true"${style}></i>`;
 }
 /**
- * Which numbers there are, as the element says it. That always has a number itself, and without one from code, it's the one in the middle.
- * So whoever listens hears nothing in its place.
+ * Which numbers there are, as the element of a slider says it. That always has a number itself, and without one from code, it's the one in
+ * the middle. So whoever listens hears nothing in its place.
  */
-export function rangeSays(given: unknown): Attributes {
+export function rangeSays(cell: Cell, given: unknown): Attributes | undefined {
+  if (!isSlider(cell)) {
+    return undefined;
+  }
   const { least, most, step } = rangeOf(given);
   return {
     ...{ min: `${least}`, max: `${most}`, step: `${step}` },

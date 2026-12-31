@@ -181,7 +181,7 @@ export const canBeExample = ({ kind, words }: Pick<Changed, "kind" | "words">): 
   speaks(kind) && words !== undefined;
 
 export const SHOWS_NO_WORDS =
-  'a slider shows no words. A text says what it\'s for, like text "Loudness", for Loud';
+  'a slider shows no words and holds nothing. A text says what it\'s for, like text "Loudness", for Loud';
 export const ONLY_PLAIN = "only a box that says nothing itself can be a table";
 /** Whether a box can be a table. Something with a kind is that, and nothing else. */
 export const canBeTable = ({ kind }: Pick<Box, "kind">): boolean => kind === undefined;
@@ -201,17 +201,13 @@ function* wrongTable({ name, kind, row, table }: Box): Generator<Mistake> {
  */
 function* wrongChoice(box: Box): Generator<Mistake> {
   const { name, kind, words, moreWords, example, disabled, row, column, several, inside } = box;
-  const isSlider = kind === "slider";
-  if ((kind === "choice" || isSlider) && inside?.[0] !== undefined) {
+  if ((kind === "choice" || kind === "slider") && inside?.[0] !== undefined) {
     const own = { kind, words, moreWords, column, several, example, disabled };
     yield [`"${name}" is a ${kind}, so nothing can stand in it`, own];
     return;
   }
-  if (isSlider && words !== undefined) {
-    yield [SHOWS_NO_WORDS, { words, example }];
-  }
-  if (isSlider && row) {
-    yield [`"${name}" is a slider, and nothing can stand in that. So it can't be a row`, { row }];
+  if (kind === "slider") {
+    yield* wrongSlider(box);
   }
   if (kind === "choice") {
     if (row && column) {
@@ -233,12 +229,19 @@ function* wrongChoice(box: Box): Generator<Mistake> {
   }
 }
 
+/** With boxes in it, it's a plain one, and then it can be a row. */
+function* wrongSlider({ row, words, example }: Box): Generator<Mistake> {
+  if (row || words !== undefined) {
+    yield [SHOWS_NO_WORDS, { row, words, example }];
+  }
+}
+
 /** Only what somebody can use can be disabled, only some of that can be on, and only words can be an example. */
 function* wrongFlags(box: Box): Generator<Mistake> {
   const { kind, words, on, disabled, example } = box;
   if (example && words === undefined) {
     yield [NEEDS_WORDS, { example }];
-  } else if (example && kind !== undefined && !speaks(kind)) {
+  } else if (example && kind !== undefined && kind !== "slider" && !speaks(kind)) {
     yield [ONLY_SPOKEN, { example }];
   }
   if (on && !canBeOn(box)) {

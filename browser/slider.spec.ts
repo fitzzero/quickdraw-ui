@@ -333,7 +333,11 @@ always("other numbers come in while the page is open", async (page) => {
   await expectKnob(loud, "0.8", "8");
   await set(page, { loud: 500 });
   await expectKnob(loud, "0.8", "8");
-  expect(await said(page)).toHaveLength(1);
+  // Whoever develops the page hears why.
+  await expect.poll(() => said(page)).toHaveLength(2);
+  const [step, most] = await said(page);
+  expect(step).toContain("no step of 4 leads there from 0");
+  expect(most).toContain("its `value` is more than its `most`, and that's 10");
 });
 
 test("one step of the knob is one picture, and between two of them, nothing is", async ({

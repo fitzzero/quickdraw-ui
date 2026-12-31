@@ -11,7 +11,7 @@ import {
   type Cell,
   type Cells,
   hasCheck,
-  isEntry,
+  hasInput,
   isHollow,
   isLifted,
   isRolling,
@@ -245,24 +245,27 @@ function checkHtml(part: Part, cell: Cell): string {
   };
   return `<span class="in">${words}</span><input class="e"${written(own)}>`;
 }
-/** What stands in a box that holds no others. */
-function wordsIn({ part, ahead }: Writing, cell: Cell): string {
-  const { kind } = cell.box;
-  if (hasCheck(cell)) {
-    return checkHtml(part, cell);
-  }
+/** What somebody types in, in one line or in many. */
+function fieldHtml({ part, ahead }: Writing, cell: Cell): string {
+  const says = { ...typingOf(part.list, cell), ...saidOf(part, cell) };
   if (isRolling(cell)) {
     const text = typedIn(cell, part.given[cell.at]);
     // A browser leaves out a first line that is empty, unless there is one more.
     const start = text.startsWith("\n") ? "\n" : "";
-    const own = { ...typingOf(part.list, cell), ...saidOf(part, cell) };
-    return `<textarea class="in" rows="1"${written(own)}>${start}${clean(text)}</textarea>`;
+    return `<textarea class="in" rows="1"${written(says)}>${start}${clean(text)}</textarea>`;
+  }
+  const own = { ...says, ...valueOf(part, cell, ahead !== undefined) };
+  const read = cell.picks ? readHtml(part, cell, clean(hintIn(part, cell))) : "";
+  return `<input class="in" size="1"${written(own)}>${read}`;
+}
+/** What stands in a box that holds no others. */
+function wordsIn(writing: Writing, cell: Cell): string {
+  const [{ part, ahead }, { kind }] = [writing, cell.box];
+  if (hasCheck(cell)) {
+    return checkHtml(part, cell);
   }
   if (kind === "field") {
-    const value = valueOf(part, cell, ahead !== undefined);
-    const own = { ...typingOf(part.list, cell), ...saidOf(part, cell), ...value };
-    const read = cell.picks ? readHtml(part, cell, clean(hintIn(part, cell))) : "";
-    return `<input class="in" size="1"${written(own)}>${read}`;
+    return fieldHtml(writing, cell);
   }
   if (kind === "choice") {
     const says = written(saidOf(part, cell));
@@ -292,8 +295,7 @@ function wrap(cell: Cell, inside: string, more: Attributes = {}): string {
     const own = written({ class: "in", ...(cell.table && more) });
     return `<div${written(about)}><div${own}>${inside}</div></div>`;
   }
-  const isAround = isEntry(cell) || hasCheck(cell) || isSlider(cell);
-  if (!canSort(cell) && (!cell.isShared || isAround)) {
+  if (!canSort(cell) && (!cell.isShared || hasInput(cell))) {
     return inside;
   }
   const tag = cell.holds ? "div" : "span";

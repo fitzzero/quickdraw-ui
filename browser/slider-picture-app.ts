@@ -4,6 +4,7 @@ import { drawing, fill, type Filled, row, screen, slider, text } from "@fitzzero
 import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
 import { bones, inDark, inLight, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
+import { type Contrast, switchesIn } from "../demo/garden/contrast";
 
 const Page = drawing({
   Sound: screen({
@@ -20,20 +21,37 @@ const Page = drawing({
   }),
 });
 
-const base = asLook(withoutNames(bones));
-/** Its line is inset, and has no edge. Its knob is a ring around the color of the page. */
+const { dark: night, ...base } = asLook(withoutNames(bones));
+if (!night) {
+  throw new Error("The bones have a dark side");
+}
+/** Its line has room at both ends, and no edge. And each state has colors of its own, so that one sees which one it is. */
 const own = dress(Page, {
   ...base,
   name: "Own",
   kinds: {
     ...base.kinds,
     slider: {
-      ...{ pad: [0, 14], high: 48, line: 0, fill: 0xd7dbe6ff },
-      hover: { fill: 0xc4cad9ff },
-      press: { fill: 0xb0b8cbff },
+      ...{ pad: [0, 14], high: 48, line: 0, fill: 0x7d879dff },
+      hover: { fill: 0x5f6a84ff },
+      press: { fill: 0xb0702fff },
       on: { fill: 0x3b6fd4ff, edge: 0x1d3f86ff },
       off: { fill: 0xeceef3ff, edge: 0xb9becaff },
       wrong: { edge: 0xb3261eff },
+    },
+  },
+  dark: {
+    ...night,
+    kinds: {
+      ...night.kinds,
+      slider: {
+        ...{ fill: 0x7d879dff, edge: 0x7d879dff },
+        hover: { fill: 0x97a1b6ff },
+        press: { fill: 0xd9a066ff },
+        on: { fill: 0x8fb2f5ff, edge: 0xc9dbffff },
+        off: { fill: 0x2d313bff, edge: 0x4a5060ff },
+        wrong: { edge: 0xff9d94ff },
+      },
     },
   },
 });
@@ -46,6 +64,8 @@ export interface App {
   readonly show: (state: State) => void;
   readonly setPlain: (isPlain: boolean) => void;
   readonly wear: (look: string, light: "light" | "dark") => Promise<void>;
+  /** How well one sees each of them on this picture. */
+  readonly seen: (picture: string) => Promise<readonly Contrast[]>;
 }
 const nothing = (): void => undefined;
 const pageFor = ({ isWrong: wrong, isFull }: State): Filled =>
@@ -79,6 +99,7 @@ function withoutDots({ paper, ...skin }: Skin): Skin {
 const app: App = {
   show: (state) => playing.show(pageFor(state)),
   setPlain: (isPlain) => playing.setPlain(isPlain),
+  seen: (picture) => switchesIn(root, picture),
   wear: async (look, light) => {
     const skin = await lookOf(look);
     playing.wear(withoutDots(light === "dark" ? inDark(skin) : inLight(skin)));

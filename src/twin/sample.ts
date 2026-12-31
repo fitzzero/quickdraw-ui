@@ -163,6 +163,17 @@ function faultNow({ picked, inState }: Sampling, one: Needed, key: string): Valu
   return pick !== undefined && pick !== true && pick.includes(WRONG) ? { wrong: true } : {};
 }
 
+/**
+ * Where the knob of a slider stands while no code says it: in the middle, as on a board. In a list, one also sees it at its first number, and
+ * that there is none yet. `at` says which row it's in.
+ */
+export const HALF = 50;
+const NUMBERS = [HALF, 0, null] as const;
+function numberAt(at: string): number | null {
+  const [row = "0"] = /\d+(?=\/[^/]*$)/.exec(at) ?? [];
+  return NUMBERS[Number(row) % NUMBERS.length] ?? null;
+}
+
 /** What a box says while no code gives it any words. */
 export const saysOf = ({ box, entry }: Needed): string => box.words ?? entry.box.name;
 /** A sun over hills, for whoever wants to see a picture where code would give one. Everywhere it's the same. */
@@ -192,6 +203,7 @@ export const filledOf = (one: Needed): Values => {
   return {
     ...(kind === "field" && !filesOf(takes) && { value: CHOSEN[takes] ?? saysOf(one) }),
     ...(kind === "choice" && { value: one.box.several ? [firstOption] : firstOption }),
+    ...(kind === "slider" && { value: HALF }),
     ...(kind === "picture" && {
       ...{ src: `data:image/svg+xml,${encodeURIComponent(HILLS)}`, says: one.entry.box.name },
     }),
@@ -212,7 +224,7 @@ const PLAIN = {
   on: true,
   onToggle: nothing,
 };
-export function ownOf(one: Needed): Values {
+export function ownOf(one: Needed, at = ""): Values {
   const { own, box } = one;
   const values: Values = Object.fromEntries(
     own.map((name) => [name, name === "says" ? saysOf(one) : PLAIN[name]]),
@@ -230,7 +242,9 @@ export function ownOf(one: Needed): Values {
   if ("onFiles" in values) {
     values["several"] = takesSeveral(box);
   }
-  if ("onChoose" in values) {
+  if (box.kind === "slider" && "onChoose" in values) {
+    Object.assign(values, { value: numberAt(at), onChoose: remember });
+  } else if ("onChoose" in values) {
     const options = optionsFor(box);
     const first = options[0] ?? null;
     const value = box.several ? (box.on && first !== null ? [first] : []) : box.on ? first : null;

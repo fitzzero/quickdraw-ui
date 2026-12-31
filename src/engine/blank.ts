@@ -65,7 +65,6 @@ export function whyBlank(part: Part, cell: Cell): string | undefined {
   return (
     whyNoText(cell, needed, value) ??
     whyNoChoice(cell, needed, value) ??
-    whyNoNumber(cell, value) ??
     whatLacks(cell, needed, value) ??
     whyUnsaid(part, cell, value) ??
     (isLost ? UNSORTED : undefined)
@@ -137,6 +136,9 @@ function whyUnread({ picks }: Cell, given: unknown): string | undefined {
 }
 /** Why somebody can't choose there, or doesn't see what is chosen. */
 function whyNoChoice({ box }: Cell, { own }: Needed, value: unknown): string | undefined {
+  if (box.kind === "slider") {
+    return whyNoNumber(value) ?? whyElsewhere(value);
+  }
   if (!own.includes("options") || !isObject(value)) {
     return undefined;
   }
@@ -208,39 +210,43 @@ function whyNotSeveral(value: unknown, given: unknown): string | undefined {
     ? `its \`value\` has ${JSON.stringify(unknown)}, and none of its options is called that. ${NONE_SEVERAL}`
     : `nobody sees what they choose, because its \`value\` has ${kindOf(unknown)}. Give it option \`id\`s. ${NONE_SEVERAL}`;
 }
-/** One percent of its line. Nobody sees whether a knob is off by less. */
-const SEEN = 0.01;
-/**
- * Why nobody can pull the knob of a slider, or why it stands elsewhere than code says. No sentence has the number itself in it: that of a song
- * that plays is always another one, and one would hear of each.
- */
-function whyNoNumber({ box }: Cell, given: unknown): string | undefined {
-  const { numbers } = sliderKit();
-  if (box.kind !== "slider" || !numbers) {
-    return undefined;
-  }
-  const [hands, range] = [handsOf(given), numbers.rangeOf(given)];
+/** Why nobody can pull the knob of a slider, or why it has none although code gives something for it. */
+function whyNoNumber(given: unknown): string | undefined {
+  const hands = handsOf(given);
   const { value, onChoose } = hands;
-  const { least, most, step } = range;
-  const lost = (["least", "most", "step"] as const).find(
-    (name) => hands[name] !== undefined && hands[name] !== range[name],
-  );
+  const range = sliderKit().numbers?.rangeOf(given);
+  const lost = NUMBERS.find((name) => hands[name] !== undefined && hands[name] !== range?.[name]);
   if (lost !== undefined) {
     const more = lost === "step" ? " above 0" : "";
     return `its \`${lost}\` counts for nothing, because it's ${numberOr(hands[lost])}. Give it a number${more}`;
   }
+  const { least = 0, most = 0 } = range ?? {};
   // Without any seats left, there is nothing to choose either, and then code turns it off.
   if (least > most || (least === most && onChoose !== null)) {
     return `${WITHOUT.onChoose}, because its numbers go from ${least} to ${most}`;
   }
-  if (value === null || value === undefined) {
-    return value === null ? undefined : `without \`value\`, nobody sees what they choose. ${NONE}`;
+  if (value === undefined) {
+    return `without \`value\`, nobody sees what they choose. ${NONE}`;
   }
-  const at = numbers.shareOf(given);
-  if (at === undefined) {
-    return `nobody sees what they choose, because its \`value\` is ${numberOr(value)}. Give it a number. ${NONE}`;
+  return value === null || Number.isFinite(value)
+    ? undefined
+    : `nobody sees what they choose, because its \`value\` is ${numberOr(value)}. Give it a number. ${NONE}`;
+}
+const NUMBERS = ["least", "most", "step"] as const;
+const numberOr = (value: unknown): string =>
+  typeof value === "number" ? `${value}` : kindOf(value);
+/**
+ * Why the knob of a slider stands elsewhere than code says. None of these sentences has the number itself in it: that of a song that plays is
+ * always another one, and somebody would hear of each.
+ */
+function whyElsewhere(given: unknown): string | undefined {
+  const { numbers } = sliderKit();
+  const at = numbers?.shareOf(given);
+  if (!numbers || at === undefined) {
+    return undefined;
   }
-  const own = (Number(value) - least) / (most - least);
+  const { least, most, step } = numbers.rangeOf(given);
+  const own = (Number(handsOf(given).value) - least) / (most - least);
   if (own < 0 || own > 1) {
     const [side, end] = own < 0 ? ["less than its `least`", least] : ["more than its `most`", most];
     return `its knob stays at the end, because its \`value\` is ${side}, and that's ${end}`;
@@ -249,8 +255,8 @@ function whyNoNumber({ box }: Cell, given: unknown): string | undefined {
     ? `one sees another number than its \`value\`, because no step of ${step} leads there from ${least}. Give it a smaller \`step\``
     : undefined;
 }
-const numberOr = (value: unknown): string =>
-  typeof value === "number" ? `${value}` : kindOf(value);
+/** One percent of its line. Nobody sees whether a knob is off by less. */
+const SEEN = 0.01;
 const OPTION = 'Give it a text, a number, or `{ id: "s", says: "Small" }`';
 const NONE = "As long as nothing is chosen, write `value: null`";
 const NONE_SEVERAL = "As long as nothing is chosen, write `value: []`";

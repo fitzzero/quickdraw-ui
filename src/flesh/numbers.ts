@@ -14,6 +14,8 @@ import {
 import { faded, mixColor, seenOf } from "#skin/mix";
 import type { Behind, Color, Full, Run, Settled, States } from "#skin/skin";
 
+export { SLIDE } from "#skin/slider";
+
 /** Kinds of shapes, beside those of the engine. */
 export const RICH = 10;
 /** What a page lies on. */

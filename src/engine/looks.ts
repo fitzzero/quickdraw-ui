@@ -5,6 +5,7 @@ import { BACK_END, type Box, type Kind } from "#bones/tree";
 import type { Around } from "#engine/around";
 import { forLong, highWith, longOf } from "#engine/lines";
 import type { Cell } from "#engine/page";
+import { sliderKit } from "#engine/slider-kit";
 import { type Full, lookOf, type Seen, signOf, type Skin } from "#skin/skin";
 
 /** The drawing says nothing about it. */
@@ -25,12 +26,6 @@ export const NOTHING = {
   // Each of its rows stands at that angle by itself.
   turned: undefined,
 };
-/** What the box of a slider looks like, in all of its states. One only sees what is in it. */
-const [CLEAR, UNSEEN] = [
-  { fill: 0, edge: 0, ink: 0 },
-  { line: 0, pressed: 0, states: undefined },
-];
-const UNDER = { ...CLEAR, ...UNSEEN, off: CLEAR, on: CLEAR, wrong: { ...CLEAR, line: 0 } };
 /** A text or title that stands in the middle of its box centers its lines, too. */
 function lookFor(skin: Skin, seen: Seen, across: Sits): Full {
   const { box, holds, depth } = seen;
@@ -55,7 +50,7 @@ export function lookAndSize(
   const more = { ...(sign && { sign }), ...(picks && { picks }) };
   const look = lookFor(skin, seen, across);
   if (box.kind === "slider" && !holds) {
-    return { look: { ...look, ...UNDER }, slide: look, size: sizeOf(box, skin) };
+    return { look, ...sliderKit().looks?.partsOf(skin, seen, look), size: sizeOf(box, skin) };
   }
   const long = longOf(box, isInRow);
   if (!long) {

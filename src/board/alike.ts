@@ -10,7 +10,7 @@ import {
   type Facts,
   isSame,
   type Kind,
-  speaks,
+  hasOwnSize,
   type Tree,
 } from "#bones/tree";
 import { mapBox } from "#board/follow";
@@ -77,7 +77,7 @@ function compare(
 /** One without words and with nothing in it says no more than its name, and that only when somebody has chosen it. */
 const isOnlyName = ({ words, inside }: Box): boolean => words === undefined && inside === undefined;
 const isNamedLike = (one: Box, two: Box): boolean =>
-  !isOnlyName(one) || (one.name === two.name && (speaks(one.kind) || !isGiven(one)));
+  !isOnlyName(one) || (one.name === two.name && (hasOwnSize(one.kind) || !isGiven(one)));
 
 /** Boxes that could be the same: by their address, and as they are written. */
 export type Some = readonly Pick<Entry, "box" | "path">[];

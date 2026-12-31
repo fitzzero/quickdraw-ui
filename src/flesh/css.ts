@@ -14,7 +14,7 @@ import {
   isSlider,
   isToggle,
 } from "#engine/page";
-import { canGlide, FAR, FAR_REACH, farAt, flatOf } from "#flesh/numbers";
+import { canGlide, FAR, FAR_REACH, farAt, flatOf, SLIDE } from "#flesh/numbers";
 import { faded, seenOf } from "#skin/mix";
 import {
   type Color,
@@ -24,7 +24,6 @@ import {
   type Run,
   type Settled,
   type Shine,
-  SLIDE,
   type States,
   SWITCH,
   TICK,

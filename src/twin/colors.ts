@@ -3,7 +3,6 @@
 import { aboutTaking } from "#bones/takes";
 import { type Box, isUsed, looksLikeField } from "#bones/tree";
 import { hasInk } from "#engine/around";
-import { sliderKit } from "#engine/kits";
 import {
   canBePressed,
   type Cell,
@@ -20,7 +19,7 @@ import {
 } from "#engine/page";
 import type { Color, Off, Skin } from "#skin/skin";
 import { css } from "#twin/color";
-import { cellsOf, choicesOf, hasFaces, hasPicked, sheetOf } from "#twin/css";
+import { cellsOf, choicesOf, hasFaces, hasPicked, sheetOf, slidersOf } from "#twin/css";
 import { HINT, hintOf, ITSELF, offOf, WRONG, wrongOf } from "#twin/off";
 import { inkRules, ringRule, swatchRule } from "#twin/picked";
 import { CHOSEN, SHOWS } from "#twin/shown";
@@ -107,6 +106,7 @@ const filledRule = (cell: Cell): string => {
 export function colors(page: Page): string {
   const { paper, flesh } = page.skin;
   const ground = flesh?.css.behind(paper) ?? `background:${css(paper.ground)}`;
+  const sliders = slidersOf(page);
   return sheetOf([
     flesh?.css.before,
     rule(".qd", [ground, `color:${css(paper.ink)}`, "text-shadow:none"]),
@@ -118,7 +118,9 @@ export function colors(page: Page): string {
     ...[...cellsOf(page)].map(([cell, , { cells }]) =>
       isRowList(cell)
         ? ""
-        : colorsOf(cell, page.skin) +
+        : (isSlider(cell)
+            ? (flesh?.css.slider ?? sliders?.colorsOf)?.(`.b${cell.id}`, cell)
+            : colorsOf(cell, page.skin)) +
           inkRule(cell, cells[cell.inkFrom ?? -1], page.skin) +
           (cell.picks === "color" ? swatchRule(`.b${cell.id}`) : ""),
     ),
@@ -141,9 +143,6 @@ function colorsOf(cell: Cell, { paper: { names }, flesh }: Skin): string {
   }
   if (isToggle(cell)) {
     return flesh ? flesh.css.toggle(me, cell) : toggleRules(me, cell);
-  }
-  if (isSlider(cell)) {
-    return (flesh ? flesh.css.slider(me, cell) : sliderKit().twin?.colorsOf(me, cell)) ?? "";
   }
   const name = nameColors(me, cell, names);
   if (flesh && !look.crossed) {

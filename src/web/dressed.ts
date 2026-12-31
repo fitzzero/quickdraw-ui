@@ -2,7 +2,6 @@
 // them, and whoever draws more than flat colors.
 import type { Dresser, Spot } from "#engine/flesh";
 import type { Part } from "#engine/given";
-import { isSlider } from "#engine/page";
 import type { Pen } from "#engine/part";
 import { isSteep } from "#skin/skin";
 import { isFlat } from "#web/angles";
@@ -41,9 +40,8 @@ export function dressed(
     twin.faces?.sketched?.isIn(part, cell) === true;
   const own = newPen(twin, ruler, pictures, skin);
   const write: Pen["write"] = (part, cell, ink, shapes) => {
-    if (isSlider(cell)) {
-      const range = twin.fields.elementAt(part, cell.at) as HTMLInputElement;
-      twin.fields.sliders?.draw(range, [part, cell], shapes, dresser);
+    if (cell.slide) {
+      twin.fields.sliders?.draw(twin.fields, [part, cell], shapes, dresser);
       return;
     }
     pictures.fine = finenessOf(twin, part, cell.at);

@@ -2,6 +2,7 @@
 // say. That depends on what somebody looks at: which state each box shows, and what lies on top.
 import { isIn, join, nameIn, partAt } from "#bones/address";
 import { type Box, isMistake, packedStates, speaks, statesOf, type Tree, WRONG } from "#bones/tree";
+import { bringThem } from "#board/kits";
 import type { Rect } from "#board/rect";
 import {
   type Given,
@@ -15,8 +16,7 @@ import {
 import { type Says, saysOf as saidIn, startOf } from "#engine/columns";
 import { isWrong, newPart, type Part } from "#engine/given";
 import { type Cell, isLifted, type Page, prepareFor, wordsOf } from "#engine/page";
-import * as boxes from "#engine/table";
-import { bringTables, type Table } from "#engine/table-kit";
+import type { Table } from "#engine/table-kit";
 import type { Skin } from "#skin/skin";
 
 // --- the boxes, by their numbers
@@ -87,8 +87,7 @@ export function shownOn(
   top: Box,
   { skin, over, states = NO_STATES }: Looking & { readonly skin: Skin },
 ): readonly [page: Page, part: Part] {
-  // A drawing on a board is no code, so no word in it has brought this along.
-  bringTables({ boxes });
+  bringThem();
   const all = prepareFor(tree, top.name, skin, null, { box: top, path: top.name });
   const given = givenOn(tree, all, states);
   const page = withRoom(all, given);

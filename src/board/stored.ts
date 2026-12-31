@@ -11,7 +11,7 @@ import type { Tree } from "#bones/tree";
  * Goes up by one with each change after which a stored board or a stroke can say something that it couldn't before: a word,
  * a kind of change, or something beside the drawing. `kept/README.md` says how, and a test asks for it.
  */
-export const KNOWS = 7;
+export const KNOWS = 8;
 
 /** What somebody reads whose page is too old for its board, or whose server is. */
 export const LOAD_AGAIN = "A newer version has drawn this board. Load this page again.";

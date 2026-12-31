@@ -10,6 +10,7 @@ import {
   row,
   same,
   screen,
+  slider,
   text,
   title,
   toggle,
@@ -163,6 +164,40 @@ it("lets somebody choose one of three, although no code says what there is", () 
   size.onChoose("Second");
   expect(size.value).toBe("Second");
   expect(Dead).toEqual({ says: "Dead" });
+});
+
+it("has a number for each slider, and in the rows of a list also the first one and none", () => {
+  const room = drawing({
+    Room: screen({
+      Loud: slider,
+      Dead: slider.disabled,
+      Lamp: row.many({ Name: text, Light: slider, Inside: column({ Warm: slider }) }),
+    }),
+  });
+  interface Pulled {
+    readonly value: number | null;
+    readonly onChoose: (value: number) => void;
+  }
+  const { Loud, Dead, Lamp } = sample(room, "Room") as Values;
+  const loud = Loud as Pulled;
+  expect(loud.value).toBe(50);
+  loud.onChoose(30);
+  expect(loud.value).toBe(30);
+  expect(Dead).toEqual({});
+  const { row: rowOf } = Lamp as {
+    readonly row: (item: number) => Readonly<Record<string, Pulled>>;
+  };
+  const lights = [0, 1, 2].map((item) => {
+    const { Light, Warm } = rowOf(item);
+    return [Light?.value, Warm?.value];
+  });
+  expect(lights).toEqual([
+    [50, 50],
+    [0, 0],
+    [null, null],
+  ]);
+  const full = sample(room, "Room", {}, { give: filledOf }) as Record<string, Partial<Pulled>>;
+  expect(full["Loud"]?.value).toBe(50);
 });
 
 it("is in the states that somebody says, also in each row of a list", () => {

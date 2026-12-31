@@ -67,7 +67,7 @@ export class Tailor implements Dresser {
       ...[this.held, held].filter((one) => one !== undefined),
     ];
     const states = (): readonly (Settled | undefined)[] =>
-      spots.map(({ part, at }) => this.stateOf(part, part.list.cells[at] as Cell));
+      spots.map(({ part, at }) => this.stateOf(part, seenIn(part.list.cells[at] as Cell)));
     const before = states();
     [this.hovered, this.held] = [hovered, held];
     const after = states();
@@ -80,8 +80,7 @@ export class Tailor implements Dresser {
       put(shapes, rect, place, this.ground, GROUND);
     }
     const to = this.stateOf(part, cell);
-    // Of a slider, one only sees what is in its box.
-    if (!to || !look.states) {
+    if (!to) {
       return look.ink;
     }
     const [now, ink] = this.now(part, cell, to);
@@ -149,13 +148,13 @@ export class Tailor implements Dresser {
   }
   /** Its line glides from one state to the next, and its knob comes toward the hand and goes back as that of a switch does. */
   slider(part: Part, cell: Cell, { line, bar, knob }: Slide, shapes: Shapes): void {
-    const { slide: look = cell.look, place } = cell;
-    const to = this.stateOf(part, cell);
+    const own = seenIn(cell);
+    const { look, place } = own;
+    const to = this.stateOf(part, own);
     if (!to || !look.states) {
       return;
     }
     const { on, off, wrong } = look.states;
-    const own = { ...cell, look };
     const [all] = this.glide(part, own, to);
     const round = line.high / 2;
     put(
@@ -204,8 +203,8 @@ export class Tailor implements Dresser {
     return known;
   }
   protected stateOf(part: Part, cell: Cell): Settled | undefined {
-    const { at, look, slide = look } = cell;
-    const { states } = slide;
+    const { at, look } = cell;
+    const { states } = look;
     if (!states || isOff(cell, part.given[at])) {
       return states?.off;
     }
@@ -256,6 +255,8 @@ export class Tailor implements Dresser {
     return ms === 0 ? 1 : Math.min(1, Math.max(0, (this.time - start) / ms));
   }
 }
+/** The box of a slider shows nothing itself. So this is one with the look of what one sees in there. */
+const seenIn = (cell: Cell): Cell => (cell.slide ? { ...cell, look: cell.slide } : cell);
 /** The middle color of an edge. */
 const VIA = 4;
 /** With another color for its edge. */

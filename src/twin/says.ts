@@ -5,9 +5,8 @@ import { faceOf } from "#engine/face";
 import { handsOf, holdsMore, isOff, isOn, type Part, typedIn } from "#engine/given";
 import { hasLabel, heardName, isMute, isToldInside, isUnit } from "#engine/heard";
 import { canSort, type Cell, hasCheck, isLifted } from "#engine/page";
+import { sliderKit, tableKit } from "#engine/kits";
 import { sketchOf } from "#engine/sketch";
-import { sliderKit } from "#engine/slider-kit";
-import { tableKit } from "#engine/table-kit";
 import { fieldNow, idIn, isPressed, meantFor, toldBy, wrongIn } from "#twin/field";
 import { chosenOf, SORTED } from "#twin/lists";
 
@@ -106,10 +105,19 @@ function askOf(part: Part, cell: Cell, name: string | undefined): Attributes {
   const isAsked = name === undefined && typedIn(cell, part.given[cell.at]) === "";
   return { "aria-description": isAsked ? hint : undefined };
 }
+function linkOf(given: unknown, isTurned: boolean, isDead: boolean): Attributes {
+  const { to = "" } = handsOf(given);
+  return {
+    href: isSafe(to) && to !== "" && !isDead ? to : undefined,
+    "aria-current": isTurned ? "page" : undefined,
+    // Without an address, a browser takes it for words.
+    ...(isDead ? DEAD_LINK : NO_LINK),
+  };
+}
 /** What somebody can use says how it is right now, too. */
 function usedOf(part: Part, cell: Cell, name: string | undefined): Attributes {
   const given = part.given[cell.at];
-  const { onType, to = "" } = handsOf(given);
+  const { onType } = handsOf(given);
   const isTurned = isOn(cell, given);
   const disabled = mark(isOff(cell, given));
   if (hasCheck(cell)) {
@@ -122,22 +130,15 @@ function usedOf(part: Part, cell: Cell, name: string | undefined): Attributes {
         ...(onType === null && !isPressed(cell.picks) ? WAITING : { ...TYPING, disabled }),
       };
     case "choice":
-      return { ...wrongIn(given), disabled };
     case "slider":
-      return { ...sliderKit().twin?.rangeSays(given), ...wrongIn(given), disabled };
+      return { ...sliderKit().twin?.rangeSays(cell, given), ...wrongIn(given), disabled };
     case "toggle":
       return {
         ...{ role: "switch", "aria-checked": String(isTurned) },
         ...{ ...wrongIn(given), disabled },
       };
     case "link":
-      return {
-        href: isSafe(to) && to !== "" && disabled === undefined ? to : undefined,
-        "aria-current": isTurned ? "page" : undefined,
-        // Without an address, a browser takes it for words.
-        ...(disabled === undefined ? NO_LINK : DEAD_LINK),
-        ...menuOf(part, cell),
-      };
+      return { ...linkOf(given, isTurned, disabled !== undefined), ...menuOf(part, cell) };
     default:
       return { "aria-pressed": isTurned ? "true" : undefined, ...menuOf(part, cell), disabled };
   }

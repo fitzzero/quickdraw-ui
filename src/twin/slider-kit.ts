@@ -3,8 +3,9 @@
 // that player's own half. Today that's the browser's, `src/web/slider-kit.ts`.
 import * as numbers from "#engine/slider";
 import { bringSliders, type SliderKit } from "#engine/slider-kit";
+import * as looks from "#skin/slider";
 import * as twin from "#twin/slider";
 
-export const SLIDERS: Partial<SliderKit> = { numbers, twin };
+export const SLIDERS: Partial<SliderKit> = { numbers, looks, twin };
 /** For whoever writes a page that has come as a text. No word has brought that along then. */
 export const bringThem = (): void => bringSliders(SLIDERS);

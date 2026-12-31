@@ -13,7 +13,6 @@ import {
   type Side,
   type Tree,
 } from "#bones/tree";
-import type { Takes } from "#bones/takes";
 import { bringThem as bringChoices } from "#choice-kit";
 import { bringThem as bringSliders } from "#slider-kit";
 import { bringThem as bringTables } from "#table-kit";
@@ -86,7 +85,7 @@ const WORDS = Object.create(null, {
   disabled: word((from) => add(from, { disabled: true })),
   several: word((from) => add(from, { several: true })),
   for: given((from, field: string) => add(from, { for: field })),
-  takes: given((from, takes: Takes) => add(from, { takes })),
+  takes: given((from, takes: NonNullable<Facts["takes"]>) => add(from, { takes })),
   row: word((from) =>
     from[SAID].facts.kind === "choice" ? openWay(from, { row: true }) : hold(from, { row: true }),
   ),

@@ -559,6 +559,8 @@ export const isToggle = ({ box, holds, isOption }: Cell): boolean =>
   box.kind === "toggle" && !holds && !isOption;
 /** Whether somebody pulls a knob there. */
 export const isSlider = ({ slide }: Cell): boolean => slide !== undefined;
+/** Whether what somebody uses is an element of its own, and not that of the box: it can stand one step further in. */
+export const hasInput = (cell: Cell): boolean => isEntry(cell) || isSlider(cell) || hasCheck(cell);
 /** Whether its element is a `<label>` with a native radio or checkbox `<input class="e">` inside it. */
 export const hasCheck = ({ box, holds, isOption }: Cell): boolean =>
   !holds && (box.kind === "tick" || isOption === true);

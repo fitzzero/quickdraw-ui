@@ -1,0 +1,53 @@
+// How large the line and the knob of a slider are, and what they look like. Only the word `slider` brings this along.
+import type { Cell } from "#engine/page";
+import { lightOf } from "#skin/lab";
+import type { Color, Full, Look, Seen, Skin } from "#skin/skin";
+
+/** So high is its line, and so large the knob on it. */
+export const SLIDE = { line: 6, knob: 20 } as const;
+/** Without a word about that in its look, it's so large that a finger can hit it. */
+const [HIGH, WIDE] = [{ high: 44 }, { wide: 120 }] as const;
+/** What a skin doesn't say about a slider is as with its switches. But how wide those are says nothing about one. The strongest comes last. */
+export const looksIn = ({ kinds }: Skin): readonly (Look | undefined)[] => [
+  ...[HIGH, kinds.toggle, WIDE, kinds.slider],
+];
+
+const CLEAR = { fill: 0, edge: 0, ink: 0 };
+/** Its box shows nothing itself, in none of its states. */
+const UNDER = {
+  ...{ ...CLEAR, line: 0, pressed: 0, states: undefined },
+  ...{ off: CLEAR, on: CLEAR, wrong: { ...CLEAR, line: 0 } },
+};
+/** One only sees what is in its box. So that has the look of a slider, and the box has none. */
+export const partsOf = (skin: Skin, seen: Seen, look: Full): Pick<Cell, "look" | "slide"> => ({
+  ...{ look: { ...look, ...UNDER }, slide: asSlider(skin, seen, look) },
+});
+/**
+ * The knob of a switch can be as light as the page, because it lies on something dark there. But that of a slider lies on a thin line. So as
+ * long as a skin says nothing about it, the knob and the bar up to it both have the color of what the one of a switch lies on while that is
+ * on. Only where one could hardly see that, they have the other one.
+ */
+function asSlider({ kinds, paper }: Skin, { depth }: Seen, look: Full): Full {
+  const { fill, on, states } = look;
+  if (kinds.slider?.on ?? kinds.slider?.more?.on) {
+    return look;
+  }
+  const around = paper.depths[Math.min(depth, paper.depths.length - 1)] ?? 0;
+  const behind = around % 256 > 0 ? around : paper.ground;
+  const strong = on.fill % 256 > 0 && standsOut(on.fill, behind) ? on.fill : on.edge;
+  const own = { fill: strong, edge: strong };
+  return {
+    ...look,
+    on: { ...on, ...own },
+    // In flat colors, a switch calls what it looks like while it's on that. Nobody holds it down then.
+    ...(states ? { states: { ...states, on: { ...states.on, ...own } } } : { pressed: fill }),
+  };
+}
+/** Whether everybody can see something without words on that color. The numbers are those of WCAG. */
+function standsOut(one: Color, behind: Color): boolean {
+  const [a, b] = [one, behind].map((color) => {
+    const [red, green, blue] = lightOf(color);
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05;
+  }) as [number, number];
+  return Math.max(a, b) >= Math.min(a, b) * 3;
+}

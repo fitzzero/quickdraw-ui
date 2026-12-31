@@ -47,6 +47,8 @@ export const isUsed = (kind: Kind | undefined): boolean =>
 /** What shows words of its own, and not its name. On a slider, one only sees a knob on a line. So a text or its name says what it's for. */
 export const speaks = (kind: Kind | undefined): boolean =>
   (isUsed(kind) && kind !== "slider") || kind === "title" || kind === "text";
+/** Whether it's as large as what one sees of it: as its words, or as a knob on a line. A plain box or a picture is as large as somebody says. */
+export const hasOwnSize = (kind: Kind | undefined): boolean => speaks(kind) || kind === "slider";
 
 /** `middle` alone names both directions. Every other place says one or both by name. */
 export const PLACES = [

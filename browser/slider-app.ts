@@ -1,6 +1,6 @@
 // The app for slider.spec.ts: how loud a room is, how fast something runs, which has no number at first, a light for each lamp in a list,
 // and one more slider each in a menu and in a dialog. It says to a test what code has heard, and changes what a test wants to be changed.
-import { change } from "@fitzzero/quickdraw-ui/bones";
+import { change as changeTree } from "@fitzzero/quickdraw-ui/bones";
 import { watch } from "@fitzzero/quickdraw-ui/checks";
 import {
   button,
@@ -33,7 +33,7 @@ const House = drawing({
   }),
 });
 /** Somebody has changed the drawing while its page is open. */
-const { tree: Changed } = change(House, [
+const { tree: Changed } = changeTree(House, [
   { do: "set", box: "Room.Loud", facts: { high: 60 } },
 ]) as unknown as { readonly tree: typeof House };
 

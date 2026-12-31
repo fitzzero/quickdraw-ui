@@ -9,7 +9,7 @@ import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Shapes } from "#engine/shape";
 import { putSlide, shareOf, slideIn } from "#engine/slider";
-import { SLIDE } from "#skin/skin";
+import { SLIDE } from "#skin/slider";
 import { AT } from "#twin/slider";
 import { isGone, isRange, unheard } from "#web/focus";
 import { type Given, givenTo, spotOf } from "#web/links";
@@ -33,21 +33,26 @@ function show(range: HTMLInputElement, given: unknown, value: unknown): boolean 
   }
   return before !== now;
 }
+/** Whoever finds the element of a box. */
+type Finds = Pick<Twin["fields"], "elementAt">;
 /** Brings it in line with what code gives, unless somebody pulls it right now. Says whether the picture shows that. */
-export function write(range: HTMLInputElement, given: unknown): boolean {
+export function write(fields: Finds, { part, at }: Spot): boolean {
+  const range = fields.elementAt(part, at) as HTMLInputElement;
   if (unheard.has(range) && !range.disabled) {
     return false;
   }
   unheard.delete(range);
+  const given = part.given[at];
   return show(range, given, (given as Given | undefined)?.value);
 }
 /** Draws it as the browser would show it, also while it's in somebody's hand. */
 export function draw(
-  range: HTMLInputElement,
+  fields: Finds,
   [part, cell]: readonly [part: Part, cell: Cell],
   shapes: Shapes,
   dresser: Dresser | undefined,
 ): void {
+  const range = fields.elementAt(part, cell.at) as HTMLInputElement;
   const at = lineOf(range).style.getPropertyValue(AT);
   const slide = slideIn(part, cell, at === "" ? undefined : Number(at));
   if (dresser) {
@@ -82,7 +87,7 @@ interface Held {
 /** With these, a browser moves the knob. */
 const KEYS = /^(Arrow(Up|Down|Left|Right)|Page(Up|Down)|Home|End)$/;
 
-export class Sliders {
+class Sliders {
   private readonly stage: Stage;
   private readonly use: Use;
   private held: Held | undefined;
@@ -96,6 +101,8 @@ export class Sliders {
     root.addEventListener("pointermove", (event) => this.pull(event), { signal });
     root.addEventListener("input", ({ target }) => this.hear(target), { signal });
     root.addEventListener("keydown", (event) => this.key(event), { signal });
+    // Whatever has the focus while a hand pulls: Safari gives it to no slider that somebody presses.
+    window.addEventListener("keydown", (event) => this.leave(event), { signal, capture: true });
     // A hand can let go anywhere, and what it has held can be gone by then.
     window.addEventListener("pointerup", (event) => this.letGo(event), { signal });
     window.addEventListener("pointercancel", (event) => this.letGo(event, true), { signal });
@@ -170,6 +177,8 @@ export class Sliders {
     if (!held || (held.start && held.start.pointerId !== event.pointerId)) {
       return;
     }
+    // Code can say something else since the last picture. While it's still in somebody's hand, one doesn't see that.
+    this.stage.update();
     if (isLost) {
       this.giveUp();
     } else if (held.tap !== undefined) {
@@ -191,7 +200,7 @@ export class Sliders {
     }
   }
   /** It's as if nobody had pulled it, also while the hand is still down. Says whether somebody did. */
-  giveUp(): boolean {
+  private giveUp(): boolean {
     const { held } = this;
     if (!held || !this.isPulled(held)) {
       return false;
@@ -204,6 +213,13 @@ export class Sliders {
       this.stage.update();
     }
     return true;
+  }
+  /** With Escape, somebody takes back what they pull. Then it means nothing else, and closes nothing. */
+  private leave(event: KeyboardEvent): void {
+    if (event.key === "Escape" && this.giveUp()) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
   }
   /** The number below a hand on this one. The knob goes along with its middle, so there's no way for that at both ends. */
   private numberAt(range: HTMLInputElement, { offsetX }: PointerEvent): number {
@@ -274,8 +290,10 @@ export class Sliders {
     this.settle(range);
   }
   private settle(range: HTMLInputElement): void {
-    if (write(range, this.givenTo(range))) {
-      this.look(range);
+    const { twin } = this.stage;
+    const spot = spotOf(twin, range);
+    if (spot && write(twin.fields, spot)) {
+      this.stage.change(spot);
     }
   }
   private look(range: HTMLInputElement): void {
@@ -288,3 +306,5 @@ export class Sliders {
     return givenTo(this.stage.twin, range);
   }
 }
+export const begin = (...all: ConstructorParameters<typeof Sliders>): Sliders =>
+  new Sliders(...all);

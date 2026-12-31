@@ -178,6 +178,39 @@ Thanks.Back -> Order: goes back
   expect(chosen(begin(true).at())).toEqual(["First", "First", "First"]);
 });
 
+it("remembers where somebody has pulled a knob, for each row, and follows the arrow of a slider", () => {
+  const { tree } = readText(`Room: screen
+  Loud: slider
+  Lamp: many
+    Light: slider
+  Dead: slider, disabled
+
+Done: screen
+  Back: button
+
+Room.Lamp.Light -> Done: goes there
+Done.Back -> Room: goes back
+`);
+  interface Room extends Values {
+    readonly Loud: Values & { readonly onChoose: (value: number) => void };
+    readonly Lamp: { readonly row: (item: number) => { readonly Light: Room["Loud"] } };
+    readonly Back: { readonly onPress: () => void };
+  }
+  const trial = new Trial({ tree, page: "Room", onChange: vi.fn(), onSay: vi.fn() });
+  const at = (): Room => trial.filled().values as Room;
+  const numbers = ({ Loud, Lamp: { row } }: Room): readonly unknown[] =>
+    [Loud, row(0).Light, row(1).Light].map(({ value }) => value);
+  // As one has seen them on the board.
+  expect(numbers(at())).toEqual([50, 50, 50]);
+  expect(at().Loud).not.toHaveProperty("options");
+  expect(at()["Dead"]).toEqual({});
+  at().Loud.onChoose(0);
+  at().Lamp.row(1).Light.onChoose(80);
+  expect(trial.at).toBe("Done");
+  at().Back.onPress();
+  expect(numbers(at())).toEqual([0, 50, 80]);
+});
+
 it("follows the arrow of a field as soon as somebody has given files to it, and keeps none of them", () => {
   const { tree } = readText(`Boat: screen
   Photo: field "Photo", takes picture

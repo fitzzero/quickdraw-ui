@@ -3,7 +3,16 @@ import type { Change } from "#bones/act";
 import { entryAt } from "#bones/address";
 import { change } from "#bones/change";
 import { readText, writeText } from "#bones/text";
-import { type Box, type Entry, isSame, type Kind, KINDS, speaks, type Tree } from "#bones/tree";
+import {
+  type Box,
+  type Entry,
+  hasOwnSize,
+  isSame,
+  type Kind,
+  KINDS,
+  speaks,
+  type Tree,
+} from "#bones/tree";
 import { become, couldBe, statesOf, turn } from "#board/become";
 import { Copy } from "#board/copy";
 import { MEANS } from "#board/fixture";
@@ -84,7 +93,20 @@ it("gives the size of a phone or a desk only to a screen", () => {
   expect(line("Shop: service, 500 x 300\n", "Shop", "database")).toBe("Shop: database, 500 x 300");
 });
 
-it("makes whatever speaks as high as its words, wherever it stands", () => {
+it("lets a slider take the name of a box, and none of its words", () => {
+  expect(line(`${PAGE}  Loud: 200 wide, 60 high\n`, "Home.Loud", "slider")).toBe(
+    "Loud: slider, 200 wide",
+  );
+  expect(line(`${PAGE}  Loud: text "Loudness", rest\n`, "Home.Loud", "slider")).toBe(
+    "Loud: slider",
+  );
+  expect(line(`${PAGE}  Loud: row\n`, "Home.Loud", "slider")).toBe("Loud: slider");
+  expect(line(`${PAGE}  Box 3: 60 high\n`, "Home.Box 3", "slider", "button")).toBe(
+    "Button: button",
+  );
+});
+
+it("makes whatever speaks as high as its words, and a slider as high as itself, wherever it stands", () => {
   const places = {
     "in a page": `${PAGE}  Save: 200 wide, 160 high\n  Other: rest\n`,
     "with the rest of a page": `${PAGE}  Other: 60 high\n  Save: rest\n`,
@@ -98,11 +120,11 @@ it("makes whatever speaks as high as its words, wherever it stands", () => {
   };
   for (const [where, text] of Object.entries(places)) {
     const [tree, path] = [treeOf(text), text.includes("Card") ? "Home.Card.Save" : "Home.Save"];
-    for (const kind of EVERY.filter(speaks)) {
+    for (const kind of EVERY.filter(hasOwnSize)) {
       // On top of a page, everything has more room around it.
       const only = where === "on top" ? ", over Home, middle" : "";
       const word = kind === "toggle" ? "switch" : kind;
-      const alone = treeOf(`${PAGE}  Save: ${word} "Save"${only}\n`);
+      const alone = treeOf(`${PAGE}  Save: ${word}${speaks(kind) ? ' "Save"' : ""}${only}\n`);
       const { high } = seen(alone, "Home.Save");
       const made = after(tree, become(tree, path, kind));
       // It's where it was, and as wide.
@@ -124,11 +146,11 @@ Mill
       .map(({ says, isOn, isOff }) => (isOn ? `(${says})` : isOff ? `-${says}` : says))
       .join(" ");
   expect(offers("Home.Card.Photo")).toBe(
-    "Box Title Text Button Field Choice Switch Tick Link (Picture)",
+    "Box Title Text Button Field Choice Switch Tick Slider Link (Picture)",
   );
   // With others in it, it can't say anything itself.
   expect(offers("Home.Card")).toBe(
-    "(Box) -Title -Text -Button -Field -Choice -Switch -Tick -Link Picture",
+    "(Box) -Title -Text -Button -Field -Choice -Switch -Tick -Slider -Link Picture",
   );
   expect(offers("Home")).toBe("(Screen) Box Service Database Files Queue Job External");
   expect(offers("Gate.Store")).toBe("Box Service (Database) Files Queue Job External");
@@ -152,9 +174,10 @@ const SPOTS: readonly Spot[] = [
 ];
 /** Boxes of every kind in every place, with a name that somebody has chosen and with one that's given. */
 const BOXES = EVERY.flatMap((kind) =>
-  // Nothing stands in a choice.
+  // Nothing stands in a choice, or in a slider.
   SPOTS.filter(
-    ([{ inside }, path]) => (kind !== "screen" || path === "") && !(kind === "choice" && inside),
+    ([{ inside }, path]) =>
+      (kind !== "screen" || path === "") && !((kind === "choice" || kind === "slider") && inside),
   ).flatMap(([facts, path, around]) =>
     ["Box 3", "Save"].map((name) => {
       const own = { ...facts, name, ...(kind && { kind }) };
@@ -182,7 +205,7 @@ function wrongWith(tree: Tree, path: string, kind: Kind | undefined): string | u
     const changes = become(copy.shown, now, next);
     const made = change(copy.shown, changes).tree;
     now = copy.make(changes).moved.get(now) ?? now;
-    is = (inside && speaks(next)) || (next === "screen" && now.includes(".")) ? is : next;
+    is = (inside && hasOwnSize(next)) || (next === "screen" && now.includes(".")) ? is : next;
     // Its new name was free already. So nothing had to give it another one.
     const why = isSame(copy.shown, made) ? wrongIn(made, now, is) : "its name was taken";
     if (why !== undefined) {

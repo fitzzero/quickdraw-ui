@@ -267,6 +267,7 @@ export async function wrongNow(page: Page, looked: Looked): Promise<readonly Wro
       },
       [picture, words] as const,
     );
+    // A slider is one of them, too.
     for (const { id, by, ink, behind } of switches.filter((one) => one.by < SHAPE)) {
       const name = names[id] ?? id;
       const says = `the switch of "${name}" is ${by} to 1 against what is behind it, and it needs ${SHAPE}: ${ink} on ${behind}`;

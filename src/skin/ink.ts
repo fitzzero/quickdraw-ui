@@ -56,18 +56,16 @@ function sideOf({ own = {}, ...shades }: Shades): Side {
   const isOn = { ...on, edge: on.fill };
   /** Somebody fills it, or turns it. So it's as empty as the page. */
   const open = { fill: ground, edge: press.edge, off };
-  /** There's no color for what is wrong. So its thicker edge is as strong as the words. */
-  const wrong = { fill: ground, edge: ink, ink };
   const kinds = {
     ...{ row: drawn, column: drawn, box: drawn, picture: drawn, model: drawn },
     ...{ service: drawn, database: drawn, files: drawn, queue: drawn, job: drawn, external: drawn },
     button: { ...press, off, on: isOn },
     link: { fill: NONE, edge: press.edge, ink: press.ink, off: { ...off, fill: NONE }, on: isOn },
-    field: { ...open, wrong },
+    // There's no color for what is wrong. So its thicker edge is as strong as the words.
+    field: { ...open, wrong: { fill: ground, edge: ink, ink } },
     toggle: { ...open, pressed: press.pressed },
     tick: { ...open, pressed: press.pressed },
-    // Its knob, and the line up to that, are as strong as the edge of what one can press.
-    slider: { ...open, wrong, on: { fill: press.edge, edge: press.edge, ink } },
+    slider: open,
   };
   const paper = { ground, board, shade, ink, hint: names, ring: hand, mark: pale(hand) };
   return {

@@ -4,7 +4,7 @@ import { isSecret } from "#bones/takes";
 import { isOn, type Part, typedIn } from "#engine/given";
 import { choiceKit, sliderKit, tableKit } from "#engine/kits";
 import { highWith } from "#engine/lines";
-import { type Cell, hasCheck, isChoice, isSlider } from "#engine/page";
+import { type Cell, hasCheck, isChoice } from "#engine/page";
 import { COMES, GOES } from "#twin/colors";
 import { type FieldElement, setCursor, unheard } from "#web/focus";
 import { Hints, takenFor } from "#web/hints";
@@ -87,10 +87,8 @@ export class Fields {
     if (isChoice(cell)) {
       return this.choices?.write(spot) === true;
     }
-    if (isSlider(cell)) {
-      const { part, at } = spot;
-      const range = this.elementAt(part, at) as HTMLInputElement;
-      return this.sliders?.write(range, part.given[at]) === true;
+    if (cell.slide) {
+      return this.sliders?.write(this, spot) === true;
     }
     return hasCheck(cell) ? this.writeCheck(spot, cell) : this.writeField(spot);
   }

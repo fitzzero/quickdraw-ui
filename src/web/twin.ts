@@ -11,12 +11,10 @@ import {
   canLift,
   type Cell,
   type Cells,
-  hasCheck,
-  isEntry,
+  hasInput,
   isFace,
   isInHanging,
   isLifted,
-  isSlider,
   type Page,
   showsWords,
 } from "#engine/page";
@@ -514,7 +512,7 @@ export class Twin {
   /** What else an element says, such as whether a button can be pressed. Says whether it looks different. */
   private say(part: Part, cell: Cell, before?: Attributes): boolean {
     const { at } = cell;
-    const isInput = isEntry(cell) || hasCheck(cell) || isSlider(cell);
+    const isInput = hasInput(cell);
     const element = (isInput ? this.fields : this).elementAt(part, at);
     const isOther = setAll(element, newIn(saidOf(part, cell), before));
     this.fields.tables?.sort(part, cell, this.elementAt(part, at));

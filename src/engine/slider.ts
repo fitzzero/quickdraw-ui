@@ -4,7 +4,8 @@ import type { Slide } from "#engine/flesh";
 import { handsOf, isOff, isWrong, type Part, rectOf } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Shapes } from "#engine/shape";
-import { type Full, SLIDE } from "#skin/skin";
+import type { Full } from "#skin/skin";
+import { SLIDE } from "#skin/slider";
 
 /** From the first number to the last one, and how far it is from one to the next. */
 export interface Range {
