@@ -309,8 +309,11 @@ export function randomTable(seed: number): Tree {
   return wrong.length > 0 ? resolve(tree).tree : tree;
 }
 
-/** What a field can take that the device has something of its own for, and what stands in there then. */
-const PICKED = { date: "2027-09-30", birthday: "1815-12-10", time: "18:30", color: "#2155c4" };
+/** What a field can take that the device has something of its own for, and what stands in there then. Of files, nobody sees any. */
+const PICKED = {
+  ...{ date: "2027-09-30", birthday: "1815-12-10", time: "18:30", color: "#2155c4" },
+  ...{ files: "", picture: "" },
+};
 type PickedOnly = keyof typeof PICKED;
 /** Some fields of a page take one of these. A field for many lines never can. */
 function picking(tree: Tree, seed: number): Tree {

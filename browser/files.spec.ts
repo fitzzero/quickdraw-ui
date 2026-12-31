@@ -140,16 +140,18 @@ for (const where of ["the page", "the window"] as const) {
   });
 }
 
+/** What one sees once nothing moves any more. */
+async function lookOf(page: Page): Promise<string> {
+  await quiet(page);
+  return (await photoOf(page)).toString("base64");
+}
 test("the field under the files looks as if the mouse were on it, and no other one does", async ({
   page,
 }) => {
   await open(page, false);
   await wear(page, "office");
   await page.mouse.move(SIZE.width - 1, SIZE.height - 1);
-  const look = async (): Promise<string> => {
-    await quiet(page);
-    return (await photoOf(page)).toString("base64");
-  };
+  const look = (): Promise<string> => lookOf(page);
   const before = await look();
   const held = await Dragged.take(page, BOAT);
   await held.over(photo(page));
@@ -182,6 +184,27 @@ test("the field under the files looks as if the mouse were on it, and no other o
   const off = await look();
   await held.over(photo(page));
   expect(await look()).toBe(off);
+});
+
+test("a field that leans toward the mouse does so toward files as well", async ({ page }) => {
+  await open(page, false);
+  await wear(page, "leaning");
+  const { x = 0, y = 0, width = 0, height = 0 } = (await photo(page).boundingBox()) ?? {};
+  const held = await Dragged.take(page, BOAT);
+  const all = new Set<string>();
+  for (const across of [0.1, 0.9]) {
+    const [right, down] = [Math.round(x + width * across), Math.round(y + height / 2)];
+    await page.mouse.move(right, down);
+    const leans = await lookOf(page);
+    all.add(leans);
+    // The mouse was somewhere else before it came back with a file, and no browser says where it is now.
+    await page.mouse.move(SIZE.width - 1, SIZE.height - 1);
+    // The field itself still goes back, so this says where that is on the page.
+    await held.over(page.locator("#app"), [right / SIZE.width, down / SIZE.height]);
+    expect(await lookOf(page)).toBe(leans);
+    await held.out(photo(page));
+  }
+  expect(all.size).toBe(2);
 });
 
 always("each row has a field of its own", async (page) => {

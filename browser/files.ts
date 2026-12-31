@@ -113,10 +113,11 @@ export class Dragged {
     return what.evaluate(
       (one, [data, says, right, down]) => {
         const { left, top, width, height } = one.getBoundingClientRect();
-        const [clientX, clientY] = [left + width * right, top + height * down];
+        // Such an event only knows whole pixels.
+        const [clientX, clientY] = [left + width * right, top + height * down].map(Math.round);
         const about = { bubbles: true, cancelable: true, composed: true, clientX, clientY };
         const event = new DragEvent(says, { ...about, dataTransfer: data });
-        document.elementFromPoint(clientX, clientY)?.dispatchEvent(event);
+        document.elementFromPoint(event.clientX, event.clientY)?.dispatchEvent(event);
         return { isOurs: event.defaultPrevented, effect: data.dropEffect };
       },
       [this.data, name, x, y] as const,

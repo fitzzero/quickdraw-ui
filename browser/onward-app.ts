@@ -140,9 +140,10 @@ const Desk = drawing({
       },
       second: {
         Mail: field("Mail"),
-        // The device opens something for these. And no browser leaves the focus on a color that is off.
+        // The device opens something for these. And no browser leaves the focus on a color or a field for files that is off.
         Day: field("Day").takes("date"),
         Ink: field("Ink").takes("color"),
+        Photo: field("Photo").takes("picture"),
         Rules: text.high(1200),
         Back: button("Back"),
         Finish: button("Finish"),
@@ -323,6 +324,11 @@ const shopWith = (all: State): Filled => {
     })),
   });
 };
+/** As long as one is on its way to the server, nobody can choose anything. */
+const photo = (): void => {
+  set({ isOff: true });
+  ask("Photo", () => ({ isOff: false }))();
+};
 const formAt = ({ step, draft, day, ink, isOff }: State): Filled =>
   fill(Desk, "Form", {
     Steps: step === 1 ? "first" : "second",
@@ -331,6 +337,7 @@ const formAt = ({ step, draft, day, ink, isOff }: State): Filled =>
     Mail: { value: draft, onType: (words) => set({ draft: words }) },
     Day: { value: day, onType: isOff ? null : (one) => hear(`Day ${one}`, { day: one })() },
     Ink: { value: ink, onType: isOff ? null : (one) => hear(`Ink ${one}`, { ink: one })() },
+    Photo: { onFiles: isOff ? null : photo },
     Back: ask("Back", () => ({ step: 1 })),
     Finish: ask("Finish", () => ({ step: 0 })),
   });

@@ -123,6 +123,7 @@ export class Hands {
     this.typing = new Typing(root, stage, this.own, this.onward, signal);
     const rest = (place: Point | null, element: Element | null): void => {
       [this.mouse, this.hasKeyed] = [place, false];
+      stage.touch({ mouse: place ?? undefined });
       this.over(element);
     };
     const use = (element: Element, tell: (given: Given) => void): void => {

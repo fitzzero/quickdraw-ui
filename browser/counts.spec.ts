@@ -4,6 +4,7 @@ import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Setter, State } from "../demo/team/main";
 import { middleOf, openDrawn } from "./board";
 import { costs, countIn, type Counted, layoutsOf, NOTHING, now, PICTURE, rests } from "./counts";
+import * as boat from "./files";
 import * as trip from "./picked";
 import { runApp } from "./run-app";
 import { focus, nothingFor, PATIENT, quiet, stretch } from "./waits";
@@ -78,6 +79,34 @@ test("choosing in a list, a color or a day is one picture", async ({ page, brows
   await costs(page, () => focus(trip.born(page)), PICTURE);
   await costs(page, () => trip.typeDay(page, browserName, "05", "17", "1990"), NOTHING);
   await costs(page, () => focus(trip.name(page)), PICTURE);
+});
+
+test("files on their way over a page cost nothing, but for the color of a field below them", async ({
+  page,
+}) => {
+  await runApp(page, "files-app.ts", [390, 844], false);
+  await rests(page);
+  const held = await boat.Dragged.take(page, boat.BOAT);
+  const [over, beside] = [boat.photo(page), boat.note(page)];
+  // In the bones, a field looks the same below a hand. And a browser says some twenty times in a second where that is.
+  const along = async (): Promise<void> => {
+    for (const right of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+      await held.over(beside, [right, 0.5]);
+      await held.over(over, [right, 0.5]);
+    }
+  };
+  await costs(page, along, NOTHING);
+  // Nor does it cost anything that code gets them, as long as it changes nothing.
+  await costs(page, () => held.dropOn(over), NOTHING);
+  await costs(page, () => over.setInputFiles(boat.BOAT), NOTHING);
+  // In another look, a color comes and goes, as with a mouse. Then nothing moves, wherever in the field the hand is.
+  await boat.wear(page, "office");
+  await held.over(over);
+  await rests(page);
+  await costs(page, () => held.over(over, [0.2, 0.3]), NOTHING);
+  await held.over(beside);
+  await rests(page);
+  await costs(page, () => held.over(beside, [0.2, 0.3]), NOTHING);
 });
 
 test("a new size of the window is one picture as well", async ({ page }) => {

@@ -14,7 +14,9 @@ import {
 } from "@fitzzero/quickdraw-ui/draw";
 import { change } from "@fitzzero/quickdraw-ui/bones";
 import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
-import { bones, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import { asLook } from "@fitzzero/quickdraw-ui/flesh";
+import { bones, inLight, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import { dress } from "@fitzzero/quickdraw-ui/solid";
 import { write } from "@fitzzero/quickdraw-ui/twin";
 import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 
@@ -66,7 +68,7 @@ export interface App {
   /** Which files code has got since the last time that somebody asked, and what is in them: `photo a.png (hello)`. */
   readonly heard: () => Promise<readonly string[]>;
   readonly setPlain: (isPlain: boolean) => void;
-  /** One of the garden, or "bones". */
+  /** One of the garden, or "leaning". */
   readonly wear: (look: string) => Promise<void>;
   /** The script comes to a page that a build has written. */
   readonly play: () => void;
@@ -114,13 +116,23 @@ const boat: Screen<State> = {
 
 const root = document.getElementById("app") as HTMLElement;
 const skin = withoutNames(bones);
+const day = asLook(withoutNames(inLight(bones)));
+/** Its fields come toward a hand and lean to it. None in the garden does that. */
+const leaning = dress(Page, {
+  ...{ ...day, name: "Leaning" },
+  kinds: {
+    ...day.kinds,
+    field: { ...day.kinds.field, fill: 0xffffffff, thick: 6, hover: { rises: 6, leans: 8 } },
+  },
+});
 let playing: Playing | undefined;
 const app: { -readonly [K in keyof App]: App[K] } = {
   set: () => undefined,
   heard: () => Promise.all(heard.splice(0)),
   setPlain: (isPlain) => playing?.setPlain(isPlain),
   wear: async (look) => {
-    const { default: next } = (await import(`../garden/${look}.ts`)) as { default: Skin };
+    const own = look === "leaning" && { default: leaning };
+    const { default: next } = own || ((await import(`../garden/${look}.ts`)) as { default: Skin });
     playing?.wear(next);
   },
   play: () => {
