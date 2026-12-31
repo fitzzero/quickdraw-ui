@@ -72,7 +72,7 @@ export async function buildApp(asked: Building): Promise<Built> {
   const { ground, paths } = said;
   const [again, own] = await Promise.all([againWith(esbuild), firstWith(esbuild)]);
   const making = { found, ground, at, outputs, again, first: own, paths, environment: values };
-  const { files: htmls, pages, doubts } = htmlsOf(said.pages, making);
+  const { files: htmls, extraAssets, pages, doubts } = htmlsOf(said.pages, making);
   refuseHeavy(pages, atMost);
   const all = [...paths, ...documents.map(({ path }) => path)];
   const copied = copiedFrom(folder, LISTS).map((file) => `/${file}`);
@@ -81,6 +81,7 @@ export async function buildApp(asked: Building): Promise<Built> {
     // This one is there first, because the next build knows the folder by it.
     [HEADERS, `${MARK}\n${headersFor(ownList(folder, HEADERS))}`],
     ...htmls,
+    ...extraAssets,
     ...(redirects === "" ? [] : [[REDIRECTS, redirects] as const]),
     ...Array.from(outputs, ([address, { contents }]) => [address.slice(1), contents] as const),
   ]);

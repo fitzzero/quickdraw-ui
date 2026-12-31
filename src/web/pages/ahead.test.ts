@@ -36,7 +36,7 @@ const Drawing = drawing({
   "Not found": screen({ Sorry: title("There is nothing here") }),
 });
 type Now = Readonly<Record<string, unknown>> & {
-  readonly here: { readonly path: string; readonly wide: number };
+  readonly here: { readonly path: string; readonly wide: number; readonly isDark: boolean };
 };
 /** A page as the compiler sees it behind its own types. */
 const page = (more: Partial<Record<keyof Loose, unknown>>): Loose =>
@@ -253,4 +253,50 @@ it("nobody changes anything while a page says what it is", async () => {
     }),
   });
   expect(why(said("/"))).toEqual([expect.stringMatching(/^about: /)]);
+});
+it("explores only the kept choices and dark side that a page or its look reads", async () => {
+  const evening: typeof skin = {
+    ...night,
+    name: "Evening",
+    fonts: { Inter: "/assets/inter-1.woff2" },
+  };
+  const loadEvening = () => Promise.resolve({ default: evening });
+  const all = await pagesAhead(
+    {
+      ways: waysOf({
+        "/": page({
+          tab: ({ language }: Now) => (language === "de" ? "Gerichte" : "Dishes"),
+          show: ({ language, here }: Now) =>
+            fill(Drawing, "Dish", {
+              Name: `${language === "de" ? "Suppe" : "Soup"} ${here.isDark ? "night" : "day"}`,
+              Photo: undefined,
+              Edit: "/",
+            }),
+        }),
+        "/plain": page({}),
+      }),
+      options: {
+        nowhere,
+        start: () => ({ look: undefined, language: "en", unused: 1 }),
+        keeps: { look: ["day", "evening"], language: ["en", "de"], unused: [1, 2, 3, 4] },
+        skin: ({ look, here }: Now) => {
+          const picked = look ?? (here.isDark ? "evening" : "day");
+          return picked === "evening" ? loadEvening : skin;
+        },
+      } as Options,
+    },
+    { "src/evening.ts": loadEvening },
+  );
+  const home = all.find((one) => one.path === "/");
+  const plain = all.find((one) => one.path === "/plain");
+  // `unused` is never read, so it multiplies neither looks nor bodies; `"en"` is `start()`'s default so it's stripped from `keeps`.
+  expect(home?.choices?.keeps).toEqual({ look: ["day", "evening"], language: ["de"] });
+  // Unchosen day vs night splits on `here.isDark`: inline `darkWindows` carries the unchosen night body without an external file.
+  expect(home?.darkWindows).toHaveLength(1);
+  expect(wordsIn(home?.windows[0]?.body)).toContain("Soup day");
+  expect(wordsIn(home?.darkWindows?.[0]?.body)).toContain("Soup night");
+  expect(home?.defaultPreloads).toBeUndefined();
+  expect(home?.choices?.looks.some((l) => l.lookFile === "src/evening.ts")).toBe(true);
+  // `/plain` never reads `language` or `here.isDark` in `show`/`tab`, so it has zero body variants and zero `darkWindows`.
+  expect([plain?.darkWindows, plain?.choices?.bodies]).toEqual([undefined, []]);
 });

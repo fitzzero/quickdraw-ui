@@ -114,11 +114,11 @@ export const dress = <D, const L extends WholeLook>(
 ): Skin => dressBy(flesh, drawing, look);
 /** The same for whoever draws more than a flat look. */
 export function dressBy(by: Flesh, drawing: Drawing, look: WholeLook): Skin {
-  const { name, words, names, marks, paper, behind, dark, ...looks } = look;
+  const { name, words, fonts, names, marks, paper, behind, dark, ...looks } = look;
   const byDay = { ...looks, boxes: byPath(drawing, looks.boxes) };
   const skin: Skin = {
     ...{ name, words, flesh: by, paper: paperOf(paper, behind) },
-    ...{ ...(names && { names }), ...(marks && { marks }) },
+    ...known<Pick<Skin, "fonts" | "names" | "marks">>({ fonts, names, marks }),
     ...each(byDay, split),
   };
   if (!dark) {
@@ -152,7 +152,16 @@ export function withFar(look: Skin, far: Far): Skin {
 }
 
 /** A skin with nothing but flat colors as a look, for whoever wants to begin with one. */
-export function asLook({ paper, dark, name, words, names, marks, ...looks }: Skin): WholeLook {
+export function asLook({
+  paper,
+  dark,
+  name,
+  words,
+  fonts,
+  names,
+  marks,
+  ...looks
+}: Skin): WholeLook {
   const wide = ({ pressed, off, on, wrong, more: _more, ...look }: Look): BoxLook => ({
     ...look,
     ...(pressed !== undefined && { press: { fill: pressed } }),
@@ -180,9 +189,13 @@ export function asLook({ paper, dark, name, words, names, marks, ...looks }: Ski
   };
   return {
     ...{ name, words, paper: sheet(paper), behind: { fill: paper.ground } },
-    ...{ ...(names && { names }), ...(marks && { marks }) },
+    ...known<Pick<WholeLook, "fonts" | "names" | "marks" | "dark">>({
+      fonts,
+      names,
+      marks,
+      dark: night,
+    }),
     ...all(looks),
-    ...(night && { dark: night }),
   };
 }
 

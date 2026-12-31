@@ -32,3 +32,41 @@ it("a look is only asked for again when something that all pages share is anothe
   expect(looks.of(visit)).not.toBe(first);
   expect(asked).toEqual([{ isNight: false, here }, shared]);
 });
+
+it("a mistake in a look throws at first and keeps the last one until something changes", () => {
+  const here = { path: "/", from: undefined, wide: 0, goingTo: undefined };
+  let shared: Values = { broken: false, here };
+  const looks = looksWith(
+    ({ broken }: Values) => {
+      if (broken) {
+        throw new Error("Do it on a press, or in `follow`");
+      }
+      return bones;
+    },
+    () => shared,
+  );
+  const heard = { changed: () => undefined, step: () => undefined };
+  const home: Loose = {
+    tab: "",
+    show: () => {
+      throw new Error("Nobody looks at it");
+    },
+  };
+  const visit = visitOf(home, shared, heard);
+  expect(looks.of(visit)).toBe(bones);
+
+  const earlySkin: Loose = {
+    ...home,
+    skin: () => {
+      throw new Error("Do it on a press, or in `follow`");
+    },
+  };
+  const badVisit = visitOf(earlySkin, shared, heard);
+  expect(() => looks.of(badVisit)).toThrow("Do it on a press, or in `follow`");
+  expect(looks.of(badVisit)).toBe(bones);
+
+  shared = { ...shared, broken: true };
+  visit.hear(shared);
+  expect(() => looks.of(visit)).toThrow("Do it on a press, or in `follow`");
+  expect(looks.of(visit)).toBe(bones);
+});

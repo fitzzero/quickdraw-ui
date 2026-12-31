@@ -169,6 +169,8 @@ export interface Skin extends Looks<Look> {
   readonly name: string;
   readonly paper: Paper;
   readonly words: Letters;
+  /** Where a browser finds the letters that it doesn't have itself, each by its family. */
+  readonly fonts?: Readonly<Record<string, string>>;
   /** Every box shows its name, in these letters. Without them, none does. */
   readonly names?: Partial<Letters>;
   /** Words that stand out in a text. */
@@ -313,6 +315,8 @@ export interface WholeLook extends Looks<BoxLook> {
   readonly paper: LookPaper;
   readonly behind: Behind;
   readonly words: Letters;
+  /** Where a browser finds the letters that it doesn't have itself, each by its family. */
+  readonly fonts?: Readonly<Record<string, string>>;
   /** With it, every box shows its name, in these letters. */
   readonly names?: Partial<Letters>;
   /** Words that stand out in a text. */

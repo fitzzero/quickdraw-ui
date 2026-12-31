@@ -7,6 +7,7 @@ export interface Here {
   readonly path: string;
   readonly from: string | undefined;
   readonly wide: number;
+  readonly isDark: boolean;
   readonly goingTo: string | undefined;
 }
 export interface Around {
@@ -29,9 +30,17 @@ export function aroundWith(
   hear: (change: Values) => void,
 ): Around {
   const wider = widths.map((wide) => [wide, matchMedia(`(min-width:${wide}px)`)] as const);
+  const dark =
+    typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : undefined;
   const wideNow = (): number =>
     Math.max(0, ...wider.map(([wide, { matches }]) => (matches ? wide : 0)));
-  let here: Here = { path: "", from: undefined, wide: wideNow(), goingTo: undefined };
+  let here: Here = {
+    path: "",
+    from: undefined,
+    wide: wideNow(),
+    isDark: dark?.matches ?? false,
+    goingTo: undefined,
+  };
   let now = { ...shared, here };
   const move = (change: Partial<Here>): void => {
     here = { ...here, ...change };
@@ -47,6 +56,9 @@ export function aroundWith(
   };
   for (const [, is] of wider) {
     on(is, "change", () => tell({ wide: wideNow() }));
+  }
+  if (dark) {
+    on(dark, "change", () => tell({ isDark: dark.matches }));
   }
   return {
     now: () => now,

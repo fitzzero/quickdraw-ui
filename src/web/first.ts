@@ -1,159 +1,454 @@
 // The first picture of a page. `quickdraw-ui build` writes it into the HTML, and these lines into the head of that. They do what no build can
-// know: which window this is, what the address says, and how far somebody had scrolled who comes back. And until the page's own script is
-// there, they write down what somebody does (early.ts). All of that is done once the HTML is there, and then that script begins.
-import { type Early, earlyOn, type First, FIRST_ID, HOME, writeDown } from "#web/early";
+// know: which window this is, what the address says, what somebody has chosen on this device, and how far they had scrolled. And until the
+// page's own script is there, they write down what somebody does (early.ts). All of that is done once the HTML is there, and then that script
+// begins.
+import {
+  type ChoiceLook,
+  type ChoiceWhenPairs,
+  type Early,
+  earlyOn,
+  type First,
+  FIRST_ID,
+  HOME,
+  writeDown,
+} from "#web/early";
 import { isMarked, isPlainKey, PRESSED, usedAt } from "#web/focus";
 import type { Scrollers } from "#web/names";
-import { type Values, wayOf, wordsIn } from "#web/pages/address";
 import { keptNow } from "#web/pages/kept";
 
-/** What a key only presses with code. */
-const KEYED = "[data-press]:not(button,[href])";
-/** Begins to write down what somebody does. */
+const doc = document;
+const { head } = doc;
+const QD = "[data-qd]";
+const COL = "[data-colors]";
+const all = <E extends Element = Element>(s: string, p: ParentNode = doc): readonly E[] => [
+  ...p.querySelectorAll<E>(s),
+];
+const clear = (els: readonly (Element | undefined)[]): void => els.forEach((e) => e?.remove());
+const make = <K extends keyof HTMLElementTagNameMap>(t: K): HTMLElementTagNameMap[K] =>
+  doc.createElement(t);
+const media = (q: string): boolean => matchMedia(q).matches;
+const is = (el: Element, s: string): boolean => el.matches(s);
+
+function wordsAt(pattern: string): Readonly<Record<string, string>> | undefined {
+  const cut = (p: string): readonly string[] => p.split("/").filter(Boolean);
+  const [want, got] = [cut(pattern), cut(location.pathname)];
+  const out: Record<string, string> = {};
+  const ok =
+    want.length === got.length &&
+    want.every((seg, i) => {
+      let part = got[i] ?? "";
+      try {
+        part = decodeURIComponent(part);
+      } catch {}
+      const name = /^\[(.+)\]$/.exec(seg)?.[1];
+      if (name) {
+        out[name] = part;
+        return true;
+      }
+      return seg === part;
+    });
+  return ok ? out : undefined;
+}
+
 function listen(): Early {
   const over = new AbortController();
-  const early: Early = { hasActed: false, used: new Map(), end: () => over.abort() };
+  const used = new Map<Element, boolean | undefined>();
+  const early: Early = { hasActed: false, used, end: () => over.abort() };
   const on = <Name extends "click" | "input" | "keydown" | "pointerdown">(
     name: Name,
-    then: (element: Element, event: DocumentEventMap[Name]) => void,
+    then?: (element: Element, event: DocumentEventMap[Name]) => void,
   ): void => {
-    const hear = (event: DocumentEventMap[Name]): void => {
-      const { target } = event;
-      early.hasActed = true;
-      if (target instanceof Element && target.closest(`#${HOME}`)) {
-        then(target, event);
-      }
-    };
-    document.addEventListener(name, hear, { capture: true, signal: over.signal });
+    doc.addEventListener(
+      name,
+      (event) => {
+        const { target } = event;
+        early.hasActed = true;
+        if (then && target instanceof Element && target.closest(`#${HOME}`)) {
+          then(target, event);
+        }
+      },
+      { capture: true, signal: over.signal },
+    );
   };
-  on("pointerdown", () => undefined);
-  on("input", (element) => early.used.set(element, early.used.get(element)));
-  on("click", (element, { detail }) => {
-    const used = usedAt(element);
-    // With the mouse, somebody can mark words in a row.
-    const isMarking = detail > 0 && used?.matches("[data-press]") && isMarked(used);
-    if (used?.matches(PRESSED) && !isMarking) {
-      // What a label is for, a browser presses once more itself. Safari says then that it was with a key.
-      early.used.set(used, early.used.get(used) ?? detail === 0);
+  on("pointerdown");
+  on("input", (el) => used.set(el, used.get(el)));
+  on("click", (el, { detail }) => {
+    const u = usedAt(el);
+    if (u && is(u, PRESSED) && !(detail > 0 && is(u, "[data-press]") && isMarked(u))) {
+      used.set(u, used.get(u) ?? detail === 0);
     }
   });
-  on("keydown", (element, event) => {
-    const { key, shiftKey } = event;
-    // In a field for many lines, Enter only does something when that says so. Otherwise, it begins a new one.
-    const isLine = element.matches("textarea") && (shiftKey || !element.matches("[enterkeyhint]"));
-    const isDone = key === "Enter" && element.matches("input,textarea") && !isLine;
-    const isPress = (key === "Enter" || key === " ") && element.matches(KEYED);
-    if (isPlainKey(event) && (isDone || isPress)) {
-      event.preventDefault();
-      early.used.set(element, true);
+  on("keydown", (el, e) => {
+    const { key, shiftKey } = e;
+    const line = is(el, "textarea") && (shiftKey || !is(el, "[enterkeyhint]"));
+    const enter = key === "Enter" && is(el, "input,textarea") && !line;
+    const press = (key === "Enter" || key === " ") && is(el, "[data-press]:not(button,[href])");
+    if (isPlainKey(e) && (enter || press)) {
+      e.preventDefault();
+      used.set(el, true);
     }
   });
   return early;
 }
 
-const sheetsIn = (home: ParentNode): readonly Element[] => [
-  ...home.querySelectorAll("style[data-qd]"),
-];
-/** Shows this page in the place of the one that stands there. */
-function change(root: Element, { content }: HTMLTemplateElement): void {
-  sheetsIn(document).forEach((sheet) => sheet.remove());
-  document.head.append(...sheetsIn(content));
-  root.replaceChildren(content);
-}
-/** What one reads or hears of an element beside its words, and where a link leads. */
-const SAID = ["alt", "aria-label", "placeholder", "value", "href"];
-/** Puts the words of the address where the build only knew what they are called. */
-function tell(root: Element, words: Values): void {
-  for (const [name, word] of Object.entries(words)) {
-    const [says, own] = [`[${name}]`, String(word)];
-    const inPlace = (text: string): string => text.replaceAll(says, () => own);
-    // Anybody can have written this address. So its words only get into a link as one part of a path, and never as `javascript:`.
+function tell(root: Element, words: Readonly<Record<string, string>>): void {
+  for (const [name, own] of Object.entries(words)) {
+    const says = `[${name}]`;
+    const put = (t: string): string => t.replaceAll(says, () => own);
     const its = encodeURIComponent(says);
-    const inLink = (to: string): string =>
-      to.replaceAll(says, its).replaceAll(its, () => encodeURIComponent(own));
-    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) {
-      const text = texts.currentNode as Text;
-      if (text.data.includes(says)) {
-        text.data = inPlace(text.data);
+    const walk = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const node = walk.currentNode as Text;
+      if (node.data.includes(says)) {
+        node.data = put(node.data);
       }
     }
-    for (const element of root.querySelectorAll("*")) {
-      for (const about of SAID) {
-        const before = element.getAttribute(about) ?? "";
-        const now = about === "href" ? inLink(before) : inPlace(before);
-        if (now !== before) {
-          element.setAttribute(about, now);
+    for (const el of all("*", root)) {
+      for (const a of ["alt", "aria-label", "placeholder", "value", "href"]) {
+        const was = el.getAttribute(a) ?? "";
+        const now =
+          a === "href"
+            ? was.replaceAll(says, its).replaceAll(its, () => encodeURIComponent(own))
+            : put(was);
+        if (now !== was) {
+          el.setAttribute(a, now);
         }
       }
     }
-    document.title = inPlace(document.title);
+    doc.title = put(doc.title);
   }
 }
-/** Scrolls to where somebody was, unless they are elsewhere by now. The page's own script goes on from there. */
+
 function goBack(root: Element, scrollers: Scrollers): void {
   const views: unknown = keptNow()?.at?.views;
-  // Another version of the app may have written them.
   for (const { box, by } of Array.isArray(views) ? views.map(Object) : []) {
-    // The first one says which box that is. The others would be the rows that it stands in.
-    const [id, isAcross] = (Array.isArray(box) && box.length === 1 && scrollers[box[0]]) || [];
+    const [id, across] = (Array.isArray(box) && box.length === 1 && scrollers[box[0]]) || [];
     const view = root.querySelector<HTMLElement>(`.b${id}>:is(.v,.w)`);
-    const way = isAcross ? "scrollLeft" : "scrollTop";
+    const way = across ? "scrollLeft" : "scrollTop";
     if (view && view[way] === 0) {
       view[way] = Number(by) || 0;
-      // By this, that script sees that no hand has done it.
       view.dataset["scrolled"] = `${view[way]}`;
     }
   }
 }
 
-function begin({ path, lacks = false, ways = [], windows }: First): void {
-  const early = listen();
-  writeDown(early);
-  const wordsAt = (one: string): Values | undefined => wordsIn(wayOf(one, undefined), location);
-  const words = path === undefined ? {} : wordsAt(path);
-  const isElsewhere = !words || ways.some(wordsAt);
-  const fits = ([from]: First["windows"][number]): boolean =>
-    matchMedia(`(min-width:${from}px)`).matches;
-  const [wide, scrollers] = windows.filter(fits).at(-1) ?? [0, {}];
-
-  // On a slow line, HTML comes bit by bit. So until all of it is there, nobody sees a page that isn't theirs yet.
-  const veil = document.createElement("style");
-  veil.append(`#${HOME}>*{visibility:hidden}`);
-  // Nor its name in the tab. The first title in the head is the one that counts.
-  const nameless = document.createElement("title");
-  const isUntold = isElsewhere || lacks;
-  document.head.prepend(...(isUntold ? [veil, nameless] : wide > 0 ? [veil] : []));
-
-  const go = (): void => {
-    const root = document.getElementById(HOME);
-    const others = [...document.querySelectorAll<HTMLTemplateElement>("template[data-wide]")];
-    // Whatever fails after this, one sees a page.
-    [veil, ...others].forEach((one) => one.remove());
-    if (!root || earlyOn(root) !== early) {
-      // The page's own script hasn't waited for the HTML, and does all of that itself.
-      return;
+function setGround([day, night, scheme]: readonly [string, string, string]): void {
+  const { dataset, style } = doc.documentElement;
+  dataset["qdGround"] = "";
+  style.colorScheme = scheme;
+  style.background = ["light", `dark(${day}, ${night})`].join("-");
+  for (const m of all<HTMLMetaElement>("meta")) {
+    if (m.name === "color-scheme") {
+      m.content = scheme;
+    } else if (m.name === "theme-color") {
+      m.content = m.media.includes("dark") ? night : day;
     }
-    if (isElsewhere) {
-      sheetsIn(document).forEach((sheet) => sheet.remove());
-      root.replaceChildren();
-      return;
-    }
-    nameless.remove();
-    const own = others.find((one) => one.dataset["wide"] === `${wide}`);
-    if (own) {
-      change(root, own);
-    }
-    tell(root, words);
-    if (!early.hasActed) {
-      goBack(root, scrollers);
-    }
-  };
-  document.addEventListener("readystatechange", go, { once: true });
+  }
 }
 
-const said = document.getElementById(FIRST_ID)?.textContent;
-// Some hosts put off every script. By then, the page can run already.
-if (said && document.readyState === "loading") {
-  begin(JSON.parse(said));
+function readState({ app = "", keeps, looks, bodies }: First): Readonly<Record<string, unknown>> {
+  if (!looks && !bodies) {
+    return {};
+  }
+  const state: Record<string, unknown> = { here: media("(prefers-color-scheme:dark)") };
+  for (const [k, vals] of Object.entries(keeps ?? {})) {
+    let p: unknown = null;
+    try {
+      const raw = localStorage.getItem(`quickdraw-ui:${app ? `${app}:` : ""}${k}`);
+      if (raw !== null) {
+        p = raw;
+        p = JSON.parse(raw);
+      }
+    } catch {}
+    state[k] = vals.includes(p) ? p : null;
+  }
+  return state;
+}
+
+type Fetched = { readonly title?: string; readonly body: string; readonly views: Scrollers };
+
+function addLink(
+  files: readonly string[],
+  idx: number | undefined,
+  rel: string,
+): HTMLLinkElement | undefined {
+  if (idx === undefined || idx < 0) {
+    return undefined;
+  }
+  const l = make("link");
+  l.rel = rel;
+  l.href = `/assets/${files[idx]}`;
+  head.append(l);
+  return l;
+}
+
+function addSheet(
+  files: readonly string[],
+  idx: number | undefined,
+  colors: boolean,
+  wait: Promise<unknown>[],
+): HTMLLinkElement | undefined {
+  const l = addLink(files, idx, "stylesheet");
+  if (l) {
+    l.dataset["qd"] = "";
+    if (colors) {
+      l.dataset["colors"] = "";
+    }
+    if (!l.sheet) {
+      wait.push(
+        new Promise<void>((r) => {
+          const done = (): void => r();
+          l.onload = done;
+          l.onerror = done;
+        }),
+      );
+    }
+  }
+  return l;
+}
+
+function swapSheet(l: HTMLLinkElement | undefined, sel: string): boolean {
+  if (!l) {
+    return true;
+  }
+  if (l.sheet) {
+    clear(all(sel));
+    return true;
+  }
+  l.remove();
+  return false;
+}
+
+function preloadLook(
+  files: readonly string[],
+  look: ChoiceLook | undefined,
+  wait: Promise<unknown>[],
+): void {
+  if (!look) {
+    return;
+  }
+  const [, ground, scripts, fonts] = look;
+  if (ground) {
+    setGround(ground);
+  }
+  scripts.forEach((i) => addLink(files, i, "modulepreload"));
+  fonts.forEach(([family, i]) => {
+    const l = addLink(files, i, "preload");
+    if (l) {
+      l.as = "font";
+      l.crossOrigin = "";
+      if (typeof FontFace === "function" && doc.fonts) {
+        const face = new FontFace(family, `url(${l.href})`, { weight: "1 1000" });
+        doc.fonts.add(face);
+        wait.push(face.load().catch(() => undefined));
+      }
+    }
+  });
+}
+
+function swapTemplate(
+  root: Element,
+  others: readonly HTMLTemplateElement[],
+  wide: number,
+  dark: 0 | 1,
+  withBody: boolean,
+): void {
+  const forW = others.filter((t) => t.dataset["wide"] === `${wide}`);
+  const own =
+    forW.find((t) => t.hasAttribute("data-dark") === Boolean(dark)) ??
+    forW.find((t) => !t.hasAttribute("data-dark"));
+  if (own) {
+    clear(all(`style${QD}`));
+    head.append(...all(`style${QD}`, own.content));
+    if (withBody) {
+      root.replaceChildren(own.content);
+    }
+  }
+}
+
+interface ChoicePlan {
+  readonly veil: boolean;
+  readonly title: boolean;
+  readonly links: readonly (HTMLLinkElement | undefined)[];
+  readonly apply: (
+    root: Element,
+    others: readonly HTMLTemplateElement[],
+    early: Early,
+    base: Scrollers,
+  ) => Scrollers;
+}
+
+function matchIn<T extends readonly [ChoiceWhenPairs, ...unknown[]]>(
+  list: readonly T[] | undefined,
+  state: Readonly<Record<string, unknown>>,
+  atWin: (item: T) => boolean,
+): T | undefined {
+  return list?.find((item) => atWin(item) && item[0].every(([k, v]) => state[k] === v));
+}
+
+function fetchBody(
+  files: readonly string[],
+  bIdx: number,
+  wait: Promise<unknown>[],
+): () => Fetched | undefined {
+  let fetched: Fetched | undefined;
+  if (bIdx >= 0) {
+    wait.push(
+      fetch(`/assets/${files[bIdx]}`)
+        .then(
+          (r) => (r.ok ? (r.json() as Promise<Fetched>) : undefined),
+          () => undefined,
+        )
+        .then((d) => {
+          fetched = d;
+        }),
+    );
+  }
+  return () => fetched;
+}
+
+function applyFetched(
+  root: Element,
+  bIdx: number,
+  fetched: Fetched | undefined,
+  cTitle: string | null,
+  early: Early,
+  base: Scrollers,
+): Scrollers {
+  const nextTitle = fetched ? fetched.title : (cTitle ?? undefined);
+  if (nextTitle !== undefined) {
+    doc.title = nextTitle;
+  }
+  if (bIdx < 0) {
+    return base;
+  }
+  if (!fetched) {
+    early.isInitial = true;
+    return base;
+  }
+  root.innerHTML = fetched.body;
+  return fetched.views;
+}
+
+function hasAny(values: readonly unknown[]): boolean {
+  return values.some(Boolean);
+}
+
+function planChoice(
+  first: First,
+  winIdx: number,
+  wide: number,
+  wait: Promise<unknown>[],
+): ChoicePlan {
+  const { files = [], looks, bodies } = first;
+  const state = readState(first);
+  const look = matchIn(looks, state, (l) => l[5][winIdx]?.[0] !== -2);
+  const body = matchIn(bodies, state, (b) => b[3][winIdx] !== -2);
+  preloadLook(files, look, wait);
+  const [, ground, , fontIds = [], lookId, sheets = []] = look ?? [];
+  const [, cTitle = null, dark = 0, bodyFiles = []] = body ?? [];
+  const [sIdx, cIdx] = sheets[winIdx] ?? [];
+  const [sLink, cLink] = [addSheet(files, sIdx, false, wait), addSheet(files, cIdx, true, wait)];
+  const bIdx = bodyFiles[winIdx] ?? -1;
+  const getFetched = fetchBody(files, bIdx, wait);
+  return {
+    veil: hasAny([sLink, cLink, fontIds.length > 0, dark, bIdx >= 0]),
+    title: cTitle !== null || bIdx >= 0,
+    links: [sLink, cLink],
+    apply: (root, others, early, base) => {
+      if (ground) {
+        setGround(ground);
+      }
+      const fetched = getFetched();
+      swapTemplate(root, others, wide, dark, bIdx < 0 || !fetched);
+      const out = applyFetched(root, bIdx, fetched, cTitle, early, base);
+      if (
+        swapSheet(sLink, `style${QD}:not(${COL})`) &&
+        swapSheet(cLink, `style${QD}${COL}`) &&
+        lookId
+      ) {
+        head.querySelector(QD)?.setAttribute("data-look", lookId);
+      }
+      return out;
+    },
+  };
+}
+
+function windowAt(
+  windows: First["windows"],
+): readonly [idx: number, wide: number, scrollers: Scrollers] {
+  let idx = 0;
+  windows.forEach(([w], i) => {
+    if (media(`(min-width:${w}px)`)) {
+      idx = i;
+    }
+  });
+  const [wide, scrollers] = windows[idx] ?? [0, {}];
+  return [idx, wide, scrollers];
+}
+
+function runWhenReady(wait: Promise<unknown>[], go: () => void): void {
+  const onReady = (fn: () => void): void => {
+    doc.addEventListener("readystatechange", fn, { once: true });
+  };
+  if (wait.length === 0) {
+    onReady(go);
+  } else {
+    wait.push(
+      new Promise<void>((r) => {
+        onReady(() => r());
+      }),
+    );
+    void Promise.all(wait).then(go);
+  }
+}
+
+function begin(first: First): void {
+  const { path, lacks = false, ways = [], windows } = first;
+  const early = listen();
+  writeDown(early);
+  const words = path === undefined ? {} : wordsAt(path);
+  const isElsewhere = !words || ways.some((w) => wordsAt(w));
+  const [winIdx, wide, scrollers] = windowAt(windows);
+  const wait: Promise<unknown>[] = [];
+  const plan = isElsewhere ? undefined : planChoice(first, winIdx, wide, wait);
+  const [veil, nameless] = [make("style"), make("title")];
+  veil.dataset["veil"] = "";
+  veil.append(`#${HOME}>*{visibility:hidden}`);
+  const untold = isElsewhere || lacks;
+  if (untold || plan?.title) {
+    head.prepend(nameless);
+  }
+  if (untold || wide > 0 || plan?.veil) {
+    head.prepend(veil);
+  }
+  runWhenReady(wait, () => {
+    const root = doc.getElementById(HOME);
+    const others = all<HTMLTemplateElement>("template[data-wide]");
+    clear(others);
+    try {
+      if (!root || earlyOn(root) !== early) {
+        clear([nameless, ...(plan?.links ?? [])]);
+        return;
+      }
+      if (isElsewhere) {
+        clear(all(`:is(style,link)${QD}`));
+        root.replaceChildren();
+        return;
+      }
+      nameless.remove();
+      const active = plan ? plan.apply(root, others, early, scrollers) : scrollers;
+      tell(root, words);
+      if (!early.hasActed) {
+        goBack(root, active);
+      }
+    } finally {
+      veil.remove();
+    }
+  });
+}
+
+const said = doc.getElementById(FIRST_ID)?.textContent;
+if (said && doc.readyState === "loading") {
+  begin(JSON.parse(said) as First);
 }

@@ -2,7 +2,6 @@
 // has. When the page gives another one for its place, that one begins in here, and ends as soon as the page has something itself.
 import type { Filled } from "#draw/fill";
 import { type Setter, TOO_EARLY } from "#engine/screen";
-import type { Skin } from "#skin/skin";
 import type { Values } from "#web/pages/address";
 import type { About } from "#web/pages/page";
 import { again, only, untilRest } from "#web/pages/taken";
@@ -16,7 +15,7 @@ export interface Loose {
   readonly tab: string | ((now: Values) => string);
   /** Only a build asks for that. */
   readonly about?: string | About | ((now: Values) => string | About | undefined) | undefined;
-  readonly skin?: Skin | ((now: Values) => Skin) | undefined;
+  readonly skin?: unknown;
   readonly start?: ((now: Values, before: Values | undefined) => Values) | undefined;
   readonly follow?: ((set: Setter<Values>, now: Values) => Stop) | undefined;
   readonly show: (now: Values, set: Setter<Values>, step: Setter<Values>) => Filled | Loose;

@@ -85,7 +85,7 @@ const ELSEWHERE = "/404";
  * What is true on a page that nobody has opened yet. In the place of each word of its address stands the name of that one: "[id]". A build
  * writes its HTML with that (ahead.ts), and in a browser the page begins with the same (turns.ts).
  */
-export function nowAhead(way: Way<unknown>, shared: Values, wide = 0): Values {
+export function nowAhead(way: Way<unknown>, shared: Values, wide = 0, isDark = false): Values {
   const words = Object.fromEntries([
     ...way.asks.map((name) => [name, undefined] as const),
     ...partsOf(way.path).flatMap((part) => {
@@ -94,7 +94,11 @@ export function nowAhead(way: Way<unknown>, shared: Values, wide = 0): Values {
     }),
   ]);
   const path = pathWith(way, words) || ELSEWHERE;
-  return { ...shared, ...words, here: { path, from: undefined, wide, goingTo: undefined } };
+  return {
+    ...shared,
+    ...words,
+    here: { path, from: undefined, wide, isDark, goingTo: undefined },
+  };
 }
 /**
  * What stands behind the path, with the `?`. Whatever stands there and is none of its words stays. And when all of its words are

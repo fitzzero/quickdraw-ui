@@ -428,3 +428,86 @@ it.concurrent("says what could be a mistake, although it works", async (test) =>
     ),
   ]);
 });
+it.concurrent("writes choice sheets and words into /assets, keeps one policy hash across pages, and preloads only the active look", async (test) => {
+  const app = begin(test, {
+    ...DOCS,
+    "package.json": `{ "name": "dinner-table", "type": "module" }`,
+    "src/files.d.ts": `declare module "*.woff2" { const src: string; export default src; }`,
+    "src/inter.woff2": "woff2-bytes",
+    "src/evening.ts": `import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
+import { bones, inDark, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import Drawing from "./drawing";
+import inter from "./inter.woff2";
+const start = asLook(withoutNames(inDark(bones)));
+export default dress(Drawing, {
+  ...start,
+  name: "Evening",
+  words: { ...start.words, font: "Inter, sans-serif" },
+  fonts: { Inter: inter },
+  behind: { fill: 0x15101eff },
+});`,
+    "src/app.ts": `import { each, fill } from "@fitzzero/quickdraw-ui/draw";
+import { bones, inLight, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import { type Now, type Page, pages } from "@fitzzero/quickdraw-ui/web/pages";
+import Drawing from "./drawing";
+type Shared = { look?: "day" | "evening"; language: "en" | "de" };
+const day = withoutNames(inLight(bones));
+const bar = ({ here }: Now<Shared>) => ({
+  Dishes: { to: app.to("/"), on: here.path === "/" },
+  About: { to: app.to("/about"), on: here.path === "/about" },
+});
+const all: Page<Shared> = {
+  tab: ({ language }) => (language === "de" ? "Gerichte" : "Dishes"),
+  show: (now) =>
+    fill(Drawing, "All dishes", {
+      Bar: bar(now),
+      Dish: each([{ id: 1, name: now.language === "de" ? "Suppe" : "Soup" }], ({ id, name }) => ({
+        Name: { says: name, to: app.to("/dish/[id]", { id }) },
+      })),
+    }),
+};
+const about: Page<Shared> = {
+  tab: "About",
+  skin: () => import("./evening"),
+  show: (now) => fill(Drawing, "About us", { Bar: bar(now) }),
+};
+const nowhere: Page<Shared> = {
+  tab: "Not found",
+  show: (now) => fill(Drawing, "Not found", { Bar: bar(now) }),
+};
+export const app = pages(
+  { "/": all, "/dish/[id]": all, "/about": about },
+  {
+    nowhere,
+    start: (): Shared => ({ language: "en" }),
+    keeps: { look: ["day", "evening"], language: ["de"] },
+    skin: ({ look, here }) =>
+      (look ?? (here.isDark ? "evening" : "day")) === "evening" ? () => import("./evening") : day,
+  },
+);`,
+  });
+  await app.build();
+  const made = app.made();
+  expect(made.filter((f) => f.endsWith(".html"))).toEqual([
+    "404.html",
+    "about.html",
+    "dish/any.html",
+    "index.html",
+  ]);
+  expect(made.some((f) => /^assets\/look-\w+\.css$/.test(f))).toBe(true);
+  expect(made.some((f) => /^assets\/colors-\w+\.css$/.test(f))).toBe(true);
+  expect(made.some((f) => /^assets\/first-\w+\.json$/.test(f))).toBe(true);
+  // Multi-look `/` must not statically preload `evening`'s font or chunk in `<head>`; single-look `/about` does.
+  expect(app.text("index.html")).not.toMatch(/rel="preload"[^>]*as="font"/);
+  expect(app.text("about.html")).toMatch(
+    /rel="preload" href="\/assets\/inter-\w+\.woff2" as="font" type="font\/woff2" crossorigin/,
+  );
+  // Every HTML page has the exact same inline script hashes, and none leaks `app.folder`.
+  const policies = ["index.html", "about.html", "dish/any.html", "404.html"].map(
+    (f) => /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(app.text(f))?.[1],
+  );
+  expect(new Set(policies).size).toBe(1);
+  const everything = made.map((f) => app.text(f)).join("\n");
+  expect(everything).toContain(`"app":"dinner-table"`);
+  expect(everything).not.toContain(app.folder);
+});

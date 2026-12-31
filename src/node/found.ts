@@ -63,6 +63,20 @@ export function findIn(folder: string): Found {
   return { folder, app, html, main: first(MAIN), documents: documentsIn(folder) };
 }
 
+/** The name of the app in its package.json, when it says one. Never its folder. */
+export function appNameIn(folder: string): string | undefined {
+  const file = join(folder, "package.json");
+  if (!existsSync(file)) {
+    return undefined;
+  }
+  try {
+    const { name } = JSON.parse(readFileSync(file, "utf8")) as { readonly name?: unknown };
+    return typeof name === "string" && name.trim() !== "" ? name.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** All values: those that somebody has written down, and those that are set outside, which count more. */
 export function environmentIn(folder: string, outside: Environment): Environment {
   const file = join(folder, VALUES);
