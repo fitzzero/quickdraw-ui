@@ -2,6 +2,7 @@ import {
   box,
   button,
   choice,
+  column,
   drawing,
   field,
   link,
@@ -48,5 +49,32 @@ export default drawing({
       You: link("You").on,
       Shop: link("Shop").disabled,
     }),
+  }),
+
+  Away: screen.wide(390).high(844)({
+    Heading: title("While you're away"),
+    Row: row({
+      Column: column.rest({
+        "From label": text("From").for("From"),
+        From: field("Choose a day").takes("date"),
+      }),
+      "Column 2": column.rest({
+        "To label": text("To").for("To"),
+        To: field("Choose a day").takes("date"),
+      }),
+    }),
+    "To mistake": text("That's before you leave.").for("To").onlyIn("wrong"),
+    "Quiet label": text("When does your day end?").for("Quiet"),
+    Quiet: field("Choose a time").takes("time"),
+    "Ink label": text("Your color in the calendar").for("Ink"),
+    Ink: field("Choose a color").takes("color"),
+    "Born label": text("Your birthday").for("Born"),
+    Born: field("Nobody else sees it").takes("birthday"),
+    Closed: row({
+      Since: field("Here since").takes("date").rest.disabled,
+      Team: field("Team color").takes("color").rest.disabled,
+    }),
+    Rest: box.rest,
+    Save: button("Save"),
   }),
 });

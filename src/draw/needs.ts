@@ -42,6 +42,10 @@ export type Button = Press | ({ readonly onPress: Press } & Chosen);
 /** Where it goes. */
 export type Link = string | ({ readonly to: string } & Chosen);
 export interface Field extends Faulty {
+  /**
+   * What stands in it, and `""` for nothing. It's always text, and the same for everybody: a day is `"2027-03-12"`, a time `"18:30"` and
+   * a color `"#2155c4"`, however the reader writes them.
+   */
   readonly value: string;
   /** `null` says that nobody can type now. It keeps its words, the focus and the cursor. */
   readonly onType: ((text: string) => void) | null;
@@ -56,6 +60,12 @@ export interface Field extends Faulty {
   readonly says?: string;
   /** One sees a password, and not only a dot for each letter: `true` after a press on a button such as "Show password". */
   readonly shown?: boolean;
+  /**
+   * For a day, a time or a number: the first and the last one that make sense, such as today, written as in `value`. The device offers
+   * nothing else then. Somebody can still type it, and code hears of that and says what is `wrong`.
+   */
+  readonly least?: string | number | undefined;
+  readonly most?: string | number | undefined;
 }
 /** One of those that somebody can choose. A text or a number is its own words. */
 export type Option = string | number | { readonly id: string | number; readonly says: string };

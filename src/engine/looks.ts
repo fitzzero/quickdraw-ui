@@ -43,14 +43,14 @@ export function lookAndSize(
   seen: Seen,
   { isInRow, across }: Around & { readonly across: Sits },
   isPage: boolean,
-): Pick<Cell, "look" | "size" | "rolls" | "upTo" | "sign"> {
-  const { box, holds } = seen;
+): Pick<Cell, "look" | "size" | "rolls" | "upTo" | "sign" | "picks"> {
+  const { box, holds, picks } = seen;
   const sign = signOf(skin, seen);
-  const withSign = sign ? { sign } : {};
+  const more = { ...(sign && { sign }), ...(picks && { picks }) };
   const look = lookFor(skin, seen, across);
   const long = longOf(box, isInRow);
   if (!long) {
-    return { look, size: isPage ? NO_SIZE : sizeOf(box, skin), ...withSign };
+    return { look, size: isPage ? NO_SIZE : sizeOf(box, skin), ...more };
   }
   const { lines, upTo } = long;
   const own = forLong(look);
@@ -59,7 +59,7 @@ export function lookAndSize(
     size: sizeOf(box, skin, lines && highWith(lines, own)),
     // Where other boxes stand in a field, there is nothing to write into.
     ...(!holds && { rolls: 0, upTo }),
-    ...withSign,
+    ...more,
   };
 }
 /** What holds words grows with them, and never gets lower than it's drawn. `lines` says how high those of a field are. */

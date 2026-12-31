@@ -5,27 +5,24 @@ import { type Hands, type Part, rectOf, type Spot } from "#engine/given";
 import { optionsIn } from "#engine/options";
 import type { Cell } from "#engine/page";
 import type { Shapes } from "#engine/shape";
-import { type Color, SIGN } from "#skin/skin";
+import type { Color } from "#skin/skin";
 import { closed, type Listed, nowIn, wordsIn } from "#twin/choice";
 import { hintIn } from "#twin/says";
 import type { Pictures } from "#web/pictures";
 import type { Twin } from "#web/twin";
+import { Waiting } from "#web/waiting";
 
 /** What there is to choose from, and what stands of that in the element. `from` is what code gave for it. */
 interface Written extends Listed {
   readonly all: readonly string[];
   readonly from: unknown;
 }
-/** With any of this, somebody may open a list. */
-const COMES = ["pointerover", "pointerdown", "focus"] as const;
-/** So long after a page or a row has come, one sees it. And so long, all that waits for that may take at once, in milliseconds. */
-const [SOON, MOST] = [200, 4];
 
 export class Choices {
   private readonly twin: Twin;
   private readonly known = new WeakMap<HTMLSelectElement, Written>();
   /** These only have what one sees while they are closed. */
-  private readonly short = new Set<HTMLSelectElement>();
+  private readonly short = new Waiting<HTMLSelectElement>((list) => this.complete(list));
   constructor(twin: Twin) {
     this.twin = twin;
   }
@@ -43,28 +40,11 @@ export class Choices {
     // As the first picture shows it. Once somebody has chosen something else, the element itself knows nothing of that any more.
     this.known.set(list, writtenIn(list));
     if (list.length <= optionsIn(spot.part.given[spot.at]).length) {
-      if (this.short.size === 0) {
-        setTimeout(() => this.bring(), SOON);
-      }
       this.short.add(list);
-      for (const name of COMES) {
-        list.addEventListener(name, () => this.complete(list), { once: true });
-      }
-    }
-  }
-  /** A few lists at a time. So nobody who does something meanwhile has to wait for them. */
-  private bring(): void {
-    const from = performance.now();
-    for (const list of this.short) {
-      if (performance.now() - from > MOST) {
-        setTimeout(() => this.bring(), MOST * 4);
-        return;
-      }
-      this.complete(list);
     }
   }
   private complete(list: HTMLSelectElement): void {
-    const spot = this.short.delete(list) && this.twin.boxAt(list.parentElement);
+    const spot = this.twin.boxAt(list.parentElement);
     if (spot) {
       this.write(spot);
     }
@@ -99,8 +79,8 @@ export class Choices {
     return words[now] !== before.words[before.now] || now > 0 !== before.now > 0;
   }
   /**
-   * Draws the words of the chosen one, or the hint in a color of its own, in one line that ends before the sign. There's no cursor in it, so
-   * the browser never has to show them itself.
+   * Draws the words of the chosen one, or the hint in a color of its own, in one line that ends before the sign (field-pen.ts). There's no
+   * cursor in it, so the browser never has to show them itself.
    */
   draw(
     [part, cell]: readonly [part: Part, cell: Cell],
@@ -114,12 +94,9 @@ export class Choices {
     const { padX, tail, words: letters } = look;
     const { x, y, wide, high } = rectOf(part, cell.at);
     const top = y + (high - letters.line) / 2;
-    const own = { ...letters, size: letters.size * this.twin.fields.hintBy(list) };
+    const own = { ...letters, size: letters.size * this.twin.fields.hints.by(list) };
     const line = { words: options[now]?.text ?? "", letters: own, ink: now > 0 ? ink : hint };
     pictures.put(line, { x: x + padX, y: top, place, room: wide - padX * 2 - tail }, shapes);
-    const middle = x + wide - padX - SIGN.wide / 2;
-    const left = middle - pictures.wideOf(SIGN.says, letters) / 2;
-    pictures.put({ words: SIGN.says, letters, ink }, { x: left, y: top, place }, shapes);
   }
   /**
    * What a list has to tell code, when somebody has chosen something there. What they have seen in it counts, so this is asked before
@@ -130,7 +107,7 @@ export class Choices {
     if (!spot) {
       return undefined;
     }
-    this.complete(list);
+    this.short.end(list);
     const chosen = optionsIn(spot.part.given[spot.at])[list.selectedIndex - 1];
     return (given) => {
       if (chosen && optionsIn(given).some(({ id }) => id === chosen.id)) {

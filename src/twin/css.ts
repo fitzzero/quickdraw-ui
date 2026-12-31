@@ -27,6 +27,7 @@ import {
 } from "#engine/page";
 import { type Letters, RADIO, type Sign, type Skin, SWITCH, TICK } from "#skin/skin";
 import { standRules } from "#twin/beside";
+import { ownRules, PICKED } from "#twin/picked";
 import { longRow, placeIn } from "#twin/room";
 import { HIGH, SHOWS } from "#twin/shown";
 
@@ -59,6 +60,8 @@ export function* cellsOf(
 /** Whether code can give a picture to one of its boxes. */
 export const hasFaces = (page: Page): boolean => [...cellsOf(page)].some(([cell]) => isFace(cell));
 const hasChecks = (page: Page): boolean => [...cellsOf(page)].some(([cell]) => hasCheck(cell));
+/** Whether somebody can choose a day, a time or a color on it. */
+export const hasPicked = (page: Page): boolean => [...cellsOf(page)].some(([{ picks }]) => picks);
 /** What only a choice needs in a style sheet, for a page that has one. */
 export const choicesOf = (page: Page): ReturnType<typeof choiceKit>["twin"] =>
   [...cellsOf(page)].some(([cell]) => isChoice(cell)) ? choiceKit().twin : undefined;
@@ -73,6 +76,7 @@ export const sizes = (page: Page): string =>
     ...namesOf(page.skin),
     ...(hasFaces(page) ? FACES : []),
     ...(choicesOf(page)?.RULES ?? []),
+    ...(hasPicked(page) ? PICKED : []),
     ...[...cellsOf(page)].map(
       ([cell, around, list]) =>
         sizesOf(cell, around) +
@@ -304,6 +308,7 @@ function hollowRules(
     rule(me, [...outside, "display:flex"]),
     rule(where, [flex, "min-width:0", ...own, ...inside]),
     isChoice(cell) ? choiceKit().twin?.ownRules(me, cell) : "",
+    cell.picks ? ownRules(me, cell, fontOf(cell.look.words)) : "",
     growRules(where, cell),
     paperRules(me, cell),
   ].join("");

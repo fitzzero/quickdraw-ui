@@ -168,7 +168,8 @@ export class Player implements Stage {
   update(): void {
     if (this.isOld) {
       this.isOld = false;
-      if (!this.twin.fields.typed && !(this.isDue && this.isDrawn)) {
+      const { typed, hasColor } = this.twin.fields;
+      if (!typed && !hasColor && !(this.isDue && this.isDrawn)) {
         // Nothing is left to do for the next frame, unless there is after this.
         cancelAnimationFrame(this.asked);
         this.asked = 0;
@@ -343,7 +344,7 @@ export class Player implements Stage {
       this.ask();
     }
   }
-  private ask(): void {
+  ask(): void {
     if (this.asked === 0) {
       this.asked = requestAnimationFrame((time) => this.frame(time));
     }
@@ -358,13 +359,7 @@ export class Player implements Stage {
     // This one has come. So whatever fails in here, the next change gets another one.
     this.asked = time === undefined ? this.asked : 0;
     this.update();
-    const { typed } = this.twin.fields;
-    if (typed) {
-      if (this.twin.fields.write(typed)) {
-        this.change(typed);
-      }
-      this.grow(typed);
-    }
+    this.hands.typing.settle();
     this.look();
     const { twin, canDraw } = this;
     const { painter } = this.easel;

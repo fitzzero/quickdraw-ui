@@ -14,6 +14,7 @@ import {
   isSwitch,
   isUsed,
   looksLikeField,
+  type Picks,
   type Side,
   type Tree,
 } from "#bones/tree";
@@ -133,6 +134,8 @@ export interface Cell {
   readonly gives?: boolean | undefined;
   /** Which sign stands before its words, when it isn't a toggle switch or a dressed bar option. */
   readonly sign?: Sign | undefined;
+  /** What the device opens for this field, such as a calendar. One reads there what is chosen, and only whoever types sees the browser's own words. */
+  readonly picks?: Picks | undefined;
   /** It's the repeated `Option` box of an open choice, and belongs to that group. */
   readonly isOption?: boolean | undefined;
   readonly group?: { readonly id: number; readonly cell: Cell } | undefined;
@@ -559,8 +562,12 @@ export const isRowList = ({ rows, box }: Pick<Cell, "rows" | "box">): boolean =>
   rows !== undefined && !isOpenChoice(box);
 /** Both of these move what is in them, and cut it off at their edges. */
 const hasPlace = (cell: Cell): boolean => isScroller(cell) || isRolling(cell);
-/** Whether its padding stands one step further in. No other box gets smaller than its padding. In a choice, a sign stands there, too. */
-export const isHollow = (cell: Cell): boolean => cell.isShared || hasPlace(cell) || isChoice(cell);
+/**
+ * Whether its padding stands one step further in. No other box gets smaller than its padding. In a choice, a sign stands there, too, and so
+ * does what one reads in a field for which the device opens something.
+ */
+export const isHollow = (cell: Cell): boolean =>
+  cell.isShared || hasPlace(cell) || isChoice(cell) || cell.picks !== undefined;
 /**
  * Whether its words have another color when nobody can use it. Where a skin has none for that, the hint of a field stays
  * as light as it is. In the color of all other words, it would look like something that somebody has written there.

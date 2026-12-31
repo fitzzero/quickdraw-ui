@@ -155,7 +155,7 @@ quickdraw-ui dev [http://localhost:4000]     shows the app, and each change by i
   --host                                     also for a phone in the same network, and behind a proxy
 quickdraw-ui build                           makes finished files, in dist/
   --to www                                   in this folder
-  --at-most 80                               only when no page needs more KB than that before it works
+  --at-most 90                               only when no page needs more KB than that before it works
 quickdraw-ui start [http://localhost:4000]   sends the finished files. That address answers what isn't the app's
   --port 3000                                this port, and not the one that PORT says
   --from www                                 out of this folder
@@ -195,10 +195,10 @@ When your server is away for a moment, as with `node --watch` after each change,
 
 ## Finished files
 
-`quickdraw-ui build` puts them into `dist/`, and says how large the code of a page is, compressed with gzip: `A page needs 78 KB, and 30 KB come later.` When your pages have files of their own, that's a line for each of them. The first number is what has to come before a page works. The HTML itself isn't in there. With all that one sees of the page, that's some 5 to 10 KB more.
+`quickdraw-ui build` puts them into `dist/`, and says how large the code of a page is, compressed with gzip: `A page needs 82 KB, and 31 KB come later.` When your pages have files of their own, that's a line for each of them. The first number is what has to come before a page works. The HTML itself isn't in there. With all that one sees of the page, that's some 5 to 10 KB more.
 
 - **[Where an app runs](hosts.md) says which file belongs to which address,** and what you do with this folder at a host, on Cloudflare, in an image or in your own server.
-- **`quickdraw-ui build --at-most 80` says when a page gets too large.** With one that needs more than 80 KB before it works, it names that page and ends with 1, as with any mistake. So a job on CI is red then.
+- **`quickdraw-ui build --at-most 90` says when a page gets too large.** With one that needs more than 90 KB before it works, it names that page and ends with 1, as with any mistake. So a job on CI is red then.
 - **With a mistake, it says all of them and ends with 1,** and what was in `dist` stays as it was.
 - **It empties `dist` before it writes,** but only when that is from here: the first line of `_headers` in it is `# quickdraw-ui` then. If something else lies there, such as a server that you've compiled, it says so and stops, and `--to www` makes the files in another folder. A `.git` in there stays, for whoever publishes the folder with git.
 - **A build runs each page once, in Node,** because it goes into its HTML with all that one sees of it, its title, and [what it's about](pages.md#what-a-page-is-about). So one sees it before its script comes, and nothing moves when that is there. When a page needs a browser for that, its HTML stays empty until then, and the build says why. [What a page knows by then](pages.md#what-a-build-writes) has the rest.

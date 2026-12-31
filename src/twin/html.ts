@@ -18,10 +18,10 @@ import {
   isScroller,
   type Page,
 } from "#engine/page";
-import { idIn, typingOf, valueOf } from "#twin/field";
+import { idIn, readHtml, typingOf, valueOf } from "#twin/field";
 import { imageHtml, namesOf, toldIn } from "#twin/image";
 import { listOf, placeOf, type RowsAt } from "#twin/lists";
-import { type Attributes, clean, isInTable, mark, saidOf, written } from "#twin/says";
+import { type Attributes, clean, hintIn, isInTable, mark, saidOf, written } from "#twin/says";
 
 export { imageHtml, imageOf, namesOf, tableHtml, TOLD } from "#twin/image";
 export { FIRST, firstOf, indexOf, keyOf, listNameOf, placeOf, roomBefore } from "#twin/lists";
@@ -217,7 +217,7 @@ function tagOf(cell: Cell, { title, places, isRow }: Writing): string {
       return wordsTag(cell, title, isRow);
     case "field":
       // Where it shares the rest, its room stands one step further in, as for every other box. So does a field for
-      // many lines: a browser makes that as wide as the words in it, and its box doesn't care.
+      // many lines: a browser makes that as wide as the words in it, and its box doesn't care. And on a day, something lies.
       return holds || isHollow(cell) ? "div" : "input";
     default:
       return "div";
@@ -258,8 +258,10 @@ function wordsIn({ part, ahead }: Writing, cell: Cell): string {
     return `<textarea class="in" rows="1"${written(own)}>${start}${clean(text)}</textarea>`;
   }
   if (kind === "field") {
-    const own = { ...typingOf(part.list, cell), ...saidOf(part, cell), ...valueOf(part, cell) };
-    return `<input class="in" size="1"${written(own)}>`;
+    const value = valueOf(part, cell, ahead !== undefined);
+    const own = { ...typingOf(part.list, cell), ...saidOf(part, cell), ...value };
+    const read = cell.picks ? readHtml(part, cell, clean(hintIn(part, cell))) : "";
+    return `<input class="in" size="1"${written(own)}>${read}`;
   }
   if (kind === "choice") {
     const says = written(saidOf(part, cell));

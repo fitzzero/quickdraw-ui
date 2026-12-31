@@ -2,7 +2,7 @@
 import { isPicture } from "#bones/place";
 import { isUsed, looksLikeField } from "#bones/tree";
 import { faceOf } from "#engine/face";
-import { handsOf, holdsMore, isOff, isOn, type Part } from "#engine/given";
+import { handsOf, holdsMore, isOff, isOn, type Part, typedIn } from "#engine/given";
 import { hasLabel, heardName, isMute, isToldInside, isUnit } from "#engine/heard";
 import { canSort, type Cell, hasCheck, isLifted } from "#engine/page";
 import { sketchOf } from "#engine/sketch";
@@ -93,6 +93,18 @@ function lineOf(part: Part, cell: Cell): string | undefined {
   const hint = hintIn(part, cell);
   return (cell.upTo === undefined ? hint : hint.replaceAll(/\s+/g, " ")) || undefined;
 }
+/**
+ * What a field asks for. The browser's own elements for a day, a time and a color show no such words. So those lie on them (picked.ts), and
+ * whoever listens hears them beside the name for as long as nothing is chosen.
+ */
+function askOf(part: Part, cell: Cell, name: string | undefined): Attributes {
+  const hint = lineOf(part, cell);
+  if (!cell.picks) {
+    return { placeholder: hint };
+  }
+  const isAsked = name === undefined && typedIn(cell, part.given[cell.at]) === "";
+  return { "aria-description": isAsked ? hint : undefined };
+}
 /** What somebody can use says how it is right now, too. */
 function usedOf(part: Part, cell: Cell, name: string | undefined): Attributes {
   const given = part.given[cell.at];
@@ -105,8 +117,9 @@ function usedOf(part: Part, cell: Cell, name: string | undefined): Attributes {
   switch (cell.box.kind) {
     case "field":
       return {
-        ...{ placeholder: lineOf(part, cell), "aria-label": name, ...fieldNow(part, cell) },
-        ...(onType === null ? WAITING : { ...TYPING, disabled }),
+        ...{ ...askOf(part, cell, name), "aria-label": name, ...fieldNow(part, cell) },
+        // A color in HTML knows no way to wait. Nobody has a cursor in there either.
+        ...(onType === null && cell.picks !== "color" ? WAITING : { ...TYPING, disabled }),
       };
     case "choice":
       return { ...wrongIn(given), disabled };

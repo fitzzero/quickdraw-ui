@@ -18,7 +18,6 @@ import {
   unheard,
   usedAt,
 } from "#web/focus";
-import { Leaving } from "#web/leaving";
 import { type Given, givenTo, light, spotOf } from "#web/links";
 import { Onward } from "#web/onward";
 import { Own } from "#web/own";
@@ -26,6 +25,7 @@ import { goFrom, stopAt } from "#web/rows";
 import { Tops } from "#web/tops";
 import { Turning } from "#web/turning";
 import type { Spot, Twin } from "#web/twin";
+import { Typing } from "#web/typing";
 
 /** What the hands need of the player. */
 export interface Stage {
@@ -43,6 +43,8 @@ export interface Stage {
   readonly grow: (spot: Spot) => void;
   /** And by now, code has heard of that. The field may show something else than the state says. */
   readonly check: (spot: Spot) => void;
+  /** Something is left to do for the next picture. */
+  readonly ask: () => void;
   /** Does something while everything is at its place, also what one sees on its way there, or coming toward the hand. */
   readonly atRest: <T>(then: () => T) => T;
   /** The same, but what is on its way stays where one sees it. */
@@ -88,7 +90,7 @@ export class Hands {
   readonly tops: Tops;
   readonly own: Own;
   readonly onward: Onward;
-  private readonly leaving: Leaving;
+  readonly typing: Typing;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
   private readonly turning: Turning;
@@ -117,7 +119,7 @@ export class Hands {
     this.turning = new Turning(signal);
     this.tops = new Tops(root, stage, signal);
     this.onward = new Onward(root, stage, this.tops, this.own, signal);
-    this.leaving = new Leaving(root, stage, this.onward, (field) => this.leave(field), signal);
+    this.typing = new Typing(root, stage, this.own, this.onward, signal);
     const on = <K extends keyof HTMLElementEventMap>(
       name: K,
       then: (event: HTMLElementEventMap[K]) => void,
@@ -129,7 +131,7 @@ export class Hands {
       }
     });
     on("input", ({ target }) => {
-      this.type(target);
+      this.typing.type(target);
       this.choose(target);
       this.turn(target);
     });
@@ -158,18 +160,11 @@ export class Hands {
         this.about(target, (spot) => stage.change(spot));
       }
     });
-    on("focusin", ({ target }) => this.focus(target, true));
-    on("focusout", ({ target }) => this.focus(target, false));
-    for (const name of ["compositionstart", "compositionupdate"] as const) {
-      on(name, ({ target }) => {
-        stage.twin.fields.composing = target as Element;
-      });
-    }
-    on("compositionend", ({ target }) => {
-      stage.twin.fields.composing = undefined;
-      this.type(target);
-      this.leaving.wait();
+    // Safari says nothing of `focusin` when a key leads to a day.
+    root.addEventListener("focus", ({ target }) => this.focus(target, true), {
+      ...{ signal, capture: true },
     });
+    on("focusout", ({ target }) => this.focus(target, false));
     for (const name of ["pointerup", "pointercancel"] as const) {
       const letGo = (event: PointerEvent): void => {
         this.letGo(event);
@@ -274,6 +269,7 @@ export class Hands {
       return;
     }
     tops.isByKey = detail === 0 && this.hasNoPlace(target);
+    this.openIn(event);
     this.labelled = labelledBy(target);
     const front = tops.front();
     const before = front && tops.openedBy(front);
@@ -287,6 +283,14 @@ export class Hands {
     const isSame = front && tops.openedBy(front) === before;
     if (isSame && detail < 2 && tops.isBeside(front, [target, down?.element ?? null])) {
       tops.close(front);
+    }
+  }
+  /** A press on a day opens what the device has for one. Whoever presses its label only wants to get there. */
+  private openIn(event: MouseEvent): void {
+    const { target } = event;
+    if (target !== this.labelled && this.stage.twin.fields.hints.picked.open(target)) {
+      // Firefox has a sign of its own in there, and a press on that would close it again.
+      event.preventDefault();
     }
   }
   /**
@@ -311,6 +315,7 @@ export class Hands {
   }
   private press(element: Element): void {
     this.tops.pressed = element;
+    this.typing.finish();
     // By now, somebody has finished the word that they were putting together. With a finger, no browser says so.
     this.stage.twin.fields.composing = undefined;
     const { on } = this.givenTo(element) ?? {};
@@ -341,12 +346,14 @@ export class Hands {
    * With a finger, a press on a button takes the focus from no field, as in the apps of a phone and in Safari there. Otherwise
    * the keys would go down with every message that somebody sends. When a browser speaks of the mouse, the finger is up again.
    * It never does that for a button that is off, and takes the focus away all the same. But whoever clicks twice on "Send" is
-   * back in the field by then. So such a button takes it from none, whatever somebody presses it with.
+   * back in the field by then. So such a button takes it from none, whatever somebody presses it with. A day has no keys that could go
+   * down.
    */
   private keepField(event: MouseEvent): void {
     const { target, type } = event;
     const [field, used] = [fieldIn(this.root), target instanceof Element ? usedAt(target) : null];
-    const isKept = type === "mousedown" ? this.isFinger : used?.matches(":disabled");
+    const hasKeys = !this.stage.twin.fields.hints.picked.has(field);
+    const isKept = type === "mousedown" ? this.isFinger && hasKeys : used?.matches(":disabled");
     // Nor does a press on the label of the field that has it.
     const isOwn = used === field && target !== field;
     if (field && (isOwn || (isKept && used?.matches(PRESSED)))) {
@@ -448,7 +455,7 @@ export class Hands {
     if (typed.has(element)) {
       unheard.delete(element);
       if (isSame) {
-        this.type(element);
+        this.typing.type(element);
       } else {
         this.about(element, (spot) => stage.check(spot));
       }
@@ -508,25 +515,6 @@ export class Hands {
       this.about(target, (spot) => this.stage.twin.fields.syncCheck(spot, target));
     }
   }
-  private type(target: EventTarget | null): void {
-    if (isField(target)) {
-      const { value } = target;
-      this.own.write();
-      // First whatever the browser has moved for it, and then what code changes.
-      this.about(target, (spot) => this.stage.grow(spot));
-      this.stage.update();
-      // That's no press. Somebody can write an answer to an old message, and still sees that one.
-      this.givenTo(target)?.onType?.(value);
-      this.stage.update();
-      this.about(target, (spot) => {
-        this.stage.check(spot);
-        if (!target.matches(":focus")) {
-          // The browser fills in several fields at once, and the picture shows those.
-          this.stage.change(spot);
-        }
-      });
-    }
-  }
   private key(event: KeyboardEvent): void {
     const { key, target } = event;
     if (!isPlainKey(event)) {
@@ -568,6 +556,7 @@ export class Hands {
    * sends anything either, or takes it back.
    */
   private tell(field: EventTarget | null, name: "onEnter" | "onEscape"): boolean {
+    this.typing.finish();
     this.stage.update();
     const { onType, [name]: then } = (isField(field) && this.givenTo(field)) || {};
     const isOff = onType === null;
@@ -580,14 +569,6 @@ export class Hands {
     }
     return then !== undefined || (isOff && name === "onEnter");
   }
-  /** Somebody has gone elsewhere with the focus. They have pressed nothing in this field for that. */
-  private leave(field: FieldElement): void {
-    this.stage.update();
-    const { onType, onLeave } = this.givenTo(field) ?? {};
-    if (onLeave && onType !== null) {
-      this.own.press(onLeave);
-    }
-  }
   /** The browser does this by itself for a button. */
   private keyOn(element: HTMLElement, { key, repeat }: KeyboardEvent): boolean {
     if (key !== "Enter" && key !== " ") {
@@ -599,16 +580,10 @@ export class Hands {
     return true;
   }
   private focus(target: EventTarget | null, isIn: boolean): void {
-    const { stage, tops } = this;
-    this.leaving.hear(target, isIn);
     if (isIn && target instanceof HTMLElement) {
-      tops.pressed = undefined;
+      this.tops.pressed = undefined;
       stopAt(target);
     }
-    const spot = isField(target) ? spotOf(stage.twin, target) : undefined;
-    if (spot) {
-      // With the focus, a field shows its words by itself.
-      stage.change(spot);
-    }
+    this.typing.focus(target, isIn);
   }
 }

@@ -422,7 +422,7 @@ export class Twin {
         this.longs.delete(list);
       }
     }
-    this.fields.tables?.look(this.longs);
+    this.fields.look(this.longs);
     this.isUsedAnew ||= this.fields.tables?.hasTurned() === true;
     if (this.isUsedAnew) {
       this.isUsedAnew = false;
@@ -441,7 +441,7 @@ export class Twin {
         this.longs.delete(list);
       }
     }
-    this.fields.tables?.fit(true, true);
+    this.fields.fitAll();
   }
   /** The element of a row, by its number in its list. If it isn't there yet, it comes right now. */
   rowTo(home: Spot, number: number): HTMLElement | undefined {

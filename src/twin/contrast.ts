@@ -13,7 +13,7 @@ import {
 } from "#engine/page";
 import type { Color, Full, Run } from "#skin/skin";
 import { cellsOf } from "#twin/css";
-import { EMPTY, offOf, WRONG, wrongOf } from "#twin/off";
+import { EMPTY, HINT, offOf, WRONG, wrongOf } from "#twin/off";
 
 const isInk = (color: Color | Run): boolean => typeof color === "object" || color % 256 > 0;
 /** Whether a look shows where a box ends, by its edge or by its fill, also when that's only so while nobody can use it. */
@@ -85,6 +85,11 @@ export function contrast(page: Page): string {
       .map((cell) => `.b${cell.id}${offOf(cell)}{color:GrayText!important;outline-color:GrayText}`),
     // A browser gives the hint of a field this color by itself.
     entries.some(isChoice) ? `.qd ${EMPTY}{color:GrayText!important}` : "",
+    entries.some(({ picks }) => picks) ? `.qd ${HINT}{color:GrayText!important}` : "",
+    // Whoever has chosen a color wants to see that one.
+    ...entries
+      .filter(({ picks }) => picks === "color")
+      .map(({ id }) => `.b${id}>.p::after{forced-color-adjust:none}`),
     ".qd label:has(>.e:focus-visible),.qd :focus-visible{outline-color:Highlight!important}",
     "}",
   ]

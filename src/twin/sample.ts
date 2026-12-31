@@ -3,6 +3,7 @@
 // see: a state, or what lies on top.
 import { whole } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
+import type { Takes } from "#bones/takes";
 import {
   type Box,
   examplesOf,
@@ -177,12 +178,16 @@ export function optionsFor(box: Box): readonly string[] {
   }
   return OPTIONS;
 }
+/** No browser reads a day or a color out of words. So these are the ones that one sees where a field isn't empty. */
+const CHOSEN: Readonly<Partial<Record<Takes, string>>> = {
+  ...{ date: "2027-03-12", birthday: "1990-05-17", time: "18:30", color: "#2155c4" },
+};
 /** What fields and pictures get where they aren't empty: a field its own words, a choice its first option, and a picture that one. */
 export const filledOf = (one: Needed): Values => {
-  const { kind } = one.box;
+  const { kind, takes = "name" } = one.box;
   const firstOption = optionsFor(one.box)[0] ?? OPTIONS[0] ?? "First";
   return {
-    ...(kind === "field" && { value: saysOf(one) }),
+    ...(kind === "field" && { value: CHOSEN[takes] ?? saysOf(one) }),
     ...(kind === "choice" && { value: one.box.several ? [firstOption] : firstOption }),
     ...(kind === "picture" && {
       ...{ src: `data:image/svg+xml,${encodeURIComponent(HILLS)}`, says: one.entry.box.name },

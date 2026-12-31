@@ -257,6 +257,8 @@ export interface Hands {
   readonly called?: string;
   readonly wrong?: Field["wrong"];
   readonly shown?: boolean;
+  readonly least?: Field["least"];
+  readonly most?: Field["most"];
   readonly onToggle?: Toggle["onToggle"];
   readonly onClose?: Press;
 }

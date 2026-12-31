@@ -1,7 +1,7 @@
 // How things look. A skin is plain data, one typed object for a whole app. It never says what is
 // there, so a page in another skin is the same page. The twin's CSS and the engine's own layout
 // both read it, so no distance is written down twice.
-import { type Box, isOpenChoice, type Kind } from "#bones/tree";
+import { type Box, isOpenChoice, type Kind, type Picks } from "#bones/tree";
 import type { Flesh } from "#engine/flesh";
 
 /** 0xRRGGBBAA */
@@ -334,7 +334,7 @@ export interface Full {
   readonly padX: number;
   /** Room before its words: a toggle draws its switch there. */
   readonly lead: number;
-  /** And behind them: there, a choice has the sign by which one sees that it opens something. */
+  /** And behind them: there, a choice or a day has the sign by which one sees that it opens something, and a color shows itself. */
   readonly tail: number;
   readonly gap: number;
   readonly apart: number;
@@ -413,6 +413,8 @@ export interface Seen {
   readonly isInOver: boolean;
   /** It's one of the options of a choice that lies open on the page. */
   readonly isOption?: boolean | undefined;
+  /** What the device opens for this field. */
+  readonly picks?: Picks | undefined;
 }
 
 /** The switch of a toggle, and the room between it and the words. */
@@ -422,8 +424,10 @@ export const RADIO = { size: 18, dot: 8, gap: 8 } as const;
 /** The square of a tick, and the room between it and the words. */
 export const TICK = { size: 18, round: 4, gap: 8 } as const;
 export type Sign = "radio" | "tick";
-/** The sign at the end of a choice, in the same letters, and the room between its words and that. */
+/** The sign at the end of a choice, a day or a time, in the same letters, and the room between its words and that. */
 export const SIGN = { says: "▾", wide: 12, gap: 6 } as const;
+/** The round at the end of a color, and the room between its words and that. So much one sees of the ink of the words in its edge. */
+export const SWATCH = { size: 18, gap: 8, edge: 0.4 } as const;
 
 const BAR_KEYS = ["pad", "round", "fill", "line", "middle", "on"] as const;
 const BAR_OPTION: Look = { pad: [6, 12], high: 36, round: 7, fill: 0 };
@@ -526,7 +530,7 @@ export function lookOf(skin: Skin, seen: Seen): Full {
 /** Everything that a look depends on beside the kind, as one number. */
 function sortOf(
   { paper }: Skin,
-  { box, holds, isBare, depth, isInLow, isInOver, isOption }: Seen,
+  { box, holds, isBare, depth, isInLow, isInOver, isOption, picks }: Seen,
 ): number {
   const marks =
     bit(holds, 1) +
@@ -538,8 +542,10 @@ function sortOf(
     bit(isBare, 64) +
     bit(box.placed, 128) +
     bit(isOpenChoice(box), 256) +
-    bit(isOption, 512);
-  return marks + 1024 * Math.min(depth, paper.depths.length);
+    bit(isOption, 512) +
+    bit(picks !== undefined, 1024) +
+    bit(picks === "color", 2048);
+  return marks + 4096 * Math.min(depth, paper.depths.length);
 }
 const bit = (is: boolean | undefined, value: number): number => (is ? value : 0);
 /** So thick the edge of a field is at least while something is wrong, and always thicker than at rest. */
@@ -564,8 +570,15 @@ function besideWords(skin: Skin, seen: Seen): Pick<Full, "lead" | "tail"> {
           : box.kind === "toggle" && !holds && !isOption
             ? SWITCH.wide + SWITCH.gap
             : 0,
-    tail: box.kind === "choice" && !isOpenChoice(box) && !holds ? SIGN.wide + SIGN.gap : 0,
+    tail: tailOf(seen),
   };
+}
+function tailOf({ box, holds, picks }: Seen): number {
+  if (picks === "color") {
+    return SWATCH.size + SWATCH.gap;
+  }
+  const isClosed = box.kind === "choice" && !isOpenChoice(box) && !holds;
+  return picks || isClosed ? SIGN.wide + SIGN.gap : 0;
 }
 function newLook(skin: Skin, seen: Seen): Full {
   const { box, depth } = seen;

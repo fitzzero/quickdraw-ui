@@ -2,7 +2,7 @@
 // because an app has to ask for them first. For everybody else, what both pages have stays where it is, and the rest
 // begins at its start, with the focus on the title.
 import type { Tree } from "#bones/tree";
-import { earlyOn, focusedIn, focusFirst, isCheck, isField, lend } from "#web/focus";
+import { earlyOn, focusedIn, focusFirst, isCheck, isField, lend, setCursor } from "#web/focus";
 import { hasBox, type Name, spotOf, turnedOf } from "#web/names";
 import type { PageSize } from "#web/page-size";
 import { type PagePlace, placeOn, soundPlace, type View } from "#web/place";
@@ -176,7 +176,7 @@ export class Arrival {
       const field = hasIt() ? focusedIn(this.root) : null;
       if (isField(field)) {
         // Whoever typed there goes on at the end. A browser would begin before it, or mark all of it.
-        field.setSelectionRange(field.value.length, field.value.length);
+        setCursor(field, field.value.length);
       }
     }
     return hasIt();

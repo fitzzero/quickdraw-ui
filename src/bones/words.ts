@@ -125,7 +125,8 @@ export function readFact(text: string): Said | undefined {
   if (at) {
     return { at };
   }
-  const takes = takenAs(TAKING.exec(text)?.[1] ?? "");
+  const [, taken] = TAKING.exec(text) ?? [];
+  const takes = taken === undefined ? undefined : takenAs(taken);
   return takes ? { takes } : byPattern(text);
 }
 /** A word with a number, a name or an address in it. */

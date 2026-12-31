@@ -12,6 +12,7 @@ import {
   field,
   handsOf,
   HANDS,
+  heard,
   nothing,
   now,
   open,
@@ -447,6 +448,26 @@ always("one sees where one goes on", async (page) => {
   await button(page, "Back").click();
   await expectNow(page, { on: "Next" });
   await expect(button(page, "Next")).toBeInViewport({ ratio: 1 });
+});
+
+always("others turn the page while somebody chooses a color, or is in a year", async (page) => {
+  for (const [name, value] of [
+    ["Ink", "#2155c4"],
+    ["Day", "0202-03-12"],
+  ] as const) {
+    await set(page, { step: 2 });
+    await page.getByLabel(name, { exact: true }).evaluate((one: HTMLInputElement, to) => {
+      one.focus();
+      one.value = to;
+      one.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      // The focus goes, so code hears of that, and changes the page once more.
+      (window as unknown as Desk).app.set({ step: 1 });
+    }, value);
+    await pass(page);
+    // Nobody has pressed anything here, so it waits where that has been.
+    await expectNow(page, { on: "a box" });
+    expect(await heard(page)).toEqual([`${name} ${value}`]);
+  }
 });
 
 test("a row that gets it on its way glides on, and nothing scrolls for that", async ({ page }) => {

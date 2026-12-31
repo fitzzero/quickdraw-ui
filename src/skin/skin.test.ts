@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { bones } from "#skin/bones";
 import { boxes, seen, sizesOf } from "#skin/fixture";
-import { inDark, inLight, larger, lookOf, type Skin, withoutNames } from "#skin/skin";
+import { inDark, inLight, larger, lookOf, SIGN, type Skin, SWATCH, withoutNames } from "#skin/skin";
 
 const plain: Skin = { ...bones, kinds: {}, many: {}, low: {}, over: {}, inOver: {} };
 
@@ -38,6 +38,24 @@ it("gives a button that holds boxes the room of a column and its own colors", ()
   const { column, button } = bones.kinds;
   expect([card.padY, card.padX]).toEqual(column?.pad);
   expect([card.fill, card.edge, card.ink]).toEqual([button?.fill, button?.edge, button?.ink]);
+});
+
+it("leaves room at the end of whatever opens something, for the sign that says so", () => {
+  const tailOf = (...one: Parameters<typeof seen>): number => lookOf(bones, seen(...one)).tail;
+  const [sign, round] = [SIGN.wide + SIGN.gap, SWATCH.size + SWATCH.gap];
+  // Each of them comes after another one, in the same skin. So none takes over the look of the one before.
+  expect(tailOf({ kind: "field" })).toBe(0);
+  expect(tailOf({ kind: "field" }, { picks: "date" })).toBe(sign);
+  expect(tailOf({ kind: "field" }, { picks: "color" })).toBe(round);
+  expect(tailOf({ kind: "field" }, { picks: "time" })).toBe(sign);
+  expect(tailOf({ kind: "field" })).toBe(0);
+  expect(tailOf({ kind: "choice" })).toBe(sign);
+  expect(tailOf({ kind: "choice", row: true })).toBe(0);
+  // It's the look of a field in everything else, however deep that lies.
+  for (const depth of [0, 2]) {
+    const own = lookOf(bones, seen({ kind: "field" }, { depth, picks: "color" }));
+    expect({ ...own, tail: 0 }).toEqual(lookOf(bones, seen({ kind: "field" }, { depth })));
+  }
 });
 
 it("lets whatever can be pressed keep its colors on top of something", () => {
