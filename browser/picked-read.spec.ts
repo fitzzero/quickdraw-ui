@@ -184,6 +184,18 @@ for (const isPlain of [false, true]) {
     await typeDay(page, browserName, ...(browserName === "webkit" ? ["", "1990"] : ["1990"]));
     await expectHeard(page, ["born 1990-05-17"]);
   });
+  test(`and so is a year that somebody has left in the middle by then (${who})`, async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName === "firefox", "It has no day before all of its year is there");
+    await open(page, isPlain, { isAhead: true });
+    await focus(start(page));
+    await typeDay(page, browserName, "03", "12", "27");
+    await focus(born(page));
+    await play(page, isPlain);
+    await expectHeard(page, ["start 0027-03-12"]);
+  });
 }
 
 for (const [how, translate] of Object.entries(WAYS)) {

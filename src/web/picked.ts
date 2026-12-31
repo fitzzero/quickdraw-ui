@@ -140,8 +140,8 @@ export class Picked {
    * Whether somebody still types the year of a day. In Chrome and Safari, there's a whole day after each digit of that: in the year 2, then
    * 20, then 202. Nobody means any of these before they go on.
    */
-  isHalf({ type, value }: HTMLInputElement): boolean {
-    return type === "date" && value.startsWith("0");
+  isHalf(field: HTMLInputElement): boolean {
+    return field.matches("[type=date]:focus") && field.value.startsWith("0");
   }
   /** Opens what the device has for a day or a time. A color does so by itself. Says whether it's open now: not where nobody can choose. */
   open(field: unknown): boolean {

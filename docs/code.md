@@ -186,6 +186,7 @@ const To = ({ from, to }: Trip, set: Setter<Trip>) => ({
 - **A day is a day, and no moment.** It has no time and no time zone, so it's the same one in Tokyo and in Lima. `new Date("2027-03-12")` makes a moment of it, and that's still the 11th in half of the world. When you need a moment, ask for a day and a time, and put them together: ``new Date(`${day}T${time}`)`` is that moment where the reader is.
 - **What day it is today depends on where one is.** So `dayOf` above asks for the parts one by one. `toISOString` says which day it is in Greenwich, and on an evening in Lima, that's tomorrow.
 - **Half a day tells your code nothing.** While somebody is still typing, `onType` stays quiet, also in the middle of a year. It gets `""` once, when there was a whole day before and one part of it is gone.
+- **A palette says each color that a hand comes across,** at most one for each picture. So tell your server once somebody has left the field, with `onLeave`, or when nothing new has come for a moment.
 - **What isn't written like that counts as nothing,** such as `"12.3.2027"` or a day with a time behind it. The field shows its hint then, and [`watch`](#while-you-develop) says why.
 - **With `onType: null`, nobody can choose either.** No browser leaves the focus on a color then, so that has it back as soon as there is a function again. Firefox also takes it away from a day and a time, and whoever was typing there goes back by themselves.
 

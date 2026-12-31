@@ -1,5 +1,6 @@
 // What somebody types. The browser has it first and shows it, then code hears of it, and after that the field says what code says. But a
-// word that takes several keys, as in Japanese, belongs to whoever types it until it's whole, and so does the year of a day.
+// word that takes several keys, as in Japanese, belongs to whoever types it until it's whole. So does the year of a day, and a color until
+// the next picture.
 import { type FieldElement, isField } from "#web/focus";
 import { Leaving } from "#web/leaving";
 import { givenTo, spotOf } from "#web/links";
@@ -20,8 +21,9 @@ export class Typing {
   private readonly stage: Stage;
   private readonly own: Own;
   private readonly leaving: Leaving;
+  private readonly signal: AbortSignal;
   constructor(root: HTMLElement, stage: Stage, own: Own, onward: Onward, signal: AbortSignal) {
-    [this.stage, this.own] = [stage, own];
+    [this.stage, this.own, this.signal] = [stage, own, signal];
     this.leaving = new Leaving(root, stage, onward, (field) => this.leave(field), signal);
     for (const name of ["compositionstart", "compositionupdate"] as const) {
       const begin = ({ target }: Event): void => {
@@ -63,23 +65,36 @@ export class Typing {
       }
     }
   }
-  /** Whether somebody still types the year of a day there. Until they're done, nobody writes into it. */
+  /** Whether somebody still types the year of a day there, or goes through a palette. Until they're done, nobody writes into it. */
   private isHalf(field: FieldElement): boolean {
     const { fields } = this.stage.twin;
     const { picked } = fields.hints;
     if (!picked.has(field)) {
       return false;
     }
-    const isHalf = picked.isHalf(field);
+    if (fields.composing !== field) {
+      // Before any script came, somebody can have chosen something in several of them.
+      this.finish();
+    }
+    const isColor = field.type === "color";
+    const isHalf = isColor || picked.isHalf(field);
     fields.composing = isHalf ? field : undefined;
+    if (isColor) {
+      // A palette says several colors within one picture, while a hand goes through it. The last one of them counts.
+      requestAnimationFrame(() => {
+        if (this.stage.twin.fields.composing === field && !this.signal.aborted) {
+          this.finish();
+        }
+      });
+    }
     return isHalf;
   }
-  /** By now, somebody has finished what they were putting together. With a finger, no browser says so. */
+  /** Somebody goes on from a day or a color, so whatever stands in there counts now. A word that several keys make isn't over by that. */
   finish(): void {
     const { fields } = this.stage.twin;
     const { composing } = fields;
-    fields.composing = undefined;
     if (fields.hints.picked.has(composing)) {
+      fields.composing = undefined;
       this.type(composing, true);
     }
   }

@@ -111,6 +111,35 @@ always("a color can be black at first, and nobody hears of one that nobody chose
   await expectSilence(page);
 });
 
+always(
+  "whoever goes through a palette says one color for each picture, and the last one counts",
+  async (page) => {
+    /** A browser says each color that a hand comes across there. */
+    const pull = (all: readonly string[], then?: string): Promise<void> =>
+      ink(page).evaluate(
+        (one: HTMLInputElement, [colors, last]) => {
+          for (const color of colors) {
+            one.value = color;
+            one.dispatchEvent(new InputEvent("input", { bubbles: true }));
+          }
+          const button = [...document.querySelectorAll("button")].find(
+            ({ textContent }) => textContent === last,
+          );
+          button?.click();
+        },
+        [all, then] as const,
+      );
+    await pull(["#111111", "#222222", "#2155c4"]);
+    await expectHeard(page, ["ink #2155c4"]);
+    await expectRead(ink(page), "#2155c4");
+    // Whoever presses something else before that has chosen already.
+    await pull(["#111111", "#c43a21"], "Save");
+    await expectHeard(page, ["ink #c43a21", "save "]);
+    await expectRead(ink(page), "#c43a21");
+    await expectSilence(page);
+  },
+);
+
 always("whoever doesn't take it over goes on showing what code says", async (page) => {
   await set(page, { does: "refuse", start: "2027-03-12", ink: "#2155c4", at: "18:30" });
   await expectRead(start(page), "March 12, 2027");

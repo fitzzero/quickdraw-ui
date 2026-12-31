@@ -47,8 +47,10 @@ export interface State {
   readonly gone: readonly [who: string, how: number] | null;
   /** Each line of a talk has a link in it. */
   readonly isLinked: boolean;
-  /** Which page of a long form it is. */
+  /** Which page of a long form it is, and what somebody has chosen there. */
   readonly step: number;
+  readonly day: string;
+  readonly ink: string;
   /** A list in which all that one can use is always there. */
   readonly things: readonly string[];
   /** What somebody has chosen for some of them, and for which one the server still thinks about that. */
@@ -66,7 +68,7 @@ export interface State {
   readonly closesLast: boolean;
   /** Code wants to hear of Escape in a field, and when somebody has left it. */
   readonly listens: boolean;
-  /** Nobody can type the title right now. */
+  /** Nobody can type the title right now, or choose anything in the form. */
   readonly isOff: boolean;
   /** So many lines of a talk are there. Earlier ones come in above, and nobody can ask for more until they are there. */
   readonly lines: number;
@@ -138,6 +140,9 @@ const Desk = drawing({
       },
       second: {
         Mail: field("Mail"),
+        // The device opens something for these. And no browser leaves the focus on a color that is off.
+        Day: field("Day").takes("date"),
+        Ink: field("Ink").takes("color"),
         Rules: text.high(1200),
         Back: button("Back"),
         Finish: button("Finish"),
@@ -184,6 +189,8 @@ let state: State = {
     news: false,
     thanks: false,
     step: 0,
+    day: "",
+    ink: "",
     things: [],
     sizes: {},
     sizing: null,
@@ -316,12 +323,14 @@ const shopWith = (all: State): Filled => {
     })),
   });
 };
-const formAt = ({ step, draft }: State): Filled =>
+const formAt = ({ step, draft, day, ink, isOff }: State): Filled =>
   fill(Desk, "Form", {
     Steps: step === 1 ? "first" : "second",
     ...{ Read: "Read all of this first.", Rules: "And all of that." },
     Next: ask("Next", () => ({ step: 2 })),
     Mail: { value: draft, onType: (words) => set({ draft: words }) },
+    Day: { value: day, onType: isOff ? null : (words) => set({ day: words }) },
+    Ink: { value: ink, onType: isOff ? null : (words) => set({ ink: words }) },
     Back: ask("Back", () => ({ step: 1 })),
     Finish: ask("Finish", () => ({ step: 0 })),
   });

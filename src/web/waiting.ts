@@ -4,8 +4,10 @@
 
 /** With any of this, somebody may use it. */
 const COMES = ["pointerover", "pointerdown", "focus"] as const;
-/** So long after a page or a row has come, one sees it. And so long, all that waits for that may take at once, in milliseconds. */
-export const [SOON, MOST] = [200, 4] as const;
+/** So long after a page or a row has come, one sees it, in milliseconds. */
+export const SOON = 200;
+/** And so long, all that waits for that may take at once. */
+const MOST = 4;
 
 export class Waiting<One extends HTMLElement> {
   private readonly all = new Set<One>();

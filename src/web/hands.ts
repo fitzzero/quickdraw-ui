@@ -314,6 +314,8 @@ export class Hands {
   private press(element: Element): void {
     this.tops.pressed = element;
     this.typing.finish();
+    // By now, somebody has finished the word that they were putting together. With a finger, no browser says so.
+    this.stage.twin.fields.composing = undefined;
     const { on } = this.givenTo(element) ?? {};
     this.use(element, ({ onPress, onToggle }) => (onToggle ? onToggle(on !== true) : onPress?.()));
   }

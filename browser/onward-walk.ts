@@ -23,7 +23,9 @@ const LENT = '[style*="outline"],[tabindex="-1"]:not(.v,.w,dialog,[data-press])'
 /** These bring a field, and nobody has to press anything else to type into it. */
 const BRINGS = ["Edit", "Rename", "Add", "Add one", "Write"];
 const SPOTS = ["North", "South", "West"];
-const STOPS = 'button:enabled,a[href],input,textarea,select:enabled,[tabindex="0"]';
+const STOPS = 'button:enabled,a[href],input:enabled,textarea,select:enabled,[tabindex="0"]';
+/** The box of a day or a color. While nobody can choose there, the focus can wait on it. */
+const PICKS = "div:has(>[type=date],>[type=color])";
 /** A link in the words of a text. One that is a box has a class. */
 const IN_TEXT = "a:not([class])";
 /** What somebody presses with. In Safari, the mouse gives no button the focus. A screen reader only says that it's a press. */
@@ -55,6 +57,8 @@ const picture = (): Promise<unknown> => new Promise(requestAnimationFrame).then(
 
 const isField = (one: unknown): one is Field =>
   one instanceof HTMLInputElement || one instanceof HTMLTextAreaElement;
+/** Where nobody types on the glass of a phone: the device opens something for a day and for a color. */
+const isPicked = (one: Element): boolean => one.matches("[type=date],[type=color]");
 /** Whether it's a field, and one begins there as one should: with all words marked, or behind many lines. */
 const isBegun = (one: Element): boolean =>
   isField(one) &&
@@ -115,10 +119,13 @@ class Walk {
     this.random = seed * 7919;
     app.answers.splice(0);
     app.after = this.below(3) === 0 ? Infinity : 0;
+    // Some begin in the form, where one chooses a day and a color.
+    const isForm = this.below(4) === 0;
     app.set({
       ...{ is: "shown", draft: "", why: "", people: this.people, menu: null, sure: null },
-      ...{ news: false, thanks: false, step: 0, isWriting: false, canStop: false },
-      ...{ find: "", say: "", isSending: false, things: ["Tea"].slice(this.below(2)) },
+      ...{ news: false, thanks: false, step: isForm ? 2 : 0, isWriting: false, canStop: false },
+      ...{ find: "", say: "", isSending: false, day: "", ink: "" },
+      things: isForm ? [] : ["Tea"].slice(this.below(2)),
       ...{ lines: 9, isAsking: false, spots: SPOTS, sizes: {}, sizing: null },
       ...{ closesLast: this.below(2) === 0, listens: this.below(2) === 0, isOff: false },
       ...{ gone: this.gone(), isLinked: this.below(2) === 0 },
@@ -263,11 +270,19 @@ class Walk {
     one.dispatchEvent(new MouseEvent("click", { ...INIT, detail }));
   }
   private press(): void {
-    const lists = [...document.querySelectorAll<HTMLSelectElement>("select:enabled")];
-    // Only a few pages have any, so there, they get their turn often.
-    const list = this.pick(lists.filter(isThere).filter(() => this.below(3) === 0));
+    // Only a few pages have a list, a day or a color, so there, these get their turn often.
+    const often = <T extends Element>(what: string, one: number): T | undefined =>
+      this.pick(
+        [...document.querySelectorAll<T>(what)].filter(isThere).filter(() => this.below(one) === 0),
+      );
+    const list = often<HTMLSelectElement>("select:enabled", 3);
     if (list) {
       this.choose(list);
+      return;
+    }
+    const picked = often<Field>("[type=date]:enabled,[type=color]:enabled", 2);
+    if (picked) {
+      this.goInto(picked);
       return;
     }
     const all = [...document.querySelectorAll<HTMLButtonElement>(`button,${IN_TEXT}`)];
@@ -300,7 +315,7 @@ class Walk {
     const isFree = one.dispatchEvent(new PointerEvent("pointerdown", more));
     // On a button that is off, it tells nobody about the mouse.
     const isLeft = one.disabled ? isFree : one.dispatchEvent(new MouseEvent("mousedown", INIT));
-    if (isLeft === (isField(was) && (isFinger || one.disabled))) {
+    if (isLeft === (isField(was) && ((isFinger && !isPicked(was)) || one.disabled))) {
       this.wrong = isLeft ? "a press takes the focus from a field" : "a press is held back";
     }
     // Safari gives it to whatever has a number of its own for Tab.
@@ -350,9 +365,9 @@ class Walk {
     this.hasLetGo = isSafari;
   }
   /** Somebody presses into a field, and mostly types there. */
-  private goInto(): void {
-    const all = [...document.querySelectorAll<Field>("input,textarea")].filter(isThere);
-    const one = this.pick(all);
+  private goInto(which?: Field): void {
+    const all = [...document.querySelectorAll<Field>("input:enabled,textarea")].filter(isThere);
+    const one = which ?? this.pick(all);
     if (one) {
       this.story.push(`go into ${nameOf(one)}`);
       const more = { ...INIT, isPrimary: true, pointerType: "mouse" };
@@ -369,7 +384,10 @@ class Walk {
     if (!field.readOnly) {
       const isMany = field instanceof HTMLTextAreaElement;
       const more = isMany ? ["One\nmore", "One\ntwo\nthree\nfour"] : [];
-      field.value = this.pick(["", "x", "Night", ...more]) as string;
+      const words = isPicked(field)
+        ? { date: ["", "2027-03-12", "0202-03-12"], color: ["#2155c4", "#000000"] }[field.type]
+        : ["", "x", "Night", ...more];
+      field.value = this.pick(words ?? []) as string;
       field.dispatchEvent(new InputEvent("input", { bubbles: true }));
     }
   }
@@ -406,8 +424,10 @@ class Walk {
       ...[{ spots: SPOTS.slice(at % 4) }, { spots: SPOTS.slice(0, at % 4) }],
       { isLinked: at < 3 },
     ];
-    // Whoever is at a link mostly has the words around it changed.
-    const change = this.pick(linkOf(active()) && this.below(3) > 0 ? said : all);
+    // Whoever is at a link mostly has the words around it changed. And a day or a color goes off, and on again.
+    const [isAtLink, isAtDay] = [linkOf(active()) !== undefined, active().closest(PICKS) !== null];
+    const own = isAtLink ? said : isAtDay ? [{ isOff: true }, { isOff: false }] : [];
+    const change = this.pick(own.length > 0 && this.below(3) > 0 ? own : all);
     this.people = change?.people ?? people;
     this.story.push(`other ${JSON.stringify(change).slice(0, 80)}`);
     app.set(change ?? {});
