@@ -21,7 +21,13 @@ export const wrongOf = (cell: Cell): string =>
 export const WRONG = "[aria-invalid=true]";
 /** The hint in a field or a choice, behind the selector of its box. */
 export const hintOf = (field: string, cell: Cell): string =>
-  isChoice(cell) ? `${field} ${EMPTY}` : `${field}${isHollow(cell) ? " " : ""}::placeholder`;
+  isChoice(cell)
+    ? `${field} ${EMPTY}`
+    : cell.picks
+      ? `${field} ${HINT}`
+      : `${field}${isHollow(cell) ? " " : ""}::placeholder`;
+/** What lies on a day, a time or a color as long as nothing is chosen (picked.ts). */
+export const HINT = "[data-reads~=hint]+.p>span";
 /** A choice in which nothing is chosen. For the browser, its hint is one more entry, and that one is. */
 export const EMPTY = 'select:has(>[value=""]:checked)';
 /**

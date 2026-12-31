@@ -147,6 +147,48 @@ const pierOf = (now: Now, set: Setter<Now>): Filled =>
 - **`shown: true` is for a password that somebody wants to read,** after a press on a button such as "Show password". In a field that [takes a password](drawing.md#fields), one sees dots without it. The HTML that [a build writes](#a-page-that-is-there-before-its-script) never has one in it, and nothing that `watch` says does.
 - **What a browser fills in is there at once.** Chrome tells no script about it before somebody has pressed something, so `onType` can come a bit later than the words. Whoever sends a form hears of all of it before.
 
+### A day, a time and a color
+
+In a field that [takes one of these](drawing.md#a-day-a-time-and-a-color), `value` is still text, and it's the same for everybody, however they write it themselves:
+
+| `.takes(...)`            | `value`, and what `onType` gets                   |
+| ------------------------ | ------------------------------------------------- |
+| `"date"` or `"birthday"` | `"2027-03-12"`: the year, the month and the day   |
+| `"time"`                 | `"18:30"`, from `"00:00"` to `"23:59"`            |
+| `"color"`                | `"#2155c4"`, with six digits and in small letters |
+| Nothing is chosen        | `""`                                              |
+
+```ts
+interface Trip {
+  readonly from: string;
+  readonly to: string;
+}
+const two = (count: number): string => `${count}`.padStart(2, "0");
+/** The day that it is where the reader is. */
+const dayOf = (now: Date): string =>
+  `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+
+const From = ({ from }: Trip, set: Setter<Trip>) => ({
+  value: from,
+  onType: (day: string) => set(() => ({ from: day })),
+  least: dayOf(new Date()),
+});
+const To = ({ from, to }: Trip, set: Setter<Trip>) => ({
+  value: to,
+  onType: (day: string) => set(() => ({ to: day })),
+  least: from,
+  wrong: to !== "" && to < from && "That's before you leave.",
+});
+```
+
+- **Such text can be compared as it is,** and sorted: `to < from`.
+- **`least` and `most` are the first and the last one that make sense,** written in the same way. The calendar offers nothing else then. But whoever types can still say another day, such as one in the year 27, and your code gets that one. So say what is `wrong` with it, and let your server look as well. A field that takes a `"number"` has them, too, but there a browser has nothing to offer.
+- **A day is a day, and no moment.** It has no time and no time zone, so it's the same one in Tokyo and in Lima. `new Date("2027-03-12")` makes a moment of it, and that's still the 11th in half of the world. When you need a moment, ask for a day and a time, and put them together: ``new Date(`${day}T${time}`)`` is that moment where the reader is.
+- **What day it is today depends on where one is.** So `dayOf` above asks for the parts one by one. `toISOString` says which day it is in Greenwich, and on an evening in Lima, that's tomorrow.
+- **Half a day tells your code nothing.** While somebody is still typing, `onType` stays quiet, also in the middle of a year. It gets `""` once, when there was a whole day before and one part of it is gone.
+- **What isn't written like that counts as nothing,** such as `"12.3.2027"` or a day with a time behind it. The field shows its hint then, and [`watch`](#while-you-develop) says why.
+- **With `onType: null`, nobody can choose either.** No browser leaves the focus on a color then, so that has it back as soon as there is a function again. Firefox also takes it away from a day and a time, and whoever was typing there goes back by themselves.
+
 ### What is wrong with a field
 
 The drawing has [a text for that](drawing.md#fields), and code gives one thing: `wrong`, beside the other values of the field.

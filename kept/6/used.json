@@ -1,0 +1,1139 @@
+{
+  "start": {
+    "n": 22,
+    "text": "Home: screen, 390 x 844\n  Top: 56 high, row\n    Logo: picture, 32 x 32\n    Title: title \"Dinner, for \\\"us\\\"\\nall\", rest\n  Side: 200 wide\n    Empty: text \"Nothing yet\", only in empty\n    Gap\n    Tip: text \"Vote once\"\n  Menu: rest, scrolls from the end\n    Dish: 80 high, row, many\n      Name: text \"Soup\", example, rest\n      Votes: text \"3 votes\", only in voted, only in open\n      Vote: button \"I'd eat that\", disabled\n      Mail: field\n    \"Mute\": switch, on\n    \"More\": link\n    Say: field \"Why?\", up to 5 lines\n    Note: field, 3 lines\n  Places: 200 high\n    In middle: text \"middle\", middle\n    In left: text \"left\", left\n    In right: text \"right\", right\n    In top: text \"top\", top\n    In bottom: text \"bottom\", bottom\n    In top left: text \"top left\", top left\n    In top middle: text \"top middle\", top middle\n    In top right: text \"top right\", top right\n    In left middle: text \"left middle\", left middle\n    In right middle: text \"right middle\", right middle\n    In bottom left: text \"bottom left\", bottom left\n    In bottom middle: text \"bottom middle\", bottom middle\n    In bottom right: text \"bottom right\", bottom right\nOur service: service, 120 x 60\nOur database: database, 120 x 60\nOur files: files, 120 x 60\nOur queue: queue, 120 x 60\nOur job: job, 120 x 60\nOur external: external, 120 x 60\n\nRoom: screen, 800 x 600\n  Table: 3D model, 200 x 200, turned 30 left\n  Chair behind: 3D model, 60 x 60, 24 behind Table, turned 12 right\n  Chair in front of: 3D model, 60 x 60, in front of Table, turned 12 right\n  Chair right of: 3D model, 60 x 60, 24 right of Table, turned 12 right\n  Chair left of: 3D model, 60 x 60, left of Table, turned 12 right\n  Chair above: 3D model, 60 x 60, 24 above Table, turned 12 right\n  Chair below: 3D model, 60 x 60, below Table, turned 12 right\n  Sign: text \"Table 4\", placed\n  Seats: row\n    Seat: row, many\n\nPhone: screen, 320 x 568\n  Bar: 40 high\n  Rows: same as Home.Menu, rest\n\nCheckout \"→\" Paid: screen, 390 x 844\n  \"“Pay”\" now: button\n  \"→\"\"\": 8 high, only in \"“ready”\"\"\"\n  \"Learn more →\": link\n  Guests: table, rest, scrolls\n    Heads: row\n      Who: title\n      Pays: 80 wide\n    Guest: row, many\n      Name: text\n      Sum\n\nJoin: screen, 390 x 1200\n  Email label: text \"E-mail address\", for Address\n  Address: field \"you@example.com\", takes email\n  Email hint: text \"Nobody else sees it\", for The search, only in wrong\n  Email mistake: text \"That's no address\", for Address, only in wrong\n  The name: field, takes name\n  The first name: field, takes first name\n  The last name: field, takes last name\n  The user name: field, takes user name\n  The phone: field, takes phone\n  The web address: field, takes web address\n  The password: field, takes password\n  The new password: field, takes new password\n  The code: field, takes code\n  The street: field, takes street\n  The postcode: field, takes postcode\n  The city: field, takes city\n  The region: field, takes region\n  The country: choice\n  The company: field, takes company\n  The job title: field, takes job title\n  The number: field \"Choose a color\", takes color\n  The search: field, takes email\n  Rules: row\n    Rules label: text \"I've read them\", for Read\n    Read: switch\n  Size label: text \"Shirt size\", for Size\n  Size: choice \"Small\", \"Medium\", \"Large\", row\n  Size mistake: text \"Choose a size first\", for Size, only in wrong\n  Extras: choice \"Bag\", \"Tag\", column, several\n  \"Packed\": tick, on\n  Starts: field \"Choose a day\", takes date\n  Born: field \"Your birthday\", takes birthday\n  At: field \"Choose a time\", takes time\n\nOur service -> Our database: reads, writes\nHome -> \"“Pay”\" now: says “go” → there\n",
+    "words": 6,
+    "beside": {
+      "places": {
+        "Home": [0, 0],
+        "Our service": [0, 1200],
+        "Our database": [160, 1200],
+        "Our files": [320, 1200],
+        "Our queue": [480, 1200],
+        "Our job": [640, 1200],
+        "Our external": [800, 1200],
+        "Room": [1000, 0],
+        "Phone": [500, -40],
+        "Checkout → Paid": [1900, 0]
+      },
+      "notes": [
+        { "id": "r1", "says": "Too small?", "on": "Home.Menu.Dish.Vote", "by": "Ben" },
+        {
+          "id": "s1",
+          "says": "The dinner app\nin two pages",
+          "at": [0, -120],
+          "by": "Ada, in the chat"
+        },
+        {
+          "id": "w1",
+          "says": "It begins with a list",
+          "by": "Eve",
+          "step": { "n": 1, "looks": [""] }
+        },
+        {
+          "id": "w2",
+          "says": "Everybody votes",
+          "by": "Eve",
+          "step": { "n": 2, "shows": ["Home.Menu.Dish.Vote", "Home.Menu.Dish.voted"] }
+        },
+        {
+          "id": "w3",
+          "says": "",
+          "by": "Eve",
+          "step": { "n": 2.5, "shows": ["Home.Top.Logo -> Phone"], "looks": ["Home.Top", "Phone"] }
+        },
+        { "id": "r3", "says": "Which day?", "on": "Checkout → Paid.→", "by": "Ada" }
+      ]
+    },
+    "since": 0,
+    "moved": [
+      { "n": 6, "page": "page Ben", "moved": { "Home.List": "Home.Dishes" } },
+      { "n": 7, "page": "page Ada", "moved": { "Home.Dishes.Empty": "Home.Empty" } },
+      { "n": 8, "page": "page Ben", "moved": { "Home.Empty": "Home.Side.Empty" } },
+      { "n": 11, "page": "page Ben", "moved": { "Home.Head": "Home.Top" } },
+      { "n": 15, "page": "page Ben", "moved": { "Home.Dishes": "Home.Menu" } },
+      { "n": 19, "page": "page Ada", "moved": { "Join.Email": "Join.Address" } }
+    ],
+    "done": [
+      "a1",
+      "a2",
+      "b1",
+      "e1",
+      "a3",
+      "b2",
+      "a4",
+      "b3",
+      "a5",
+      "a6",
+      "b4",
+      "a7",
+      "e2",
+      "a8",
+      "b5",
+      "a9",
+      "b6",
+      "e3",
+      "a10",
+      "b7",
+      "e4",
+      "a11"
+    ],
+    "from": {
+      "1": "page Ada",
+      "2": "page Ada",
+      "3": "page Ben",
+      "4": "agent:eve:1",
+      "5": "page Ada",
+      "6": "page Ben",
+      "7": "page Ada",
+      "8": "page Ben",
+      "9": "page Ada",
+      "10": "page Ada",
+      "11": "page Ben",
+      "12": "page Ada",
+      "13": "agent:eve:1",
+      "14": "page Ada",
+      "15": "page Ben",
+      "16": "page Ada",
+      "17": "page Ben",
+      "18": "agent:eve:1",
+      "19": "page Ada",
+      "20": "page Ben",
+      "21": "agent:eve:1",
+      "22": "page Ada"
+    },
+    "runs": [
+      [0, "i92lb8"],
+      [5, "n6mgpc"],
+      [10, "s46c3g"],
+      [14, "x1q7hk"]
+    ]
+  },
+  "boxes": {
+    "Home": { "kind": "screen", "wide": 390, "high": 844 },
+    "Home.Top": { "high": 56, "row": true },
+    "Home.Top.Logo": { "kind": "picture", "wide": 32, "high": 32 },
+    "Home.Top.Title": { "kind": "title", "words": "Dinner, for \"us\"\nall", "rest": true },
+    "Home.Side": { "wide": 200 },
+    "Home.Side.Empty": { "kind": "text", "words": "Nothing yet", "onlyIn": "empty" },
+    "Home.Side.Gap": {},
+    "Home.Side.Tip": { "kind": "text", "words": "Vote once" },
+    "Home.Menu": { "rest": true, "scrolls": "from the end" },
+    "Home.Menu.Dish": { "high": 80, "row": true, "many": true },
+    "Home.Menu.Dish.Name": { "kind": "text", "words": "Soup", "example": true, "rest": true },
+    "Home.Menu.Dish.Votes": { "kind": "text", "words": "3 votes", "onlyIn": ["voted", "open"] },
+    "Home.Menu.Dish.Vote": { "kind": "button", "words": "I'd eat that", "disabled": true },
+    "Home.Menu.Dish.Mail": { "kind": "field" },
+    "Home.Menu.Mute": { "kind": "toggle", "on": true, "words": "Mute" },
+    "Home.Menu.More": { "kind": "link", "words": "More" },
+    "Home.Menu.Say": { "kind": "field", "words": "Why?", "lines": { "upTo": 5 } },
+    "Home.Menu.Note": { "kind": "field", "lines": 3 },
+    "Home.Places": { "high": 200 },
+    "Home.Places.In middle": { "kind": "text", "words": "middle", "at": "middle" },
+    "Home.Places.In left": { "kind": "text", "words": "left", "at": "left" },
+    "Home.Places.In right": { "kind": "text", "words": "right", "at": "right" },
+    "Home.Places.In top": { "kind": "text", "words": "top", "at": "top" },
+    "Home.Places.In bottom": { "kind": "text", "words": "bottom", "at": "bottom" },
+    "Home.Places.In top left": { "kind": "text", "words": "top left", "at": "top left" },
+    "Home.Places.In top middle": { "kind": "text", "words": "top middle", "at": "top middle" },
+    "Home.Places.In top right": { "kind": "text", "words": "top right", "at": "top right" },
+    "Home.Places.In left middle": { "kind": "text", "words": "left middle", "at": "left middle" },
+    "Home.Places.In right middle": {
+      "kind": "text",
+      "words": "right middle",
+      "at": "right middle"
+    },
+    "Home.Places.In bottom left": { "kind": "text", "words": "bottom left", "at": "bottom left" },
+    "Home.Places.In bottom middle": {
+      "kind": "text",
+      "words": "bottom middle",
+      "at": "bottom middle"
+    },
+    "Home.Places.In bottom right": {
+      "kind": "text",
+      "words": "bottom right",
+      "at": "bottom right"
+    },
+    "Our service": { "kind": "service", "wide": 120, "high": 60 },
+    "Our database": { "kind": "database", "wide": 120, "high": 60 },
+    "Our files": { "kind": "files", "wide": 120, "high": 60 },
+    "Our queue": { "kind": "queue", "wide": 120, "high": 60 },
+    "Our job": { "kind": "job", "wide": 120, "high": 60 },
+    "Our external": { "kind": "external", "wide": 120, "high": 60 },
+    "Room": { "kind": "screen", "wide": 800, "high": 600 },
+    "Room.Table": { "kind": "model", "wide": 200, "high": 200, "turned": 30 },
+    "Room.Chair behind": {
+      "kind": "model",
+      "wide": 60,
+      "high": 60,
+      "near": [{ "side": "behind", "to": "Room.Table", "by": 24 }],
+      "turned": -12
+    },
+    "Room.Chair in front of": {
+      "kind": "model",
+      "wide": 60,
+      "high": 60,
+      "near": [{ "side": "in front of", "to": "Room.Table" }],
+      "turned": -12
+    },
+    "Room.Chair right of": {
+      "kind": "model",
+      "wide": 60,
+      "high": 60,
+      "near": [{ "side": "right of", "to": "Room.Table", "by": 24 }],
+      "turned": -12
+    },
+    "Room.Chair left of": {
+      "kind": "model",
+      "wide": 60,
+      "high": 60,
+      "near": [{ "side": "left of", "to": "Room.Table" }],
+      "turned": -12
+    },
+    "Room.Chair above": {
+      "kind": "model",
+      "wide": 60,
+      "high": 60,
+      "near": [{ "side": "above", "to": "Room.Table", "by": 24 }],
+      "turned": -12
+    },
+    "Room.Chair below": {
+      "kind": "model",
+      "wide": 60,
+      "high": 60,
+      "near": [{ "side": "below", "to": "Room.Table" }],
+      "turned": -12
+    },
+    "Room.Sign": { "kind": "text", "words": "Table 4", "placed": true },
+    "Room.Seats": { "row": true },
+    "Room.Seats.Seat": { "row": true, "many": true },
+    "Phone": { "kind": "screen", "wide": 320, "high": 568 },
+    "Phone.Bar": { "high": 40 },
+    "Phone.Rows": { "same": "Home.Menu", "rest": true },
+    "Checkout → Paid": { "kind": "screen", "wide": 390, "high": 844 },
+    "Checkout → Paid.“Pay” now": { "kind": "button" },
+    "Checkout → Paid.→": { "high": 8, "onlyIn": "“ready”" },
+    "Checkout → Paid.Learn more →": { "kind": "link", "words": "Learn more →" },
+    "Checkout → Paid.Guests": { "table": true, "rest": true, "scrolls": true },
+    "Checkout → Paid.Guests.Heads": { "row": true },
+    "Checkout → Paid.Guests.Heads.Who": { "kind": "title" },
+    "Checkout → Paid.Guests.Heads.Pays": { "wide": 80 },
+    "Checkout → Paid.Guests.Guest": { "row": true, "many": true },
+    "Checkout → Paid.Guests.Guest.Name": { "kind": "text" },
+    "Checkout → Paid.Guests.Guest.Sum": {},
+    "Join": { "kind": "screen", "wide": 390, "high": 1200 },
+    "Join.Email label": { "kind": "text", "words": "E-mail address", "for": "Join.Address" },
+    "Join.Address": { "kind": "field", "words": "you@example.com", "takes": "email" },
+    "Join.Email hint": {
+      "kind": "text",
+      "words": "Nobody else sees it",
+      "for": "Join.The search",
+      "onlyIn": "wrong"
+    },
+    "Join.Email mistake": {
+      "kind": "text",
+      "words": "That's no address",
+      "for": "Join.Address",
+      "onlyIn": "wrong"
+    },
+    "Join.The name": { "kind": "field", "takes": "name" },
+    "Join.The first name": { "kind": "field", "takes": "first name" },
+    "Join.The last name": { "kind": "field", "takes": "last name" },
+    "Join.The user name": { "kind": "field", "takes": "user name" },
+    "Join.The phone": { "kind": "field", "takes": "phone" },
+    "Join.The web address": { "kind": "field", "takes": "web address" },
+    "Join.The password": { "kind": "field", "takes": "password" },
+    "Join.The new password": { "kind": "field", "takes": "new password" },
+    "Join.The code": { "kind": "field", "takes": "code" },
+    "Join.The street": { "kind": "field", "takes": "street" },
+    "Join.The postcode": { "kind": "field", "takes": "postcode" },
+    "Join.The city": { "kind": "field", "takes": "city" },
+    "Join.The region": { "kind": "field", "takes": "region" },
+    "Join.The country": { "kind": "choice" },
+    "Join.The company": { "kind": "field", "takes": "company" },
+    "Join.The job title": { "kind": "field", "takes": "job title" },
+    "Join.The number": { "kind": "field", "words": "Choose a color", "takes": "color" },
+    "Join.The search": { "kind": "field", "takes": "email" },
+    "Join.Rules": { "row": true },
+    "Join.Rules.Rules label": {
+      "kind": "text",
+      "words": "I've read them",
+      "for": "Join.Rules.Read"
+    },
+    "Join.Rules.Read": { "kind": "toggle" },
+    "Join.Size label": { "kind": "text", "words": "Shirt size", "for": "Join.Size" },
+    "Join.Size": {
+      "kind": "choice",
+      "words": "Small",
+      "moreWords": ["Medium", "Large"],
+      "row": true
+    },
+    "Join.Size mistake": {
+      "kind": "text",
+      "words": "Choose a size first",
+      "for": "Join.Size",
+      "onlyIn": "wrong"
+    },
+    "Join.Extras": {
+      "kind": "choice",
+      "words": "Bag",
+      "moreWords": ["Tag"],
+      "column": true,
+      "several": true
+    },
+    "Join.Packed": { "kind": "tick", "on": true, "words": "Packed" },
+    "Join.Starts": { "kind": "field", "words": "Choose a day", "takes": "date" },
+    "Join.Born": { "kind": "field", "words": "Your birthday", "takes": "birthday" },
+    "Join.At": { "kind": "field", "words": "Choose a time", "takes": "time" }
+  },
+  "arrows": [
+    { "from": "Our service", "to": "Our database", "does": "reads, writes" },
+    { "from": "Home", "to": "Checkout → Paid.“Pay” now", "does": "says “go” → there" }
+  ],
+  "pins": [
+    { "on": "Home.Head.Title", "n": 1, "now": { "on": "Home.Top.Title" } },
+    { "on": "Home.List.Dish.Vote", "n": 2, "now": { "on": "Home.Menu.Dish.Vote" } },
+    { "on": "Home.List", "n": 2, "now": { "on": "Home.Menu" } },
+    { "on": "Phone.Bar", "n": 3, "now": { "on": "Phone.Bar" } },
+    { "on": "Phone.Ask.Yes", "n": 3, "now": { "box": "Phone.Ask.Yes", "part": "" } },
+    { "on": "Home.Side.Tip", "n": 8, "now": { "on": "Home.Side.Tip" } },
+    {
+      "on": "Checkout → Paid.Learn more →",
+      "n": 14,
+      "now": { "on": "Checkout → Paid.Learn more →" }
+    }
+  ],
+  "strokes": [
+    {
+      "by": { "id": "ada", "name": "Ada" },
+      "sent": {
+        "id": "a1",
+        "changes": [
+          {
+            "do": "add",
+            "into": "",
+            "box": {
+              "name": "Home",
+              "kind": "screen",
+              "wide": 390,
+              "high": 844,
+              "inside": [
+                {
+                  "name": "Head",
+                  "high": 56,
+                  "row": true,
+                  "inside": [
+                    { "name": "Logo", "kind": "picture", "wide": 32, "high": 32 },
+                    {
+                      "name": "Title",
+                      "kind": "title",
+                      "words": "Dinner, for \"us\"\nall",
+                      "rest": true
+                    }
+                  ]
+                },
+                { "name": "List", "rest": true, "scrolls": true }
+              ]
+            }
+          }
+        ],
+        "beside": { "places": { "Home": [0, 0] } },
+        "page": "page Ada",
+        "at": 0
+      }
+    },
+    {
+      "by": { "id": "ada", "name": "Ada" },
+      "sent": {
+        "id": "a2",
+        "changes": [
+          {
+            "do": "add",
+            "into": "Home.List",
+            "box": {
+              "name": "Dish",
+              "high": 72,
+              "row": true,
+              "many": true,
+              "thick": 4,
+              "inside": [
+                { "name": "Name", "kind": "text", "rest": true },
+                { "name": "Votes", "kind": "text", "words": "3 votes", "onlyIn": "voted" },
+                { "name": "Vote", "kind": "button", "words": "I'd eat that" }
+              ]
+            }
+          },
+          {
+            "do": "add",
+            "into": "Home.List",
+            "box": { "name": "Empty", "kind": "text", "words": "Nothing yet" },
+            "place": "first"
+          }
+        ],
+        "page": "page Ada",
+        "at": 1
+      }
+    },
+    {
+      "by": { "id": "ben", "name": "Ben" },
+      "sent": {
+        "id": "b1",
+        "changes": [
+          {
+            "do": "add",
+            "into": "",
+            "box": {
+              "name": "Phone",
+              "kind": "screen",
+              "wide": 320,
+              "high": 568,
+              "inside": [
+                { "name": "Bar", "high": 40 },
+                { "name": "Rows", "same": "Home.List", "rest": true },
+                {
+                  "name": "Ask",
+                  "over": "Phone",
+                  "at": "middle",
+                  "wide": 240,
+                  "inside": [{ "name": "Yes", "kind": "button" }]
+                }
+              ]
+            }
+          },
+          {
+            "do": "connect",
+            "arrow": { "from": "Home.Head.Logo", "to": "Phone.Ask", "does": "opens" }
+          }
+        ],
+        "beside": {
+          "places": { "Phone": [500.5, -40] },
+          "notes": [{ "id": "r1", "says": "Too small?", "on": "Home.List.Dish.Vote" }]
+        },
+        "page": "page Ben",
+        "at": 1
+      }
+    },
+    {
+      "by": { "id": "eve", "name": "Eve", "isAgent": true },
+      "sent": {
+        "id": "e1",
+        "changes": [
+          {
+            "do": "add",
+            "into": "",
+            "box": { "name": "Our service", "kind": "service", "wide": 120, "high": 60 }
+          },
+          {
+            "do": "add",
+            "into": "",
+            "box": { "name": "Our database", "kind": "database", "wide": 120, "high": 60 }
+          },
+          {
+            "do": "add",
+            "into": "",
+            "box": { "name": "Our files", "kind": "files", "wide": 120, "high": 60 }
+          },
+          {
+            "do": "add",
+            "into": "",
+            "box": { "name": "Our queue", "kind": "queue", "wide": 120, "high": 60 }
+          },
+          {
+            "do": "add",
+            "into": "",
+            "box": { "name": "Our job", "kind": "job", "wide": 120, "high": 60 }
+          },
+          {
+            "do": "add",
+            "into": "",
+            "box": { "name": "Our external", "kind": "external", "wide": 120, "high": 60 }
+          },
+          {
+            "do": "connect",
+            "arrow": { "from": "Our service", "to": "Our database", "does": "reads, writes" }
+          },
+          { "do": "connect", "arrow": { "from": "Our service", "to": "Our queue", "does": "" } }
+        ],
+        "beside": {
+          "places": {
+            "Our service": [0, 1200],
+            "Our database": [160, 1200],
+            "Our files": [320, 1200],
+            "Our queue": [480, 1200],
+            "Our job": [640, 1200],
+            "Our external": [800, 1200]
+          },
+          "notes": [
+            { "id": "r2", "says": "Who sees this?", "on": "Home.List", "by": "Eve", "asks": true },
+            {
+              "id": "s1",
+              "says": "The dinner app\nin two pages",
+              "at": [0, -120],
+              "by": "Ada, in the chat"
+            }
+          ]
+        },
+        "page": "agent:eve:1",
+        "at": 3
+      }
+    },
+    {
+      "by": { "id": "ada", "name": "Ada" },
+      "sent": {
+        "id": "a3",
+        "changes": [
+          {
+            "do": "add",
+            "into": "Home",
+            "box": {
+              "name": "Places",
+              "high": 200,
+              "inside": [
+                { "name": "In middle", "kind": "text", "words": "middle", "at": "middle" },
+                { "name": "In left", "kind": "text", "words": "left", "at": "left" },
+                { "name": "In right", "kind": "text", "words": "right", "at": "right" },
+                { "name": "In top", "kind": "text", "words": "top", "at": "top" },
+                { "name": "In bottom", "kind": "text", "words": "bottom", "at": "bottom" },
+                { "name": "In top left", "kind": "text", "words": "top left", "at": "top left" },
+                {
+                  "name": "In top middle",
+                  "kind": "text",
+                  "words": "top middle",
+                  "at": "top middle"
+                },
+                { "name": "In top right", "kind": "text", "words": "top right", "at": "top right" },
+                {
+                  "name": "In left middle",
+                  "kind": "text",
+                  "words": "left middle",
+                  "at": "left middle"
+                },
+                {
+                  "name": "In right middle",
+                  "kind": "text",
+                  "words": "right middle",
+                  "at": "right middle"
+                },
+                {
+                  "name": "In bottom left",
+                  "kind": "text",
+                  "words": "bottom left",
+                  "at": "bottom left"
+                },
+                {
+                  "name": "In bottom middle",
+                  "kind": "text",
+                  "words": "bottom middle",
+                  "at": "bottom middle"
+                },
+                {
+                  "name": "In bottom right",
+                  "kind": "text",
+                  "words": "bottom right",
+                  "at": "bottom right"
+                }
+              ]
+            }
+          },
+          {
+            "do": "add",
+            "into": "",
+            "box": {
+              "name": "Room",
+              "kind": "screen",
+              "wide": 800,
+              "high": 600,
+              "inside": [
+                { "name": "Table", "kind": "model", "wide": 200, "high": 200, "turned": 30 },
+                {
+                  "name": "Chair behind",
+                  "kind": "model",
+                  "wide": 60,
+                  "high": 60,
+                  "turned": -12,
+                  "near": [{ "side": "behind", "to": "Room.Table", "by": 24 }]
+                },
+                {
+                  "name": "Chair in front of",
+                  "kind": "model",
+                  "wide": 60,
+                  "high": 60,
+                  "turned": -12,
+                  "near": [{ "side": "in front of", "to": "Room.Table" }]
+                },
+                {
+                  "name": "Chair right of",
+                  "kind": "model",
+                  "wide": 60,
+                  "high": 60,
+                  "turned": -12,
+                  "near": [{ "side": "right of", "to": "Room.Table", "by": 24 }]
+                },
+                {
+                  "name": "Chair left of",
+                  "kind": "model",
+                  "wide": 60,
+                  "high": 60,
+                  "turned": -12,
+                  "near": [{ "side": "left of", "to": "Room.Table" }]
+                },
+                {
+                  "name": "Chair above",
+                  "kind": "model",
+                  "wide": 60,
+                  "high": 60,
+                  "turned": -12,
+                  "near": [{ "side": "above", "to": "Room.Table", "by": 24 }]
+                },
+                {
+                  "name": "Chair below",
+                  "kind": "model",
+                  "wide": 60,
+                  "high": 60,
+                  "turned": -12,
+                  "near": [{ "side": "below", "to": "Room.Table" }]
+                }
+              ]
+            }
+          }
+        ],
+        "beside": { "places": { "Room": [1000, 0] } },
+        "page": "page Ada",
+        "at": 4
+      }
+    },
+    {
+      "by": { "id": "ben", "name": "Ben" },
+      "sent": {
+        "id": "b2",
+        "changes": [
+          { "do": "rename", "box": "Home.List", "name": "Dishes" },
+          {
+            "do": "add",
+            "into": "Home",
+            "box": {
+              "name": "Side",
+              "wide": 200,
+              "inside": [{ "name": "Tip", "kind": "text", "words": "Vote once" }]
+            }
+          },
+          { "do": "move", "box": "Home.Side", "place": { "before": "Home.Dishes" } },
+          { "do": "set", "box": "Home.Dishes.Dish", "facts": { "high": 80 }, "not": ["thick"] }
+        ],
+        "page": "page Ben",
+        "at": 5
+      }
+    },
+    {
+      "by": { "id": "ada", "name": "Ada" },
+      "sent": {
+        "id": "a4",
+        "changes": [
+          {
+            "do": "add",
+            "into": "Home.List.Dish",
+            "box": { "name": "Mail", "kind": "field" },
+            "place": "last"
+          },
+          {
+            "do": "add",
+            "into": "Home.List",
+            "box": { "name": "Mute", "kind": "toggle", "words": "Mute" }
+          },
+          {
+            "do": "add",
+            "into": "Home.List",
+            "box": { "name": "More", "kind": "link", "words": "More" }
+          },
+          { "do": "move", "box": "Home.List.Empty", "into": "Home", "place": "last" },
+          { "do": "set", "box": "Home.List.Empty", "facts": { "onlyIn": "empty" } }
+        ],
+        "page": "page Ada",
+        "at": 5
+      }
+    },
+    {
+      "by": { "id": "ben", "name": "Ben" },
+      "sent": {
+        "id": "b3",
+        "changes": [
+          { "do": "move", "box": "Home.Empty", "into": "Home.Side", "place": "first" },
+          { "do": "move", "box": "Home.Side.Tip", "place": { "after": "Home.Side.Empty" } },
+          {
+            "do": "add",
+            "into": "Home.Side",
+            "box": { "name": "Line" },
+            "place": { "before": "Home.Side.Tip" }
+          },
+          {
+            "do": "add",
+            "into": "Home.Side",
+            "box": { "name": "Gap", "high": 8 },
+            "place": { "after": "Home.Side.Line" }
+          },
+          { "do": "remove", "box": "Home.Side.Line", "ifEmpty": true },
+          { "do": "disconnect", "arrow": { "from": "Our service", "to": "Our queue", "does": "" } }
+        ],
+        "beside": { "notes": [{ "id": "r2", "says": null }] },
+        "page": "page Ben",
+        "at": 7
+      }
+    },
+    {
+      "by": { "id": "ada", "name": "Ada" },
+      "sent": {
+        "id": "a5",
+        "changes": [{ "do": "remove", "box": "Phone" }],
+        "beside": { "places": { "Phone": null } },
+        "page": "page Ada",
+        "at": 8
+      }
+    },
+    {
+      "by": { "id": "ada", "name": "Ada" },
+      "sent": {
+        "id": "a6",
+        "undoes": "a5",
+        "changes": [
+          {
+            "do": "add",
+            "into": "",
+            "box": {
+              "name": "Phone",
+              "kind": "screen",
+              "wide": 320,
+              "high": 568,
+              "inside": [
+                { "name": "Bar", "high": 40 },
+                { "name": "Rows", "same": "Home.Dishes", "rest": true }
+              ]
+            }
+          }
+        ],
+        "beside": { "places": { "Phone": [500, -40] } },
+        "page": "page Ada",
+        "at": 9
+      }
+    },
+    {
+      "by": { "id": "ben", "name": "Ben" },
+      "sent": {
+        "id": "b4",
+        "whole": true,
+        "changes": [
+          { "do": "rename", "box": "Home.Head", "name": "Top" },
+          { "do": "set", "box": "Home.Dishes", "facts": { "scrolls": "from the end" } },
+          {
+            "do": "set",
+            "box": "Home.Dishes.Dish.Name",
+            "facts": { "words": "Soup", "example": true }
+          },
+          {
+            "do": "set",
+            "box": "Home.Dishes.Dish.Votes",
+            "facts": { "onlyIn": ["voted", "open"] }
+          },
+          { "do": "set", "box": "Home.Dishes.Dish.Vote", "facts": { "disabled": true } },
+          { "do": "set", "box": "Home.Dishes.Mute", "facts": { "on": true } },
+          {
+            "do": "add",
+            "into": "Home.Dishes",
+            "box": { "name": "Say", "kind": "field", "words": "Why?", "lines": { "upTo": 5 } }
+          },
+          {
+            "do": "add",
+            "into": "Home.Dishes",
+            "box": { "name": "Note", "kind": "field", "lines": 3 }
+          }
+        ],
+        "page": "page Ben",
+        "at": 10
+      }
+    },
+    {
+      "by": { "id": "ada", "name": "Ada" },
+      "sent": {
+        "id": "a7",
+        "changes": [
+          {
+            "do": "set",
+            "box": "Home.Side.Gap",
+            "facts": {},
+            "not": [
+              "at",
+              "disabled",
+              "example",
+              "high",
+              "kind",
+              "lines",
+              "many",
+              "near",
+              "on",
+              "onlyIn",
+              "over",
+              "rest",
+              "row",
+              "same",
+              "scrolls",
+              "thick",
+              "turned",
+              "wide",
+              "words"
+            ]
+          }
+        ],
+        "page": "page Ada",
+        "at": 11
+      }
+    },
+    {
+      "by": { "id": "eve", "name": "Eve", "isAgent": true },
+      "sent": {
+        "id": "e2",
+        "changes": [],
+        "beside": {
+          "notes": [
+            { "id": "w1", "says": "It begins with a list", "step": { "n": 1, "looks": [""] } },
+            {
+              "id": "w2",
+              "says": "Everybody votes",
+              "step": { "n": 2, "shows": ["Home.Dishes.Dish.Vote", "Home.Dishes.Dish.voted"] }
+            },
+            {
+              "id": "w3",
+              "says": "",
+              "step": {
+                "n": 2.5,
+                "shows": ["Home.Top.Logo -> Phone"],
+                "looks": ["Home.Top", "Phone"]
+              }
+            }
+          ]
+        },
+        "page": "agent:eve:1",
+        "at": 12
+      }
+    },
+    {
+      "by": { "id": "ada", "name": "Ada" },
+      "sent": {
+        "id": "a8",
+        "changes": [
+          {
+            "do": "add",
+            "into": "",
+            "box": {
+              "name": "Checkout → Paid",
+              "kind": "screen",
+              "wide": 390,
+              "high": 844,
+              "inside": [
+                { "name": "“Pay” now", "kind": "button" },
+                { "name": "→", "high": 8, "onlyIn": "“ready”" },
+                { "name": "Learn more →", "kind": "link", "words": "Learn more →" }
+              ]
+            }
+          },
+          {
+            "do": "connect",
+            "arrow": {
+              "from": "Home",
+              "to": "Checkout → Paid.“Pay” now",
+              "does": "says “go” → there"
+            }
+          }
+        ],
+        "beside": {
+          "places": { "Checkout → Paid": [1900, 0] },
+          "notes": [{ "id": "r3", "says": "Which day?", "on": "Checkout → Paid.→" }]
+        },
+        "page": "page Ada",
+        "at": 13
+      }
+    },
+    {
+      "by": { "id": "ben", "name": "Ben" },
+      "sent": {
+        "id": "b5",
+        "changes": [{ "do": "rename", "box": "Home.Dishes", "name": "Menu" }],
+        "page": "page Ben",
+        "at": 13
+      }
+    },
+    {
+      "by": { "id": "ada", "name": "Ada" },
+      "sent": {
+        "id": "a9",
+        "changes": [
+          {
+            "do": "add",
+            "into": "Room",
+            "box": { "name": "Sign", "kind": "text", "words": "Table 4", "placed": true }
+          },
+          { "do": "set", "box": "Room.Table", "facts": {}, "not": ["placed"] }
+        ],
+        "page": "page Ada",
+        "at": 15
+      }
+    },
+    {
+      "by": { "id": "ben", "name": "Ben" },
+      "sent": {
+        "id": "b6",
+        "changes": [
+          {
+            "do": "add",
+            "into": "Checkout → Paid",
+            "box": {
+              "name": "Guests",
+              "table": true,
+              "rest": true,
+              "scrolls": true,
+              "inside": [
+                {
+                  "name": "Heads",
+                  "row": true,
+                  "inside": [
+                    { "name": "Who", "kind": "title" },
+                    { "name": "Pays", "wide": 80 }
+                  ]
+                },
+                {
+                  "name": "Guest",
+                  "row": true,
+                  "many": true,
+                  "inside": [{ "name": "Name", "kind": "text" }, { "name": "Sum" }]
+                }
+              ]
+            }
+          },
+          {
+            "do": "add",
+            "into": "Room",
+            "box": {
+              "name": "Seats",
+              "table": true,
+              "inside": [{ "name": "Seat", "row": true, "many": true }]
+            }
+          },
+          { "do": "set", "box": "Room.Seats", "facts": { "row": true }, "not": ["table"] }
+        ],
+        "page": "page Ben",
+        "at": 16
+      }
+    },
+    {
+      "by": { "id": "eve", "name": "Eve", "isAgent": true },
+      "sent": {
+        "id": "e3",
+        "changes": [
+          {
+            "do": "add",
+            "into": "",
+            "box": {
+              "name": "Join",
+              "kind": "screen",
+              "wide": 390,
+              "high": 1200,
+              "inside": [
+                {
+                  "name": "Email label",
+                  "kind": "text",
+                  "words": "E-mail address",
+                  "for": "Join.Email"
+                },
+                { "name": "Email", "kind": "field", "words": "you@example.com", "takes": "email" },
+                {
+                  "name": "Email hint",
+                  "kind": "text",
+                  "words": "Nobody else sees it",
+                  "for": "Join.Email"
+                },
+                {
+                  "name": "Email mistake",
+                  "kind": "text",
+                  "words": "That's no address",
+                  "for": "Join.Email",
+                  "onlyIn": "wrong"
+                },
+                { "name": "The name", "kind": "field", "takes": "name" },
+                { "name": "The first name", "kind": "field", "takes": "first name" },
+                { "name": "The last name", "kind": "field", "takes": "last name" },
+                { "name": "The user name", "kind": "field", "takes": "user name" },
+                { "name": "The phone", "kind": "field", "takes": "phone" },
+                { "name": "The web address", "kind": "field", "takes": "web address" },
+                { "name": "The password", "kind": "field", "takes": "password" },
+                { "name": "The new password", "kind": "field", "takes": "new password" },
+                { "name": "The code", "kind": "field", "takes": "code" },
+                { "name": "The street", "kind": "field", "takes": "street" },
+                { "name": "The postcode", "kind": "field", "takes": "postcode" },
+                { "name": "The city", "kind": "field", "takes": "city" },
+                { "name": "The region", "kind": "field", "takes": "region" },
+                { "name": "The country", "kind": "field", "takes": "country" },
+                { "name": "The company", "kind": "field", "takes": "company" },
+                { "name": "The job title", "kind": "field", "takes": "job title" },
+                { "name": "The number", "kind": "field", "takes": "number" },
+                { "name": "The search", "kind": "field", "takes": "search" },
+                {
+                  "name": "Rules",
+                  "row": true,
+                  "inside": [
+                    {
+                      "name": "Rules label",
+                      "kind": "text",
+                      "words": "I've read them",
+                      "for": "Join.Rules.Read"
+                    },
+                    { "name": "Read", "kind": "toggle" }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "page": "agent:eve:1",
+        "at": 17
+      }
+    },
+    {
+      "by": { "id": "ada", "name": "Ada" },
+      "sent": {
+        "id": "a10",
+        "changes": [
+          { "do": "rename", "box": "Join.Email", "name": "Address" },
+          { "do": "set", "box": "Join.Email hint", "facts": {}, "not": ["for"] },
+          {
+            "do": "set",
+            "box": "Join.The number",
+            "facts": { "words": "Anything" },
+            "not": ["takes"]
+          },
+          { "do": "set", "box": "Join.The search", "facts": { "takes": "email" } },
+          {
+            "do": "set",
+            "box": "Join.Email hint",
+            "facts": { "for": "Join.The search", "onlyIn": "wrong" }
+          }
+        ],
+        "page": "page Ada",
+        "at": 18
+      }
+    },
+    {
+      "by": { "id": "ben", "name": "Ben" },
+      "sent": {
+        "id": "b7",
+        "changes": [
+          {
+            "do": "add",
+            "into": "Join",
+            "box": { "name": "Size", "kind": "choice", "words": "Choose a size" }
+          },
+          {
+            "do": "add",
+            "into": "Join",
+            "box": {
+              "name": "Size label",
+              "kind": "text",
+              "words": "Shirt size",
+              "for": "Join.Size"
+            },
+            "place": { "before": "Join.Size" }
+          },
+          {
+            "do": "add",
+            "into": "Join",
+            "box": {
+              "name": "Size mistake",
+              "kind": "text",
+              "words": "Choose a size first",
+              "for": "Join.Size",
+              "onlyIn": "wrong"
+            }
+          },
+          {
+            "do": "set",
+            "box": "Join.The country",
+            "facts": { "kind": "choice" },
+            "not": ["takes"]
+          }
+        ],
+        "page": "page Ben",
+        "at": 18
+      }
+    },
+    {
+      "by": { "id": "eve", "name": "Eve", "isAgent": true },
+      "sent": {
+        "id": "e4",
+        "changes": [
+          {
+            "do": "set",
+            "box": "Join.Size",
+            "facts": { "words": "Small", "moreWords": ["Medium", "Large"], "row": true }
+          },
+          {
+            "do": "add",
+            "into": "Join",
+            "box": {
+              "name": "Extras",
+              "kind": "choice",
+              "words": "Bag",
+              "moreWords": ["Tag"],
+              "column": true,
+              "several": true
+            }
+          },
+          {
+            "do": "add",
+            "into": "Join",
+            "box": { "name": "Packed", "kind": "tick", "words": "Packed", "on": true }
+          },
+          {
+            "do": "set",
+            "box": "Join.The country",
+            "facts": {},
+            "not": ["moreWords", "column", "several"]
+          }
+        ],
+        "page": "agent:eve:1",
+        "at": 20
+      }
+    },
+    {
+      "by": { "id": "ada", "name": "Ada" },
+      "sent": {
+        "id": "a11",
+        "changes": [
+          {
+            "do": "add",
+            "into": "Join",
+            "box": { "name": "Starts", "kind": "field", "words": "Choose a day", "takes": "date" }
+          },
+          {
+            "do": "add",
+            "into": "Join",
+            "box": {
+              "name": "Born",
+              "kind": "field",
+              "words": "Your birthday",
+              "takes": "birthday"
+            }
+          },
+          {
+            "do": "add",
+            "into": "Join",
+            "box": { "name": "At", "kind": "field", "words": "Choose a time", "takes": "time" }
+          },
+          {
+            "do": "set",
+            "box": "Join.The number",
+            "facts": { "words": "Choose a color", "takes": "color" }
+          }
+        ],
+        "page": "page Ada",
+        "at": 21
+      }
+    }
+  ]
+}

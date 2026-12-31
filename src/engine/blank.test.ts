@@ -293,6 +293,53 @@ it("names a page to which code gives nothing at all, and one without its state",
   ]);
 });
 
+it("names what no browser reads as a day, a time or a color, because it says nothing about that", () => {
+  const Trip = drawing({
+    Trip: screen({
+      Start: field("Start").takes("date"),
+      At: field("At").takes("time"),
+      Ink: field("Ink").takes("color"),
+      Seats: field("Seats").takes("number"),
+    }),
+  });
+  const said: string[] = [];
+  const checks = watcher((what) => said.push(what));
+  const page = newPart(prepare(Trip, "Trip", bones));
+  const heard = (values: object): readonly string[] => {
+    take(page, values);
+    checks.part(page);
+    return said.splice(0);
+  };
+  const typed = (value: unknown, more: object = {}): object => ({ value, onType: go, ...more });
+  const right = {
+    Start: typed("2027-03-12", { least: "2027-03-01", most: undefined }),
+    At: typed("18:30", { least: "08:00" }),
+    Ink: typed("#2155C4"),
+    Seats: typed("4", { least: 1, most: 6 }),
+  };
+  expect(heard(right)).toEqual([]);
+  expect(heard({ ...right, Start: typed(""), At: typed("18:30:15.5"), Ink: typed("") })).toEqual(
+    [],
+  );
+  expect(heard({ ...right, Start: undefined })).toEqual([]);
+  expect(
+    heard({
+      Start: typed("2027-03-12T10:00:00Z"),
+      At: typed("6:30 PM"),
+      Ink: typed("red"),
+      Seats: typed("four"),
+    }),
+  ).toEqual([
+    'Trip.Start: its `value` counts for nothing, because "2027-03-12T10:00:00Z" is no day. Write it such as `"2027-03-12"`',
+    'Trip.At: its `value` counts for nothing, because "6:30 PM" is no time. Write it such as `"18:30"`',
+    'Trip.Ink: its `value` counts for nothing, because "red" is no color. Write it such as `"#2155c4"`',
+  ]);
+  // Without this, one would choose a day that code doesn't want, and wonder.
+  expect(heard({ ...right, Start: typed("", { least: "1.3.2027" }) })).toEqual([
+    'Trip.Start: its `least` counts for nothing, because "1.3.2027" is no day. Write it such as `"2027-03-12"`',
+  ]);
+});
+
 it("names a box that says how the rows are sorted, but isn't in the head of a table", () => {
   const Runs = drawing({
     Runs: screen({

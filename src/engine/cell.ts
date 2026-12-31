@@ -3,7 +3,7 @@
 import { hasIn, partOf } from "#bones/address";
 import { isUndrawn } from "#bones/names";
 import { isSmall, type Sits, sitsAt } from "#bones/place";
-import { type Box, isUsed, type Tree } from "#bones/tree";
+import { type Box, isUsed, picksOf, type Tree } from "#bones/tree";
 import { type Around, inkFor, movesOf } from "#engine/around";
 import type { Draft } from "#engine/grow";
 import { lookAndSize, namedAt, NO_SIZE, NOTHING } from "#engine/looks";
@@ -60,7 +60,8 @@ export function cellOf(
   // The first box of a page is always to be seen.
   const isBare = holds && hasParent && isUndrawn(box);
   const addresses = addressesOf(book, node, option);
-  const seen = { box, holds, isBare, addresses, isOption: option !== undefined, ...around };
+  const picks = holds ? undefined : picksOf(box.takes);
+  const seen = { box, holds, isBare, addresses, picks, isOption: option !== undefined, ...around };
   const isBeside = hasParent && standsBeside(box);
   const place = isBeside ? sitsBeside(box) : sitsOf(box, holds, around, hasParent);
   // In a table, a row is as wide as all of them, and so is a box around some of them.
@@ -154,7 +155,8 @@ export function wholeList(
     look: { ...cell.look, ...NOTHING, gap: look.gap },
     along,
     ...{ holds: false, carries: false, scrolls: false, shrinks: false },
-    ...{ rolls: undefined, upTo: undefined, lined: undefined, isBetween: undefined },
+    ...{ rolls: undefined, upTo: undefined, picks: undefined },
+    ...{ lined: undefined, isBetween: undefined },
     named: undefined,
     size: NO_SIZE,
     // Along the way the list has the place that its rows want. Across, each of them sits by itself.

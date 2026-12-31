@@ -1,0 +1,146 @@
+// A day, a time or a color while a page runs. What stands in its element is the same for everybody, such as "2027-03-12", and code gets
+// that. What lies on the element says it as its reader writes it (src/twin/picked.ts).
+import type { Picks } from "#bones/tree";
+import { type Part, typedIn } from "#engine/given";
+import type { Cell } from "#engine/page";
+import { colorIn, HINTS, ITS_OWN, NO_COLOR, OUR, OWNS, TYPED } from "#twin/picked";
+import { hintIn } from "#twin/says";
+
+/** What one can read there, the longest words first, and as what: that's the `data-reads` of its element. */
+export interface Ways {
+  readonly as: string;
+  readonly ways: readonly string[];
+}
+
+export class Picked {
+  private readonly all = new Set<Element>();
+  /** Those that have just come, and those in which something else stands since somebody has looked how much room there is. */
+  readonly anew = new Set<HTMLInputElement>();
+  /** What we have written onto each of them. Others can have made something else of it since then, as a translator does, and that stays. */
+  private readonly told = new WeakMap<Element, string>();
+  /** All that their words come from, and how much room there was for them. */
+  private seen = new WeakMap<Element, string>();
+
+  has(field: unknown): field is HTMLInputElement {
+    return this.all.has(field as Element);
+  }
+  begin(field: Element): void {
+    this.all.add(field);
+    this.anew.add(field as HTMLInputElement);
+  }
+  /** All that are still on the page. */
+  on(root: Element): readonly HTMLInputElement[] {
+    const all = [...this.all].filter((field) => root.contains(field) || !this.all.delete(field));
+    return all as HTMLInputElement[];
+  }
+
+  /**
+   * Its hint, or what is chosen. Nothing comes back as long as all is as it was: a table can have hundreds of days, and mostly somebody
+   * does something else on that page.
+   */
+  waysIn(field: HTMLInputElement, part: Part, cell: Cell, wide: number): Ways | undefined {
+    const { value, validity } = field;
+    const hint = hintIn(part, cell).replaceAll(/[\r\n]/g, "");
+    const isHint = isEmpty(field, typedIn(cell, part.given[cell.at]));
+    const isHalf = !isHint && validity.badInput;
+    const now = [wide, cell.look.words.size, isHint, isHalf, value, hint].join(" ");
+    this.anew.delete(field);
+    if (this.seen.get(field) === now) {
+      return undefined;
+    }
+    this.seen.set(field, now);
+    // Only the browser knows half of a day, so it shows that itself, and as pale as a hint. In Safari, one couldn't tell it from a whole one.
+    return isHint
+      ? { as: `${OUR} ${HINTS}`, ways: [hint] }
+      : isHalf
+        ? { as: `${OUR} ${HINTS} ${OWNS}`, ways: [""] }
+        : { as: OUR, ways: waysToSay(field) };
+  }
+  /** Another font has come, so nothing counts any more that somebody has measured. */
+  forget(): void {
+    this.seen = new WeakMap();
+  }
+  /** Writes one of them there. */
+  tell(field: HTMLInputElement, says: string, as?: string): void {
+    const read = readOn(field);
+    const { reads: was } = field.dataset;
+    if (as && was !== as) {
+      field.dataset["reads"] = as;
+    }
+    setStyle(read, "--c", field.type === "color" && !readsHint(field) ? field.value : "");
+    // On a page that a build has written, the hint is there already.
+    const before = this.told.get(field) ?? (was === HINTS && readsHint(field) ? says : undefined);
+    if (before !== says) {
+      (read.firstElementChild as Element).textContent = says;
+    }
+    this.told.set(field, says);
+  }
+  /** Whether the browser itself shows what stands in there. On a phone, nobody types into the parts of a day. */
+  showsItself(field: Element): boolean {
+    return (
+      field.matches(TYPED + ITS_OWN) ||
+      (field.matches(`${TYPED}:focus`) && matchMedia("(hover:hover)").matches)
+    );
+  }
+
+  /**
+   * Whether somebody still types the year of a day. In Chrome and Safari, there's a whole day after each digit of that: in the year 2, then
+   * 20, then 202. Nobody means any of these before they go on.
+   */
+  isHalf({ type, value }: HTMLInputElement): boolean {
+    return type === "date" && value.startsWith("0");
+  }
+  /** Opens what the device has for a day or a time. A color does so by itself. Says whether it's open now: not where nobody can choose. */
+  open(field: unknown): boolean {
+    try {
+      if (this.has(field) && field.matches(TYPED)) {
+        field.showPicker();
+        return true;
+      }
+    } catch {
+      // One can still type there.
+    }
+    return false;
+  }
+}
+
+/** What lies on its element, and whether that's the hint. */
+export const readOn = (field: Element): HTMLElement => field.nextElementSibling as HTMLElement;
+export const readsHint = (field: Element): boolean => field.matches(`[data-reads~=${HINTS}]`);
+export function setStyle({ style }: HTMLElement, name: string, value: string): void {
+  if (style.getPropertyValue(name) !== value) {
+    style.setProperty(name, value);
+  }
+}
+/** Whether nothing is chosen there. `value` is what code gives, because the element of a color always has one. */
+const isEmpty = (field: HTMLInputElement, value: string): boolean =>
+  field.type === "color"
+    ? field.value === NO_COLOR && !colorIn(value)
+    : field.value === "" && !field.validity.badInput;
+
+/** A day has no time zone. In that of a device, it would be the day before for half of the world. */
+const UTC = { timeZone: "UTC" } as const;
+const dayWith = (month: "long" | "short" | "numeric"): Intl.DateTimeFormat =>
+  new Intl.DateTimeFormat(undefined, { day: "numeric", month, year: "numeric", ...UTC });
+/** The same day in fewer and fewer letters. Its year always has all digits, or one couldn't tell which of three numbers it is. */
+let days: readonly Intl.DateTimeFormat[] | undefined;
+let time: Intl.DateTimeFormat | undefined;
+function waysToSay({ type, value }: HTMLInputElement): readonly string[] {
+  const moment = new Date(type === "date" ? `${value}T00:00Z` : `1970-01-01T${value}Z`);
+  // A color, or a year with more than four digits.
+  if (Number.isNaN(moment.getTime())) {
+    return [value];
+  }
+  days ??= [dayWith("long"), dayWith("short"), dayWith("numeric")];
+  time ??= new Intl.DateTimeFormat(undefined, { timeStyle: "short", ...UTC });
+  return (type === "date" ? days : [time]).map((one) => one.format(moment));
+}
+
+const asked: Partial<Record<Picks, HTMLInputElement>> = {};
+/** What a browser makes of a value: nothing of a day that isn't one, and a color in small letters. */
+export function takenFor(picks: Picks, value: string): string {
+  const field = (asked[picks] ??= document.createElement("input"));
+  field.type = picks;
+  field.value = picks === "color" ? (colorIn(value) ?? NO_COLOR) : value;
+  return field.value;
+}

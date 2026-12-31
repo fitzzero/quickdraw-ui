@@ -380,4 +380,14 @@ export const USED: readonly Drawn[] = [
       },
     ],
   },
+  {
+    // A day, a time and a color, for which each device has something of its own. A field can take one of them later as well.
+    ...{ since: "6", id: "a11", by: ada },
+    changes: [
+      put("Join", box("Starts", { kind: "field", words: "Choose a day", takes: "date" })),
+      put("Join", box("Born", { kind: "field", words: "Your birthday", takes: "birthday" })),
+      put("Join", box("At", { kind: "field", words: "Choose a time", takes: "time" })),
+      { do: "set", box: "Join.The number", facts: { words: "Choose a color", takes: "color" } },
+    ],
+  },
 ];

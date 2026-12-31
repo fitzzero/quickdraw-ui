@@ -309,15 +309,29 @@ export function randomTable(seed: number): Tree {
   return wrong.length > 0 ? resolve(tree).tree : tree;
 }
 
+/** What a field can take that the device has something of its own for, and what stands in there then. */
+const PICKED = { date: "2027-09-30", birthday: "1815-12-10", time: "18:30", color: "#2155c4" };
+type PickedOnly = keyof typeof PICKED;
+/** Some fields of a page take one of these. A field for many lines never can. */
+function picking(tree: Tree, seed: number): Tree {
+  const next = numbers(seed + 7_000_000);
+  const kinds = Object.keys(PICKED) as readonly PickedOnly[];
+  const changes = entries(tree).flatMap(({ box, path }) => {
+    const takes = kinds[Math.floor(next() * kinds.length * 2)];
+    const isIt = takes && box.kind === "field" && box.lines === undefined && !box.inside;
+    return isIt ? [{ do: "set", box: path, facts: { takes } } as const] : [];
+  });
+  return withChanges(tree, changes).tree;
+}
 /**
- * The same page, but most texts on it are for one of its fields or switches: a label, a hint, or what is wrong with it. These have
- * numbers of their own, too.
+ * The same page, but most texts on it are for one of its fields or switches: a label, a hint, or what is wrong with it. And the device
+ * opens something for some of the fields. These have numbers of their own, too.
  */
 export function forming(tree: Tree, seed: number): Tree {
   const next = numbers(seed + 5_000_000);
   const fields = entries(tree).filter(({ box }) => isFilled(box.kind));
   const texts = entries(tree).filter(({ box }) => box.kind === "text");
-  let now = tree;
+  let now = picking(tree, seed);
   for (const { path } of fields.length > 0 ? texts : []) {
     const field = fields[Math.floor(next() * fields.length)]?.path ?? "";
     const facts: Facts = { for: field, ...(next() < 0.4 && { onlyIn: "wrong" }) };
@@ -378,8 +392,11 @@ export function randomValues(tree: Tree, screen: string, seed: number, sayIt = a
   const [nextTyped, nextSorted] = [numbers(seed + 2_000_000), numbers(seed + 4_000_000)];
   const [nextWrong, nextChosen] = [numbers(seed + 5_000_000), numbers(seed + 6_000_000)];
   /** What stands in a field: mostly nothing, and only in one for many lines some of them. */
-  const typedIn = ({ lines }: Box): string => {
+  const typedIn = ({ lines, takes }: Box): string => {
     const typed = SAYS[Math.floor(nextTyped() * SAYS.length * 2)] ?? "";
+    if (takes) {
+      return typed && PICKED[takes as PickedOnly];
+    }
     return lines === undefined ? typed.replaceAll("\n", " ") : typed.repeat(3);
   };
   /** In one out of three choices, nothing is chosen. And now and then, there is nothing to choose from. */

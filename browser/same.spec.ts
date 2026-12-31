@@ -44,8 +44,12 @@ for (const [what, asked] of [
   ["300 random screens with words that stand out", "screens=300&menus=60&tables=0&marks"],
   ["the same in letters twice as large", "screens=300&menus=30&tables=0&letters=2&marks"],
   ["150 random tables with words that stand out", "screens=0&menus=0&tables=150&marks"],
-  // A label is another element than other texts, and what is wrong with a field comes and goes by itself.
-  ["300 random screens with labels and mistakes", "screens=300&menus=30&tables=0&fields"],
+  // A label is another element than other texts, and what is wrong with a field comes and goes by itself. In the last two, a color takes
+  // the rest where there is no more room than it needs. A browser gives it a height of its own, so there one sees that.
+  [
+    "300 random screens with labels and mistakes, and two more",
+    "screens=300&also=1052,1742&menus=30&tables=0&fields",
+  ],
   ["150 random tables with labels and mistakes", "screens=0&menus=0&tables=150&fields"],
 ] as const) {
   test(`both lay out ${what} the same way`, async ({ page, browserName }) => {

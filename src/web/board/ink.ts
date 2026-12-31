@@ -2,9 +2,9 @@
 // the board painter turns small lines into gray bars, and then nothing.
 import { canWrap, labelOf, type Lettering, linesOn, ROOM, slabFor } from "#board/labels";
 import type { BoardRuler, Line } from "#board/letters";
-import { type Part, rectOf } from "#engine/given";
-import { type Cell, isChoice, isEntry } from "#engine/page";
-import type { Pen } from "#engine/part";
+import type { Part } from "#engine/given";
+import { type Cell, isEntry } from "#engine/page";
+import { type Pen, putSwatch, signAt } from "#engine/part";
 import type { Rect, Shapes } from "#engine/shape";
 import { type Color, SIGN, type Skin } from "#skin/skin";
 import { hasSides, type Light, putLight, putLitSign, putSides } from "#web/board/sides";
@@ -85,9 +85,13 @@ export class Ink implements Pen {
     const { at, look, box, place, rolls = place } = cell;
     const { kind } = box;
     const words = part.words[at] ?? "";
-    const isList = isChoice(cell);
-    if (isList) {
-      this.putSign(part, cell, ink, shapes);
+    // As on a page that runs: at the end, one sees that a press opens something.
+    const hasSign = look.tail > 0;
+    if (cell.picks === "color") {
+      putSwatch(part, cell, { ink, chosen: 0 }, shapes);
+    } else if (hasSign) {
+      const spot = signAt(part, cell, this.store.wideOf(SIGN.says, look.words));
+      this.store.put({ words: SIGN.says, letters: look.words, ink }, spot, shapes);
     }
     if (words === "" || kind === "picture" || kind === "model") {
       return;
@@ -101,18 +105,9 @@ export class Ink implements Pen {
       const { from, to } = lines[k] ?? whole;
       const said = inContext(words, from, to, false);
       // They never run into the sign.
-      const spot = { x, y, place: rolls, ...(isList && { room: whole.wide }) };
+      const spot = { x, y, place: rolls, ...(hasSign && { room: whole.wide }) };
       this.store.put({ words: said, letters, ink: color }, spot, shapes);
     }
-  }
-  /** What a choice has at its end, as on a page that runs. */
-  private putSign(part: Part, { at, look, place }: Cell, ink: Color, shapes: Shapes): void {
-    const { padX, words: letters } = look;
-    const { x, y, wide, high } = rectOf(part, at);
-    const middle = x + wide - padX - SIGN.wide / 2;
-    const left = middle - this.store.wideOf(SIGN.says, letters) / 2;
-    const spot = { x: left, y: y + (high - letters.line) / 2, place };
-    this.store.put({ words: SIGN.says, letters, ink }, spot, shapes);
   }
   slab(part: Part, cell: Cell): Rect {
     return slabFor(part, cell, this.ruler, this.goalFor(part));

@@ -32,9 +32,9 @@ const turned = (more: object = {}): { on: boolean; onToggle: () => void } => ({
   ...more,
 });
 const bodyOf = (page: Filled): string => write(page, skin).body;
-/** All elements of the page with these tags, without the class of their box. */
+/** All elements of the page with these tags, without the class of their box, or of the one that stands in it. */
 const tagsOf = (page: Filled, tag = "input|textarea"): readonly string[] =>
-  [...bodyOf(page).matchAll(new RegExp(`<(?:${tag})(?: class="b\\d+")?([^>]*)>`, "g"))].map(
+  [...bodyOf(page).matchAll(new RegExp(`<(?:${tag})(?: class="(?:b\\d+|in)")?([^>]*)>`, "g"))].map(
     ([, says = ""]) => says.trim().replace(/^size="1" /, ""),
   );
 /** A page with only this field. */
@@ -68,6 +68,10 @@ const READS: Readonly<Record<Takes, string>> = {
   "job title": `autocomplete="organization-title" ${WORDS}`,
   number: 'autocomplete="off" inputmode="decimal"',
   search: 'autocomplete="off" enterkeyhint="search"',
+  date: 'autocomplete="off" type="date" max="9999-12-31" data-reads="hint"',
+  birthday: 'autocomplete="bday" type="date" max="9999-12-31" data-reads="hint"',
+  time: 'autocomplete="off" type="time" data-reads="hint"',
+  color: 'autocomplete="off" type="color" value="#807f7f" data-reads="hint"',
 };
 
 describe("what somebody types there", () => {
@@ -129,6 +133,96 @@ describe("a password", () => {
     expect(bodyOf(only(field.takes("city"), { value: SECRET }))).toContain(`value="${SECRET}"`);
     // `shown` only counts for a password.
     expect(tagsOf(only(field.takes("city"), { shown: true }))[0]).not.toContain("type");
+  });
+});
+
+describe("a day, a time and a color", () => {
+  /** What the element says about it, and what lies on it. */
+  const readOf = (page: Filled): readonly string[] =>
+    [/ data-reads="[^"]*"/, /<i class="p[^]*?<\/i>/].flatMap((one) => one.exec(bodyOf(page)) ?? []);
+  const on = (reads: string, words: string, style = ""): readonly string[] => [
+    ...(reads ? [` data-reads="${reads}"`] : []),
+    `<i class="p" aria-hidden="true"${style}><span>${words}</span></i>`,
+  ];
+
+  it("show their hint, and what is chosen as soon as anybody knows how to write that", () => {
+    for (const takes of ["date", "birthday", "time", "color"] as const) {
+      expect(readOf(only(field.takes(takes)))).toEqual(on("hint", "x"));
+    }
+    // Only the browser knows how its reader writes a day. So that shows it until the page runs.
+    expect(readOf(only(field.takes("date"), { value: "2027-03-12" }))).toEqual(on("own", ""));
+    expect(readOf(only(field.takes("time"), { value: "18:30" }))).toEqual(on("own", ""));
+    const blue = only(field.takes("color"), { value: "#2155C4" });
+    expect(readOf(blue)).toEqual(on("", "#2155C4", ' style="--c:#2155C4"'));
+    expect(readOf(only(field.takes("city"), { value: "Aarhus" }))).toEqual([]);
+    // A hint has one line, as in every other field, and nobody gets any HTML in with it.
+    expect(readOf(only(field.takes("date"), { says: "a <b>\nday" }))).toEqual(
+      on("hint", "a &lt;b&gt;day"),
+    );
+  });
+  it("have what is chosen in the element, and a color always has one", () => {
+    const valueOf = (takes: Takes, value: string): string | undefined =>
+      / value="([^"]*)"/.exec(tagsOf(only(field.takes(takes), { value }))[0] ?? "")?.[1];
+    expect(valueOf("date", "")).toBeUndefined();
+    expect(valueOf("birthday", "1815-12-10")).toBe("1815-12-10");
+    expect(valueOf("time", "18:30")).toBe("18:30");
+    expect(valueOf("color", "#2155c4")).toBe("#2155c4");
+    // Without one, a browser would take black, and then nobody could choose that. And whatever else a server sends is no color.
+    for (const none of ["", "red", "#25c", "#2155c4;background:url(//x.example)"]) {
+      expect(valueOf("color", none)).toBe("#807f7f");
+      expect(bodyOf(only(field.takes("color"), { value: none }))).not.toContain("--c");
+    }
+  });
+  it("know between which ones somebody can choose", () => {
+    const limitsOf = (takes: Takes, more: object): string =>
+      [...(tagsOf(only(field.takes(takes), more))[0] ?? "").matchAll(/ (?:min|max)="[^"]*"/g)]
+        .join("")
+        .trim();
+    const [least, most] = ["2027-03-01", "2027-03-31"];
+    expect(limitsOf("date", { least, most })).toBe(`min="${least}" max="${most}"`);
+    expect(limitsOf("birthday", { most })).toBe(`max="${most}"`);
+    expect(limitsOf("time", { least: "08:00", most: undefined })).toBe('min="08:00"');
+    expect(limitsOf("number", { least: 1, most: 6 })).toBe('min="1" max="6"');
+    // In Chrome, somebody could type a year with six digits otherwise.
+    expect(limitsOf("date", {})).toBe('max="9999-12-31"');
+    expect(limitsOf("time", {})).toBe("");
+  });
+  it("say when nobody can choose, each in a way that a browser knows", () => {
+    const off = (takes: Takes): string =>
+      tagsOf(only(field.takes(takes), { onType: null }))[0] ?? "";
+    for (const takes of ["date", "birthday", "time"] as const) {
+      expect(off(takes)).toMatch(/ readonly aria-disabled="true"/);
+      expect(off(takes)).not.toMatch(/ disabled/);
+    }
+    // One could still choose a color that is only `readonly`.
+    expect(off("color")).toMatch(/ disabled/);
+    expect(off("color")).not.toContain("readonly");
+  });
+  it("tell whoever listens what they ask for, as long as nothing is chosen", () => {
+    const Trip = drawing({
+      Home: screen({
+        Label: text("Start").for("Start"),
+        Start: field("Any day in March").takes("date"),
+        Bare: field("Until").takes("date"),
+      }),
+    });
+    const trip = (value: string): Filled =>
+      fill(Trip, "Home", { Start: typed({ value }), Bare: typed({ value }) });
+    const [start, bare] = tagsOf(trip(""));
+    expect(start).toContain('aria-description="Any day in March"');
+    expect(start).not.toContain("aria-label");
+    // Without a label, that's the name already.
+    expect(bare).toContain('aria-label="Until"');
+    expect(bare).not.toContain("aria-description");
+    expect(tagsOf(trip("2027-03-12")).join("")).not.toContain("aria-description");
+    expect(bodyOf(trip(""))).not.toContain("placeholder");
+  });
+  it("have one line, however high they are drawn, and so has a password", () => {
+    for (const takes of ["date", "time", "color", "password", "new password"] as const) {
+      const body = bodyOf(only(field.takes(takes).high(200), { value: "correct horse" }));
+      expect(body).toContain("<input");
+      expect(body).not.toMatch(/textarea|correct horse<|>correct/);
+    }
   });
 });
 

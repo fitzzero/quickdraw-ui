@@ -422,7 +422,7 @@ export class Twin {
         this.longs.delete(list);
       }
     }
-    this.fields.tables?.look(this.longs);
+    this.fields.look(this.longs);
     this.isUsedAnew ||= this.fields.tables?.hasTurned() === true;
     if (this.isUsedAnew) {
       this.isUsedAnew = false;

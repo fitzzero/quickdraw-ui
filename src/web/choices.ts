@@ -5,7 +5,7 @@ import { type Hands, type Part, rectOf, type Spot } from "#engine/given";
 import { optionsIn } from "#engine/options";
 import type { Cell } from "#engine/page";
 import type { Shapes } from "#engine/shape";
-import { type Color, SIGN } from "#skin/skin";
+import type { Color } from "#skin/skin";
 import { closed, type Listed, nowIn, wordsIn } from "#twin/choice";
 import { hintIn } from "#twin/says";
 import type { Pictures } from "#web/pictures";
@@ -99,8 +99,8 @@ export class Choices {
     return words[now] !== before.words[before.now] || now > 0 !== before.now > 0;
   }
   /**
-   * Draws the words of the chosen one, or the hint in a color of its own, in one line that ends before the sign. There's no cursor in it, so
-   * the browser never has to show them itself.
+   * Draws the words of the chosen one, or the hint in a color of its own, in one line that ends before the sign (field-pen.ts). There's no
+   * cursor in it, so the browser never has to show them itself.
    */
   draw(
     [part, cell]: readonly [part: Part, cell: Cell],
@@ -114,12 +114,9 @@ export class Choices {
     const { padX, tail, words: letters } = look;
     const { x, y, wide, high } = rectOf(part, cell.at);
     const top = y + (high - letters.line) / 2;
-    const own = { ...letters, size: letters.size * this.twin.fields.hintBy(list) };
+    const own = { ...letters, size: letters.size * this.twin.fields.hints.by(list) };
     const line = { words: options[now]?.text ?? "", letters: own, ink: now > 0 ? ink : hint };
     pictures.put(line, { x: x + padX, y: top, place, room: wide - padX * 2 - tail }, shapes);
-    const middle = x + wide - padX - SIGN.wide / 2;
-    const left = middle - pictures.wideOf(SIGN.says, letters) / 2;
-    pictures.put({ words: SIGN.says, letters, ink }, { x: left, y: top, place }, shapes);
   }
   /**
    * What a list has to tell code, when somebody has chosen something there. What they have seen in it counts, so this is asked before

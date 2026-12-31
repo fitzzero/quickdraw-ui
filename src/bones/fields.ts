@@ -2,7 +2,7 @@
 // `takes email` what somebody types there. In here stands which boxes can say that, and what becomes of it. Which field such a text
 // means, `field-finder.ts` says.
 import { type Changed, withFacts } from "#bones/anew";
-import { isSecret } from "#bones/takes";
+import { hasOneLine } from "#bones/takes";
 import { type Box, isFilled, isMistake, mostOf, packedStates, statesOf, WRONG } from "#bones/tree";
 
 export const ONLY_TEXT = "only a text can be for a field, a choice or a switch";
@@ -21,7 +21,7 @@ export function* wrongFields(box: Box): Generator<readonly [why: string, gone: C
   }
   if (takes !== undefined && !canTake(box)) {
     yield [ONLY_TYPED, { takes }];
-  } else if (isSecret(takes) && lines !== undefined && mostOf(lines) > 1) {
+  } else if (hasOneLine(takes) && lines !== undefined && mostOf(lines) > 1) {
     yield [`"${name}" takes a ${takes}, and that always has one line`, { lines }];
   }
 }

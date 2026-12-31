@@ -144,6 +144,30 @@ Mail mistake: text "No", for Mail, only in wrong
       "2: `only in wrong` is left out: \"Hint\" isn't in any box, so it can't be there only sometimes",
     ]);
   });
+  it("asks for nothing when that field isn't there, wherever the text stands", () => {
+    const text = { kind: "text", words: "No", for: "Mail" } as const;
+    const inside = [
+      { ...text, name: "Mistake", onlyIn: "wrong" },
+      { ...text, name: "Late", onlyIn: ["late", "wrong"] },
+    ];
+    const { tree, wrong } = resolve({
+      ...{
+        boxes: [
+          { name: "Home", inside },
+          { ...text, name: "Note", onlyIn: "wrong" },
+        ],
+      },
+      arrows: [],
+    });
+    expect(wrong.map(({ box }) => box)).toEqual(["Home.Mistake", "Home.Late", "Note"]);
+    expect(writeText(tree)).toBe(`Home
+  Mistake: text "No"
+  Late: text "No", only in late
+Note: text "No"
+`);
+    // So a second look finds nothing any more.
+    expect(resolve(tree)).toEqual({ tree, wrong: [] });
+  });
 });
 
 describe("what a field takes", () => {

@@ -107,10 +107,16 @@ export function waitBehind(element: Element, says: string): Element {
   spot.addEventListener("blur", () => spot.remove(), { once: true });
   return spot;
 }
+/** Puts the cursor there, or marks all up to `to`. A day has no letters for that, and a browser throws when somebody asks for it. */
+export function setCursor(field: FieldElement, from: number | null, to = from): void {
+  if (field.selectionEnd !== null) {
+    field.setSelectionRange(from, to);
+  }
+}
 /** Marks all that stands in a field, so the first letter replaces it. In one with many lines, somebody goes on at the end. */
 export function markAll(field: FieldElement): void {
   const { length } = field.value;
-  field.setSelectionRange(field instanceof HTMLInputElement ? 0 : length, length);
+  setCursor(field, field instanceof HTMLInputElement ? 0 : length, length);
 }
 /**
  * An element and everything around it, up to the root of a page, or from outside of that up to the document. That one is

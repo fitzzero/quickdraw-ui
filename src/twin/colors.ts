@@ -18,8 +18,9 @@ import {
 } from "#engine/page";
 import type { Color, Off, Skin } from "#skin/skin";
 import { css } from "#twin/color";
-import { cellsOf, choicesOf, hasFaces, sheetOf } from "#twin/css";
-import { hintOf, ITSELF, offOf, WRONG, wrongOf } from "#twin/off";
+import { cellsOf, choicesOf, hasFaces, hasPicked, sheetOf } from "#twin/css";
+import { HINT, hintOf, ITSELF, offOf, WRONG, wrongOf } from "#twin/off";
+import { inkRules, ringRule, swatchRule } from "#twin/picked";
 import { CHOSEN, SHOWS } from "#twin/shown";
 
 const px = (size: number): string => `${size}px`;
@@ -51,11 +52,12 @@ export function hands(page: Page): string {
     rule(".qd :focus::placeholder", [`color:${css(paper.hint)}`]),
     choicesOf(page)?.listRule(page.skin),
     ...([...cellsOf(page)].some(([{ box }]) => canFill(box)) ? FILLED : []),
+    hasPicked(page) ? ringRule(paper.ring) : "",
     // Below a dialog nobody can scroll, and the bar would shine through it, because it lies on the picture.
     // Phones hide it by themselves. There, this rule would only cost time. The color goes on to everything
     // inside. So without the second rule, every row would get another look as well.
     `@media(hover:hover){${rule(".qd [inert] .v,.qd .v[inert],.qd [inert] textarea", ["scrollbar-color:transparent transparent"])}${rule(".qd .v>.in", ["scrollbar-color:auto"])}}`,
-    ...[...cellsOf(page)].map(([cell]) => handsOf(cell)),
+    ...[...cellsOf(page)].map(([cell]) => handsOf(cell, paper.hint)),
     ...[...cellsOf(page)].map(([cell]) => flesh?.css.turned?.(`.b${cell.id}`, cell)),
     ...[...cellsOf(page)].map(([cell]) =>
       flesh?.css.side?.(`${drawn}.b${cell.id}`, cell, page.skin),
@@ -64,7 +66,7 @@ export function hands(page: Page): string {
     .filter(Boolean)
     .join("\n");
 }
-function handsOf(cell: Cell): string {
+function handsOf(cell: Cell, hint: Color): string {
   const { id, look, box, holds } = cell;
   const bar = [`scrollbar-color:${css(look.edge)} transparent`];
   if (box.scrolls && holds) {
@@ -72,6 +74,10 @@ function handsOf(cell: Cell): string {
   }
   if (box.kind !== "field" || holds) {
     return "";
+  }
+  if (cell.picks) {
+    const offInk = hasOffInk(cell) ? look.off.ink : undefined;
+    return inkRules(`.b${id}`, cell, hint, offInk);
   }
   // The field itself has the focus, or it stands one step further in. Code can turn it off meanwhile.
   const me = `.b${id}:focus-within`;
@@ -104,12 +110,15 @@ export function colors(page: Page): string {
     rule(".qd", [ground, `color:${css(paper.ink)}`, "text-shadow:none"]),
     rule(".qd ::placeholder", [`color:${css(paper.hint)}`]),
     choicesOf(page)?.hintRule(page.skin),
+    hasPicked(page) ? rule(`.qd ${HINT}`, [`color:${css(paper.hint)}`]) : "",
     rule(".qd dialog.o", [`background:${css(paper.shade)}`]),
     ...(hasFaces(page) ? SEEN : []),
     ...[...cellsOf(page)].map(([cell, , { cells }]) =>
       isRowList(cell)
         ? ""
-        : colorsOf(cell, page.skin) + inkRule(cell, cells[cell.inkFrom ?? -1], page.skin),
+        : colorsOf(cell, page.skin) +
+          inkRule(cell, cells[cell.inkFrom ?? -1], page.skin) +
+          (cell.picks === "color" ? swatchRule(`.b${cell.id}`) : ""),
     ),
   ]);
 }

@@ -4,7 +4,7 @@ import { entriesIn, entryAt, fits, isIn, join, seek } from "#bones/address";
 import { type Changed, keep, none, withFacts, withInside, within } from "#bones/anew";
 import { circlesOf } from "#bones/circles";
 import { FieldFinder } from "#bones/field-finder";
-import { canBeFor, wrongFields } from "#bones/fields";
+import { canBeFor, forNobody, wrongFields } from "#bones/fields";
 import { isOneLine, wrongName, wrongState } from "#bones/names";
 import { sitsAt } from "#bones/place";
 import {
@@ -61,10 +61,11 @@ export type Seek = (tree: Tree, address: string) => Entry | string;
 
 /**
  * The same for somebody who has to know where each mistake was written, such as in which line. With a `look` of its
- * own, an address can also mean a box somewhere else.
+ * own, an address can also mean a box somewhere else. And with `isLate`, a text can still get the field that isn't here, so it goes on
+ * waiting for what is wrong with that.
  */
-export function inOrder(raw: Tree, fail: Fail, look: Seek = seek): Tree {
-  const notes = { fail, written: new Map<string, Box>() };
+export function inOrder(raw: Tree, fail: Fail, look: Seek = seek, isLate = false): Tree {
+  const notes = { fail, written: new Map<string, Box>(), isLate };
   const boxes = sound(raw.boxes, "", notes);
   // From here on no two boxes have the same address, so they can be looked up.
   const tree = { ...raw, boxes };
@@ -109,6 +110,7 @@ export const forFields =
 interface Notes {
   readonly fail: Fail;
   readonly written: Map<string, Box>;
+  readonly isLate?: boolean;
 }
 /** The boxes that can stand, each without the facts that can't be. */
 function sound(boxes: readonly Box[], into: string, notes: Notes, around?: Box): readonly Box[] {
@@ -369,7 +371,7 @@ function pointing(
   tree: Tree,
   all: readonly Entry[],
   look: Look,
-  { fail, written }: Notes,
+  { fail, written, isLate }: Notes,
 ): ReadonlyMap<string, Box> {
   const [next, fields] = [new Map<string, Box>(), new FieldFinder(tree)];
   for (const [{ box, path }, found] of lookAt(tree, all, forFields(look, tree, fields), fields)) {
@@ -387,7 +389,8 @@ function pointing(
       }
     }
     const near = places.length === 0 ? undefined : keep(places, box.near ?? []);
-    next.set(path, withFacts(box, { ...facts, near }));
+    const isForNobody = "for" in facts && facts["for"] === undefined && !isLate;
+    next.set(path, withFacts(isForNobody ? forNobody(box) : box, { ...facts, near }));
   }
   return next;
 }

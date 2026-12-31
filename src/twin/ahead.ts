@@ -33,8 +33,8 @@ export function inLetters(page: Page, large: Page): string {
     const me = `.b${cell.id}`;
     if (hasLetters(cell)) {
       add(insideOf(me, cell), fontIn(cell));
-      if (isChoice(cell)) {
-        add(`${me}>.e`, fontIn(cell));
+      if (isChoice(cell) || cell.picks) {
+        add(`${me}>.${cell.picks ? "p" : "e"}`, fontIn(cell));
       }
     }
     const [big, around, { cells }] = others[k] ?? [cell, undefined, page];

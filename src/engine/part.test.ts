@@ -14,9 +14,9 @@ import {
 import { isInTheWay } from "#engine/colors";
 import { BARE, layPage } from "#engine/fixture";
 import type { Part } from "#engine/given";
-import { type Drawn, drawPart, newDrawn, type Pen } from "#engine/part";
-import { BOX, CROSSED, DOTTED, PICTURE, SHAPE } from "#engine/shape";
-import type { Skin } from "#skin/skin";
+import { type Drawn, drawPart, newDrawn, type Pen, putSwatch, signAt } from "#engine/part";
+import { BOX, CROSSED, DOTTED, PICTURE, SHAPE, Shapes } from "#engine/shape";
+import { type Skin, SWATCH } from "#skin/skin";
 
 const PHONE = { wide: 400, high: 800 };
 /** One color for each kind of box. The last byte makes it something that one sees. */
@@ -150,6 +150,34 @@ it("lets a pen put something behind a box, and at one without a name, and choose
     [5, 6].map((shape) => (drawn.shapes.words[shape * SHAPE + k] ?? 0) >>> 16);
   expect(halves(5)).toEqual([BOX, CROSSED]);
   expect(halves(6).map((line) => line >= DOTTED)).toEqual([false, true]);
+});
+
+it("puts a sign or a round at the end of a field, in the middle of its height", () => {
+  const { part, find } = layPage(
+    drawing({
+      Home: screen({
+        Day: field("Choose a day").takes("date").wide(200),
+        Ink: field("Choose a color").takes("color").wide(200).high(72),
+      }),
+    }),
+    "Home",
+    PHONE,
+    { skin: { ...SKIN, kinds: { ...SKIN.kinds, field: { pad: [10, 12] } } } },
+  );
+  const [day, ink] = [find("Day"), find("Ink")];
+  const { line } = day.look.words;
+  // A sign that is 8 wide in these letters stands in the middle of the 12 that every sign has.
+  expect(signAt(part, day, 8)).toEqual({
+    ...{ x: (part.x[day.at] ?? 0) + 200 - 12 - 12 + 2, place: day.place },
+    y: (part.y[day.at] ?? 0) + ((part.h[day.at] ?? 0) - line) / 2,
+  });
+  const shapes = new Shapes();
+  putSwatch(part, ink, { ink: EDGE, chosen: color(7) }, shapes);
+  const { size } = SWATCH;
+  expect([...shapes.floats].slice(0, 4)).toEqual([
+    ...[(part.x[ink.at] ?? 0) + 200 - 12 - size, (part.y[ink.at] ?? 0) + (72 - size) / 2],
+    ...[size, size],
+  ]);
 });
 
 it("leaves out what isn't there, with everything in it", () => {

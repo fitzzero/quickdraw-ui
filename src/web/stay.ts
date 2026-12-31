@@ -1,7 +1,7 @@
 // What stays of an open page when its drawing is another one: the element of each box that is still there. So whoever
 // types, scrolls or holds down a button in that moment goes on with it, and nobody has to put anything back.
 import type { Cells, Page } from "#engine/page";
-import { focusedIn, focusFirst, isField, moveBefore } from "#web/focus";
+import { focusedIn, focusFirst, isField, moveBefore, setCursor } from "#web/focus";
 import { Sight } from "#web/still";
 import { Twin } from "#web/twin";
 import { OURS } from "#web/words";
@@ -47,7 +47,7 @@ function goOnIn(focused: Element | null, before: Keys, after: Keys): void {
   if (key !== undefined && field && field.tagName !== focused.tagName) {
     const { selectionStart, selectionEnd } = focused;
     focusFirst([field]);
-    field.setSelectionRange(selectionStart, selectionEnd);
+    setCursor(field, selectionStart, selectionEnd);
   }
 }
 
