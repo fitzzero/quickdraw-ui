@@ -30,8 +30,8 @@ export class Picked {
   /** These have just come, and are only fields for words yet. So are those that wait. */
   private readonly bare: HTMLInputElement[] = [];
   private readonly waiting = new Waiting<HTMLInputElement>((field) => this.complete(field));
-  /** So many have come lately, and when the last of them did. */
-  private lately = { many: 0, last: 0 };
+  /** So many have come in the last moment, and when the last of them did. */
+  private recent = { many: 0, last: 0 };
 
   has(field: unknown): field is HTMLInputElement {
     return this.all.has(field as Element);
@@ -58,11 +58,11 @@ export class Picked {
     if (all.length === 0) {
       return;
     }
-    const { many, last } = this.lately;
+    const { many, last } = this.recent;
     const now = performance.now();
-    this.lately = { many: (now - last < SOON ? many : 0) + all.length, last: now };
+    this.recent = { many: (now - last < SOON ? many : 0) + all.length, last: now };
     for (const field of all) {
-      if (this.lately.many > MANY) {
+      if (this.recent.many > MANY) {
         this.waiting.add(field);
       } else {
         this.complete(field);

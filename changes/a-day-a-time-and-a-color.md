@@ -4,3 +4,4 @@
 - **A password never gets into the HTML, however high its field is drawn.** Above 64 pixels, or with the rest of a column, that was a field for many lines, and there one could read it. Now it always has one line.
 - **A mistake whose field isn't there can be read.** After a slip such as `for Emial`, a text that is `only in wrong` waited for a state of the page that nobody knows, and nobody saw it. Now it's there, and whoever has written it hears as before that no box has that name.
 - **A drawing is read in less than two thirds of the time,** when a board opens and when an agent answers with one.
+- **Each page loads about 4 KB more,** also in an app without such a field. With `quickdraw-ui build --at-most`, your limit can be too low for that now.
