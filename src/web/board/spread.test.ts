@@ -39,3 +39,29 @@ it("draws a picture of a part anew with other letters, and never only because th
   expect([draw(first, 1), draw(first, 0.5), draw(first, 2)]).toEqual([2, 0, 0]);
   expect([draw(second, 2), draw(second, 1)]).toEqual([2, 0]);
 });
+
+it("says nothing at the edges of boxes while somebody walks, and a box with nothing else in it still says its name", () => {
+  const surface = surfaceWith(`Page: screen, 390 x 844
+  List: 300 high
+    Save: button
+    Hint: text "Nothing yet", only in empty
+  Empty: 100 high
+`);
+  const { sheets, pane } = surface;
+  let said: string[] = [];
+  const letters: Partial<Letters> = {
+    wideOf: (words, own) => widths(words, own),
+    put: ({ words }) => void said.push(words),
+  };
+  const ink = new Ink(newRuler(widths), letters as Letters, MEANS.skin);
+  const paint = { density: 2, skin: bones, tint: { shadow: 0x00000033 } } as unknown as Paint;
+  const wordsOf = (isWalk: boolean): readonly string[] => {
+    said = [];
+    ink.isWalk = isWalk;
+    const view = { x: 195, y: 422, zoom: 1 };
+    new Spread().layOut({ view, pane, sheets: sheets.all, isZooming: false }, paint, ink);
+    return said.sort();
+  };
+  expect(wordsOf(false)).toEqual(["Empty", "List", "Save", "empty"]);
+  expect(wordsOf(true)).toEqual(["Empty", "Save"]);
+});

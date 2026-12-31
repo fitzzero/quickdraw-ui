@@ -124,11 +124,12 @@ async function store(): Promise<void> {
 
 An agent reads and writes a drawing as [short text](short-text.md), and never counts in pixels. All of this is in `/bones` and `/board`:
 
-- **`PAGE` and `BOARD_PAGE`** explain the language on two pages. An agent needs nothing else to draw.
-- **`forAgent(lies)`** is a whole board as text, with those pages before it.
+- **`PAGE` and `BOARD_PAGE`** explain the language on two pages. An agent needs nothing else to draw. **`WALK_PAGE`** is a third one, about [the walk through a drawing](board.md#steps-to-walk-through).
+- **`forAgent(lies)`** is a whole board as text, with those three pages before it, and with its walk at the end.
 - **`change(tree, lines)`** does what an agent has written, line by line. It never throws. It says what it has done, what takes it back, and in which line something is wrong.
 - **`tellBoard(lies, lines, newId)`** also reads where pages stand: `line up "Start": Home, Shop`. All `others` of the lines are for `change`.
-- **`sayRows(rowsOf(lies))`** says how the pages stand, in the same words: `"Start": Home, Shop`.
+  The lines about a walk are among them: `step 1: "Here it begins.", show Save, look at Home`. They come back as notes in `beside`, so there is nothing more to do for them. In all lines of one message, a number means the step that had it before that message.
+- **`sayRows(rowsOf(lies))`** says how the pages stand, in the same words: `"Start": Home, Shop`. And **`writeSteps(tree, stepsOf(notes))`** says the walk, as the lines that write it.
 
 `lies` is how a board lies there right now. Only the app knows how large its pages are:
 

@@ -36,6 +36,19 @@ it.each(["move Save", "swap Save"])("reads a long gap behind `%s`", (said) => {
   }
 });
 
+it.each([
+  ["a long gap", `step 1${long(" \t")}: "x"`],
+  ["a long gap behind a word", `step 1: "x", look${long(" ")}Save`],
+  ["quotes that open and never close", `step 1: ${long('"')}show Save`],
+  ["the same box again and again", `step 1: show ${long("Save, ")}Save`],
+  ["arrows without an end", `step 1: show ${long("-> ")}`],
+  ["thousands of numbers", `step ${long("7")}: "x"`],
+  ["thousands of steps", Array.from({ length: 5000 }, (_, k) => `step ${k + 1}: "x"`).join("\n")],
+  ["thousands behind the same one", `step 1: "x"\n${long('add step: "x", after 1\n')}`],
+])("reads a step with %s", (_, said) => {
+  expect(takes(() => tellBoard(LIES, said, () => "n"))).toBeLessThan(MOMENT);
+});
+
 it("looks for no word that is nearly the same when it's a long one", () => {
   expect(nearestOf("Sve", ["Save", "Home"])).toBe("Save");
   expect(takes(() => nearestOf(long("ab"), [long("ba"), `${long("ab").slice(1)}c`]))).toBeLessThan(

@@ -56,12 +56,13 @@ With "Try" (`G`), a press on a page makes it fill the window, and it works like 
 
 ## Walk through it
 
-Some boards have steps, like a talk: a few words for each, and what they are about. Today an app writes them [beside the drawing](board.md#steps-to-walk-through). Then there is a button at the lower left, "Walk through it". All bars go away, the words stand at the lower edge, and what comes later isn't there yet.
+Some boards have steps, like a talk: a few words for each, and what they are about. [An agent writes them](#copy-paste-and-an-agent), one line for each, or an app puts them [beside the drawing](board.md#steps-to-walk-through). Then there is a button at the lower left, "Walk through it". All bars go away, the words stand at the lower edge, and what comes later isn't there yet.
 
-<img src="pictures/walk.webp" width="830" alt="The sixth of nine steps on a board. One sees a server with a door and a database, and the place for a third box is still empty. Below that stand the words of the step, &quot;The server writes it down first. Only then anybody else hears of it.&quot;, with a button to go back, &quot;6 of 9&quot;, and one to go on." />
+<img src="pictures/walk.webp" width="830" alt="The fourth of nine steps on a board. An arrow leads to a box called Door in a server, and a ring stands around that box. The places for two more boxes are still empty. Below that stand the words of the step, &quot;It goes to the server. At the door somebody asks: is it really Ada, and is she in this chat?&quot;, with a button to go back, &quot;4 of 9&quot;, and one to go on." />
 
 - **A click goes on,** and so do →, Space, Enter and a clicker for talks. ← goes back, and Escape or the cross ends it. With a finger, a tap goes on and a swipe goes both ways.
 - **The view flies to what the step is about.** Whoever presses three times flies once. With less motion in the settings of your computer or phone, it's simply there.
+- **A ring closes around the box that is meant** among all others, and an arrow that comes with a step draws itself. What stands at the edges of boxes is for whoever draws, so it's away meanwhile.
 - **Look around whenever you like,** with a pull, the wheel or two fingers. "3 of 9" becomes "Back to step 3" then, and the next step goes on from there.
 - **Afterwards everything is as it was:** the tool that you had, the states that you looked at, and the threads. The button goes on at the step where you were.
 
@@ -77,7 +78,7 @@ Nobody can draw while they walk. But whatever others draw meanwhile is there at 
 
 Ctrl+C, Ctrl+X and Ctrl+V are for the board while it has the focus and nobody types. They take a page or a box to another board, or into a chat and back, and several at once stay as they lie to each other.
 
-**Any agent can draw here without a connection.** "Copy for an agent", behind the three dots at the lower left, copies the whole board along with its language. Paste that into its chat, say what you want, and press Ctrl+V on the board with its answer.
+**Any agent can draw here without a connection.** "Copy for an agent", behind the three dots at the lower left, copies the whole board along with its language. Paste that into its chat, say what you want, and press Ctrl+V on the board with its answer. Ask it for a walk through its plan, and it writes a line for each step. Then you [walk through that](#walk-through-it) in the place of reading it.
 
 ## The ink
 

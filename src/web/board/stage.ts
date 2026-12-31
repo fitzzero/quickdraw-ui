@@ -344,10 +344,11 @@ export class Stage {
     );
   }
   private seen(isZooming: boolean): Parameters<Painting["draw"]>[1] {
-    const { view, pane, inPicture, act, goal, ahead, angle } = this.surface;
+    const { view, pane, inPicture, act, goal, ahead, angle, playing } = this.surface;
     const all = act?.held ? [...inPicture, act.held] : inPicture;
     const { share } = angle;
-    return { view, pane, sheets: all, isZooming, goal: (goal ?? ahead)?.zoom, share };
+    const isWalk = playing !== undefined;
+    return { view, pane, sheets: all, isZooming, goal: (goal ?? ahead)?.zoom, share, isWalk };
   }
 
   /** Whoever only pushes the board, or turns it, has nothing to tell the others, and throws no light. */

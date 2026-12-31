@@ -1,5 +1,6 @@
 // With `?walk`, one walks through this one: where a message goes.
-import type { NoteStep, Start } from "@fitzzero/quickdraw-ui/board";
+import { readText } from "@fitzzero/quickdraw-ui/bones";
+import { type Lies, type Start, tellBoard } from "@fitzzero/quickdraw-ui/board";
 
 const TEXT = `Ada: screen, 390 x 844
   Ada's bar: row, 64 high
@@ -42,39 +43,28 @@ Door -> Database: writes it down
 Database -> Loudspeaker: then
 Loudspeaker -> Ben's list: tells
 `;
-const STEPS: readonly (Omit<NoteStep, "n"> & { readonly says: string })[] = [
-  { says: "Ada and Ben have the same chat open, each on their own phone.", looks: [""] },
-  { says: "Ada writes something and presses Send.", looks: ["Ada.Write"] },
-  {
-    says: "On her own phone it's there at once. Nobody else knows of it yet.",
-    ...{ shows: ["Ada.Ada's list.New"], looks: ["Ada"] },
-  },
-  {
-    says: "It goes to the server. At the door somebody asks: is it really Ada, and is she in this chat?",
-    ...{ shows: ["Server.Door"], looks: ["Server.Door"] },
-  },
-  {
-    says: "And without a connection? Then it waits on her phone, and she can try again.",
-    shows: ["Ada.No connection"],
-  },
-  {
-    says: "The server writes it down first. Only then anybody else hears of it.",
-    shows: ["Server.Database"],
-  },
-  {
-    says: "Now it tells every phone that has this chat open.",
-    shows: ["Server.Loudspeaker", "Server.Loudspeaker -> Ben.Ben's list"],
-  },
-  { says: "And there it is, on Ben's phone.", shows: ["Ben.Ben's list.Arrived"], looks: ["Ben"] },
-  { says: "That was the whole way: two phones and a server, on one board.", looks: [""] },
-];
-export const WALK: Start = {
-  ...{ n: 0, text: TEXT },
-  beside: {
-    places: { Ada: [0, 0], Server: [500, 640], Ben: [1250, 0] },
-    notes: STEPS.map(({ says, ...step }, k) => ({
-      ...{ id: `step ${k + 1}`, says },
-      step: { n: k + 1, ...step },
-    })),
-  },
-};
+const STEPS = `step 1: "Ada and Ben have the same chat open, each on their own phone.", look at everything
+step 2: "Ada writes something and presses Send.", look at Ada.Write
+step 3: "On her own phone it's there at once. Nobody else knows of it yet.", show New, look at Ada
+step 4: "It goes to the server. At the door somebody asks: is it really Ada, and is she in this chat?", show Door, look at Door
+step 5: "And without a connection? Then it waits on her phone, and she can try again.", show No connection
+step 6: "The server writes it down first. Only then anybody else hears of it.", show Database
+step 7: "Now it tells every phone that has this chat open.", show Loudspeaker, Loudspeaker -> Ben's list
+step 8: "And there it is, on Ben's phone.", show Arrived, look at Ben
+step 9: "That was the whole way: two phones and a server, on one board.", look at everything
+`;
+
+/** The board with its steps, just as an agent would have written them there. */
+function walk(): Start {
+  const { tree } = readText(TEXT);
+  let count = 0;
+  const sizeOf: Lies["sizeOf"] = () => ({ wide: 390, high: 844 });
+  const { beside } = tellBoard(
+    { tree, places: new Map(), notes: [], sizeOf },
+    STEPS,
+    () => `step ${(count += 1)}`,
+  );
+  const places = { Ada: [0, 0], Server: [500, 640], Ben: [1250, 0] } as const;
+  return { n: 0, text: TEXT, beside: { places, notes: beside.notes ?? [] } };
+}
+export const WALK = walk();
