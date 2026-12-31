@@ -128,7 +128,7 @@ describe("the small app", () => {
   });
   it("takes 60 lines, with the commands that start it", () => {
     const lines = [drawing, main, html, start].join("").trimEnd().split("\n");
-    expect(start).toContain("npx quickdraw-ui dev");
+    expect(start).toContain("npx --no-install quickdraw-ui dev");
     expect(lines.length).toBeLessThanOrEqual(60);
   });
 });
@@ -154,6 +154,10 @@ describe("the app with several pages", () => {
     const programs = Object.values(scripts).map((line) => line.split(" ")[0] ?? "");
     expect([...new Set(programs)]).toEqual([...Object.keys(bin), "node"]);
     expect(Object.values(bin).filter((path) => !PACKED.includes(path))).toEqual([]);
+  });
+  it("calls quickdraw-ui through npx only with --no-install", () => {
+    const bare = ["README.md", ...DOCS].filter((path) => /\bnpx\s+quickdraw-ui\b/.test(read(path)));
+    expect(bare, "without --no-install, npx asks npm for an unscoped package").toEqual([]);
   });
 });
 

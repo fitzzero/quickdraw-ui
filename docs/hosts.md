@@ -1,8 +1,8 @@
 # Where an app runs
 
-`npx quickdraw-ui build` makes one folder, `dist/`, and it's right wherever you put it: into your own server, onto Cloudflare, into an image, or to a host for plain files. Every page in it is an HTML of its own. And two short lists beside these say which address has which page, and what a browser may keep.
+`npx --no-install quickdraw-ui build` makes one folder, `dist/`, and it's right wherever you put it: into your own server, onto Cloudflare, into an image, or to a host for plain files. Every page in it is an HTML of its own. And two short lists beside these say which address has which page, and what a browser may keep.
 
-**Look at it before it goes out:** `npx quickdraw-ui start` sends the finished files at http://localhost:3000, as a host does that reads the two lists.
+**Look at it before it goes out:** `npx --no-install quickdraw-ui start` sends the finished files at http://localhost:3000, as a host does that reads the two lists.
 
 ## What is in the folder
 

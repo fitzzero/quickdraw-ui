@@ -122,10 +122,10 @@ Then start it, and open the address that it says:
 
 ```bash
 npm install @fitzzero/quickdraw-ui esbuild
-npx quickdraw-ui dev
+npx --no-install quickdraw-ui dev
 ```
 
-Change a word in one of these files, and the open page has it. `npx quickdraw-ui build` makes finished files, and `npx quickdraw-ui start` sends them. [One command for an app](docs/develop.md) has all of that, and an app with several pages and a server.
+Change a word in one of these files, and the open page has it. `npx --no-install quickdraw-ui build` makes finished files, and `npx --no-install quickdraw-ui start` sends them. [One command for an app](docs/develop.md) has all of that, and an app with several pages and a server.
 
 - **In a folder that lies in another project,** `npm init -y` comes first. Otherwise npm takes the package into that one.
 - **The package has several doors,** and none is called `@fitzzero/quickdraw-ui` alone. Most apps need these four: `/draw` for the drawing and for what its boxes hold, `/engine` for the types of a page with a state, `/skin` for the plain look, and `/web` to run it. With several pages, that's `/web/pages`. [Every name](docs/names.md) says where the others come from.

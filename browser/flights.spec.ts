@@ -66,8 +66,8 @@ test("the first scene is gone before one sees the second one", async ({ page }) 
   await page.clock.pauseAt(new Date(Date.now() + 5000));
   await go(page, { page: "Power" });
   const seen: number[] = [];
-  for (let step = 0; step < 10; step++) {
-    await page.clock.runFor(110);
+  for (let step = 0; step < 16; step++) {
+    await page.clock.runFor(70);
     seen.push(await colorIn(page));
   }
   const least = Math.min(...seen);
