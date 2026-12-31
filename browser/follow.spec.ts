@@ -281,6 +281,46 @@ test("he looks from the side from which she does, and gets there with one pictur
   expect([...ada.errors, ...ben.errors]).toEqual([]);
 });
 
+test("he goes on seeing exactly what she sees, wherever her mouse is while she turns the board", async ({
+  page,
+}) => {
+  const watched = await Watched.open(page, `${PAGE}\n${textOf(2)}`);
+  const { ada, ben } = watched;
+  const pointer = ben.part("pointer").filter({ hasText: /^Ada$/ });
+  /** Both windows are equally large. So he sees everything where she does. */
+  const isAlike = async (when: string): Promise<void> => {
+    for (const name of ["Page", "Page 2"]) {
+      const [hers, his] = [await ada.where(name), await watched.where(name)];
+      const { x = Infinity, y = Infinity, wide = 0 } = his ?? {};
+      const off = Math.max(...[hers.x - x, hers.y - y, hers.wide - wide].map(Math.abs));
+      expect(off, `${name} ${when}`).toBeLessThan(1);
+    }
+  };
+  await ben.button("Follow Ada").click();
+  for (const [face, side] of TURNS) {
+    await page.mouse.move(...(await ada.spot("Page 1")));
+    await watched.pass(SOON);
+    await expect(pointer).toBeVisible();
+    // Over the empty board to the die, and there it stays. That's no place on the board.
+    await page.mouse.move(...(await spotOf(ada, face)), { steps: 12 });
+    await watched.pass(100);
+    await expect(pointer).toBeHidden();
+    await press(ada, face);
+    await watched.pass(SOON);
+    await isAside(ben, side);
+    await isAlike(`from ${side}`);
+    if (side !== "front") {
+      // At the upper edge, that's far out on the empty board. He sees her mouse there, and nothing moves for that.
+      await page.mouse.move(600, 80);
+      await watched.pass(SOON);
+      await expect(pointer).toBeVisible();
+      await isAlike(`from ${side}, with her mouse far out`);
+    }
+  }
+  await isFollowed(ben, "Ada");
+  expect([...ada.errors, ...ben.errors]).toEqual([]);
+});
+
 test("two who follow each other come to rest", async ({ page }) => {
   const watched = await Watched.open(page, textOf(12));
   const { ada, ben } = watched;

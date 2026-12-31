@@ -6,14 +6,17 @@ import { floorOf } from "#web/board/floors";
 import { heightsNow } from "#web/board/seen";
 import type { Surface } from "#web/board/surface";
 
-/** How high above the board one sees the upper face of a box. */
+/**
+ * How high above the board one sees the upper face of a box. Whatever else has a name lies on the board: sentences and arrows,
+ * also an arrow that begins with the name of a box.
+ */
 export function faceOf(surface: Surface, path = ""): number {
   const sheet = surface.sheetNamed(path.split(".")[0]);
-  if (!sheet) {
+  const at = sheet?.glide.numberOf(path) ?? -1;
+  if (!sheet || at < 0) {
     return 0;
   }
   const { foot, thick } = heightsNow(sheet);
-  const at = sheet.glide.numberOf(path);
   return floorOf(surface.sheets.all, sheet) + (foot[at] ?? 0) + (thick[at] ?? 0);
 }
 /** How high whatever one sees at this point of the board is from the side: the highest box there, or the board itself. */

@@ -1,6 +1,7 @@
 // Following somebody: a press on their sign, and the view goes along with what they do, wherever that is on the
 // board, and from whichever side they look at it. It ends with one's own move, and nothing pulls the view back after that.
-import type { Point } from "#board/rect";
+import { wordsCalled } from "#board/at-once";
+import { holds, type Point } from "#board/rect";
 import type { Follow } from "#board/strokes";
 import { FRONT, type Turn, within } from "#board/turn";
 import { isSameWhere, keyOf, touchedBy, type Where, whereIs } from "#board/whereabouts";
@@ -99,8 +100,7 @@ export class Following {
   }
   /** `page` is the window of theirs that says it. */
   hear(by: Who, hand: Hand, page: string): void {
-    const pageAt = (at: Point): string | undefined => this.surface.sheetAt(at, NAME)?.name;
-    const where = whereIs(hand, pageAt);
+    const where = this.placeOf(hand);
     const { page: last = page } = this.turns.get(keyOf(by)) ?? {};
     // Another window of theirs can say that it's still there, and nobody looks at that one.
     if (page === last || where || hand.turn) {
@@ -110,7 +110,27 @@ export class Following {
         this.along.turnTo(turn);
       }
     }
-    this.goes(by, where);
+    if (where) {
+      this.goes(by, where);
+    } else if (this.isWhom(by) && this.next && "point" in this.next) {
+      // They only went past the empty board, on their way to a bar or out of the window.
+      clearTimeout(this.timer);
+      [this.next, this.timer] = [undefined, 0];
+    }
+  }
+  /**
+   * From the side, a mouse at the edge of the window is far out on the board. And nobody makes anything from there. So then the
+   * empty board is nothing to look at, but a sentence on it is.
+   */
+  private placeOf(hand: Hand): Where | undefined {
+    const { surface } = this;
+    const where = whereIs(hand, (at) => surface.sheetAt(at, NAME)?.name);
+    if (!hand.turn || !where || !("point" in where)) {
+      return where;
+    }
+    const all = surface.sentences.from(surface.view.zoom);
+    const said = all.find(({ rect }) => holds(rect, where.point));
+    return said && [wordsCalled(said.id)];
   }
   /** Somebody else has drawn, and one sees it already. */
   drew(stroke: Stroke): void {
@@ -118,7 +138,9 @@ export class Following {
       const rect = rectOf(this.surface, name);
       return rect && { rect, before: this.before.get(name) };
     });
-    this.goes(stroke.by, touched.length > 0 ? touched : undefined);
+    if (touched.length > 0) {
+      this.goes(stroke.by, touched);
+    }
   }
   /** A stroke has come. Nothing lies where it's going to yet, and pages can have other names. */
   follow(to: Follow): void {
@@ -134,10 +156,7 @@ export class Following {
       this.places.set(who, now(where) ?? where);
     }
   }
-  private goes(who: Who, where: Where | undefined): void {
-    if (!where) {
-      return;
-    }
+  private goes(who: Who, where: Where): void {
     this.places.set(keyOf(who), where);
     if (!this.isWhom(who) || isSameWhere(where, this.next)) {
       return;

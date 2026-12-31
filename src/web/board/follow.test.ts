@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MEANS, widths } from "#board/fixture";
 import { cornersOf } from "#board/keep";
-import { holds } from "#board/rect";
+import { holds, type Point, type Rect } from "#board/rect";
 import { Dice } from "#board/robot";
 import { FRONT, isFace, type Turn, TURNS, within } from "#board/turn";
 import { clearIn, type View } from "#board/view";
@@ -11,7 +11,6 @@ import { Following } from "#web/board/follow";
 import { look } from "#web/board/look";
 import { rectOn, type Sheet } from "#web/board/sheets";
 import { Surface } from "#web/board/surface";
-import { Teller } from "#web/board/teller";
 
 type Person = Parameters<ConstructorParameters<typeof import("#web/board/people").People>[0]>[0];
 /** A press on somebody's sign. The signs themselves are HTML. */
@@ -50,6 +49,9 @@ const PLACES = Object.fromEntries(
   PAGES.map((name, k) => [name, [(k % 3) * 1900, Math.floor(k / 3) * 1500]] as const),
 );
 
+/** It lies on the empty board between the pages. */
+const NOTE = { id: "one", says: "1 Far out", at: [1000, 1100] } as const;
+
 class Window {
   readonly surface: Surface;
   readonly following: Following;
@@ -62,7 +64,7 @@ class Window {
   private isAwake = false;
 
   constructor() {
-    const wire = alone({ n: 0, text: TEXT, beside: { places: PLACES } });
+    const wire = alone({ n: 0, text: TEXT, beside: { places: PLACES, notes: [NOTE] } });
     const wake = (): void => {
       this.isAwake = true;
     };
@@ -128,10 +130,12 @@ class Window {
   }
   /** Whether all of a page is in sight, where no bar is. */
   sees(page: string): boolean {
+    return this.isInSight(rectOn(this.surface.sheetNamed(page) as Sheet));
+  }
+  isInSight(rect: Rect): boolean {
     const { surface } = this;
     const room = clearIn(surface.pane);
-    const corners = cornersOf(rectOn(surface.sheetNamed(page) as Sheet));
-    return corners.every((at) => holds(room, surface.seen(at), 0.5));
+    return cornersOf(rect).every((at) => holds(room, surface.seen(at), 0.5));
   }
   get turn(): Turn {
     return this.surface.angle.at;
@@ -140,6 +144,11 @@ class Window {
 /** What the window of somebody says who looks from there, with one of the pages selected. */
 const from = (turn: Turn | undefined, box: string): Hand => ({
   ...{ box, does: "looks" },
+  ...(turn && { turn }),
+});
+/** The same with nothing selected, and with her mouse at this point of the board. */
+const at = (turn: Turn | undefined, point: Point): Hand => ({
+  ...{ at: point, does: "looks" },
   ...(turn && { turn }),
 });
 
@@ -489,32 +498,58 @@ it("keeps up with whatever she does, in a window that changes, and is there when
   expect(Math.min(turned, rests - turned)).toBeGreaterThan(20);
 });
 
-it("tells the others from which side one looks, and nothing about the front", () => {
-  const { surface } = new Window();
-  const said: Hand[] = [];
-  const wire = { ...alone(), hand: (hand: Hand) => void said.push(hand) };
-  const [field, board] = [{ tells: undefined }, { addEventListener: () => {} }];
-  const { signal } = new AbortController();
-  const teller = new Teller(wire, surface, field as never, board as never, signal);
-  for (const [turn, isAtOnce] of [
-    [FRONT],
-    [LEFT],
-    [[10.26, -3], true],
-    [TABLE],
-    [FRONT],
-  ] as const) {
-    surface.turnTo(turn, isAtOnce);
-    teller.stir();
-    vi.advanceTimersByTime(60);
+it("goes to the empty board only from the front, but to whatever is on it from everywhere", () => {
+  for (const turn of [undefined, LEFT, RIGHT, TABLE]) {
+    const ben = new Window();
+    const { surface } = ben;
+    ben.follow();
+    ben.hear(from(turn, "Page 0"));
+    ben.rest();
+    const { view } = surface;
+    // From the side, the edge of a window is as far out as this.
+    const [x, y]: Point = [2700, 1200];
+    ben.hear(at(turn, [x, y]));
+    ben.rest();
+    expect(ben.isInSight({ x, y, wide: 0, high: 0 }), `from ${turn?.join()}`).toBe(!turn);
+    expect(surface.view === view, `from ${turn?.join()}`).toBe(turn !== undefined);
+    const words = surface.sentences.named(NOTE.id)?.rect as Rect;
+    ben.hear(at(turn, [words.x + 5, words.y + 5]));
+    ben.rest();
+    expect(ben.isInSight(words), `from ${turn?.join()}`).toBe(true);
+    ben.hear(at(turn, [1900 + 200, 1500 + 400]));
+    ben.rest();
+    expect(ben.sees("Page 4"), `from ${turn?.join()}`).toBe(true);
+    expect(ben.following.whom).toBe(ADA);
   }
-  // While it still turns, that's already where it's going to end.
-  expect(said).toEqual([
-    { does: "looks" },
-    { does: "looks", turn: LEFT },
-    { does: "looks", turn: [10.3, -3] },
-    { does: "looks", turn: TABLE },
-    { does: "looks" },
-  ]);
+});
+
+it("doesn't go after a mouse that only passes the empty board, on its way to a bar or out of the window", () => {
+  const ben = new Window();
+  ben.follow();
+  ben.hear(from(undefined, "Page 0"));
+  ben.rest();
+  const { view } = ben.surface;
+  for (const [time, who, isThere] of [
+    [200, ADA, false],
+    // Somebody else has nothing to do with it.
+    [200, AGENT, true],
+    [320, ADA, true],
+  ] as const) {
+    ben.hear(from(undefined, "Page 0"));
+    ben.rest();
+    ben.hear(at(undefined, [2700, 1200]));
+    ben.pass(time);
+    ben.hear({ does: "looks" }, who);
+    ben.rest();
+    const isSame = ben.surface.view === view;
+    expect(isSame, `${who?.name} after ${time}`).toBe(!isThere);
+  }
+  // What somebody has just drawn is still there, also when they do nothing any more.
+  ben.hear(from(undefined, "Page 8"));
+  ben.pass(100);
+  ben.hear({ does: "looks" });
+  ben.rest();
+  expect(ben.sees("Page 8")).toBe(true);
 });
 
 it("shows the same as from the front, only from the side", () => {
