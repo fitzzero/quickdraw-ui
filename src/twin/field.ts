@@ -32,12 +32,20 @@ export function typingOf({ cells }: Cells, cell: Cell): Attributes {
     ...(spells === "exactly" && EXACTLY),
   };
 }
-/** What stands in a field at the beginning. From then on, a browser takes that from somewhere else. A password never stands in the HTML. */
-export function valueOf({ given }: Part, cell: Cell): Attributes {
+/**
+ * What stands in a field at the beginning. From then on, a browser takes that from somewhere else. A password never stands in the HTML. And
+ * only a build says of a day that it's one. Whoever runs the page does that when there is time for it (src/web/picked.ts).
+ */
+export function valueOf({ given }: Part, cell: Cell, isAhead = false): Attributes {
+  const { box, picks } = cell;
   const value = typedIn(cell, given[cell.at]);
-  const own = cell.picks === "color" ? (colorIn(value) ?? NO_COLOR) : value;
+  if (!picks) {
+    return { value: isSecret(box.takes) ? undefined : value || undefined };
+  }
+  const isColor = picks === "color";
   return {
-    value: isSecret(cell.box.takes) ? undefined : own || undefined,
+    type: isAhead || isColor ? picks : undefined,
+    value: (isColor ? (colorIn(value) ?? NO_COLOR) : value) || undefined,
     "data-reads": readsAt(cell, value),
   };
 }
@@ -55,7 +63,7 @@ export function fieldNow({ given }: Part, { at, box: { takes }, picks }: Cell): 
   } = handsOf(given[at]);
   const enter = takes && aboutTaking(takes).enter;
   return {
-    type: isSecret(takes) ? (shown === true ? "text" : "password") : picks,
+    ...(isSecret(takes) && { type: shown === true ? "text" : "password" }),
     ...{ min: limitOf(least), max: limitOf(most) },
     // On a phone, some keyboards would only go on to the next field.
     enterkeyhint: enter ?? (onEnter && "go"),

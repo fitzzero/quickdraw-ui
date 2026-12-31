@@ -153,6 +153,80 @@ always("each row that comes in has a day of its own, and says it at once", async
   await expectSilence(page);
 });
 
+/** From now on, nothing comes by itself that a page puts off for a moment (src/web/waiting.ts), until somebody calls what comes back. */
+async function hold(page: Page): Promise<() => Promise<void>> {
+  const held = await page.evaluateHandle(() => {
+    const [wait, all] = [window.setTimeout.bind(window), [] as (() => void)[]];
+    window.setTimeout = ((then: () => void, time = 0) =>
+      time === 200 ? all.push(then) * 0 : wait(then, time)) as typeof window.setTimeout;
+    return {
+      letGo: (): void => {
+        window.setTimeout = wait as typeof window.setTimeout;
+        all.forEach((then) => then());
+      },
+    };
+  });
+  return () => held.evaluate(({ letGo }) => letGo());
+}
+always("of many days at once, each is one before anybody can use it", async (page, browserName) => {
+  // Firefox takes longer for thirty of them than for the rest of the page. So they come a bit later.
+  const letGo = await hold(page);
+  const guests = Array.from({ length: 30 }, (_, k) => `Guest ${k}`);
+  await set(page, { guests, comes: "2027-03-12" });
+  const days = page.getByLabel("Comes on", { exact: true });
+  const come = page.locator(".r input[type=date]");
+  await expect(days).toHaveCount(30);
+  await expect(come).toHaveCount(0);
+  // One sees no difference.
+  await expectRead(days.nth(1), "March 12, 2027");
+  await expect(days.nth(1)).toHaveCSS("opacity", "0");
+  await set(page, { comes: "12.3.2027" });
+  await expectRead(days.nth(1), "Comes on (hint)");
+  // Whoever gets there with a key types into the first part of it.
+  await focus(name(page));
+  await page.keyboard.press("Tab");
+  await expect(days.first()).toBeFocused();
+  await expectRead(days.first(), "the browser's own");
+  await typeDay(page, browserName, "03", "12", "2027");
+  await expectHeard(page, ["Guest 0 2027-03-12"]);
+  // And a press opens the calendar.
+  await watchOpening(page);
+  await days.nth(5).click();
+  expect(await opened(page)).toEqual(["date", "done"]);
+  await expect(days.nth(5)).toBeFocused();
+  await expect(come).toHaveCount(2);
+  // The others come by themselves, for whoever reads all that is on the page. Nobody hears of that, and nobody loses the focus.
+  await letGo();
+  await expect(come).toHaveCount(30);
+  await expect(days.nth(5)).toBeFocused();
+  await expectRead(days.last(), "Comes on (hint)");
+  await set(page, { comes: "2027-04-01" });
+  await expectRead(days.last(), "April 1, 2027");
+  await expectSilence(page);
+});
+
+always(
+  "whoever types a day goes on when somebody changes the drawing",
+  async (page, browserName) => {
+    await set(page, { guests: ["Ada"] });
+    await focus(start(page));
+    await typeDay(page, browserName, "03", "12");
+    const before = await start(page).elementHandle();
+    const { height } = (await start(page).boundingBox()) ?? { height: 0 };
+    await set(page, { isChanged: true });
+    await expect
+      .poll(async () => (await start(page).boundingBox())?.height)
+      .toBeGreaterThan(height);
+    expect(await start(page).evaluate((now, one) => now === one, before)).toBe(true);
+    await expect(start(page)).toBeFocused();
+    await typeDay(page, browserName, ...(browserName === "webkit" ? ["", "2027"] : ["2027"]));
+    await expectHeard(page, ["start 2027-03-12"]);
+    for (const field of [born(page), page.getByLabel("Comes on", { exact: true })]) {
+      await expect(field).toHaveAttribute("type", "date");
+    }
+  },
+);
+
 always("a value that is no day leaves the field empty, and nobody hears of that", async (page) => {
   for (const none of ["2027-02-30", "12.3.2027", "2027-03-12T10:00:00Z", "tomorrow"]) {
     await set(page, { start: "2027-03-12" });

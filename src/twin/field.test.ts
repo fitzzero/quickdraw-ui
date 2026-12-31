@@ -14,10 +14,12 @@ import {
   text,
   toggle,
 } from "#draw/index";
+import { newPart, take } from "#engine/given";
 import { prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 import { withoutNames } from "#skin/skin";
 import { hands } from "#twin/colors";
+import { pageHtml } from "#twin/html";
 import { sample } from "#twin/sample";
 import { write } from "#twin/write";
 
@@ -68,8 +70,8 @@ const READS: Readonly<Record<Takes, string>> = {
   "job title": `autocomplete="organization-title" ${WORDS}`,
   number: 'autocomplete="off" inputmode="decimal"',
   search: 'autocomplete="off" enterkeyhint="search"',
-  date: 'autocomplete="off" type="date" max="9999-12-31" data-reads="hint"',
-  birthday: 'autocomplete="bday" type="date" max="9999-12-31" data-reads="hint"',
+  date: 'autocomplete="off" max="9999-12-31" type="date" data-reads="hint"',
+  birthday: 'autocomplete="bday" max="9999-12-31" type="date" data-reads="hint"',
   time: 'autocomplete="off" type="time" data-reads="hint"',
   color: 'autocomplete="off" type="color" value="#807f7f" data-reads="hint"',
 };
@@ -159,6 +161,22 @@ describe("a day, a time and a color", () => {
     expect(readOf(only(field.takes("date"), { says: "a <b>\nday" }))).toEqual(
       on("hint", "a &lt;b&gt;day"),
     );
+  });
+  it("are only called one by a build, because whoever runs a page does that when there is time", () => {
+    const running = (takes: Takes): string => {
+      const { drawing: tree, screen: name, values } = only(field.takes(takes));
+      const page = prepare(tree, name, skin);
+      const part = newPart(page);
+      take(part, values);
+      return /<input[^>]*>/.exec(pageHtml(page, part, () => ""))?.[0] ?? "";
+    };
+    for (const takes of ["date", "birthday", "time"] as const) {
+      expect(running(takes)).toContain('data-reads="hint"');
+      expect(running(takes)).not.toContain("type=");
+    }
+    // This one costs a browser no more than any other field, and a password can't wait for anything.
+    expect(running("color")).toContain('type="color"');
+    expect(running("password")).toContain('type="password"');
   });
   it("have what is chosen in the element, and a color always has one", () => {
     const valueOf = (takes: Takes, value: string): string | undefined =>

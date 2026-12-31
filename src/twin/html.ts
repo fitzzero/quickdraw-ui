@@ -258,7 +258,8 @@ function wordsIn({ part, ahead }: Writing, cell: Cell): string {
     return `<textarea class="in" rows="1"${written(own)}>${start}${clean(text)}</textarea>`;
   }
   if (kind === "field") {
-    const own = { ...typingOf(part.list, cell), ...saidOf(part, cell), ...valueOf(part, cell) };
+    const value = valueOf(part, cell, ahead !== undefined);
+    const own = { ...typingOf(part.list, cell), ...saidOf(part, cell), ...value };
     const read = cell.picks ? readHtml(part, cell, clean(hintIn(part, cell))) : "";
     return `<input class="in" size="1"${written(own)}>${read}`;
   }

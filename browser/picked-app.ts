@@ -11,6 +11,7 @@ import {
   screen,
   text,
 } from "@fitzzero/quickdraw-ui/draw";
+import { change } from "@fitzzero/quickdraw-ui/bones";
 import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
 import { bones, withoutNames } from "@fitzzero/quickdraw-ui/skin";
 import { write } from "@fitzzero/quickdraw-ui/twin";
@@ -26,7 +27,10 @@ const Page = drawing({
     Ink: field("Choose a color").takes("color"),
     Name: field("Your name").takes("name"),
     Guests: column.rest.scrolls({
-      Guest: row.many({ Who: text.wide(80), Comes: field("Comes on").takes("date").rest }),
+      Guest: row.many.high(56)({
+        Who: text.wide(80),
+        Comes: field("Comes on").takes("date").rest,
+      }),
     }),
     Row: row({ Save: button("Save").rest, More: button("More") }),
     Menu: column.over("Trip").above("Row.More").at("right")({
@@ -35,6 +39,10 @@ const Page = drawing({
     }),
   }),
 });
+/** Somebody has changed the drawing while its page is open. */
+const { tree: Changed } = change(Page, [
+  { do: "set", box: "Trip.Start", facts: { high: 60 } },
+]) as unknown as { readonly tree: typeof Page };
 export type Name = "start" | "born" | "at" | "ink" | "name" | "until";
 export interface State extends Readonly<Record<Name, string>> {
   readonly guests: readonly string[];
@@ -46,6 +54,8 @@ export interface State extends Readonly<Record<Name, string>> {
   readonly wrong: boolean;
   /** The menu. */
   readonly isOpen: boolean;
+  /** The page has the other drawing. */
+  readonly isChanged: boolean;
   /** What code does with what somebody types: it takes that, or leaves it as it is, or nobody can type. */
   readonly does: "take" | "refuse" | "forget";
 }
@@ -67,7 +77,7 @@ const given = window as Given;
 const heard: string[] = [];
 const START: State = {
   ...{ start: "", born: "", at: "", ink: "", name: "", until: "", comes: "" },
-  ...{ guests: [], wrong: false, isOpen: false, does: "take" },
+  ...{ guests: [], wrong: false, isOpen: false, isChanged: false, does: "take" },
 };
 let now = START;
 let set: Setter<State> | undefined;
@@ -75,7 +85,7 @@ const trip: Screen<State> = {
   start: () => ({ ...START, ...given.start }),
   show: (state, setter) => {
     [now, set] = [state, setter];
-    const { least, most, asks, wrong, isOpen, does, guests, comes } = state;
+    const { least, most, asks, wrong, isOpen, isChanged, does, guests, comes } = state;
     const typed = (name: Name) => ({
       value: state[name],
       onType:
@@ -91,7 +101,7 @@ const trip: Screen<State> = {
       onLeave: () => heard.push(`${name} left`),
     });
     const turn = (): void => setter(() => ({ isOpen: !isOpen }));
-    return fill(Page, "Trip", {
+    return fill(isChanged ? Changed : Page, "Trip", {
       Start: { ...typed("start"), least, most, wrong, ...(asks && { says: asks }) },
       Born: typed("born"),
       At: typed("at"),

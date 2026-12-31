@@ -9,8 +9,7 @@ import { offOf } from "#twin/off";
 
 const px = (size: number): string => `${size}px`;
 
-/** The elements for all of these, and those in which somebody can type. */
-const NATIVE = ":is([type=date],[type=time],[type=color])";
+/** Those of them in which somebody can type. */
 export const TYPED = ":is([type=date],[type=time])";
 /**
  * What stands in the element of a color as long as nobody has chosen one. A browser knows no empty one, and would take black for that. Then
@@ -23,20 +22,22 @@ export const colorIn = (value: string): string | undefined =>
 
 /**
  * What one reads on such an element, as a word in its `data-reads`: the hint, or the browser's own words. That's so for a day until the page
- * runs, because no build knows how the reader writes one. Without either, one reads what is chosen.
+ * runs, because no build knows how the reader writes one. Without either, one reads what is chosen. And by the attribute itself, one finds
+ * all of these elements, whatever their `type` is by now.
  */
+const NATIVE = "[data-reads]";
 export const HINTS = "hint";
 export const OWNS = "own";
 /** A page that runs says "our" before that. It knows what somebody has chosen, and until then, the hint would still lie on that. */
 export const OUR = "our";
 export const readsAt = ({ picks }: Cell, value: string): string | undefined =>
-  picks === "color" ? (colorIn(value) ? undefined : HINTS) : picks && (value === "" ? HINTS : OWNS);
+  picks === "color" ? (colorIn(value) ? "" : HINTS) : picks && (value === "" ? HINTS : OWNS);
 /** What lies on the element, with the hint as HTML has it. */
 export function readHtml(part: Part, cell: Cell, hint: string): string {
   const value = typedIn(cell, part.given[cell.at]);
   const reads = readsAt(cell, value);
   const [words, style = ""] =
-    reads === undefined
+    reads === ""
       ? [value, ` style="--c:${value}"`]
       : [reads === HINTS ? hint.replaceAll(/[\r\n]/g, "") : ""];
   return `<i class="p" aria-hidden="true"${style}><span>${words}</span></i>`;

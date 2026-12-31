@@ -60,7 +60,8 @@ export class Fields {
       }
     }
     if (cell.picks) {
-      this.hints.picked.begin(this.elementAt(part, at));
+      const field = this.elementAt(part, at) as HTMLInputElement;
+      this.hints.picked.begin(field, cell.picks, this.twin.root.isConnected);
     }
     const value = isSecret(box.takes) ? valueOf(part, at) : "";
     if (value !== "" && this.elementAt(part, at).value === "") {
@@ -187,6 +188,11 @@ export class Fields {
   /** Rows have come or gone. So the columns of a table can be wider by now, and there can be new days. */
   look(longs: Parameters<Tables["look"]>[0]): void {
     this.tables?.look(longs);
+    this.hints.fitNew();
+  }
+  /** All rows are there now, because all of them go onto paper. */
+  fitAll(): void {
+    this.tables?.fit(true, true);
     this.hints.fitNew();
   }
   /** Something else stands in this field now. */

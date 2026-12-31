@@ -73,6 +73,25 @@ always("a day has fewer letters where it has less room", async (page) => {
   await expectIn(page, 400, "September 30, 2027");
 });
 
+always("on paper, each row of a long list says its day", async (page) => {
+  const guests = Array.from({ length: 1100 }, (_, k) => `Guest ${k}`);
+  await set(page, { guests, comes: "2027-03-12" });
+  const days = page.getByLabel("Comes on", { exact: true });
+  await expectRead(days.first(), "March 12, 2027");
+  expect(await days.count()).toBeLessThan(200);
+  const read = await page.evaluate(() => {
+    dispatchEvent(new Event("beforeprint"));
+    // Now the browser takes the page as it is. Most rows have only come for this, and there is no time to wait for anything.
+    return [...document.querySelectorAll<HTMLElement>(".r .p>span")].map((words) =>
+      getComputedStyle(words).visibility === "visible" ? words.textContent : "nothing",
+    );
+  });
+  expect(read).toEqual(guests.map(() => "March 12, 2027"));
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  await expect.poll(() => days.count()).toBeLessThanOrEqual(200);
+  await expectRead(days.first(), "March 12, 2027");
+});
+
 always("code can ask for something else meanwhile", async (page) => {
   await set(page, { asks: "Any day in March" });
   await expectRead(start(page), "Any day in March (hint)");

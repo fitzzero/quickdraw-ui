@@ -5,12 +5,17 @@ import { type Part, typedIn } from "#engine/given";
 import type { Cell } from "#engine/page";
 import { colorIn, HINTS, ITS_OWN, NO_COLOR, OUR, OWNS, TYPED } from "#twin/picked";
 import { hintIn } from "#twin/says";
+import { focusFirst } from "#web/focus";
+import { SOON, Waiting } from "#web/waiting";
 
 /** What one can read there, the longest words first, and as what: that's the `data-reads` of its element. */
 export interface Ways {
   readonly as: string;
   readonly ways: readonly string[];
 }
+
+/** So many days and times can come at once, and nobody has to wait for them. Hardly any form has more. */
+const MANY = 6;
 
 export class Picked {
   private readonly all = new Set<Element>();
@@ -20,13 +25,61 @@ export class Picked {
   private readonly told = new WeakMap<Element, string>();
   /** All that their words come from, and how much room there was for them. */
   private seen = new WeakMap<Element, string>();
+  /** What each of them is for a browser. */
+  private readonly kinds = new WeakMap<Element, Picks>();
+  /** These have just come. As a page that runs writes them, they are only fields for words, and so are those that wait. */
+  private readonly bare: HTMLInputElement[] = [];
+  private readonly waiting = new Waiting<HTMLInputElement>((field) => this.complete(field));
+  /** So many have come lately, and when the last of them did. */
+  private lately = { many: 0, last: 0 };
 
   has(field: unknown): field is HTMLInputElement {
     return this.all.has(field as Element);
   }
-  begin(field: Element): void {
+  /** There is a new one. `isShown`: on a page that somebody sees. */
+  begin(field: HTMLInputElement, picks: Picks, isShown: boolean): void {
     this.all.add(field);
-    this.anew.add(field as HTMLInputElement);
+    this.anew.add(field);
+    this.kinds.set(field, picks);
+    if (isShown) {
+      this.bare.push(field);
+    } else {
+      this.complete(field);
+    }
+  }
+  /**
+   * All that are new have come. Now they get what the browser has for a day or a time. Firefox takes two milliseconds for each of them,
+   * longer than for all else in a row. So where many come at once, they wait for it. One reads the same on them meanwhile.
+   */
+  come(): void {
+    // A build has written what they are, and so it is with a color.
+    const all = this.bare.splice(0).filter(isBare);
+    if (all.length === 0) {
+      return;
+    }
+    const { many, last } = this.lately;
+    const now = performance.now();
+    this.lately = { many: (now - last < SOON ? many : 0) + all.length, last: now };
+    for (const field of all) {
+      if (this.lately.many > MANY) {
+        field.value = takenFor(this.kinds.get(field) as Picks, field.value);
+        this.waiting.add(field);
+      } else {
+        this.complete(field);
+      }
+    }
+  }
+  private complete(field: HTMLInputElement): void {
+    // With another drawing, it can have become something else meanwhile.
+    if (isBare(field)) {
+      const hasFocus = field.matches(":focus");
+      field.type = this.kinds.get(field) as Picks;
+      if (hasFocus) {
+        // Otherwise, Safari would lead nobody to the first part of a day, and no key would do anything.
+        field.blur();
+        focusFirst([field]);
+      }
+    }
   }
   /** All that are still on the page. */
   on(root: Element): readonly HTMLInputElement[] {
@@ -54,7 +107,7 @@ export class Picked {
       ? { as: `${OUR} ${HINTS}`, ways: [hint] }
       : isHalf
         ? { as: `${OUR} ${HINTS} ${OWNS}`, ways: [""] }
-        : { as: OUR, ways: waysToSay(field) };
+        : { as: OUR, ways: waysToSay(cell.picks, value) };
   }
   /** Another font has come, so nothing counts any more that somebody has measured. */
   forget(): void {
@@ -93,9 +146,12 @@ export class Picked {
   /** Opens what the device has for a day or a time. A color does so by itself. Says whether it's open now: not where nobody can choose. */
   open(field: unknown): boolean {
     try {
-      if (this.has(field) && field.matches(TYPED)) {
-        field.showPicker();
-        return true;
+      if (this.has(field)) {
+        this.waiting.end(field);
+        if (field.matches(TYPED)) {
+          field.showPicker();
+          return true;
+        }
       }
     } catch {
       // One can still type there.
@@ -104,6 +160,8 @@ export class Picked {
   }
 }
 
+/** Whether it's only a field for words yet. */
+const isBare = (field: Element): boolean => !field.hasAttribute("type");
 /** What lies on its element, and whether that's the hint. */
 export const readOn = (field: Element): HTMLElement => field.nextElementSibling as HTMLElement;
 export const readsHint = (field: Element): boolean => field.matches(`[data-reads~=${HINTS}]`);
@@ -125,15 +183,15 @@ const dayWith = (month: "long" | "short" | "numeric"): Intl.DateTimeFormat =>
 /** The same day in fewer and fewer letters. Its year always has all digits, or one couldn't tell which of three numbers it is. */
 let days: readonly Intl.DateTimeFormat[] | undefined;
 let time: Intl.DateTimeFormat | undefined;
-function waysToSay({ type, value }: HTMLInputElement): readonly string[] {
-  const moment = new Date(type === "date" ? `${value}T00:00Z` : `1970-01-01T${value}Z`);
+function waysToSay(picks: Picks | undefined, value: string): readonly string[] {
+  const moment = new Date(picks === "date" ? `${value}T00:00Z` : `1970-01-01T${value}Z`);
   // A color, or a year with more than four digits.
   if (Number.isNaN(moment.getTime())) {
     return [value];
   }
   days ??= [dayWith("long"), dayWith("short"), dayWith("numeric")];
   time ??= new Intl.DateTimeFormat(undefined, { timeStyle: "short", ...UTC });
-  return (type === "date" ? days : [time]).map((one) => one.format(moment));
+  return (picks === "date" ? days : [time]).map((one) => one.format(moment));
 }
 
 const asked: Partial<Record<Picks, HTMLInputElement>> = {};
