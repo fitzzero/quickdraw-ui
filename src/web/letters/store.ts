@@ -40,8 +40,9 @@ export interface Want {
   readonly px: number;
   readonly phase: number;
   readonly exactAt: number;
-  readonly priority: 0 | 1 | 2;
-  readonly neededPx: number;
+  /** 0: needed in this picture, 1: soon, 2: some day. */
+  priority: 0 | 1 | 2;
+  neededPx: number;
 }
 
 interface RowBatch {
