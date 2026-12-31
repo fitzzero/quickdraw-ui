@@ -1,8 +1,11 @@
 // Decision-tree exploration over device-kept values (`keeps`) and `here.isDark`. Only keys actually read on an execution path split that
 // path, and sibling branches that end with the same value collapse back into one.
+import type { Skin } from "#skin/skin";
+import type { Sheet } from "#twin/sheets";
 import type { ChoiceWhen } from "#web/early";
 import type { Values } from "#web/pages/address";
 import type { KeepsMap } from "#web/pages/device";
+import type { Loose } from "#web/pages/visit";
 
 export const HERE_KEY = "here";
 const MAX_BRANCHES = 256;
@@ -205,3 +208,107 @@ export const predicateKey = (fixed: ReadonlyMap<string, unknown>, initial: Value
         k === HERE_KEY ? fixed.get(k) : Object.is(fixed.get(k), initial[k]) ? null : fixed.get(k),
       ]),
   );
+
+export type FontPair = readonly [family: string, url: string];
+export interface StaticPreloads {
+  readonly lookFile?: string | undefined;
+  readonly fonts: readonly string[];
+}
+export interface ResolvedSkinInfo {
+  readonly skin: Skin;
+  readonly lookFile: string | undefined;
+  readonly fonts: readonly FontPair[];
+}
+export interface VisitSample<F> {
+  readonly seenPage: Loose;
+  readonly filled: F;
+  readonly title: string | undefined;
+}
+export interface WidthSample<F> {
+  readonly wide: number;
+  readonly visits: readonly Branch<VisitSample<F>>[];
+  readonly skinsByPage: ReadonlyMap<Loose, readonly Branch<ResolvedSkinInfo>[]>;
+}
+
+function sheetRule({ rules, when }: Sheet): string {
+  if (when === undefined) {
+    return rules;
+  }
+  const query = `${when === "day" ? "not all and " : ""}(prefers-color-scheme:dark)`;
+  return `@media ${query}{\n${rules}\n}`;
+}
+export const splitCss = (
+  sheets: readonly Sheet[],
+): { readonly sizeCss: string; readonly colorCss: string } => ({
+  sizeCss: sheets
+    .filter((one) => !one.isColors)
+    .map(sheetRule)
+    .join("\n"),
+  colorCss: sheets
+    .filter((one) => Boolean(one.isColors))
+    .map(sheetRule)
+    .join("\n"),
+});
+
+export function mergedInlineSheets(
+  daySheets: readonly Sheet[],
+  nightSheets: readonly Sheet[],
+): readonly Sheet[] {
+  const dayActive = daySheets.filter((s) => s.when !== "night");
+  const nightActive = nightSheets.filter((s) => s.when !== "day");
+  const usedNight = new Set<number>();
+  const out: Sheet[] = [];
+  for (const day of dayActive) {
+    const sharedIdx = nightActive.findIndex(
+      (night, idx) =>
+        !usedNight.has(idx) &&
+        Boolean(night.isColors) === Boolean(day.isColors) &&
+        night.rules === day.rules,
+    );
+    if (sharedIdx >= 0) {
+      usedNight.add(sharedIdx);
+      out.push({ rules: day.rules, ...(day.isColors && { isColors: true }) });
+    } else {
+      out.push({ rules: day.rules, when: "day", ...(day.isColors && { isColors: true }) });
+    }
+  }
+  nightActive.forEach((night, idx) => {
+    if (!usedNight.has(idx)) {
+      out.push({ rules: night.rules, when: "night", ...(night.isColors && { isColors: true }) });
+    }
+  });
+  return out;
+}
+
+export function findDefaultIn<F>(
+  data: WidthSample<F>,
+  initial: Values,
+  isDark: boolean,
+): { readonly visit: VisitSample<F>; readonly skinInfo: ResolvedSkinInfo } {
+  const v = data.visits.find((b) => matchesDefault(b.fixed, initial, isDark)) ?? data.visits[0];
+  const skins = v ? (data.skinsByPage.get(v.value.seenPage) ?? []) : [];
+  const s = skins.find((b) => matchesDefault(b.fixed, initial, isDark)) ?? skins[0];
+  if (!v || !s) {
+    throw new Error("Missing default branch");
+  }
+  return { visit: v.value, skinInfo: s.value };
+}
+
+export function staticPreloadsFor<F>(
+  activeWidths: readonly WidthSample<F>[],
+  day0Info: ResolvedSkinInfo,
+  unchosenDarkSplits: boolean,
+): StaticPreloads | undefined {
+  const preloadSigs = new Set<string>();
+  for (const data of activeWidths) {
+    for (const branches of data.skinsByPage.values()) {
+      for (const b of branches) {
+        preloadSigs.add(JSON.stringify([b.value.lookFile ?? "", b.value.fonts]));
+      }
+    }
+  }
+  const hasAny = Boolean(day0Info.lookFile || day0Info.fonts.length > 0);
+  return preloadSigs.size <= 1 && !unchosenDarkSplits && hasAny
+    ? { lookFile: day0Info.lookFile, fonts: day0Info.fonts.map(([, url]) => url) }
+    : undefined;
+}
