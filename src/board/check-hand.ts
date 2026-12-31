@@ -61,6 +61,7 @@ const HAND_CHECKS: {
   readonly [K in keyof Required<Hand>]: (value: unknown) => string | undefined;
 } = {
   at: (v) => checkPoint("hand.at", v),
+  on: (v) => checkAddress("hand.on", v, true),
   box: (v) => checkAddress("hand.box", v),
   does: (v) => (typeof v === "string" ? undefined : "hand.does must be a word"),
   draft: checkDraft,

@@ -192,6 +192,149 @@ it("hears from a hand whether it's on a page or on its name, wherever that page 
   }
 });
 
+/** Ada and Ben at the same board, each looking from a side of their own. */
+function twoAt(text: string, places: Parameters<typeof surfaceWith>[1]) {
+  const [ada, ben] = [new Ada(surfaceWith(text, places)), surfaceWith(text, places)];
+  return {
+    ada,
+    ben,
+    look: (hers: Turn, his: Turn): void => {
+      for (const [surface, turn] of [
+        [ada.surface, hers],
+        [ben, his],
+      ] as const) {
+        surface.view = { x: 550, y: 150, zoom: 0.6 };
+        surface.turnTo(turn, true);
+      }
+    },
+    /** Her mouse goes there, and her own hand finds out what is below it. */
+    goTo: (at: Point): Hand => {
+      const { surface } = ada;
+      showBelow(find(at, MOUSE, surface, deskOf(surface)), surface);
+      const { hovered, isByName, sign, turning } = surface;
+      ada.move(at, { hovered, isByName, sign, turning });
+      return ada.now ?? {};
+    },
+  };
+}
+const SIDES = TURNS.slice(1);
+const isNear = (one: Point, two: Point, by = 1): boolean =>
+  Math.hypot(one[0] - two[0], one[1] - two[1]) < by;
+
+it("says that a mouse is on the empty board where a floating or turned page would lie flat", () => {
+  const { ada, ben, look, goTo } = twoAt(TEXT, PLACES);
+  for (const page of ["Tip", "Deep", "Map"]) {
+    let [found, jumps] = [0, 0];
+    for (const [hers, his] of SIDES.flatMap((one) => SIDES.map((two) => [one, two] as const))) {
+      look(hers, his);
+      const { x, y, wide, high } = seenRect(ada.surface, page) as Rect;
+      for (let k = 0; k < 100; k++) {
+        const ground: Point = [
+          x + (wide * ((k % 10) + 0.5)) / 10,
+          y + high * (Math.floor(k / 10) / 10 + 0.05),
+        ];
+        const { at = [0, 0], on } = goTo(ada.surface.seen(ground, 0));
+        // Something else can stand in front of the board there.
+        if (ada.surface.hovered === undefined) {
+          found++;
+          const where = `${ground.join()} below ${page}, from ${hers.join()} and ${his.join()}`;
+          expect(on, where).toBe("");
+          expect(isNear(at, ground), where).toBe(true);
+          expect(isNear(pointSeen(ben, at, on), ben.seen(ground, 0)), where).toBe(true);
+          // Without that, it's on the page.
+          jumps += +!isNear(pointSeen(ben, at), ben.seen(ground, 0), 20);
+        }
+      }
+    }
+    expect(found, page).toBeGreaterThan(50);
+    expect(jumps, page).toBeGreaterThan(found / 2);
+  }
+});
+
+it("says that a mouse is on a box also where another one floats in front of that", () => {
+  const { ada, ben, look, goTo } = twoAt(
+    "Base: 300 x 300\n  Card: 60 high\n  Modal: 200 x 120, 250 in front of Card\n",
+    { Base: [400, 0] },
+  );
+  let found = 0;
+  for (const [hers, his] of SIDES.flatMap((one) => SIDES.map((two) => [one, two] as const))) {
+    look(hers, his);
+    const { x, y, wide, high } = seenRect(ada.surface, "Base.Modal") as Rect;
+    for (let k = 0; k < 100; k++) {
+      const point: Point = [
+        x + (wide * ((k % 10) + 0.5)) / 10,
+        y + high * (Math.floor(k / 10) / 10 + 0.05),
+      ];
+      const { at = [0, 0], on } = goTo(ada.surface.seen(point, faceOf(ada.surface, "Base")));
+      if (ada.surface.hovered === "Base") {
+        found++;
+        expect(on).toBe("Base");
+        const seen = pointSeen(ben, at, on);
+        expect(isNear(seen, ben.seen(point, faceOf(ben, "Base")))).toBe(true);
+        expect(isNear(seen, pointSeen(ben, at), 20)).toBe(false);
+      }
+    }
+  }
+  expect(found).toBeGreaterThan(50);
+});
+
+it("says nothing of what is below a hand that pulls or makes something at the front", () => {
+  const ada = new Ada(surfaceWith(TEXT, PLACES));
+  const { surface } = ada;
+  const { x, y } = seenRect(surface, "Tip") as Rect;
+  const at: Point = [x + 150, y + 150];
+  // Then it hovers over nothing. So whoever looks from the side sees it on the page that lies there.
+  ada.move(surface.seen(at));
+  expect(ada.now).toEqual({ at, does: "looks" });
+  surface.turnTo(SIDES[0] ?? FRONT, true);
+  expect(pointSeen(surface, at)).toEqual(surface.seen(at, faceOf(surface, "Tip")));
+  surface.turnTo(FRONT, true);
+  for (const [below, on] of [
+    [{ hovered: "Tip.In" }, "Tip.In"],
+    [{ sign: "Tip.In" }, "Tip.In"],
+    [{ turning: { path: "Tip.In", to: "empty" } }, "Tip.In"],
+    [{ hovered: "Tip", isByName: true }, ""],
+    [{ turning: { path: "Tip", to: "empty" } }, ""],
+    [{ hovered: "Tip -> Base" }, ""],
+    [{ hovered: '"one' }, ""],
+  ] as const) {
+    ada.move(surface.seen(at), below);
+    expect(ada.now?.on, JSON.stringify(below)).toBe(on);
+  }
+});
+
+it("is on whatever lies there when one doesn't see the box, as in another state", () => {
+  const surface = surfaceWith(
+    "Home: 300 x 300\n  Full: 90 high, only in full\n  None: 90 high, only in empty\n",
+    { Home: [400, 0] },
+  );
+  surface.turnTo(SIDES[0] ?? FRONT, true);
+  const { x, y } = seenRect(surface, "Home.Full") as Rect;
+  const at: Point = [x + 20, y + 20];
+  const onFull = pointSeen(surface, at, "Home.Full");
+  expect(onFull).toEqual(surface.seen(at, faceOf(surface, "Home.Full")));
+  expect(onFull).not.toEqual(surface.seen(at, 0));
+  for (const on of ["Home.None", "Home.Gone", "Gone"]) {
+    expect(pointSeen(surface, at, on), on).toEqual(onFull);
+  }
+});
+
+it("goes to a turned page without a detour", () => {
+  const surface = surfaceWith(TEXT, PLACES);
+  surface.view = { x: 550, y: 150, zoom: 0.6 };
+  for (const turn of SIDES) {
+    surface.turnTo(turn, true);
+    const { x, y } = seenRect(surface, "Map") as Rect;
+    const [far, near]: readonly [Point, Point] = [
+      [x - 250, y + 100],
+      [x - 10, y + 100],
+    ];
+    const level = faceOf(surface, "Map");
+    expect(pointSeen(surface, far, "Map")).toEqual(pointSeen(surface, far));
+    expect(pointSeen(surface, near, "Map")).toEqual(surface.seen(near, level));
+  }
+});
+
 it("points at nothing once the board has turned below a mouse that nobody moves", () => {
   const ada = new Ada(surfaceWith(TEXT, PLACES));
   const { surface } = ada;

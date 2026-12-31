@@ -128,6 +128,11 @@ export interface Start {
 /** What a hand is doing right now. Nobody keeps it. A hand with nothing in it (`{}`) means that this page has gone. */
 export interface Hand {
   readonly at?: readonly [x: number, y: number];
+  /**
+   * On which box `at` is, or "" for the board itself: from the side, one sees that beside a page that floats. Without it,
+   * nobody knows, or the page is older than this.
+   */
+  readonly on?: string;
   readonly box?: string;
   readonly does?: "draws" | "carries" | "types" | "looks" | "thinks" | "waits";
   readonly draft?: readonly [x: number, y: number, wide: number, high: number];

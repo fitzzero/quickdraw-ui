@@ -1,0 +1,1 @@
+- **From the side of a board, somebody's pointer is on what their mouse is on.** Below a page that floats or stands turned, one also sees the empty board, and a mouse there was shown to others on that page, far away from where it was. Now their hand says which box it is on, or that it's on the board itself. An older server or page passes over that, and shows it as before.
