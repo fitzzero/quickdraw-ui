@@ -316,7 +316,7 @@ export class GlyphPlanner {
     isNativeZoom: boolean,
   ): void {
     const glyph = this.letters.glyphs[glyphId] as Glyph;
-    if (glyph.isColor && !isNativeZoom) {
+    if (!this.canBeExact(glyph, wantPx, isNativeZoom)) {
       this.queueStepOf(line, glyph, wantPx);
       return;
     }
@@ -360,6 +360,14 @@ export class GlyphPlanner {
       priority: 0,
       neededPx: wantPx,
     });
+  }
+
+  /**
+   * Whether a letter can have a picture of exactly this size. Where no sheet has room for that, a smaller picture would never
+   * count as this size, and we would ask for it without end.
+   */
+  private canBeExact(glyph: Glyph, wantPx: number, isNativeZoom: boolean): boolean {
+    return (!glyph.isColor || isNativeZoom) && this.store.largestPx(glyph, wantPx) >= wantPx - 0.05;
   }
 
   /**

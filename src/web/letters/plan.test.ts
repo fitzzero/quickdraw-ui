@@ -94,7 +94,7 @@ function boardWith(words: string) {
     const there = new Set(kept.values());
     return scales.flatMap(seen).filter((one) => !there.has(one));
   };
-  return { ask, paint, seen, missing, planner };
+  return { ask, paint, seen, missing, planner, store };
 }
 
 describe("letters of a board in several sizes at once", () => {
@@ -201,6 +201,34 @@ describe("letters of a board in several sizes at once", () => {
       paint([2]);
       expect(paint([0.4]).map(({ px }) => px)).toEqual([8]);
       expect(paint([0.4])).toEqual([]);
+    });
+  });
+
+  describe("a letter too large for a sheet", () => {
+    // 18 pixels of ink for a letter of 18, and a sheet has room for 696.
+    const huge = 39;
+
+    it("gets a step at once, takes no place, and then nothing is left to do", () => {
+      const { paint, store } = boardWith("e");
+      paint([0.4, 0.8, 1.2, 1.6]);
+      const { epoch } = store.atlas;
+      expect(paint([huge]).map(({ rung }) => rung)).toEqual([RUNGS - 1]);
+      for (let k = 0; k < 6; k++) {
+        expect(paint([huge])).toEqual([]);
+      }
+      expect(store.atlas.epoch).toBe(epoch);
+      expect(paint([0.4, 0.8, 1.2, 1.6])).toEqual([]);
+    });
+
+    it("comes to an end, also with too little time for all of them in one picture", () => {
+      const { ask, store } = boardWith("abcdefgh");
+      let pictures = 0;
+      while (ask([huge]).length > 0 && pictures < 40) {
+        store.work(0, "e1");
+        pictures++;
+      }
+      expect(pictures).toBeLessThanOrEqual(8);
+      expect(ask([huge])).toEqual([]);
     });
   });
 
