@@ -87,11 +87,11 @@ test("arrows and the small words for states do from each side what they do from 
       await board.press(middle(await board.where(says)));
       expect(await board.isShown(box), `${says} from ${face}`).toBe(true);
     }
-    // That of a box stands on its edge. On a table it would be in the way, and there it's the box.
+    // That of a box stands on its edge. On a table it would be in the way, and a press there takes the box that one sees.
     await board.press(state);
     expect(await board.isShown("Home.List.Hint"), `from ${face}`).toBe(face !== 4);
     if (face === 4) {
-      await expect(board.button("Name: List")).toBeVisible();
+      await expect(board.bar("Selected")).toBeVisible();
     } else {
       await board.press(middle(await board.where("Home.List: filled")));
       expect(await board.isShown("Home.List.Row")).toBe(true);

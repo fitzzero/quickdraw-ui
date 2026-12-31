@@ -3,7 +3,6 @@ import { cornersOf } from "#board/keep";
 import { rectOf } from "#board/lay";
 import { holds, type Point, type Rect, spanOf } from "#board/rect";
 import { heightsNow } from "#web/board/seen";
-import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
 /** How high above the board one sees the upper face of a box. */
@@ -19,15 +18,15 @@ export function faceOf(surface: Surface, path = ""): number {
 /** How high whatever one sees at this point of the board is from the side: the highest box there, or the board itself. */
 export function heightAt(surface: Surface, at: Point): number {
   const sheet = surface.camera && surface.sheetAt(at);
-  return sheet ? heightOn(sheet, [at[0] - sheet.at[0], at[1] - sheet.at[1]]) : 0;
-}
-/** The same for a point of a page. */
-export function heightOn(sheet: Sheet, point: Point): number {
+  if (!sheet) {
+    return 0;
+  }
   const { foot, thick } = heightsNow(sheet);
-  const { page, part } = sheet.laid;
-  return page.cells.reduce((highest, { at, isBare }) => {
-    const isThere = !isBare && part.isThere[at] && holds(rectOf(part, at), point);
-    return isThere ? Math.max(highest, (foot[at] ?? 0) + (thick[at] ?? 0)) : highest;
+  const { goal, part } = sheet.glide;
+  const point: Point = [at[0] - sheet.at[0], at[1] - sheet.at[1]];
+  return goal.page.cells.reduce((highest, { at: k, isBare }) => {
+    const isThere = !isBare && part.isThere[k] && holds(rectOf(part, k), point);
+    return isThere ? Math.max(highest, (foot[k] ?? 0) + (thick[k] ?? 0)) : highest;
   }, 0);
 }
 /**
