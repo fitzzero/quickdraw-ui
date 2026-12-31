@@ -1,12 +1,20 @@
-// What an app says about itself: which addresses it has, which color lies around its pages, and what each of them is called. Only its own
-// code knows that, so it runs here once.
-import { basename, join, resolve } from "node:path";
+// What an app says about itself: which addresses it has, which color lies around its pages, and what each of them is called and shows. Only
+// its own code knows that, so it runs here once.
+import { basename, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Plugin } from "esbuild";
-import { DEVELOPS, type Esbuild, lineFor, Mistake, OPTIONS, type Values } from "#node/esbuild";
-import type { Ground } from "#node/html";
+import {
+  DEVELOPS,
+  type Esbuild,
+  FILE,
+  lineFor,
+  Mistake,
+  OPTIONS,
+  type Values,
+} from "#node/esbuild";
 import { heardFrom, wrongIn } from "#node/thread";
-import type { Ahead } from "#web/pages/ahead";
+import type { Ahead, Unknown } from "#web/pages/ahead";
+import type { Ground } from "#web/pages/look";
 
 /** What an app says. */
 export interface Said {
@@ -16,11 +24,9 @@ export interface Said {
   readonly ground: Ground | undefined;
 }
 /** A page as nobody has opened it yet. */
-export interface OnePage extends Pick<Ahead, "path" | "file"> {
-  /** What stands in the browser's tab. */
-  readonly title: string | undefined;
-  /** Why nobody knows that without a browser. That's no mistake, only a title less. */
-  readonly wrong: Mistake | undefined;
+export interface OnePage extends Omit<Ahead, "unknown"> {
+  /** What nobody knows of it without a browser. That's no mistake, only less in its HTML. */
+  readonly unknown: readonly { readonly what: Unknown["what"]; readonly why: Mistake }[];
 }
 
 /** This package, as this very program has it: src/ or dist/. */
@@ -36,7 +42,7 @@ function asks(app: string, later: readonly string[] | undefined): string {
   return `
 import { app } from ${JSON.stringify(`./${app}`)};
 import { toldBy } from ${ours("web/pages/develops")};
-import { inDark, inLight } from ${ours("skin/skin")};
+import { groundOf } from ${ours("web/pages/look")};
 ${files ? `import { pagesAhead } from ${ours("web/pages/ahead")};` : ""}
 const told = toldBy.get(app);
 if (!told) throw new Error("there is no \`export const app = pages(...)\` in it");
@@ -44,9 +50,7 @@ const { ways, options: { skin, start } } = told;
 const here = { path: "/", from: undefined, wide: 0, goingTo: undefined };
 let ground;
 try {
-  const own = typeof skin === "function" ? skin({ ...start?.(), here }) : skin;
-  const colorOf = ({ paper }) => "#" + (paper.ground >>> 8).toString(16).padStart(6, "0");
-  ground = [inLight(own), inDark(own)].map(colorOf);
+  ground = groundOf(typeof skin === "function" ? skin({ ...start?.(), here }) : skin);
 } catch {}
 export const said = {
   ...{ paths: ways.map(({ path }) => path), ground },
@@ -63,6 +67,15 @@ const WITHOUT_LATER: Plugin = {
       kind === "dynamic-import" ? { path, external: true } : undefined,
     ),
 };
+/** What the code imports as a file has the address at which a browser finds it. So a page asks for the same picture before its script runs. */
+const withAddresses = (folder: string, files: Values): Plugin => ({
+  name: "the addresses of files",
+  setup: ({ onLoad }) =>
+    onLoad({ filter: FILE }, ({ path }) => {
+      const contents = files[relative(folder, path).replaceAll("\\", "/")];
+      return contents === undefined ? undefined : { contents, loader: "text" };
+    }),
+});
 
 /** What only a browser has. Without a file for it, newer versions of Node have an empty `localStorage`. */
 const ONLY_THERE =
@@ -75,22 +88,26 @@ function mistakeIn(folder: string, app: string, error: unknown): Mistake {
     : message;
   return new Mistake(why, file, line);
 }
-function onePage(folder: string, app: string, { path, file, tab }: Ahead): OnePage {
-  if ("says" in tab) {
-    return { path, file, title: tab.says, wrong: undefined };
-  }
-  const { message, file: where = file ?? app, line } = wrongIn(folder, tab.wrong);
-  return { path, file, title: undefined, wrong: new Mistake(message, where, line) };
-}
+const onePage = (folder: string, app: string, { unknown, ...page }: Ahead): OnePage => ({
+  ...page,
+  unknown: unknown.map(({ what, error }) => {
+    const { message, file = page.file ?? app, line } = wrongIn(folder, error);
+    return { what, why: new Mistake(message, file, line) };
+  }),
+});
 
 /** An app's folder, and what stands in its code in the place of each value of the environment. */
 export interface Asked {
   readonly esbuild: Esbuild;
   readonly folder: string;
   readonly define: Values;
+  /** Where a browser finds the files that the code imports, each by its own path. */
+  readonly files?: Values;
 }
+/** So long an app may take to say which pages it has, and then to draw all of them for each window, in milliseconds. */
+const [PATIENCE, PATIENCE_FOR_ALL] = [10_000, 60_000];
 async function ask(
-  { esbuild, folder, define }: Asked,
+  { esbuild, folder, define, files: addresses = {} }: Asked,
   app: string,
   later?: readonly string[],
 ): Promise<Said & { readonly pages: readonly Ahead[] }> {
@@ -105,14 +122,17 @@ async function ask(
       sourceRoot: pathToFileURL(join(folder, "said/")).href,
     },
     stdin: { contents: asks(app, later), resolveDir: folder, sourcefile: ASKS, loader: "js" },
-    plugins: later ? [] : [WITHOUT_LATER],
+    plugins: [withAddresses(folder, addresses), ...(later ? [] : [WITHOUT_LATER])],
   });
   const files = new Map(outputFiles.map(({ path, contents }) => [basename(path), contents]));
   const first = [...files].filter(([name]) => name === "stdin.mjs");
   const all = new Map([...first, ...files]);
-  return heardFrom<Said & { readonly pages: readonly Ahead[] }>(all).catch((error: unknown) => {
-    throw mistakeIn(folder, app, error);
-  });
+  const patience = later ? PATIENCE_FOR_ALL : PATIENCE;
+  return heardFrom<Said & { readonly pages: readonly Ahead[] }>(all, patience).catch(
+    (error: unknown) => {
+      throw mistakeIn(folder, app, error);
+    },
+  );
 }
 /** Which pages the app in this file has. It throws when there's a mistake in what runs before anybody goes to one. */
 export async function saidIn(asked: Asked, app: string): Promise<Said> {
@@ -128,17 +148,25 @@ export async function pagesIn(
   const { pages, ...said } = await ask(asked, app, later);
   return { ...said, pages: pages.map((page) => onePage(asked.folder, app, page)) };
 }
-/** One line for each reason why a page has no title. The same one can stand behind several, such as when it's in what all of them share. */
-export function untitledIn(pages: readonly OnePage[], app: string): readonly string[] {
-  const whys = new Map<string, readonly string[]>();
-  for (const { path = "nowhere", wrong } of pages) {
-    if (wrong) {
-      const why = lineFor(wrong, app);
-      whys.set(why, [...(whys.get(why) ?? []), path]);
+/** What an HTML is like without what nobody knows. */
+const WITHOUT: Readonly<Record<Unknown["what"], string>> = {
+  page: "is empty until its script runs",
+  tab: "has no title until its script runs",
+  about: "says nothing about the page",
+};
+/** One line for each reason. The same one can stand behind several pages, such as when it's in what all of them share. */
+export const unknownIn = (pages: readonly OnePage[], app: string): readonly string[] =>
+  Object.entries(WITHOUT).flatMap(([what, without]) => {
+    const whys = new Map<string, readonly string[]>();
+    for (const { path = "nowhere", unknown } of pages) {
+      const found = unknown.find((one) => one.what === what);
+      if (found) {
+        const why = lineFor(found.why, app);
+        whys.set(why, [...(whys.get(why) ?? []), path]);
+      }
     }
-  }
-  return [...whys].map(
-    ([why, paths]) =>
-      `${why}. So the HTML of ${paths.join(", ")} has no title until its script runs`,
-  );
-}
+    return Array.from(
+      whys,
+      ([why, paths]) => `${why}. So the HTML of ${paths.join(", ")} ${without}`,
+    );
+  });

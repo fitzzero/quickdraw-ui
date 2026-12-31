@@ -1,27 +1,33 @@
 // What stands in front of everything else in the HTML of a finished page: a policy, by which a browser only runs the app's own scripts, and
-// the lines that bring a page back that has come too early (src/web/again.ts).
+// two scripts of ours. One brings a page back that has come too early (src/web/again.ts), and the other one looks after its first picture
+// (src/web/first.ts).
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { type Esbuild, Mistake } from "#node/esbuild";
 
-/** Those lines, as small as they can be, because they stand in each HTML. */
-export async function againWith(esbuild: Esbuild): Promise<string> {
+/** One of them, as small as it can be, because it stands in each HTML. */
+async function linesOf(esbuild: Esbuild, name: "again" | "first"): Promise<string> {
   const { outputFiles } = await esbuild.build({
-    ...{ entryPoints: [resolve(import.meta.dirname, "../web/again")], bundle: true, write: false },
+    ...{ entryPoints: [resolve(import.meta.dirname, "../web", name)], bundle: true, write: false },
     ...{ format: "iife", target: "es2022", minify: true, logLevel: "silent" },
   });
   return (outputFiles[0]?.text ?? "").trim();
 }
+export const againWith = (esbuild: Esbuild): Promise<string> => linesOf(esbuild, "again");
+export const firstWith = (esbuild: Esbuild): Promise<string> => linesOf(esbuild, "first");
 
 /** Nothing in a remark counts. Everything else stays at its place. */
 export const withoutRemarks = (html: string): string =>
   html.replaceAll(/<!--[\s\S]*?-->/g, (remark) => " ".repeat(remark.length));
 /** What stands behind the name of an element, up to its ">". */
-const REST = `(?:[^>"']|"[^"]*"|'[^']*')*`;
+export const REST = `(?:[^>"']|"[^"]*"|'[^']*')*`;
 /** Each script, and each remark. Whichever begins first holds the other one, so a script keeps what looks like a remark in it. */
-const SCRIPTS = new RegExp(`<!--[\\s\\S]*?-->|<script\\b(${REST})>([\\s\\S]*?)</script\\s*>`, "gi");
+export const SCRIPTS = new RegExp(
+  `<!--[\\s\\S]*?-->|<script\\b(${REST})>([\\s\\S]*?)</script\\s*>`,
+  "gi",
+);
 /** The value of an attribute, with its signs around it or without. */
-function valueOf(name: string, rest: string): string | undefined {
+export function valueOf(name: string, rest: string): string | undefined {
   const found = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]*))`, "i").exec(rest);
   return found ? (found[1] ?? found[2] ?? found[3]) : undefined;
 }

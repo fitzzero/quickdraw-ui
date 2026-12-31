@@ -156,6 +156,9 @@ function standingOf(its: Loose): Standing {
       get tab() {
         return own.its.tab;
       },
+      get about() {
+        return own.its.about;
+      },
       get skin() {
         return own.its.skin;
       },
@@ -225,7 +228,7 @@ function rehearse(one: Standing, its: Loose, next: Map<Standing, Loose>): void {
   const now = nowOn(there.get(one));
   const shown = saying(() => {
     const all = { ...its.start?.(now, now), ...now };
-    for (const says of [its.tab, its.skin]) {
+    for (const says of [its.tab, its.about, its.skin]) {
       if (typeof says === "function") {
         says(all);
       }

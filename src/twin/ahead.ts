@@ -38,6 +38,9 @@ export function inLetters(page: Page, large: Page): string {
       }
     }
     const [big, around, { cells }] = others[k] ?? [cell, undefined, page];
+    for (const says of isRolling(cell) ? linesIn(cell, big) : []) {
+      add(insideOf(me, cell), says);
+    }
     // A row can't go on in a new line before its code comes. So a box only gets wider there when another one gives way.
     // In a table it does, with all of its column.
     const isInRow = around?.along === 0 && !around.lined && big.box.over === undefined;
@@ -88,6 +91,31 @@ const wideIn = (cell: Cell, big: Cell): readonly string[] => [
   ...sizeIn(cell, 0, big.size[0]),
   ...(big.over && cell.size[0] >= 0 ? [`max-width:${mostAcross(big, 0)}`] : []),
 ];
-/** A menu at its button has a rule of its own, and a field for many lines more than one number. */
-const highIn = (cell: Cell, big: Cell): readonly string[] =>
-  cell.stands || isRolling(cell) ? [] : sizeIn(cell, 1, big.tall ?? big.size[1]);
+/** A menu at its button has a rule of its own. */
+function highIn(cell: Cell, big: Cell): readonly string[] {
+  const { stands, box, look } = cell;
+  const { lines, high, rest } = box;
+  if (stands) {
+    return [];
+  }
+  if (typeof lines !== "number" || !isRolling(cell) || high !== undefined || rest) {
+    return sizeIn(cell, 1, big.tall ?? big.size[1]);
+  }
+  // A field that is always so many lines high.
+  const line = whole(look.words.line);
+  return [sizeRule(cell, 1, `calc(${lines}*${line} + 2*${aboveLines(cell, big, line)})`)];
+}
+/**
+ * The room above the lines of such a field, where each of them is so high. It's as much as above the only line of another field
+ * (`forLong` in src/engine/lines.ts). So larger letters leave less of it, down to what the look says.
+ */
+const aboveLines = ({ look: { high } }: Cell, big: Cell, line: string): string =>
+  `max(${big.look.padY}px,(${high}px - ${line})/2)`;
+function linesIn(cell: Cell, big: Cell): readonly string[] {
+  const { upTo } = cell;
+  const room = aboveLines(cell, big, "1lh");
+  return [
+    ...(cell.look.padY === big.look.padY ? [] : [`padding-block:${room}`]),
+    ...(upTo === undefined ? [] : [`max-height:calc(${upTo}lh + 2*${room})`]),
+  ];
+}

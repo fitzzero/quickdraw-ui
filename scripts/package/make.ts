@@ -18,8 +18,11 @@ export interface Manifest {
 const OURS = ["private", "files", "scripts", "devDependencies", "engines", "packageManager"];
 /** These run in Node: the program behind `bin`, which nobody imports, and what an app's own server takes. */
 const [PROGRAM, SERVER] = ["src/node/program.ts", "src/node/index.ts"];
-/** Nobody imports these either. The program puts the first two into a page, and asks an app with the third one. */
-const PUT_IN = ["src/web/develop/changes.ts", "src/web/again.ts", "src/web/pages/ahead.ts"];
+/** Nobody imports these either. The program puts the first ones into a page, and asks an app with the last one. */
+const PUT_IN = [
+  ...["src/web/develop/changes.ts", "src/web/again.ts", "src/web/first.ts"],
+  "src/web/pages/ahead.ts",
+];
 /** npm shows the README on its own page, and has no pictures there. */
 const PICTURES = "https://raw.githubusercontent.com/fitzzero/quickdraw-ui/main/docs/pictures/";
 

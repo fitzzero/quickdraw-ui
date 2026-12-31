@@ -1,5 +1,15 @@
 import { expect, it } from "vitest";
-import { inSite, pathWith, searchWith, wayOf, waysOf, wordsIn } from "#web/pages/address";
+import {
+  inSite,
+  lacksWord,
+  nowAhead,
+  openIn,
+  pathWith,
+  searchWith,
+  wayOf,
+  waysOf,
+  wordsIn,
+} from "#web/pages/address";
 
 const at = (address: string): URL => new URL(address, "https://dinner.test");
 /** The words of the first way that fits, with that way. */
@@ -64,4 +74,27 @@ it("nobody writes an address in another way that says the same already", () => {
   const theirs = "?find=a%20b&token=a/b=&empty=";
   expect(searchWith(wayOf("/", "all"), {}, theirs)).toBe(theirs);
   expect(searchWith(wayOf("/?find", "all"), { find: "a b" }, theirs)).toBe(theirs);
+});
+it("before anybody has opened a page, each word of its address is its own name", () => {
+  const way = wayOf("/dish/[id]/[board-id]?picture&from", undefined);
+  expect(nowAhead(way, { me: "Ada" })).toEqual({
+    ...{ me: "Ada", id: "[id]", "board-id": "[board-id]" },
+    ...{ picture: undefined, from: undefined },
+    // As `app.to` writes it, because a page compares the two.
+    here: { path: "/dish/%5Bid%5D/%5Bboard-id%5D", from: undefined, wide: 0, goingTo: undefined },
+  });
+  expect(nowAhead(wayOf("/", undefined), {}, 900)).toEqual({
+    here: { path: "/", from: undefined, wide: 900, goingTo: undefined },
+  });
+  // No page has the address of the one that stands at all others. So it's called like its file.
+  expect(nowAhead(wayOf("", undefined), {})).toMatchObject({ here: { path: "/404" } });
+});
+it("one sees whether such a name still stands somewhere, as somebody reads it or in a link", () => {
+  expect(openIn("/dish/[id]/[board-id]/edit")).toEqual(["id", "board-id"]);
+  expect(openIn("/about")).toEqual([]);
+  for (const text of ["Dish [id]", `<a href="/dish/%5Bid%5D/edit">`, "[board-id]"]) {
+    expect(lacksWord(text, "/dish/[id]/[board-id]"), text).toBe(true);
+    expect(lacksWord(text, "/about"), text).toBe(false);
+  }
+  expect(lacksWord("Dish id [1]", "/dish/[id]")).toBe(false);
 });

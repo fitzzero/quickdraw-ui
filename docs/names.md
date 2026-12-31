@@ -268,6 +268,7 @@ What an app can import, and through which door. The door is what stands behind t
 /web/lab    LabSkin         type
 /web/lab    openLab         function
 /web/lab    OpenLab         type
+/web/pages  About           type
 /web/pages  Now             type
 /web/pages  Page            type
 /web/pages  pages           function

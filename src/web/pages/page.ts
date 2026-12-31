@@ -42,6 +42,29 @@ type LeadsTo<Address extends string, Path extends string> = Leads<
   Address extends unknown ? (PathOf<Address> extends Path ? Address : never) : never
 >;
 
+// --- what a page is about
+
+/** What stands behind a name of schema.org: a word, a number, another thing, or several of these. */
+type Said = string | number | boolean | null | undefined | Thing | readonly Said[];
+interface Thing {
+  readonly [name: string]: Said;
+}
+/** Something in the words of schema.org: `{ "@type": "Recipe", name: "Soup" }`. */
+export interface Fact extends Thing {
+  readonly "@type": string | readonly string[];
+}
+/** What a search engine reads, and whoever shows a link to a page. On the page itself, nobody sees any of it. */
+export interface About {
+  /** One sentence or two. */
+  readonly says?: string | undefined;
+  /** The picture beside a link: "/soup.png" out of `public`, or a whole address. */
+  readonly picture?: string | undefined;
+  /** What one finds on the page. A search can show more of that than its words. */
+  readonly is?: Fact | readonly Fact[] | undefined;
+  /** No search shows this page. That's all it does: who may see what is on it, your server says. */
+  readonly isPrivate?: boolean | undefined;
+}
+
 // --- a page
 
 type Nothing = Readonly<Record<never, never>>;
@@ -75,6 +98,15 @@ declare const needs: unique symbol;
 interface Told<App extends object, Address extends string, State extends object> {
   /** What stands in the browser's tab. */
   readonly tab: string | Own<[now: All<App, Address, State>], string>;
+  /**
+   * What the page is about, as one sentence or with more. `quickdraw-ui build` writes that into its HTML, so it follows from what is true
+   * before anybody has opened the page.
+   */
+  readonly about?:
+    | string
+    | About
+    | Own<[now: All<App, Address, State>], string | About | undefined>
+    | undefined;
   /** A look of its own. Without it, the page has the one of the app. */
   readonly skin?: Skin | ((now: Now<App>) => Skin) | undefined;
   /**

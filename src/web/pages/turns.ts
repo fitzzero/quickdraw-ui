@@ -2,14 +2,22 @@
 // is kept for whoever comes back.
 import type { Setter } from "#engine/screen";
 import type { Skin } from "#skin/skin";
-import { inSite, pathWith, searchWith, type Values, type Way, wordsIn } from "#web/pages/address";
+import {
+  inSite,
+  nowAhead,
+  pathWith,
+  searchWith,
+  type Values,
+  type Way,
+  wordsIn,
+} from "#web/pages/address";
 import { type Around, aroundWith, type Here, type On } from "#web/pages/around";
 import type { Entry } from "#web/pages/code";
 import { type Entries, entriesWith } from "#web/pages/entries";
 import type { Coming } from "#web/pages/kept";
 import { newNewest } from "#web/pages/newest";
-import { type How, looksWith, type Stage, stageIn } from "#web/pages/stage";
-import { type Loose, type Visit, visitOf } from "#web/pages/visit";
+import { fromHtml, type How, looksWith, type Stage, stageIn } from "#web/pages/stage";
+import { type Loose, NOBODY, type Visit, visitOf } from "#web/pages/visit";
 
 export interface Options {
   readonly nowhere: Entry;
@@ -28,6 +36,7 @@ export interface Turns {
   readonly open: (way: Way<Entry>, page: Loose, address: URL, coming: Coming) => void;
   readonly close: () => void;
 }
+type At = Pick<Here, "path" | "from">;
 /** As `to` writes it, so an app can compare the two. Where no page is, nobody knows better than the browser. */
 const pathOf = (way: Way<Entry>, words: Values, { pathname }: URL): string =>
   pathWith(way, words) || inSite(pathname).replace(/(.)\/+$/, "$1");
@@ -39,7 +48,10 @@ function sharing(addressNow: () => string): () => void {
     const address = addressNow();
     if (address !== line) {
       line = address;
-      document.querySelector("link[rel=canonical]")?.setAttribute("href", address);
+      const link = document.querySelector("link[rel=canonical]");
+      // A build says where the app stands, for whoever reads the HTML elsewhere.
+      const [site = ""] = /^https?:\/\/[^/?#]+/i.exec(link?.getAttribute("href") ?? "") ?? [];
+      link?.setAttribute("href", site + address);
     }
   };
 }
@@ -76,7 +88,7 @@ export function turnsIn(
     },
   };
   /** Somebody comes to a page. What is true on the one before is kept first, because that can be the same page. */
-  const comeTo = (page: Loose, words: Values, at: Pick<Here, "path" | "from">): Visit => {
+  const comeTo = (next: Way<Entry>, page: Loose, words: Values, at: At): Visit => {
     const { here } = around.now();
     if (visit) {
       befores(here.path, visit.now());
@@ -84,7 +96,9 @@ export function turnsIn(
     // A build may have written the first page, and it only knows what is true at the start.
     const others = visit ? around.now() : shared;
     const now = { ...others, ...words, here: { ...here, ...at, goingTo: undefined } };
-    return visitOf(page, now, heard, befores(at.path));
+    const own = visitOf(page, now, heard, befores(at.path));
+    const ahead = (): Visit => visitOf(page, nowAhead(next, shared, here.wide), NOBODY);
+    return visit ? own : fromHtml(own, ahead, heard.changed);
   };
   const open: Turns["open"] = (next, page, address, coming) => {
     const [last, words] = [visit, wordsIn(next, address) ?? {}];
@@ -93,7 +107,7 @@ export function turnsIn(
     const isSame = coming === "is there" && next === way && path === around.now().here.path;
     entries.write();
     const { from, enter } = entries.come(address.href, coming, isSame);
-    const own = (isSame && last) || comeTo(page, words, { path, from });
+    const own = (isSame && last) || comeTo(next, page, words, { path, from });
     stage.rehearse(own);
     enter((at) => {
       [way, visit] = [next, own];

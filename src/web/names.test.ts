@@ -1,9 +1,9 @@
 // What a box is called on every page that has it. Whoever goes from one page to another finds it again by that.
 import { expect, it } from "vitest";
-import { column, drawing, link, same, screen, title } from "#draw/index";
+import { column, drawing, link, row, same, screen, title } from "#draw/index";
 import { prepare } from "#engine/page";
 import { bones } from "#skin/bones";
-import { hasBox } from "#web/names";
+import { hasBox, scrollersOf } from "#web/names";
 import type { Twin } from "#web/twin";
 
 const shop = drawing({
@@ -32,4 +32,20 @@ it("calls a borrowed box by its part, and a second one of the same part apart fr
   expect(namesOn("Phone")).toEqual([
     ...["Home.Main.Hello", "Frame.Side", "Frame.Side.Lamps", "Frame.Side.Lamps.Lamp", "Phone"],
   ]);
+});
+it("says what scrolls on a page, and which way, without what stands in a row", () => {
+  const week = drawing({
+    Week: screen({
+      Days: row.scrolls({ Day: link.many }),
+      Meals: column.scrolls({ Meal: column.many({ Steps: row.scrolls({ Step: link.many }) }) }),
+      Fixed: column({ Hello: title("Hello") }),
+    }),
+  });
+  const page = prepare(week, "Week", bones);
+  const numberOf = (name: string): number =>
+    page.cells.find(({ box }) => box.name === name)?.id ?? Number.NaN;
+  expect(scrollersOf(week, page)).toEqual({
+    "Week.Days": [numberOf("Days"), 1],
+    "Week.Meals": [numberOf("Meals"), 0],
+  });
 });

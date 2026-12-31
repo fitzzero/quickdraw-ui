@@ -33,6 +33,21 @@ export const week: Page<Shop, "/week?at", { all: string[] }> = {
 };`;
   expect(check(fine)).toEqual([]);
 });
+it("a page can say what it's about, as a sentence or with more, and by what is true on it", () => {
+  const fine = `
+import type { About } from "@fitzzero/quickdraw-ui/web/pages";
+export const plain: Page<Shop> = { ...nowhere, about: "Who we are." };
+export const whole: Page<Shop> = { ...nowhere, about: { says: "Who we are.", picture: "/us.png", isPrivate: true } };
+export const soup: Page<Shop, "/dish/[id]", { name?: string }> = {
+  tab: "Soup",
+  show,
+  about: ({ id, name, me }) => (name ? { says: name + id + me, is: { "@type": "Recipe", name, steps: [{ "@type": "HowToStep", text: "Cut" }, 2, null] } } : undefined),
+};
+interface Recipe { "@type": "Recipe"; name: string; author?: { "@type": "Person"; name: string } | undefined }
+const recipe = { "@type": "Recipe", name: "Soup", author: { "@type": "Person", name: "Ada" } } as const satisfies Recipe;
+export const facts: About = { is: [recipe, { "@type": ["Thing"], name: "Soup" }] };`;
+  expect(check(fine)).toEqual([]);
+});
 const ADDRESSES = `parameter of type '"/" | "/dish/[id]"'`;
 it.each([
   [
@@ -76,6 +91,16 @@ it.each([
     "a page with a name of its own for what all share",
     `let a: Page<Shop, "/", { me?: number }>;`,
     "does not satisfy the constraint",
+  ],
+  [
+    "a page that says something about itself that nobody reads",
+    `const a: Page<Shop> = { ...nowhere, about: { title: "Us" } };`,
+    "'title' does not exist in type",
+  ],
+  [
+    "a thing without its type",
+    `const a: Page<Shop> = { ...nowhere, about: { is: { name: "Us" } } };`,
+    "is not assignable to type 'Fact | readonly Fact[] | undefined'",
   ],
   [
     "a step to what isn't in the address",

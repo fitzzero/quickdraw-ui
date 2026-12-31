@@ -9,7 +9,12 @@ import {
   isField,
   isList,
   isMarked,
+  isPlainKey,
   outwards,
+  PRESSED,
+  strange,
+  takeEarly,
+  unheard,
   usedAt,
 } from "#web/focus";
 import { Leaving } from "#web/leaving";
@@ -44,10 +49,8 @@ export interface Stage {
   /** The room above a phone's keyboard has changed. */
   readonly measure?: () => void;
 }
-/** Whether a key is for the page. It may only help to put a word together, and Safari says so by a number. */
-const isPlainKey = ({ isComposing, keyCode, altKey, ctrlKey, metaKey }: KeyboardEvent): boolean =>
-  !isComposing && keyCode !== 229 && !altKey && !ctrlKey && !metaKey;
-const PRESSED = "button,a,[data-press]";
+/** What code gave for a list in which somebody has chosen something. */
+type Chosen = ReturnType<NonNullable<Twin["fields"]["choices"]>["hear"]>;
 /** The keys that press something, or close it. */
 const PRESSES: ReadonlySet<string> = new Set(["Enter", " ", "Escape"]);
 /** What can look otherwise when the mouse is on it. */
@@ -389,33 +392,94 @@ export class Hands {
   // --- the keyboard
 
   /**
-   * Somebody can have typed into a page that a build wrote before anybody listened. Code hears of that now, but not before it
-   * has got back what `play` gives it.
+   * Somebody can have typed, chosen and pressed something on a page that a build wrote, before anybody listened. Code hears of that now, but
+   * not before it has got back what `play` gives it, and the page says what is true by now. Until then, nothing on it glides either.
    */
   catchUp(signal: AbortSignal): void {
-    const isTyped = (field: FieldElement): boolean => {
-      const spot = field.value === field.defaultValue ? undefined : spotOf(stage.twin, field);
-      return spot !== undefined && this.stage.twin.fields.isTyped(spot);
-    };
     const { root, stage } = this;
     const { twin } = stage;
-    const fields = twin.isTaken
-      ? [...root.querySelectorAll<FieldElement>("input,textarea")].filter(isTyped)
-      : [];
-    const lists = (twin.isTaken && twin.fields.choices?.early()) || [];
-    if (fields.length + lists.length > 0) {
-      queueMicrotask(() => {
-        for (const one of signal.aborted ? [] : [...fields, ...lists]) {
-          this.type(one);
-          this.choose(one);
-        }
-      });
+    const { fields } = twin;
+    const isTyped = (field: FieldElement): boolean => {
+      const spot = field.value === field.defaultValue ? undefined : spotOf(twin, field);
+      return spot !== undefined && fields.isTyped(spot);
+    };
+    const inputs = [...root.querySelectorAll<FieldElement>("input,textarea")];
+    const typed = new Set<Element>(twin.isTaken ? inputs.filter(isTyped) : []);
+    typed.forEach((field) => unheard.add(field));
+    // What they have seen in a list counts, and that can be another one in a moment.
+    const lists = (twin.isTaken && fields.choices?.early()) || [];
+    const chosen = new Map(lists.map((list) => [list as Element, fields.choices?.hear(list)]));
+    const used = takeEarly(root)?.used ?? new Map<Element, boolean | undefined>();
+    // A browser says nothing about a field that it fills in by itself.
+    const others = [...typed, ...lists].filter((one) => !used.has(one));
+    const isStill = root.classList.contains("still");
+    if (!isStill && others.length + used.size === 0) {
+      return;
+    }
+    queueMicrotask(() => {
+      if (signal.aborted) {
+        return;
+      }
+      stage.update();
+      if (isStill) {
+        // Now the browser knows how everything looks, and nothing is left to glide.
+        root.getBoundingClientRect();
+        root.classList.remove("still");
+      }
+      others.forEach((one) => this.redo(one, undefined, typed, chosen));
+      used.forEach((isByKey, one) => this.redo(one, isByKey, typed, chosen));
+    });
+  }
+  /** What they have done with this one. What stands in all other fields still waits for its turn, and code takes away none of it. */
+  private redo(
+    element: Element,
+    isByKey: boolean | undefined,
+    typed: ReadonlySet<Element>,
+    chosen: ReadonlyMap<Element, Chosen>,
+  ): void {
+    const { stage, tops } = this;
+    const isSame = this.isStill(element);
+    if (typed.has(element)) {
+      unheard.delete(element);
+      if (isSame) {
+        this.type(element);
+      } else {
+        this.about(element, (spot) => stage.check(spot));
+      }
+    } else if (chosen.has(element)) {
+      this.choose(element, isSame ? chosen.get(element) : () => undefined);
+    }
+    if (isSame && isByKey !== undefined) {
+      tops.isByKey = isByKey;
+      if (isField(element)) {
+        this.tell(element, "onEnter");
+      } else {
+        this.press(element);
+      }
     }
   }
+  /**
+   * Whether this is still what somebody has used before. A row that says something else by now can be another one: on a new day, the first
+   * one of a week is about another day.
+   */
+  private isStill(element: Element): boolean {
+    let row = element.closest(".r");
+    const isOther = (box: Element): boolean =>
+      strange.has(box) && box.closest(".r") === row && box.textContent !== strange.get(box);
+    while (row) {
+      if ([...row.querySelectorAll("*")].some(isOther)) {
+        return false;
+      }
+      row = row.parentElement?.closest(".r") ?? null;
+    }
+    return element.isConnected;
+  }
   /** Somebody has chosen something in a list. The browser shows that already, and with a key it closes no list for it. */
-  private choose(target: EventTarget | null): void {
+  private choose(
+    target: EventTarget | null,
+    tell = this.stage.twin.fields.choices?.hear(target),
+  ): void {
     const { stage, tops } = this;
-    const tell = stage.twin.fields.choices?.hear(target);
     if (tell && target instanceof Element) {
       tops.isByKey = this.hasKeyed;
       this.use(target, tell);

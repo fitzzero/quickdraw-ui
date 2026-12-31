@@ -3,7 +3,7 @@
 import { entryAt, join, partAt } from "#bones/address";
 import type { Tree } from "#bones/tree";
 import type { Id } from "#engine/list";
-import type { Cells, Page } from "#engine/page";
+import { type Cells, isScroller, type Page, scrollWay } from "#engine/page";
 import type { Spot, Twin } from "#web/twin";
 
 /** The address, and then the id of each row that is around the box or that it is itself, from the outside in. */
@@ -49,6 +49,22 @@ function readNames(tree: Tree, page: Page): Known {
   };
   walk(page, page.screen, []);
   return { addresses, ways };
+}
+
+/** What scrolls, by what it's called: the number of its box, and whether that goes to the side. */
+export type Scrollers = Readonly<Record<string, readonly [id: number, isAcross: 0 | 1]>>;
+/**
+ * All that scrolls on a page, but for what stands in a row. A build says it in the HTML, so somebody who comes back is where they were before
+ * any code has come (src/web/first.ts).
+ */
+export function scrollersOf(tree: Tree, page: Page): Scrollers {
+  const { addresses } = knownOn(tree, page);
+  return Object.fromEntries(
+    page.cells.filter(isScroller).flatMap((cell) => {
+      const name = addresses.get(cell.id);
+      return name === undefined ? [] : [[name, [cell.id, scrollWay(cell) === 0 ? 1 : 0]]];
+    }),
+  );
 }
 
 /** Nothing comes back for a box that isn't on the page any more. */

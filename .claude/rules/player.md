@@ -19,7 +19,7 @@ The HTML on top of the picture has rules of its own, with the focus, fields and 
 
 - What code draws, and what lies behind a page (`src/web/{kit,sketched,behind}.ts`): [charts.md](charts.md)
 - What leans or stands at an angle (`src/web/{leaning,angles}.ts`): [looks.md](looks.md)
-- `src/web/try.ts`: [board.md](board.md), `src/web/again.ts`: [apps.md](apps.md), and `src/web/checks.ts`: [engine.md](engine.md)
+- `src/web/try.ts`: [board.md](board.md), `src/web/{again,early,first}.ts`: [apps.md](apps.md), and `src/web/checks.ts`: [engine.md](engine.md)
 
 - **After a press, the HTML is right before the event is over.** An iPhone opens its keyboard only then. So nothing between a press and the HTML waits for a frame or a promise. The picture may come with the next frame.
 - **Nothing runs while nothing changes,** and one change is one picture. Only rows that glide take as many as fit into their time, and then it's quiet again. `browser/counts.spec.ts` counts.

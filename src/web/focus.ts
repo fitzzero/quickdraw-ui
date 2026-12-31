@@ -1,4 +1,5 @@
 // The focus: who has it, who gets it, and who keeps it on the way elsewhere. And the words that somebody has marked.
+export { earlyOn, strange, takeEarly, unheard } from "#web/early";
 
 /** What somebody types into, one line or many. */
 export type FieldElement = HTMLInputElement | HTMLTextAreaElement;
@@ -7,6 +8,8 @@ export const isField = (element: unknown): element is FieldElement =>
 /** Whether somebody chooses something out of a list there. For Firefox, a press in an open list is one on what stands in it. */
 export const isList = (element: unknown): boolean =>
   element instanceof Element && element.closest("select") !== null;
+/** What somebody can press. */
+export const PRESSED = "button,a,[data-press]";
 /**
  * What somebody uses with a press on this element: the innermost thing that one can press, type in or choose in. On a label, it's what
  * that is for, and a browser itself goes there or presses it.
@@ -16,6 +19,14 @@ export function usedAt(element: Element | null | undefined): Element | undefined
   const isLabel = one instanceof HTMLLabelElement && !one.matches("[data-press]");
   return (isLabel ? one.control : one) ?? undefined;
 }
+/** Whether a key is for the page. It may only help to put a word together, and Safari says so by a number. */
+export const isPlainKey = ({
+  isComposing,
+  keyCode,
+  altKey,
+  ctrlKey,
+  metaKey,
+}: KeyboardEvent): boolean => !isComposing && keyCode !== 229 && !altKey && !ctrlKey && !metaKey;
 /** The element that has it. In a shadow root, that's the one in there. */
 export function focusedIn(root: HTMLElement): Element | null {
   const { activeElement } = root.getRootNode() as Document | ShadowRoot;

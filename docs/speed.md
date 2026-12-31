@@ -14,6 +14,10 @@
 
 `bun run size` says how large each part is, and for two apps also what comes first and what later. Each has a budget, and CI refuses whatever goes beyond it.
 
+## What is there before any script
+
+[Our own program](develop.md#finished-files) writes each page into its HTML. So one sees it as soon as that is there, and [whatever somebody does on it until the script comes](pages.md#what-a-build-writes) counts. On a slow phone with a slow line, one saw the page after 0.3 seconds instead of 1.1, and it worked as early as before. With any other tool, [a build or a server of your own](code.md#a-page-that-is-there-before-its-script) can write it.
+
 ## What comes behind the page
 
 **First, the browser shows the page as HTML, and all of it works.** One can press, type, scroll, open a menu, and have it read out. Then comes the script that draws: the painter, its letters, the layout of the engine, and the rows that glide. Most apps write nothing for that.

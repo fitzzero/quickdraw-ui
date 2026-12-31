@@ -2,7 +2,7 @@
 // because an app has to ask for them first. For everybody else, what both pages have stays where it is, and the rest
 // begins at its start, with the focus on the title.
 import type { Tree } from "#bones/tree";
-import { focusedIn, focusFirst, isField, lend } from "#web/focus";
+import { earlyOn, focusedIn, focusFirst, isField, lend } from "#web/focus";
 import { hasBox, type Name, spotOf } from "#web/names";
 import type { PageSize } from "#web/page-size";
 import { type PagePlace, placeOn, soundPlace, type View } from "#web/place";
@@ -214,7 +214,10 @@ const titlesIn = (root: HTMLElement): readonly HTMLElement[] =>
 /** Whether somebody has scrolled, pressed or typed on a page before its code came. */
 function hasBeenUsed({ views }: PagePlace, twin: Twin, tree: Tree): boolean {
   const { root } = twin;
-  if (root.contains(focusedIn(root)) || navigator.userActivation?.hasBeenActive === true) {
+  // Chrome also says it of a page that a script has loaded again, when somebody has pressed something before that. So where the HTML has
+  // written it down itself, that counts.
+  const hasActed = earlyOn(root)?.hasActed ?? navigator.userActivation?.hasBeenActive === true;
+  if (root.contains(focusedIn(root)) || hasActed) {
     return true;
   }
   const kept = new Map(views.map(({ box, by }) => [elementOf(twin, tree, box), by]));

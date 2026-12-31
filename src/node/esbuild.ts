@@ -20,6 +20,8 @@ const FILES = [
   ...["otf", "ttf", "woff", "woff2"],
   ...["mp3", "mp4", "wav", "webm", "pdf", "wasm"],
 ];
+/** One of these. */
+export const FILE = new RegExp(`\\.(?:${FILES.join("|")})$`);
 /** Whatever an app can import, by the end of its name. */
 export const KNOWN = new RegExp(`\\.(?:[cm]?[jt]sx?|css|json|txt|${FILES.join("|")})$`);
 export const OPTIONS = {
