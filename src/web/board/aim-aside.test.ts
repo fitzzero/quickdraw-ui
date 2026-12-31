@@ -79,16 +79,16 @@ const letteringFor = (surface: Surface): Lettering => ({
 });
 const isLeft = ([ax, ay]: Point, [bx, by]: Point, [x, y]: Point): number =>
   (bx - ax) * (y - ay) - (by - ay) * (x - ax);
-const isBeside = ([x, y]: Point, [atX, atY]: Point): boolean =>
-  Math.abs(x - atX) > 1e-6 || Math.abs(y - atY) > 1e-6;
+const spans = new WeakMap<readonly Point[], Rect>();
+/** The part of the window that a shape takes up. Each is asked for hundreds of points. */
+function spanAround(points: readonly Point[]): Rect {
+  const span = spans.get(points) ?? spanOf(points.map(([x, y]) => ({ x, y, wide: 0, high: 0 })));
+  spans.set(points, span);
+  return span;
+}
 /** Whether a point is in the shape around these, which has no dents. */
 function isAround(points: readonly Point[], at: Point): boolean {
-  const { x, y, wide, high } = spanOf(points.map(([left, top]) => around(left, top)));
-  const nearest: Point = [
-    Math.max(x, Math.min(at[0], x + wide)),
-    Math.max(y, Math.min(at[1], y + high)),
-  ];
-  if (isBeside(nearest, at)) {
+  if (!holds(spanAround(points), at, 1e-6)) {
     // Mostly it's far away.
     return false;
   }
@@ -102,7 +102,6 @@ function isAround(points: readonly Point[], at: Point): boolean {
     }),
   );
 }
-const around = (x: number, y: number): Rect => ({ x, y, wide: 0, high: 0 });
 /** Something that is drawn, by the name of what a press on it means. All that comes later lies over it. */
 interface Drawn {
   readonly name: string;
@@ -232,9 +231,6 @@ function lastAt(all: readonly Drawn[], at: Point): readonly string[] {
     .filter(({ corners, when }) => when === last && isAround(corners, at))
     .map(({ name }) => name);
 }
-/** What is drawn last of all boxes at this point. */
-const seenAt = (surface: Surface, at: Point): string | undefined =>
-  lastAt(slabsFrom(surface), at).at(-1);
 /** The same names for what a hand means. */
 function nameOf({ target, led, noted, state, sign }: Meant): string | undefined {
   const box = target?.isName ? `name of ${target.path}` : target?.path;
@@ -273,7 +269,7 @@ const BESIDE = new Map([
   [FINGER, 26],
 ]);
 function isBesideIt({ corners }: Drawn, [x, y]: Point, near: number): boolean {
-  const rect = spanOf(corners.map(([left, top]) => around(left, top)));
+  const rect = spanAround(corners);
   const far = Math.hypot(
     Math.max(rect.x - x, 0, x - end(rect, 0)),
     Math.max(rect.y - y, 0, y - end(rect, 1)),
@@ -658,6 +654,7 @@ it("covers no words with a layer above or below them, from each side", () => {
   let count = 0;
   for (const turn of TURNS.slice(1)) {
     surface.turnTo(turn, true);
+    const slabs = slabsFrom(surface);
     for (const { laid, at: corner } of surface.sheets.all) {
       const { page, part, means } = laid;
       const { foot, thick } = heightsOn(laid);
@@ -670,7 +667,7 @@ it("covers no words with a layer above or below them, from each side", () => {
           const height = (foot[at] ?? 0) + (thick[at] ?? 0);
           const seen = surface.seen([corner[0] + x, corner[1] + y], height);
           const path = pathOf(page, at);
-          expect(seenAt(surface, seen), `on ${path} from ${turn.join()}`).toBe(path);
+          expect(lastAt(slabs, seen).at(-1), `on ${path} from ${turn.join()}`).toBe(path);
           count++;
         }
       }
@@ -732,18 +729,18 @@ it("draws last what is nearest to the eye, so nobody needs to know how far away 
   let [count, others] = [0, 0];
   for (let board = 0; board < 10; board++) {
     const surface = surfaceWith(anyPages(dice));
-    let isOut = false;
+    let [slabs, isOut]: [readonly Drawn[], boolean] = [[], false];
     for (let k = 0; k < 120; k++) {
       if (k % 4 === 0) {
         surface.turnTo(within([dice.from(-60, 60), dice.from(-60, 60)]), true);
         surface.view = { x: dice.from(0, 1300), y: dice.from(0, 1800), zoom: dice.from(0.3, 1.6) };
-        isOut = isBehind(surface);
+        [slabs, isOut] = [slabsFrom(surface), isBehind(surface)];
       }
       if (isOut) {
         continue;
       }
       const at: Point = [dice.from(0, surface.pane.wide), dice.from(0, surface.pane.high)];
-      const seen = seenAt(surface, at);
+      const seen = lastAt(slabs, at).at(-1);
       const near = nearestAt(surface, at);
       if (seen !== near) {
         // With too little room, boxes lie in each other, and then nobody can say which of them is nearer.
