@@ -94,7 +94,7 @@ function boardWith(words: string) {
     const there = new Set(kept.values());
     return scales.flatMap(seen).filter((one) => !there.has(one));
   };
-  return { ask, paint, seen, missing };
+  return { ask, paint, seen, missing, planner, store };
 }
 
 describe("letters of a board in several sizes at once", () => {
@@ -139,6 +139,121 @@ describe("letters of a board in several sizes at once", () => {
       [8, 7],
     ]);
     expect(paint(scales)).toEqual([]);
+  });
+
+  describe("when somebody moves the view, and a larger size comes than the four that are there", () => {
+    const before = [0.4, 0.8, 1.2, 1.6];
+
+    it("it gets the place of the smallest one that nobody sees", () => {
+      const { ask, paint, missing } = boardWith("e");
+      paint(before);
+      // Until there was time for it, it asks again, for the same place.
+      expect(ask([2])).toEqual(ask([2]));
+      const asked = paint([2]);
+      expect(asked.map(({ rung, px }) => [rung, px])).toEqual([[-1, 36]]);
+      expect(missing([0.8, 1.2, 1.6, 2])).toEqual([]);
+      expect(paint([0.8, 1.2, 1.6, 2])).toEqual([]);
+    });
+
+    it("the same letter twice needs only one place", () => {
+      // 25 letters further on, one begins at the same quarter of a pixel in each of these sizes.
+      const { paint, missing } = boardWith(`e${"-".repeat(24)}e`);
+      paint(before);
+      const asked = paint([2]);
+      expect(asked.filter(({ glyph }) => glyph.text === "e").map(saysOf)).toEqual(["e 0 36.0"]);
+      expect(missing([2])).toEqual([]);
+      expect(paint([2])).toEqual([]);
+    });
+
+    it("whoever waits for the same place asks for it once the other one is away", () => {
+      const { ask, paint } = boardWith("e");
+      paint(before);
+      // So close to each other, both take the same picture.
+      expect(ask([2, 2.002])).toHaveLength(1);
+      expect(ask([2])).toHaveLength(1);
+    });
+
+    it("a smaller one that somebody still sees keeps its place", () => {
+      const { paint, missing } = boardWith("e");
+      paint(before);
+      const seen = [0.4, 1.2, 1.6, 2];
+      expect(paint(seen).map(({ rung }) => rung)).toEqual([-1]);
+      expect(missing(seen)).toEqual([]);
+      expect(paint(seen)).toEqual([]);
+    });
+
+    it("if all of them are seen, the smallest gets a step in the same picture", () => {
+      const { paint, missing, seen } = boardWith("e");
+      paint(before);
+      paint(before);
+      const all = [...before, 2];
+      expect(paint(all).map(({ rung, px }) => [rung, px])).toEqual([
+        [-1, 36],
+        [2, 8],
+      ]);
+      expect(missing(all)).toEqual(seen(0.4));
+      expect(paint(all)).toEqual([]);
+    });
+
+    it("whichever had to go gets a step when it comes back", () => {
+      const { paint } = boardWith("e");
+      paint(before);
+      paint([2]);
+      expect(paint([0.4]).map(({ px }) => px)).toEqual([8]);
+      expect(paint([0.4])).toEqual([]);
+    });
+  });
+
+  describe("a letter too large for a sheet", () => {
+    // 18 pixels of ink for a letter of 18, and a sheet has room for 696.
+    const huge = 39;
+
+    it("gets a step at once, takes no place, and then nothing is left to do", () => {
+      const { paint, store } = boardWith("e");
+      paint([0.4, 0.8, 1.2, 1.6]);
+      const { epoch } = store.atlas;
+      expect(paint([huge]).map(({ rung }) => rung)).toEqual([RUNGS - 1]);
+      for (let k = 0; k < 6; k++) {
+        expect(paint([huge])).toEqual([]);
+      }
+      expect(store.atlas.epoch).toBe(epoch);
+      expect(paint([0.4, 0.8, 1.2, 1.6])).toEqual([]);
+    });
+
+    it("comes to an end, also with too little time for all of them in one picture", () => {
+      const { ask, store } = boardWith("abcdefgh");
+      let pictures = 0;
+      while (ask([huge]).length > 0 && pictures < 40) {
+        store.work(0, "e1");
+        pictures++;
+      }
+      expect(pictures).toBeLessThanOrEqual(8);
+      expect(ask([huge])).toEqual([]);
+    });
+  });
+
+  it("a step that one size wants soon and another one now is needed now", () => {
+    const { ask, planner } = boardWith("e");
+    const stepsOf = (scales: readonly number[]) =>
+      ask(scales, true, -1).map(({ px, priority, neededPx }) => [
+        px,
+        priority,
+        Math.round(neededPx),
+      ]);
+    expect(stepsOf([0.95])).toEqual([
+      [32, 0, 17],
+      [16, 1, 17],
+    ]);
+    planner.countBacklog();
+    expect(planner.blankCount).toBe(1);
+    const both = stepsOf([0.6, 0.95]);
+    expect(both.slice(0, 2)).toEqual([
+      [32, 0, 17],
+      [16, 0, 11],
+    ]);
+    expect(both.filter(([, priority]) => priority === 0)).toHaveLength(2);
+    planner.countBacklog();
+    expect(planner.blankCount).toBe(2);
   });
 
   it("asks again for a step that there was no time for", () => {
