@@ -16,11 +16,13 @@ import { MOUSE } from "#web/board/aim";
 import { type Meant, meantAside } from "#web/board/aim-aside";
 import { wordsSeen } from "#web/board/arrow-words";
 import { leadsSeen } from "#web/board/arrows";
+import { find } from "#web/board/find";
 import { surfaceWith } from "#web/board/fixture";
 import { Library } from "#web/board/library";
 import { rectSeen } from "#web/board/lifted";
 import { look } from "#web/board/look";
 import { measureOf } from "#web/board/paint";
+import type { Desk } from "#web/board/press";
 import { seenRect, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 import { titlesOn } from "#web/board/titles";
@@ -248,6 +250,38 @@ it("means from the side what one sees there, down to the sides of a slab", () =>
   // All of them have been hit, however small they are: arrows, sentences, and the words for both states as well.
   expect([...hits].sort()).toEqual([...drawn].sort());
   expect(hits.size).toBe(23);
+});
+
+it("means only boxes and sentences with Shift, and only boxes for whoever says something", () => {
+  const surface = boardFrom([28, 36], 0.9);
+  const desk = { measure: () => measureFor(surface) } as unknown as Desk;
+  const [name = "", words] =
+    [...wordsSeen(surface)].find(([one]) => one.includes("Settings")) ?? [];
+  const state = surface.sheets.all.flatMap((sheet) => {
+    const { page, part } = sheet.laid;
+    return page.cells.flatMap((cell) => statesOf(part, cell, letteringFor(surface)));
+  })[1];
+  const inWindow = (rect: Rect): Rect => rectOnPane(surface.view, surface.pane, rect);
+  const { foot, thick } = heightsOn((surface.sheetNamed("Chats") as Sheet).laid);
+  const list = surface.sheetNamed("Chats")?.glide.numberOf("Chats.List") ?? -1;
+  const [note] = surface.sentences.from(surface.view.zoom);
+  const spots = [
+    rectSeen(surface, words as Rect, STEP),
+    rectSeen(surface, inWindow(state?.rect as Rect), (foot[list] ?? 0) + (thick[list] ?? 0)),
+    rectSeen(surface, inWindow(note?.rect as Rect), 0),
+  ].map(({ x, y, wide, high }): Point => [x + wide / 2, y + high / 2]);
+  /** What a press means there: an arrow, a state or a sentence. */
+  const pressed = (isShift = false): readonly unknown[] => {
+    const [arrow, onEdge, sentence] = spots.map((at) => find(at, MOUSE, surface, desk, isShift));
+    return [arrow?.led, onEdge?.state?.to, sentence?.noted];
+  };
+  expect(pressed()).toEqual([name, "empty", "1"]);
+  expect(pressed(true)).toEqual([undefined, undefined, "1"]);
+  const [, onEdge] = spots.map((at) => find(at, MOUSE, surface, desk, true));
+  expect(onEdge?.target?.path).toBe("Chats.List");
+  surface.tools.chooseBy("c");
+  expect(surface.tools.now.does).toBe("say");
+  expect(pressed()).toEqual([undefined, undefined, undefined]);
 });
 
 const PARTS = `Home: screen, 560 x 640

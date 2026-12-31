@@ -64,12 +64,15 @@ test("arrows and the small words for states do from each side what they do from 
   await near(board);
   for (const face of FACES) {
     await look(board, face);
-    // What the mouse is over is lit, and only for so long.
     const words = middle(await board.where("Home -> Room"));
-    await page.mouse.move(words[0], words[1] + 70);
-    const before = await around(page, words);
-    await page.mouse.move(...words);
-    await expect.poll(async () => (await around(page, words)).equals(before)).toBe(false);
+    const state = middle(await board.where("Home.List: empty"));
+    // What the mouse is over is lit. On a table, there are no words on the edges.
+    for (const at of face === 4 ? [words] : [words, state]) {
+      await page.mouse.move(at[0], at[1] + 70);
+      const before = await around(page, at);
+      await page.mouse.move(...at);
+      await expect.poll(async () => (await around(page, at)).equals(before)).toBe(false);
+    }
     await board.press(words);
     await expect(board.button("Name: opens"), `the arrow from ${face}`).toBeVisible();
     // Once more is nothing: whoever types does that from the front.
@@ -85,7 +88,7 @@ test("arrows and the small words for states do from each side what they do from 
       expect(await board.isShown(box), `${says} from ${face}`).toBe(true);
     }
     // That of a box stands on its edge. On a table it would be in the way, and there it's the box.
-    await board.press(middle(await board.where("Home.List: empty")));
+    await board.press(state);
     expect(await board.isShown("Home.List.Hint"), `from ${face}`).toBe(face !== 4);
     if (face === 4) {
       await expect(board.button("Name: List")).toBeVisible();
@@ -120,6 +123,12 @@ test("a sentence can be selected from each side, alone and with others", async (
   expect(board.errors).toEqual([]);
 });
 
+/** Whether somebody else's pointer is on this box. */
+async function pointsAt(board: Board, path: string): Promise<boolean> {
+  const [{ x, y, wide }, box] = [await rectOf(board.part("pointer")), await board.where(path)];
+  const isIn = x > box.x && x < box.x + box.wide && y > box.y && y < box.y + box.high;
+  return wide > 0 && isIn;
+}
 test("one sees from each side what somebody else has selected, in their color and with their name", async ({
   page,
 }) => {
@@ -150,7 +159,16 @@ test("one sees from each side what somebody else has selected, in their color an
     expect(farFrom(middle(ring), middle(box)), `from ${face}`).toBeLessThan(3);
     expect(ring.wide - box.wide, `from ${face}`).toBeGreaterThan(5);
     expect(ring.wide - box.wide, `from ${face}`).toBeLessThan(18);
+    // What she points at is that also for him, although a button stands high above the board.
+    await page.mouse.move(...(await ada.spot("Page.Foot.Save", 0.5, 0.6)));
+    await expect.poll(() => pointsAt(ben, "Page.Foot.Save"), `from ${face}`).toBe(true);
   }
+  // And when she looks from the side herself, he sees her on it from the front.
+  await press(ben, "tip");
+  await press(ada, 2);
+  await ada.quiet();
+  await page.mouse.move(...(await ada.spot("Page.Foot.Save")));
+  await expect.poll(() => pointsAt(ben, "Page.Foot.Save")).toBe(true);
   expect([ada.errors, ben.errors]).toEqual([[], []]);
 });
 
@@ -198,8 +216,11 @@ test("an open question stands beside its box from each side, and goes along whil
     }
     // Once the board is there, it looks around a single time.
     expect((await now(page)).spots - spots, `at ${face}`).toBe(1);
-    const own = await rectOf(question);
-    expect(between(own, await board.where("Page.Day")), `from ${face}`).toBeLessThan(200);
+    const [own, line] = [await rectOf(question), await rectOf(page.locator(".bubbles .line"))];
+    const box = await board.where("Page.Day");
+    expect(between(own, box), `from ${face}`).toBeLessThan(200);
+    // A thin line goes from there to its box.
+    expect(Math.max(between(own, line), between(box, line)), `from ${face}`).toBeLessThan(2);
     for (const name of BOXES) {
       expect(between(own, await board.where(name)), `${name} from ${face}`).toBeGreaterThan(0);
     }

@@ -20,6 +20,11 @@ Lessons: screen, 390 x 844
   Foot: rest, row
     Sure: button "Sure"
 `;
+/** All boxes in which there is nothing else. */
+const LEAVES = [
+  ...["Lesson.Head", "Lesson.Day", "Lesson.Save", "Lesson.List.Row"],
+  ...["Lessons.Card", "Lessons.Foot.Sure"],
+];
 const nothing = (): void => {};
 /** As much of a bubble as its place asks for. */
 function bubbleOn(on: string): Bubble {
@@ -73,8 +78,10 @@ it("stands beside its box from each side, and covers nothing that one reads ther
     place();
     const { things } = takenIn(surface, { x: 0, y: 0, wide: 1400, high: 900 }, []);
     expect(things.length).toBeGreaterThan(8);
+    const seen = LEAVES.map((path) => whereSeen(surface, path) as Rect);
     for (const { own, said } of all) {
       const where = `${said.on} from ${turn.join()}`;
+      expect(Math.max(...seen.map((box) => common(box, own))), where).toBe(0);
       expect(isIn(own, surface), where).toBe(true);
       expect(between(own, whereSeen(surface, said.on) as Rect), where).toBeLessThan(200);
       expect(Math.max(...things.map((thing) => common(thing, own))), where).toBe(0);
