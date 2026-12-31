@@ -189,6 +189,32 @@ it("asks what there is to choose from, what is chosen, and whom to tell", () => 
   expect(needs(order, "Phone").inside.map(say)).toEqual(["Size(part value options onChoose)"]);
 });
 
+it("asks who gets the files that somebody gives, and never what stands in such a field", () => {
+  const boat = drawing({
+    Boat: screen({
+      "Photo label": text("A photo of your boat").for("Photo"),
+      Photo: field("Choose a picture, or drop one here").takes("picture").high(120),
+      "Photo mistake": text("That's too large").for("Photo").onlyIn("wrong"),
+      Papers: field.takes("files"),
+      Plan: field("plan.pdf").takes("files").example,
+      Closed: field("Nobody can add any").takes("files").disabled,
+      Sailor: row.many({ Pass: field("Passport").takes("picture") }),
+    }),
+    Phone: screen({ Photo: same("Boat.Photo") }),
+  });
+  const found = needs(boat, "Boat");
+  expect(found.inside.map(say)).toEqual([
+    "Photo(onFiles)",
+    "Papers(onFiles says)",
+    "Plan(onFiles says)",
+    "Closed(optional)",
+    "Sailor(rows, Pass(onFiles))",
+  ]);
+  const keys = found.inside.flatMap(({ key, canBeWrong }) => (canBeWrong ? [key] : []));
+  expect(keys).toEqual(["Photo"]);
+  expect(needs(boat, "Phone").inside.map(say)).toEqual(["Photo(part onFiles)"]);
+});
+
 it("asks for the state in which a part is there, also where that is used again", () => {
   const game = drawing({
     Desk: screen({

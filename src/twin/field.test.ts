@@ -74,6 +74,8 @@ const READS: Readonly<Record<Takes, string>> = {
   birthday: 'autocomplete="bday" max="9999-12-31" type="date" data-reads="hint"',
   time: 'autocomplete="off" type="time" data-reads="hint"',
   color: 'autocomplete="off" type="color" value="#807f7f" data-reads="hint"',
+  files: 'autocomplete="off" type="file" data-reads="hint"',
+  picture: 'autocomplete="off" accept="image/*" type="file" data-reads="hint"',
 };
 
 describe("what somebody types there", () => {
@@ -174,8 +176,10 @@ describe("a day, a time and a color", () => {
       expect(running(takes)).toContain('data-reads="hint"');
       expect(running(takes)).not.toContain("type=");
     }
-    // This one costs a browser no more than any other field, and a password can't wait for anything.
+    // These cost a browser no more than any other field, and a password can't wait for anything.
     expect(running("color")).toContain('type="color"');
+    expect(running("files")).toContain('type="file"');
+    expect(running("picture")).toContain('type="file"');
     expect(running("password")).toContain('type="password"');
   });
   it("have what is chosen in the element, and a color always has one", () => {
@@ -202,6 +206,10 @@ describe("a day, a time and a color", () => {
     expect(limitsOf("time", { least: "08:00", most: undefined })).toBe('min="08:00"');
     expect(limitsOf("number", { least: 1, most: 6 })).toBe('min="1" max="6"');
     // In Chrome, somebody could type a year with six digits otherwise.
+    for (const none of [undefined, ""]) {
+      expect(limitsOf("date", { least: none, most: none })).toBe('max="9999-12-31"');
+      expect(limitsOf("time", { least: none, most: none })).toBe("");
+    }
     expect(limitsOf("date", {})).toBe('max="9999-12-31"');
     expect(limitsOf("time", {})).toBe("");
   });
@@ -240,6 +248,51 @@ describe("a day, a time and a color", () => {
       const body = bodyOf(only(field.takes(takes).high(200), { value: "correct horse" }));
       expect(body).toContain("<input");
       expect(body).not.toMatch(/textarea|correct horse<|>correct/);
+    }
+  });
+});
+
+describe("files", () => {
+  const Boat = drawing({
+    Boat: screen({
+      "Photo label": text("Photo").for("Photo"),
+      Photo: field("Add a picture").takes("picture").high(120),
+      Papers: field("Add papers").takes("files").high(120),
+    }),
+  });
+  const boat = (more: object = {}): Filled =>
+    fill(Boat, "Boat", { Photo: { onFiles: go, ...more }, Papers: { onFiles: go, ...more } });
+
+  it("are given to the browser's own element, one or several at once", () => {
+    expect(tagsOf(boat())).toEqual([
+      // With a label, one hears its hint beside that, and no file ever takes its place.
+      'autocomplete="off" accept="image/*" aria-description="Add a picture" id="qd-2" type="file" data-reads="hint"',
+      'autocomplete="off" aria-label="Add papers" type="file" data-reads="hint"',
+    ]);
+    expect(tagsOf(boat({ several: true })).map((one) => one.includes(" multiple"))).toEqual([
+      ...[true, true],
+    ]);
+    // A server that sends its values as text has "false" for that.
+    for (const several of [undefined, false, "false"]) {
+      expect(tagsOf(boat({ several })).join("")).not.toContain("multiple");
+    }
+  });
+  it("have one line, however high the field is, and one reads its hint in there", () => {
+    const body = bodyOf(boat());
+    expect(body).not.toContain("textarea");
+    for (const words of ["Add a picture", "Add papers"]) {
+      expect(body).toContain(`<i class="p" aria-hidden="true"><span>${words}</span></i>`);
+    }
+  });
+  it("never stand in the HTML, whatever somebody sends for them", () => {
+    const body = bodyOf(boat({ value: "C:\\fakepath\\boat.png" }));
+    expect(body).not.toMatch(/value=|fakepath|boat\.png/);
+    expect(body).toContain('data-reads="hint"');
+  });
+  it("wait for nobody, because HTML can't say that somebody can only read there", () => {
+    for (const tag of tagsOf(boat({ onFiles: null }))) {
+      expect(tag).toMatch(/ disabled/);
+      expect(tag).not.toMatch(/readonly|aria-disabled/);
     }
   });
 });

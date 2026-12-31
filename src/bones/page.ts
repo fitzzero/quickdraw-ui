@@ -47,6 +47,8 @@ const WORDS = `One line is one box.
              search, and the parts of an address: street, postcode, city, region, country. "Email": field, takes email.
              A phone shows the right keys for it, and the browser can fill it in.
              takes date, birthday, time or color: a press opens the calendar, the clock or the palette of the device
+             takes picture: somebody chooses one of theirs, takes a photo with a phone, or drops one there. Photo: field,
+             takes picture. And takes files is the same for files of any kind, one or several
 A name has no . : , or quotes in it and is used once among neighbors. Where it fits two boxes, use the address.
 If one of the two is inside the other, the name alone means the outer one.
 In an arrow and in an address a name stands without quotes.

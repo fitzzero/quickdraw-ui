@@ -830,6 +830,55 @@ it("takes a picture for one of many, with or without a press", () => {
   expect(check(TEAM_PAGE + lines.join("\n"))).toEqual([]);
 });
 
+const BOAT = `const Boat = drawing({
+  Boat: screen({
+    "Photo label": text("Photo").for("Photo"), Photo: field("Add a photo").takes("picture").high(120),
+    Papers: field.wide(200).takes("files").rest, Name: field("Name").takes("name"),
+    Sailor: row.many({ Pass: field("Passport").takes("picture") }),
+  }),
+});
+const go = (): void => undefined;
+`;
+it("gives files to a field that takes some, and they are what a browser calls so", () => {
+  const all = [
+    `(show: (one: File | undefined) => void): Fill<typeof Boat, "Photo"> => ({ onFiles: ([first]) => show(first) })`,
+    `(send: (one: File) => Promise<void>): Fill<typeof Boat, "Photo"> => ({ onFiles: (files) => files.forEach(send) })`,
+    `(why?: string): Fill<typeof Boat, "Photo"> => ({ onFiles: null, wrong: why })`,
+    `(): Fill<typeof Boat, "Papers"> => ({ says: "Add some", several: true, onFiles: (all) => all.map(({ name, size }) => name + size) })`,
+    `(keep: (all: readonly File[]) => void): Fill<typeof Boat, "Sailor"> => ({ Pass: { onFiles: keep } })`,
+  ];
+  const lines = all.map((one, at) => `export const one${at} = ${one};`);
+  // Only the types of a browser know what is in one, and an app for the web has those.
+  const browser =
+    "declare global { interface File { readonly name: string; readonly size: number } }";
+  expect(check([BOAT, browser, ...lines].join("\n"))).toEqual([]);
+});
+it.each<[box: string, value: string, says: string]>([
+  [
+    "Photo",
+    `{ value: "", onType: go }`,
+    "Object literal may only specify known properties, and 'value' does not exist in type 'Files'.",
+  ],
+  ["Photo", "go", "Type '() => void' is not assignable to type 'Files'."],
+  ["Photo", "{ several: true }", "Property 'onFiles' is missing in type '{ several: true; }' but"],
+  [
+    "Papers",
+    "{ onFiles: go }",
+    "Property 'says' is missing in type '{ onFiles: () => void; }' but",
+  ],
+  [
+    "Name",
+    `{ value: "", onType: go, onFiles: go }`,
+    "Object literal may only specify known properties, and 'onFiles' does not exist in type 'Field'.",
+  ],
+])("refuses this for %s: %s", (box, value, says) => {
+  const [first, ...others] = check(
+    `${BOAT}export const one: Fill<typeof Boat, "${box}"> = ${value};`,
+  );
+  expect(first?.says.slice(0, says.length)).toBe(says);
+  expect(others).toEqual([]);
+});
+
 /** Every way in which a box can need something from code. */
 const EVERYTHING = `
   Kinds: screen({
@@ -838,12 +887,14 @@ const EVERYTHING = `
     Search: field("Search"), Name: field, Dark: toggle("Dark"), Loud: toggle, Terms: tick("Terms"), Packed: tick,
     Size: choice("Size"), Day: choice, Open: choice("S", "M").row, Ways: choice.column, Many: choice("A", "B").several,
     "Choice 2": choice.row, "Choice 3": choice.several,
+    Papers: field("Papers").takes("files"), Shot: field.takes("picture").high(120), Mail: field("Mail").takes("email"),
   }),
   Dead: screen({
     Save: button("Save").disabled, Icon: button.disabled, Home: link("Home").disabled.on, Back: link.disabled,
     Search: field("Search").disabled, Name: field.disabled, Dark: toggle("Dark").on.disabled, Loud: toggle.on,
     Terms: tick("Terms").on.disabled, Packed: tick.disabled,
     Size: choice("Size").disabled, Day: choice.disabled, Open: choice.row.disabled, "Choice 2": choice.row.disabled,
+    Papers: field("Papers").disabled.takes("files"), Shot: field.takes("picture").disabled,
     Tab: button("Tab").on, Tile: button.row.disabled({ Dot: picture.onlyIn("busy") }), Again: same("Dead.Save"),
     Late: button("Late").disabled.onlyIn("late"), All: button("All").many.disabled, Drop: button("Drop"),
   }),
@@ -931,7 +982,8 @@ const EVERYTHING = `
     }),
     Guest: row.many({ "Phone label": text.for("Phone"), Phone: field, "Phone mistake": text("No").for("Phone").onlyIn("wrong") }),
     "Lent label": text("Lent").for("Lent field"), "Lent field": same("Kinds.Name"), "Off label": text.for("Off field"),
-    "Off field": field.disabled,
+    "Off field": field.disabled, Photo: field.takes("picture"), "Photo label": text("Photo").for("Photo"),
+    "Photo mistake": text("No").for("Photo").onlyIn("wrong"), Lent: same("Kinds.Papers"), Shots: field("Shot").takes("files").many,
   }),
   Named: screen({
     Left: row({ Face: picture, Save: picture }), Right: row({ Face: picture, Save: button("Save") }),
@@ -941,6 +993,7 @@ const EVERYTHING = `
 const OWN: Readonly<Record<Own, string>> = {
   ...{ says: '"words"', onPress: "go", to: '"/there"', value: '"words"' },
   ...{ onType: "go", on: "true", onToggle: "go", options: '["words", 7]', onChoose: "go" },
+  onFiles: "go",
 };
 const PICTURE = '"src": "/ada.png", "says": "Ada"';
 /** Hears of every place in a page, and can write something else there. Nothing leaves it out. */
@@ -974,9 +1027,10 @@ function writeValue(needed: Needed, place: string, change: Change): string {
     });
     return `{ ${PICTURE}${closes}${nobody} }`;
   }
-  // What stands alone needs no object: a single value, or the state of a box among others.
+  // What stands alone needs no object: a single value, or the state of a box among others. Only a field for files has no short way.
   const [single] = all.length + inside.length === 1 && (own.length > 0 || !group) ? all : [];
-  return single && !isClosing ? single[1] : writeObject(needed, all, place, change);
+  const isShort = single !== undefined && !isClosing && single[0] !== "onFiles";
+  return isShort ? single[1] : writeObject(needed, all, place, change);
 }
 function writeObject(
   needed: Needed,
@@ -1079,6 +1133,6 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
   );
   expect(right.filter((_, at) => said.has(at + 1))).toEqual([]);
   expect(wrong.filter((_, at) => !said.has(right.length + at + 1))).toEqual([]);
-  expect(right.length).toBeGreaterThanOrEqual(322);
-  expect(wrong.length).toBeGreaterThanOrEqual(996);
+  expect(right.length).toBeGreaterThanOrEqual(325);
+  expect(wrong.length).toBeGreaterThanOrEqual(1179);
 });

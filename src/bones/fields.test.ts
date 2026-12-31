@@ -175,6 +175,7 @@ describe("what a field takes", () => {
     ['Email: field "x", takes emails', "Did you mean `takes email`?"],
     ['Email: field "x", taks email', "Did you mean `takes email`?"],
     ['Email: field "x", takes fax', "A field takes one of these: name, first name, last name, "],
+    ['Photo: field "x", takes pictures', "Did you mean `takes picture`?"],
   ])("is one of our words, or else one hears them: %s", (line, says) => {
     const [wrong = "", ...others] = wrongIn(line);
     expect(wrong).toContain(says);
@@ -188,6 +189,14 @@ describe("what a field takes", () => {
       '1: `4 lines` is left out: "Pass" takes a password, and that always has one line',
     ]);
     expect(wrongIn("Pass: field, takes password, 1 line")).toEqual([]);
+    // Whoever wants more room for what somebody drops says how high it is.
+    expect(wrongIn("Papers: field, takes files, 4 lines")).toEqual([
+      '1: `4 lines` is left out: "Papers" takes files, and that always has one line',
+    ]);
+    expect(wrongIn("Photo: field, takes a picture, 4 lines")).toEqual([
+      '1: `4 lines` is left out: "Photo" takes a picture, and that always has one line',
+    ]);
+    expect(wrongIn("Photo: field, takes a file, 120 high")).toEqual([]);
   });
 });
 

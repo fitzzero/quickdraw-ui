@@ -2,6 +2,7 @@
 // place gets it, and no app writes a line for that. After "Save" it's back at "Edit", by the same rule. Whoever has sent a
 // message writes the next one, in the same field. And what goes without a press of one's own hands it to nobody by force: the
 // focus waits right there, where no key does anything by mistake.
+import { CHOSEN } from "#twin/picked";
 import {
   type FieldElement,
   fieldIn,
@@ -15,6 +16,7 @@ import {
   lend,
   markAll,
   outwards,
+  takesWords,
   waitBehind,
 } from "#web/focus";
 import type { Own } from "#web/own";
@@ -28,9 +30,13 @@ import { isLink } from "#web/words";
 const LONG = 2000;
 /** Whoever does any of this has gone on by themselves. */
 const DOES = ["pointerdown", "keydown", "wheel"] as const;
-const FIELDS = "input:enabled:not([type=color]),textarea:enabled";
-/** What somebody can use, and goes on with. Nobody gains anything from a list or a color that has the focus by itself. */
-const USED = `button:enabled,a[href],${FIELDS},[data-press]`;
+/** In all of these, somebody can type. */
+const FIELDS = `input:enabled:not(${CHOSEN}),textarea:enabled`;
+/**
+ * What somebody can use, and goes on with. A field for files is one more button. But nobody gains anything from a list or a color that has the
+ * focus by itself.
+ */
+const USED = `button:enabled,a[href],${FIELDS},[type=file]:enabled,[data-press]`;
 /** Where Tab stops. */
 const STOPS = `${USED},select:enabled,input:enabled`;
 
@@ -88,7 +94,7 @@ export class Onward {
   private isSeen = false;
   /** Where the focus waits, because there was nothing better. */
   private resting: Element | undefined;
-  /** And the field that it waits for, while nobody can use that. A field keeps the focus then, but no browser lets a color do so. */
+  /** And the field that it waits for, while nobody can use that. A field keeps the focus then, but no browser lets a color or files do so. */
   private off: Element | undefined;
   /** What had it before that, when it's a box that code has only taken its place from, and whether one saw a ring there. */
   private away: readonly [one: Element, hasRing: boolean] | undefined;
@@ -222,7 +228,7 @@ export class Onward {
     const { twin } = stage;
     const focused = this.isSeen && twin.moved.size > 0 ? focusedIn(root) : null;
     const row = [...outwards(focused, root)].find((one) => twin.moved.has(one));
-    if (focused && row && (isField(focused) || (tops.isByKey && last?.element === focused))) {
+    if (focused && row && (takesWords(focused) || (tops.isByKey && last?.element === focused))) {
       bringIntoSight(twin, row);
       bringIntoSight(twin, focused);
     }
@@ -284,7 +290,7 @@ export class Onward {
 
   /** Whether the last press has led the focus somewhere. */
   private isLed(last: Press, focused: Element | null): boolean {
-    if (isField(last.given)) {
+    if (takesWords(last.given)) {
       // It has its field. Only the words can come a moment later, when the app has to ask for them as well.
       if (focused === last.given) {
         this.mark(last);
@@ -376,7 +382,7 @@ export class Onward {
   }
   private give(last: Press, next: Element): void {
     last.given = next;
-    focusFirst([next], isField(next) ? undefined : this.tops.isByKey);
+    focusFirst([next], takesWords(next) ? undefined : this.tops.isByKey);
     this.mark(last);
     this.show(next, next === last.element);
   }
@@ -401,7 +407,7 @@ export class Onward {
     };
     const far = (field: Element): number => way.findIndex((one) => one.contains(field));
     return came
-      .filter(({ one }) => isField(one))
+      .filter(({ one }) => takesWords(one))
       .sort(({ one }, { one: other }) => far(one) - far(other))
       .find(isOurs)?.one;
   }

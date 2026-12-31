@@ -178,6 +178,32 @@ Thanks.Back -> Order: goes back
   expect(chosen(begin(true).at())).toEqual(["First", "First", "First"]);
 });
 
+it("follows the arrow of a field as soon as somebody has given files to it, and keeps none of them", () => {
+  const { tree } = readText(`Boat: screen
+  Photo: field "Photo", takes picture
+  Papers: field "Papers", takes files
+  Closed: field "Closed", takes files, disabled
+
+Thanks: screen
+
+Boat.Photo -> Thanks: shows it
+`);
+  interface Boat extends Values {
+    readonly Photo: Values & { readonly onFiles: (files: readonly unknown[]) => void };
+    readonly Papers: Boat["Photo"];
+  }
+  const [onChange, onSay] = [vi.fn(), vi.fn()];
+  const trial = new Trial({ tree, page: "Boat", isFilled: true, onChange, onSay });
+  const { Photo, Papers, Closed } = trial.filled().values as Boat;
+  expect([Photo["several"], Papers["several"], Closed]).toEqual([false, true, {}]);
+  expect([Photo, Papers].some((one) => "value" in one)).toBe(false);
+  // Without an arrow, there is nothing to say: somebody has seen how it works.
+  Papers.onFiles([{}]);
+  expect([trial.at, onChange.mock.calls, onSay.mock.calls]).toEqual(["Boat", [], []]);
+  Photo.onFiles([{}]);
+  expect([trial.at, onChange.mock.calls]).toEqual(["Thanks", [[]]]);
+});
+
 it("says what a drawing can't do alone, and when what one presses has no arrow yet", () => {
   const { trial, says, at, press, draw, onChange } = tryIt();
   press("Send");

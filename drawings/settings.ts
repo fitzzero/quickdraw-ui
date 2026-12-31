@@ -77,4 +77,17 @@ export default drawing({
     Rest: box.rest,
     Save: button("Save"),
   }),
+
+  Boat: screen.wide(390).high(844)({
+    Heading: title("Your boat"),
+    "Photo label": text("Photo").for("Photo"),
+    Photo: field("Choose a picture, or drop one here").takes("picture").high(120),
+    "Photo mistake": text("That's larger than 10 MB.").for("Photo").onlyIn("wrong"),
+    "Papers label": text("Papers").for("Papers"),
+    Papers: field("Add files").takes("files"),
+    "Pass label": text("Passport").for("Pass"),
+    Pass: field("Only the captain adds one").takes("picture").disabled,
+    Rest: box.rest,
+    Save: button("Save"),
+  }),
 });

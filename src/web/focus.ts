@@ -1,5 +1,5 @@
 // The focus: who has it, who gets it, and who keeps it on the way elsewhere. And the words that somebody has marked.
-import { TYPED } from "#twin/picked";
+import { CHOSEN, TYPED } from "#twin/picked";
 
 export { earlyOn, strange, takeEarly, unheard } from "#web/early";
 
@@ -11,6 +11,9 @@ export type FieldElement = HTMLInputElement | HTMLTextAreaElement;
 export const isField = (element: unknown): element is FieldElement =>
   (element instanceof HTMLInputElement && !isCheck(element)) ||
   element instanceof HTMLTextAreaElement;
+/** Whether somebody types there, and has a cursor in it. For a browser, a color and a field for files are more like buttons. */
+export const takesWords = (element: unknown): element is FieldElement =>
+  isField(element) && !element.matches(CHOSEN);
 /** Whether somebody chooses something out of a list there. For Firefox, a press in an open list is one on what stands in it. */
 export const isList = (element: unknown): boolean =>
   element instanceof Element && element.closest("select") !== null;
@@ -53,6 +56,10 @@ export const isNowhere = (focused: Element | null): boolean =>
 export function focusFirst(elements: Iterable<Element>, hasRing?: boolean): void {
   for (const element of elements) {
     if (element instanceof HTMLElement) {
+      if (element instanceof HTMLInputElement) {
+        // Safari scrolls to a file, a color or a tick all the same when it has yet to lay it out. So it does that first.
+        element.getClientRects();
+      }
       element.focus({
         preventScroll: true,
         ...(hasRing !== undefined && { focusVisible: hasRing }),

@@ -48,6 +48,7 @@ it("leaves room at the end of whatever opens something, for the sign that says s
   expect(tailOf({ kind: "field" }, { picks: "date" })).toBe(sign);
   expect(tailOf({ kind: "field" }, { picks: "color" })).toBe(round);
   expect(tailOf({ kind: "field" }, { picks: "time" })).toBe(sign);
+  expect(tailOf({ kind: "field" }, { picks: "file" })).toBe(sign);
   expect(tailOf({ kind: "field" })).toBe(0);
   expect(tailOf({ kind: "choice" })).toBe(sign);
   expect(tailOf({ kind: "choice", row: true })).toBe(0);

@@ -1,5 +1,5 @@
-// A day, a time or a color while a page runs. What stands in its element is the same for everybody, such as "2027-03-12", and code gets
-// that. What lies on the element says it as its reader writes it (src/twin/picked.ts).
+// A day, a time, a color or a field for files while a page runs. What stands in its element is the same for everybody, such as "2027-03-12",
+// and code gets that. What lies on the element says it as its reader writes it (src/twin/picked.ts).
 import type { Picks } from "#bones/tree";
 import { type Part, typedIn } from "#engine/given";
 import type { Cell } from "#engine/page";
@@ -16,6 +16,11 @@ export interface Ways {
 
 /** So many days and times can come at once, and nobody has to wait for them. Hardly any form has more. */
 const MANY = 6;
+/**
+ * Since Android 14, Chrome only shows somebody the pictures that they have already when a field asks for pictures alone: no camera. With one
+ * more kind that nothing is of, it lets them choose between both (https://issues.chromium.org/issues/40937303). No other browser needs that.
+ */
+const CAMERA = ",android/allowCamera";
 
 export class Picked {
   private readonly all = new Set<Element>();
@@ -41,6 +46,9 @@ export class Picked {
     this.all.add(field);
     this.anew.add(field);
     this.kinds.set(field, picks);
+    if (field.accept === "image/*" && /Android.*Chrome/.test(navigator.userAgent)) {
+      field.accept += CAMERA;
+    }
     if (!isShown) {
       this.complete(field);
     } else if (isBare(field)) {
@@ -170,11 +178,14 @@ export function setStyle({ style }: HTMLElement, name: string, value: string): v
     style.setProperty(name, value);
   }
 }
-/** Whether nothing is chosen there. `value` is what code gives, because the element of a color always has one. */
+/**
+ * Whether nothing is chosen there. `value` is what code gives, because the element of a color always has one. And nobody ever reads there which
+ * files somebody has chosen, not even before code has heard of them.
+ */
 const isEmpty = (field: HTMLInputElement, value: string): boolean =>
   field.type === "color"
     ? field.value === NO_COLOR && !colorIn(value)
-    : field.value === "" && !field.validity.badInput;
+    : field.type === "file" || (field.value === "" && !field.validity.badInput);
 
 /** A day has no time zone. In that of a device, it would be the day before for half of the world. */
 const UTC = { timeZone: "UTC" } as const;

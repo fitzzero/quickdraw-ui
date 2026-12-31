@@ -6,7 +6,7 @@ import type { Part } from "#engine/given";
 import { type Cell, isEntry } from "#engine/page";
 import { type Pen, putSwatch, signAt } from "#engine/part";
 import type { Rect, Shapes } from "#engine/shape";
-import { type Color, SIGN, type Skin } from "#skin/skin";
+import { type Color, signFor, type Skin } from "#skin/skin";
 import { hasSides, type Light, putLight, putLitSign, putSides } from "#web/board/sides";
 import { inContext } from "#web/context";
 import type { Letters } from "#web/letters/letters";
@@ -90,8 +90,9 @@ export class Ink implements Pen {
     if (cell.picks === "color") {
       putSwatch(part, cell, { ink, chosen: 0 }, shapes);
     } else if (hasSign) {
-      const spot = signAt(part, cell, this.store.wideOf(SIGN.says, look.words));
-      this.store.put({ words: SIGN.says, letters: look.words, ink }, spot, shapes);
+      const says = signFor(cell.picks);
+      const spot = signAt(part, cell, this.store.wideOf(says, look.words));
+      this.store.put({ words: says, letters: look.words, ink }, spot, shapes);
     }
     if (words === "" || kind === "picture" || kind === "model") {
       return;

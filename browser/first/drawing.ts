@@ -88,6 +88,8 @@ export default drawing({
     Serve: choice("Warm", "Cold").row,
     Extra: choice("Bread", "Herb").row.several,
     Packed: tick("Take it home"),
+    Own: field("A picture of yours").takes("picture"),
+    Color: field("Its color").takes("color"),
     Chosen: text("Warm").example,
   }),
   "A cook": screen({ Bar: same("Bar"), Hungry: title("We are hungry").example }),

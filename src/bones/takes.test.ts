@@ -1,7 +1,7 @@
 // No word for what a field takes is only ours. The lists in here are those of the standards, so a new word has to be in them.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { aboutTaking, hasOneLine, isSecret, picksOf, takenAs, TAKES } from "#bones/takes";
+import { aboutTaking, filesOf, hasOneLine, isSecret, picksOf, takenAs, TAKES } from "#bones/takes";
 
 /** All that `autocomplete` can say, as https://html.spec.whatwg.org/#autofill has it. */
 const IN_HTML = [
@@ -18,12 +18,15 @@ const IN_HTML = [
 ];
 /** Only a field with many lines can have this one. */
 const ONLY_IN_LINES = "street-address";
-/** Properties of https://schema.org: of a Person, an Organization, a PostalAddress, a PropertyValue, a SearchAction, an Event and a Product. */
+/**
+ * Properties of https://schema.org: of a Person, an Organization, a PostalAddress, a PropertyValue, a SearchAction, an Event, a Product and a
+ * CreativeWork.
+ */
 const ON_SCHEMA = [
   ...["name", "givenName", "additionalName", "familyName", "alternateName", "email", "telephone"],
   ...["url", "jobTitle", "birthDate", "legalName", "streetAddress", "postalCode"],
   ...["addressLocality", "addressRegion", "addressCountry", "value", "query"],
-  ...["startDate", "endDate", "startTime", "endTime", "color"],
+  ...["startDate", "endDate", "startTime", "endTime", "color", "image", "associatedMedia"],
 ];
 
 describe("the names of the standards", () => {
@@ -37,7 +40,7 @@ describe("the names of the standards", () => {
       expect([undefined, ONLY_IN_LINES], one).toContain(inLines);
     }
     const unknown = TAKES.filter((one) => aboutTaking(one).fills === "off");
-    expect(unknown).toEqual(["number", "search", "date", "time", "color"]);
+    expect(unknown).toEqual(["number", "search", "date", "time", "color", "files", "picture"]);
   });
   it("aren't there twice, so a browser never fills in the same twice", () => {
     const all = TAKES.map((one) => aboutTaking(one).fills).filter((fills) => fills !== "off");
@@ -72,7 +75,7 @@ it("keeps only passwords from everybody's eyes", () => {
   expect(isSecret(undefined)).toBe(false);
 });
 
-it("leaves only days, times and colors to what the device has for them", () => {
+it("leaves only days, times, colors and files to what the device has for them", () => {
   const picked = TAKES.flatMap((one) => {
     const picks = picksOf(one);
     return picks ? [[one, picks]] : [];
@@ -82,12 +85,28 @@ it("leaves only days, times and colors to what the device has for them", () => {
     ["birthday", "date"],
     ["time", "time"],
     ["color", "color"],
+    ["files", "file"],
+    ["picture", "file"],
   ]);
   expect(picksOf(undefined)).toBeUndefined();
   // HTML has no element with many lines for any of them.
-  const alwaysOne = ["password", "new password", "date", "birthday", "time", "color"];
+  const alwaysOne = [
+    ...["password", "new password", "date", "birthday", "time", "color", "files", "picture"],
+  ];
   expect(TAKES.filter(hasOneLine)).toEqual(alwaysOne);
   expect(hasOneLine(undefined)).toBe(false);
+});
+
+it("knows where somebody gives files, and which ones", () => {
+  const given = TAKES.flatMap((one) => {
+    const files = filesOf(one);
+    return files ? [[one, files]] : [];
+  });
+  expect(given).toEqual([
+    ["files", "any"],
+    ["picture", "image/*"],
+  ]);
+  expect(filesOf(undefined)).toBeUndefined();
 });
 
 it.each([
@@ -113,6 +132,10 @@ it.each([
   ["birth-date", "birthday"],
   ["start time", "time"],
   ["Color", "color"],
+  // In HTML, it's one file, and code says whether it can be more.
+  ["file", "files"],
+  ["associatedMedia", "files"],
+  ["image", "picture"],
   // Nobody means one of ours with these.
   ["off", undefined],
   ["", undefined],

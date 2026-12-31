@@ -81,7 +81,10 @@ function listen(): Early {
   on("keydown", (el, e) => {
     const { key, shiftKey } = e;
     const line = is(el, "textarea") && (shiftKey || !is(el, "[enterkeyhint]"));
-    const enter = key === "Enter" && is(el, "input,textarea") && !line;
+    // For a color and for files, a browser opens something with Enter, and that needs no script. `CHOSEN` says the same, but with that, the
+    // style sheet of these fields would come along into each HTML.
+    const typed = is(el, "input:not([type=color],[type=file]),textarea");
+    const enter = key === "Enter" && typed && !line;
     const press = (key === "Enter" || key === " ") && is(el, "[data-press]:not(button,[href])");
     if (isPlainKey(e) && (enter || press)) {
       e.preventDefault();

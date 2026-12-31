@@ -390,4 +390,12 @@ export const USED: readonly Drawn[] = [
       { do: "set", box: "Join.The number", facts: { words: "Choose a color", takes: "color" } },
     ],
   },
+  {
+    // Files that somebody gives to a field, or only pictures. A field for something else can take them later as well.
+    ...{ since: "7", id: "b8", by: ben },
+    changes: [
+      put("Join", box("Photo", { kind: "field", words: "Choose a picture", takes: "picture" })),
+      { do: "set", box: "Join.The code", facts: { words: "Add your papers", takes: "files" } },
+    ],
+  },
 ];

@@ -31,7 +31,10 @@ it.each<[says: string, facts: Facts, inColumn: object | undefined, inRow?: objec
   expect(longOf(fieldWith(facts), true)).toEqual(inRow);
 });
 it("leaves one line to what never has more, however high it's drawn", () => {
-  for (const takes of ["password", "new password", "date", "birthday", "time", "color"] as const) {
+  for (const takes of [
+    ...(["password", "new password", "date", "birthday", "time", "color"] as const),
+    ...(["files", "picture"] as const),
+  ]) {
     for (const facts of [{ high: 200 }, { rest: true }, { lines: 4 }] satisfies readonly Facts[]) {
       expect(longOf(fieldWith({ ...facts, takes }), false)).toBeUndefined();
     }
