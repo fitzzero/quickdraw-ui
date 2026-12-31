@@ -94,10 +94,9 @@ export class Hands {
   readonly onward: Onward;
   readonly typing: Typing;
   /** Only in an app that has one somewhere. */
-  private sliders: Sliders | undefined;
+  private readonly sliders: Sliders | undefined;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
-  private readonly signal: AbortSignal;
   private readonly turning: Turning;
   private readonly giving: Giving;
   /** What a finger or the mouse went down on last. */
@@ -119,7 +118,8 @@ export class Hands {
   private soon = 0;
 
   constructor(root: HTMLElement, stage: Stage, signal: AbortSignal) {
-    [this.root, this.stage, this.signal] = [root, stage, signal];
+    this.root = root;
+    this.stage = stage;
     this.own = new Own(root, stage, signal);
     this.turning = new Turning(signal);
     this.tops = new Tops(root, stage, signal);
@@ -137,7 +137,8 @@ export class Hands {
       this.use(element, tell);
     };
     this.giving = new Giving(root, { rest, use }, signal);
-    this.bringSliders();
+    const choose: typeof use = (range, tell) => this.choose(range, tell);
+    this.sliders = stage.twin.fields.sliders?.begin(root, stage, choose, signal);
     const on = <K extends keyof HTMLElementEventMap>(
       name: K,
       then: (event: HTMLElementEventMap[K]) => void,
@@ -248,7 +249,6 @@ export class Hands {
    * rows are still missing.
    */
   settle(): boolean {
-    this.bringSliders();
     this.tops.settle();
     const isWaiting = this.stage.twin.settle(this.own.isNow);
     this.own.settle();
@@ -277,12 +277,6 @@ export class Hands {
     }
   }
 
-  /** The first page that has one can come later, and only its code brings along what they need. */
-  private bringSliders(): void {
-    const { root, stage, signal } = this;
-    const use = (range: Element, tell: (given: Given) => void): void => this.choose(range, tell);
-    this.sliders ??= stage.twin.fields.sliders?.begin(root, stage, use, signal);
-  }
   // --- pressing
 
   private click(event: MouseEvent): void {
@@ -447,8 +441,7 @@ export class Hands {
     const lists = (twin.isTaken && fields.choices?.early()) || [];
     const chosen = new Map(lists.map((list) => [list as Element, fields.choices?.hear(list)]));
     const used = takeEarly(root)?.used ?? new Map<Element, boolean | undefined>();
-    // It's where they have pulled it, until code has heard of that.
-    used.forEach((_, one) => isRange(one) && unheard.add(one));
+    this.sliders?.early(used);
     // A browser says nothing about a field that it fills in by itself.
     const others = [...typed, ...lists, ...checks].filter((one) => !used.has(one));
     const isStill = root.classList.contains("still");

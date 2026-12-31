@@ -98,6 +98,13 @@ always("without a number there's no knob, until a press or a key brings it", asy
     await expect.poll(() => heard(page)).toEqual([`speed ${number}`]);
     await expectKnob(speed, `${number / 100}`, `${number}`);
   }
+  // Of only two numbers, the browser takes the second one as the middle. So for it, this key changes nothing.
+  await set(page, { loud: null, most: 10, step: 10 });
+  const loud = slider(page, LOUD);
+  await focus(loud);
+  await page.keyboard.press("End");
+  await expect.poll(() => heard(page)).toEqual(["loud 10"]);
+  await expectKnob(loud, "1", "10");
 });
 
 always("each key that moves the knob is a choice of its own", async (page) => {
@@ -192,6 +199,7 @@ always("what somebody pulls stays in their hand, whatever comes in", async (page
 always("a row that goes elsewhere takes nothing out of anybody's hand", async (page) => {
   const light = slider(page, "Light of Lamp 3");
   await pull(page, light, 0.2, 0.4);
+  const { y } = await placeOn(light, 0.4);
   await page.evaluate(() =>
     (window as unknown as Shown).app.set(({ lamps }) => {
       const [one, two, three, ...others] = lamps;
@@ -200,7 +208,9 @@ always("a row that goes elsewhere takes nothing out of anybody's hand", async (p
   );
   await expect(page.getByRole("listitem").first()).toContainText("Lamp 3");
   await expectKnob(light, "0.4", "40");
-  await moveTo(page, light, 0.7, 4);
+  // The hand is still where the row was, and there stands another one by now.
+  const { x } = await placeOn(light, 0.7);
+  await page.mouse.move(x, y, { steps: 4 });
   await expectKnob(light, "0.7", "70");
   await page.mouse.up();
   expect(await heard(page)).toEqual(["Lamp 3 70"]);
@@ -253,6 +263,15 @@ always("Escape takes back what somebody pulls, and closes nothing for that", asy
   await page.keyboard.press("Escape");
   await expect(treble).toBeHidden();
   expect(await heard(page)).toEqual(["closed"]);
+  // Whoever hears of each number on the way hears of the way back as well.
+  const loud = slider(page, LOUD);
+  await pull(page, loud, 0.3, 0.4);
+  await page.keyboard.press("Escape");
+  expect(await heard(page)).toEqual(["moved 35", "moved 40", "moved 30"]);
+  await expect(page.getByText("30…")).toBeVisible();
+  await page.mouse.up();
+  await expectKnob(loud, "0.3", "30");
+  expect(await heard(page)).toEqual([]);
 });
 
 always("in a menu, the arrows are for the knob, and Tab leads on", async (page) => {
@@ -347,6 +366,48 @@ always("a finger pulls to the side, and one that taps is enough", async (page) =
   await expectKnob(speed, "0.5", "50");
 });
 
+always(
+  "a finger can still begin to scroll, so nothing moves below it before that is clear",
+  async (page) => {
+    // No test can move a finger in every browser. These are the events of one, and no browser knows a hand that only a script has.
+    const loud = slider(page, LOUD);
+    await page.evaluate(() => {
+      HTMLElement.prototype.setPointerCapture = (): void => undefined;
+    });
+    const [start, end] = [await placeOn(loud, 0.8), await placeOn(loud, 0.9)];
+    const touch = (type: string, x: number, y: number): Promise<void> =>
+      loud.evaluate(
+        (one, [name, clientX, clientY]) => {
+          const how = { pointerId: 7, pointerType: "touch", isPrimary: true, bubbles: true };
+          one.dispatchEvent(new PointerEvent(name, { ...how, clientX, clientY }));
+        },
+        [type, x, y] as const,
+      );
+    await touch("pointerdown", start.x, start.y);
+    await touch("pointermove", start.x + 2, start.y - 9);
+    await expectKnob(loud, "0.3", "30");
+    // The browser scrolls the page with it from here on.
+    await touch("pointercancel", start.x, start.y);
+    expect(await heard(page)).toEqual([]);
+    await expectKnob(loud, "0.3", "30");
+    // It belongs to nobody any more, so one sees what code says.
+    await set(page, { loud: 55 });
+    await expectKnob(loud, "0.55", "55");
+    // One that trembles a bit has only tapped there.
+    await touch("pointerdown", start.x, start.y);
+    await touch("pointermove", start.x + 1, start.y + 2);
+    await touch("pointerup", start.x + 1, start.y + 2);
+    expect(await heard(page)).toEqual(["moved 80", "loud 80"]);
+    // And one that goes to the side pulls, wherever it goes after that.
+    await touch("pointerdown", start.x, start.y);
+    await touch("pointermove", end.x, end.y + 3);
+    await touch("pointermove", end.x, end.y + 80);
+    expect(await heard(page)).toEqual(["moved 90"]);
+    await touch("pointerup", end.x, end.y + 80);
+    expect(await heard(page)).toEqual(["loud 90"]);
+  },
+);
+
 test("a finger that goes up or down scrolls the page, and leaves a slider alone", async ({
   page,
   browserName,
@@ -370,6 +431,11 @@ test("a finger that goes up or down scrolls the page, and leaves a slider alone"
   await expect.poll(() => view.evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(50);
   expect(await heard(page)).toEqual([]);
   await expectKnob(light, "0.2", "20");
+  await page.evaluate(() => {
+    const { set: change } = (window as unknown as Shown).app;
+    change(({ lamps }) => ({ lamps: lamps.map(({ id }) => ({ id, light: 50 })) }));
+  });
+  await expectKnob(light, "0.5", "50");
   // To the side, it pulls the knob, and nothing scrolls.
   const other = slider(page, "Light of Lamp 6");
   await other.scrollIntoViewIfNeeded();

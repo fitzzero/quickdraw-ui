@@ -1,5 +1,5 @@
-// Somebody pulls a knob before the script of its page is there. One sees it go along, and code hears of it as soon as it can. And what a
-// slider needs can also come with a later page of the app.
+// Somebody pulls a knob before the script of its page is there. One sees it go along, and code hears of it as soon as it can. And the first
+// page with a slider can also be a later one of the app.
 import { expect, type Locator } from "playwright/test";
 import { atEachSize, PHONE, test } from "./first";
 import { knobOf, moveTo, placeOn, pull, slider } from "./slider";
@@ -39,6 +39,20 @@ atEachSize((before) => {
     await expect.poll(() => knobOf(spoons("Tuesday"))).toBe("0.2");
     await expect(spoons("Tuesday")).toHaveValue("2");
     await expect(slow.text("30, nothing, told 0 times")).toBeVisible();
+    // Nor when they still hold it, and only let go after that.
+    await before(slow, "/taste", async () => {
+      await pull(page, spoons("Monday"), 0.8);
+    });
+    await expect.poll(() => knobOf(spoons("Tuesday"))).toBe("0.2");
+    await moveTo(page, spoons("Tuesday"), 0.6, 3);
+    await page.mouse.up();
+    await expect.poll(() => knobOf(spoons("Tuesday"))).toBe("0.2");
+    await expect(slow.text("30, nothing, told 0 times")).toBeVisible();
+    // Their next hand is for what stands there now.
+    await pull(page, spoons("Tuesday"), 0.2, 0.5);
+    await page.mouse.up();
+    await expect(slow.text("30, nothing, told 1 times")).toBeVisible();
+    expect(await knobOf(spoons("Tuesday"))).toBe("0.5");
   });
 });
 test("whoever still holds a knob when the script comes goes on with it", async ({ page, slow }) => {
@@ -88,13 +102,32 @@ test("a finger that scrolls before the script pulls nothing", async ({
   await expect(slow.text("30, nothing, told 0 times")).toBeVisible();
   expect(slow.reader.mistakes).toEqual([]);
 });
+test("a knob that has gone below such a finger goes back", async ({ page, slow }) => {
+  await slow.open("/taste");
+  const salt = slider(page, "How much salt");
+  // Some browsers bring it there before they know whether the finger only scrolls. No test can move one in these.
+  await salt.evaluate((one: HTMLInputElement) => {
+    const how = { pointerType: "touch", isPrimary: true, bubbles: true };
+    one.dispatchEvent(new PointerEvent("pointerdown", how));
+    one.value = "90";
+    one.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    one.dispatchEvent(new PointerEvent("pointercancel", how));
+  });
+  expect(await knobOf(salt)).toBe("0.9");
+  await slow.run();
+  await expect.poll(() => knobOf(salt)).toBe("0.3");
+  await expect(slow.text("30, nothing, told 0 times")).toBeVisible();
+  expect(slow.reader.mistakes).toEqual([]);
+});
 test("the first page with a slider can come later, and that works as well", async ({
   page,
   slow,
 }) => {
-  await slow.open("/cook/ada");
-  await slow.run();
+  // This one runs before anybody has loaded the page with the sliders.
+  await slow.open("/cook/ada", /taste/);
+  await expect(page.locator("canvas").first()).toBeVisible();
   await slow.reader.link("Season it").click();
+  slow.letGo();
   const salt = slider(page, "How much salt");
   await pull(page, salt, 0.3, 0.6);
   await page.mouse.up();

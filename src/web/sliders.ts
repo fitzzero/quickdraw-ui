@@ -73,7 +73,7 @@ type Use = (element: Element, tell: (given: Given) => void) => void;
 /** A slider that somebody holds, until they let go. */
 interface Held {
   readonly range: HTMLInputElement;
-  /** How it began. When that was before anybody listened, nobody knows it. */
+  /** How it began. When that was before the page has heard of anything, nobody knows it. */
   readonly start?: PointerEvent;
   /** What code said by then. */
   readonly from: unknown;
@@ -91,10 +91,15 @@ class Sliders {
   private readonly stage: Stage;
   private readonly use: Use;
   private held: Held | undefined;
-  /** Somebody has just let go of this one. Whatever a browser still says about that, code has heard already. */
+  /**
+   * Somebody has just let go of this one, and code has heard of that already. Or they hold it, and meant what stood there before. Whatever
+   * a browser still says about their hand counts for nothing.
+   */
   private done: Element | undefined;
   /** Somebody has pressed a key on this one, and it has no number yet. */
   private keyed: Element | undefined;
+  /** Somebody was holding this one when the page has begun to hear of anything. */
+  private first: Element | null = null;
   constructor(root: HTMLElement, stage: Stage, use: Use, signal: AbortSignal) {
     [this.stage, this.use] = [stage, use];
     root.addEventListener("pointerdown", (event) => this.begin(event), { signal });
@@ -128,9 +133,9 @@ class Sliders {
     this.held = held;
     unheard.add(held.range);
   }
-  /** Whether it still belongs to the hand. When code has turned it off or taken it away meanwhile, it doesn't. */
+  /** Whether it still belongs to the hand. When code has turned it off (`write`) or taken it away meanwhile, it doesn't. */
   private isPulled({ range }: Held): boolean {
-    return unheard.has(range) && !range.disabled && !isGone(range);
+    return unheard.has(range) && !isGone(range);
   }
   private pull(event: PointerEvent): void {
     const { held } = this;
@@ -175,6 +180,7 @@ class Sliders {
   private letGo(event: PointerEvent, isLost = false): void {
     const { held } = this;
     if (!held || (held.start && held.start.pointerId !== event.pointerId)) {
+      this.forget();
       return;
     }
     // Code can say something else since the last picture. While it's still in somebody's hand, one doesn't see that.
@@ -188,15 +194,20 @@ class Sliders {
     const isPulled = this.isPulled(held);
     [this.held, this.done] = [undefined, range];
     unheard.delete(range);
-    // Firefox has a last word about it, after everything else.
-    setTimeout(() => {
-      this.done = undefined;
-    });
+    this.forget();
     // Whoever comes back to where they have begun has chosen nothing, unless code says something else by now.
     if (isPulled && now !== undefined && (now !== from || now !== this.givenTo(range)?.value)) {
       this.tell(range, now);
     } else {
       this.settle(range);
+    }
+  }
+  /** The hand is up. Firefox has a last word about that, after everything else. */
+  private forget(): void {
+    if (this.done) {
+      setTimeout(() => {
+        this.done = undefined;
+      });
     }
   }
   /** It's as if nobody had pulled it, also while the hand is still down. Says whether somebody did. */
@@ -238,10 +249,6 @@ class Sliders {
       return;
     }
     this.keyed = undefined;
-    if (this.done !== range && !this.held && range.matches(":active")) {
-      // Somebody has begun before this page heard of anything.
-      this.hold({ range, from: this.givenTo(range)?.value });
-    }
     const { held } = this;
     if (this.done === range || (held?.range === range && !this.isPulled(held))) {
       this.settle(range);
@@ -269,17 +276,28 @@ class Sliders {
     }
   }
   /**
-   * Somebody has pulled this one before the page has heard of anything. Whoever still holds it goes on with that. `isSame` says whether it's
-   * still about the same thing.
+   * Somebody can have used some of them before the page has heard of anything, and still hold one. That one is `used` as well. They are
+   * where somebody has pulled them, until code has heard of it. The page isn't written anew yet, as for larger letters: after that, Firefox
+   * doesn't know any more who holds what.
    */
+  early(used: Map<Element, boolean | undefined>): void {
+    this.first = this.stage.twin.root.querySelector("[type=range]:active");
+    if (this.first) {
+      used.set(this.first, used.get(this.first));
+    }
+    used.forEach((_, one) => isRange(one) && unheard.add(one));
+  }
+  /** Now code hears of it. `isSame` says whether it's still about the same thing. Whoever still holds it goes on with that. */
   catchUp(range: HTMLInputElement, isSame: boolean): void {
     const [now, from] = [range.valueAsNumber, this.givenTo(range)?.value];
+    const isHeld = this.first === range;
     unheard.delete(range);
-    if (isSame && range.matches(":active")) {
+    if (isSame && isHeld) {
       this.hold({ range, from, now });
     } else if (isSame && now !== from) {
       this.tell(range, now);
     } else {
+      this.done = isHeld ? range : undefined;
       this.settle(range);
     }
   }
