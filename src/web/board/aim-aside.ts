@@ -1,113 +1,77 @@
-// What a hand would take from the side. It hits the highest layer that one sees there, across all pages, and that's the
-// one that the painter draws last. A slab has sides as well, and whoever presses one of those means the slab.
-import { cornersOf } from "#board/keep";
-import { cellAt, isOnlyWords } from "#board/lay";
-import { end, holds, type Point, type Rect, spanOf, start } from "#board/rect";
-import { heightsOn, slabOf } from "#board/stands-out";
-import { takenAs } from "#board/under";
-import { isFarFor, type Measure, MOUSE, type Target } from "#web/board/aim";
-import { heightsNow } from "#web/board/seen";
-import { rectOn, type Sheet } from "#web/board/sheets";
+// What a hand means from the side: whatever one sees there. All of it stands at one height or another above the board, and
+// the painter draws it from the board up. So it's the last thing that is drawn at this point.
+import type { Point } from "#board/rect";
+import { paneFrom } from "#board/turn";
+import { turnAt } from "#board/under";
+import { STEP } from "#engine/heights";
+import { isFarFor, type Measure, noteAt, type Reach } from "#web/board/aim";
+import { drawnAt, type Slab, slabAt } from "#web/board/aim-slabs";
+import { arrowBy } from "#web/board/arrow-words";
+import type { Press } from "#web/board/press";
 import type { Surface } from "#web/board/surface";
-import { titleAt, titlesOn } from "#web/board/titles";
+import { statesAmong, type Title, titleAt, titlesOn } from "#web/board/titles";
 
-/** A box that was hit, and when the painter draws that part of it. */
-interface Hit {
-  readonly sheet: Sheet;
-  readonly at: number;
-  readonly when: number;
-}
-export function targetAside(surface: Surface, at: Point, measure: Measure): Target | undefined {
-  const { zoom } = surface.view;
-  const { near } = MOUSE;
-  const points = new Map<number, Point>();
-  /** Which point of the board a layer at this height has here. */
-  const pointAt = (height: number): Point => {
-    const point = points.get(height) ?? surface.pointAt(at, height);
-    points.set(height, point);
-    return point;
-  };
-  const hits = surface.sheets.all.flatMap((sheet) => hitsOn(sheet, pointAt, near / zoom));
-  // Of two at the same height, it's the one that comes later.
-  const hit = hits.reduce<Hit | undefined>(
-    (best, one) => (best && best.when > one.when ? best : one),
-    undefined,
-  );
-  if (hit) {
-    const { sheet } = hit;
-    const isAll = isFarFor(surface, MOUSE.least, sheet);
-    const { laid } = sheet;
-    const path = isAll ? sheet.name : takenAs(laid, cellAt(laid.page, hit.at));
-    return { sheet, path, isThing: true, isFar: isAll };
+/** At most one of the last five is there. Beside a word on an edge or an arrow, `target` is the box there. */
+export type Meant = Pick<Press, "target" | "noted" | "led" | "state" | "sign" | "look">;
+/** The lines of the arrows come right before whatever begins as high as they lie. */
+const LINES = drawnAt(STEP) - 0.5;
+/** On a box or on words, a hand only means a line when it's right on it. So far beside its middle, that's still so. */
+const ON_LINE = 2;
+
+export function meantAside(surface: Surface, at: Point, reach: Reach, measure: Measure): Meant {
+  const slab = slabAt(surface, at, reach, measure);
+  const look = slab && surface.library?.all.find((one) => one === slab.sheet);
+  const target = look ? undefined : slab?.target;
+  const arrow = arrowBy(surface, at, reach.near + 2);
+  if (arrow && (arrow.isByWords || isOver(slab, arrow.far))) {
+    return { target, led: arrow.name };
   }
-  return titleHit(surface, surface.flat(at), measure);
-}
-function hitsOn(sheet: Sheet, pointAt: (height: number) => Point, near: number): readonly Hit[] {
-  const { laid } = sheet;
-  const { foot, thick, top: highest } = heightsOn(laid);
-  const [left, top] = sheet.at;
-  // Most pages are somewhere else, whatever stands on them.
-  if (!isOnWay({ ...rectOn(sheet), x: left, y: top }, pointAt(0), pointAt(highest))) {
-    return [];
+  if (!slab) {
+    return flatAt(surface, at, reach, measure);
   }
-  return laid.page.cells.flatMap((cell) => {
-    const { at } = cell;
-    if (cell.isBare || !laid.part.isThere[at]) {
-      return [];
-    }
-    const from = foot[at] ?? 0;
-    const to = from + (thick[at] ?? 0);
-    const inside = slabOf(laid, at);
-    const rect = { ...inside, x: inside.x + left, y: inside.y + top };
-    // Words are small, so a hand may be a bit beside them.
-    if (holds(rect, pointAt(to), to === from && isOnlyWords(cell) ? near : 0)) {
-      return [{ sheet, at, when: to * 2 }];
-    }
-    return to > from && isOnWay(rect, pointAt(from), pointAt(to))
-      ? [{ sheet, at, when: from * 2 + 1 }]
-      : [];
-  });
-}
-/** Whether the way from here to there goes through a rectangle. That's what one sees of the sides of a slab. */
-function isOnWay(rect: Rect, from: Point, to: Point): boolean {
-  let [first, last] = [0, 1];
-  for (const way of [0, 1] as const) {
-    const long = to[way] - from[way] || 1e-9;
-    const [one, two] = [(start(rect, way) - from[way]) / long, (end(rect, way) - from[way]) / long];
-    [first, last] = [Math.max(first, Math.min(one, two)), Math.min(last, Math.max(one, two))];
-  }
-  return first <= last;
-}
-/** The names of the pages lie flat on the board. */
-function titleHit(surface: Surface, at: Point, { titles }: Measure): Target | undefined {
-  const names = titlesOn(surface, titles);
-  for (const [k, sheet] of surface.sheets.all.entries()) {
-    const title = titleAt(names[k] ?? [], at, MOUSE.near);
-    if (title) {
-      return { sheet, path: title.path, isThing: true, isName: true };
-    }
-  }
-  return undefined;
+  const { path, turn, isSign } = slab;
+  return { target, look, ...(turn && { state: { path, ...turn } }), ...(isSign && { sign: path }) };
 }
 /**
- * Where one sees the corners of this from here, the upper right one second. It's a rectangle from the front, so high above
- * the board.
+ * Whether one means a line that is so far beside this point, and not what is below it. A page is so large that one can press
+ * it anywhere else. But whatever lies flat on it is small.
  */
-export const cornersAside = (
-  { angle, pane, view }: Pick<Surface, "angle" | "pane" | "view">,
-  rect: Rect,
-  height: number,
-): readonly Point[] => cornersOf(rect).map((at) => angle.seenIn(pane, at, height * view.zoom));
-/** The part of the window in which one sees it. */
-export const spanAside = (surface: Surface, rect: Rect, height: number): Rect =>
-  spanOf(cornersAside(surface, rect, height).map(([x, y]) => ({ x, y, wide: 0, high: 0 })));
-/** How high above the board one sees the upper face of a box. */
-export function faceOf(surface: Surface, path = ""): number {
-  const sheet = surface.sheetNamed(path.split(".")[0]);
-  if (!sheet) {
-    return 0;
+const isOver = (slab: Slab | undefined, far: number): boolean =>
+  !slab || (slab.when < LINES && ((slab.isPage && !slab.target.isFar) || far <= ON_LINE));
+
+/** What lies flat on the board, where no page is: a sentence, the name of a page, or something that stands beside that. */
+function flatAt(surface: Surface, at: Point, reach: Reach, { titles }: Measure): Meant {
+  const noted = noteAt(surface, at, reach);
+  if (noted !== undefined) {
+    return { target: undefined, noted };
   }
-  const { foot, thick } = heightsNow(sheet);
-  const at = sheet.glide.numberOf(path);
-  return (foot[at] ?? 0) + (thick[at] ?? 0);
+  const { near, least } = reach;
+  const [hand, names] = titlesFrom(surface, at, titles);
+  for (const [k, sheet] of surface.sheets.all.entries()) {
+    const [own, isFar] = [names[k] ?? [], isFarFor(surface, least, sheet)];
+    const turn = isFar ? undefined : turnAt(statesAmong(own), hand, { reach: near, least });
+    const title = titleAt(own, hand, near);
+    if (turn ?? title) {
+      const { name } = sheet;
+      const which = { path: title?.path ?? name, isLooks: title?.isLooks };
+      const target = { sheet, isThing: true, isName: true, isFar, ...which };
+      return { target, ...(turn && { state: { path: name, ...turn } }) };
+    }
+  }
+  return { target: undefined };
+}
+/** From the side, one sees far over the board. So these are the names in a flat window that is as large, and the hand there. */
+function titlesFrom(
+  surface: Surface,
+  at: Point,
+  titles: Measure["titles"],
+): readonly [hand: Point, names: readonly (readonly Title[])[]] {
+  const { pane, camera } = surface;
+  const flat = camera ? paneFrom(camera, pane, 0) : pane;
+  const [x, y] = surface.flat(at);
+  let names: readonly (readonly Title[])[] = [];
+  surface.within(flat, () => {
+    names = titlesOn(surface, titles);
+  });
+  return [[x + (flat.wide - pane.wide) / 2, y + (flat.high - pane.high) / 2], names];
 }

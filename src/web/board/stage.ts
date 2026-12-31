@@ -321,17 +321,17 @@ export class Stage {
     }
   }
   private draw(painter: BoardPainter, isZooming: boolean): void {
-    const { surface, field, painting } = this;
+    const { surface, field, others, painting } = this;
     const { words } = this.paint.skin;
     const { camera } = surface;
     if (camera) {
       painting.drawAside(painter, this.seen(isZooming), camera, (beside, pane) => {
-        surface.within(pane, () => markAside(beside, surface, field, words));
+        surface.within(pane, () => markAside(beside, surface, { field, others }, words));
       });
       return;
     }
     painting.draw(painter, this.seen(isZooming), (over) => {
-      this.others.mark(over);
+      others.mark(() => over);
       mark(over, surface, field, words);
     });
   }

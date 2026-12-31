@@ -3,6 +3,7 @@
 import { center, end, holds, type Point, type Rect, spanOf } from "#board/rect";
 import { onPane, rectOnPane } from "#board/view";
 import { HIGH, PAD, placeWords } from "#board/words-on-arrows";
+import { STEP as HEIGHT } from "#engine/heights";
 import { type Lead, leadsSeen, pagesOf } from "#web/board/arrows";
 import { rectWithLooks, seenRect } from "#web/board/lying";
 import type { Surface } from "#web/board/surface";
@@ -19,6 +20,8 @@ const NEARER = 1.05;
 const STEP = Math.log(NEARER);
 const stepBelow = (zoom: number): number =>
   Math.exp(Math.floor(Math.log(zoom) / STEP + 1e-9) * STEP);
+/** From the side, a pixel of the window covers up to so many of the board. */
+const ASKEW = 8;
 /** So far around all pages one still sees something when all of them are in sight: beside them, above and below. */
 const [SIDE, TOP, BOTTOM] = [24, 60, 14];
 
@@ -193,23 +196,57 @@ export function seenAt(surface: Surface, name: string): Rect | undefined {
   const [x, y] = [center(words, 0) - seen.wide / 2, center(words, 1) - seen.high / 2];
   return { ...seen, x, y };
 }
+/** An arrow at a point of the window: by its words, or by its line, which is so many pixels away from there. */
+interface ArrowBy {
+  readonly name: string;
+  readonly isByWords: boolean;
+  readonly far: number;
+}
 /**
  * The name of the arrow at this point of the window: by its words, or by its line, which can be so far away. Of several
  * lines it's the nearest one.
  */
-export function arrowNear(surface: Surface, at: Point, near: number): string | undefined {
-  for (const [name, rect] of wordsSeen(surface)) {
-    if (holds(rect, at, 2)) {
-      return name;
-    }
+export const arrowNear = (surface: Surface, at: Point, near: number): string | undefined =>
+  arrowBy(surface, at, near)?.name;
+export function arrowBy(surface: Surface, at: Point, near: number): ArrowBy | undefined {
+  const { led, hovered } = surface;
+  // All arrows lie one step above the board.
+  const hand = surface.flat(at, HEIGHT);
+  const words = [...wordsSeen(surface)].filter(([, rect]) => holds(rect, hand, 2));
+  // Those that the hand means can lie on others.
+  const [own] = words.find(([one]) => one === led || one === hovered) ?? words[0] ?? [];
+  if (own !== undefined) {
+    return { name: own, isByWords: true, far: 0 };
   }
-  const [x, y] = surface.pointAt(at);
-  let [found, least]: [string | undefined, number] = [undefined, near / surface.view.zoom];
+  let found: ArrowBy | undefined;
   for (const { name, pieces } of near > 0 ? leadsSeen(surface) : []) {
     for (const piece of pieces) {
-      const far = Math.max(piece.x - x, x - end(piece, 0), piece.y - y, y - end(piece, 1));
-      [found, least] = far <= least ? [name, far] : [found, least];
+      const far = farTo(surface, at, piece, near);
+      found = far <= (found?.far ?? near) ? { name, isByWords: false, far } : found;
     }
   }
   return found;
+}
+/** How far this point of the window is from a straight piece of an arrow. It only has to be right when that is `near`. */
+function farTo(surface: Surface, at: Point, piece: Rect, near: number): number {
+  const { view, camera } = surface;
+  const [x, y] = surface.pointAt(at, HEIGHT);
+  if (!camera) {
+    const far = Math.max(piece.x - x, x - end(piece, 0), piece.y - y, y - end(piece, 1));
+    return far * view.zoom;
+  }
+  // The rest of a long one can be behind whoever looks. From the side, so near in the window is a bit further on the board.
+  const by = (near * ASKEW) / view.zoom;
+  const [left, right] = [Math.max(piece.x, x - by), Math.min(end(piece, 0), x + by)];
+  const [top, bottom] = [Math.max(piece.y, y - by), Math.min(end(piece, 1), y + by)];
+  return left > right || top > bottom
+    ? Number.POSITIVE_INFINITY
+    : farFrom(at, surface.seen([left, top], HEIGHT), surface.seen([right, bottom], HEIGHT));
+}
+/** How far a point is from a straight line that goes from here to there. */
+function farFrom([x, y]: Point, [fromX, fromY]: Point, [toX, toY]: Point): number {
+  const [across, down] = [toX - fromX, toY - fromY];
+  const long = across * across + down * down || 1;
+  const share = Math.max(0, Math.min(1, ((x - fromX) * across + (y - fromY) * down) / long));
+  return Math.hypot(x - fromX - across * share, y - fromY - down * share);
 }

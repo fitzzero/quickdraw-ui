@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import type { Rect } from "#board/rect";
 import { type Turn, TURNS } from "#board/turn";
 import { STEP } from "#engine/heights";
-import { spanAside } from "#web/board/aim-aside";
+import { spanAside } from "#web/board/lifted";
 import { surfaceWith } from "#web/board/fixture";
 import type { Surface } from "#web/board/surface";
 import { cornerSeen, linesSeen, whereSeen } from "#web/board/where-seen";

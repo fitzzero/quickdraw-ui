@@ -3,7 +3,7 @@ import { end, type Point, type Rect, spanOf } from "#board/rect";
 import { idIn, isWords } from "#board/several";
 import { rectOnPane } from "#board/view";
 import { STEP } from "#engine/heights";
-import { faceOf, spanAside } from "#web/board/aim-aside";
+import { faceOf, heightAt, spanAside } from "#web/board/lifted";
 import { wordsSeen } from "#web/board/arrow-words";
 import { linesAbove, where } from "#web/board/look";
 import { seenRect } from "#web/board/sheets";
@@ -48,6 +48,9 @@ export function cornerSeen(surface: Surface, path: string): Point | undefined {
   const rect = seenRect(surface, path);
   return rect && surface.seen([rect.x + rect.wide, rect.y], faceOf(surface, path));
 }
+/** Where one sees that somebody points at this point of the board: on whatever lies there, as high as that is. */
+export const pointSeen = (surface: Surface, at: Point): Point =>
+  surface.seen(at, heightAt(surface, at));
 /** The same as `whereSeen` for whatever is selected. That can also be a sentence, or several at once. */
 export function whereSelected(surface: Surface): Rect | undefined {
   const { names, led, isAdding, pane } = surface;
