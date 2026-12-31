@@ -559,6 +559,9 @@ it("means the small sign on the edge of a page, and not the end of an arrow besi
   const at: Point = [x + wide, y + high + 16];
   expect(farFrom(linesSeen(surface), at)).toBeLessThan(FINGER.near + 2);
   expect(meantAside(surface, at, FINGER, measureFor(surface)).sign).toBe("Again");
+  // Its upper half stands out of the page, and a mouse finds that as well.
+  const above: Point = [x + wide / 2, y + 1];
+  expect(meantAside(surface, above, MOUSE, measureFor(surface)).sign).toBe("Again");
 });
 
 /** One arrow goes from page to page, and another one stays on its page, where its words lie over a layer. */

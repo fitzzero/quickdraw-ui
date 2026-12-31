@@ -50,6 +50,17 @@ export const isDeepIn = (one: Rect, two: Rect, by: Point): boolean =>
   BOTH.every(
     (way) => start(one, way) > start(two, way) + by[way] && end(one, way) < end(two, way) - by[way],
   );
+/** So much of the way from one point to another is done where it gets into this one, from 0 to 1. It can also go past that. */
+export function shareInto(rect: Rect, from: Point, to: Point, by = 0): number | undefined {
+  let [first, last] = [0, 1];
+  for (const way of BOTH) {
+    const long = to[way] - from[way] || 1e-9;
+    const one = (start(rect, way) - by - from[way]) / long;
+    const two = (end(rect, way) + by - from[way]) / long;
+    [first, last] = [Math.max(first, Math.min(one, two)), Math.min(last, Math.max(one, two))];
+  }
+  return first <= last ? first : undefined;
+}
 /** How far the four edges of two rectangles are apart, half of it all. */
 export const distance = (one: Rect, two: Rect): number =>
   (apart(one, two, 0) + apart(one, two, 1)) / 2;

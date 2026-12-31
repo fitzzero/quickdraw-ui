@@ -2,7 +2,7 @@
 // and its sides. Whatever stands on the edge of that face is there as well: its name, the words for its states, and its sign.
 import { labelOf, type Lettering, ROOM, signOf, statesOf } from "#board/labels";
 import { cellAt, isOnlyWords, type Laid, pathOf } from "#board/lay";
-import { center, end, holds, type Point, type Rect, start } from "#board/rect";
+import { center, end, holds, type Point, type Rect, shareInto } from "#board/rect";
 import { heightsOn, slabOf } from "#board/stands-out";
 import { type Aim, takenAs, type Turned, turnAt } from "#board/under";
 import { aimFor, isFarFor, type Measure, type Reach, type Target } from "#web/board/aim";
@@ -118,7 +118,7 @@ function hitsOn(hand: OnPage): readonly Hit[] {
   if (whole) {
     const [from, to] = whole.map(pointAt) as [Point, Point];
     // Most pages are somewhere else, whatever stands on them.
-    if (!isOnWay(slabOf(laid, 0), from, to, aim.least.high)) {
+    if (shareInto(slabOf(laid, 0), from, to, aim.least.high) === undefined) {
       return [];
     }
   }
@@ -141,7 +141,8 @@ function hitsOn(hand: OnPage): readonly Hit[] {
     if (holds(rect, onFace, to === from && isOnlyWords(cell) ? aim.reach : 0)) {
       return [{ at, when: drawnAt(floor + to) }];
     }
-    return to > from && isOnWay(rect, pointAt(from), onFace)
+    // One looks through the slab here, but not through its face. So it's one of its sides.
+    return to > from && shareInto(rect, pointAt(from), onFace) !== undefined
       ? [{ at, when: drawnAt(floor + from, "sides") }]
       : [];
   });
@@ -169,15 +170,4 @@ function isNear(sign: Rect, [x, y]: Point, { reach, least }: Aim): boolean {
   const far = Math.max(sign.x - x, 0, x - end(sign, 0));
   const isLevel = Math.abs(y - center(sign, 1)) <= Math.max(sign.high, least.high) / 2;
   return isLevel && far <= Math.max(reach, ROOM);
-}
-/** Whether the way from here to there goes through a rectangle. That's what one sees of the sides of a slab. */
-function isOnWay(rect: Rect, from: Point, to: Point, by = 0): boolean {
-  let [first, last] = [0, 1];
-  for (const way of [0, 1] as const) {
-    const long = to[way] - from[way] || 1e-9;
-    const one = (start(rect, way) - by - from[way]) / long;
-    const two = (end(rect, way) + by - from[way]) / long;
-    [first, last] = [Math.max(first, Math.min(one, two)), Math.min(last, Math.max(one, two))];
-  }
-  return first <= last;
 }

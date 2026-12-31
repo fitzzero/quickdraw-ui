@@ -2,10 +2,11 @@
 import { expect, it } from "vitest";
 import { cornersOf } from "#board/keep";
 import { type Point, type Rect, spanOf } from "#board/rect";
-import { type Turn, TURNS } from "#board/turn";
+import { standsAt, type Turn, TURNS } from "#board/turn";
 import { APART, STEP } from "#engine/heights";
-import { heightAt, rectSeen } from "#web/board/lifted";
+import { faceOf, heightAt, levelBeside, rectSeen } from "#web/board/lifted";
 import { surfaceWith } from "#web/board/fixture";
+import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 import {
   boxSeen,
@@ -141,6 +142,37 @@ Back: 300 x 200, turned 180 left
   // From the front, nothing is turned.
   lookFrom(surface, [0, 0]);
   expect(whereSeen(surface, "Page")).toMatchObject({ wide: 390, high: 844 });
+});
+
+it("says how high the middle of a box is, also halfway through a turn", () => {
+  const surface = surfaceWith(
+    `Page: screen, 390 x 844, turned 40 right
+  Head: 64 high
+  Card: 200 x 200, turned 25 left
+    Land: button "Land"
+`,
+    { Page: [300, -80] },
+  );
+  // It's still on its way to there.
+  (surface.sheetNamed("Page") as Sheet).at = [370, -40];
+  for (const turn of [...TURNS, [9, 14], [-20, 5]] as const) {
+    surface.turnTo(turn as Turn, true);
+    surface.view = { x: 440, y: 300, zoom: 1.2 };
+    for (const path of ["Page", "Page.Head", "Page.Card", "Page.Card.Land"]) {
+      const { x, y, wide } = seenRect(surface, path) as Rect;
+      const [middle, high] = [x + wide / 2, faceOf(surface, path)];
+      // There it really is, so high above the board. Through the camera of its box, one sees it at the same point.
+      const [left] = standsAt(middle, high, surface.camera?.open ?? 0);
+      const [one, two] = [
+        surface.seen([middle, y], high),
+        surface.seen([left, y], levelBeside(surface, path)),
+      ];
+      const where = `${path} from ${turn.join()}`;
+      expect(Math.hypot(one[0] - two[0], one[1] - two[1]), where).toBeLessThan(1e-6);
+    }
+  }
+  // Nobody finds this one, so there is nothing but the board.
+  expect(levelBeside(surface, "Page.Nowhere")).toBe(0);
 });
 
 it("finds a box also for whoever looks right along it, wherever it's going to be a moment later", () => {
