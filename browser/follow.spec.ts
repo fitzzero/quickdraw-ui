@@ -2,6 +2,7 @@
 // have a window each, and Ada's agent has none. Time only passes here when a test says so.
 import { expect, test } from "playwright/test";
 import { Board } from "./board";
+import { PAGE, press, type Side, sideOf, spotOf } from "./die";
 import { Watched } from "./watched";
 
 test.use({
@@ -39,6 +40,8 @@ async function isFront(watched: Watched, name = "Page 1"): Promise<boolean> {
 }
 const isFollowed = (board: Board, name: string): Promise<void> =>
   expect(board.button(`You follow ${name}`)).toHaveAttribute("aria-pressed", "true");
+const isAside = async (board: Board, side: Side): Promise<void> =>
+  expect(await sideOf(board)).toBe(side);
 const isFree = (board: Board, name: string): Promise<void> =>
   expect(board.button(`Follow ${name}`)).toHaveAttribute("aria-pressed", "false");
 /** So long nobody waits for a view that goes somewhere. */
@@ -212,7 +215,7 @@ test("it ends with one's own move, whatever that is", async ({ page }) => {
     await ben.pull(middle, [middle[0] - 40, middle[1] - 30]);
   };
   for (const turn of [() => page.keyboard.press("4"), pullDie]) {
-    // From the side he wouldn't see what she has selected. So it begins at the front.
+    // She looks from the front, and says nothing about that. So wherever he has turned before, he gets there, too.
     await follow();
     expect(await isFront(watched)).toBe(true);
     // He is there already, and nothing turns.
@@ -230,6 +233,51 @@ test("it ends with one's own move, whatever that is", async ({ page }) => {
   await watched.pass(SOON);
   await isFree(ben, "Ada");
   expect(await isInSight(watched, pagesOf(12))).toBe(true);
+  expect([...ada.errors, ...ben.errors]).toEqual([]);
+});
+
+/** What she can do at the die, and from where one looks at the board then. */
+const TURNS = [
+  [3, "right"],
+  [4, "table"],
+  ["tip", "front"],
+  [2, "left"],
+] as const;
+test("he looks from the side from which she does, and gets there with one picture", async ({
+  page,
+}) => {
+  const watched = await Watched.open(page, `${PAGE}\n${textOf(12)}`);
+  const { ada, ben } = watched;
+  await press(ada, 2);
+  await isAside(ada, "left");
+  await isAside(ben, "front");
+  await ben.button("Follow Ada").click();
+  await watched.pass(SOON);
+  await isAside(ben, "left");
+  for (const [face, side] of TURNS) {
+    await press(ada, face);
+    const views = new Set<string>();
+    for (let time = 0; time < 300; time += 20) {
+      views.add(await viewOf(watched, "Page"));
+      await watched.pass(20);
+    }
+    // One from before, and one from there.
+    expect(views.size, side).toBeLessThanOrEqual(2);
+    await isAside(ben, side);
+    await isFollowed(ben, "Ada");
+  }
+  // He sees what she looks at from there as well.
+  for (const name of ["Page 12", "Page 2"]) {
+    await watched.hand({ box: name, does: "looks", turn: [28, 36] }, "Ada");
+    await watched.pass(SOON);
+    expect(await isInSight(watched, [name]), name).toBe(true);
+    await isAside(ben, "left");
+  }
+  // An older page of hers says nothing about any side.
+  await watched.hand({ box: "Page 2", does: "looks" }, "Ada");
+  await watched.pass(SOON);
+  await isAside(ben, "front");
+  expect(await isInSight(watched, ["Page 2"])).toBe(true);
   expect([...ada.errors, ...ben.errors]).toEqual([]);
 });
 
@@ -381,5 +429,62 @@ test.describe("with movement", () => {
       await watched.pass(SOON * 2);
     }
     expect(ben.errors).toEqual([]);
+  });
+});
+
+test.describe("while the board turns", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("his window turns along with hers, and all that he sees stays in it", async ({ page }) => {
+    const watched = await Watched.open(page, PAGE);
+    const { ada, ben } = watched;
+    await ben.button("Follow Ada").click();
+    await watched.pass(SOON);
+    const before = await viewOf(watched, "Page");
+    for (const [turn, side] of [
+      [[28, 36], "left"],
+      [[-52, 0], "table"],
+      [undefined, "front"],
+    ] as const) {
+      await watched.hand({ box: "Page", does: "looks", ...(turn && { turn }) }, "Ada");
+      const views = new Set<string>();
+      for (let time = 0; time < 700; time += 20) {
+        views.add(await viewOf(watched, "Page"));
+        expect(await isInSight(watched, ["Page"]), `${side} after ${time}`).toBe(true);
+        await watched.pass(20);
+      }
+      expect(views.size, side).toBeGreaterThan(5);
+      await isAside(ben, side);
+      expect(await watched.pictures(1000), side).toBe(0);
+    }
+    // The way back ends where it began.
+    expect(await viewOf(watched, "Page")).toBe(before);
+    expect([...ada.errors, ...ben.errors]).toEqual([]);
+  });
+
+  test("he sees how she pulls the die, until he turns the board himself", async ({ page }) => {
+    const watched = await Watched.open(page, PAGE);
+    const { ada, ben } = watched;
+    await ben.button("Follow Ada").click();
+    await watched.pass(SOON);
+    const [x, y] = await spotOf(ada, "tip");
+    await ada.down([x, y]);
+    await ada.move([x, y], [x + 25, y - 15], 6);
+    await watched.pass(SOON);
+    // She hasn't let go of it yet.
+    await isAside(ben, "left");
+    await page.mouse.up();
+    await watched.pass(SOON);
+    await isAside(ben, "left");
+    await isFollowed(ben, "Ada");
+    // His own turn ends it, and nothing that she does after that turns his board.
+    await press(ben, 4);
+    await isFree(ben, "Ada");
+    await watched.pass(SOON);
+    await isAside(ben, "table");
+    await press(ada, 2);
+    await watched.pass(SOON);
+    await isAside(ben, "table");
+    expect([...ada.errors, ...ben.errors]).toEqual([]);
   });
 });
