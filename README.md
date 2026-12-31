@@ -15,6 +15,7 @@
 
 In your browser, with nothing to install:
 
+- **[A walk through a drawing](https://fitzzero.github.io/quickdraw-ui/board/?walk):** where a message goes, in nine steps. An agent writes such a walk with one line for each step.
 - **[A board](https://fitzzero.github.io/quickdraw-ui/board/)** to draw on. Choose the page, pull one, and put boxes in it. What you draw stays in your browser.
 - **[The garden](https://fitzzero.github.io/quickdraw-ui/garden/)** is one page in four looks.
 - **[The lab](https://fitzzero.github.io/quickdraw-ui/)** has every part and page that is drawn here, in all its states.
@@ -31,6 +32,7 @@ bun run dev
 ```
 
 - http://localhost:3061/board/ is an empty board. Choose the page, pull one, and put boxes in it. With "Try", it works like an app. [Drawing by hand](docs/by-hand.md) has all of it.
+- http://localhost:3061/board/?walk is a board to [walk through](docs/by-hand.md#walk-through-it).
 - http://localhost:3061/garden/ is one page in four looks. The keys 1 to 4 change them.
 - http://localhost:3061 is the lab: every part and page that is drawn here, in all its states. [Your app can have one](docs/lab.md), too.
 - http://localhost:3061/dinner/ is the small app below. [Some more pages](docs/lab.md#the-lab-of-this-repository) are beside it.

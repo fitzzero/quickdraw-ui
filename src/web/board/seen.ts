@@ -19,6 +19,8 @@ export interface Seen {
   readonly share?: number | undefined;
   /** Somebody looks from the side. Then the window here is a flat one, and all is in it that one sees from there. */
   readonly camera?: Camera | undefined;
+  /** Somebody walks through the drawing. The names at the edges of boxes are for whoever draws, so they rest. */
+  readonly isWalk?: boolean;
 }
 export const clipOf = ({ wide, high }: Pane, density: number): Clip => ({
   ...{ left: 0, top: 0, right: wide * density, bottom: high * density, round: 0 },

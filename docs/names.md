@@ -46,9 +46,11 @@ What an app can import, and through which door. The door is what stands behind t
 /board      Thread          type
 /board      ToldBoard       type
 /board      UndoPlan        type
+/board      WALK_PAGE       value
 /board      Who             type
 /board      Wire            type
 /board      Word            type
+/board      writeSteps      function
 /board      wrongHand       function
 /board      wrongSent       function
 /bones      Arrow           type

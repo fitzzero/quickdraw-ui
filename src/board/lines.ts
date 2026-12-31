@@ -35,9 +35,12 @@ import {
   WORD_X,
 } from "#board/settle";
 import {
+  noteList,
   splitBoardLines,
   splitColonFree,
   splitQuotedClause,
+  type Task,
+  tellSteps,
   unquote,
   withNames,
 } from "#board/split-lines";
@@ -66,8 +69,30 @@ interface Ctx extends NoteBook {
 
 /** Takes the lines about the board. The others go on to `change`, and keep their numbers. */
 export function tellBoard(lies: Lies, lines: string, newId: () => string): ToldBoard {
-  const [tasks, others] = splitBoardLines(lies, withNames(lies, lines));
+  const [tasks, others, steps] = splitBoardLines(lies, withNames(lies, lines));
   const pre = others === "" ? undefined : change(lies.tree, others);
+  const told = tellPlaces(lies, tasks, others, pre, newId);
+  if (steps.length === 0) {
+    return told;
+  }
+  const { tree, moved } = pre ?? { tree: lies.tree, moved: new Map<string, string>() };
+  const walk = tellSteps({ tree, moved, notes: noteList(lies.notes), newId }, steps);
+  const notes = [...(told.beside.notes ?? []), ...walk.notes];
+  return {
+    beside: { ...told.beside, ...(notes.length > 0 && { notes }) },
+    did: [...told.did, ...walk.did],
+    wrong: [...told.wrong, ...walk.wrong].sort((a, b) => a.line - b.line),
+    others,
+  };
+}
+/** Where pages, rows and sentences stand after these lines. */
+function tellPlaces(
+  lies: Lies,
+  tasks: readonly Task[],
+  others: string,
+  pre: ReturnType<typeof change> | undefined,
+  newId: () => string,
+): ToldBoard {
   const [hadOn, liveOn, goneIds] = seedOnNotes(
     lies.notes,
     lies.tree,

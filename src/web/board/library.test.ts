@@ -410,6 +410,7 @@ it("rests while somebody walks through the drawing", () => {
     looks: [""],
     news: [],
     later: new Set<string>(),
+    marks: undefined,
   };
   surface.play(nothing);
   expect(rest(surface)).toEqual([]);

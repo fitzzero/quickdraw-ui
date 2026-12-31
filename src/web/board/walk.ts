@@ -23,6 +23,13 @@ import { isNear, type Surface } from "#web/board/surface";
 
 /** After this part of the flight, whatever is new opens, one after another: so far apart, and all of it in this time. */
 const OPENS = { after: 0.42, each: 95, all: 420 } as const;
+/** The ring closes around its box in so many milliseconds, while the view arrives. */
+const CLOSES = 340;
+/**
+ * An arrow that comes by itself is drawn from its beginning to its end, so long after the last box has begun to open. One
+ * after another, and all of them in this time.
+ */
+const DRAWS = { after: 160, each: 460, all: 1400 } as const;
 /** What has just come gets the whole view when that is so much larger than with all that is around. */
 const NOTICED = 1.25;
 const NOBODY: ReadonlySet<string> = new Set();
@@ -67,11 +74,14 @@ export class Walk {
   private cues: readonly Cue[] = [];
   private time = 0;
   private opens = 0;
+  /** When the ring begins to close, and when each of the new arrows begins, all of them equally long. */
+  private closes = 0;
+  private draws: { readonly from: ReadonlyMap<string, number>; readonly each: number } = STILL;
   /** Which states one has looked at on the board, before the walk. */
   private before: States = NO_STATES;
 
   constructor(surface: Surface, heard: Heard) {
-    [this.surface, this.heard] = [surface, heard];
+    [this.surface, this.heard, surface.leading] = [surface, heard, this];
   }
   get isOn(): boolean {
     return this.moment !== undefined;
@@ -93,11 +103,13 @@ export class Walk {
       return;
     }
     this.finish();
+    const { moment } = this;
     [this.at, this.hasLeft] = [Math.max(0, Math.min(to, length - 1)), false];
     const fresh = this.show();
     this.goThere(isAtOnce);
     const each = Math.min(OPENS.each, OPENS.all / Math.max(1, fresh.length));
     this.cues = fresh.map((one, k) => ({ ...one, time: this.opens + k * each }));
+    this.lead(moment);
     if (isAtOnce) {
       this.finish();
     }
@@ -234,7 +246,7 @@ export class Walk {
     if (this.isLate && !this.hasLeft && !surface.isHeld) {
       this.goThere(false);
     }
-    return this.cues.length > 0;
+    return this.cues.length > 0 || this.isLeading;
   }
   /** Once all of that has moved: whether the view is still where the step has brought it. */
   look(): void {
@@ -251,8 +263,10 @@ export class Walk {
   }
   /** The clock begins anew, also for whatever still waits. */
   private restart(): void {
-    const { time, cues, opens } = this;
+    const { time, cues, opens, closes, draws } = this;
     this.cues = cues.map((one) => ({ ...one, time: one.time - time }));
+    const from = new Map([...draws.from].map(([name, begins]) => [name, begins - time]));
+    [this.draws, this.closes] = [{ ...draws, from }, closes - time];
     [this.opens, this.time] = [Math.max(0, opens - time), 0];
   }
   private open(time: number): void {
@@ -263,8 +277,34 @@ export class Walk {
   }
   /** Everything that waits is there at once. */
   private finish(): void {
-    this.cues = [];
+    [this.cues, this.closes, this.draws] = [[], Number.NEGATIVE_INFINITY, STILL];
     this.surface.sheets.all.forEach(({ glide }) => glide.isWaiting && glide.finish());
+  }
+
+  // --- what leads the eye
+
+  /** What leads to this step, after the one before it. */
+  private lead(before: Moment | undefined): void {
+    const { moment, opens, cues } = this;
+    // The ring stays where it is when that step was about the same box.
+    this.closes = moment?.marks === before?.marks ? Number.NEGATIVE_INFINITY : opens;
+    const news = moment?.news.filter((name) => isArrow(name) && before?.later.has(name)) ?? [];
+    const last = cues.at(-1);
+    const first = last ? last.time + DRAWS.after : opens;
+    const each = Math.min(DRAWS.each, DRAWS.all / Math.max(1, news.length));
+    this.draws = { from: new Map(news.map((name, k) => [name, first + k * each])), each };
+  }
+  get ring(): number {
+    return smooth((this.time - this.closes) / CLOSES);
+  }
+  drawnOf(arrow: string): number {
+    const { from, each } = this.draws;
+    return smooth((this.time - (from.get(arrow) ?? Number.NEGATIVE_INFINITY)) / each);
+  }
+  /** Whether any of it is still on its way. */
+  private get isLeading(): boolean {
+    const isClosing = this.moment?.marks !== undefined && this.ring < 1;
+    return isClosing || [...this.draws.from.keys()].some((name) => this.drawnOf(name) < 1);
   }
 
   // --- what the view shows
@@ -297,17 +337,27 @@ export class Walk {
   /** Without a word about where to look, the view stays, unless one couldn't see or read there what has just come. */
   private viewOfNews(before: View | undefined, moment: Moment): View {
     const { surface } = this;
-    const { pane } = surface;
-    const boxes = moment.news.filter((one) => !isArrow(one));
-    const own = boxes.length > 0 ? boxes : moment.news.flatMap(endsOf);
-    const isRead = before && (boxes.length === 0 || isReadable(before));
-    if (isRead && isInSight(pane, before, this.thingsOf(own, moment), surface.die())) {
+    const { news } = moment;
+    const [boxes, ends] = [news.filter((one) => !isArrow(one)), news.flatMap(endsOf)];
+    const isSeen = (names: readonly string[]): boolean =>
+      before !== undefined &&
+      (boxes.length === 0 || isReadable(before)) &&
+      isInSight(surface.pane, before, this.thingsOf(names, moment), surface.die());
+    if (before && isSeen(ends)) {
       return before;
     }
     // With all that belongs to it: where an arrow leads, and the page below something that lies on top.
-    const around = aroundTops(surface.copy.shown, moment.news.flatMap(endsOf));
-    const [all, near] = [this.frameOf(around, moment), this.frameOf(own, moment)];
-    const isTooFar = all && near && !isReadable(all) && near.zoom > all.zoom * NOTICED;
+    const all = this.frameOf(aroundTops(surface.copy.shown, ends), moment);
+    if (all && isReadable(all)) {
+      return all;
+    }
+    // From so far away, one could read nothing. So it's only the new boxes, and an arrow leads out of the window.
+    const own = boxes.length > 0 ? boxes : ends;
+    if (before && isSeen(own)) {
+      return before;
+    }
+    const near = this.frameOf(own, moment);
+    const isTooFar = all && near && near.zoom > all.zoom * NOTICED;
     return (isTooFar ? near : all) ?? before ?? surface.view;
   }
   private frameOf(names: readonly string[], moment: Moment): View | undefined {
@@ -347,6 +397,13 @@ export class Walk {
     const seen = part.isThere[at] ? at : 0;
     return at < 0 ? undefined : { rect: onBoard(seen), page: seen > 0 ? onBoard(0) : undefined };
   }
+}
+/** Nothing draws itself. */
+const STILL = { from: new Map<string, number>(), each: 1 } as const;
+/** It begins and ends softly. Before its time it's 0, and after that 1. */
+function smooth(share: number): number {
+  const part = Math.max(0, Math.min(1, share));
+  return part * part * (3 - 2 * part);
 }
 const isSame = (one: View | undefined, two: View): boolean =>
   one?.x === two.x && one.y === two.y && one.zoom === two.zoom;

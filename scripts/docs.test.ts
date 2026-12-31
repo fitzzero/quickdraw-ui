@@ -487,7 +487,7 @@ describe("an app outside of this repository", () => {
     writeFileSync(
       file,
       `import { change, find, readText } from "@fitzzero/quickdraw-ui/bones";
-       import { alone, forAgent, type Hand, type Lies, Room, type Sent, stepsOf, TalkRoom, tellBoard, type Who, type Wire } from "@fitzzero/quickdraw-ui/board";
+       import { alone, forAgent, type Hand, type Lies, Room, type Sent, stepsOf, TalkRoom, tellBoard, WALK_PAGE, type Who, type Wire, writeSteps } from "@fitzzero/quickdraw-ui/board";
        import { each, fill, link, words } from "@fitzzero/quickdraw-ui/draw";
        import { open, type Screen } from "@fitzzero/quickdraw-ui/engine";
        import { marked } from "@fitzzero/quickdraw-ui/marks";
@@ -505,7 +505,7 @@ describe("an app outside of this repository", () => {
        export const talks = new TalkRoom(room, Date.now);
        export const took = (sent: Sent, who: Who) => [room.take(sent, who), room.since(0), room.undo("")];
        export const lines = (hand: Hand) => [hand.lines, hand.at, hand.draft];
-       export const told = (lies: Lies) => [tellBoard(lies, "", () => ""), forAgent(lies), stepsOf([])];
+       export const told = (lies: Lies) => [tellBoard(lies, "", () => ""), forAgent(lies), WALK_PAGE, writeSteps(lies.tree, stepsOf([]))];
        export const sent = (of: Wire, one: Sent) => of.send(one);
        export const drawn = [change(read.tree, ""), find(read.tree, ""), read.wrong];
        export const page = fill(Drawing, "Dinner", { Dish: each([], () => ({ Name: "", Votes: "", "Me too": null })), Idea: { value: "", onType: null } });

@@ -1,9 +1,10 @@
 // Splits mixed board and drawing lines so board commands (`line up`, `put`, `write`, sentence
 // `rename`/`remove`, and top-level board sides on `add`/`set`/`move`) run in `tellBoard` while all
-// drawing lines go to `change` with their original line numbers intact.
+// drawing lines go to `change` with their original line numbers intact. Lines about a walk are apart from both.
 import type { ActiveNote } from "#board/beside";
 import type { Lies, Notes } from "#board/rows";
 import { SIDE_LEAD, SIDE_WORDS } from "#board/settle";
+import { isAboutSteps } from "#board/walk-lines";
 import {
   arrowLine,
   type Ask,
@@ -17,6 +18,8 @@ import { readArrow, rowsIn } from "#bones/text";
 import { entries } from "#bones/tree";
 import { seek } from "#bones/address";
 import { bare, head, readFact, split } from "#bones/words";
+
+export { tellSteps } from "#board/walk-lines";
 
 export type Task = readonly [number, string];
 
@@ -89,9 +92,13 @@ const rememberNote = (notes: Set<string>, says: string | undefined): void => {
 const isNoteName = (q: string, [, , top, inner, notes]: SplitState): boolean =>
   notes.has(q) || notes.has(firstLine(q)) || (!top.has(q) && !inner.has(q));
 
-export function splitBoardLines(lies: Lies, lines: string): readonly [readonly Task[], string] {
+/** The lines about the board, then all that are for `change`, and those about the steps of its walk. */
+export function splitBoardLines(
+  lies: Lies,
+  lines: string,
+): readonly [tasks: readonly Task[], others: string, steps: readonly Task[]] {
   const out = lines.split("\n");
-  const tasks: Task[] = [];
+  const [tasks, steps]: [Task[], Task[]] = [[], []];
   const top = new Set(lies.tree.boxes.map((b) => b.name));
   const inner = new Set(
     entries(lies.tree).flatMap((e) => (e.parent === undefined ? [] : [e.box.name])),
@@ -103,7 +110,14 @@ export function splitBoardLines(lies: Lies, lines: string): readonly [readonly T
   }
   const state: SplitState = [out, tasks, top, inner, notes];
   const isKnown = (name: string): boolean => typeof seek(lies.tree, bare(name)) === "object";
+  // Also one that a line before this one has added.
+  const isBox = (name: string): boolean => top.has(name) || inner.has(name) || isKnown(name);
   for (const ask of asksIn(lines)) {
+    if (ask.below.length === 0 && isAboutSteps(ask.said, isBox)) {
+      steps.push([ask.line, ask.said]);
+      out[ask.line - 1] = "";
+      continue;
+    }
     const arrow = arrowLine(ask.said, isKnown);
     if (arrow !== undefined) {
       out[ask.line - 1] = arrow;
@@ -114,7 +128,7 @@ export function splitBoardLines(lies: Lies, lines: string): readonly [readonly T
     }
   }
   const joined = out.join("\n");
-  return [tasks, rowsIn(joined).length > 0 ? joined : ""];
+  return [tasks, rowsIn(joined).length > 0 ? joined : "", steps];
 }
 
 function takeDirectBoardLine(ask: Ask, state: SplitState): boolean {
