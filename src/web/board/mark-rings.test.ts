@@ -15,14 +15,20 @@ const TEXT = `Home: screen, 390 x 844
   List: rest
     Row: 60 high, only in filled
     Hint: text, only in empty
+  Askew: 90 x 60, turned 20 left
 Room: screen, 390 x 844, in front of Home
+Map: screen, 390 x 844, turned 30 left
+  Low: 60 high
+  High: 200 high
+    Go: button "Go"
+  Askew: 90 x 60, turned 20 left
 `;
 /** All that is drawn: what it is, how far around its box it goes, and on which box or as high as that. */
 function drawn(surface: Surface): readonly string[] {
   const all: string[] = [];
-  const heights = new Map<number, Over>();
+  const heights = new Map<string, Over>();
   const penFor = (path?: string): Over => {
-    const height = path === undefined ? 0 : faceOf(surface, path);
+    const height = JSON.stringify(path === undefined ? 0 : faceOf(surface, path));
     const pen: Partial<Over> = {
       ...{ tint: { hand: 0x111111ff, raised: 2 } as Over["tint"], view: surface.view },
       wideOf: (words, letters) => widths(words, letters),
@@ -40,7 +46,7 @@ function drawn(surface: Surface): readonly string[] {
 }
 
 it("draws each ring as high as its box, and what stands on its edge over that", () => {
-  const surface = surfaceWith(TEXT, { Home: [0, 0], Room: [500, 0] });
+  const surface = surfaceWith(TEXT, { Home: [0, 0], Room: [500, 0], Map: [1000, 0] });
   surface.turnTo(TURNS[1] ?? [0, 0], true);
   const [page, list, button, room] = ["Home", "Home.List", "Home.Head.New", "Room"].map((path) =>
     faceOf(surface, path),
@@ -69,6 +75,24 @@ it("draws each ring as high as its box, and what stands on its edge over that", 
   // Around pages, it lies on the board, also when one of them floats.
   surface.take(["Home", "Room"]);
   expect(drawn(surface)).toEqual([`ring 2 at ${page}`, `ring 2 at ${room}`, "around 11 at 0"]);
+  // On a page that stands turned, it turns along with them.
+  const [high, inner] = ["Map.High", "Map.High.Go"].map((path) =>
+    JSON.stringify(faceOf(surface, path)),
+  );
+  expect(inner).not.toBe(high);
+  surface.take(["Map.Low", "Map.High.Go"]);
+  expect(drawn(surface).filter((one) => one.startsWith("around"))).toEqual([
+    `around 11 at ${inner}`,
+  ]);
+  // When one of them is turned further, it's as high as the page with all of them.
+  const map = JSON.stringify(faceOf(surface, "Map"));
+  for (const [others, around] of [
+    [["Map.High.Go", "Map.Askew"], map],
+    [["Home.Head.New", "Home.Askew"], `${page}`],
+  ] as const) {
+    surface.take(others);
+    expect(drawn(surface).at(-1), others.join()).toBe(`around 11 at ${around}`);
+  }
   // What the board asks about has a thinner one.
   surface.pick(undefined);
   surface.asked = () => ["Home.Head.New"];

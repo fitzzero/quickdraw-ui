@@ -2,15 +2,16 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { common, end, type Point, type Rect } from "#board/rect";
 import { Dice } from "#board/robot";
-import { FRONT, type Turn, TURNS } from "#board/turn";
+import { spotFor } from "#board/spot";
+import { FRONT, type Tilt, type Turn, TURNS } from "#board/turn";
 import { rectOnPane } from "#board/view";
 import type { Bubble } from "#web/board/bubble";
 import { surfaceWith } from "#web/board/fixture";
-import { rectSeen } from "#web/board/lifted";
+import { faceOf, rectSeen } from "#web/board/lifted";
 import { Stands } from "#web/board/stands";
 import type { Surface } from "#web/board/surface";
 import { takenIn, TITLE } from "#web/board/taken";
-import { whereSeen } from "#web/board/where-seen";
+import { seenRect, whereSeen } from "#web/board/where-seen";
 
 const TEXT = `Lesson: screen, 390 x 844
   Head: 64 high
@@ -23,12 +24,16 @@ Lessons: screen, 390 x 844, 200 in front of Lesson
   Foot: rest, row
     Sure: button "Sure"
 `;
+/** All faces of the die but the front. */
+const SIDES = TURNS.slice(1);
 /** All boxes in which there is nothing else. */
 const LEAVES = [
   ...["Lesson.Head", "Lesson.Day", "Lesson.Save", "Lesson.List.Row"],
   ...["Lessons.Card", "Lessons.Foot.Sure"],
 ];
 const nothing = (): void => {};
+// All of it still does what it does. But one can ask which place was found.
+vi.mock("#board/spot", { spy: true });
 /** As much of a bubble as its place asks for. */
 function bubbleOn(on: string): Bubble {
   const one = {
@@ -49,15 +54,20 @@ interface Asked {
   /** How often they have looked around for a place. */
   readonly looks: () => number;
 }
-function board(...on: readonly string[]): Asked {
-  const surface = surfaceWith(TEXT, { Lesson: [0, 0], Lessons: [900, 0] });
+const board = (...on: readonly string[]): Asked =>
+  boardWith(surfaceWith(TEXT, { Lesson: [0, 0], Lessons: [900, 0] }), on);
+function boardWith(
+  surface: Surface,
+  on: readonly string[],
+  signs: readonly HTMLElement[] = [],
+): Asked {
   surface.view = { x: 640, y: 420, zoom: 0.7 };
   let looked = 0;
   surface.die = () => {
     looked++;
     return { x: 1290, y: 700, wide: 100, high: 130 };
   };
-  const [stands, all] = [new Stands(surface, [], nothing), on.map(bubbleOn)];
+  const [stands, all] = [new Stands(surface, signs, nothing), on.map(bubbleOn)];
   const place = (): void => stands.place(all, undefined, Number.POSITIVE_INFINITY, false);
   return { surface, all, place, looks: () => looked };
 }
@@ -104,6 +114,106 @@ it("stands beside its box from each side, and covers nothing that one reads ther
     }
     const [one, two, three] = all.map(({ own }) => own) as [Rect, Rect, Rect];
     expect(common(one, two) + common(two, three) + common(one, three)).toBe(0);
+  }
+});
+
+it("stands beside a box also on a page that stands turned, and covers nothing on that", () => {
+  // On that page, there is a box that is turned further.
+  const text = `Map: 500 x 700, turned 40 left
+  Sea: 64 high
+  Isle: 300 x 300, turned 30 right
+    Bay: 90 high
+    Land: button "Land"
+  Foot: 90 high
+`;
+  const leaves = ["Map.Sea", "Map.Isle.Bay", "Map.Isle.Land", "Map.Foot"];
+  const { surface, all, place } = boardWith(surfaceWith(text, { Map: [400, 50] }), [
+    "Map.Isle.Land",
+    "Map.Foot",
+  ]);
+  for (const turn of TURNS) {
+    surface.turnTo(turn, true);
+    place();
+    const { things, pages } = takenIn(surface, { x: 0, y: 0, wide: 1400, high: 900 }, []);
+    const seen = leaves.map((path) => whereSeen(surface, path) as Rect);
+    for (const [k, box] of seen.entries()) {
+      expect(nearest(things, box), `${leaves[k]} from ${turn.join()}`).toBeLessThan(0.01);
+    }
+    // The lower face of the page, right on the board where its lower edge is.
+    const [flat, { on }] = [seenRect(surface, "Map"), faceOf(surface, "Map") as { on: Tilt }];
+    const lower = rectSeen(
+      surface,
+      rectOnPane(surface.view, surface.pane, flat as Rect),
+      surface.camera ? { on, height: 0 } : 0,
+    );
+    expect(nearest(pages, lower), turn.join()).toBeLessThan(0.01);
+    for (const { own, said } of all) {
+      const where = `${said.on} from ${turn.join()}`;
+      expect(Math.max(...things.map((thing) => common(thing, own))), where).toBe(0);
+      expect(isIn(own, surface), where).toBe(true);
+      expect(between(own, whereSeen(surface, said.on) as Rect), where).toBeLessThan(200);
+    }
+  }
+});
+
+/** From -175 to 175 degrees. */
+const ANGLES = Array.from({ length: 71 }, (_, k) => k * 5 - 175).filter((degrees) => degrees !== 0);
+const turnedBy = (degrees: number): string =>
+  `turned ${Math.abs(degrees)} ${degrees > 0 ? "left" : "right"}`;
+const mapOf = (degrees: number, more = ""): string =>
+  `Map: 500 x 700, ${turnedBy(degrees)}\n  Sea: 64 high\n  Land: button "Land"\n${more}`;
+it.each([
+  { on: ["Map", "Map.Sea", "Map.Land"], most: 60, moreOf: () => "" },
+  {
+    // Here the page is full, so there is less room beside these.
+    ...{ on: ["Map.Isle", "Map.Isle.Bay"], most: 200 },
+    moreOf: (degrees: number) =>
+      `  Isle: 300 x 300, ${turnedBy((degrees * 7) % 180)}\n    Bay: button "Bay"\n`,
+  },
+])("stands beside $on however far the page is turned, right where it has found room", (asked) => {
+  const sign = { x: 1330, y: 90, wide: 40, high: 40 };
+  const { x: offsetLeft, y: offsetTop, wide: offsetWidth, high: offsetHeight } = sign;
+  const signs = [{ offsetLeft, offsetTop, offsetWidth, offsetHeight }] as HTMLElement[];
+  for (const degrees of ANGLES) {
+    const text = mapOf(degrees, asked.moreOf(degrees));
+    const surface = surfaceWith(text, { Map: [400, 50] });
+    for (const [on, turn] of asked.on.flatMap((one) => SIDES.map((side) => [one, side] as const))) {
+      const { all, place } = boardWith(surface, [on], signs);
+      surface.turnTo(turn, true);
+      place();
+      const { own } = all[0] as Bubble;
+      const where = `${on} from ${turn.join()} on ${text}`;
+      const [x, y] = (vi.mocked(spotFor).mock.results.at(-1) as { value: Point }).value;
+      expect(Math.hypot(own.x - x, own.y - y), where).toBeLessThan(0.001);
+      expect(between(own, whereSeen(surface, on) as Rect), where).toBeLessThan(asked.most);
+      expect(common(own, surface.die() as Rect) + common(own, sign), where).toBe(0);
+      expect(isIn(own, surface), where).toBe(true);
+    }
+  }
+});
+
+it("goes along beside a turned box as well while the board turns, and never far at once", () => {
+  for (const degrees of ANGLES.filter((_, k) => k % 3 === 0)) {
+    const surface = surfaceWith(mapOf(degrees), { Map: [400, 50] });
+    const { all, place } = boardWith(surface, ["Map.Land"]);
+    const [one] = all as [Bubble];
+    place();
+    for (const turn of [...SIDES, FRONT]) {
+      surface.turnTo(turn);
+      let { x, y } = one.own;
+      while (surface.angle.step(16) && !surface.angle.isAtRest) {
+        place();
+        const { own } = one;
+        const where = `${degrees} on the way to ${turn.join()}`;
+        // That of a box that lies flat goes up to 84 pixels in one of these pictures.
+        expect(Math.hypot(own.x - x, own.y - y), where).toBeLessThan(150);
+        [x, y] = [own.x, own.y];
+      }
+      // Now it looks around. It keeps its place, unless another one is a lot nearer.
+      place();
+      const far = between(one.own, whereSeen(surface, "Map.Land") as Rect);
+      expect(far, `${degrees} from ${turn.join()}`).toBeLessThan(120);
+    }
   }
 });
 

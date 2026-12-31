@@ -4,7 +4,7 @@ import { end, type Point, type Rect } from "#board/rect";
 import { putIn, spotFor } from "#board/spot";
 import type { Pane, View } from "#board/view";
 import type { Bubble } from "#web/board/bubble";
-import { faceOf } from "#web/board/lifted";
+import { levelBeside } from "#web/board/lifted";
 import { Pan } from "#web/board/pan";
 import { EDGE, NARROW } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
@@ -87,14 +87,14 @@ export class Stands {
     const { view, pane, angle } = this.surface;
     return view === this.to && pane === this.pane && angle.at === this.turn;
   }
-  /** Where in the window one sees the place that a bubble has found. It turns along with the board, as high as its box. */
+  /** Where in the window one sees the place that a bubble has found. It turns along with the board, beside its box. */
   private seenAt({ at, said }: Bubble): Point | undefined {
     const { surface } = this;
-    return at && surface.seen(at, faceOf(surface, said.on));
+    return at && surface.seen(at, levelBeside(surface, said.on));
   }
   private put(one: Bubble, at: Point): void {
     const { surface } = this;
-    one.at = surface.pointAt(at, faceOf(surface, one.said.on));
+    one.at = surface.pointAt(at, levelBeside(surface, one.said.on));
   }
   private checkMotion(view: View): boolean {
     const { surface } = this;

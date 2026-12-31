@@ -46,6 +46,31 @@ it("brings a box out from below the editor, and no further, from each side", () 
   }
 });
 
+it("brings a box out also when it stands turned, whichever of its edges is nearer", () => {
+  // From behind, one sees nothing but the page itself, and the other face of its slab. That's a few pixels away from this one.
+  const inside = ["Page.Card", "Page.Card.Save"];
+  for (const [words, paths, most] of [
+    ["40 left", ["Page", ...inside], 0.001],
+    ["40 right", ["Page", ...inside], 0.001],
+    ["150 left", ["Page"], 12],
+  ] as const) {
+    for (const turn of TURNS) {
+      for (const path of paths) {
+        // The card on that page is turned as well, a bit back again. So one sees its front from each side.
+        const back = words.endsWith("left") ? "right" : "left";
+        const text = TEXT.replace("300 high", `300 high, turned 25 ${back}`);
+        const surface = surfaceWith(text.replace("390 x 844", `390 x 844, turned ${words}`));
+        surface.turnTo(turn, true);
+        surface.pane = { ...surface.pane, left: COVERED };
+        surface.view = { x: 650, y: 430, zoom: 1 };
+        new Aside(surface).go([path], false);
+        const [where, left] = [`${path} from ${turn.join()}`, leftOf(surface, path)];
+        expect(Math.abs(left - CLEAR), where).toBeLessThan(most);
+      }
+    }
+  }
+});
+
 it("does the same for several, as long as there is room for all of them", () => {
   for (const turn of TURNS) {
     const surface = lookFrom(turn);
@@ -58,12 +83,11 @@ it("does the same for several, as long as there is room for all of them", () => 
     const { view, pane } = surface;
     new Aside(surface).go([...names, '"one'], false);
     expect(surface.goal, turn.join()).toBeDefined();
-    // The sentence lies furthest to the left. From the side, what is nearer moves further, and that can be another one.
+    // The sentence lies furthest to the left. From the side, what is nearer moves further. So whatever moves least comes to there.
     surface.take([...names, '"one']);
     [surface.view, surface.goal] = [surface.goal ?? view, undefined];
     const { x = 0 } = whereSelected(surface) ?? {};
-    expect(x, turn.join()).toBeGreaterThan(COVERED);
-    expect(x, turn.join()).toBeLessThan(CLEAR + 0.001);
+    expect(Math.abs(x - CLEAR), turn.join()).toBeLessThan(0.001);
     // In a window where they have no room beside it, moving would only hide others of them.
     [surface.view, surface.pane] = [view, { ...pane, wide: 600 }];
     new Aside(surface).go(names, false);

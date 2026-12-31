@@ -4,10 +4,10 @@ import { common, type Rect } from "#board/rect";
 import { thingsOn } from "#board/spot";
 import { heightsOn, slabOf } from "#board/stands-out";
 import { rectOnPane } from "#board/view";
-import { floorOf } from "#web/board/floors";
 import { rectSeen } from "#web/board/lifted";
 import { rectOn, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
+import { highOn } from "#web/board/turned";
 
 /** So high is the name above a page, with the room below it. */
 export const TITLE = 26;
@@ -39,7 +39,9 @@ export function takenIn(
       pages.push(name);
       things.push(name);
     }
-    const page = rectSeen(surface, own, surface.camera ? floorOf(sheets.all, sheet) : 0);
+    const { foot } = heightsOn(sheet.laid);
+    const floor = highOn(sheets.all, sheet, 0, foot[0] ?? 0, [sheet.laid.part, sheet.place]);
+    const page = rectSeen(surface, own, floor);
     if (common(page, room) > 0) {
       pages.push(page);
       things.push(...(surface.camera ? thingsAside(surface, sheet) : thingsFront(surface, sheet)));
@@ -58,7 +60,6 @@ function thingsAside(surface: Surface, sheet: Sheet): readonly Rect[] {
   const { laid, place } = sheet;
   const { page, part } = laid;
   const { foot, thick } = heightsOn(laid);
-  const floor = floorOf(surface.sheets.all, sheet);
   return page.cells.flatMap(({ at, up, holds, named }) => {
     const isFree = holds ? !named : up < 0 && !part.words[at];
     if (isFree || !part.isThere[at]) {
@@ -66,7 +67,8 @@ function thingsAside(surface: Surface, sheet: Sheet): readonly Rect[] {
     }
     const own = slabOf(laid, at);
     const rect = holds ? { ...own, y: own.y - ON_EDGE / 2, high: ON_EDGE } : own;
-    const height = floor + (foot[at] ?? 0) + (thick[at] ?? 0);
-    return [rectSeen(surface, rectOnPane(view, pane, rect, place), height)];
+    const face = (foot[at] ?? 0) + (thick[at] ?? 0);
+    const high = highOn(surface.sheets.all, sheet, at, face, [part, place]);
+    return [rectSeen(surface, rectOnPane(view, pane, rect, place), high)];
   });
 }
