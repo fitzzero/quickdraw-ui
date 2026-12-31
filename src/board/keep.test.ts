@@ -9,8 +9,16 @@ const DESK: Pane = { wide: 1910, high: 956, top: 46, bottom: 78, side: 24 };
 const PHONE: Pane = { wide: 390, high: 844, top: 38, bottom: 72, side: 10 };
 const anyTurn = (dice: Dice): Turn => within([dice.from(-60, 60), dice.from(-60, 60)]);
 
-/** A few pages somewhere in the window, with layers and names, and the part of the window that they take up. */
-function anything(dice: Dice, view: View, pane: Pane): { levels: readonly Level[]; room: Rect } {
+/**
+ * A few pages somewhere in the window, with layers and names, and the part of the window that they take up. A page can begin
+ * at any of these heights.
+ */
+function anything(
+  dice: Dice,
+  view: View,
+  pane: Pane,
+  floors: readonly number[] = [0],
+): { levels: readonly Level[]; room: Rect } {
   const clear = clearIn(pane);
   const levels: Level[] = [];
   for (let page = 0; page < 1 + dice.below(4); page++) {
@@ -21,8 +29,9 @@ function anything(dice: Dice, view: View, pane: Pane): { levels: readonly Level[
     const [one, two] = [onBoard(view, pane, [ax, ay]), onBoard(view, pane, [bx, by])];
     const [x, y] = [Math.min(one[0], two[0]), Math.min(one[1], two[1])];
     const rect = { x, y, wide: Math.abs(one[0] - two[0]), high: Math.abs(one[1] - two[1]) };
+    const floor = dice.pick(floors);
     for (const height of [0, 8, 30, 52]) {
-      levels.push({ height, up: 0, points: cornersOf(rect) });
+      levels.push({ height: floor + height, up: 0, points: cornersOf(rect) });
     }
     levels.push({ height: 0, up: 24, points: cornersOf(rect).slice(0, 2) });
   }
@@ -52,7 +61,8 @@ it("has everything in the window from each side, and is never nearer than before
   for (let k = 0; k < 2000; k++) {
     const pane = k % 3 === 0 ? PHONE : DESK;
     const view = { x: dice.from(-900, 900), y: dice.from(-900, 900), zoom: dice.from(0.1, 2) };
-    const { levels, room } = anything(dice, view, pane);
+    // Some float so high that they are behind the eye at first, and some lie far below the board.
+    const { levels, room } = anything(dice, view, pane, k % 4 < 2 ? [0] : [0, 90, 900, -90, -2500]);
     const turn = k % 2 === 0 ? (TURNS[k % TURNS.length] as Turn) : anyTurn(dice);
     const camera = cameraFor(turn, pane);
     const found = keepIn([{ room, levels }], view, pane, camera);

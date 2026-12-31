@@ -150,6 +150,8 @@ export class Surface {
   isAdding = false;
   /** What is below the mouse, by the same names. Or a word for a state, and what a press on it shows. */
   hovered: string | undefined;
+  /** It's by its name that a page is below the mouse. That lies on the board, however high the page is. */
+  isByName = false;
   turning: Turned | undefined;
   /** The box whose small sign is below the mouse. */
   sign: string | undefined;

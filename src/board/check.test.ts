@@ -468,6 +468,11 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
     }
     expect(wrongHand({ draft: [0, 0, -5, 10] })).toBeDefined();
     expect(wrongHand({ at: [10] })).toBeDefined();
+    // From which side somebody looks. A page that looks from the front says nothing about that, and so does an older one.
+    expect(wrongHand({ does: "looks", turn: [28, -36.5] })).toBeUndefined();
+    for (const turn of [28, [28], [28, 36, 0], [28, "36"], [Number.NaN, 0], [0, 1e9], null, {}]) {
+      expect(wrongHand({ turn }), JSON.stringify(turn)).toBeDefined();
+    }
 
     const room = new Room({ n: 0, text: "Home\n  Title\n", beside: {} }, () => 0);
     room.hold({ box: "Home.Title", does: "types" }, ADA, "p-ada");

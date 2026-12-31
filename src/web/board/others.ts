@@ -17,8 +17,8 @@ const PACE = 60;
 export interface Heard {
   /** Somebody has come. They haven't heard anything of this page yet. */
   readonly come: () => void;
-  /** Somebody's hand does something else now. */
-  readonly hand: (by: Who, hand: Hand) => void;
+  /** Somebody's hand does something else now, in this window of theirs. */
+  readonly hand: (by: Who, hand: Hand, page: string) => void;
   /** Somebody has come or gone. */
   readonly people: () => void;
   readonly isComing: Around["isComing"];
@@ -85,7 +85,7 @@ export class Others {
         heard.people();
         heard.come();
       }
-      heard.hand(by, hand);
+      heard.hand(by, hand, page);
       // A pointer goes when somebody is quiet for long, and then nothing else asks for a picture.
       clearTimeout(this.timer);
       this.timer = window.setTimeout(() => surface.ears.wake(), QUIET + 100);

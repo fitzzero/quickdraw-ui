@@ -1,18 +1,21 @@
 // How high the boxes of a page on a board stand. No code says there what somebody can press. So beside buttons and the
 // like, that's whatever an arrow of the drawing begins at.
+import { frontsOn, namesOf } from "#board/in-front";
 import { cellAt, isOnlyWords, type Laid, pictureOf, rectOf } from "#board/lay";
 import type { BoardRuler } from "#board/letters";
 import type { Rect } from "#board/rect";
-import { entryAt, join } from "#bones/address";
+import { join } from "#bones/address";
 import { isPart, type Tree } from "#bones/tree";
 import { hasBox } from "#engine/colors";
 import type { Part } from "#engine/given";
-import { type Heights, heightsOf } from "#engine/heights";
+import { type Front, type Heights, heightsOf } from "#engine/heights";
 import type { Cell, Page } from "#engine/page";
 
 interface Known {
   readonly tree: Tree;
   readonly pressed: readonly number[];
+  /** What is in front of what. As long as it's the same page, it says the same about that. */
+  readonly fronts: readonly Front[];
   readonly heights: Heights;
 }
 const known = new WeakMap<Page, Known>();
@@ -26,8 +29,9 @@ export function heightsOn({ tree, page }: Pick<Laid, "tree" | "page">): Heights 
   const pressed = pressedOn(tree, page);
   const isStill =
     before?.pressed.length === pressed.length && pressed.every((at, k) => at === before.pressed[k]);
-  const heights = isStill ? before.heights : heightsOf(page, new Set(pressed));
-  known.set(page, { tree, pressed, heights });
+  const fronts = before?.fronts ?? frontsOn(tree, page);
+  const heights = isStill ? before.heights : heightsOf(page, new Set(pressed), fronts);
+  known.set(page, { tree, pressed, fronts, heights });
   return heights;
 }
 
@@ -62,14 +66,9 @@ function pressedOn(tree: Tree, { screen, cells }: Page): readonly number[] {
   /** Where what is in a box is written. In one that repeats a part, that's in there. */
   const inside: string[] = [];
   for (const { at, up, within, box, isBare } of cells) {
-    let path = within < 0 ? screen : join(inside[within] ?? "", box.name);
-    let isStart = starts.has(path);
-    for (let part = box.same; part !== undefined; part = entryAt(tree, part)?.box.same) {
-      path = part;
-      isStart ||= starts.has(path);
-    }
-    inside[at] = path;
-    if (isStart && up >= 0 && !isBare && !isPart(box.kind)) {
+    const names = namesOf(tree, within < 0 ? screen : join(inside[within] ?? "", box.name), box);
+    inside[at] = names.at(-1) ?? "";
+    if (up >= 0 && !isBare && !isPart(box.kind) && names.some((name) => starts.has(name))) {
       found.push(at);
     }
   }

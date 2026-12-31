@@ -41,7 +41,7 @@ function newCard() {
       Array.from({ length: draw.count }, (_, k) => {
         const at = (draw.from + k) * 2;
         const [entry = 0, own2 = 0] = [data[at], data[at + 1]];
-        return [own2 >>> 17, entry >>> 31 === 1, own2 & 0xffff] as const;
+        return [own2 >> 17, entry >>> 31 === 1, own2 & 0xffff] as const;
       }),
     );
   return { gl, all, drawn };
@@ -64,16 +64,29 @@ function newPage(): Shapes {
   return shapes;
 }
 
-it("draws from the board up, across all pages, and the sides of a slab right before what stands there", () => {
-  const { gl, all, drawn } = newCard();
-  const [instances, styles, boxes] = [1, 1, 1].map((size) => new Table(gl, size)) as [
+/** As many of these pages as there are floors, in order. One begins that far above the board. */
+function stackOn(...floors: readonly number[]) {
+  const card = newCard();
+  const [instances, styles, boxes] = [1, 1, 1].map((size) => new Table(card.gl, size)) as [
     ...[Table, Table, Table],
   ];
   const blocks = new Blocks(letters, instances, styles, boxes);
-  const layers = [newPage(), newPage()].map((shapes, k) => ({ shapes, place: k * 5 }));
-  const floors = blocks.of(layers).map((block, k) => ({ block, place: k * 5 }));
-  const stack = new Stack(gl, instances, boxes);
-  stack.of(floors, blocks.builder);
+  const layers = floors.map((_, k) => ({ shapes: newPage(), place: k * 5 }));
+  const pages = blocks
+    .of(layers)
+    .map((block, k) => ({ block, place: k * 5, floor: floors[k] ?? 0 }));
+  const stack = new Stack(card.gl, instances, boxes);
+  stack.of(pages, blocks.builder);
+  return { ...card, stack };
+}
+/** Where a slab begins, or where whatever is flat lies. */
+const from = (all: ReturnType<ReturnType<typeof newCard>["all"]>, floor = 0): readonly number[] =>
+  all.map(([height, isSides]) => (isSides ? height - (height - floor === 58 ? 14 : 8) : height));
+const inOrder = (heights: readonly number[]): readonly number[] =>
+  [...heights].sort((one, two) => one - two);
+
+it("draws from the board up, across all pages, and the sides of a slab right before what stands there", () => {
+  const { all, drawn, stack } = stackOn(0, 0);
   // Something flat lies between the first two layers.
   stack.draw(below(22));
   expect(all()).toEqual([
@@ -85,11 +98,66 @@ it("draws from the board up, across all pages, and the sides of a slab right bef
   stack.draw();
   expect(drawn).toHaveLength(2);
   const found = all().slice(4);
-  // Where a slab begins, or where whatever is flat lies.
-  const heights = found.map(([height, isSides]) =>
-    isSides ? height - (height === 58 ? 14 : 8) : height,
-  );
-  expect(heights).toEqual([...heights].sort((one, two) => one - two));
+  expect(from(found)).toEqual(inOrder(from(found)));
   // Each page has two more slabs with their sides, and three letters.
   expect(found).toHaveLength(2 * (2 + 2 + 3));
+});
+
+it("draws a page below the board before anything that lies on that, and one that floats among the others", () => {
+  const { all, stack } = stackOn(0, -400, 20, 9000);
+  /** Of which pages the last ones are that it has drawn, and how high they are there. */
+  const placesOf = (found: ReturnType<typeof all>): readonly number[] => [
+    ...new Set(found.map(([, , place]) => place)),
+  ];
+  stack.draw(below(0));
+  const deep = all();
+  // Three slabs with their sides, and three letters.
+  expect(deep).toHaveLength(3 + 3 + 3);
+  expect(placesOf(deep)).toEqual([5]);
+  expect(from(deep, -400)).toEqual([-400, -392, -378, -370, -370, -370, -370, -356, -342]);
+  stack.draw();
+  const others = all().slice(deep.length);
+  expect(others).toHaveLength(3 * 9);
+  // The second page is so near above the first one that their layers take turns. Nothing of the third one does.
+  const last = others.slice(-9);
+  expect(placesOf(last)).toEqual([15]);
+  expect(from(last, 9000).at(-1)).toBe(9058);
+  const near = others.slice(0, -9);
+  const starts = near.map(([height, isSides, place]) => {
+    const own = height - (place === 10 ? 20 : 0);
+    return isSides ? height - (own === 58 ? 14 : 8) : height;
+  });
+  expect(starts).toEqual(inOrder(starts));
+  expect(placesOf(near.slice(0, 6))).toEqual([0, 10]);
+});
+
+it("puts them in order again when a page moves up or down, and only then", () => {
+  const { gl, drawn } = newCard();
+  let writes = 0;
+  const counting = new Proxy(gl, {
+    get: (target, name) =>
+      name === "bufferData"
+        ? (...all: Parameters<WebGL2RenderingContext["bufferData"]>) => {
+            writes++;
+            target.bufferData(...all);
+          }
+        : target[name as keyof WebGL2RenderingContext],
+  });
+  const [instances, styles, boxes] = [1, 1, 1].map((size) => new Table(gl, size)) as [
+    ...[Table, Table, Table],
+  ];
+  const blocks = new Blocks(letters, instances, styles, boxes);
+  const [block] = blocks.of([{ shapes: newPage(), place: 0 }]);
+  const stack = new Stack(counting, instances, boxes);
+  for (const [floor, times] of [
+    [0, 1],
+    [0, 1],
+    [-30, 2],
+    [-30, 2],
+    [0, 3],
+  ] as const) {
+    stack.of([{ block: block as NonNullable<typeof block>, place: 0, floor }], blocks.builder);
+    expect(writes).toBe(times);
+  }
+  expect(drawn).toEqual([]);
 });

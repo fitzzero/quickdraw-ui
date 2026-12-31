@@ -49,6 +49,8 @@ export class Over {
    * so many times further away from the point below the eye.
    */
   private readonly nearer: number;
+  /** It has gone past the eye, so nobody sees it. */
+  private readonly isGone: boolean;
   private readonly eye: Point;
   /** How much one sees of what stands on the edges of boxes. */
   private readonly labels: number;
@@ -68,7 +70,9 @@ export class Over {
     this.isAside = camera !== undefined;
     this.labels = camera?.labels ?? 1;
     const [x, y, above] = camera?.eye ?? [0, 0, 1];
-    this.nearer = camera ? above / (above - height * view.zoom * camera.rise) : 1;
+    const up = height * view.zoom * (camera?.rise ?? 0);
+    this.isGone = camera !== undefined && up > camera.most;
+    this.nearer = this.isGone ? 1 : above / (above - up);
     this.eye = [(x + pane.wide / 2) * density, (y + pane.high / 2) * density];
     this.window = this.add(0, 0, density, this.clip, this.isAside);
   }
@@ -82,7 +86,14 @@ export class Over {
   ): number {
     const { places } = this.composer;
     return this.isAside
-      ? places.add(this.lifted(x, 0), this.lifted(y, 1), scale * this.nearer, clip, true, much)
+      ? places.add(
+          this.lifted(x, 0),
+          this.lifted(y, 1),
+          scale * this.nearer,
+          clip,
+          true,
+          this.isGone ? 0 : much,
+        )
       : places.add(x, y, scale, clip, isMoving, much);
   }
   private lifted(at: number, way: 0 | 1): number {

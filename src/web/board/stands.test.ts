@@ -2,12 +2,14 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { common, end, type Point, type Rect } from "#board/rect";
 import { Dice } from "#board/robot";
-import { FRONT, TURNS } from "#board/turn";
+import { FRONT, type Turn, TURNS } from "#board/turn";
+import { rectOnPane } from "#board/view";
 import type { Bubble } from "#web/board/bubble";
 import { surfaceWith } from "#web/board/fixture";
+import { rectSeen } from "#web/board/lifted";
 import { Stands } from "#web/board/stands";
 import type { Surface } from "#web/board/surface";
-import { takenIn } from "#web/board/taken";
+import { takenIn, TITLE } from "#web/board/taken";
 import { whereSeen } from "#web/board/where-seen";
 
 const TEXT = `Lesson: screen, 390 x 844
@@ -16,7 +18,7 @@ const TEXT = `Lesson: screen, 390 x 844
   Save: button "Save"
   List: rest
     Row: 90 high
-Lessons: screen, 390 x 844
+Lessons: screen, 390 x 844, 200 in front of Lesson
   Card: 120 high
   Foot: rest, row
     Sure: button "Sure"
@@ -64,6 +66,15 @@ const between = (one: Rect, two: Rect): number =>
     Math.max(0, one.x - end(two, 0), two.x - end(one, 0)),
     Math.max(0, one.y - end(two, 1), two.y - end(one, 1)),
   );
+/** How far the corners of one are from those of the other one. */
+const apart = (one: Rect, two: Rect): number =>
+  Math.max(
+    ...[one.x - two.x, one.y - two.y, end(one, 0) - end(two, 0), end(one, 1) - end(two, 1)].map(
+      (far) => Math.abs(far),
+    ),
+  );
+const nearest = (all: readonly Rect[], box: Rect): number =>
+  Math.min(...all.map((one) => apart(one, box)));
 const isIn = ({ x, y, wide, high }: Rect, { pane }: Surface): boolean =>
   x >= 8 && y >= 0 && x + wide <= pane.wide - 8 && y + high <= pane.high - pane.bottom;
 
@@ -80,6 +91,10 @@ it("stands beside its box from each side, and covers nothing that one reads ther
     const { things } = takenIn(surface, { x: 0, y: 0, wide: 1400, high: 900 }, []);
     expect(things.length).toBeGreaterThan(8);
     const seen = LEAVES.map((path) => whereSeen(surface, path) as Rect);
+    for (const [k, box] of seen.entries()) {
+      // Each box is one of those things, where one sees it from here.
+      expect(nearest(things, box), `${LEAVES[k]} from ${turn.join()}`).toBeLessThan(0.01);
+    }
     for (const { own, said } of all) {
       const where = `${said.on} from ${turn.join()}`;
       expect(Math.max(...seen.map((box) => common(box, own))), where).toBe(0);
@@ -90,6 +105,31 @@ it("stands beside its box from each side, and covers nothing that one reads ther
     const [one, two, three] = all.map(({ own }) => own) as [Rect, Rect, Rect];
     expect(common(one, two) + common(two, three) + common(one, three)).toBe(0);
   }
+});
+
+it("knows a floating page where one sees it, and its name where that lies on the board", () => {
+  const surface = surfaceWith(
+    "Low: 300 x 300\nHigh: 300 x 300, 900 in front of Low\n  Card: 90 high\n",
+    { Low: [0, 0], High: [400, 0] },
+  );
+  surface.turnTo(TURNS[1] as Turn, true);
+  /** What it knows once this point of the board is in the middle of the window. */
+  const knownAt = (x: number, y: number) => {
+    surface.view = { x, y, zoom: 1 };
+    const { pages, things } = takenIn(surface, { x: 0, y: 0, wide: 1400, high: 900 }, []);
+    const seenAt = (rect: Rect, height: number): Rect =>
+      rectSeen(surface, rectOnPane(surface.view, surface.pane, rect), height);
+    const page = { x: 400, y: 0, wide: 300, high: 300 };
+    return {
+      // It begins so far above the other one, which is a slab itself.
+      page: nearest(pages, seenAt(page, 908)) < 0.01,
+      card: nearest(things, whereSeen(surface, "High.Card") as Rect) < 0.01,
+      name: nearest(things, seenAt({ ...page, y: -TITLE, high: TITLE }, 0)) < 0.01,
+    };
+  };
+  // From the left, it's far to the right of its own place on the board.
+  expect(knownAt(1500, 600)).toEqual({ page: true, card: true, name: false });
+  expect(knownAt(300, 0)).toEqual({ page: false, card: false, name: true });
 });
 
 it("covers no box also where it has to stand on a page, on 40 pages from each side", () => {

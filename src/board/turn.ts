@@ -1,5 +1,5 @@
 // From where one looks at the board. From the side, the layers of a page stand above each other. All of them are
-// parallel, and the eye is always above the highest one. So whatever stands higher lies in front of what stands lower,
+// parallel, and one only sees those that are below the eye. So whatever stands higher lies in front of what stands lower,
 // wherever on the board both of them are.
 import type { Point } from "#board/rect";
 import type { Pane } from "#board/view";
@@ -26,11 +26,15 @@ const ON_TABLE = 9 / STEP;
 const ASIDE = 30;
 /** The eye is so far away from the board, for each pixel that the window is wide or high. */
 const EYE = 1.36;
+/** Nothing is seen from nearer than this, as a share of how far away the eye is from the board. */
+export const NEAREST = 0.05;
 /** So long it takes to get to another turn, in milliseconds. */
 export const LONG = 420;
 
 export const isFront = ([above, left]: Turn): boolean => above === 0 && left === 0;
 export const isSameTurn = (one: Turn, two: Turn): boolean => one[0] === two[0] && one[1] === two[1];
+/** Whether it's one of the faces. Anywhere else, one only is as long as a hand pulls the die. */
+export const isFace = (turn: Turn): boolean => TURNS.some((one) => isSameTurn(one, turn));
 const between = (least: number, value: number, most: number): number =>
   Math.max(least, Math.min(value, most));
 export function within([above, left]: Turn): Turn {
@@ -62,6 +66,8 @@ export interface Camera {
   readonly up: Step;
   /** Above which point of the board the eye is, and how high. */
   readonly eye: readonly [x: number, y: number, height: number];
+  /** So high one still sees something. When somebody comes nearer, a page that floats there goes past the eye. */
+  readonly most: number;
   /** How far the layers have come apart, from 0 to 1. At the front, they lie on each other. */
   readonly rise: number;
   /** How much one sees of the small names on edges, from 0 to 1. On a table, what is in a box would hide half of them. */
@@ -73,11 +79,13 @@ export function cameraFor(turn: Turn, { wide, high }: Size): Camera {
   const far = farFrom(turn);
   const aside = Math.min(1, Math.abs(turn[1]) / ASIDE);
   const eye = EYE * Math.max(wide, high);
+  const above = cosB * cosA * eye;
   return {
     right: [cosB, -sinA * sinB, (sinB * cosA) / eye],
     down: [0, cosA, sinA / eye],
     up: [sinB, sinA * cosB, (-cosB * cosA) / eye],
-    eye: [-sinB * cosA * eye, -sinA * eye, cosB * cosA * eye],
+    eye: [-sinB * cosA * eye, -sinA * eye, above],
+    most: above * (1 - NEAREST),
     rise: far * (2 - far) * (ON_TABLE + (1 - ON_TABLE) * aside),
     labels: between(0, (28 + turn[0]) / 16, 1),
   };
@@ -102,13 +110,14 @@ export function flatAt(camera: Camera, { wide, high }: Size, at: Point, height =
   return [wide / 2 + (c * e - b * f) / size, high / 2 + (a * f - c * d) / size];
 }
 type Size = Pick<Pane, "wide" | "high">;
-/** A flat window around the same middle, so large that all is in it that one sees from there, up to this height. */
-export function paneFrom(camera: Camera, pane: Pane, height: number): Pane {
+/**
+ * A flat window around the same middle, so large that all is in it that one sees from there, up to this height. With something
+ * below the board, `low` is less than zero.
+ */
+export function paneFrom(camera: Camera, pane: Pane, high: number, low = 0): Pane {
   const corners = [0, pane.wide].flatMap((x) => [0, pane.high].map((y): Point => [x, y]));
-  const seen = corners.flatMap((at) => [
-    flatAt(camera, pane, at),
-    flatAt(camera, pane, at, height),
-  ]);
+  const heights = [low, Math.min(high, camera.most)];
+  const seen = corners.flatMap((at) => heights.map((height) => flatAt(camera, pane, at, height)));
   const reach = (way: 0 | 1, size: number): number =>
     Math.ceil(Math.max(...seen.map((at) => Math.abs(at[way] - size / 2))) * 2);
   return { ...pane, wide: reach(0, pane.wide), high: reach(1, pane.high) };

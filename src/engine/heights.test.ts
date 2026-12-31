@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { MEANS } from "#board/fixture";
 import { layPage } from "#board/lay";
 import { readText } from "#bones/text";
-import { heightsOf, STEP } from "#engine/heights";
+import { APART, heightsOf, STEP } from "#engine/heights";
 
 /** The upper face of a layer that stands on the page itself. What somebody can press stands right on it. */
 const FACE = STEP + 8;
@@ -92,4 +92,16 @@ it("keeps what lies over a page clear above it", () => {
   const [foot = 0] = found["Ask"] ?? [];
   expect(foot).toBeGreaterThanOrEqual(FACE + 14 + STEP);
   expect(found["Yes"]?.[0]).toBe(foot + 8);
+});
+
+it("lets two that lie over the same page be as high, and what lies over one of them higher", () => {
+  const found = heights(`Home: screen, 390 x 844
+  Ask: over Home, middle
+    Yes: button "Yes"
+  Tip: over Home, top
+  Menu: over Ask, bottom
+`);
+  expect(found["Ask"]).toEqual([8 + APART, 8]);
+  expect(found["Tip"]).toEqual(found["Ask"]);
+  expect(found["Menu"]).toEqual([8 + APART + 8 + 14 + APART, 8]);
 });

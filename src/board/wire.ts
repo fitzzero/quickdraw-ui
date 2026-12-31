@@ -4,6 +4,7 @@ import type { Span } from "#board/rect";
 import { Room } from "#board/room";
 import { isNewer, KNOWS, LOAD_AGAIN, type Newer, shownOf } from "#board/stored";
 import { TalkRoom } from "#board/talk-room";
+import type { Turn } from "#board/turn";
 import type { Change } from "#bones/act";
 
 export interface Who {
@@ -136,6 +137,8 @@ export interface Hand {
    */
   readonly lines?: readonly Span[];
   readonly words?: string;
+  /** From which side this page looks at the board. Without it, that's the front, or the page is older than this. */
+  readonly turn?: Turn;
 }
 
 /** One conversation beside the drawing. */
