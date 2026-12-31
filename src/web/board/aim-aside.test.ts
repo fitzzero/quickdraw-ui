@@ -203,13 +203,13 @@ const meantAt = (surface: Surface, at: Point): string | undefined =>
 
 /** So far beside something small a hand can still mean it, in pixels of the window. */
 const BESIDE = 16;
-function isBesideIt({ corners }: Drawn, [x, y]: Point): boolean {
+function isBesideIt({ corners }: Drawn, [x, y]: Point, near = BESIDE): boolean {
   const rect = spanOf(corners.map(([left, top]) => around(left, top)));
   const far = Math.hypot(
     Math.max(rect.x - x, 0, x - end(rect, 0)),
     Math.max(rect.y - y, 0, y - end(rect, 1)),
   );
-  return far < BESIDE;
+  return far < near;
 }
 /** From each side, and from two in between, as while somebody turns the board. */
 const FROM: readonly Turn[] = [...TURNS.slice(1), [-20, 30], [40, -10]];
@@ -217,8 +217,10 @@ const FROM: readonly Turn[] = [...TURNS.slice(1), [-20, 30], [40, -10]];
 function boardFrom(turn: Turn, zoom: number): Surface {
   const surface = surfaceWith(TEXT, { Chats: [0, 0], Settings: [430, 0] }, NOTES);
   surface.pick("Settings.Ask");
-  surface.turnTo(turn, true);
+  surface.pane = { ...surface.pane, wide: 900, high: 800 };
+  // All that is in sight stays in sight, so from the side the board is smaller. But the names on edges aren't.
   surface.view = { x: 410, y: 420, zoom };
+  surface.turnTo(turn, true);
   return surface;
 }
 
@@ -226,7 +228,7 @@ it("means from the side what one sees there, down to the sides of a slab", () =>
   const dice = new Dice(11);
   const [drawn, hits] = [new Set<string>(), new Set<string>()];
   for (let k = 0; k < 10; k++) {
-    const surface = boardFrom(FROM[k % FROM.length] as Turn, k < 5 ? 0.8 : 1.6);
+    const surface = boardFrom(FROM[k % FROM.length] as Turn, k < 5 ? 0.75 : 1.6);
     const all = allFrom(surface);
     const small = all.filter(({ isSmall }) => isSmall);
     all.forEach(({ name }) => drawn.add(name));
@@ -250,6 +252,32 @@ it("means from the side what one sees there, down to the sides of a slab", () =>
   // All of them have been hit, however small they are: arrows, sentences, and the words for both states as well.
   expect([...hits].sort()).toEqual([...drawn].sort());
   expect(hits.size).toBe(23);
+});
+
+it("means a line only where one sees it, and not where it goes on below a box", () => {
+  let [seen, hidden] = [0, 0];
+  for (const turn of FROM) {
+    const surface = boardFrom(turn, 0.9);
+    const all = allFrom(surface);
+    // A hand needn't hit words exactly: those for a state, or what an arrow says.
+    const words = all.filter(({ name, when }) => name.includes(": ") || when === Infinity);
+    for (const { name, pieces } of leadsSeen(surface)) {
+      for (const { x, y, wide, high } of pieces) {
+        for (let share = 0; share <= 1; share += 0.05) {
+          // Some lines run right along the edge of a box. So it's a bit beside their middle, where that isn't both.
+          const [across, down] = surface.seen([x + wide * share, y + high * share], STEP);
+          const at: Point = [across + 0.21, down + 0.37];
+          const last = lastAt(all, at);
+          const beside = words.filter((one) => isBesideIt(one, at, 4)).map((one) => one.name);
+          expect([...last, ...beside], `${name} from ${turn.join()}`).toContain(
+            meantAt(surface, at),
+          );
+          [seen, hidden] = last.includes(name) ? [seen + 1, hidden] : [seen, hidden + 1];
+        }
+      }
+    }
+  }
+  expect(Math.min(seen, hidden)).toBeGreaterThan(40);
 });
 
 it("means only boxes and sentences with Shift, and only boxes for whoever says something", () => {
@@ -293,56 +321,62 @@ Side: 430 x 400
   Me: button, only in signed in
   In: link "Sign in", only in signed out
 `;
-it("means the names above a page, what stands beside them, the sign of a part, and its looks", () => {
+/** A page that shows a part, and the part itself with both of its looks. */
+function partsFrom(turn: Turn): Surface & { readonly library: Library } {
   const surface = surfaceWith(PARTS, { Home: [0, 0], Side: [660, 0] });
-  surface.library = new Library(surface);
   surface.view = { x: 780, y: 300, zoom: 0.7 };
-  const [home, side] = surface.sheets.all as [Sheet, Sheet];
+  surface.turnTo(turn, true);
+  const library = new Library(surface);
+  while (library.step(Number.POSITIVE_INFINITY)) {
+    // One more picture.
+  }
+  return Object.assign(surface, { library });
+}
+/** What a press in the middle of this means. It's where it would be from the front, and so high above the board. */
+function meantOn(surface: Surface, flat: Rect, height: number): Meant {
+  const { x, y, wide, high } = rectSeen(surface, flat, height);
+  return meantAside(surface, [x + wide / 2, y + high / 2], MOUSE, measureFor(surface));
+}
+it("means the page by its name, and what stands beside that: its states and its tabs", () => {
   for (const turn of TURNS.slice(1)) {
-    surface.turnTo(turn, true);
-    while (surface.library.step(Number.POSITIVE_INFINITY)) {
-      // One more picture.
-    }
-    const measure = measureFor(surface);
-    /** What a press in the middle of this means. It's where it would be from the front, and so high above the board. */
-    const at = (flat: Rect, height: number): Meant => {
-      const { x, y, wide, high } = rectSeen(surface, flat, height);
-      return meantAside(surface, [x + wide / 2, y + high / 2], MOUSE, measure);
-    };
-    const titles = titlesOn(surface, measure.titles).flat();
+    const surface = partsFrom(turn);
     const says: string[] = [];
-    for (const { path, words, rect, state, isLooks } of titles) {
-      const meant = at(rect, 0);
-      const sheet = path.startsWith("Home") ? home : side;
-      expect(meant.target, `${words} from ${turn.join()}`).toMatchObject({ sheet, isName: true });
-      expect(meant.target?.path).toBe(path);
-      expect(meant.target?.isLooks).toBe(isLooks);
-      expect(meant.state?.to).toBe(state?.turn?.to);
-      expect(meant.state?.path).toBe(state && path);
+    for (const { path, words, rect, state } of titlesOn(
+      surface,
+      measureFor(surface).titles,
+    ).flat()) {
+      const { target, state: found } = meantOn(surface, rect, 0);
+      const sheet = surface.sheetNamed(path.split(".")[0]);
+      expect(target, `${words} from ${turn.join()}`).toMatchObject({ sheet, path, isName: true });
+      expect([found?.path, found?.to]).toEqual([state && path, state?.turn?.to]);
       says.push(state?.words ?? words);
     }
-    expect(says).toEqual([
-      "Home",
-      "signed in",
-      "signed out",
-      "Ask",
-      "Side",
-      "signed in",
-      "signed out",
-    ]);
-    // The sign stands on the edge of the box that shows a part. On a table, one doesn't see it.
-    const cell = home.laid.page.cells.find(({ box }) => box.name === "Side") as Cell;
-    const sign = signOf(home.laid.part, cell, letteringFor(surface)) as Rect;
-    const { foot, thick } = heightsOn(home.laid);
+    const states = ["signed in", "signed out"];
+    expect(says).toEqual(["Home", ...states, "Ask", "Side", ...states]);
+  }
+});
+
+it("means the sign of a part, and each of its looks", () => {
+  for (const turn of TURNS.slice(1)) {
+    const surface = partsFrom(turn);
+    const { view, pane, library } = surface;
+    const { laid } = surface.sheetNamed("Home") as Sheet;
+    const cell = laid.page.cells.find(({ box }) => box.name === "Side") as Cell;
+    const rect = signOf(laid.part, cell, letteringFor(surface)) as Rect;
+    const { foot, thick } = heightsOn(laid);
     const height = (foot[cell.at] ?? 0) + (thick[cell.at] ?? 0);
-    const onSign = at(rectOnPane(surface.view, surface.pane, sign), height);
-    expect(onSign.sign, `from ${turn.join()}`).toBe(turn === TURNS[3] ? undefined : "Home.Side");
+    const { sign } = meantOn(surface, rectOnPane(view, pane, rect), height);
+    // It stands on an edge, and on a table one doesn't see that.
+    expect(sign, `from ${turn.join()}`).toBe(turn === TURNS[3] ? undefined : "Home.Side");
     // Each look is a slab as well, and a press on it shows that one.
-    const pictures = surface.library.all;
-    expect(pictures).toHaveLength(2);
-    for (const one of pictures) {
-      const flat = rectOnPane(surface.view, surface.pane, one.rect as Rect);
-      const { look: found, target } = at(flat, heightsOn(one.laid).top * one.picture.scale);
+    expect(library.all).toHaveLength(2);
+    for (const one of library.all) {
+      const flat = rectOnPane(view, pane, one.rect as Rect);
+      const { look: found, target } = meantOn(
+        surface,
+        flat,
+        heightsOn(one.laid).top * one.picture.scale,
+      );
       expect([found?.look.says, target]).toEqual([one.look.says, undefined]);
     }
   }

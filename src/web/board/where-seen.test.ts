@@ -41,6 +41,33 @@ it("finds the word for a state on its box, and that of a page beside the name", 
   expect(whereSeen(surface, "Page.List: loading")).toBeUndefined();
 });
 
+it("finds a sentence, which lies on the board", () => {
+  const surface = surfaceWith(TEXT, {}, [{ id: "one", says: "1 Buy", at: [450, 0] }]);
+  lookFrom(surface, [0, 0]);
+  const flat = whereSeen(surface, '"one') as Rect;
+  for (const turn of TURNS.slice(1)) {
+    lookFrom(surface, turn);
+    expect(whereSeen(surface, '"one')).toEqual(rectSeen(surface, flat, 0));
+  }
+});
+
+it("finds the word for a state from as far away as one still reads it", () => {
+  // With another page far away from it, a lot has to fit in.
+  const surface = surfaceWith(`${TEXT}Next: screen, 390 x 844\n`, {
+    Page: [0, 0],
+    Next: [1500, 0],
+  });
+  for (const turn of TURNS.slice(1)) {
+    surface.turnTo([0, 0], true);
+    surface.view = { x: 945, y: 422, zoom: 0.7 };
+    expect(whereSeen(surface, "Page.List: empty")).toBeDefined();
+    surface.turnTo(turn, true);
+    // All of it is smaller, but only because more has to fit in. The words are as large as they were.
+    expect(surface.view.zoom).toBeLessThan(0.65);
+    expect(whereSeen(surface, "Page.List: empty"), `from ${turn.join()}`).toBeDefined();
+  }
+});
+
 it("finds the corner of a box, where its pins stand", () => {
   const surface = surfaceWith(TEXT);
   lookFrom(surface, [0, 0]);

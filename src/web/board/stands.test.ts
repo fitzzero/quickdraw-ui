@@ -1,6 +1,7 @@
 // Where an open bubble stands: beside its box as one sees that from here, in the window, and over nothing that one reads.
 import { beforeEach, expect, it, vi } from "vitest";
 import { common, end, type Point, type Rect } from "#board/rect";
+import { Dice } from "#board/robot";
 import { FRONT, TURNS } from "#board/turn";
 import type { Bubble } from "#web/board/bubble";
 import { surfaceWith } from "#web/board/fixture";
@@ -91,6 +92,33 @@ it("stands beside its box from each side, and covers nothing that one reads ther
   }
 });
 
+it("covers no box also where it has to stand on a page, on 40 pages from each side", () => {
+  const dice = new Dice(7);
+  for (let k = 0; k < 40; k++) {
+    const paths: string[] = [];
+    const rows = [0, 1, 2].map((row) => {
+      const own = Array.from({ length: 1 + dice.below(3) }, (_, at) => {
+        paths.push(`Page.Row ${row}.Do ${row}${at}`);
+        const size = `${60 + dice.below(120)} x ${30 + dice.below(80)}`;
+        return `    Do ${row}${at}: ${dice.pick([size, 'button "Go on"'])}\n`;
+      });
+      return `  Row ${row}: rest, row\n${own.join("")}`;
+    });
+    const surface = surfaceWith(`Page: screen, 1300 x 780\n${rows.join("")}`, { Page: [0, 0] });
+    const [stands, one] = [new Stands(surface, [], nothing), bubbleOn(dice.pick(paths))];
+    for (const turn of TURNS) {
+      // The page fills the window, so there is no room beside it.
+      surface.turnTo(turn, true);
+      surface.view = { x: 650, y: 390, zoom: 1.2 };
+      stands.place([one], undefined, Number.POSITIVE_INFINITY, false);
+      const seen = paths.map((path) => whereSeen(surface, path) as Rect);
+      const where = `${k}: ${one.said.on} from ${turn.join()}`;
+      expect(Math.max(...seen.map((box) => common(box, one.own))), where).toBe(0);
+      expect(isIn(one.own, surface), where).toBe(true);
+    }
+  }
+});
+
 it("goes along while the board turns, and looks around once that has come to rest", () => {
   const { surface, all, place, looks } = board("Lesson.Day");
   const [one] = all as [Bubble];
@@ -114,6 +142,31 @@ it("goes along while the board turns, and looks around once that has come to res
     place();
     expect(looks()).toBe(before + 1);
   }
+});
+
+it("stays at its point of the board while a hand pulls that, and looks around once it lets go", () => {
+  const { surface, all, place, looks } = board("Lesson.Day");
+  const [one] = all as [Bubble];
+  place();
+  const { at } = one;
+  for (const turn of [
+    [4, 6],
+    [9, 14],
+    [20, 30],
+  ] as const) {
+    surface.turnTo(turn, true);
+    place();
+    expect([one.at, looks()]).toEqual([at, 1]);
+  }
+  // Now it's at one of the faces, and nothing else has changed since.
+  surface.turnTo(TURNS[1] ?? FRONT, true);
+  place();
+  const { view } = surface;
+  expect(looks()).toBe(2);
+  surface.turnTo(TURNS[2] ?? FRONT, true);
+  surface.view = view;
+  place();
+  expect(looks()).toBe(3);
 });
 
 it("stays on the side to which its box has gone, also when that is behind whoever looks", () => {

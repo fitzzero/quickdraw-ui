@@ -13,8 +13,8 @@ import { statesAmong, type Title, titleAt, titlesOn } from "#web/board/titles";
 
 /** At most one of the last five is there. Beside a word on an edge or an arrow, `target` is the box there. */
 export type Meant = Pick<Press, "target" | "noted" | "led" | "state" | "sign" | "look">;
-/** The lines of the arrows come right before whatever begins as high as they lie. */
-const LINES = drawnAt(STEP) - 0.5;
+/** The lines of the arrows come right before whatever is as high as they lie. */
+const LINES = drawnAt(STEP);
 /** On a box or on words, a hand only means a line when it's right on it. So far beside its middle, that's still so. */
 const ON_LINE = 2;
 

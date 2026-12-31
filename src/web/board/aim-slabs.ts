@@ -8,6 +8,7 @@ import { type Aim, takenAs, type Turned, turnAt } from "#board/under";
 import { aimFor, isFarFor, type Measure, type Reach, type Target } from "#web/board/aim";
 import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
+import { below } from "#web/letters/stack";
 
 /** What stands on an edge: a word for a state, with what a press on that shows, or the sign that leads to a part. */
 interface OnEdge {
@@ -31,11 +32,11 @@ export interface Slab extends OnEdge {
   readonly isPage: boolean;
 }
 /**
- * When the painter draws what lies at this height: from the board up. The sides of a slab come right after whatever it stands
- * on, and what stands on an edge comes right after its face. `src/web/letters/stack.ts` counts like that.
+ * When the painter draws what lies at this height: from the board up, and later is more. What stands on an edge comes right
+ * after all faces that are as high, and then come the sides of the slabs that stand on those.
  */
 export const drawnAt = (height: number, is: "face" | "edge" | "sides" = "face"): number =>
-  height * 2 + { face: 0, edge: 0.5, sides: 1 }[is];
+  below(height) + { face: 0, edge: 0.5, sides: 1 }[is];
 /** On a table, what stands on edges fades away. With less of it than this, nobody means it. */
 const SEEN = 0.5;
 
@@ -92,8 +93,8 @@ function slabOn(surface: Surface, sheet: Sheet, hit: Hit, { least }: Reach): Sla
     target: { sheet, path: target, isThing: true, isFar },
   };
 }
-function hitsOn(below: Below): readonly Hit[] {
-  const { laid, pointAt, aim } = below;
+function hitsOn(hand: Below): readonly Hit[] {
+  const { laid, pointAt, aim } = hand;
   const { page, part } = laid;
   const { foot, thick, top } = heightsOn(laid);
   // Most pages are somewhere else, whatever stands on them.
@@ -107,16 +108,16 @@ function hitsOn(below: Below): readonly Hit[] {
     }
     const from = foot[at] ?? 0;
     const to = from + (thick[at] ?? 0);
-    const [rect, hand] = [slabOf(laid, at), pointAt(to)];
-    const onEdge = edgeAt(below, at, hand);
+    const [rect, onFace] = [slabOf(laid, at), pointAt(to)];
+    const onEdge = edgeAt(hand, at, onFace);
     if (onEdge) {
       return [{ at, when: drawnAt(to, "edge"), ...onEdge }];
     }
     // Words are small, so a hand may be a bit beside them.
-    if (holds(rect, hand, to === from && isOnlyWords(cell) ? aim.reach : 0)) {
+    if (holds(rect, onFace, to === from && isOnlyWords(cell) ? aim.reach : 0)) {
       return [{ at, when: drawnAt(to) }];
     }
-    return to > from && isOnWay(rect, pointAt(from), hand)
+    return to > from && isOnWay(rect, pointAt(from), onFace)
       ? [{ at, when: drawnAt(from, "sides") }]
       : [];
   });
