@@ -193,6 +193,20 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
     expect(remove("s3")).toEqual([]);
   });
 
+  it("hears on which box a hand points, or that it's on the board itself", () => {
+    const room = new Room({ n: 0, text: "Home\n  Title\n", beside: {} }, () => 0);
+    for (const on of ["", "Home", "Home.Title"]) {
+      const hand: Hand = { at: [10, 20], on, does: "looks" };
+      expect(wrongHand(hand)).toBeUndefined();
+      expect(room.hold(hand, ADA, "p-ada")).toEqual(hand);
+    }
+    for (const on of [5, null, ["Home"], "Bad..Name", "a\0b", '"one', "Home.Title -> Home"]) {
+      const bad = { at: [10, 20], on, does: "looks" };
+      expect(wrongHand(bad), String(on)).toBeDefined();
+      expect(room.hold(bad as unknown as Hand, ADA, "p-ada")).toBeUndefined();
+    }
+  });
+
   it("knows a stroke that is all or nothing, and does none of it when a part can't be done", () => {
     expect(wrongSent({ ...baseSent(), whole: true })).toBeUndefined();
     expect(wrongSent({ ...baseSent(), whole: false })).toBe("whole can only be true");

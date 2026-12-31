@@ -53,10 +53,13 @@ export class Other {
   }
   /** Somebody has given a box another name, or moved it. */
   follow(to: Follow): void {
-    const { box } = this.hand;
-    if (box !== undefined) {
-      this.hand = { ...this.hand, box: to(box) };
-    }
+    const { box, on } = this.hand;
+    this.hand = {
+      ...this.hand,
+      ...(box !== undefined && { box: to(box) }),
+      // "" is the board itself, and that has no name.
+      ...(on && { on: to(on) }),
+    };
   }
   /** Why one can't change this box right now. */
   whyHeld(path: string): string | undefined {
@@ -82,6 +85,11 @@ export class Other {
     const { shownBox } = this;
     return shownBox === undefined ? undefined : seenRect(this.surface, shownBox);
   }
+  /** Where one sees that they point. When one watches an agent draw, its hand says nothing about that. */
+  private get point(): Point | undefined {
+    const { at, hand, pen, surface } = this;
+    return at && pointSeen(surface, at, pen ? undefined : hand.on);
+  }
   /** Where one sees the corner of what they have selected. */
   private get corner(): Point | undefined {
     const { shownBox } = this;
@@ -89,7 +97,7 @@ export class Other {
   }
   /** Brings the names to where they belong in the window, stepping aside when another name already stands there. */
   place(color: Color, tags: Rect[] = []): void {
-    const { by, hand, at, surface, tag } = this;
+    const { by, hand, at, tag } = this;
     // An agent that waits points at nothing.
     const isResting = by.isAgent && (hand.does === "waits" || hand.does === "thinks");
     const isFresh = !isResting && performance.now() - this.when < QUIET;
@@ -101,7 +109,7 @@ export class Other {
     if (words && words.textContent !== says) {
       words.textContent = says;
     }
-    put(this.pointer, at && isPointing ? pointSeen(surface, at) : undefined, color);
+    put(this.pointer, isPointing ? this.point : undefined, color);
     const corner = isNamed ? this.corner : undefined;
     put(tag, corner && freeTag(tag, corner, tags), color);
   }
