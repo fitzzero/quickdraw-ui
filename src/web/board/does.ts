@@ -63,6 +63,14 @@ export function hoveredBy(press: Press, surface: Surface): string | undefined {
       return undefined;
   }
 }
+/** From now on the board shows what is below the mouse, by what a press would be about there. */
+export function showBelow(press: Press | undefined, surface: Surface): void {
+  const { target, state, sign, look } = press ?? {};
+  surface.isByName = target?.isName === true;
+  // Beside the pages one still looks at the last one: its arrows go through there, and a hand can take them.
+  surface.hover(press && hoveredBy(press, surface), target?.sheet.name, state, sign);
+  surface.library?.hover(look);
+}
 export function cursorFor(press: Press, { canDraw, camera }: Surface): string {
   const { tool, target } = press;
   switch (tool.does) {

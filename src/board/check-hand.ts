@@ -37,6 +37,12 @@ function checkDraft(value: unknown): string | undefined {
     : "draft size can't be below 0";
 }
 
+/** In degrees. Whoever turns along with somebody goes no further than a board turns, whatever stands here. */
+const checkTurn = (value: unknown): string | undefined =>
+  isPlainArray(value) && value.length === 2
+    ? (checkCoord("hand.turn[0]", value[0]) ?? checkCoord("hand.turn[1]", value[1]))
+    : "hand.turn must be [above, left]";
+
 /** Two points, and the words beside them. */
 function checkSpan(value: unknown): string | undefined {
   if (!isPlainArray(value) || value.length < 4 || value.length > 5) {
@@ -61,6 +67,7 @@ const HAND_CHECKS: {
   lines: (v) =>
     checkList(v, MAX_LINES, `lines must be a list of at most ${MAX_LINES} lines`, checkSpan),
   words: (v) => checkFreeText("hand.words", v),
+  turn: checkTurn,
 };
 
 function checkHandInner(value: unknown): string | undefined {

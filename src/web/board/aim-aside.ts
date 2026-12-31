@@ -1,20 +1,22 @@
-// What a hand means from the side: whatever one sees there. All of it stands at one height or another above the board, and
-// the painter draws it from the board up. So it's the last thing that is drawn at this point.
-import type { Point } from "#board/rect";
+// What a hand means from the side: whatever one sees there. All of it stands at one height or another above the board, or
+// below it, and the painter draws it from there up. So it's the last thing that is drawn at this point.
+import type { Point, Rect } from "#board/rect";
 import { paneFrom } from "#board/turn";
 import { turnAt } from "#board/under";
-import { STEP } from "#engine/heights";
 import { isFarFor, type Measure, noteAt, type Reach } from "#web/board/aim";
 import { drawnAt, type Slab, slabAt } from "#web/board/aim-slabs";
-import { arrowBy } from "#web/board/arrow-words";
+import { arrowBy, HEIGHT } from "#web/board/arrow-words";
+import { coveredBy, lowestOf } from "#web/board/floors";
 import type { Press } from "#web/board/press";
 import type { Surface } from "#web/board/surface";
 import { statesAmong, type Title, titleAt, titlesOn } from "#web/board/titles";
 
 /** At most one of the last five is there. Beside a word on an edge or an arrow, `target` is the box there, or the page. */
 export type Meant = Pick<Press, "target" | "noted" | "led" | "state" | "sign" | "look">;
+/** The board itself, with the words on it. One sees through it to whatever is drawn before that. */
+const BOARD = drawnAt(0);
 /** The lines of the arrows come right before whatever is as high as they lie. */
-const LINES = drawnAt(STEP);
+const LINES = drawnAt(HEIGHT);
 /** On a box or on words, a hand only means a line when it's right on it. So far beside its middle, that's still so. */
 const ON_LINE = 2;
 
@@ -26,12 +28,20 @@ export function meantAside(
   measure: Measure,
   hasArrows = true,
 ): Meant {
-  const slab = slabAt(surface, at, reach, measure);
-  const below = slab ? onSlab(surface, slab) : flatAt(surface, at, reach, measure);
+  const seen = slabAt(surface, at, reach, measure);
+  const flat = seen && seen.when >= BOARD ? undefined : flatAt(surface, at, reach, measure);
+  const isFlat = (flat?.target ?? flat?.noted) !== undefined;
+  const slab = isFlat ? undefined : seen;
+  const below = slab ? onSlab(surface, slab) : (flat ?? { target: undefined });
   const arrow = hasArrows ? arrowBy(surface, at, reach.near + 2) : undefined;
-  return arrow && (arrow.isByWords || isOver(arrow.far, slab, below))
-    ? { target: below.target, led: arrow.name }
-    : below;
+  const isLed =
+    arrow && (arrow.words ? !isHidden(surface, arrow.words, slab) : isOver(arrow.far, slab, below));
+  return isLed ? { target: below.target, led: arrow.name } : below;
+}
+/** What an arrow says lies over all layers. But where a page floats above that, it's drawn before the lowest such page. */
+function isHidden({ sheets, camera, view, pane }: Surface, words: Rect, slab?: Slab): boolean {
+  const isLower = slab === undefined || slab.when < drawnAt(lowestOf(sheets.all));
+  return !isLower && camera !== undefined && coveredBy(sheets.all, { view, pane }, camera)(words);
 }
 /**
  * Whether one means a line that is so far beside this point, and not what is below it. The bare board and the free room of a

@@ -51,7 +51,7 @@ Every box has a name, and then one of these words. All others follow with a dot,
 - **A button, a link, a field, a choice, a toggle and a tick always say something,** because not everybody can see them. If the drawing leaves that open, the compiler asks code for it. Only a field, a choice, a toggle and a tick [with a label](#fields) need nothing more.
 - **`button("Mine").on`** is the button or the link that somebody has chosen, such as the tab they are on. **`button("Send").disabled`** is there, but nobody can use it.
 - **A button can hold others:** `button.row({ Face: picture, Name: text })`.
-- **For solid things,** there are also `.thick(12)`, `.turned(30, "left")`, `.behind("Letters", 400)` and `.inFrontOf("Letters")`. No page shows them yet.
+- **For depth,** there are `.thick(12)`, `.inFrontOf("Letters")` and `.behind("Letters", 400)`. The number says how far, and without one it's just clear of the other one. One sees that [from the side of a board](by-hand.md#look-around): on the same page, the box in front stands above everything that is in the other one, and a whole page floats above the board or lies below it. From the front, and in an app, nothing looks different. `.turned(30, "left")` is there as well, and nothing shows it yet.
 
 ## How large it is
 

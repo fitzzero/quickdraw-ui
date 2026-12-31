@@ -4,6 +4,7 @@ import { common, type Rect } from "#board/rect";
 import { thingsOn } from "#board/spot";
 import { heightsOn, slabOf } from "#board/stands-out";
 import { rectOnPane } from "#board/view";
+import { floorOf } from "#web/board/floors";
 import { rectSeen } from "#web/board/lifted";
 import { rectOn, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
@@ -32,11 +33,15 @@ export function takenIn(
   things.push(...(die ? [die] : []));
   for (const sheet of sheets.all) {
     const own = rectOnPane(view, pane, rectOn(sheet));
-    const above = { ...own, y: own.y - TITLE, high: own.high + TITLE };
-    const page = rectSeen(surface, above, 0);
+    // Its name lies on the board, also when the page floats somewhere else.
+    const name = rectSeen(surface, { ...own, y: own.y - TITLE, high: TITLE }, 0);
+    if (common(name, room) > 0) {
+      pages.push(name);
+      things.push(name);
+    }
+    const page = rectSeen(surface, own, surface.camera ? floorOf(sheets.all, sheet) : 0);
     if (common(page, room) > 0) {
       pages.push(page);
-      things.push(rectSeen(surface, { ...above, high: TITLE }, 0));
       things.push(...(surface.camera ? thingsAside(surface, sheet) : thingsFront(surface, sheet)));
     }
   }
@@ -48,10 +53,12 @@ const thingsFront = ({ view, pane }: Surface, { laid, place }: Sheet): readonly 
  * From the side, each is as high as its box. It's every box without others in it, and the upper edge of all others that show
  * a name.
  */
-function thingsAside(surface: Surface, { laid, place }: Sheet): readonly Rect[] {
+function thingsAside(surface: Surface, sheet: Sheet): readonly Rect[] {
   const { view, pane } = surface;
+  const { laid, place } = sheet;
   const { page, part } = laid;
   const { foot, thick } = heightsOn(laid);
+  const floor = floorOf(surface.sheets.all, sheet);
   return page.cells.flatMap(({ at, up, holds, named }) => {
     const isFree = holds ? !named : up < 0 && !part.words[at];
     if (isFree || !part.isThere[at]) {
@@ -59,7 +66,7 @@ function thingsAside(surface: Surface, { laid, place }: Sheet): readonly Rect[] 
     }
     const own = slabOf(laid, at);
     const rect = holds ? { ...own, y: own.y - ON_EDGE / 2, high: ON_EDGE } : own;
-    const height = (foot[at] ?? 0) + (thick[at] ?? 0);
+    const height = floor + (foot[at] ?? 0) + (thick[at] ?? 0);
     return [rectSeen(surface, rectOnPane(view, pane, rect, place), height)];
   });
 }

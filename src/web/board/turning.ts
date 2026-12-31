@@ -5,8 +5,10 @@ import {
   cameraFor,
   flatAt,
   FRONT,
+  isFace,
   isFront,
   isSameTurn,
+  NEAREST,
   onTheWay,
   shareAfter,
   type Turn,
@@ -22,8 +24,6 @@ interface Way {
   readonly to: Turn;
   passed: number;
 }
-/** Nothing is seen from nearer than this, as a share of how far away the eye is from the board. */
-const NEAREST = 0.05;
 
 interface Known {
   readonly turn: Turn;
@@ -52,7 +52,7 @@ export class Turning {
   }
   /** Whether they look from one of the faces, and don't turn right now. */
   get isAtRest(): boolean {
-    return this.way === undefined && TURNS.includes(this.at);
+    return this.way === undefined && isFace(this.at);
   }
   /** `isAtOnce` is for a hand that pulls it. */
   goTo(to: Turn, isAtOnce = false): void {
@@ -67,7 +67,7 @@ export class Turning {
     } else {
       this.way = { from: this.at, to, passed: 0 };
     }
-    this.lastAside = isAtOnce || isFront(to) ? this.lastAside : to;
+    this.lastAside = isAtOnce || isFront(to) || !isFace(to) ? this.lastAside : to;
     this.kept.turnTo(to, isAtOnce);
   }
   /** Whoever draws or types does that from the front. Says whether there is anything to do. */
@@ -122,6 +122,10 @@ export class Turning {
   get isStill(): boolean {
     return this.kept.isStill;
   }
+  /** The same, although the window can be another one by now. */
+  get isUntouched(): boolean {
+    return this.kept.isUntouched;
+  }
   /** How much smaller everything is than from the front, only because more has to fit in from here. */
   get share(): number {
     return isFront(this.at) ? 1 : this.kept.share;
@@ -140,15 +144,18 @@ export class Turning {
   /** Where one sees this point of the flat window, so high above the board. */
   seenIn(pane: Pane, at: Point, height: number): Point {
     const camera = this.cameraIn(pane);
-    const up = height * (camera?.rise ?? 0);
+    const up = camera ? liftedBy(camera, height) : 0;
     return camera ? turned(camera, pane, inFront(camera, pane, at, up), up) : at;
   }
   /** The way back: what of a layer at this height is there, as if one looked from the front. */
   flatIn(pane: Pane, at: Point, height: number): Point {
     const camera = this.cameraIn(pane);
-    return camera ? flatAt(camera, pane, at, height * camera.rise) : at;
+    return camera ? flatAt(camera, pane, at, liftedBy(camera, height)) : at;
   }
 }
+/** Whatever has gone past the eye is right below it for whoever asks where that is. */
+const liftedBy = (camera: Camera, height: number): number =>
+  Math.min(height * camera.rise, camera.most);
 /**
  * A board like a table goes on behind whoever looks at it. What is there is seen as far out as anything, on the side to which
  * one would turn for it.

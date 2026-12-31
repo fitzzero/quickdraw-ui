@@ -2,8 +2,8 @@
 import { expect, it } from "vitest";
 import type { Rect } from "#board/rect";
 import { type Turn, TURNS } from "#board/turn";
-import { STEP } from "#engine/heights";
-import { rectSeen } from "#web/board/lifted";
+import { APART, STEP } from "#engine/heights";
+import { heightAt, rectSeen } from "#web/board/lifted";
 import { surfaceWith } from "#web/board/fixture";
 import type { Surface } from "#web/board/surface";
 import { cornerSeen, linesSeen, whereSeen } from "#web/board/where-seen";
@@ -39,6 +39,37 @@ it("finds the word for a state on its box, and that of a page beside the name", 
     );
   }
   expect(whereSeen(surface, "Page.List: loading")).toBeUndefined();
+});
+
+it("finds whatever is on a page that lies below the board, or floats above it", () => {
+  const surface = surfaceWith(
+    `${TEXT}Low: 300 x 200, 90 behind Page
+  In: 60 high
+High: 300 x 200, in front of Page
+  In: 60 high
+`,
+    { Page: [0, 0], Low: [430, 0], High: [430, 240] },
+  );
+  lookFrom(surface, [0, 0]);
+  /** So high is the highest on the first page: a row in its list. */
+  const top = STEP * 2 + 8;
+  const heights = {
+    // What stands on it is still so far below the board.
+    ...{ "Low.In": -90, Low: -90 - STEP },
+    ...{ High: top + APART + 8, "High.In": top + APART + 8 + STEP },
+  };
+  const names = Object.keys(heights);
+  const flat = only(names.map((name) => whereSeen(surface, name)));
+  for (const turn of TURNS.slice(1)) {
+    lookFrom(surface, turn);
+    expect(names.map((name) => whereSeen(surface, name))).toEqual(
+      Object.values(heights).map((high, k) => rectSeen(surface, flat[k] as Rect, high)),
+    );
+  }
+  // The same for a point of the board, wherever a pin stands on it.
+  expect(heightAt(surface, [580, 40])).toBe(heights["Low.In"]);
+  expect(heightAt(surface, [580, 430])).toBe(heights.High);
+  expect(heightAt(surface, [1000, 10])).toBe(0);
 });
 
 it("finds a sentence, which lies on the board", () => {

@@ -1,10 +1,11 @@
 // Whatever one sees from the side, one can press there, as from the front: arrows, sentences, and the small words at the corner
-// of a box. And one sees what others have selected, and what somebody asks at a box.
+// of a box. One sees which page is in front of another one and which is behind it, what others have selected, and what somebody
+// asks at a box.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import { Board } from "./board";
 import { countIn, now } from "./counts";
 import { DESK, FACES, type Point, press } from "./die";
-import { findColor, photoOf } from "./pictures";
+import { colorsAt, findColor, photoOf } from "./pictures";
 import { isAbout } from "./several";
 import { quiet } from "./waits";
 
@@ -123,11 +124,136 @@ test("a sentence can be selected from each side, alone and with others", async (
   expect(board.errors).toEqual([]);
 });
 
+/** Half a page of boxes that are so thin that one sees their edges everywhere, and half a page of nothing. */
+const thin = (name: string): string =>
+  `  ${name}: rest, row\n${Array.from({ length: 12 }, (_, k) => `    L${k}: rest\n`).join("")}`;
+const plain = (name: string): string => `  ${name}: rest\n`;
+/**
+ * From the left, whatever is higher moves to the right, and what is lower to the left. So there the first page covers the lines
+ * of the middle one, and that one covers those of the last one. From the right and on a table, it's the other way.
+ */
+const DEEP = {
+  2: `Base: row, 400 x 400
+${thin("Full")}${plain("Free")}Near: 200 x 300, 300 in front of Base
+Far: row, 400 x 300, 300 behind Base
+${thin("Waves")}${plain("Sea")}`,
+  3: `Base: row, 400 x 400
+${plain("Free")}${thin("Full")}Near: 200 x 300, 300 in front of Base
+Far: row, 400 x 300, 300 behind Base
+${plain("Sea")}${thin("Waves")}`,
+  4: `Base: 400 x 400
+${plain("Free")}${thin("Full")}Near: 300 x 200, 450 in front of Base
+Far: 300 x 400, 460 behind Base
+${plain("Sea")}${thin("Waves")}`,
+} as const;
+const AROUND = {
+  2: { Base: [0, 0], Near: [-240, -100], Far: [440, 150] },
+  3: { Base: [0, 0], Near: [440, -100], Far: [-440, 150] },
+  4: { Base: [0, 0], Near: [50, 440], Far: [50, -540] },
+} as const;
+/** Where on the board a sentence lies, so that one sees the page that is behind below it. */
+const SAID = { 2: [470, 100], 3: [-120, 100], 4: [90, -115] } as const;
+/** Where in a box there is nothing else: no name, and nothing of the shadow beside it. */
+const SPOTS = { 2: [0.8, 0.7], 3: [0.2, 0.7], 4: [0.75, 0.6] } as const;
+const isIn = ([x, y]: Point, rect: Rect): boolean =>
+  x > rect.x && x < rect.x + rect.wide && y > rect.y && y < rect.y + rect.high;
+/** Escape goes from a box to the one around it first. Until then, the bar can lie over what comes next. */
+async function letGo(board: Board): Promise<void> {
+  while (await board.bar("Selected").isVisible()) {
+    await board.page.keyboard.press("Escape");
+    await board.rest();
+  }
+}
+/** The color of the board at this point, and how much of what is around it has the same one. */
+async function colorAt(
+  page: Page,
+  [x, y]: Point,
+): Promise<readonly [color: string, share: number]> {
+  const clip = { x: Math.round(x) - 15, y: Math.round(y) - 8, width: 30, height: 16 };
+  const picture = await photoOf(page, { clip });
+  const [color = ""] = await colorsAt(page, picture, [[17, 9]]);
+  const { count } = await findColor(page, picture, color);
+  return [color, count / 30 / 16];
+}
+for (const face of FACES) {
+  test(`one page floats in front of another one, and one sees the last one through the board, from ${face}`, async ({
+    page,
+  }) => {
+    const notes = [{ id: "one", says: "Tide", at: SAID[face] }];
+    const board = await Board.with(page, DEEP[face], AROUND[face], false, { notes });
+    const kept = await board.kept();
+    await look(board, face);
+    const spots: Point[] = [];
+    for (const name of ["Near", "Far.Waves", "Far.Sea"]) {
+      spots.push(await board.spot(name, ...SPOTS[face]));
+    }
+    const [above, covered, beside] = spots as [Point, Point, Point];
+    // There are lines below both, and one sees none of them.
+    expect(isIn(above, await board.where("Base.Full"))).toBe(true);
+    expect(isIn(covered, await board.where("Base.Free"))).toBe(true);
+    const free = await colorAt(page, covered);
+    expect([(await colorAt(page, above))[1], free[1]]).toEqual([1, 1]);
+    // What is behind has the same color where nothing lies over it but the dots of the board.
+    const [color, share] = await colorAt(page, beside);
+    expect(color).toBe(free[0]);
+    expect(share).toBeGreaterThan(0.9);
+    // The words on the board lie over it.
+    const said = middle(await board.where('"one'));
+    expect(isIn(said, await board.where("Far.Sea"))).toBe(true);
+    expect((await colorAt(page, said))[1]).toBeLessThan(0.8);
+    // A press takes what one sees there.
+    for (const [at, name] of [
+      [above, "Near"],
+      [covered, "Free"],
+      [beside, "Sea"],
+      [said, "Tide"],
+    ] as const) {
+      await board.press(at);
+      await expect(board.button(`Name: ${name}`)).toBeVisible();
+      await letGo(board);
+    }
+    expect(await board.kept()).toEqual(kept);
+    expect(board.errors).toEqual([]);
+  });
+}
+
+test("a page that floats hides what an arrow says below it, and a press takes what one sees there", async ({
+  page,
+}) => {
+  const board = await Board.with(
+    page,
+    `Left: 300 x 400
+  Go: button "Go"
+Right: 300 x 400
+Near: 260 x 300, 300 in front of Left
+
+Left.Go -> Right: opens
+`,
+    { Left: [0, 0], Right: [700, 0], Near: [133, -340] },
+  );
+  // Only from the left, the page is in front of these words.
+  for (const [face, isHidden] of [
+    [1, false],
+    [2, true],
+    [3, false],
+  ] as const) {
+    await page.keyboard.press(String(face));
+    await quiet(page);
+    const words = middle(await board.where("Left.Go -> Right"));
+    expect(isIn(words, await board.where("Near")), `from ${face}`).toBe(isHidden);
+    const [, share] = await colorAt(page, words);
+    expect(share === 1, `from ${face}, ${share} of it is plain`).toBe(isHidden);
+    await board.press(words);
+    await expect(board.button(isHidden ? "Name: Near" : "Name: opens")).toBeVisible();
+    await letGo(board);
+  }
+  expect(board.errors).toEqual([]);
+});
+
 /** Whether somebody else's pointer is on this box. */
 async function pointsAt(board: Board, path: string): Promise<boolean> {
   const [{ x, y, wide }, box] = [await rectOf(board.part("pointer")), await board.where(path)];
-  const isIn = x > box.x && x < box.x + box.wide && y > box.y && y < box.y + box.high;
-  return wide > 0 && isIn;
+  return wide > 0 && isIn([x, y], box);
 }
 test("one sees from each side what somebody else has selected, in their color and with their name", async ({
   page,

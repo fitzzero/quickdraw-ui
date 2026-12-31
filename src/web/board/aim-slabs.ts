@@ -6,6 +6,7 @@ import { center, end, holds, type Point, type Rect, start } from "#board/rect";
 import { heightsOn, slabOf } from "#board/stands-out";
 import { type Aim, takenAs, type Turned, turnAt } from "#board/under";
 import { aimFor, isFarFor, type Measure, type Reach, type Target } from "#web/board/aim";
+import { floorOf } from "#web/board/floors";
 import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 import { below } from "#web/letters/stack";
@@ -43,6 +44,9 @@ const SEEN = 0.5;
 /** What a hand has to know of a page to find its boxes there. */
 interface OnPage {
   readonly laid: Laid;
+  /** So far above the board it begins. And so high above that is the eye: nobody sees anything that has gone past it. */
+  readonly floor: number;
+  readonly most: number;
   /** Which point of the page a layer at this height has here. */
   readonly pointAt: (height: number) => Point;
   readonly aim: Aim;
@@ -66,18 +70,22 @@ export function slabAt(
   // From the side, everything is smaller only because more has to fit in. The names of boxes are as large as from the front.
   const letters = { ...lettering, zoom: view.zoom / angle.share };
   const hasEdges = (camera?.labels ?? 1) > SEEN;
+  const most = camera ? camera.most / camera.rise / view.zoom : Infinity;
   const aim = aimFor(surface, reach);
   let [found, last]: [Sheet | undefined, Hit] = [undefined, { at: -1, when: -Infinity }];
   for (const sheet of surface.inPicture) {
     const { laid, picture, at: corner } = sheet;
     const scale = picture?.scale ?? 1;
+    const floor = floorOf(surface.sheets.all, sheet);
     const pointAt = (height: number): Point => {
-      const [x, y] = onBoard(height * scale);
+      const [x, y] = onBoard((floor + height) * scale);
       return [(x - corner[0]) / scale, (y - corner[1]) / scale];
     };
     // A picture of a part says neither names nor states.
     const isPlain = !hasEdges || picture !== undefined || isFarFor(surface, reach.least, sheet);
-    for (const hit of hitsOn({ laid, pointAt, aim, lettering: isPlain ? undefined : letters })) {
+    const lettered = isPlain ? undefined : letters;
+    const hand = { laid, floor, most: most / scale, pointAt, aim, lettering: lettered };
+    for (const hit of hitsOn(hand)) {
       // Of two that are as high, it's the one that comes later.
       [found, last] = hit.when >= last.when ? [sheet, hit] : [found, last];
     }
@@ -95,7 +103,7 @@ function slabOn(surface: Surface, sheet: Sheet, hit: Hit, { least }: Reach): Sla
   };
 }
 function hitsOn(hand: OnPage): readonly Hit[] {
-  const { laid, pointAt, aim } = hand;
+  const { laid, floor, most, pointAt, aim } = hand;
   const { page, part } = laid;
   const { foot, thick, top } = heightsOn(laid);
   // Most pages are somewhere else, whatever stands on them.
@@ -109,17 +117,20 @@ function hitsOn(hand: OnPage): readonly Hit[] {
     }
     const from = foot[at] ?? 0;
     const to = from + (thick[at] ?? 0);
+    if (floor + to > most) {
+      return [];
+    }
     const [rect, onFace] = [slabOf(laid, at), pointAt(to)];
     const onEdge = edgeAt(hand, at, onFace);
     if (onEdge) {
-      return [{ at, when: drawnAt(to, "edge"), ...onEdge }];
+      return [{ at, when: drawnAt(floor + to, "edge"), ...onEdge }];
     }
     // Words are small, so a hand may be a bit beside them.
     if (holds(rect, onFace, to === from && isOnlyWords(cell) ? aim.reach : 0)) {
-      return [{ at, when: drawnAt(to) }];
+      return [{ at, when: drawnAt(floor + to) }];
     }
     return to > from && isOnWay(rect, pointAt(from), onFace)
-      ? [{ at, when: drawnAt(from, "sides") }]
+      ? [{ at, when: drawnAt(floor + from, "sides") }]
       : [];
   });
 }

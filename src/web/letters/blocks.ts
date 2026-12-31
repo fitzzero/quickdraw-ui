@@ -14,7 +14,9 @@ export interface Layer {
    * other, and whatever else there is lies flat below them or over them.
    */
   readonly isPage?: boolean;
-  /** Something flat behind the pages can still lie at this height between their layers. */
+  /** So far above the board it begins, in whole pixels of the page. Below zero, it's below the board. */
+  readonly floor?: number;
+  /** Something flat that comes after the pages is still drawn before whatever of them is at this height or above it. */
   readonly height?: number;
 }
 
