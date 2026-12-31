@@ -107,7 +107,7 @@ export class Teller {
     // Once the board has turned, something else is below a mouse that nobody has moved since.
     const at = isSameTurn(this.side, angle.goal) ? this.at : undefined;
     return {
-      ...(at && { at: this.pointOf(at) }),
+      ...(at && this.pointedAt(at)),
       ...(box !== undefined && { box }),
       does,
       ...(draft && { draft: draft.map(round) as [number, number, number, number] }),
@@ -116,19 +116,26 @@ export class Teller {
       ...(angle.isAside && { turn: [round(angle.goal[0]), round(angle.goal[1])] }),
     };
   }
-  private pointOf([x, y]: Point): Point {
+  /** The point where the mouse is, and on what that is. */
+  private pointedAt([x, y]: Point): Pick<Hand, "at" | "on"> {
     const { surface } = this;
-    const { hovered, isByName, sign, turning } = surface;
+    const { hovered, isByName, sign, turning, camera } = surface;
     const { left, top } = this.canvas.getBoundingClientRect();
     // The word for a state stands on the edge of its box, and a sign does, too. But that of a page lies on the board.
     const state = turning?.path.includes(".") ? turning.path : undefined;
     const at: Point = [x - left, y - top];
+    const inside = isByName ? undefined : hovered;
+    const box = inside ?? sign ?? state;
     // From the side, a box is higher than the board. The others see the point where the mouse is on it, wherever they look from.
     const [onX, onY] =
-      hovered === undefined || isByName
-        ? surface.pointAt(at, faceOf(surface, sign ?? state))
-        : pointOn(surface, hovered, at);
-    return [round(onX), round(onY)];
+      inside === undefined
+        ? surface.pointAt(at, faceOf(surface, box))
+        : pointOn(surface, inside, at);
+    // At the front, a hand that pulls or makes something hovers over nothing, and can still be on a page.
+    const isKnown = camera !== undefined || (hovered ?? sign ?? turning) !== undefined;
+    // Sentences and arrows lie on the board.
+    const on = box !== undefined && surface.has(box) ? box : "";
+    return { at: [round(onX), round(onY)], ...(isKnown && { on }) };
   }
   /** This page goes. That's the last thing that the others hear of it. */
   close(): void {

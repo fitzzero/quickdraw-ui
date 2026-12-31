@@ -1,5 +1,5 @@
 // Where in the window one sees something, from wherever one looks.
-import { end, type Point, type Rect, spanOf } from "#board/rect";
+import { end, holds, type Point, type Rect, spanOf } from "#board/rect";
 import { idIn, isWords } from "#board/several";
 import { rectOnPane } from "#board/view";
 import { STEP } from "#engine/heights";
@@ -72,9 +72,24 @@ export function cornerSeen(surface: Surface, path: string): Point | undefined {
   const rect = seenRect(surface, path);
   return rect && surface.seen([rect.x + rect.wide, rect.y], faceOf(surface, path));
 }
-/** Where one sees that somebody points at this point of the board: on whatever lies there, as high as that is. */
-export const pointSeen = (surface: Surface, at: Point): Point =>
-  surface.seen(at, heightAt(surface, at));
+/**
+ * Where one sees that somebody points at this point of the board. `on` is the box on which they say it is, or "" for the
+ * board itself. Without that, it's on whatever lies there.
+ */
+export const pointSeen = (surface: Surface, at: Point, on?: string): Point =>
+  surface.seen(at, levelOf(surface, at, on));
+/** So far beside a box are its signs and the words for its states, in pixels of the window. */
+const BESIDE = 40;
+function levelOf(surface: Surface, at: Point, on: string | undefined): High {
+  if (on === "") {
+    return 0;
+  }
+  // Somebody can have deleted that box, or one looks at another state here. Then it's nowhere.
+  const [high, rect] = [faceOf(surface, on), on === undefined ? undefined : seenRect(surface, on)];
+  // A pointer that is still on its way to a turned box would go far around on the level of that.
+  const isThere = rect && (typeof high === "number" || holds(rect, at, BESIDE / surface.view.zoom));
+  return isThere ? high : heightAt(surface, at);
+}
 /** The same as `whereSeen` for whatever is selected. That can also be a sentence, or several at once. */
 export function whereSelected(surface: Surface): Rect | undefined {
   const { names, led, isAdding, pane } = surface;

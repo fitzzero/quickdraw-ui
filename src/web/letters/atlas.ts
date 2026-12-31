@@ -8,6 +8,11 @@ export const MASK_HIGH = 1024;
 export const COLOR_WIDE = 1024;
 export const COLOR_HIGH = 512;
 export const RUNGS = 9;
+/**
+ * So many sizes of a letter can be sharp at the same time, on the same quarter of a pixel: on a page, in the small pictures
+ * beside a part, and in the window.
+ */
+export const SIZES = 4;
 
 const SCRATCH_UNIT = 7;
 const MAX_MASK_LAYERS = 20;
@@ -128,7 +133,7 @@ export class Atlas {
 
   registerGlyph(glyph: Glyph): void {
     this.rungsTable.room((glyph.id + 1) * RUNGS);
-    this.exactTable.room((glyph.id + 1) * 4);
+    this.exactTable.room((glyph.id + 1) * 4 * SIZES);
   }
 
   dropOldExact(keepClass: string): void {

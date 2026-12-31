@@ -3,7 +3,7 @@
 import { TIE } from "#engine/places";
 import { AWAY, CLIP, COVERED, CROSS, FILLED, GAPS } from "#engine/shader";
 import { DOTS } from "#engine/shape";
-import { COLOR_HIGH, COLOR_WIDE, MASK_HIGH, MASK_WIDE, RUNGS } from "#web/letters/store";
+import { COLOR_HIGH, COLOR_WIDE, MASK_HIGH, MASK_WIDE, RUNGS, SIZES } from "#web/letters/store";
 
 const HALF = 0.5 + TIE;
 /**
@@ -174,12 +174,14 @@ void main() {
 
   if (still > 0.5) {
     float q = floor(p.x * 4.0 + 0.5);
-    int exactIdx = glyphId * 4 + (int(q) & 3);
-    S = texelFetch(uE, ivec2(exactIdx & 1023, exactIdx >> 10), 0);
+    int exactIdx = (glyphId * 4 + (int(q) & 3)) * ${SIZES};
     origin = vec2(floor(q * 0.25), floor(p.y + 0.5));
-    uint slotTok = (S.x >> 26) | ((S.y >> 26) << 6);
-    hasExact =
-      (S.y & 0xffffffu) != 0u && slotTok == uTok && abs(want - uintBitsToFloat(S.w)) <= 0.05;
+    for (int k = 0; k < ${SIZES} && !hasExact; k++, exactIdx++) {
+      S = texelFetch(uE, ivec2(exactIdx & 1023, exactIdx >> 10), 0);
+      uint slotTok = (S.x >> 26) | ((S.y >> 26) << 6);
+      hasExact =
+        (S.y & 0xffffffu) != 0u && slotTok == uTok && abs(want - uintBitsToFloat(S.w)) <= 0.05;
+    }
   }
 
   if (!hasExact) {
