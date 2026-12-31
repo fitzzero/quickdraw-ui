@@ -242,8 +242,9 @@ export function ownOf(one: Needed, at = ""): Values {
   if ("onFiles" in values) {
     values["several"] = takesSeveral(box);
   }
-  if (box.kind === "slider" && "onChoose" in values) {
-    Object.assign(values, { value: numberAt(at), onChoose: remember });
+  if (box.kind === "slider") {
+    // Where nobody can pull it, one still sees its knob.
+    Object.assign(values, { value: numberAt(at) }, "onChoose" in values && { onChoose: remember });
   } else if ("onChoose" in values) {
     const options = optionsFor(box);
     const first = options[0] ?? null;

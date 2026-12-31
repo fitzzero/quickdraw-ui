@@ -147,7 +147,11 @@ export class Trial {
       this.how.onChange();
     };
     const { value: first = "", ...filled } = this.how.isFilled ? filledOf(one) : {};
-    const values: Values = { ...filled, ...(own.includes("says") && { says: saysOf(one) }) };
+    const values: Values = {
+      ...(box.kind === "slider" && { value: HALF }),
+      ...filled,
+      ...(own.includes("says") && { says: saysOf(one) }),
+    };
     if (own.includes("onPress")) {
       values["onPress"] = press;
     }
@@ -190,7 +194,7 @@ export class Trial {
   private chosenIn({ box }: Needed, at: string, first: unknown): Values {
     const stored = this.chosen.get(at);
     if (box.kind === "slider") {
-      return { value: typeof stored === "number" ? stored : HALF };
+      return typeof stored === "number" ? { value: stored } : {};
     }
     const options = optionsFor(box);
     const value = box.several

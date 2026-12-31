@@ -183,7 +183,8 @@ it("has a number for each slider, and in the rows of a list also the first one a
   expect(loud.value).toBe(50);
   loud.onChoose(30);
   expect(loud.value).toBe(30);
-  expect(Dead).toEqual({});
+  // Nobody can pull this one, and one still sees where its knob is.
+  expect(Dead).toEqual({ value: 50 });
   const { row: rowOf } = Lamp as {
     readonly row: (item: number) => Readonly<Record<string, Pulled>>;
   };

@@ -203,7 +203,7 @@ Done.Back -> Room: goes back
   // As one has seen them on the board.
   expect(numbers(at())).toEqual([50, 50, 50]);
   expect(at().Loud).not.toHaveProperty("options");
-  expect(at()["Dead"]).toEqual({});
+  expect(at()["Dead"]).toEqual({ value: 50 });
   at().Loud.onChoose(0);
   at().Lamp.row(1).Light.onChoose(80);
   expect(trial.at).toBe("Done");
