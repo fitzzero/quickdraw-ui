@@ -47,14 +47,16 @@ Settings: screen, 390 x 844
   Ask: over Settings, middle, 300 x 200
     Yes: button "Yes"
 Harbour: 700 x 420, 120 behind Chats
-  Here: button "You are here"
+  Quay: 120 high, row
+    Here: button "You are here"
 Postcard: 200 x 150, in front of Settings
-  Fine: button "Fine"
+  Stamp: 90 high, row
+    Fine: button "Fine"
 
 Chats.Head.New -> Settings: opens
 Settings.Head.Save -> Chats: goes back
 Chats.Chat.Open -> Chats.List: shows
-Postcard.Fine -> Harbour: leads there
+Postcard.Stamp.Fine -> Harbour: leads there
 `;
 /** The harbour lies below the board, and the postcard floats above all others. */
 const PLACES = {
@@ -220,11 +222,15 @@ const allFrom = (surface: Surface): readonly Drawn[] => [
   ...((surface.camera?.labels ?? 1) > 0.5 ? edgesFrom(surface) : []),
   ...betweenFrom(surface),
 ];
-/** What is drawn last at this point of the window. Two arrows can cross. */
+/** When the last of all this is drawn at this point of the window. */
+const whenAt = (all: readonly Drawn[], at: Point): number =>
+  Math.max(...all.map(({ corners, when }) => (isAround(corners, at) ? when : -Infinity)));
+/** What is drawn last there. Two arrows can cross. */
 function lastAt(all: readonly Drawn[], at: Point): readonly string[] {
-  const here = all.filter(({ corners }) => isAround(corners, at));
-  const last = Math.max(...here.map(({ when }) => when));
-  return here.filter(({ when }) => when === last).map(({ name }) => name);
+  const last = whenAt(all, at);
+  return all
+    .filter(({ corners, when }) => when === last && isAround(corners, at))
+    .map(({ name }) => name);
 }
 /** What is drawn last of all boxes at this point. */
 const seenAt = (surface: Surface, at: Point): string | undefined =>
@@ -287,6 +293,14 @@ function boardFrom(turn: Turn, zoom: number): Surface {
   return surface;
 }
 
+/** Near a corner of one of these, or anywhere in the window. */
+function anyHand(dice: Dice, { pane }: Surface, all: readonly Drawn[]): Point {
+  if (all.length === 0) {
+    return [dice.from(0, pane.wide), dice.from(0, pane.high)];
+  }
+  const [x, y] = dice.pick(dice.pick(all).corners);
+  return [x + dice.from(-30, 30), y + dice.from(-30, 30)];
+}
 it("means from the side what one sees there, down to the sides of a slab", () => {
   const dice = new Dice(11);
   const [drawn, hits] = [new Set<string>(), new Set<string>()];
@@ -294,18 +308,19 @@ it("means from the side what one sees there, down to the sides of a slab", () =>
     const surface = boardFrom(FROM[k % FROM.length] as Turn, k < 5 ? 0.75 : 1.6);
     const [all, lines] = [allFrom(surface), linesSeen(surface)];
     const small = all.filter(({ isSmall }) => isSmall);
+    const edges = edgesFrom(surface);
     all.forEach(({ name }) => drawn.add(name));
     for (let n = 0; n < 400; n++) {
       const reach = n % 4 < 2 ? MOUSE : FINGER;
-      // Most of the board is empty. So every second hand is near something small.
-      const [x, y] = n % 2 === 0 ? [undefined, undefined] : dice.pick(dice.pick(small).corners);
-      const at: Point = [
-        x === undefined ? dice.from(0, surface.pane.wide) : x + dice.from(-30, 30),
-        y === undefined ? dice.from(0, surface.pane.high) : y + dice.from(-30, 30),
-      ];
+      // Most of the board is empty. So every second hand is near something small, or near a name on an edge.
+      const at = anyHand(dice, surface, n % 2 === 0 ? [] : n % 4 === 1 ? edges : small);
       const [seen, found] = [lastAt(all, at), meantAt(surface, at, reach)];
       const where = `at ${at.join()} from ${surface.angle.at.join()}, zoom ${surface.view.zoom}`;
-      const near = small.filter((one) => isBesideIt(one, at, BESIDE.get(reach) ?? 0));
+      // Whatever a page or a box covers there doesn't count, however near it is.
+      const last = whenAt(all, at);
+      const near = small.filter(
+        (one) => one.when >= last && isBesideIt(one, at, BESIDE.get(reach) ?? 0),
+      );
       const beside = near.filter(({ name }) => !name.includes(" -> ")).map(({ name }) => name);
       if (found?.includes(" -> ")) {
         // Nobody means one from beside its line, unless there is nothing but the board or a page. But its words are enough.
@@ -325,7 +340,7 @@ it("means from the side what one sees there, down to the sides of a slab", () =>
   }
   // All of them have been hit, however small they are: arrows, sentences, names, and the words for both states as well.
   expect([...hits].sort()).toEqual([...drawn].sort());
-  expect(hits.size).toBe(33);
+  expect(hits.size).toBe(35);
 });
 
 it("means a line only where one sees it, and not where it goes on below a box", () => {
@@ -382,7 +397,7 @@ it("means a line from as far beside it as from the front, on the bare board and 
         );
         // A page that floats covers the lines as well, and not only what stands on one.
         const isCovered = others.some(({ corners, when }) => when > LINE && isAround(corners, at));
-        if (isAlone && !isCovered) {
+        if (isAlone && !isCovered && !below?.includes(".")) {
           const { target, led = "none" } = meantAside(surface, at, reach, measureFor(surface));
           const where = `at ${at.join()} from ${turn.join()}`;
           expect(farFrom(lines, at, led), where).toBeLessThan(reach.near + 2);

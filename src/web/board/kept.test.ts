@@ -175,6 +175,20 @@ it("keeps clear of the bar what was clear of it, and in the window what was only
   expect(count).toBeGreaterThan(2000);
 });
 
+it("makes no room for what has gone past the eye", () => {
+  // Both boards are the same but for one page. The eye is right below that one, so nobody sees it from here.
+  const [all, others] = [DEEP, DEEP.slice(0, DEEP.indexOf("Three"))].map((text) => {
+    const surface = surfaceWith(text, PLACES);
+    surface.turnTo(LEFT, true);
+    surface.view = { x: 1467, y: 772, zoom: 2.4 };
+    return [RIGHT, TABLE, LEFT].map((turn) => {
+      surface.turnTo(turn, true);
+      return surface.view;
+    });
+  });
+  expect(all).toEqual(others);
+});
+
 it("shows the whole board from the side as if somebody had looked at it from the front first", () => {
   const [one, two] = [surfaceWith(TEXT, PLACES), surfaceWith(TEXT, PLACES)];
   look(one, "");

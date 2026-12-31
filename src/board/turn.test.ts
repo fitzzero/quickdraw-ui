@@ -92,6 +92,8 @@ it("has all in the flat window that one sees", () => {
     const [x, y] = flatAt(camera, pane, anyPoint(dice, pane), height);
     expect(Math.abs(x - pane.wide / 2)).toBeLessThanOrEqual(flat.wide / 2);
     expect(Math.abs(y - pane.high / 2)).toBeLessThanOrEqual(flat.high / 2);
+    // Nobody sees what is higher than the eye, so that needs no more room.
+    expect(paneFrom(camera, pane, camera.eye[2] * 9)).toEqual(paneFrom(camera, pane, camera.most));
   }
 });
 

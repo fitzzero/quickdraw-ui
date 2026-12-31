@@ -33,11 +33,15 @@ export function takenIn(
   things.push(...(die ? [die] : []));
   for (const sheet of sheets.all) {
     const own = rectOnPane(view, pane, rectOn(sheet));
-    const above = { ...own, y: own.y - TITLE, high: own.high + TITLE };
-    const page = rectSeen(surface, above, 0);
+    // Its name lies on the board, also when the page floats somewhere else.
+    const name = rectSeen(surface, { ...own, y: own.y - TITLE, high: TITLE }, 0);
+    if (common(name, room) > 0) {
+      pages.push(name);
+      things.push(name);
+    }
+    const page = rectSeen(surface, own, surface.camera ? floorOf(sheets.all, sheet) : 0);
     if (common(page, room) > 0) {
       pages.push(page);
-      things.push(rectSeen(surface, { ...above, high: TITLE }, 0));
       things.push(...(surface.camera ? thingsAside(surface, sheet) : thingsFront(surface, sheet)));
     }
   }
