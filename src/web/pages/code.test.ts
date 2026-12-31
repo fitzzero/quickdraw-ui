@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { codeFor, codeOf, type Entry, isMissing, load, type Wish } from "#web/pages/code";
+import { leaves, stays } from "#web/pages/leaves";
 import type { Loose } from "#web/pages/visit";
 
 const page = { tab: "Soup" } as Loose;
@@ -61,6 +62,7 @@ const wishFor = (href: string, coming: Wish["coming"], isWanted = (): boolean =>
   ...{ href: SITE + href, coming, isWanted, waits: vi.fn() },
 });
 afterEach(() => {
+  stays();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -152,6 +154,30 @@ it("nothing is loaded for whoever wants something else by then", async () => {
   isWanted = false;
   await vi.advanceTimersByTimeAsync(60_000);
   expect(loads).toEqual([]);
+});
+it("nobody who is on their way to another page is held up by this one", async () => {
+  const { loads, asked } = tab([200, 200, 200]);
+  // A browser follows a link of its own, and Firefox stops the code of this page for that.
+  leaves();
+  void codeFor(wishFor("/week", "is there"), Promise.reject(GONE), true);
+  await vi.advanceTimersByTimeAsync(29_000);
+  expect([loads, asked]).toEqual([[], []]);
+  // They are still here, so they have stayed.
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(loads).toEqual(["reload after 30s"]);
+  // It can also be that they go while this one looks what is there.
+  void load(wishFor("/dish/2", "goes"));
+  leaves();
+  await vi.advanceTimersByTimeAsync(29_000);
+  expect(loads).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(loads).toHaveLength(2);
+  // A page can ask then whether they really want to go. Whoever stays goes on right after that.
+  leaves();
+  await vi.advanceTimersByTimeAsync(1000);
+  void load(wishFor("/dish/2", "goes"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(loads).toHaveLength(3);
 });
 it("the first page loads itself again five times, waits twice as long each time, and then says why", async () => {
   const { loads } = tab(Array.from({ length: 9 }, () => 200));

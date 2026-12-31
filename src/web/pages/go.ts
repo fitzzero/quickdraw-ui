@@ -2,7 +2,7 @@
 import type { Setter } from "#engine/screen";
 import { inSite, type Values, type Way, wayOf, wordsIn } from "#web/pages/address";
 import type { On } from "#web/pages/around";
-import { codeFor, codeOf, type Entry, load, type Wish } from "#web/pages/code";
+import { codeFor, codeOf, type Entry, leaves, load, type Wish } from "#web/pages/code";
 import type { Coming } from "#web/pages/kept";
 import { type Find, handsIn, pressesIn, toStart } from "#web/pages/links";
 import type { How } from "#web/pages/stage";
@@ -141,6 +141,7 @@ export function goIn(
   });
   // For a reload, only the first of these comes early enough. Safari on a phone doesn't know that one, and may say nothing after the last.
   on(window, "beforeunload pagehide", entries.leave);
+  on(window, "beforeunload", leaves);
   on(document, "visibilitychange", () => document.hidden && entries.leave());
   // A browser can bring all of this back as it was, and by then nobody waits for the page that they have been to.
   on(window, "pagehide", () => around.wait());
