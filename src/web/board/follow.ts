@@ -1,22 +1,12 @@
 // Following somebody: a press on their sign, and the view goes along with what they do, wherever that is on the
-// board. It ends with one's own move, and nothing pulls the view back after that.
-import { type Flight, flightOf } from "#board/flight";
-import type { Point, Rect } from "#board/rect";
+// board, and from whichever side they look at it. It ends with one's own move, and nothing pulls the view back after that.
+import type { Point } from "#board/rect";
 import type { Follow } from "#board/strokes";
-import type { View } from "#board/view";
-import {
-  isAlike,
-  isSameWhere,
-  keyOf,
-  touchedBy,
-  watch,
-  watchPoint,
-  type Where,
-  whereIs,
-} from "#board/whereabouts";
+import { FRONT, type Turn, within } from "#board/turn";
+import { isSameWhere, keyOf, touchedBy, type Where, whereIs } from "#board/whereabouts";
 import type { Hand, Stroke, Who } from "#board/wire";
+import { FollowView, rectOf } from "#web/board/follow-view";
 import { People } from "#web/board/people";
-import { rectOn } from "#web/board/sheets";
 import type { Others } from "#web/board/others";
 import type { Surface } from "#web/board/surface";
 
@@ -42,9 +32,11 @@ export class Following {
   readonly people: People;
   private readonly surface: Surface;
   private readonly around: Around;
-  private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
-  /** Where everybody was last. */
+  /** How the view gets there. */
+  private readonly along: FollowView;
+  /** Where everybody was last. And from which side they looked, in the window that they have used last. */
   private readonly places = new Map<string, Where>();
+  private readonly turns = new Map<string, { readonly page: string; readonly turn: Turn }>();
   /** Where everything lay before the last stroke. */
   private before: ReadonlyMap<string, Point> = new Map();
   /** What the view shows, and what it's going to show once they have stayed there. */
@@ -52,13 +44,10 @@ export class Following {
   private next: Where | undefined;
   private since = 0;
   private timer = 0;
-  private flight: Flight | undefined;
-  private began = 0;
-  /** The view as it was in the last picture. With another one, somebody has moved it themselves. */
-  private view: View | undefined;
 
   constructor(surface: Surface, around: Around) {
     [this.surface, this.around] = [surface, around];
+    this.along = new FollowView(surface, around.fly);
     this.people = new People(({ who, isFollowed }, isByHand) =>
       around.press(() => (isFollowed ? this.stop() : this.start(who)), isByHand),
     );
@@ -73,6 +62,9 @@ export class Following {
     }));
     // Somebody whom one follows can be away for a while.
     this.people.show(all.filter(({ isAway, isFollowed }) => !isAway || isFollowed));
+    if (all.some(({ isAway, isFollowed }) => isAway && isFollowed)) {
+      this.along.letGo();
+    }
   }
 
   private start(who: Who): void {
@@ -81,22 +73,17 @@ export class Following {
     [this.whom, this.at] = [who, this.places.get(keyOf(who))];
     // From now on whatever gets selected is one's own move.
     surface.pick(undefined);
-    surface.goal = undefined;
-    // Nobody hears from where they look. So the view shows what they do from the front.
-    surface.angle.goToFront();
-    this.view = surface.view;
+    this.along.begin(this.turns.get(keyOf(who))?.turn ?? FRONT);
     this.refresh();
     surface.ears.say(`You follow ${who.name}, until you move the board yourself.`);
     surface.ears.wake();
   }
   stop(): void {
     clearTimeout(this.timer);
-    const { surface, flight } = this;
-    // Whoever turns the board ends this, and then it can already be about their own view.
-    surface.ahead = surface.ahead === flight?.to ? undefined : surface.ahead;
-    [this.at, this.next, this.flight, this.timer] = [undefined, undefined, undefined, 0];
+    [this.at, this.next, this.timer] = [undefined, undefined, 0];
     if (this.whom) {
       this.whom = undefined;
+      this.along.end();
       this.refresh();
     }
   }
@@ -105,19 +92,30 @@ export class Following {
 
   /** Whether the view is about to go where they have just drawn, or is on its way there. */
   isComing(who: Who): boolean {
-    const { whom, flight, next, surface } = this;
-    const { view } = surface;
-    const isWhom = whom !== undefined && keyOf(whom) === keyOf(who);
-    return isWhom && (flight !== undefined || this.viewFrom(view, next) !== view);
+    return this.isWhom(who) && (this.along.isFlying || !this.along.shows(this.next));
   }
-  hear(by: Who, hand: Hand): void {
+  private isWhom(who: Who): boolean {
+    return this.whom !== undefined && keyOf(this.whom) === keyOf(who);
+  }
+  /** `page` is the window of theirs that says it. */
+  hear(by: Who, hand: Hand, page: string): void {
     const pageAt = (at: Point): string | undefined => this.surface.sheetAt(at, NAME)?.name;
-    this.goes(by, whereIs(hand, pageAt));
+    const where = whereIs(hand, pageAt);
+    const { page: last = page } = this.turns.get(keyOf(by)) ?? {};
+    // Another window of theirs can say that it's still there, and nobody looks at that one.
+    if (page === last || where || hand.turn) {
+      const turn = hand.turn ? within(hand.turn) : FRONT;
+      this.turns.set(keyOf(by), { page, turn });
+      if (this.isWhom(by) && !this.along.isTaken) {
+        this.along.turnTo(turn);
+      }
+    }
+    this.goes(by, where);
   }
   /** Somebody else has drawn, and one sees it already. */
   drew(stroke: Stroke): void {
     const touched = touchedBy(stroke, (name) => {
-      const rect = this.rectOf(name);
+      const rect = rectOf(this.surface, name);
       return rect && { rect, before: this.before.get(name) };
     });
     this.goes(stroke.by, touched.length > 0 ? touched : undefined);
@@ -141,7 +139,7 @@ export class Following {
       return;
     }
     this.places.set(keyOf(who), where);
-    if (!this.whom || keyOf(this.whom) !== keyOf(who) || isSameWhere(where, this.next)) {
+    if (!this.isWhom(who) || isSameWhere(where, this.next)) {
       return;
     }
     clearTimeout(this.timer);
@@ -163,61 +161,11 @@ export class Following {
 
   /** Right before a picture. */
   step(): void {
-    const { whom, surface } = this;
-    if (!whom) {
-      return;
-    }
-    if (surface.angle.isStill) {
-      // On the way to the front, the view moves along with that.
-      this.view = surface.view;
-    }
-    if (this.isTaken) {
+    const { whom, along } = this;
+    if (whom && along.isTaken) {
       this.stop();
-      return;
+    } else if (whom) {
+      along.step(this.at);
     }
-    const time = this.still.matches ? Number.POSITIVE_INFINITY : performance.now() - this.began;
-    const goal = surface.ahead ?? surface.view;
-    const to = this.viewFrom(goal, this.at);
-    if (to !== goal) {
-      this.flight = flightOf(surface.view, to, surface.pane, this.flight?.speedAt(time));
-      this.began = performance.now();
-      this.around.fly();
-    }
-    const { flight } = this;
-    if (flight) {
-      const passed = this.still.matches ? time : performance.now() - this.began;
-      surface.view = flight.at(passed);
-      this.view = surface.view;
-      this.flight = passed < flight.long ? flight : undefined;
-      surface.ahead = this.flight?.to;
-      surface.ears.wake();
-    }
-  }
-  /** Somebody has pushed the board, turned it or zoomed, has begun to draw, or has selected something. */
-  private get isTaken(): boolean {
-    const { view, goal, act, selected, angle } = this.surface;
-    // Two fingers that only rest on a trackpad can say that they scroll, by nothing.
-    const isMoved = goal !== undefined || !this.view || !isAlike(view, this.view);
-    return isMoved || angle.isAside || act !== undefined || selected !== undefined;
-  }
-  /** The view in which one sees where they are. Mostly it's this one. */
-  private viewFrom(view: View, at: Where | undefined): View {
-    const { surface } = this;
-    if (!at) {
-      return view;
-    }
-    const die = surface.die();
-    return "point" in at
-      ? watchPoint(view, surface.pane, at.point, die)
-      : watch(
-          view,
-          surface.pane,
-          at.flatMap((name) => this.rectOf(name) ?? []),
-          die,
-        );
-  }
-  private rectOf(name: string): Rect | undefined {
-    const sheet = this.surface.sheetNamed(name);
-    return sheet ? rectOn(sheet) : this.surface.sentences.named(name.slice(1))?.rect;
   }
 }

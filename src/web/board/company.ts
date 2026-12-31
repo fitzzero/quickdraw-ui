@@ -34,8 +34,8 @@ export class Company {
     // The first hand can come while all of this is still being made.
     this.others = new Others(wire, surface, {
       come: () => this.teller.repeat(),
-      hand: (by, hand) => {
-        this.following?.hear(by, hand);
+      hand: (by, hand, page) => {
+        this.following?.hear(by, hand, page);
         this.voices?.hand(by, hand);
       },
       people: () => this.following?.refresh(),

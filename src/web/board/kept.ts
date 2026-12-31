@@ -121,14 +121,15 @@ export class Kept {
     return this.now(this.viewAt(turn));
   }
 
-  /** Whether nobody has moved the view since. */
-  get isStill(): boolean {
+  /** Whether nobody has moved the view since. Two fingers that only rest on a trackpad can say that they do, by nothing. */
+  get isUntouched(): boolean {
     const { was, last, surface } = this;
-    return (
-      was !== undefined &&
-      (surface.goal ?? surface.view) === last &&
-      (surface.pane === was.pane || isSamePane(surface.pane, was.pane))
-    );
+    return was !== undefined && isSameView(surface.goal ?? surface.view, last);
+  }
+  /** And the window is still the same. */
+  get isStill(): boolean {
+    const { was, surface } = this;
+    return this.isUntouched && was !== undefined && isSamePane(surface.pane, was.pane);
   }
   private now(view: View): View {
     this.share = view.zoom / (this.was?.nearest ?? view.zoom);
@@ -219,7 +220,9 @@ function mostAt({ view, turn: from, nearest }: Was, turn: Turn): number {
 }
 const SIZES = ["wide", "high", "top", "bottom", "side", "left", "right"] as const;
 const isSamePane = (one: Pane, two: Pane): boolean =>
-  SIZES.every((name) => (one[name] ?? 0) === (two[name] ?? 0));
+  one === two || SIZES.every((name) => (one[name] ?? 0) === (two[name] ?? 0));
+const isSameView = (one: View, two: View | undefined): boolean =>
+  one === two || (one.x === two?.x && one.y === two.y && one.zoom === two.zoom);
 
 // --- what one sees
 

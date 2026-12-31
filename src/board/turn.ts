@@ -31,6 +31,8 @@ export const LONG = 420;
 
 export const isFront = ([above, left]: Turn): boolean => above === 0 && left === 0;
 export const isSameTurn = (one: Turn, two: Turn): boolean => one[0] === two[0] && one[1] === two[1];
+/** Whether it's one of the faces. Anywhere else, one only is as long as a hand pulls the die. */
+export const isFace = (turn: Turn): boolean => TURNS.some((one) => isSameTurn(one, turn));
 const between = (least: number, value: number, most: number): number =>
   Math.max(least, Math.min(value, most));
 export function within([above, left]: Turn): Turn {

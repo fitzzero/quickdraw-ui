@@ -1,5 +1,5 @@
-// What the others hear of me: where I point, what I have selected and what I'm doing. It goes out a few times
-// a second at most, and only when it's something else than before.
+// What the others hear of me: where I point, what I have selected, what I'm doing, and from which side I look. It goes out
+// a few times a second at most, and only when it's something else than before.
 import type { Point, Span } from "#board/rect";
 import type { Hand, Wire } from "#board/wire";
 import type { Field } from "#web/board/field";
@@ -90,7 +90,7 @@ export class Teller {
   }
   private get now(): Hand {
     const { surface, field } = this;
-    const { act, names } = surface;
+    const { act, names, angle } = surface;
     // Of several, the others see the first one.
     const picked = names.find((name) => surface.has(name));
     const { does = "looks", box, draft, lines = [] } = act?.tells ?? field.tells ?? { box: picked };
@@ -100,6 +100,8 @@ export class Teller {
       does,
       ...(draft && { draft: draft.map(round) as [number, number, number, number] }),
       ...(lines.length > 0 && { lines: lines.map(rounded) }),
+      // Where a turn is going to end. So whoever follows gets there as quickly.
+      ...(angle.isAside && { turn: [round(angle.goal[0]), round(angle.goal[1])] }),
     };
   }
   private pointOf([x, y]: Point): Point {

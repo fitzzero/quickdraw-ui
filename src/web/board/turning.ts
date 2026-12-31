@@ -5,6 +5,7 @@ import {
   cameraFor,
   flatAt,
   FRONT,
+  isFace,
   isFront,
   isSameTurn,
   onTheWay,
@@ -52,7 +53,7 @@ export class Turning {
   }
   /** Whether they look from one of the faces, and don't turn right now. */
   get isAtRest(): boolean {
-    return this.way === undefined && TURNS.includes(this.at);
+    return this.way === undefined && isFace(this.at);
   }
   /** `isAtOnce` is for a hand that pulls it. */
   goTo(to: Turn, isAtOnce = false): void {
@@ -67,7 +68,7 @@ export class Turning {
     } else {
       this.way = { from: this.at, to, passed: 0 };
     }
-    this.lastAside = isAtOnce || isFront(to) ? this.lastAside : to;
+    this.lastAside = isAtOnce || isFront(to) || !isFace(to) ? this.lastAside : to;
     this.kept.turnTo(to, isAtOnce);
   }
   /** Whoever draws or types does that from the front. Says whether there is anything to do. */
@@ -121,6 +122,10 @@ export class Turning {
   /** Whether the view is still where the last turn has brought it, and nobody has moved it since. */
   get isStill(): boolean {
     return this.kept.isStill;
+  }
+  /** The same, although the window can be another one by now. */
+  get isUntouched(): boolean {
+    return this.kept.isUntouched;
   }
   /** How much smaller everything is than from the front, only because more has to fit in from here. */
   get share(): number {
