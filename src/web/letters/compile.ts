@@ -7,6 +7,8 @@ import { LETTERS_TAG, type Letters, type LineRun } from "#web/letters/letters";
 import type { Table } from "#web/letters/table";
 
 const CHUNK_LIMIT = 512;
+/** Where the tag of a shape begins in `heights`. */
+export const TAG = 17;
 /** An entry has twelve bits for how its letter looks. */
 export const STYLE_LIMIT = 4096;
 
@@ -58,10 +60,10 @@ export interface Block {
 export class BlockBuilder {
   styleCount = 0;
   /**
-   * How high each entry stands above the board, in pixels of the page. The last bit says whether it's only a label. Only
-   * whoever looks from the side asks.
+   * How high each entry stands above the board, in pixels of the page. The last bit says whether it's only a label, and those
+   * from `TAG` on have the tag of its shape. Only whoever looks from the side asks.
    */
-  heights: Uint16Array;
+  heights: Uint32Array;
 
   private readonly letters: Letters;
   private readonly instances: Table;
@@ -91,7 +93,7 @@ export class BlockBuilder {
     this.instances = instances;
     this.styles = styles;
     this.boxes = boxes;
-    this.heights = new Uint16Array(instances.size);
+    this.heights = new Uint32Array(instances.size);
   }
 
   reset(): void {
@@ -106,7 +108,7 @@ export class BlockBuilder {
     }
     if (this.instances.size > this.heights.length) {
       const before = this.heights;
-      this.heights = new Uint16Array(this.instances.size);
+      this.heights = new Uint32Array(this.instances.size);
       this.heights.set(before);
     }
     [this.chunks, this.letterCount, this.chunkPlace] = [[], 0, -1];
@@ -126,7 +128,8 @@ export class BlockBuilder {
       } else if (kind !== PICTURE) {
         this.addBox(floats, words, at, place, kind);
       }
-      this.heights.fill(((stands & 0xffff) << 1) | (stands >>> 31), first, this.instAt);
+      const height = ((stands & 0xffff) << 1) | (stands >>> 31);
+      this.heights.fill(((placeAndKind >>> 20) << TAG) | height, first, this.instAt);
     }
     this.flushChunk();
     this.instances.touch(start, this.instAt - start);

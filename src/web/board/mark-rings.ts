@@ -2,7 +2,7 @@
 import { isOnBoard } from "#board/several";
 import type { Letters } from "#skin/skin";
 import { faded } from "#web/board/ink";
-import { faceOf } from "#web/board/lifted";
+import { highestOf } from "#web/board/lifted";
 import { markBeside, nameAgain } from "#web/board/mark-picked";
 import { markAround } from "#web/board/mark-several";
 import { markStep } from "#web/board/mark-step";
@@ -25,10 +25,8 @@ export function markRings(penFor: PenFor, surface: Surface, words: Letters): voi
     }
   }
   // Around several boxes, the line is as high as the highest of them. Pages and sentences lie on the board.
-  const [highest] = marked
-    .filter((name) => !isOnBoard(name))
-    .sort((one, two) => faceOf(surface, two) - faceOf(surface, one));
-  markAround(penFor(highest), surface);
+  const boxes = marked.filter((name) => !isOnBoard(name));
+  markAround(penFor(highestOf(surface, boxes)), surface);
   if (playing?.marks !== undefined) {
     markStep(penFor(playing.marks), surface);
   }

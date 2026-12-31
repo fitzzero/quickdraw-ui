@@ -2,15 +2,15 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { common, end, type Point, type Rect } from "#board/rect";
 import { Dice } from "#board/robot";
-import { FRONT, type Turn, TURNS } from "#board/turn";
+import { FRONT, type Tilt, type Turn, TURNS } from "#board/turn";
 import { rectOnPane } from "#board/view";
 import type { Bubble } from "#web/board/bubble";
 import { surfaceWith } from "#web/board/fixture";
-import { rectSeen } from "#web/board/lifted";
+import { faceOf, rectSeen } from "#web/board/lifted";
 import { Stands } from "#web/board/stands";
 import type { Surface } from "#web/board/surface";
 import { takenIn, TITLE } from "#web/board/taken";
-import { whereSeen } from "#web/board/where-seen";
+import { seenRect, whereSeen } from "#web/board/where-seen";
 
 const TEXT = `Lesson: screen, 390 x 844
   Head: 64 high
@@ -49,8 +49,9 @@ interface Asked {
   /** How often they have looked around for a place. */
   readonly looks: () => number;
 }
-function board(...on: readonly string[]): Asked {
-  const surface = surfaceWith(TEXT, { Lesson: [0, 0], Lessons: [900, 0] });
+const board = (...on: readonly string[]): Asked =>
+  boardWith(surfaceWith(TEXT, { Lesson: [0, 0], Lessons: [900, 0] }), on);
+function boardWith(surface: Surface, on: readonly string[]): Asked {
   surface.view = { x: 640, y: 420, zoom: 0.7 };
   let looked = 0;
   surface.die = () => {
@@ -104,6 +105,45 @@ it("stands beside its box from each side, and covers nothing that one reads ther
     }
     const [one, two, three] = all.map(({ own }) => own) as [Rect, Rect, Rect];
     expect(common(one, two) + common(two, three) + common(one, three)).toBe(0);
+  }
+});
+
+it("stands beside a box also on a page that stands turned, and covers nothing on that", () => {
+  // On that page, there is a box that is turned further.
+  const text = `Map: 500 x 700, turned 40 left
+  Sea: 64 high
+  Isle: 300 x 300, turned 30 right
+    Bay: 90 high
+    Land: button "Land"
+  Foot: 90 high
+`;
+  const leaves = ["Map.Sea", "Map.Isle.Bay", "Map.Isle.Land", "Map.Foot"];
+  const { surface, all, place } = boardWith(surfaceWith(text, { Map: [400, 50] }), [
+    "Map.Isle.Land",
+    "Map.Foot",
+  ]);
+  for (const turn of TURNS) {
+    surface.turnTo(turn, true);
+    place();
+    const { things, pages } = takenIn(surface, { x: 0, y: 0, wide: 1400, high: 900 }, []);
+    const seen = leaves.map((path) => whereSeen(surface, path) as Rect);
+    for (const [k, box] of seen.entries()) {
+      expect(nearest(things, box), `${leaves[k]} from ${turn.join()}`).toBeLessThan(0.01);
+    }
+    // The lower face of the page, right on the board where its lower edge is.
+    const [flat, { on }] = [seenRect(surface, "Map"), faceOf(surface, "Map") as { on: Tilt }];
+    const lower = rectSeen(
+      surface,
+      rectOnPane(surface.view, surface.pane, flat as Rect),
+      surface.camera ? { on, height: 0 } : 0,
+    );
+    expect(nearest(pages, lower), turn.join()).toBeLessThan(0.01);
+    for (const { own, said } of all) {
+      const where = `${said.on} from ${turn.join()}`;
+      expect(Math.max(...things.map((thing) => common(thing, own))), where).toBe(0);
+      expect(isIn(own, surface), where).toBe(true);
+      expect(between(own, whereSeen(surface, said.on) as Rect), where).toBeLessThan(200);
+    }
   }
 });
 

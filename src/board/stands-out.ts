@@ -1,5 +1,5 @@
-// How high the boxes of a page on a board stand. No code says there what somebody can press. So beside buttons and the
-// like, that's whatever an arrow of the drawing begins at.
+// How high the boxes of a page on a board stand, and which of them stand turned. No code says there what somebody can press.
+// So beside buttons and the like, that's whatever an arrow of the drawing begins at.
 import { frontsOn, namesOf } from "#board/in-front";
 import { cellAt, isOnlyWords, type Laid, pictureOf, rectOf } from "#board/lay";
 import type { BoardRuler } from "#board/letters";
@@ -8,7 +8,7 @@ import { join } from "#bones/address";
 import { isPart, type Tree } from "#bones/tree";
 import { hasBox } from "#engine/colors";
 import type { Part } from "#engine/given";
-import { type Front, type Heights, heightsOf } from "#engine/heights";
+import { type Askew, type Front, type Heights, heightsOf } from "#engine/heights";
 import type { Cell, Page } from "#engine/page";
 
 interface Known {
@@ -21,7 +21,7 @@ interface Known {
 const known = new WeakMap<Page, Known>();
 
 /** As long as all boxes of a page stand as high as before, it's the same object. */
-export function heightsOn({ tree, page }: Pick<Laid, "tree" | "page">): Heights {
+export function heightsOn({ tree, page, part }: Pick<Laid, "tree" | "page" | "part">): Heights {
   const before = known.get(page);
   if (before?.tree === tree) {
     return before.heights;
@@ -30,10 +30,18 @@ export function heightsOn({ tree, page }: Pick<Laid, "tree" | "page">): Heights 
   const isStill =
     before?.pressed.length === pressed.length && pressed.every((at, k) => at === before.pressed[k]);
   const fronts = before?.fronts ?? frontsOn(tree, page);
-  const heights = isStill ? before.heights : heightsOf(page, new Set(pressed), fronts);
+  const heights = isStill
+    ? before.heights
+    : heightsOf(page, new Set(pressed), fronts, askewOn(page, part));
   known.set(page, { tree, pressed, fronts, heights });
   return heights;
 }
+/** What the drawing says about that: 390 degrees are 30. A page is laid out only once, so they stay as wide as they are. */
+const askewOn = ({ cells }: Page, { w }: Part): readonly Askew[] =>
+  cells.flatMap(({ at, box: { turned = 0 } }) => {
+    const degrees = turned - Math.round(turned / 360) * 360;
+    return degrees === 0 ? [] : [{ at, degrees, wide: w[at] ?? 0 }];
+  });
 
 /** Where one sees a box from the side. */
 export function slabOf(laid: Laid, at: number): Rect {

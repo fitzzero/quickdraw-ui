@@ -1,10 +1,22 @@
 // What stands in the tables on the graphics card. A list of shapes that is the same as in the last picture stays
 // where it is there.
 import { SHAPE, type Shapes } from "#engine/shape";
+import type { Eye } from "#web/letters/aside";
 import { type Block, BlockBuilder, type Room, STYLE_LIMIT } from "#web/letters/compile";
 import { LETTERS_TAG, type Letters } from "#web/letters/letters";
 import type { Table } from "#web/letters/table";
 
+/** One box of a page that stands turned, or a copy of it. All shapes with this tag stand on it. */
+export interface OnTurned {
+  readonly tag: number;
+  /** On a copy, only those whose places are between these two, counted from where the places of the page begin. */
+  readonly places?: readonly [first: number, end: number] | undefined;
+  /** How high its lower side is where its middle is, and so far it has risen for its lower edge. */
+  readonly foot: number;
+  readonly lift: number;
+  /** The one of these that it stands on itself, by its number in the list, or -1. */
+  readonly on: number;
+}
 /** A list of shapes, and where its own places begin in the table of places. */
 export interface Layer {
   readonly shapes: Shapes;
@@ -16,8 +28,12 @@ export interface Layer {
   readonly isPage?: boolean;
   /** So far above the board it begins, in whole pixels of the page. Below zero, it's below the board. */
   readonly floor?: number;
+  /** The same list for as long as its shapes are the same. */
+  readonly turned?: readonly OnTurned[];
   /** Something flat that comes after the pages is still drawn before whatever of them is at this height or above it. */
   readonly height?: number;
+  /** It lies flat on a box that stands turned, and this is from where one looks at that. */
+  readonly eye?: Eye;
 }
 
 export class Blocks {

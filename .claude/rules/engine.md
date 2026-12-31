@@ -12,7 +12,7 @@ Some of these files belong to another part as well:
 - Whatever code draws (`src/engine/{sketch,places,round,lights,light-shader}.ts`): [charts.md](charts.md)
 - What one hears, larger letters, long fields, and words that stand out (`src/engine/{heard,aloud,grow,around,lines,marks,linked}.ts`): [twin.md](twin.md)
 - The two shaders, and `src/engine/flesh.ts`: [looks.md](looks.md)
-- How high things stand (`src/engine/heights.ts`): [board.md](board.md)
+- How high things stand, and which of them turned (`src/engine/{heights,tilted}.ts`): [board.md](board.md)
 
 - **Two lay out a page, by one rule:** the browser with `src/twin/css.ts`, and the engine with `src/engine/layout.ts`. Whoever changes one changes the other, and `bun run test:browser` says whether they still agree.
 - **Where a menu stands at its button, only `src/engine/beside.ts` says.** The engine lays out with it, and a page that runs writes the same numbers into the HTML (`src/web/stands.ts`). A browser stays on the side that it chose last, and the engine can't know which one that is. So a browser only finds the place by itself where nothing runs, and on paper (`src/twin/beside.ts`).

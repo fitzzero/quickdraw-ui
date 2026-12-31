@@ -9,7 +9,7 @@ import { MOUSE } from "#web/board/aim";
 import { showBelow } from "#web/board/does";
 import { find } from "#web/board/find";
 import { surfaceWith } from "#web/board/fixture";
-import { faceOf } from "#web/board/lifted";
+import { faceOf, type High } from "#web/board/lifted";
 import { measureOf } from "#web/board/paint";
 import type { Desk } from "#web/board/press";
 import { seenRect } from "#web/board/sheets";
@@ -66,11 +66,14 @@ Tip: 300 x 300, 400 in front of Base
   In: 90 high
 Deep: 300 x 300, 300 behind Base
   In: 90 high
+Map: 300 x 300, turned 40 left
+  In: 200 x 120, turned 30 right
+    Go: button "Go"
 
 Tip.In -> Base: closes
 Tip -> Base: goes back
 `;
-const PLACES = { Base: [0, 0], Tip: [400, 0], Deep: [800, 0] } as const;
+const PLACES = { Base: [0, 0], Tip: [400, 0], Deep: [800, 0], Map: [1200, 0] } as const;
 
 it("says where the mouse is on whatever it's on: a box however high, a name, a sentence or an arrow", () => {
   const notes = [{ id: "one", says: "1 Out here", at: [100, 500] }] as const;
@@ -83,7 +86,7 @@ it("says where the mouse is on whatever it's on: a box however high, a name, a s
     /** Somewhere in this part of the board, on something that is so high. */
     const isRight = (
       { x, y, wide, high }: Rect,
-      height: number,
+      height: High,
       on: Parameters<Ada["move"]>[1] = {},
     ): void => {
       for (let k = 0; k < 20; k++) {
@@ -94,10 +97,13 @@ it("says where the mouse is on whatever it's on: a box however high, a name, a s
         expect(Math.hypot(toX - point[0], toY - point[1]), where).toBeLessThan(0.2);
       }
     };
-    for (const path of ["Base", "Base.Go", "Tip", "Tip.In", "Deep", "Deep.In"]) {
+    const flat = ["Base", "Base.Go", "Tip", "Tip.In", "Deep", "Deep.In"];
+    for (const path of [...flat, "Map", "Map.In", "Map.In.Go"]) {
       const rect = seenRect(surface, path) as Rect;
       const [height, edge] = [faceOf(surface, path), { ...rect, y: rect.y - 8, high: 16 }];
-      expect(Math.abs(height) > 250, path).toBe(!path.startsWith("Base"));
+      // On a box that stands turned, each point has another height.
+      expect(typeof height === "number", path).toBe(flat.includes(path));
+      expect(Math.abs(Number(height)) > 250, path).toBe(/^(Tip|Deep)/.test(path));
       isRight(rect, height, { hovered: path });
       isRight(edge, height, { sign: path });
       const turning = { path, to: "empty" };

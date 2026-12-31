@@ -1,7 +1,8 @@
 // From the side, everything has to be drawn from the board up, across all pages. Otherwise one would see through them.
 import { expect, it } from "vitest";
 import { SHAPE, Shapes } from "#engine/shape";
-import { Blocks } from "#web/letters/blocks";
+import type { Eye, Standing } from "#web/letters/aside";
+import { Blocks, type OnTurned } from "#web/letters/blocks";
 import { type Letters, LETTERS_TAG } from "#web/letters/letters";
 import { below, Stack } from "#web/letters/stack";
 import { Table } from "#web/letters/table";
@@ -160,4 +161,138 @@ it("puts them in order again when a page moves up or down, and only then", () =>
     expect(writes).toBe(times);
   }
   expect(drawn).toEqual([]);
+});
+
+/** One box in the place of another shape: how high its upper face is, how thick it is, and on which turned box it stands. */
+type Put = readonly [height: number, thick: number, tag: number, place?: number];
+/**
+ * A page with a button on it, and between them a box that stands turned. That has a button as well, and another box that is
+ * turned on it. The first one has a copy behind it, with a place of its own.
+ */
+const ALL: readonly Put[] = [
+  [8, 8, 0],
+  // The shade below a dialog. It's the dialog that draws it, but it lies flat below that.
+  [52, 0, 1],
+  [78, 8, 1, 3],
+  [78, 8, 1],
+  [92, 14, 1],
+  [128, 8, 2],
+  [142, 14, 2],
+  [200, 14, 0],
+];
+const TURNED: readonly OnTurned[] = [
+  { tag: 1, foot: 70, lift: 30, on: -1 },
+  { tag: 1, places: [3, 4], foot: 70, lift: 30, on: -1 },
+  { tag: 2, foot: 120, lift: 12, on: 0 },
+];
+const eyeOf = (name: string): Eye => ({ name }) as unknown as Eye;
+const standing = (nth: number, key: number, more: Partial<Standing> = {}): Standing => ({
+  ...{ layer: 0, nth, key, eye: eyeOf(`${nth}`), isBack: false, inside: [] },
+  ...more,
+});
+function turnedPage(): Shapes {
+  const shapes = new Shapes();
+  for (const [height, thick, tag, place = 0] of ALL) {
+    [shapes.height, shapes.tag] = [height, tag];
+    shapes.box(RECT, { place, fill: 0x112233ff, thick });
+  }
+  // Its name stands on the edge of the turned box.
+  [shapes.height, shapes.tag, shapes.isLabel] = [78, 1, true];
+  shapes.box(RECT, { place: 0, fill: 0 });
+  return shapes;
+}
+/** What it draws, one line for each time that somebody looks from elsewhere: the faces and the sides, by how high they are. */
+function drawnWith(
+  turned: readonly Standing[],
+  keys: readonly (number | undefined)[] = [undefined],
+) {
+  const card = newCard();
+  const [instances, styles, boxes] = [1, 1, 1].map((size) => new Table(card.gl, size)) as [
+    ...[Table, Table, Table],
+  ];
+  const blocks = new Blocks(letters, instances, styles, boxes);
+  const [block] = blocks.of([{ shapes: turnedPage(), place: 0 }]);
+  const stack = new Stack(card.gl, instances, boxes);
+  const page = { block: block as NonNullable<typeof block>, place: 0, floor: 0, turned: TURNED };
+  stack.of([page], blocks.builder);
+  const lines: string[] = ["board:"];
+  let written = 0;
+  const write = (): void => {
+    for (const [height, isSides] of card.all().slice(written)) {
+      lines.push(`${lines.pop()} ${isSides ? "sides " : ""}${height}`);
+    }
+    written = card.all().length;
+  };
+  stack.turn(eyeOf("board"), turned, (eye) => {
+    write();
+    lines.push(`${(eye as unknown as { name: string }).name}:`);
+  });
+  for (const key of keys) {
+    stack.draw(key);
+    write();
+    lines.push(`${lines.pop()} |`);
+  }
+  return lines;
+}
+
+it("draws a turned box as a whole when its turn comes, from that box up, and whatever is turned on it in there", () => {
+  const inner = standing(2, below(22) + 0.75);
+  const found = drawnWith([standing(0, below(100), { inside: [inner] })], [below(30), undefined]);
+  expect(found).toEqual([
+    // The shade lies flat below the box, as far as that has risen. And nothing else is there up to here.
+    "board: sides 8 8 22 |",
+    // On there, heights count from its lower side. Its name comes after its upper face.
+    "0: sides 8 8 8 sides 22 22",
+    // The other one stands on that, and is drawn from its own lower side up.
+    "2: sides 8 8 sides 22 22",
+    ...["0:", "board: sides 200 200 |"],
+  ]);
+  // When its turn comes later than something higher, that's drawn before it.
+  expect(drawnWith([standing(0, below(201))]).slice(0, 2)).toEqual([
+    "board: sides 8 8 22 sides 200 200",
+    "0: sides 8 8 8 sides 22 22",
+  ]);
+});
+
+it("draws nothing but the slab of a box that shows its back, and none of what stands on it", () => {
+  const inside = [standing(2, below(22) + 0.75)];
+  expect(drawnWith([standing(0, below(100), { isBack: true, inside })])).toEqual([
+    ...["board: sides 8 8 22", "0: sides 8 8", "board: sides 200 200 |"],
+  ]);
+});
+
+it("puts a page in order again when somebody says which of its boxes stand turned, and only then", () => {
+  const card = newCard();
+  const [instances, styles, boxes] = [1, 1, 1].map((size) => new Table(card.gl, size)) as [
+    ...[Table, Table, Table],
+  ];
+  const blocks = new Blocks(letters, instances, styles, boxes);
+  const [block] = blocks.of([{ shapes: turnedPage(), place: 0 }]);
+  const stack = new Stack(card.gl, instances, boxes);
+  const flat = { block: block as NonNullable<typeof block>, place: 0, floor: 0 };
+  const askew = { ...flat, turned: TURNED };
+  /** So many entries lie flat on the board. */
+  const count = (page: typeof flat): number => {
+    const before = card.all().length;
+    stack.of([page], blocks.builder);
+    stack.turn(eyeOf("board"), [], () => {});
+    stack.draw();
+    return card.all().length - before;
+  };
+  // While nobody looks from the side, it's laid out as if nothing was turned.
+  expect(stack.prepare([flat], blocks.builder, Infinity)).toBe(true);
+  const [all, others] = [count(flat), count(askew)];
+  expect(all).toBeGreaterThan(others);
+  expect([count(flat), count(askew), count(askew)]).toEqual([all, others, others]);
+});
+
+it("draws the copy of a turned box by itself, and only what is on that", () => {
+  const all = [standing(1, below(50)), standing(0, below(100))];
+  expect(drawnWith(all).slice(1, 4)).toEqual([
+    "1: sides 8 8",
+    "board:",
+    "0: sides 8 8 8 sides 22 22",
+  ]);
+  // One that isn't in the picture isn't drawn, and leaves no gap in what comes after it.
+  expect(drawnWith([])).toEqual(["board: sides 8 8 22 sides 200 200 |"]);
 });

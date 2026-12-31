@@ -3,12 +3,12 @@
 import { Composer } from "#engine/frame";
 import { type Drawn, drawPart, newDrawn } from "#engine/part";
 import { Shapes } from "#engine/shape";
-import { floorOf } from "#web/board/floors";
 import type { Ink } from "#web/board/ink";
 import { placeCopies } from "#web/board/many";
 import type { Paint } from "#web/board/paint";
 import { clipOf, heightsNow, inPane, type Seen } from "#web/board/seen";
 import { shade } from "#web/board/shadow";
+import { shadeOf, standingOf } from "#web/board/turned";
 import type { Layer } from "#web/letters/blocks";
 
 type Sheet = Seen["sheets"][number];
@@ -27,7 +27,8 @@ export class Spread {
   /** The pages with their shadows, from back to front. */
   layOut(seen: Seen, paint: Paint, ink: Ink): readonly Layer[] {
     const { view, pane, sheets, isZooming, camera } = seen;
-    const depth = { aside: camera?.rise ?? 0, zoom: view.zoom };
+    const { rise = 0, open } = camera ?? {};
+    const depth = { aside: rise, zoom: view.zoom };
     const { composer } = this;
     const { places } = composer;
     const { density } = paint;
@@ -45,11 +46,13 @@ export class Spread {
       // From the side, all shadows lie on the board. Whatever is lifted is only drawn after the others.
       const isOver = !camera && isLifted(sheet);
       const shapes = isOver ? this.shadow(++lifted) : onBoard;
-      const floor = camera ? floorOf(sheets, sheet) : 0;
+      const { floor, ...turned } = standingOf(sheets, sheet, camera);
       if (floor >= 0) {
         // What is below the board throws none on it. A shadow counts in pixels of the window, and nobody sees whether it begins
         // on a whole one of the screen.
-        shade(shapes, rect, places.add(left, top, density, clip, true, much), paint, depth);
+        const shadow = shadeOf(sheet, rect, open);
+        const place = places.add(shadow.x * density, top, density, clip, true, much);
+        shade(shapes, shadow, place, paint, depth);
       }
       if (isOver) {
         layers.push({ shapes, place: 0 });
@@ -58,7 +61,7 @@ export class Spread {
       const [x, y] = isZooming ? [left, top] : [Math.round(left), Math.round(top)];
       layers.push({
         shapes: this.drawn(sheet, paint, ink, camera !== undefined),
-        ...{ place: places.count, floor, isPage: true },
+        ...{ place: places.count, floor, ...turned, isPage: true },
       });
       const views = composer.place(sheet.glide.part, {
         ...{ x, y, scale: view.zoom * density * scale, clip, isMoving: isZooming, much },

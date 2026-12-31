@@ -1,5 +1,5 @@
 // Brings into sight what somebody talks about.
-import { cornersOf, keepIn } from "#board/keep";
+import { cornersOf, keepIn, levelOf } from "#board/keep";
 import { area, common, end, holds, type Rect, spanOf } from "#board/rect";
 import {
   avoidDie,
@@ -41,7 +41,7 @@ function fromHere(
   }
   const levels = paths.flatMap((path) => {
     const rect = seenRect(surface, path);
-    return rect ? [{ height: faceOf(surface, path), up: 0, points: cornersOf(rect) }] : [];
+    return rect ? [{ ...levelOf(faceOf(surface, path)), up: 0, points: cornersOf(rect) }] : [];
   });
   const from = flat.zoom === view.zoom ? view : flat;
   return keepIn([{ room: clearIn(pane), levels }], from, pane, camera);

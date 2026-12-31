@@ -3,7 +3,7 @@ import { end, type Point, type Rect, spanOf } from "#board/rect";
 import { idIn, isWords } from "#board/several";
 import { rectOnPane } from "#board/view";
 import { STEP } from "#engine/heights";
-import { cornersAside, faceOf, heightAt, rectSeen } from "#web/board/lifted";
+import { cornersAside, faceOf, heightAt, type High, rectSeen } from "#web/board/lifted";
 import { wordsSeen } from "#web/board/arrow-words";
 import { linesAbove, where } from "#web/board/look";
 import { homeOf, seenRect } from "#web/board/sheets";
@@ -48,17 +48,19 @@ export function isInSight(surface: Surface, at: string): boolean {
 /** Where a page would be from the front, and what looking from here does to that. So something else can lie right on it. */
 export function placeSeen(surface: Surface, page: string): TryPlace | undefined {
   const rect = where(surface, page);
-  const { camera, pane, view } = surface;
+  const { angle, pane, view } = surface;
+  const { camera, height: above } = angle.through(pane, view, faceOf(surface, page));
   if (!rect || !camera) {
     return rect;
   }
-  const { right, down, up } = camera;
-  const height = faceOf(surface, page) * view.zoom * camera.rise;
+  const { right, down, up, from } = camera;
+  const height = above * camera.rise;
   const matrix = [
     ...[right[0], right[1], 0, right[2]],
     ...[down[0], down[1], 0, down[2]],
     ...[0, 0, 1, 0],
-    ...[up[0] * height, up[1] * height, 0, 1 + up[2] * height],
+    ...[from[0] + up[0] * height, from[1] + up[1] * height],
+    ...[0, 1 + from[2] + up[2] * height],
   ];
   // The camera counts from the middle of the window.
   const [x, y] = [pane.wide / 2, pane.high / 2];
@@ -103,7 +105,7 @@ export const linesSeen = (surface: Surface): readonly Rect[] =>
     .flatMap((name) => linesAbove(surface, name))
     .map(({ on, rect }) => rectSeen(surface, rect, faceOf(surface, on)));
 /** The word for a state stands on its box: "Home.List: empty". That of a page lies on the board, and so does a sentence. */
-function heightOf(surface: Surface, at: string): number {
+function heightOf(surface: Surface, at: string): High {
   const [, path = at] = surface.has(at) ? [] : (/^(.*): /.exec(at) ?? []);
   return path === at || path.includes(".") ? faceOf(surface, path) : 0;
 }

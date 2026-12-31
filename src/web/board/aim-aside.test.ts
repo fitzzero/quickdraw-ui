@@ -8,26 +8,29 @@ import { center, common, end, holds, type Point, type Rect, spanOf } from "#boar
 import { Dice } from "#board/robot";
 import { wordsCalled } from "#board/several";
 import { heightsOn, slabOf } from "#board/stands-out";
-import { paneFrom, type Turn, turned, TURNS, within } from "#board/turn";
+import { type Camera, cameraOn, paneFrom, type Turn, turned, TURNS, within } from "#board/turn";
 import { onBoard, onPane, rectOnPane } from "#board/view";
 import { STEP } from "#engine/heights";
 import type { Cell } from "#engine/page";
 import { FINGER, MOUSE } from "#web/board/aim";
 import { type Meant, meantAside } from "#web/board/aim-aside";
+import { drawnAt } from "#web/board/aim-slabs";
 import { wordsSeen } from "#web/board/arrow-words";
 import { leadsSeen } from "#web/board/arrows";
 import { find } from "#web/board/find";
 import { surfaceWith } from "#web/board/fixture";
 import { floorOf } from "#web/board/floors";
 import { Library } from "#web/board/library";
-import { rectSeen } from "#web/board/lifted";
+import { type High, rectSeen } from "#web/board/lifted";
 import { look } from "#web/board/look";
 import { nearestOn } from "#web/board/nearest";
 import { measureOf } from "#web/board/paint";
 import type { Desk } from "#web/board/press";
 import { rectOn, seenRect, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
+import { type Stand, standsFor } from "#web/board/tilts";
 import { titlesOn } from "#web/board/titles";
+import { highOn, nowOf, rectAt, tiltOf, turnedOn } from "#web/board/turned";
 
 const TEXT = `Chats: screen, 390 x 844
   Head: 64 high, row
@@ -49,21 +52,28 @@ Settings: screen, 390 x 844
 Harbour: 700 x 420, 120 behind Chats
   Quay: 120 high, row
     Here: button "You are here"
-Postcard: 200 x 150, in front of Settings
+  Buoy: 200 x 150, turned 40 right
+    Ring: button "Ring"
+Postcard: 260 x 150, in front of Settings
   Stamp: 90 high, row
     Fine: button "Fine"
+Billboard: 300 x 420, turned 35 left
+  Ad: 160 high, row
+    Buy: button "Buy it"
+    Small print: 60 x 60, turned 30 left
 
 Chats.Head.New -> Settings: opens
 Settings.Head.Save -> Chats: goes back
 Chats.Chat.Open -> Chats.List: shows
 Postcard.Stamp.Fine -> Harbour: leads there
 `;
-/** The harbour lies below the board, and the postcard floats above all others. */
+/** The harbour lies below the board, with something on it that is turned. The postcard floats above all others. */
 const PLACES = {
   Chats: [0, 0],
   Settings: [430, 0],
   Harbour: [860, 520],
   Postcard: [840, 200],
+  Billboard: [-340, 60],
 } as const;
 const NOTES = [
   { id: "1", says: "1 Talking", at: [0, -120] },
@@ -111,48 +121,85 @@ interface Drawn {
   readonly isSmall: boolean;
 }
 /** Where the corners of something at this height are in the window. */
-const cornersIn = (
-  { camera, view, pane }: Surface,
+function cornersIn(
+  { angle, view, pane }: Surface,
   { x, y, wide, high }: Rect,
-  height: number,
-): readonly Point[] =>
-  [
+  height: High,
+): readonly Point[] {
+  const { camera, height: up } = angle.through(pane, view, height);
+  return [
     [x, y],
     [x + wide, y],
     [x + wide, y + high],
     [x, y + high],
   ].map(([left = 0, top = 0]) => {
     const flat = onPane(view, pane, [left, top]);
-    return camera ? turned(camera, pane, flat, height * view.zoom * camera.rise) : flat;
+    return camera ? turned(camera, pane, flat, up * camera.rise) : flat;
   });
+}
 const moved = (rect: Rect, [x, y]: Point): Rect => ({ ...rect, x: rect.x + x, y: rect.y + y });
+/**
+ * When something is drawn that has this number among all that lies flat. On a box that stands turned, all of it comes when that
+ * one is drawn, and among each other by how high it is on that. From behind, there is nothing but that box itself.
+ */
+function timesOn(surface: Surface, sheet: Sheet): (at: number, own: number) => number {
+  const { on = [] } = heightsOn(sheet.laid);
+  const times = new Map([[0, (own: number) => own]]);
+  const backs = new Map<number, number>();
+  const add = (all: readonly Stand[], outer: (own: number) => number): void => {
+    for (const { sheet: other, own, key, camera, inside } of all) {
+      if (other === sheet) {
+        if (camera.isBack) {
+          backs.set(own.tag, own.at);
+        }
+        const time = (local: number): number => outer(key) + local / 1e5;
+        times.set(own.tag, time);
+        add(inside, time);
+      }
+    }
+  };
+  add(standsFor(surface), (own) => own);
+  return (at, own) => {
+    const tag = on[at] ?? 0;
+    return (backs.get(tag) ?? at) === at ? (times.get(tag)?.(own) ?? Number.NaN) : Number.NaN;
+  };
+}
 /** The boxes of a page that one sees, and from where to where each goes. The page can float itself, or lie below the board. */
-function boxesOn({ sheets, camera, view }: Surface, sheet: Sheet) {
+function boxesOn(surface: Surface, sheet: Sheet) {
+  const { sheets, camera, view } = surface;
   const { laid, at: corner } = sheet;
-  const { foot, thick } = heightsOn(laid);
-  const floor = floorOf(sheets.all, sheet);
+  const { foot, thick, tilted = [], on = [] } = heightsOn(laid);
+  const timeOf = timesOn(surface, sheet);
   // Whatever has gone past the eye isn't there.
   const most = camera ? camera.most / camera.rise / view.zoom : Infinity;
   return laid.page.cells
     .filter(({ at, isBare }) => !isBare && laid.part.isThere[at])
     .map((cell) => {
       const { at } = cell;
-      const from = floor + (foot[at] ?? 0);
-      const own = { from, to: from + (thick[at] ?? 0), rect: moved(slabOf(laid, at), corner) };
-      return { cell, name: pathOf(laid.page, at), ...own };
+      const [from, to] = [foot[at] ?? 0, (foot[at] ?? 0) + (thick[at] ?? 0)].map((height) =>
+        highOn(sheets.all, sheet, at, height, [laid.part, corner]),
+      ) as [High, High];
+      const tag = on[at] ?? 0;
+      const base = tag > 0 ? -(foot[tilted[tag - 1]?.at ?? 0] ?? 0) : floorOf(sheets.all, sheet);
+      return {
+        ...{ cell, name: pathOf(laid.page, at), from, to, rect: moved(slabOf(laid, at), corner) },
+        sides: timeOf(at, (base + (foot[at] ?? 0)) * 2 + 1),
+        face: timeOf(at, (base + (foot[at] ?? 0) + (thick[at] ?? 0)) * 2),
+        edge: timeOf(at, (base + (foot[at] ?? 0) + (thick[at] ?? 0)) * 2 + 0.5),
+      };
     })
-    .filter(({ to }) => to <= most);
+    .filter(({ to, face }) => !Number.isNaN(face) && (typeof to !== "number" || to <= most));
 }
 /** The slabs of all pages: a face, and around it the sides down to where it stands. */
 const slabsFrom = (surface: Surface): readonly Drawn[] =>
   surface.sheets.all.flatMap((sheet) =>
-    boxesOn(surface, sheet).flatMap(({ cell, name, from, to, rect }) => {
+    boxesOn(surface, sheet).flatMap(({ cell, name, from, to, rect, sides, face: whole }) => {
       const face = cornersIn(surface, rect, to);
       const body = [...face, ...cornersIn(surface, rect, from)];
       const isSmall = isOnlyWords(cell);
       return [
-        { name, corners: body, when: from * 2 + 1, isSmall },
-        { name, corners: face, when: to * 2, isSmall },
+        { name, corners: body, when: sides, isSmall },
+        { name, corners: face, when: whole, isSmall },
       ];
     }),
   );
@@ -161,7 +208,7 @@ const edgesFrom = (surface: Surface): readonly Drawn[] =>
   surface.sheets.all.flatMap((sheet) => {
     const { laid, at: corner } = sheet;
     const lettering = letteringFor(surface);
-    return boxesOn(surface, sheet).flatMap(({ cell, name: path, to }) => {
+    return boxesOn(surface, sheet).flatMap(({ cell, name: path, to, edge }) => {
       const name = labelOf(laid.part, cell, lettering);
       const all = [
         ...(name ? [{ name: path, rect: name.rect, isSmall: false }] : []),
@@ -171,7 +218,7 @@ const edgesFrom = (surface: Surface): readonly Drawn[] =>
       ];
       return all.map(({ rect, ...one }) => {
         const corners = cornersIn(surface, moved(rect, corner), to);
-        return { ...one, corners, when: to * 2 + 0.5 };
+        return { ...one, corners, when: edge };
       });
     });
   });
@@ -353,7 +400,7 @@ it("means from the side what one sees there, down to the sides of a slab", () =>
   }
   // All of them have been hit, however small they are: arrows, sentences, names, and the words for both states as well.
   expect([...hits].sort()).toEqual([...drawn].sort());
-  expect(hits.size).toBe(35);
+  expect(hits.size).toBe(42);
 });
 
 it("means a line only where one sees it, and not where it goes on below a box", () => {
@@ -565,6 +612,74 @@ it("means what an arrow says over all layers, but not where a page floats above 
   }
   expect([count.all, count.some]).toEqual([10, 10]);
   expect(count.onLayer).toBeGreaterThan(40);
+});
+
+it("means a page that stands turned, and not what an arrow says behind its higher edge", () => {
+  const dice = new Dice(29);
+  const text = TIP.replace("200 x 200, 1200 in front of Base", "600 x 300, turned 50 left");
+  const boardWith = (turn: Turn, place: Point): Surface => {
+    const surface = surfaceWith(text, { Base: [0, 0], Next: [620, 0], Tip: place });
+    surface.turnTo(turn, true);
+    surface.view = { x: 500, y: 200, zoom: 0.5 };
+    return surface;
+  };
+  /** How often that page hides all words of an arrow, only some of them, or none. */
+  const count = { all: 0, some: 0, none: 0 };
+  for (const turn of FROM) {
+    const away = boardWith(turn, [0, 5000]);
+    for (const [name, rect] of wordsSeen(away)) {
+      const seen = rectSeen(away, rect, STEP);
+      for (let k = 0; k < 8; k++) {
+        // One sees some point of the page where the words were. As that is higher, it's another point of the board.
+        const height = dice.from(100, 460);
+        const [x, y] = away.pointAt([center(seen, 0), center(seen, 1)], height);
+        const surface = boardWith(turn, [x - 300 - dice.from(0, 200), y - 150]);
+        const { view, pane } = surface;
+        const tip = slabsFrom(surface).filter((slab) => slab.name === "Tip");
+        // Where another page is in front of it, it comes before that, and before all that arrows say.
+        const isLate = standsFor(surface).every(({ key }) => key > drawnAt(STEP));
+        const words = wordsSeen(surface).get(name);
+        const hidden = Array.from({ length: words ? 21 : 0 }, (_, nth) => {
+          const flat: Point = [
+            (words?.x ?? 0) + ((words?.wide ?? 0) * nth) / 20,
+            center(words as Rect, 1),
+          ];
+          const at = surface.seen(onBoard(view, pane, flat), STEP);
+          const isHidden = isLate && tip.some(({ corners }) => isAround(corners, at));
+          expect(meantAt(surface, at), `${nth} of ${name}, ${k}`).toBe(isHidden ? "Tip" : name);
+          return isHidden;
+        });
+        count[hidden.includes(true) ? (hidden.includes(false) ? "some" : "all") : "none"]++;
+      }
+    }
+  }
+  expect(Math.min(count.all, count.some, count.none)).toBeGreaterThan(5);
+});
+
+it("means no faint copy behind a box that stands turned, but whatever one sees there", () => {
+  const surface = surfaceWith(`Page: 900 x 300
+  Row: row, 200 high
+    Card: 160 x 160, many, turned 50 left
+      Go: button "Go"
+`);
+  const [sheet] = surface.sheets.all as [Sheet];
+  const all = turnedOn(sheet);
+  expect(all.map(({ copy }) => copy?.nth)).toEqual([undefined, 1, 2]);
+  for (const turn of FROM) {
+    surface.turnTo(turn, true);
+    surface.view = { x: 450, y: 150, zoom: 1 };
+    const { view, camera } = surface;
+    const found = all.map((own) => {
+      const { x, y, wide, high } = rectAt(sheet, own.at, nowOf(sheet), own.copy);
+      const on = tiltOf(surface.sheets.all, sheet, own);
+      // Near its lower edge, nothing else can be in front of it.
+      const at = surface.seen([x + wide * 0.1, y + high * 0.9], { on, height: 8 });
+      const eye = cameraOn(camera as Camera, view, on);
+      return eye.isBack ? "" : meantAt(surface, at);
+    });
+    expect(found[0], turn.join()).toMatch(/^(Page.Row.Card)?$/);
+    expect(found.slice(1).join(), turn.join()).not.toContain("Card");
+  }
 });
 
 it("means what an arrow says over a layer, also when some page floats lower than that", () => {
@@ -792,7 +907,8 @@ function nearestAt(surface: Surface, at: Point): string | undefined {
   const [low, high] = [surface.pointAt(at, 0), surface.pointAt(at, 1)];
   for (const sheet of surface.sheets.all) {
     for (const { name, from, to, rect } of boxesOn(surface, sheet)) {
-      let [least, most] = [from, to];
+      // Nothing is turned on these boards.
+      let [least, most] = [Number(from), Number(to)];
       for (const [way, start, size] of [
         [0, rect.x, rect.wide],
         [1, rect.y, rect.high],
@@ -822,7 +938,7 @@ function isBehind(surface: Surface): boolean {
             ? 1 +
                 camera.right[2] * right +
                 camera.down[2] * below +
-                camera.up[2] * to * view.zoom * camera.rise <
+                camera.up[2] * Number(to) * view.zoom * camera.rise <
                 0.04
             : false;
         }),

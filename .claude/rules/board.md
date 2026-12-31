@@ -6,6 +6,7 @@ paths:
   - "src/web/try/**"
   - "src/web/try.ts"
   - "src/engine/heights.ts"
+  - "src/engine/tilted.ts"
   - "browser/board*"
   - "browser/ruler*"
   - "browser/try*"
@@ -39,9 +40,10 @@ What people do there stands in [docs/by-hand.md](../../docs/by-hand.md), and wha
 
 - **Which state of a box somebody looks at is only their own view** (`src/board/states.ts`). No stroke and no drawing says it. Whoever lays out a page of a board hands it on in `Looking.states`, also for changes that a hand only thinks about (`layAfter`), and for paper.
 - **The looks beside a part are pictures of it** (`src/web/board/library.ts`), and only one's own window knows of them. Whoever draws the board gets them as smaller pages (`Surface.inPicture`). Everything else asks `Surface.sheets`, which has the pages and the parts themselves, and never meets one. They come last: a hand has to be quick without them, and nothing moves out of their way.
-- **From the side, height has a meaning** (`src/engine/heights.ts`): what holds others is a layer, what one can press stands out, all else lies flat, and what the drawing says to be in front of something rises above that (`src/board/in-front.ts`). A page itself can float above the board or lie below it. So whoever asks how high something is adds `floorOf` its page (`src/web/board/floors.ts`), as `faceOf` does. The names of pages, sentences, arrows and shadows stay on the board. The front pays nothing for that. Its shader knows of no side, and the one for the side is made from its text (`src/web/letters/deep-shader.ts`).
+- **From the side, height has a meaning** (`src/engine/heights.ts`): what holds others is a layer, what one can press stands out, all else lies flat, and what the drawing says to be in front of something rises above that (`src/board/in-front.ts`). A page itself can float above the board or lie below it. So whoever wants to know how high something is asks `highOn` (`src/web/board/turned.ts`), as `faceOf` does. The names of pages, sentences, arrows and shadows stay on the board. The front pays nothing for that. Its shader knows of no side, and the one for the side is made from its text (`src/web/letters/deep-shader.ts`).
+- **A box that stands turned has a camera of its own** (`cameraOn` in `src/board/turn.ts`). Through that, it's as flat as the board, so all that is on it is drawn, pressed and found in the same way. That's why a height is a `High`: a number, or how high on which of these boxes. Whoever gets one hands it on, and never counts with it. Such a box is drawn as a whole, and where the eye is says when (`placesAmong` in `src/board/hidden.ts`).
 - **From the side, everything is somewhere else in the window.** So whoever wants to know where asks `whereSeen` or `Surface.seen`, and never works it out from the view alone. And the way back to the front ends exactly where it began, until somebody moves the view themselves. A panel that covers a part of it, or moves it to make room, is no such move, and says so with `Turning.stay`.
-- **From the side, a press means whatever is drawn last there.** The painter puts all of it in order (`src/web/letters/stack.ts`), and a hand goes by the same order (`src/web/board/aim-slabs.ts`). So whoever changes one changes the other. And whatever is new at a box is drawn as high as that box is, with the pen from a `PenFor` (`src/web/board/over.ts`).
+- **From the side, a press means whatever is drawn last there.** The painter puts all of it in order (`src/web/letters/stack.ts`), and a hand goes by the same order (`src/web/board/aim-slabs.ts`). So whoever changes one changes the other. When a turned box comes, `standsIn` tells both (`src/web/board/tilts.ts`). And whatever is new at a box is drawn as high as that box is, with the pen from a `PenFor` (`src/web/board/over.ts`).
 
 ## A walk, and "Try"
 

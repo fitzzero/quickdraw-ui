@@ -1,6 +1,7 @@
 // The shaders for whoever looks from the side. They have the text of those for the front, with a few pieces in place of
 // others. Everything is as on the flat board until the very end. Then a matrix takes it to where one sees it from there,
-// with its height above the board as the third number. So the front pays nothing for any of this.
+// with its height above the board as the third number. So the front pays nothing for any of this. A box that stands turned
+// comes with other numbers, and as if it was the board itself.
 import { NEAREST } from "#board/turn";
 import { AWAY, GAPS } from "#engine/shader";
 import { SOFT } from "#engine/shape";
@@ -30,6 +31,7 @@ export const DEEP_VERTEX = rewrite(BOARD_VERTEX, [
     "uniform float uBarPx;",
     `layout(location = 0) in uvec2 one;
 uniform mat3 uTurn;
+uniform vec3 uFirst;
 uniform vec2 uMiddle;
 uniform vec3 uEye;
 uniform float uRise;
@@ -44,12 +46,12 @@ uniform vec4 uSide;`,
 }`,
     `float height;
 vec4 project(vec2 pt) {
-  vec3 at = uTurn * vec3(pt - uMiddle, height) + vec3(0.0, 0.0, 1.0);
+  vec3 at = uTurn * vec3(pt - uMiddle, height) + uFirst;
   return vec4(at.xy / uScreen * vec2(2.0, -2.0), 0.0, at.z);
 }
 vec2 softAt(vec2 pt) {
   vec3 away = vec3(uTurn[0].z, uTurn[1].z, uTurn[2].z);
-  return uSoft * 1.5 * (1.0 + dot(away, vec3(pt - uMiddle, height)));
+  return uSoft * 1.5 * (uFirst.z + dot(away, vec3(pt - uMiddle, height)));
 }`,
   ],
   [

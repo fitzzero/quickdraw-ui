@@ -73,6 +73,7 @@ Nobody can draw while they walk. But whatever others draw meanwhile is there at 
 - **The die in the lower right corner turns the board:** press one of its four faces, pull it, or use the keys `1` to `4`. From the side, the layers of a page come apart, so one sees what lies in what.
 - **Whatever you see from there, you can press:** a box down to its sides, an arrow, a sentence, and the small words for states at the corner of a box. A question stands beside its box from each side. A pull turns the board further, and as soon as you draw or type, you are back at the front.
 - **What is in front and what is behind,** you see from there as well, when [the drawing says it](drawing.md#what-a-box-is). A box in front of another one stands above it. A page in front of another one floats above the board, with its shadow below it. One that is behind lies below the board, and you see through the board to it.
+- **A page or a box that is `turned`** stands there at an angle, with all that is in it. You can press everything on it where you see it. When you look at its back, there is nothing on that, and a press takes the box itself.
 - **With more than three pages,** "Pages" at the lower left or Ctrl+K finds one by its name.
 - **Whoever else is there** has a round sign at the upper right edge. A press on it follows them, until you move the board yourself. When they look from the side, you do, too.
 
