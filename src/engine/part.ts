@@ -3,11 +3,12 @@
 import { canSee, colorsOf, hasBox } from "#engine/colors";
 import { faceOf } from "#engine/face";
 import type { Dresser } from "#engine/flesh";
-import { isOff, isOn, isWrong, type Part } from "#engine/given";
+import { isOff, isOn, isWrong, type Part, rectOf } from "#engine/given";
 import { type Heights, STEP } from "#engine/heights";
 import { type Cell, isLifted, isRaised, isRowList, isScroller, isToggle } from "#engine/page";
 import { type Paint, type Rect, Shapes } from "#engine/shape";
-import { type Color, type Paper, RADIO, SWITCH, TICK } from "#skin/skin";
+import { faded } from "#skin/mix";
+import { type Color, type Paper, RADIO, SIGN, SWATCH, SWITCH, TICK } from "#skin/skin";
 
 /**
  * The one place that knows how letters become shapes. Today that's a picture of each line. Another
@@ -452,6 +453,32 @@ function drawSignMark(
   } else {
     shapes.box(outer, { place, fill: 0, edge: mark, line: 2, isCheck: true });
   }
+}
+/** Where the sign stands at the end of a choice, a day or a time, when it's so wide in its letters. */
+export function signAt(
+  part: Part,
+  { at, place, look: { padX, words } }: Cell,
+  own: number,
+): { readonly x: number; readonly y: number; readonly place: number } {
+  const { x, y, wide, high } = rectOf(part, at);
+  return {
+    x: x + wide - padX - (SIGN.wide + own) / 2,
+    y: y + (high - words.line) / 2,
+    place,
+  };
+}
+/** The round at the end of a color, in the `chosen` one. As long as that's nothing, one only sees its edge. */
+export function putSwatch(
+  part: Part,
+  { at, place, look: { padX } }: Cell,
+  { ink, chosen }: Readonly<Record<"ink" | "chosen", Color>>,
+  shapes: Shapes,
+): void {
+  const { x, y, wide, high } = rectOf(part, at);
+  const { size, edge } = SWATCH;
+  const rect = { x: x + wide - padX - size, y: y + (high - size) / 2, wide: size, high: size };
+  const paint = { fill: chosen, edge: faded(ink, edge), line: 1, round: size / 2 };
+  shapes.box(rect, { place, ...paint });
 }
 /** The room around the knob of a switch. */
 const KNOB = 3;

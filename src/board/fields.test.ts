@@ -341,6 +341,13 @@ describe("the clipboard", () => {
     expect(entryAt(next, "Join 2.Email label")?.box.for).toBe("Join 2.Email");
     expect(entryAt(next, "Join.Email label")?.box.for).toBe("Join.Email");
   });
+  it("lets a text that comes alone be about a field that is on the board", () => {
+    // In the text itself, there is no such field. And until it has one, nobody knows whether anything can be wrong with that.
+    const next = paste('Too long: text "Too long", for Notes, only in wrong\n', TREE, "Join");
+    expect(entryAt(next, "Join.Too long")?.box).toMatchObject({
+      ...{ for: "Join.Notes", onlyIn: "wrong" },
+    });
+  });
 });
 
 describe("a server", () => {

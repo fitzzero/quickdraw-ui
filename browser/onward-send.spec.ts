@@ -69,6 +69,19 @@ always("whoever has sent something goes on in the same field, and in no new one"
   await expect(page.getByRole("listitem")).toHaveCount(7);
 });
 
+always("a word that takes several keys is over once somebody has sent it", async (page) => {
+  await set(page, { things: ["Tea"] });
+  for (const send of [SENDS["the mouse"], SENDS["a finger"]]) {
+    await say(page, "にほん");
+    // The keys of a phone stay where they are, so no browser says that this word is finished.
+    await field(page, "One more").evaluate((one) => {
+      one.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    });
+    await send(page);
+    await expectNext(page);
+  }
+});
+
 always("nobody else is called back to a field that is empty by now", async (page) => {
   await set(page, { things: ["Tea"] });
   // Before "Send", they have pressed something else. So they don't come from the field.

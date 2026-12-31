@@ -42,7 +42,7 @@ function readWith(text: string, look: Seek): Read {
       wrong.push({ line: lineOf(lost.of), what: sayLost(lost) });
     }
   };
-  const tree = inOrder(written, fail, look);
+  const tree = inOrder(written, fail, look, true);
   const at = (address: string): string => {
     const found = look(tree, address);
     return typeof found === "string" ? address : found.path;

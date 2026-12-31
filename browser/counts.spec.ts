@@ -4,6 +4,7 @@ import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Setter, State } from "../demo/team/main";
 import { middleOf, openDrawn } from "./board";
 import { costs, countIn, type Counted, layoutsOf, NOTHING, now, PICTURE, rests } from "./counts";
+import * as trip from "./picked";
 import { runApp } from "./run-app";
 import { focus, nothingFor, PATIENT, quiet, stretch } from "./waits";
 
@@ -65,12 +66,18 @@ test("in a field that grows, only a letter that begins a new line costs a pictur
   await expect(field).toHaveValue("");
 });
 
-test("choosing one out of a list is one picture", async ({ page }) => {
+test("choosing in a list, a color or a day is one picture", async ({ page, browserName }) => {
   await runApp(page, "choice-app.ts", [390, 844], false);
   await rests(page);
   const size = page.getByRole("combobox", { name: "Shirt size" });
   await costs(page, () => size.selectOption("Medium"), PICTURE);
   await costs(page, () => size.selectOption("Large"), PICTURE);
+  await runApp(page, "picked-app.ts", [390, 844], false);
+  await costs(page, () => trip.ink(page).fill("#2155c4"), PICTURE);
+  // The browser shows the parts of a day by itself, so whoever types them pays nothing until they go on.
+  await costs(page, () => focus(trip.born(page)), PICTURE);
+  await costs(page, () => trip.typeDay(page, browserName, "05", "17", "1990"), NOTHING);
+  await costs(page, () => focus(trip.name(page)), PICTURE);
 });
 
 test("a new size of the window is one picture as well", async ({ page }) => {

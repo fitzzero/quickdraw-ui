@@ -86,6 +86,21 @@ for (const now of [{ value: null }, { value: "Medium", wrong: true }]) {
   const Size = { options: ["Small", "Medium", "Large"], onChoose: nothing, ...now };
   show(fill(Drawing, "Order", { Size, Send: nothing }), bones, wide, high);
 }`;
+/** Nothing is chosen yet, and then somebody comes back before they leave. */
+const DAYS = `${SHOW}
+import { fill } from "@fitzzero/quickdraw-ui/draw";
+import { bones } from "@fitzzero/quickdraw-ui/skin";
+import Drawing from "below:docs/drawing.md#days";
+const nothing = (): void => undefined;
+const [{ wide, high }] = Drawing.boxes;
+for (const [From, To, Quiet, Ink] of [["", "", "", ""], ["2027-03-12", "2027-03-02", "18:30", "#2155c4"]]) {
+  const typed = (value: string) => ({ value, onType: nothing });
+  const wrong = To !== "" && To < From;
+  const page = fill(Drawing, "Away", {
+    ...{ From: typed(From), To: { ...typed(To), wrong }, Quiet: typed(Quiet), Ink: typed(Ink), Save: nothing },
+  });
+  show(page, bones, wide, high);
+}`;
 /** The small app, with three dishes in it. */
 const DINNER = `${SHOW}
 import { each, fill } from "@fitzzero/quickdraw-ui/draw";
@@ -135,6 +150,7 @@ export const STILLS: readonly Still[] = [
   { name: "states", code: drawn("states", [{ "List/is": ["filled"] }, { "List/is": ["empty"] }]) },
   { name: "fields", code: drawn("fields", [{}, { "Email/wrong": ["wrong"] }]) },
   { name: "choices", code: CHOICES },
+  { name: "days", code: DAYS },
   { name: "on-top", code: drawn("on-top", [{ Menu: true }, { Sure: true }]) },
   { name: "tables", code: TABLES },
   { name: "looks", code: LOOKS },
@@ -148,6 +164,8 @@ export async function still(
 ): Promise<void> {
   const context = await browser.newContext({
     ...{ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: 2, colorScheme: "light" },
+    // The text beside them says how a day is written there.
+    locale: "en-GB",
   });
   const page = await openCode(context, {
     ...{ html: HTML, code, folder: "demo/dinner", plugins: [below] },

@@ -3,6 +3,8 @@
 import { onPage } from "#bones/on-page";
 import type { Takes } from "#bones/takes";
 
+export { type Picks, picksOf } from "#bones/takes";
+
 /** The parts of a back end. */
 export const BACK_END = ["service", "database", "files", "queue", "job", "external"] as const;
 /** What a box can be: a screen, something on a screen, or a part of a back end. */

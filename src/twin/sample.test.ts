@@ -13,7 +13,7 @@ import {
   title,
   toggle,
 } from "#draw/index";
-import { type Choice, choices, type Picked, sample } from "#twin/sample";
+import { type Choice, choices, filledOf, type Picked, sample } from "#twin/sample";
 
 const shop = drawing({
   Shop: screen({
@@ -113,6 +113,22 @@ it("lets somebody type into a field, although no code is behind it", () => {
   expect(Rename.value).toBe("");
   Rename.onType("Bakery");
   expect(Rename.value).toBe("Bakery");
+});
+
+it("fills in a day, a time and a color that a browser can read, and else the name of the field", () => {
+  const trip = drawing({
+    Trip: screen({
+      Start: field.takes("date"),
+      Born: field.takes("birthday"),
+      At: field.takes("time"),
+      Ink: field.takes("color"),
+      Email: field.takes("email"),
+    }),
+  });
+  const all = sample(trip, "Trip", {}, { give: filledOf }) as Record<string, { value: string }>;
+  expect(Object.values(all).map(({ value }) => value)).toEqual([
+    ...["2027-03-12", "1990-05-17", "18:30", "#2155c4", "Email"],
+  ]);
 });
 
 it("lets somebody choose one of three, although no code says what there is", () => {

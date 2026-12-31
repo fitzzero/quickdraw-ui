@@ -2,7 +2,7 @@
 // compiler refuses most of that. But a dev server asks none, and a server can send something else than its type says. Only what watches a
 // page loads this.
 import type { Needed, Own } from "#bones/needs";
-import { type Box, isMistake, isOpenChoice, isUsed } from "#bones/tree";
+import { type Box, isMistake, isOpenChoice, isUsed, type Picks } from "#bones/tree";
 import { handsOf, isMarked, isObject, type Part, placeIn } from "#engine/given";
 import { choiceKit, tableKit } from "#engine/kits";
 import { isLinked } from "#engine/linked";
@@ -106,8 +106,29 @@ function whyNoText(cell: Cell, { own }: Needed, value: unknown): string | undefi
   }
   const typed: unknown = own.includes("onType") ? handsOf(value).value : undefined;
   return typed === undefined || typeof typed === "string"
-    ? undefined
+    ? whyUnread(cell, value)
     : `nobody can type in it, because its \`value\` is ${kindOf(typed)}. Give it text, such as \`\${count}\``;
+}
+/** The one way in which a browser reads each of them, and an example. It leaves out all else, and says nothing. */
+const READS: Readonly<Record<Picks, readonly [what: string, such: string, pattern: RegExp]>> = {
+  date: ["day", "2027-03-12", /^\d{4}-\d\d-\d\d$/],
+  time: ["time", "18:30", /^\d\d:\d\d(:\d\d(\.\d+)?)?$/],
+  color: ["color", "#2155c4", /^#[\da-f]{6}$/i],
+};
+/** Why a day, a time or a color stays empty, or somebody can choose others than code says. */
+function whyUnread({ picks }: Cell, given: unknown): string | undefined {
+  if (!picks) {
+    return undefined;
+  }
+  const { value, least, most } = handsOf(given);
+  const [what, such, pattern] = READS[picks];
+  const lost = Object.entries({ value, least, most }).find(
+    ([, one]) => one !== undefined && one !== "" && !pattern.test(`${String(one)}`),
+  );
+  return (
+    lost &&
+    `its \`${lost[0]}\` counts for nothing, because ${JSON.stringify(lost[1])} is no ${what}. Write it such as \`"${such}"\``
+  );
 }
 /** Why somebody can't choose there, or doesn't see what is chosen. */
 function whyNoChoice({ box }: Cell, { own }: Needed, value: unknown): string | undefined {

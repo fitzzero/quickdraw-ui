@@ -192,6 +192,7 @@ export default drawing({
 - **`.for("Email")` means the nearest field with that name,** so each page can have its own `Email`. And in the rows of a list, a text is for the field in its own row.
 - **With `.takes("email")`, a phone shows the right keys,** and the browser offers what it knows: an address, a name, a saved password, or the code from a message. Without it, a browser fills in nothing.
 - **Nobody sees a password.** There's a dot for each letter, until [code shows it](code.md#fields). It always has one line.
+- **For a day, a time or a color, a press opens what the device has for that,** such as its calendar: [A day, a time and a color](#a-day-a-time-and-a-color).
 
 None of these words is only ours. Each has its place in [the list of HTML](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#autofill) that browsers, phones and password managers read, and most of them have a name on [schema.org](https://schema.org/):
 
@@ -216,12 +217,66 @@ None of these words is only ours. Each has its place in [the list of HTML](https
 | `"job title"`    | `organization-title`                                            | Each word begins with a capital letter           | `jobTitle`        |
 | `"number"`       | `off`                                                           | Digits, and a sign for parts of one              | `value`           |
 | `"search"`       | `off`                                                           | Enter says "Search"                              | `query`           |
+| `"date"`         | `off`                                                           | Its calendar                                     | `startDate`       |
+| `"birthday"`     | `bday`                                                          | Its calendar                                     | `birthDate`       |
+| `"time"`         | `off`                                                           | Its clock                                        | `startTime`       |
+| `"color"`        | `off`                                                           | Its palette                                      | `color`           |
 
 - **A contract with your server is easiest to read when its columns have the names of the last one:** `givenName`, `postalCode`, `telephone`. Whoever reads it knows them already.
 - **An `"email"` right before a `"password"` is a `username` for the browser,** because it wants to know who has that password.
 - **There's no word for the number of a credit card.** That belongs into the form of whoever takes the money, and not into yours.
+- **For the last day or time of something,** schema.org says `endDate` and `endTime`.
 
 [Something new](parts.md#something-new) is a dialog with such a field, to take with the code behind it.
+
+### A day, a time and a color
+
+Every device has something of its own for these: a calendar, a clock, a palette. A press anywhere in the field opens that. So everybody knows their way in it, and nobody has to guess in which order to write a date.
+
+<img src="pictures/days.webp" width="824" alt="The same page twice: a form with two days beside each other, a time and a color. At first, each field says what it's for, with a small triangle at the right end of the days and the time, and an empty round at the end of the color. Then they say 12 March 2027, 2 March 2027, 18:30, and a blue whose round is filled. The second day has a thick edge, and below it stands: That's before you leave." />
+
+```ts
+import {
+  button,
+  column,
+  drawing,
+  field,
+  row,
+  screen,
+  text,
+  title,
+} from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Away: screen.wide(390).high(400)({
+    Heading: title("While you're away"),
+    Row: row({
+      Column: column.rest({
+        "From label": text("From").for("From"),
+        From: field("Choose a day").takes("date"),
+      }),
+      "Column 2": column.rest({
+        "To label": text("To").for("To"),
+        To: field("Choose a day").takes("date"),
+      }),
+    }),
+    "To mistake": text("That's before you leave.").for("To").onlyIn("wrong"),
+    "Quiet label": text("When does your day end?").for("Quiet"),
+    Quiet: field("Choose a time").takes("time"),
+    "Ink label": text("Your color in the calendar").for("Ink"),
+    Ink: field("Choose a color").takes("color"),
+    Save: button("Save"),
+  }),
+});
+```
+
+- **One reads a day as one writes it oneself:** "12 March 2027", "12. März 2027" or "2027年3月12日", whatever language the page has. Where that has no room, it has fewer letters: "12 Mar 2027", and then "12/03/2027".
+- **Your code always gets the same,** such as `"2027-03-12"`: [what it gets, and what it can ask for](code.md#a-day-a-time-and-a-color).
+- **On a computer, one can also type it.** With the focus, the field shows the parts of a date for that, as the browser has them, and Space opens the calendar.
+- **It says at its end that something opens there:** a day and a time with the triangle that [a choice](#choosing) has, and a color with itself, in a round.
+- **Its hint goes as soon as something is chosen,** as in every field. So give it a label when there are several, or nobody knows any more which day is which.
+- **These always have one line,** however high you draw them.
+- **For a day and a time,** and for the first and the last day of something, take two fields beside each other. On a phone, that's easier than one for both.
 
 ## Choosing
 

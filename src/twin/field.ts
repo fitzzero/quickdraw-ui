@@ -5,7 +5,10 @@ import { isOpenChoice } from "#bones/tree";
 import { handsOf, isWrong, type Part, typedIn } from "#engine/given";
 import { isLabel, isSpoken, textsFor } from "#engine/heard";
 import { type Cell, type Cells, isRolling } from "#engine/page";
+import { colorIn, NO_COLOR, readsAt } from "#twin/picked";
 import type { Attributes } from "#twin/says";
+
+export { readHtml } from "#twin/picked";
 
 /** By this, one element can name another one. In the rows of a list, each row has its own. */
 export const idIn = ({ key }: Pick<Part, "key">, id: number): string =>
@@ -29,16 +32,39 @@ export function typingOf({ cells }: Cells, cell: Cell): Attributes {
     ...(spells === "exactly" && EXACTLY),
   };
 }
-/** What stands in a field at the beginning. From then on, a browser takes that from somewhere else. A password never stands in the HTML. */
-export const valueOf = ({ given }: Part, cell: Cell): Attributes => ({
-  value: isSecret(cell.box.takes) ? undefined : typedIn(cell, given[cell.at]) || undefined,
-});
+/**
+ * What stands in a field at the beginning. From then on, a browser takes that from somewhere else. A password never stands in the HTML. And
+ * only a build says of a day that it's one. Whoever runs the page does that when there is time for it (src/web/picked.ts).
+ */
+export function valueOf({ given }: Part, cell: Cell, isAhead = false): Attributes {
+  const { box, picks } = cell;
+  const value = typedIn(cell, given[cell.at]);
+  if (!picks) {
+    return { value: isSecret(box.takes) ? undefined : value || undefined };
+  }
+  const isColor = picks === "color";
+  return {
+    type: isAhead || isColor ? picks : undefined,
+    value: (isColor ? (colorIn(value) ?? NO_COLOR) : value) || undefined,
+    "data-reads": readsAt(cell, value),
+  };
+}
+/** Otherwise Chrome lets somebody type a year with six digits, and no calendar knows that one. */
+const LAST_DAY = "9999-12-31";
+const limitOf = (limit: string | number | undefined): string | undefined =>
+  limit === undefined ? undefined : `${limit}`;
 /** What can change about a field while a page runs, beside its words and whether somebody can type. */
-export function fieldNow({ given }: Part, { at, box: { takes } }: Cell): Attributes {
-  const { onEnter, shown } = handsOf(given[at]);
+export function fieldNow({ given }: Part, { at, box: { takes }, picks }: Cell): Attributes {
+  const {
+    onEnter,
+    shown,
+    least,
+    most = picks === "date" ? LAST_DAY : undefined,
+  } = handsOf(given[at]);
   const enter = takes && aboutTaking(takes).enter;
   return {
-    type: isSecret(takes) ? (shown === true ? "text" : "password") : undefined,
+    ...(isSecret(takes) && { type: shown === true ? "text" : "password" }),
+    ...{ min: limitOf(least), max: limitOf(most) },
     // On a phone, some keyboards would only go on to the next field.
     enterkeyhint: enter ?? (onEnter && "go"),
     ...wrongIn(given[at]),

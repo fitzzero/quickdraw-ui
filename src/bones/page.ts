@@ -45,7 +45,8 @@ const WORDS = `One line is one box.
              Such a text can be for a choice or a switch, too.
              takes email: what somebody types there. Also: password, new password, code, name, phone, number, web address,
              search, and the parts of an address: street, postcode, city, region, country. "Email": field, takes email.
-             A phone shows the right keys for it, and the browser can fill it in
+             A phone shows the right keys for it, and the browser can fill it in.
+             takes date, birthday, time or color: a press opens the calendar, the clock or the palette of the device
 A name has no . : , or quotes in it and is used once among neighbors. Where it fits two boxes, use the address.
 If one of the two is inside the other, the name alone means the outer one.
 In an arrow and in an address a name stands without quotes.
