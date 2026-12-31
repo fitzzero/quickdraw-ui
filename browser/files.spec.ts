@@ -19,6 +19,7 @@ import {
   photo,
   play,
   RED,
+  SCAN,
   set,
   SIZE,
   UNKNOWN,
@@ -98,6 +99,8 @@ always("for a picture, only pictures come through, whatever somebody drops", asy
   await expectHeard(page, ["photo harbour.jpg (two)"]);
   await (await Dragged.take(page, UNKNOWN, PHONE)).dropOn(photo(page));
   await expectHeard(page, ["photo IMG_0042.HEIC (four)"]);
+  await (await Dragged.take(page, SCAN)).dropOn(photo(page));
+  await expectHeard(page, ["photo deck.TIF (six)"]);
   await (await Dragged.take(page, UNKNOWN, BILL)).dropOn(photo(page));
   await expectHeard(page, []);
   await (await Dragged.take(page, UNKNOWN, BILL)).dropOn(papers(page));
@@ -291,6 +294,36 @@ always("each row has a field of its own", async (page) => {
   await expect(page.locator("#app input:focus")).toHaveCount(0);
 });
 
+always("nobody scrolls after a row that goes elsewhere once it has its file", async (page) => {
+  const crew = Array.from({ length: 30 }, (_, k) => `Sailor ${k + 1}`);
+  await set(page, { crew });
+  const list = page.locator(".v").filter({ hasText: "Sailor 2" });
+  const passes = page.getByLabel("Passport", { exact: true });
+  await passes.first().click({ trial: true });
+  await focus(passes.first());
+  await passes.first().setInputFiles(BOAT);
+  await expectHeard(page, ["Sailor 1 boat.png (one)"]);
+  await set(page, { crew: [...crew.slice(1), "Sailor 1"] });
+  await expect(passes.last()).toBeFocused();
+  await quiet(page);
+  expect(await list.evaluate((one) => one.scrollTop)).toBe(0);
+});
+
+always("a menu that opens for a file stands at the row of that", async (page) => {
+  await set(page, { crew: ["Ada", "Ben", "Cleo"], checks: true });
+  const passes = page.getByLabel("Passport", { exact: true });
+  const { y = 0, height = 0 } = (await passes.nth(1).boundingBox()) ?? {};
+  await (await Dragged.take(page, BOAT)).dropOn(passes.nth(1));
+  const menu = page.getByRole("button", { name: "That's them" });
+  await expect(menu).toBeVisible();
+  await expect.poll(async () => (await menu.boundingBox())?.y).toBeGreaterThan(y + height / 2);
+  expect((await menu.boundingBox())?.y).toBeLessThan(y + height * 2);
+  // Nobody types in that field, so from there, all arrows lead into the menu.
+  await focus(passes.nth(1));
+  await page.keyboard.press("ArrowUp");
+  await expect(menu).toBeFocused();
+});
+
 always("the focus waits for a field that is off, and is back in it after that", async (page) => {
   // An app turns it off while the files are on their way to its server.
   await focus(photo(page));
@@ -307,14 +340,21 @@ always(
   "a field that comes with a press has the focus, but one for words goes first",
   async (page) => {
     const plan = page.getByRole("button", { name: "Choose a plan" });
-    for (const hasNames of [false, true]) {
-      await set(page, { plan: "none", hasNames });
+    const called = page.getByRole("textbox", { name: "What is it called?" });
+    const add = async (hasNames: boolean): Promise<void> => {
+      await set(page, { plan: ["none"], hasNames });
       await focus(page.getByRole("button", { name: "Add a plan" }));
       await page.keyboard.press("Enter");
-      // With the next Enter, it opens a window. And whoever can type does that first.
-      await expect(hasNames ? page.getByLabel("What is it called?") : plan).toBeFocused();
-      await expect(plan).toHaveCount(1);
-    }
+      await expect(plan).toBeVisible();
+    };
+    // With the next Enter, it opens a window.
+    await add(false);
+    await expect(plan).toBeFocused();
+    // Whoever can type does that first, also when an app has to ask its server for that field.
+    await set(page, { plan: ["one", "named"] });
+    await expect(called).toBeFocused();
+    await add(true);
+    await expect(called).toBeFocused();
   },
 );
 
@@ -333,6 +373,13 @@ always("what opens after a photo has the focus, and gives it back", async (page)
   await page.keyboard.press("Escape");
   await expect(ask).toBeHidden();
   await expect(photo(page)).toBeFocused();
+  // Whoever was typing when they dropped one goes on there.
+  await focus(note(page));
+  await held.dropOn(photo(page), [0.5, 0.05]);
+  await expect(ask).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(ask).toBeHidden();
+  await expect(note(page)).toBeFocused();
 });
 
 always("one hears what it's for, and what is wrong with it", async (page) => {

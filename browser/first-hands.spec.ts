@@ -273,6 +273,30 @@ atEachSize((before) => {
     await expect(slow.text("Cold:Bread+Herb:packed")).toBeVisible();
   });
 });
+atEachSize((before) => {
+  test("Enter opens what a browser has for files and for a color, also before the script", async ({
+    page,
+    slow,
+  }) => {
+    const own = page.getByLabel("A picture of yours");
+    await before(slow, "/about", async () => {
+      const stopped = await page.evaluateHandle(() => {
+        const all: boolean[] = [];
+        addEventListener("keydown", (event) => all.push(event.defaultPrevented));
+        return all;
+      });
+      const opens = page.waitForEvent("filechooser");
+      await enter(own);
+      const chooser = await opens;
+      await chooser.setFiles({ name: "pie.png", mimeType: "image/png", buffer: Buffer.of(1) });
+      // No test sees a palette, but nobody keeps this key from the browser either.
+      await enter(page.getByLabel("Its color"));
+      expect(await stopped.jsonValue()).toEqual([false, false]);
+    });
+    await expect(slow.text("Warm:none:here:pie.png")).toBeVisible();
+    await expect(own).toHaveValue("");
+  });
+});
 
 test("whoever marks words in a row hasn't pressed it", async ({ page, slow }) => {
   await slow.open("/");

@@ -6,7 +6,7 @@
 // The browser could open a dialog itself, above everything else. But then it lies outside of its page,
 // and has to be put into its place again whenever the page moves or gets another size.
 import { handsOf } from "#engine/given";
-import { focusedIn, focusFirst, isField, isNowhere, outwards } from "#web/focus";
+import { focusedIn, focusFirst, isNowhere, outwards, takesWords } from "#web/focus";
 import type { Stage } from "#web/hands";
 import { isAtEnd, stepIn, thingsIn } from "#web/menus";
 import { isButtonOf, standing, Stands } from "#web/stands";
@@ -126,7 +126,7 @@ export class Tops {
         (isNowhere(focused) && (this.isByKey || gone.some(([top]) => isDialog(top))))
       ) {
         // Whoever was typing goes on there.
-        focusFirst([...paths.filter(isField), ...paths]);
+        focusFirst([...paths.filter(takesWords), ...paths]);
       }
     }
     this.watchBack();
@@ -139,7 +139,7 @@ export class Tops {
     const { pressed, root } = this;
     yield* outwards(pressed ?? focused, root);
     yield* paths;
-    if (pressed && !this.isByKey && isField(focused)) {
+    if (pressed && !this.isByKey && takesWords(focused)) {
       yield* outwards(focused, root);
     }
   }

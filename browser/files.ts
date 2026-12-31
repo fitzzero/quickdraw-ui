@@ -74,6 +74,7 @@ export const BILL = paper("bill.pdf", "application/pdf", "three");
 /** From a phone, on a computer that doesn't know what that is. */
 export const PHONE = paper("IMG_0042.HEIC", "", "four");
 export const UNKNOWN = paper("boat", "", "five");
+export const SCAN = paper("deck.TIF", "", "six");
 /** A page can't make a folder, so this one only says that it's one. */
 export const FOLDER = paper("photos", "a folder", "");
 /** A picture that is one: a single point, and that's red. */

@@ -39,10 +39,7 @@ const Page = drawing({
     Plans: column.states({
       none: { "Add one": button("Add a plan") },
       one: { Plan: field("Choose a plan").takes("files") },
-      named: {
-        "A plan": field("Choose a plan").takes("files"),
-        Called: field("What is it called?"),
-      },
+      named: { Called: field("What is it called?") },
     }),
     Row: row({ Save: button("Save").rest, More: button("More") }),
     Ask: column.wide(300).over("Boat").at("middle")({
@@ -50,6 +47,8 @@ const Page = drawing({
       Other: field("Another one").takes("picture"),
       Yes: button("Yes"),
     }),
+    // It stands at the field in the row that it's about.
+    About: column.wide(160).over("Boat").below("Pass")({ Right: button("That's them") }),
   }),
 });
 /** Somebody has changed the drawing while its page is open: a picture has become any file, and a field for words takes pictures. */
@@ -69,9 +68,12 @@ export interface State {
   readonly wrong: boolean;
   /** Nobody can give any files now. */
   readonly isOff: boolean;
-  /** A press on "Add a plan" brings a field for that. When plans have names, one for the name comes along. */
-  readonly plan: "none" | "one" | "named";
+  /** A press on "Add a plan" brings a field for that. When plans have names, one for the name comes along, or a moment later. */
+  readonly plan: readonly ("none" | "one" | "named")[];
   readonly hasNames: boolean;
+  /** After somebody has given a passport, a menu opens there. */
+  readonly checks: boolean;
+  readonly isChecking: boolean;
   /** The question on top of the page, which comes by itself after each photo when `isAsking`. */
   readonly isOpen: boolean;
   readonly isAsking: boolean;
@@ -105,7 +107,7 @@ const hear = async (who: string, files: readonly File[]): Promise<string> => {
 };
 const START: State = {
   ...{ crew: [], note: "", since: "", several: true, wrong: false, isOff: false },
-  ...{ plan: "none", hasNames: false },
+  ...{ plan: ["none"], hasNames: false, checks: false, isChecking: false },
   ...{ isOpen: false, isAsking: false, isShown: false, seen: null, isChanged: false },
 };
 const boat: Screen<State> = {
@@ -122,7 +124,14 @@ const boat: Screen<State> = {
         seen: isShown ? URL.createObjectURL(files[0] as File) : null,
       }));
     };
-    const close = (): void => set(() => ({ isOpen: false }));
+    const pass = (who: string) =>
+      isOff
+        ? null
+        : (files: readonly File[]): void => {
+            got(who)?.(files);
+            set(({ checks }) => ({ isChecking: checks }));
+          };
+    const close = (): void => set(() => ({ isOpen: false, isChecking: false }));
     const noted = { value: note, onType: (words: string) => set(() => ({ note: words })) };
     const dated = (since: string): void => {
       heard.push(Promise.resolve(`since ${since}`));
@@ -136,11 +145,11 @@ const boat: Screen<State> = {
       // In the other drawing, it's one for files.
       Note: { ...noted, ...{ onFiles: got("note") } },
       Since: { value: now.since, onType: dated },
-      Sailor: each(crew, (who: string) => ({ Who: who, Pass: { onFiles: got(who) } }), isOff),
+      Sailor: each(crew, (who: string) => ({ Who: who, Pass: { onFiles: pass(who) } }), isOff),
+      About: now.isChecking ? { Right: close, onClose: close } : null,
       Plans: now.plan,
-      "Add one": () => set(({ hasNames }) => ({ plan: hasNames ? "named" : "one" })),
+      "Add one": () => set(({ hasNames }) => ({ plan: hasNames ? ["one", "named"] : ["one"] })),
       Plan: { onFiles: got("plan") },
-      "A plan": { onFiles: got("plan") },
       Called: { value: "", onType: () => undefined },
       Save: () => void heard.push(Promise.resolve("save")),
       More: () => set(() => ({ isOpen: true })),

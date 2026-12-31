@@ -1,7 +1,7 @@
 // An open menu, with the keyboard. It says nothing of `role="menu"`, because that promises more than a list of buttons and
 // links can do. The arrows go through it, and whoever leaves it with Tab goes on behind its button.
 import { TYPED } from "#twin/picked";
-import { focusedIn, focusFirst, isField, isList } from "#web/focus";
+import { focusedIn, focusFirst, isList, takesWords } from "#web/focus";
 import { goFrom } from "#web/rows";
 import type { Twin } from "#web/twin";
 
@@ -73,7 +73,7 @@ function isForWords(menu: Element, from: Element, { isBack, isEnd }: Way): boole
   if (from.matches(TYPED)) {
     return true;
   }
-  const [isTyped, isInside] = [isField(from), menu.contains(from)];
+  const [isTyped, isInside] = [takesWords(from), menu.contains(from)];
   const isOnWay =
     from instanceof HTMLTextAreaElement &&
     (isBack ? from.selectionStart > 0 : from.selectionEnd < from.value.length);

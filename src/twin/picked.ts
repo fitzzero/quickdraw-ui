@@ -12,7 +12,9 @@ const px = (size: number): string => `${size}px`;
 
 /** Those of them in which somebody can type. */
 export const TYPED = ":is([type=date],[type=time])";
-/** All others are only for a press. HTML knows no way to wait for these, and nobody has a cursor in there. */
+/** All others are only for a press, and nobody has a cursor in there. */
+export const CHOSEN = ":is([type=color],[type=file])";
+/** Whether it's one of these. HTML knows no way to wait for them. */
 export const isPressed = (picks: Picks | undefined): boolean =>
   picks === "color" || picks === "file";
 /**
@@ -63,7 +65,7 @@ export const PICKED: readonly string[] = [
   `.qd ${NATIVE}{contain:size;height:auto;opacity:0;color:transparent;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}`,
   // One sees the ring around it. Nobody types there, so it has nothing else to show. What a browser says of files, such as "No file chosen",
   // would come back in somebody's own colors, so it has no size.
-  ".qd :is([type=color],[type=file]):focus{opacity:1}",
+  `.qd ${CHOSEN}:focus{opacity:1}`,
   ".qd .in[type=file]{font-size:0}",
   ".qd ::-webkit-calendar-picker-indicator,.qd ::-webkit-color-swatch-wrapper{display:none}",
   ".qd ::-moz-color-swatch,.qd ::file-selector-button{display:none}",

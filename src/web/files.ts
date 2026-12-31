@@ -80,7 +80,7 @@ const takesFiles = (element: unknown): element is HTMLInputElement =>
 /** For a browser, a folder is a file as well, but nobody could read anything in it. */
 const droppedIn = ({ items }: DataTransfer): readonly File[] =>
   [...items].flatMap((one) => (one.webkitGetAsEntry()?.isDirectory ? [] : (one.getAsFile() ?? [])));
-/** Not every computer knows what a picture from a phone is. Then only the end of its name says so. */
-const PICTURE = /\.(avif|bmp|gif|hei[cf]|jpe?g|png|svg|webp)$/i;
+/** Not every computer knows what a picture from a phone or a camera is. Then only the end of its name says so. */
+const PICTURE = /\.(avif|bmp|dng|gif|hei[cf]s?|jfif|jpe?g|jxl|png|svg|tiff?|webp)$/i;
 const isPicture = ({ name, type }: File): boolean =>
   type === "" ? PICTURE.test(name) : type.startsWith("image/");
