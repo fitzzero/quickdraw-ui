@@ -28,7 +28,7 @@ export interface Slab extends OnEdge {
   readonly when: number;
   /** What a hand takes by it. */
   readonly target: Target;
-  /** It's a page itself, or the upper face of that. */
+  /** It's the page itself, and no box on it. */
   readonly isPage: boolean;
 }
 /**
@@ -41,7 +41,7 @@ export const drawnAt = (height: number, is: "face" | "edge" | "sides" = "face"):
 const SEEN = 0.5;
 
 /** What a hand has to know of a page to find its boxes there. */
-interface Below {
+interface OnPage {
   readonly laid: Laid;
   /** Which point of the page a layer at this height has here. */
   readonly pointAt: (height: number) => Point;
@@ -93,7 +93,7 @@ function slabOn(surface: Surface, sheet: Sheet, hit: Hit, { least }: Reach): Sla
     target: { sheet, path: target, isThing: true, isFar },
   };
 }
-function hitsOn(hand: Below): readonly Hit[] {
+function hitsOn(hand: OnPage): readonly Hit[] {
   const { laid, pointAt, aim } = hand;
   const { page, part } = laid;
   const { foot, thick, top } = heightsOn(laid);
@@ -123,7 +123,7 @@ function hitsOn(hand: Below): readonly Hit[] {
   });
 }
 /** What stands on the edge of a box at this point. For its name, there is nothing more to say: that means the box itself. */
-function edgeAt({ laid, aim, lettering }: Below, at: number, hand: Point): OnEdge | undefined {
+function edgeAt({ laid, aim, lettering }: OnPage, at: number, hand: Point): OnEdge | undefined {
   if (!lettering) {
     return undefined;
   }

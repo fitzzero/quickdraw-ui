@@ -21,13 +21,13 @@ export function markAside(
   { field, others }: Company,
   words: Letters,
 ): void {
+  const penFor = (path?: string): typeof onBoard =>
+    path === undefined ? onBoard : onTop(faceOf(surface, path));
+  others.mark(penFor);
   markNames(onBoard, surface, words);
   surface.library?.mark(onBoard, words);
   markSentences(onBoard, surface, field);
   markArrows(between, surface, field, words, letters);
-  const penFor = (path?: string): typeof onBoard =>
-    path === undefined ? onBoard : onTop(faceOf(surface, path));
-  others.mark(penFor);
   markRings(penFor, surface, words);
   // A frame that somebody pulls around several lies flat on the board.
   surface.act?.show(onTop(0));
