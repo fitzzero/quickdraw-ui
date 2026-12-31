@@ -4,11 +4,14 @@ paths:
   - "src/web/pages/**"
   - "src/web/develop/**"
   - "src/web/again.ts"
+  - "src/web/early.ts"
+  - "src/web/first.ts"
   - "bin/**"
   - "demo/parts/**"
   - "scripts/package/program.ts"
   - "browser/develop*"
   - "browser/finished*"
+  - "browser/first*"
   - "browser/going*"
   - "browser/ready*"
 ---
@@ -38,5 +41,7 @@ The program's words and answers stand in [docs/develop.md](../../docs/develop.md
 - **From GitHub, the program is bundled in memory each time** (`bin/quickdraw-ui.js`). So none of its files can lie elsewhere.
 - **What a host does with an address, only two lists say** (`src/node/lists.ts`), in the words that Cloudflare reads, and `src/node/answers.ts` reads them for our own server. So whoever changes a line there asks Cloudflare's own code first, the part of miniflare that sends files: `src/node/answers.test.ts` has its answer beside each of ours. An app's lines go into ours and never behind them, because Cloudflare joins two lists for one address, and then both would count.
 - **A browser keeps what is in `assets` for a year, and nothing else.** So nothing stands there that could be another one under the same name, and nobody may keep that something isn't there. Cloudflare lets a browser keep even that, so whatever asks for a missing file again asks past the browser's cache (`src/web/again.ts`, and `load` in `src/web/pages/code.ts`).
-- **Nobody touches the HTML of a page behind `guarded`** (`src/node/html.ts`): its policy has the hash of each script in it, and that counts every space. The lines of `src/web/again.ts` stand in each HTML themselves. So they import nothing, and stay few.
+- **Whoever loads a page again asks `isLeaving` first** (`src/web/pages/leaves.ts`). As soon as somebody goes elsewhere, Firefox stops whatever this page still loads, and says of each file that it isn't there. Loading the page again would then keep them from going.
+- **Nobody touches the HTML of a page behind `guarded`** (`src/node/html.ts`): its policy has the hash of each script in it, and that counts every space. The lines of `src/web/again.ts` and `src/web/first.ts` stand in each HTML themselves. So they stay few, and are the same on all pages. What differs stands beside them as data (`saidOf` in `src/node/picture.ts`).
+- **A page stands in its HTML, and begins with just that in the browser** (`fromHtml` in `src/web/pages/stage.ts`): the words of its address are only names then, `"[id]"`. By that, each row finds its element, and whatever somebody has done there belongs to the right one. Only then does the page say what is true. So whatever a page is told at first, `nowAhead` says for both (`src/web/pages/address.ts`), and nothing in a browser knows better before that. `browser/first-picture.spec.ts` and `browser/first-hands.spec.ts` hold all of this.
 - **A build only empties a folder that is from here** (`placeFor` in `src/node/folder.ts`), and only once everything is made.

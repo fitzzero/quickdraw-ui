@@ -7,7 +7,7 @@ import { highWith } from "#engine/lines";
 import type { Cell } from "#engine/page";
 import { COMES, GOES } from "#twin/colors";
 import { lying } from "#web/angles";
-import type { FieldElement } from "#web/focus";
+import { type FieldElement, unheard } from "#web/focus";
 import type { Choices, Tables } from "#web/kits";
 import type { Spot, Twin } from "#web/twin";
 
@@ -70,7 +70,7 @@ export class Fields {
       // Code has turned it off in the middle of a word. That ends the word, and Chrome doesn't say so.
       this.composing = undefined;
     }
-    if (!this.isTyped({ part, at })) {
+    if (!this.isTyped({ part, at }) || unheard.has(field)) {
       return false;
     }
     const value = valueOf(part, at);

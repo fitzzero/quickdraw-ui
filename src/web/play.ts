@@ -65,7 +65,8 @@ export class Player implements Stage {
     [this.root, this.options, this.skin] = [root, options, options.skin];
     this.isPlain = options.isPlain ?? false;
     // Somebody can want other letters at any moment. Every box keeps its element then.
-    this.sheets = new Sheets(root, () => this.isOn(this.page) || this.follow(this.page));
+    const inSize = (): unknown => this.isOn(this.page) || this.follow(this.page);
+    this.sheets = new Sheets(root, inSize);
     this.size = new PageSize(root);
     this.arrival = new Arrival(root, this.size);
     this.easel = this.newEasel();
@@ -101,6 +102,8 @@ export class Player implements Stage {
     this.listen();
     this.watcher.observe(root);
     this.easel.prepare(() => this.faces.checks?.begin(this.twin.part, root));
+    // A build only writes for the usual ones. In other letters, a row is known by its number. So that comes before anything on it changes.
+    inSize();
   }
 
   // --- the page

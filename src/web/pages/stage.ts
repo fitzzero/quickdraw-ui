@@ -4,6 +4,7 @@ import type { Screen } from "#engine/screen";
 import type { Skin } from "#skin/skin";
 import { MADE } from "#twin/made";
 import type { Values } from "#web/pages/address";
+import { LOOK, lookOf } from "#web/pages/look";
 import { type Again, again, only } from "#web/pages/taken";
 import { type Loose, saying, type Visit } from "#web/pages/visit";
 import type { PagePlace } from "#web/place";
@@ -26,13 +27,51 @@ export interface Stage {
   readonly close: () => void;
 }
 
-/** Whatever stands in the element until the first page has come goes. One that a build has written stays. */
-function clear(root: HTMLElement): void {
+/** Begins with the first page. Whatever stands in the element until then goes, but one that a build has written stays. */
+function playIn(root: HTMLElement, screen: Turning, how: PlayOptions): Playing {
   for (const one of [...root.childNodes]) {
     if (!(one instanceof Element && one.hasAttribute(MADE))) {
       one.remove();
     }
   }
+  const playing = play(root, screen, how);
+  // It has written that for one look. In the browser, somebody can have chosen another one.
+  const look = lookNow();
+  if (look && look !== lookOf(how.skin)) {
+    playing.wear(how.skin);
+  }
+  return playing;
+}
+/** Which look the page wears that a build has written. Nothing, when there is none. */
+const lookNow = (): string | null | undefined =>
+  document.querySelector(`style[${LOOK}]`)?.getAttribute(LOOK);
+/**
+ * The first page. When a build has written it into the HTML, one goes on from what stands there. The build knew no word of the address, and
+ * nothing that only a browser knows. So the page says the same once more, as `ahead`, and each row finds its element by that. As soon as it
+ * begins, it says what is true, and all that is still there stays.
+ */
+export function fromHtml(own: Visit, ahead: () => Visit, changed: () => void): Visit {
+  let written: readonly [Visit, Filled] | undefined;
+  const [seen] = own.look();
+  try {
+    const [its, filled] = lookNow() ? ahead().look() : [];
+    // Another page can stand in its place by now, such as the one for whoever isn't signed in. A copy isn't that one yet. So somebody
+    // comes to it from what the HTML has, as at any other time.
+    written = its && filled && [its.page === seen.page ? seen : { ...seen }, filled];
+  } catch {
+    // It can't say anything without these words. Then it isn't in the HTML either.
+  }
+  return {
+    ...own,
+    look: () => written ?? own.look(),
+    begin: () => {
+      if (written) {
+        written = undefined;
+        changed();
+      }
+      own.begin();
+    },
+  };
 }
 export interface Looks {
   /** What a page wears. As long as it says the same as before, that's what somebody has put on themselves meanwhile. */
@@ -128,9 +167,8 @@ export function stageIn(root: HTMLElement, looks: Looks, how: How): Stage {
     if (playing) {
       playing.show(screen, { at: at ?? "start", skin: worn });
     } else {
-      clear(root);
       const place = at === "start" ? undefined : at;
-      playing = play(root, screen, { ...how, skin: worn, at: place });
+      playing = playIn(root, screen, { ...how, skin: worn, at: place });
       begin(playing);
     }
   };

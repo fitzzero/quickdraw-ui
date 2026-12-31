@@ -146,7 +146,7 @@ Change a word in one of these files, and the open page has it. `npx quickdraw-ui
 - **A page goes from left to right,** also in a language that goes the other way.
 - **A picture from code is at most 256 pixels large.** In a larger box, one only sees its letter.
 - **Words that have no room go on in the next line.** None of them ends with "…".
-- **A page is empty until its script has come,** unless [a build writes it before](docs/code.md#a-page-that-is-there-before-its-script).
+- **An app with a single page, as this one, is empty until its script has come,** unless [you write it before](docs/code.md#a-page-that-is-there-before-its-script). With [several pages](docs/pages.md), `quickdraw-ui build` writes each of them into its HTML.
 
 ## Where to go on
 

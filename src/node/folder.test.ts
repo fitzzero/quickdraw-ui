@@ -3,7 +3,7 @@ import { existsSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { App } from "#node/fixture";
-import { placeFor, put } from "#node/folder";
+import { MARK, placeFor, put } from "#node/folder";
 import { HEADERS, REDIRECTS } from "#node/lists";
 
 let app: App;
@@ -20,7 +20,7 @@ it("fills one that isn't there yet, is empty, or is from here", () => {
   // An older version has made no lists.
   app.write("dist/index.html", "old");
   expect(place("./dist/")).toBe(join(app.folder, "dist"));
-  app.write("www/_headers", "");
+  app.write("www/_headers", `${MARK}\n/*\n`);
   expect(place("www")).toBe(join(app.folder, "www"));
   symlinkSync(join(app.folder, "www"), join(app.folder, "pages"));
   expect(place("pages")).toBe(join(app.folder, "www"));
@@ -34,6 +34,11 @@ it("never empties one with anything else in it", () => {
   // Somebody has written this one, or another program has made it.
   app.write("pages/index.html", "by hand");
   expect(() => place("pages")).toThrow(`pages ${why}`);
+  // Hosts read this list from anybody, so it alone says nothing about who has written it.
+  app.write("www/_headers", "/*\n  X-Frame-Options: DENY\n");
+  expect(() => place("www")).toThrow(`www ${why}`);
+  app.write("www/_headers", `/*\n  X-Frame-Options: DENY\n${MARK}\n`);
+  expect(() => place("www")).toThrow(`www ${why}`);
 });
 it("never empties what the app is made of, whatever lies in there", () => {
   // Some hosts read this file, and then it stands beside a page that somebody has written.
@@ -50,7 +55,7 @@ it("never empties what the app is made of, whatever lies in there", () => {
 it("whoever is stopped in the middle can just begin again", () => {
   const lists = [HEADERS, REDIRECTS];
   const files = new Map([
-    [HEADERS, "new"],
+    [HEADERS, `${MARK}\n`],
     ["index.html", "new"],
     ["assets", "a file in the place of a folder"],
     ["assets/main.js", "so this one fails"],
@@ -68,5 +73,5 @@ it("whoever is stopped in the middle can just begin again", () => {
   expect(() => put(place("www"), stopped, app.folder, lists)).toThrow("stopped");
   expect(existsSync(join(app.folder, "www/assets"))).toBe(false);
   expect(place("www")).toBe(join(app.folder, "www"));
-  expect(app.read("www/index.html")).toBe("new");
+  expect([app.read("www/_headers"), app.read("www/index.html")]).toEqual([`${MARK}\n`, "new"]);
 });

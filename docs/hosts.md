@@ -17,7 +17,7 @@
 | `assets/`                 | All that is made of your code. What is in a file stands in its name. |
 | `robots.txt`, `paper.svg` | What lies in your folder `public`, as it is.                         |
 
-- **An HTML has the title of its page,** so whoever reads it without running a script sees that as well, such as a search engine. For `/dish/[id]`, it's what `tab` says as long as nobody knows which dish: "A dish".
+- **An HTML has the page itself in it,** with its title and [what it's about](pages.md#what-a-page-is-about). So one sees it before its script comes, also on a slow line, and whoever runs no script can read it, such as some search engines. For `/dish/[id]`, it's what the page shows [as long as nobody knows which dish](pages.md#what-a-build-writes), and its title is "A dish".
 - **It names all code that its page begins with.** So a browser asks for all of that at once.
 
 ## Where the data comes from
@@ -94,7 +94,7 @@ CMD ["node", "server.ts"]
 
 Give it the folder as it is. That goes for GitHub Pages, for a bucket, and for most others. A few things are different there, because such a host only finds a file by its name:
 
-- **`/dish/7` is the right page, but with 404.** People don't notice that. A search engine leaves the page out.
+- **`/dish/7` is the right page, but with 404.** People don't notice that: until its script comes, they see the ground of the page, and never your `nowhere`. A search engine leaves the page out.
 - **It doesn't read the two lists.** So your own lines do nothing there, and the host alone says how long a browser keeps a file.
 - **Below a folder of a site,** such as `https://somebody.example/dinner/`, an app doesn't run yet. It needs a name of its own.
 
@@ -116,9 +116,10 @@ A build writes them, so they always fit your pages. For [the app with three page
 /dish/:a /dish/any 200
 ```
 
-And this is `_headers`:
+And this is `_headers`. By its first line, the next build knows that it may empty the folder:
 
 ```
+# quickdraw-ui
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

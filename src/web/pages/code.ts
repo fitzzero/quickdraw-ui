@@ -1,8 +1,10 @@
 // The code of each page. It comes when somebody goes there, or is about to. After a new version of the app its file is gone, and then
 // the whole page has to be loaded, but only once a web server answers.
 import { type Coming, keepAt, keptNow, newKept, triesNow } from "#web/pages/kept";
+import { isLeaving, stays } from "#web/pages/leaves";
 import type { Loose } from "#web/pages/visit";
 
+export { leaves } from "#web/pages/leaves";
 // While somebody develops, that's another file: package.json says which one.
 export { codeOf, type Entry } from "#code-of";
 
@@ -74,6 +76,12 @@ export function loadNow({ href, coming }: Pick<Wish, "href" | "coming">): void {
     location[coming === "goes" ? "assign" : "replace"](href);
   }
 }
+/** Waits for as long as the browser itself is on its way to another page. */
+async function untilNobodyLeaves({ isWanted }: Wish): Promise<void> {
+  while (isWanted() && isLeaving()) {
+    await pause(PAUSE);
+  }
+}
 /**
  * Does that as soon as a web server answers, and for as long as somebody still wants it. The first page doesn't ask at once, and waits
  * twice as long each time: when what it needs is gone for good, that would go round and round.
@@ -85,9 +93,11 @@ export async function load(wish: Wish, isFirst = false): Promise<undefined> {
   while (isWanted() && !isThere) {
     waits(true);
     await pause(PAUSE * 2 ** tries);
+    await untilNobodyLeaves(wish);
     isThere = isWanted() && (await answers(href));
   }
   await (isWanted() && askForFiles());
+  await untilNobodyLeaves(wish);
   if (isWanted()) {
     if (isFirst) {
       keepAt(location.href, { ...(keptNow() ?? newKept()), tries: tries + 1 });
@@ -95,6 +105,7 @@ export async function load(wish: Wish, isFirst = false): Promise<undefined> {
     loadNow(wish);
     // Whoever is still here after that has said to their browser that they stay.
     await pause(PAUSE);
+    stays();
     waits(false);
   }
 }

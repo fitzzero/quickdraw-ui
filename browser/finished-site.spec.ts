@@ -115,9 +115,12 @@ test("so does whoever is there already, and goes to a page whose code comes then
   site.files = isMissing;
   await reader.link("Our week").click();
   await expect.poll(isAsked("/week"), PATIENT).toBeGreaterThan(3);
-  await expect(reader.title("Week 1")).toHaveCount(0);
+  // One sees the week already, because it stands in the HTML. But nothing runs there yet.
+  await expect(reader.title("Week 1")).toBeVisible();
+  await expect(page.locator("#app")).toHaveClass(/still/);
   site.deploy(first as Sends);
-  await expect(reader.title("Week 1")).toBeVisible(PATIENT);
+  await expect(page.locator("#app")).not.toHaveClass(/still/, PATIENT);
+  await expect(reader.title("Week 1")).toBeVisible();
   expect(reader.loads).toBe(3);
 });
 test("with the old version open, the next page is the new one, and the way back leads to where one was", async ({

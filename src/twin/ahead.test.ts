@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { box, column, drawing, field, picture, row, screen, text } from "#draw/index";
+import { highWith } from "#engine/lines";
 import { type Cell, isRolling, type Page, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 import { larger, type Skin, withoutNames } from "#skin/skin";
@@ -68,7 +69,9 @@ function compare(rules: ReadonlyMap<string, string>, cell: Cell, big: Cell, size
   expect(own).toBeCloseTo(words.size, 2);
   expect(valueOf(rules.get(`${me} line-height`) ?? "", own)).toBeCloseTo(words.line, 2);
   const high = rules.get(`.b${cell.id} height`);
-  if (high !== undefined && !isRolling(cell)) {
+  if (isRolling(cell)) {
+    compareLines(rules, cell, big, size);
+  } else if (high !== undefined) {
     const isInside = me !== `.b${cell.id}`;
     const least = cell.size[1];
     expect(valueOf(high, isInside ? size : own)).toBe(
@@ -76,6 +79,44 @@ function compare(rules: ReadonlyMap<string, string>, cell: Cell, big: Cell, size
     );
   }
   return true;
+}
+
+/** What only a field for many lines says. Both layouts count its lines in the same way (src/engine/lines.ts). */
+function compareLines(
+  rules: ReadonlyMap<string, string>,
+  { id, look, size: drawn, upTo }: Cell,
+  big: Cell,
+  size: number,
+): void {
+  const { line } = big.look.words;
+  /** Whatever a browser counts there, once it knows how high a line is. */
+  const count = (says: string): number => {
+    const known = says
+      .replaceAll(/round\([\d.]+em,1px\)/g, (one) => `${valueOf(one, size)}px`)
+      .replaceAll(/([\d.]+)lh/g, (_, lines: string) => `${Number(lines) * line}px`);
+    const [, lines, own = "", least = "0", most = "0", of = "0"] =
+      /^(?:calc\((?:([\d.]+)\*)?([\d.]+)px \+ 2\*)?max\(([\d.]+)px,\(([\d.]+)px - ([\d.]+)px\)\/2\)\)?$/.exec(
+        known,
+      ) ?? [];
+    const room = Math.max(Number(least), (Number(most) - Number(of)) / 2);
+    return own === "" ? room : Number(lines ?? 1) * Number(own) + 2 * room;
+  };
+  const inside = `.b${id}>.in`;
+  const [room, most, high] = [
+    `${inside} padding-block`,
+    `${inside} max-height`,
+    `.b${id} height`,
+  ].map((name) => rules.get(name));
+  // Smaller than usual, a page that is there before its code only has what is drawn.
+  if (size >= 16 && size <= 32) {
+    expect(room === undefined ? look.padY : count(room)).toBeCloseTo(big.look.padY, 2);
+    if (upTo !== undefined) {
+      expect(count(most ?? "")).toBeCloseTo(highWith(upTo, big.look), 2);
+    }
+    const isByLines = high?.startsWith("calc") === true;
+    const says = high === undefined ? drawn[1] : isByLines ? count(high) : valueOf(high, size);
+    expect(says).toBeCloseTo(big.size[1], 2);
+  }
 }
 
 const sheetOf = (boxes: Parameters<typeof screen>[0], skin = LOOKS["bones"] as Skin): string => {
@@ -104,6 +145,34 @@ it("says what gets larger, and nothing about the rest", () => {
   expect(says(6)).toEqual(["height:max(20px,round(1.33334em,1px))"]);
 });
 
+it("a field for many lines grows with these, and has the room around them that one for a single line has", () => {
+  const Fields = drawing({
+    Home: screen({
+      One: field("a"),
+      Grows: field("b").linesUpTo(4),
+      Fixed: field("c").lines(3),
+      High: field("d").high(200),
+      Rest: field("e").rest,
+    }),
+  });
+  const pageIn = (by: number): Page =>
+    prepare(
+      Fields,
+      "Home",
+      by === 1 ? (LOOKS["bones"] as Skin) : larger(LOOKS["bones"] as Skin, by),
+    );
+  const rules = readRules(inLetters(pageIn(1), pageIn(2)));
+  const room = "max(0px,(44px - 1lh)/2)";
+  expect(rules.get(".b2>.in padding-block")).toBe(room);
+  expect(rules.get(".b2>.in max-height")).toBe(`calc(4lh + 2*${room})`);
+  expect(rules.get(".b3 height")).toMatch(/^calc\(3\*round\(.*\)$/);
+  expect(rules.get(".b4 height")).toBe("max(200px,round(12.5em,1px))");
+  expect(rules.get(".b5 height")).toBeUndefined();
+  for (const size of SIZES) {
+    const [cells, others] = [pageIn(1), pageIn(size / 16)].map(({ cells: all }) => all.slice(2));
+    cells?.forEach((cell, k) => compare(rules, cell, others?.[k] as Cell, size));
+  }
+});
 it("lets a box in a row get wider only where another one gives way", () => {
   const bar = (Name: ReturnType<typeof text>): string =>
     sheetOf({ Bar: row({ Rank: text("1").wide(40), Name }) });

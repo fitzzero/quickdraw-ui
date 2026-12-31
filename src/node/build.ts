@@ -1,22 +1,23 @@
-// `quickdraw-ui build`: finished files for any host, in one folder. Each page is an HTML of its own, with its title and with all scripts that it
-// begins with, and two lists beside them say what a host does with each address (lists.ts). What is in a file of `assets` stands in its
-// name, so a browser may keep it for good. All of it is made in memory first. So when there's a mistake, what was there before stays.
-import { againWith } from "#node/again";
+// `quickdraw-ui build`: finished files for any host, in one folder. Each page is an HTML of its own, with all that one sees of it at first and
+// all scripts that it begins with, and two lists beside them say what a host does with each address (lists.ts). What is in a file of `assets`
+// stands in its name, so a browser may keep it for good. All of it is made in memory first. So when there's a mistake, what was there before
+// stays.
+import { againWith, firstWith } from "#node/again";
 import { coreIn } from "#node/core";
 import { about, type Given, lineOf, MAIN, OPTIONS } from "#node/esbuild";
 import { htmlsOf, ITSELF, refuseHeavy, type Weight } from "#node/finished";
-import { copiedFrom, ownList, placeFor, put, TO } from "#node/folder";
+import { copiedFrom, MARK, ownList, placeFor, put, TO } from "#node/folder";
 import { environmentIn, findIn, type Found, MADE_IN, valuesOf } from "#node/found";
 import { askedIn } from "#node/html";
 import { HEADERS, headersFor, REDIRECTS, redirectsFor, unreadIn } from "#node/lists";
-import { laterIn, outputsOf } from "#node/outputs";
-import { pagesIn, untitledIn } from "#node/ways";
+import { addressesIn, laterIn, outputsOf } from "#node/outputs";
+import { pagesIn, unknownIn } from "#node/ways";
 
 const LISTS = [HEADERS, REDIRECTS];
 /** An app with one page and without addresses. */
 const ALONE: Awaited<ReturnType<typeof pagesIn>> = {
   ...{ paths: ["/"], ground: undefined },
-  pages: [{ path: "/", ...ITSELF, wrong: undefined }],
+  pages: [{ path: "/", ...ITSELF }],
 };
 
 const mainFor = ({ app }: Found): string => `import { app } from ${JSON.stringify(`./${app}`)};
@@ -39,7 +40,8 @@ export async function buildApp(asked: Building): Promise<Built> {
   const home = placeFor(folder, to);
   const found = findIn(folder);
   const { app, html = "", main = MAIN, documents } = found;
-  const define = valuesOf(environmentIn(folder, environment), "production");
+  const values = environmentIn(folder, environment);
+  const define = valuesOf(values, "production");
   // When the app has a file that runs first, esbuild begins with that one. If one of ours only imported it, it could be gone: whoever
   // has `"sideEffects": false` in their package.json doesn't need a file from which nobody takes anything.
   const begins = [...(app === undefined ? [] : [main]), ...askedIn(found)];
@@ -55,9 +57,8 @@ export async function buildApp(asked: Building): Promise<Built> {
     entryPoints: begins.map((file) => (file === MAIN ? { in: MAIN, out: "main" } : `./${file}`)),
   });
   const outputs = outputsOf(built, folder, TO);
-  const said = await (app === undefined
-    ? ALONE
-    : pagesIn({ esbuild, folder, define }, app, laterIn(outputs)));
+  const asking = { esbuild, folder, define, files: addressesIn(built, TO) };
+  const said = await (app === undefined ? ALONE : pagesIn(asking, app, laterIn(outputs)));
 
   const at = new Map(
     [...outputs].flatMap(([address, { begins: file }]) =>
@@ -68,24 +69,23 @@ export async function buildApp(asked: Building): Promise<Built> {
   if (first) {
     at.set(MAIN, first);
   }
-  const making = { found, ground: said.ground, at, outputs, again: await againWith(esbuild) };
-  const { files: htmls, pages } = htmlsOf(said.pages, making);
+  const { ground, paths } = said;
+  const [again, own] = await Promise.all([againWith(esbuild), firstWith(esbuild)]);
+  const making = { found, ground, at, outputs, again, first: own, paths, environment: values };
+  const { files: htmls, pages, doubts } = htmlsOf(said.pages, making);
   refuseHeavy(pages, atMost);
-  const paths = [...said.paths, ...documents.map(({ path }) => path)];
+  const all = [...paths, ...documents.map(({ path }) => path)];
   const copied = copiedFrom(folder, LISTS).map((file) => `/${file}`);
-  const redirects = redirectsFor(paths, copied, ownList(folder, REDIRECTS));
-  const files = new Map([
+  const redirects = redirectsFor(all, copied, ownList(folder, REDIRECTS));
+  const files = new Map<string, string | Uint8Array>([
     // This one is there first, because the next build knows the folder by it.
-    [HEADERS, headersFor(ownList(folder, HEADERS))],
+    [HEADERS, `${MARK}\n${headersFor(ownList(folder, HEADERS))}`],
     ...htmls,
     ...(redirects === "" ? [] : [[REDIRECTS, redirects] as const]),
     ...Array.from(outputs, ([address, { contents }]) => [address.slice(1), contents] as const),
   ]);
   put(home, files, folder, LISTS);
-  const doubts = [
-    ...built.warnings.map((one) => lineOf(one, app ?? html)),
-    ...untitledIn(said.pages, app ?? html),
-    ...unreadIn(redirects),
-  ];
-  return { pages, doubts };
+  const warnings = built.warnings.map((one) => lineOf(one, app ?? html));
+  const unknown = unknownIn(said.pages, app ?? html);
+  return { pages, doubts: [...warnings, ...unknown, ...doubts, ...unreadIn(redirects)] };
 }

@@ -477,7 +477,7 @@ play(element, chats, { skin: bones });
 
 ## A page that is there before its script
 
-A build or a server can write the page. Then people see it at once, and `play` takes it over as it is:
+For an app with [several pages](pages.md#what-a-build-writes), our own program does all of this. For any other one, a build or a server can write the page. Then people see it at once, and `play` takes it over as it is:
 
 ```ts
 import { write } from "@fitzzero/quickdraw-ui/twin";

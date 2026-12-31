@@ -176,7 +176,7 @@ export class Twin {
     return this.scrolled.get(view) !== view.scrollTop + view.scrollLeft;
   }
   /** What lies on top of something has an element around it, as large as what is below. */
-  private coverOf(part: Part, cell: Cell): Element {
+  coverOf(part: Part, cell: Cell): Element {
     const element = this.elementAt(part, cell.at);
     return isLifted(cell) ? (element.parentElement ?? element) : element;
   }
