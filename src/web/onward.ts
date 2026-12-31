@@ -13,6 +13,7 @@ import {
   isGone,
   isNowhere,
   isOut,
+  isRange,
   lend,
   markAll,
   outwards,
@@ -31,10 +32,10 @@ const LONG = 2000;
 /** Whoever does any of this has gone on by themselves. */
 const DOES = ["pointerdown", "keydown", "wheel"] as const;
 /** In all of these, somebody can type. */
-const FIELDS = `input:enabled:not(${CHOSEN}),textarea:enabled`;
+const FIELDS = `input:enabled:not(${CHOSEN},[type=range]),textarea:enabled`;
 /**
- * What somebody can use, and goes on with. A field for files is one more button. But nobody gains anything from a list or a color that has the
- * focus by itself.
+ * What somebody can use, and goes on with. A field for files is one more button. But nobody gains anything from a list, a color or a slider
+ * that has the focus by itself.
  */
 const USED = `button:enabled,a[href],${FIELDS},[type=file]:enabled,[data-press]`;
 /** Where Tab stops. */
@@ -94,7 +95,10 @@ export class Onward {
   private isSeen = false;
   /** Where the focus waits, because there was nothing better. */
   private resting: Element | undefined;
-  /** And the field that it waits for, while nobody can use that. A field keeps the focus then, but no browser lets a color or files do so. */
+  /**
+   * And the field that it waits for, while nobody can use that. A field keeps the focus then, but no browser lets a color, files or a slider
+   * do so.
+   */
   private off: Element | undefined;
   /** What had it before that, when it's a box that code has only taken its place from, and whether one saw a ring there. */
   private away: readonly [one: Element, hasRing: boolean] | undefined;
@@ -504,7 +508,7 @@ export class Onward {
    */
   private rest(ways: readonly Way[]): void {
     const { way, home, gone, row } = this.placeOf(ways) ?? {};
-    this.off = isField(gone) && !isGone(gone) ? gone : undefined;
+    this.off = (isField(gone) || isRange(gone)) && !isGone(gone) ? gone : undefined;
     // Nobody gets to what lies below a dialog.
     const front = this.stage.twin.dialogs.filter((one) => one.open).at(-1);
     const nearest = gone && home ? [row ?? besideOf(gone, home)] : [];
@@ -534,8 +538,9 @@ function besideOf(gone: Element, home: Element): Element {
   }
   const kids = [...home.children];
   const at = kids.indexOf(gone);
-  // The sign at the end of a choice is only for the eye, and so is what lies on a color.
-  const isQuiet = (kid: Element): boolean => !isGone(kid) && !kid.matches(`.o,.s,.e,.p,${STOPS}`);
+  // The sign at the end of a choice is only for the eye, and so is what lies on a color or on a slider.
+  const isQuiet = (kid: Element): boolean =>
+    !isGone(kid) && !kid.matches(`.o,.s,.e,.p,.t,${STOPS}`);
   const [after] = kids.slice(at + 1).filter(isQuiet);
   // Tab goes into what is in it, and that would be one step back.
   const before = kids.slice(0, Math.max(0, at)).filter((kid) => !kid.querySelector(STOPS));

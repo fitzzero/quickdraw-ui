@@ -11,6 +11,7 @@ import {
   isEntry,
   isFace,
   isScroller,
+  isSlider,
   isToggle,
 } from "#engine/page";
 import { canGlide, FAR, FAR_REACH, farAt, flatOf } from "#flesh/numbers";
@@ -23,6 +24,7 @@ import {
   type Run,
   type Settled,
   type Shine,
+  SLIDE,
   type States,
   SWITCH,
   TICK,
@@ -84,8 +86,12 @@ const shadowsOf = ({ glow, shadow }: Settled, { thick = 0 }: Made): readonly str
   ];
 };
 /** The edge as a shadow inside, which takes no room. */
-const lineOf = (look: Made, { edge, line = look.line }: Settled): readonly string[] =>
-  line === 0 || isRun(edge) || seenOf(edge) === 0 ? [] : [`inset 0 0 0 ${px(line)} ${css(edge)}`];
+const lineOf = (
+  look: Made,
+  { edge, line = look.line }: Settled,
+  where = "inset ",
+): readonly string[] =>
+  line === 0 || isRun(edge) || seenOf(edge) === 0 ? [] : [`${where}0 0 0 ${px(line)} ${css(edge)}`];
 const borderOf = (look: Made, { edge, line = look.line }: Settled): readonly string[] => [
   "box-sizing:border-box",
   "background-clip:padding-box",
@@ -112,11 +118,13 @@ export interface Way {
   readonly isApart: boolean;
   /** On a sign without words inside it, a real border clips the fill cleanly at fractional places. */
   readonly isBorder?: boolean;
+  /** The edge goes around it, and lies on nothing of it. */
+  readonly isAround?: boolean;
   readonly hasWords: boolean;
 }
 const RUNNING = ["--qd-from", "--qd-via", "--qd-to"] as const;
 export function saysOf(state: Settled, way: Way): readonly string[] {
-  const { look, isRunning, isApart, isBorder, hasWords, more } = way;
+  const { look, isRunning, isApart, isBorder, isAround, hasWords, more } = way;
   const { fill } = state;
   const [before, others] = more(way, state);
   const pictures = isApart ? [] : pictureOf(look, state);
@@ -124,7 +132,7 @@ export function saysOf(state: Settled, way: Way): readonly string[] {
   const colors = stopsOf(fill).map((color, k) => `${RUNNING[k]}:${color}`);
   const hasBorder = isBorder === true && !isRun(state.edge);
   const shadows = [
-    ...(isApart || hasBorder ? [] : lineOf(look, state)),
+    ...(isApart || hasBorder ? [] : lineOf(look, state, isAround ? "" : undefined)),
     ...before,
     ...shadowsOf(state, look),
   ];
@@ -164,14 +172,14 @@ function statesOf(cell: Cell, states: States): readonly When[] {
   const [me, ms] = [isLive ? "" : "[data-press]", states.ms[1]];
   const held = `${me}:active${isLive ? "" : ITSELF}`;
   // Whoever types into a field doesn't hold it down, and nobody chooses one. A choice looks like them.
-  const [isField, isSwitch] = [isEntry(cell), isSwitchCell(cell)];
+  const [isField, isSwitch, isSlide] = [isEntry(cell), isSwitchCell(cell), isSlider(cell)];
   const turned = hasCheck(cell) ? ":has(>.e:checked)" : "[aria-checked=true]";
   return [
     { is: `${me}:hover`, state: hover, needsMouse: true },
     { is: held, state: isField ? undefined : press, ms },
     { is: `${held}:hover`, state: isField ? undefined : both, ms, needsMouse: true },
-    { is: onSelectorOf(cell), state: isField ? undefined : on },
-    { is: wrongOf(cell), state: isField || isSwitch ? wrong : undefined },
+    { is: onSelectorOf(cell), state: isField || isSlide ? undefined : on },
+    { is: wrongOf(cell), state: isField || isSwitch || isSlide ? wrong : undefined },
     { is: `${turned}${wrongOf(cell)}`, state: isSwitch ? wrongOn : undefined },
     { is: offOf(cell), state: isLive ? off : undefined },
   ];
@@ -215,11 +223,13 @@ const boxRules = (me: string, cell: Cell, more: More, gliding: string): string =
       : "",
   ].join("");
 };
-/** What the knob of a switch says in each of its states. It has the color of the edge around its track. */
-export type Knob = (look: Full) => (state: Settled) => readonly string[];
+/** What the knob of a switch or a slider says in each of its states, when its corners are so round. It has the color of the edge. */
+export type Knob = (look: Full, round: number) => (state: Settled) => readonly string[];
 export const flatKnob = ({ edge }: Settled): readonly string[] => [
   `background:${css(flatOf(edge))}`,
 ];
+/** The room around the knob of a switch. */
+const KNOB = 3;
 /**
  * A switch or a sign has no box around all of it. What a look says about it is about its outer shape, its inner mark and
  * its words, and all of them glide together.
@@ -243,7 +253,7 @@ function markRules(
     isRunning: runsIn([rest, ...others.map(({ state }) => state)]),
     ...{ isApart: false, isBorder: !knob, hasWords: false, more: FLAT },
   };
-  const knobIn = knob?.(look);
+  const knobIn = knob?.(look, round - KNOB);
   const all = (where: string, state: Settled, more: readonly string[] = []): string =>
     rule(`${me}${where}`, [`color:${css(state.ink)}`, ...more]) +
     rule(`${me}${where}::before`, saysOf(state, track)) +
@@ -270,6 +280,45 @@ const switchRules = (me: string, cell: Cell, knob: Knob, gliding: string): strin
   markRules(me, cell, SWITCH.high / 2, knob, gliding);
 const signRules = (me: string, cell: Cell, gliding: string): string =>
   markRules(me, cell, cell.sign === "radio" ? RADIO.size / 2 : TICK.round, undefined, gliding);
+/**
+ * Of a slider, a look says what its line looks like in each state. The bar on that and its knob keep a color of their own, unless nobody
+ * can use it or something is wrong. In all else, the knob does what that of a switch does.
+ */
+function slideRules(me: string, cell: Cell, knob: Knob, gliding: string): string {
+  const { slide: look = cell.look } = cell;
+  const { states } = look;
+  if (!states) {
+    return "";
+  }
+  const { rest, hover, press, both, on, off, wrong, ms: times } = states;
+  const inked = (state: Settled): Settled => ({ ...state, edge: on.edge });
+  const [over, held, all] = [hover, press, both].map((state) => state && inked(state));
+  const knobs = { ...states, rest: inked(rest), hover: over, press: held, both: all };
+  const knobIn = knob({ ...look, states: knobs }, SLIDE.knob / 2);
+  const whenIn = (one: States): readonly When[] =>
+    statesOf(cell, one).filter(({ state }) => state !== undefined);
+  const [others, theirs] = [whenIn(states), whenIn(knobs)];
+  const line: Way = {
+    look: { line: look.line, round: SLIDE.line / 2, states },
+    isRunning: runsIn([rest, ...others.map(({ state }) => state)]),
+    ...{ isApart: false, hasWords: false, more: FLAT },
+  };
+  const says = (where: string, state: Settled, own: Settled, more: readonly string[]): string =>
+    rule(`${me}${where}>.t`, [...saysOf(state, { ...line, isAround: state === wrong }), ...more]) +
+    rule(`${me}${where}>.t::after`, knobIn(own));
+  const glides = canGlide(states);
+  return [
+    says("", rest, knobs.rest, glides ? [gliding, taking(times[0])] : []),
+    glides ? rule(`${me}>.t::after`, ["transition:inherit"]) : "",
+    ...others.map(({ is, state = rest, ms, needsMouse }, k) => {
+      const time = ms === undefined ? [] : [taking(ms)];
+      const now = says(`:where(${is})`, state, theirs[k]?.state ?? state, time);
+      return needsMouse ? `@media(hover:hover){${now}}` : now;
+    }),
+    rule(`${me}>.t::before`, [`background:${css(flatOf(on.fill))}`]),
+    rule(`${me}:where(${offOf(cell)})>.t::before`, [`background:${css(flatOf(off.edge))}`]),
+  ].join("");
+}
 /** Only the edge of a box, over what lies in it. `isAnew` says that it had another one before. */
 const edgeOf = (look: Made, state: Settled, isAnew = false): readonly string[] => {
   const [[picture = "none"], [line = "none"]] = [pictureOf(look, state), lineOf(look, state)];
@@ -318,6 +367,7 @@ export const cssWith = (more: More, knob: Knob, moves: readonly string[] = []): 
     box: (me, cell) => boxRules(me, cell, more, gliding),
     toggle: (me, cell) => switchRules(me, cell, knob, gliding),
     sign: (me, cell) => signRules(me, cell, gliding),
+    slider: (me, cell) => slideRules(me, cell, knob, gliding),
     before: KNOWN,
   };
 };

@@ -30,6 +30,7 @@ const SIZES: Partial<Record<Kind, Size>> = {
   choice: { wide: 160, high: 44, isWhole: true },
   toggle: { wide: 120, high: 44, isWhole: true },
   tick: { wide: 120, high: 44, isWhole: true },
+  slider: { wide: 160, high: 44, isWhole: true },
   picture: { wide: 120, high: 120 },
   model: { wide: 160, high: 160 },
 };

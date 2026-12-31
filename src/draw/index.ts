@@ -18,6 +18,7 @@ export {
   same,
   screen,
   service,
+  slider,
   table,
   text,
   tick,
@@ -41,6 +42,7 @@ export type {
   Option,
   Picture,
   Press,
+  Slider,
   Toggle,
 } from "#draw/needs";
 // Nobody writes these. But an app that makes .d.ts files has to be able to name them.
@@ -57,6 +59,7 @@ export type {
   Plain,
   PlainChoice,
   PlainField,
+  PlainSlider,
   PlainText,
   Says,
   SaysChoice,

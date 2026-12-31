@@ -3,6 +3,7 @@
 import { aboutTaking } from "#bones/takes";
 import { type Box, isUsed, looksLikeField } from "#bones/tree";
 import { hasInk } from "#engine/around";
+import { sliderKit } from "#engine/kits";
 import {
   canBePressed,
   type Cell,
@@ -13,6 +14,7 @@ import {
   isRolling,
   isRowList,
   isScroller,
+  isSlider,
   isToggle,
   type Page,
 } from "#engine/page";
@@ -139,6 +141,9 @@ function colorsOf(cell: Cell, { paper: { names }, flesh }: Skin): string {
   }
   if (isToggle(cell)) {
     return flesh ? flesh.css.toggle(me, cell) : toggleRules(me, cell);
+  }
+  if (isSlider(cell)) {
+    return (flesh ? flesh.css.slider(me, cell) : sliderKit().twin?.colorsOf(me, cell)) ?? "";
   }
   const name = nameColors(me, cell, names);
   if (flesh && !look.crossed) {

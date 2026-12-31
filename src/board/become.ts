@@ -33,7 +33,8 @@ export interface Could {
   readonly isOff: boolean;
 }
 const ON_SCREEN: readonly Kind[] = [
-  ...(["title", "text", "button", "field", "choice", "toggle", "tick", "link", "picture"] as const),
+  ...(["title", "text", "button", "field", "choice", "toggle", "tick", "slider"] as const),
+  ...(["link", "picture"] as const),
 ];
 
 /** What a box could be where it is: something on a screen, a part of a back end, or a page. */
@@ -56,9 +57,9 @@ const isShown = (tree: Tree, part: Box): boolean =>
   isForPages(part) &&
   (entries(tree).some(({ box }) => box.same === part.name) ||
     entriesOf(part).some(({ box: { kind } }) => ON_SCREEN.some((one) => one === kind)));
-/** With others in it, a box can't say anything itself. */
+/** With others in it, a box can't say anything itself. And in a slider, nothing can stand. */
 const canBe = ({ inside }: Box, kind: Kind | undefined): boolean =>
-  inside === undefined || !speaks(kind);
+  inside === undefined || (!speaks(kind) && kind !== "slider");
 
 /** The changes, or none when it's that already, or can't be. Without a kind, it's a plain box again. */
 export function become(tree: Tree, path: string, kind: Kind | undefined): readonly Change[] {

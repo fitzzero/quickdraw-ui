@@ -1,7 +1,7 @@
 // Draws the boxes of a page with flesh, and knows which of them the mouse is on. A box glides from one state to the
 // next, and it can turn around on its way. There's no clock in here: the player says what time it is.
 import { isFilled } from "#bones/tree";
-import type { Dresser, Spot, Switch } from "#engine/flesh";
+import type { Dresser, Slide, Spot, Switch } from "#engine/flesh";
 import { isOff, isOn, isWrong, type Part } from "#engine/given";
 import { type Cell, isScroller } from "#engine/page";
 import type { Rect, Shapes } from "#engine/shape";
@@ -16,6 +16,7 @@ import {
   numbersOf,
   LINE,
   put,
+  ROUND,
   THICK,
 } from "#flesh/numbers";
 import { mixColor } from "#skin/mix";
@@ -79,7 +80,8 @@ export class Tailor implements Dresser {
       put(shapes, rect, place, this.ground, GROUND);
     }
     const to = this.stateOf(part, cell);
-    if (!to) {
+    // Of a slider, one only sees what is in its box.
+    if (!to || !look.states) {
       return look.ink;
     }
     const [now, ink] = this.now(part, cell, to);
@@ -145,6 +147,30 @@ export class Tailor implements Dresser {
     }
     return ink;
   }
+  /** Its line glides from one state to the next, and its knob comes toward the hand and goes back as that of a switch does. */
+  slider(part: Part, cell: Cell, { line, bar, knob }: Slide, shapes: Shapes): void {
+    const { slide: look = cell.look, place } = cell;
+    const to = this.stateOf(part, cell);
+    if (!to || !look.states) {
+      return;
+    }
+    const { on, off, wrong } = look.states;
+    const own = { ...cell, look };
+    const [all] = this.glide(part, own, to);
+    const round = line.high / 2;
+    put(
+      shapes,
+      ...([line, place] as const),
+      all.map((one, k) => (k === ROUND ? round : k === THICK ? 0 : one)),
+    );
+    if (bar && knob) {
+      const edge = flatOf(to.edge);
+      const fill = to === off ? edge : flatOf(on.fill);
+      shapes.box(bar, { place, fill, round: bar.high / 2 });
+      const ink = to === off || to === wrong ? edge : flatOf(on.edge);
+      this.knob(own, knob, to, dyed(all, ink), shapes);
+    }
+  }
   edge(part: Part, cell: Cell, rect: Rect, shapes: Shapes): void {
     const { look, place } = cell;
     const state = this.stateOf(part, cell);
@@ -178,8 +204,8 @@ export class Tailor implements Dresser {
     return known;
   }
   protected stateOf(part: Part, cell: Cell): Settled | undefined {
-    const { at, look } = cell;
-    const { states } = look;
+    const { at, look, slide = look } = cell;
+    const { states } = slide;
     if (!states || isOff(cell, part.given[at])) {
       return states?.off;
     }
@@ -232,7 +258,10 @@ export class Tailor implements Dresser {
 }
 /** The middle color of an edge. */
 const VIA = 4;
-const withoutEdge = (all: Numbers): Numbers => all.map((one, k) => (k > 2 && k < 6 ? 0 : one));
+/** With another color for its edge. */
+const dyed = (all: Numbers, edge: Color): Numbers =>
+  all.map((one, k) => (k > 2 && k < 6 ? edge : one));
+const withoutEdge = (all: Numbers): Numbers => dyed(all, 0);
 /** Only its shadow and its light. */
 const onlyAround = (all: Numbers): Numbers => all.map((one, k) => (k < 6 ? 0 : one));
 /** Only its edge: no fill, no shadow, no light and no side. */

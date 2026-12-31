@@ -2,6 +2,7 @@
 // out what was pressed, moves the focus, types, marks and scrolls. This file calls the function that
 // code gave for it. Before the event is over, the page is right: an iPhone opens its keyboard only
 // then, and a screen reader says what it finds there.
+import { sliderKit } from "#engine/kits";
 import type { Point, Touched } from "#web/dressed";
 import {
   type FieldElement,
@@ -11,6 +12,7 @@ import {
   isList,
   isMarked,
   isPlainKey,
+  isRange,
   outwards,
   PRESSED,
   strange,
@@ -18,6 +20,7 @@ import {
   unheard,
   usedAt,
 } from "#web/focus";
+import type { sliders } from "#web/kits";
 import { type Given, givenTo, light, spotOf } from "#web/links";
 import { Onward } from "#web/onward";
 import { Own } from "#web/own";
@@ -78,7 +81,7 @@ const far = ([x, y]: Point, [left, top]: Point): number => Math.hypot(x - left, 
 /** What a press on this element holds down. In a field, that's nothing. */
 function heldBy(element: Element | undefined): Element | undefined {
   const used = usedAt(element);
-  return used && (used.matches(PRESSED) || isCheck(used)) ? used : undefined;
+  return used && (used.matches(PRESSED) || isCheck(used) || isRange(used)) ? used : undefined;
 }
 /** What somebody presses by its label, with a press on this element. The browser itself presses that right after. */
 function labelledBy(element: Element): Element | undefined {
@@ -91,6 +94,8 @@ export class Hands {
   readonly own: Own;
   readonly onward: Onward;
   readonly typing: Typing;
+  /** Only in an app that has one somewhere. */
+  private readonly sliders: sliders.Sliders | undefined;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
   private readonly turning: Turning;
@@ -133,6 +138,12 @@ export class Hands {
       this.use(element, tell);
     };
     this.giving = new Giving(root, { rest, use }, signal);
+    const { Sliders } = (sliderKit().player ?? {}) as Partial<typeof sliders>;
+    const pull = (element: Element, tell: (given: Given) => void): void => {
+      this.tops.isByKey = this.hasKeyed;
+      use(element, tell);
+    };
+    this.sliders = Sliders && new Sliders(root, stage, pull, signal);
     const on = <K extends keyof HTMLElementEventMap>(
       name: K,
       then: (event: HTMLElementEventMap[K]) => void,
@@ -435,6 +446,8 @@ export class Hands {
     const lists = (twin.isTaken && fields.choices?.early()) || [];
     const chosen = new Map(lists.map((list) => [list as Element, fields.choices?.hear(list)]));
     const used = takeEarly(root)?.used ?? new Map<Element, boolean | undefined>();
+    // It's where they have pulled it, until code has heard of that.
+    [...used.keys()].filter(isRange).forEach((range) => unheard.add(range));
     // A browser says nothing about a field that it fills in by itself.
     const others = [...typed, ...lists, ...checks].filter((one) => !used.has(one));
     const isStill = root.classList.contains("still");
@@ -481,6 +494,8 @@ export class Hands {
       } else {
         this.about(element, (spot) => stage.twin.fields.syncCheck(spot, element));
       }
+    } else if (isRange(element)) {
+      this.sliders?.catchUp(element, isSame);
     }
     if (isSame && isByKey !== undefined && !isCheck(element)) {
       tops.isByKey = isByKey;
@@ -548,7 +563,10 @@ export class Hands {
       // It went through a menu.
     } else if (key === "Escape") {
       this.tops.isByKey = true;
-      isDone = this.tell(target, "onEscape") || this.tops.close(this.tops.front());
+      isDone =
+        this.sliders?.giveUp() ||
+        this.tell(target, "onEscape") ||
+        this.tops.close(this.tops.front());
     } else if (isField(target)) {
       // In a field for many lines, one can still begin a new one when Enter does something else.
       const isLine = event.shiftKey && target instanceof HTMLTextAreaElement;

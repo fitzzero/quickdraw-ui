@@ -55,6 +55,10 @@
       "types": "./src/twin/choice-kit.ts",
       "default": "./src/web/choice-kit.ts"
     },
+    "#slider-kit": {
+      "types": "./src/twin/slider-kit.ts",
+      "default": "./src/web/slider-kit.ts"
+    },
     "#marks-kit": {
       "types": "./src/marks/kit.ts",
       "default": "./src/web/marks-kit.ts"

@@ -37,7 +37,7 @@ export type Numbers = readonly number[];
 const COLORS = 8;
 const [SHADOW, LIGHT] = [6, 7];
 export const LINE = 16;
-const ROUND = 17;
+export const ROUND = 17;
 /** How thick a box is. Below zero, one sees nothing of it but its side. In a flat look, it's always 0. */
 export const THICK = 18;
 /** The last number of a shape says that, in sixteenths of a pixel. Otherwise, only a board needs it. */

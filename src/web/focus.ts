@@ -6,10 +6,13 @@ export { earlyOn, strange, takeEarly, unheard } from "#web/early";
 /** Whether an element is a native radio button or checkbox inside a `<label>`. */
 export const isCheck = (element: unknown): element is HTMLInputElement =>
   element instanceof HTMLInputElement && (element.type === "checkbox" || element.type === "radio");
+/** Whether somebody pulls a knob there. */
+export const isRange = (element: unknown): element is HTMLInputElement =>
+  element instanceof HTMLInputElement && element.type === "range";
 /** What somebody types into, one line or many. */
 export type FieldElement = HTMLInputElement | HTMLTextAreaElement;
 export const isField = (element: unknown): element is FieldElement =>
-  (element instanceof HTMLInputElement && !isCheck(element)) ||
+  (element instanceof HTMLInputElement && !isCheck(element) && !isRange(element)) ||
   element instanceof HTMLTextAreaElement;
 /** Whether somebody types there, and has a cursor in it. For a browser, a color and a field for files are more like buttons. */
 export const takesWords = (element: unknown): element is FieldElement =>

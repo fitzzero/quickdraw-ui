@@ -3,6 +3,7 @@
 // both read it, so no distance is written down twice.
 import { type Box, isOpenChoice, type Kind, type Picks } from "#bones/tree";
 import type { Flesh } from "#engine/flesh";
+import { lightOf } from "#skin/lab";
 
 /** 0xRRGGBBAA */
 export type Color = number;
@@ -58,11 +59,14 @@ export interface Colors {
   readonly edge?: Color;
   /** Its words. */
   readonly ink?: Color;
-  /** Its fill while somebody holds it down. For a toggle, the fill of its switch while it's on. */
+  /** Its fill while somebody holds it down. For a toggle, the fill of its switch while it's on, and for a slider, that of its line. */
   readonly pressed?: Color;
   /** Nobody can use it right now. */
   readonly off?: Off;
-  /** It's the button or the link that somebody has chosen, such as the tab one is on. */
+  /**
+   * It's the button or the link that somebody has chosen, such as the tab one is on. For a slider, the edge is the color of its knob, and
+   * the fill that of the line up to there.
+   */
   readonly on?: Off;
   /**
    * Something is wrong with what somebody has typed there. Its edge is always thicker then, so nobody has to tell colors apart for
@@ -423,6 +427,8 @@ export const SWITCH = { wide: 36, high: 20, gap: 8 } as const;
 export const RADIO = { size: 18, dot: 8, gap: 8 } as const;
 /** The square of a tick, and the room between it and the words. */
 export const TICK = { size: 18, round: 4, gap: 8 } as const;
+/** The line of a slider, and the knob on it. Without a word about that in its look, it's so high that a finger can hit it. */
+export const SLIDE = { line: 6, knob: 20, wide: 120, high: 44 } as const;
 export type Sign = "radio" | "tick";
 /** The sign at the end of a choice, a day or a time, in the same letters, and the room between its words and that. */
 export const SIGN = { says: "▾", wide: 12, gap: 6 } as const;
@@ -474,6 +480,10 @@ function looksOfKind(skin: Skin, seen: Seen): readonly (Look | undefined)[] {
   }
   if (isOpenChoice(box) && !holds) {
     return [{ fill: 0, gap: box.row ? 10 : 4 }];
+  }
+  if (box.kind === "slider" && !holds) {
+    // What a skin doesn't say about it is as with its switches. But how wide those are says nothing about a slider.
+    return [{ high: SLIDE.high }, kinds.toggle, { wide: SLIDE.wide }, kinds.slider];
   }
   // As long as a skin says nothing about a choice, that looks like its fields. And a tick looks like a switch.
   const own = box.kind && (kinds[box.kind] ?? fallbackOf(kinds, box.kind));
@@ -610,7 +620,34 @@ function newLook(skin: Skin, seen: Seen): Full {
     },
     wrong: wrongOf(look, skin.paper),
   };
-  return skin.flesh?.settle(full, looks, skin.paper, isRow) ?? full;
+  const made = skin.flesh?.settle(full, looks, skin.paper, isRow) ?? full;
+  const { on, more } = skin.kinds.slider ?? {};
+  const behind = start.fill % 256 > 0 ? start.fill : skin.paper.ground;
+  return box.kind === "slider" && !(on ?? more?.on) ? asSlider(made, behind) : made;
+}
+/**
+ * A slider in the colors of a switch that is on. The knob of that can be as light as the page, because it lies on something dark there. But
+ * that of a slider lies on a thin line. So the knob and the bar up to it both have the color of what that one lies on. Only where one could
+ * hardly see it, they have the other one.
+ */
+function asSlider(full: Full, behind: Color): Full {
+  const { fill, on, states } = full;
+  const strong = on.fill % 256 > 0 && standsOut(on.fill, behind) ? on.fill : on.edge;
+  const own = { fill: strong, edge: strong };
+  return {
+    ...full,
+    on: { ...on, ...own },
+    // In flat colors, a switch calls what it looks like while it's on that. Nobody holds it down then.
+    ...(states ? { states: { ...states, on: { ...states.on, ...own } } } : { pressed: fill }),
+  };
+}
+/** Whether everybody can see something without words on that color. The numbers are those of WCAG. */
+function standsOut(one: Color, behind: Color): boolean {
+  const [a, b] = [one, behind].map((color) => {
+    const [red, green, blue] = lightOf(color);
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05;
+  }) as [number, number];
+  return Math.max(a, b) >= Math.min(a, b) * 3;
 }
 
 type Named<T> = Readonly<Record<string, T | undefined>>;

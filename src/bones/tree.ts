@@ -19,6 +19,7 @@ export const KINDS = [
   "choice",
   "toggle",
   "tick",
+  "slider",
   "model",
   ...BACK_END,
 ] as const;
@@ -32,17 +33,20 @@ export const looksLikeField = (kind: Kind | undefined): boolean =>
   kind === "field" || kind === "choice";
 /** A switch, or one that looks like a tick. */
 export const isSwitch = (kind: Kind | undefined): boolean => kind === "toggle" || kind === "tick";
+/** What has an element of the browser in its box, in which somebody types something, chooses it, or pulls a knob. */
+export const isInput = (kind: Kind | undefined): boolean =>
+  looksLikeField(kind) || kind === "slider";
 /**
- * What somebody fills in, because they type into it, choose something there or turn it. A text can be for that, and something can
- * be wrong with it.
+ * What somebody fills in, because they type into it, choose something there, turn it or pull its knob. A text can be for that, and
+ * something can be wrong with it.
  */
-export const isFilled = (kind: Kind | undefined): boolean => looksLikeField(kind) || isSwitch(kind);
+export const isFilled = (kind: Kind | undefined): boolean => isInput(kind) || isSwitch(kind);
 /** What somebody can use. */
 export const isUsed = (kind: Kind | undefined): boolean =>
   kind === "button" || kind === "link" || isFilled(kind);
-/** What shows words of its own, and not its name. */
+/** What shows words of its own, and not its name. On a slider, one only sees a knob on a line. So a text or its name says what it's for. */
 export const speaks = (kind: Kind | undefined): boolean =>
-  isUsed(kind) || kind === "title" || kind === "text";
+  (isUsed(kind) && kind !== "slider") || kind === "title" || kind === "text";
 
 /** `middle` alone names both directions. Every other place says one or both by name. */
 export const PLACES = [
@@ -95,8 +99,8 @@ export interface Facts {
    */
   readonly example?: true;
   /**
-   * The address of the field, the choice or the switch that this text is for. Before that, it's its label. After it, it's a hint,
-   * or what is wrong with it.
+   * The address of the field, the choice, the slider or the switch that this text is for. Before that, it's its label. After it,
+   * it's a hint, or what is wrong with it.
    */
   readonly for?: string;
   /** What somebody types into this field, such as an email address. A phone shows the keys for it, and a browser can fill it in. */
@@ -123,7 +127,7 @@ export interface Facts {
   readonly scrolls?: true | "from the end";
   /** A switch that is on. Or the button or the link that somebody has chosen, such as the tab one is on. */
   readonly on?: true;
-  /** It's there, but nobody can use it: a button, a link, a field, a choice or a switch. */
+  /** It's there, but nobody can use it: a button, a link, a field, a choice, a slider or a switch. */
   readonly disabled?: true;
   /** The address of the box it lies on. It takes no room there. */
   readonly over?: string;

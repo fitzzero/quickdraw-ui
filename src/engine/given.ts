@@ -1,6 +1,6 @@
 // What code gave to a list of boxes: to the page, or to one row. From that follows which boxes are
 // there right now, and what they say.
-import type { Choice, Each, Field, Files, Press, Toggle } from "#draw/needs";
+import type { Choice, Each, Field, Files, Press, Slider, Toggle } from "#draw/needs";
 import { choiceKit } from "#engine/choice-kit";
 import type { Columns } from "#engine/columns";
 import { isMarked, type OwnWords } from "#engine/marks";
@@ -248,6 +248,8 @@ export interface Hands {
   readonly value?: Field["value"] | Choice["value"];
   readonly options?: Choice["options"];
   readonly onChoose?: Choice["onChoose"];
+  readonly onMove?: Slider["onMove"];
+  readonly step?: Slider["step"];
   readonly onType?: Field["onType"];
   readonly onEnter?: () => void;
   readonly onEscape?: () => void;

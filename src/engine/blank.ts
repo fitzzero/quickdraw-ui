@@ -4,18 +4,19 @@
 import type { Needed, Own } from "#bones/needs";
 import { type Box, isMistake, isOpenChoice, isUsed, type Picks } from "#bones/tree";
 import { handsOf, isMarked, isObject, type Part, placeIn } from "#engine/given";
-import { choiceKit, tableKit } from "#engine/kits";
+import { choiceKit, sliderKit, tableKit } from "#engine/kits";
 import { isLinked } from "#engine/linked";
 import type { OwnWords } from "#engine/marks";
 import { canSort, type Cell, isRowList } from "#engine/page";
 
-/** The words `table` and `choice` bring along what they need, and a drawing that comes as a text has none. */
+/** The words `table`, `choice` and `slider` bring along what they need, and a drawing that comes as a text has none. */
 function whyLoose({ box }: Cell): string | undefined {
   const [so, what] =
     box.table && !tableKit().boxes
       ? ["its rows don't line up", "table"]
-      : box.kind === "choice" && !choiceKit().options
-        ? ["nobody can choose anything there", "choice"]
+      : (box.kind === "choice" && !choiceKit().options) ||
+          (box.kind === "slider" && !sliderKit().numbers)
+        ? [WITHOUT.onChoose, box.kind]
         : [];
   return so === undefined
     ? undefined
@@ -64,6 +65,7 @@ export function whyBlank(part: Part, cell: Cell): string | undefined {
   return (
     whyNoText(cell, needed, value) ??
     whyNoChoice(cell, needed, value) ??
+    whyNoNumber(cell, value) ??
     whatLacks(cell, needed, value) ??
     whyUnsaid(part, cell, value) ??
     (isLost ? UNSORTED : undefined)
@@ -206,6 +208,49 @@ function whyNotSeveral(value: unknown, given: unknown): string | undefined {
     ? `its \`value\` has ${JSON.stringify(unknown)}, and none of its options is called that. ${NONE_SEVERAL}`
     : `nobody sees what they choose, because its \`value\` has ${kindOf(unknown)}. Give it option \`id\`s. ${NONE_SEVERAL}`;
 }
+/** One percent of its line. Nobody sees whether a knob is off by less. */
+const SEEN = 0.01;
+/**
+ * Why nobody can pull the knob of a slider, or why it stands elsewhere than code says. No sentence has the number itself in it: that of a song
+ * that plays is always another one, and one would hear of each.
+ */
+function whyNoNumber({ box }: Cell, given: unknown): string | undefined {
+  const { numbers } = sliderKit();
+  if (box.kind !== "slider" || !numbers) {
+    return undefined;
+  }
+  const [hands, range] = [handsOf(given), numbers.rangeOf(given)];
+  const { value, onChoose } = hands;
+  const { least, most, step } = range;
+  const lost = (["least", "most", "step"] as const).find(
+    (name) => hands[name] !== undefined && hands[name] !== range[name],
+  );
+  if (lost !== undefined) {
+    const more = lost === "step" ? " above 0" : "";
+    return `its \`${lost}\` counts for nothing, because it's ${numberOr(hands[lost])}. Give it a number${more}`;
+  }
+  // Without any seats left, there is nothing to choose either, and then code turns it off.
+  if (least > most || (least === most && onChoose !== null)) {
+    return `${WITHOUT.onChoose}, because its numbers go from ${least} to ${most}`;
+  }
+  if (value === null || value === undefined) {
+    return value === null ? undefined : `without \`value\`, nobody sees what they choose. ${NONE}`;
+  }
+  const at = numbers.shareOf(given);
+  if (at === undefined) {
+    return `nobody sees what they choose, because its \`value\` is ${numberOr(value)}. Give it a number. ${NONE}`;
+  }
+  const own = (Number(value) - least) / (most - least);
+  if (own < 0 || own > 1) {
+    const [side, end] = own < 0 ? ["less than its `least`", least] : ["more than its `most`", most];
+    return `its knob stays at the end, because its \`value\` is ${side}, and that's ${end}`;
+  }
+  return Math.abs(own - at) > SEEN
+    ? `one sees another number than its \`value\`, because no step of ${step} leads there from ${least}. Give it a smaller \`step\``
+    : undefined;
+}
+const numberOr = (value: unknown): string =>
+  typeof value === "number" ? `${value}` : kindOf(value);
 const OPTION = 'Give it a text, a number, or `{ id: "s", says: "Small" }`';
 const NONE = "As long as nothing is chosen, write `value: null`";
 const NONE_SEVERAL = "As long as nothing is chosen, write `value: []`";

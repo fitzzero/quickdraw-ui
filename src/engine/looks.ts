@@ -25,6 +25,12 @@ export const NOTHING = {
   // Each of its rows stands at that angle by itself.
   turned: undefined,
 };
+/** What the box of a slider looks like, in all of its states. One only sees what is in it. */
+const [CLEAR, UNSEEN] = [
+  { fill: 0, edge: 0, ink: 0 },
+  { line: 0, pressed: 0, states: undefined },
+];
+const UNDER = { ...CLEAR, ...UNSEEN, off: CLEAR, on: CLEAR, wrong: { ...CLEAR, line: 0 } };
 /** A text or title that stands in the middle of its box centers its lines, too. */
 function lookFor(skin: Skin, seen: Seen, across: Sits): Full {
   const { box, holds, depth } = seen;
@@ -43,11 +49,14 @@ export function lookAndSize(
   seen: Seen,
   { isInRow, across }: Around & { readonly across: Sits },
   isPage: boolean,
-): Pick<Cell, "look" | "size" | "rolls" | "upTo" | "sign" | "picks"> {
+): Pick<Cell, "look" | "slide" | "size" | "rolls" | "upTo" | "sign" | "picks"> {
   const { box, holds, picks } = seen;
   const sign = signOf(skin, seen);
   const more = { ...(sign && { sign }), ...(picks && { picks }) };
   const look = lookFor(skin, seen, across);
+  if (box.kind === "slider" && !holds) {
+    return { look: { ...look, ...UNDER }, slide: look, size: sizeOf(box, skin) };
+  }
   const long = longOf(box, isInRow);
   if (!long) {
     return { look, size: isPage ? NO_SIZE : sizeOf(box, skin), ...more };
@@ -79,6 +88,7 @@ const SPEAKS = new Set<Kind | undefined>([
   "choice",
   "toggle",
   "tick",
+  "slider",
   ...BACK_END,
 ]);
 /** A box narrower than this has no room for its name. */

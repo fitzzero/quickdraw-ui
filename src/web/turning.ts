@@ -1,7 +1,7 @@
 // Keys that move a list, such as Page Down. With them, a browser moves what has the focus, or something around that, or
 // the whole document. But a page fills its window, so there the document can't move, and what can is a list somewhere in
 // it.
-import { isField, isList } from "#web/focus";
+import { isField, isList, isRange } from "#web/focus";
 import { type Scroller, scrollersIn } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
@@ -94,12 +94,14 @@ const isClose = (one: number, other: number): boolean => Math.abs(one - other) <
 
 /**
  * Whether what has the focus uses this key itself. In a field, one only turns a page when it has more lines than one sees. And in a list,
- * each of these keys leads to another entry, or opens it.
+ * each of these keys leads to another entry, or opens it. On a slider, all but one of them move the knob.
  */
 const needsIt = (element: Element, key: string): boolean =>
   isField(element)
     ? !key.startsWith("Page") || canMove(element)
-    : isList(element) || (key === " " && element.matches("button,input"));
+    : isRange(element)
+      ? key !== " "
+      : isList(element) || (key === " " && element.matches("button,input"));
 /**
  * Whether a browser moves something for that: what has the focus, something around it, or the whole document. Not all of
  * them do so for a list around a field, so that one is up to us.

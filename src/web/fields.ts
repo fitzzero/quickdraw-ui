@@ -2,13 +2,13 @@
 // because their columns are as wide as what is in them. And so does whatever somebody chooses out of a list.
 import { isSecret } from "#bones/takes";
 import { isOn, type Part, typedIn } from "#engine/given";
-import { choiceKit, tableKit } from "#engine/kits";
+import { choiceKit, sliderKit, tableKit } from "#engine/kits";
 import { highWith } from "#engine/lines";
-import { type Cell, hasCheck, isChoice } from "#engine/page";
+import { type Cell, hasCheck, isChoice, isSlider } from "#engine/page";
 import { COMES, GOES } from "#twin/colors";
 import { type FieldElement, setCursor, unheard } from "#web/focus";
 import { Hints, takenFor } from "#web/hints";
-import type { Choices, Tables } from "#web/kits";
+import type { Choices, sliders, Tables } from "#web/kits";
 import type { Spot, Twin } from "#web/twin";
 
 type Full = Cell["look"];
@@ -21,6 +21,7 @@ export class Fields {
   /** Only in an app that has one somewhere. */
   readonly tables: Tables | undefined;
   readonly choices: Choices | undefined;
+  readonly sliders = sliderKit().player as typeof sliders | undefined;
   /** What one reads in those for one line, while nobody types there. */
   readonly hints: Hints;
   private readonly twin: Twin;
@@ -77,7 +78,7 @@ export class Fields {
     const field = this.elementAt(part, at);
     return field !== this.composing && field.value !== valueOf(part, at);
   }
-  /** Brings what stands in a field or a choice in line with what code gives. Says whether the picture shows that. */
+  /** Brings what stands in a field, a choice or a slider in line with what code gives. Says whether the picture shows that. */
   write(spot: Spot): boolean {
     const cell = spot.part.list.cells[spot.at];
     if (!cell || cell.rows) {
@@ -85,6 +86,11 @@ export class Fields {
     }
     if (isChoice(cell)) {
       return this.choices?.write(spot) === true;
+    }
+    if (isSlider(cell)) {
+      const { part, at } = spot;
+      const range = this.elementAt(part, at) as HTMLInputElement;
+      return this.sliders?.write(range, part.given[at]) === true;
     }
     return hasCheck(cell) ? this.writeCheck(spot, cell) : this.writeField(spot);
   }

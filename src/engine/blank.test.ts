@@ -14,6 +14,7 @@ import {
   row,
   same,
   screen,
+  slider,
   table,
   text,
   title,
@@ -24,6 +25,7 @@ import { watcher } from "#engine/checks";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
 import { List } from "#engine/list";
 import { prepare } from "#engine/page";
+import { bringSliders, sliderKit } from "#engine/slider-kit";
 import { bringTables, tableKit } from "#engine/table-kit";
 import { bones } from "#skin/bones";
 
@@ -338,6 +340,117 @@ it("names what no browser reads as a day, a time or a color, because it says not
   expect(heard({ ...right, Start: typed("", { least: "1.3.2027" }) })).toEqual([
     'Trip.Start: its `least` counts for nothing, because "1.3.2027" is no day. Write it such as `"2027-03-12"`',
   ]);
+});
+
+const Sound = drawing({ Sound: screen({ Loud: slider }) });
+/** What is said about a slider with these values, one after the other. */
+function saidOfSlider(...all: readonly unknown[]): readonly string[] {
+  const said: string[] = [];
+  const checks = watcher((what) => said.push(what));
+  const page = newPart(prepare(Sound, "Sound", bones));
+  for (const Loud of all) {
+    take(page, { Loud });
+    checks.part(page);
+  }
+  return said;
+}
+
+it("says nothing about a slider whose numbers fit", () => {
+  const right = { value: 30, onChoose: go };
+  expect(
+    saidOfSlider(
+      ...[right, { ...right, value: null }, { ...right, onChoose: null }, undefined],
+      ...[
+        { ...right, value: 0 },
+        { ...right, value: 100 },
+        { ...right, onMove: go, says: "Loud" },
+      ],
+      ...[{ ...right, value: -7.5, least: -10, most: 10, step: 2.5 }],
+      // What a computer makes of 0.1 + 0.2 is still a step of 0.1.
+      { ...right, value: 0.1 + 0.2, most: 1, step: 0.1 },
+      // Nobody sees that a song has gone on by half a second.
+      { ...right, value: 63.27, most: 214.5 },
+      // And without any seats left, nobody chooses one.
+      { ...right, value: 0, most: 0, onChoose: null },
+    ),
+  ).toEqual([]);
+});
+
+it.each([
+  [
+    "nothing for one",
+    {},
+    "without `value`, nobody sees what they choose. As long as nothing is chosen, write `value: null`",
+  ],
+  [
+    "a value that is a text",
+    { value: "30" },
+    "nobody sees what they choose, because its `value` is a string. Give it a number. As long as nothing is chosen, write `value: null`",
+  ],
+  [
+    "a value that is no number any more",
+    { value: 0 / 0 },
+    "nobody sees what they choose, because its `value` is NaN. Give it a number. As long as nothing is chosen, write `value: null`",
+  ],
+  [
+    "limits from a server that has sent a text",
+    { value: 30, most: "60" },
+    "its `most` counts for nothing, because it's a string. Give it a number",
+  ],
+  [
+    "no way from one number to the next",
+    { value: 30, step: 0 },
+    "its `step` counts for nothing, because it's 0. Give it a number above 0",
+  ],
+  [
+    "limits the wrong way around",
+    { value: 30, least: 100, most: 0, onChoose: null },
+    "nobody can choose anything there, because its numbers go from 100 to 0",
+  ],
+  [
+    "a slider with a single number",
+    { value: 0, most: 0 },
+    "nobody can choose anything there, because its numbers go from 0 to 0",
+  ],
+  [
+    "forgotten limits",
+    { value: 214 },
+    "its knob stays at the end, because its `value` is more than its `most`, and that's 100",
+  ],
+  [
+    "a number below all others",
+    { value: -5 },
+    "its knob stays at the end, because its `value` is less than its `least`, and that's 0",
+  ],
+  [
+    "a part of one, in whole steps",
+    { value: 0.3, most: 1 },
+    "one sees another number than its `value`, because no step of 1 leads there from 0. Give it a smaller `step`",
+  ],
+])("names %s", (_, given, said) => {
+  expect(saidOfSlider({ onChoose: go, ...given })).toEqual([`Sound.Loud: ${said}`]);
+});
+
+it("names a slider that tells nobody, and hears each thing once while a song plays", () => {
+  expect(saidOfSlider({ value: 30 })).toEqual([
+    "Sound.Loud: without `onChoose`, nobody can choose anything there. If that's meant so, write `onChoose: null`",
+  ]);
+  const song = Array.from({ length: 9 }, (_, k) => ({ value: 101 + k, onChoose: go }));
+  expect(saidOfSlider(...song)).toHaveLength(1);
+});
+
+it("names a slider when nobody has brought along what it needs", () => {
+  const { numbers } = sliderKit();
+  bringSliders({ numbers: undefined });
+  try {
+    expect(saidOfSlider({ value: 30, onChoose: go })).toEqual([
+      expect.stringContaining(
+        "Sound.Loud: nobody can choose anything there, because nobody has brought along what a slider needs",
+      ),
+    ]);
+  } finally {
+    bringSliders({ numbers });
+  }
 });
 
 it("names a field that nobody can give any files, and never what stands in one", () => {

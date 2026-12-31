@@ -4,7 +4,7 @@
 import { handsOf, type Part } from "#engine/given";
 import { type List, MOST } from "#engine/list";
 import { type Cell, isLifted } from "#engine/page";
-import { isUsed, looksLikeField } from "#bones/tree";
+import { isInput, isUsed } from "#bones/tree";
 import { type Attributes, saidOf } from "#twin/html";
 import type { Twin } from "#web/twin";
 
@@ -69,7 +69,7 @@ function canUse(part: Part, cell: Cell): boolean {
   const { href, disabled } = saidOf(part, cell);
   return box.kind === "link"
     ? href !== undefined
-    : disabled === undefined && (!looksLikeField(box.kind) || !holds);
+    : disabled === undefined && (!isInput(box.kind) || !holds);
 }
 /** Tab comes back to the row that had the focus last. */
 export function stopAt(row: HTMLElement): void {

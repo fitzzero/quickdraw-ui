@@ -20,6 +20,7 @@ const doc = document;
 const { head } = doc;
 const QD = "[data-qd]";
 const COL = "[data-colors]";
+const RANGE = "[type=range]";
 const all = <E extends Element = Element>(s: string, p: ParentNode = doc): readonly E[] => [
   ...p.querySelectorAll<E>(s),
 ];
@@ -54,7 +55,7 @@ function listen(): Early {
   const over = new AbortController();
   const used = new Map<Element, boolean | undefined>();
   const early: Early = { hasActed: false, used, end: () => over.abort() };
-  const on = <Name extends "click" | "input" | "keydown" | "pointerdown">(
+  const on = <Name extends "click" | "input" | "keydown" | "pointercancel" | "pointerdown">(
     name: Name,
     then?: (element: Element, event: DocumentEventMap[Name]) => void,
   ): void => {
@@ -71,7 +72,16 @@ function listen(): Early {
     );
   };
   on("pointerdown");
-  on("input", (el) => used.set(el, used.get(el)));
+  on("input", (el) => {
+    used.set(el, used.get(el));
+    if (is(el, RANGE)) {
+      // Of a slider, one only sees what lies on it, and that knows by this how far its knob is (src/twin/slider.ts).
+      const { value, min, max, nextElementSibling: line } = el as HTMLInputElement;
+      (line as HTMLElement).style.setProperty("--at", `${(+value - +min) / (+max - +min)}`);
+    }
+  });
+  // A finger that only scrolls the page has moved the knob below it all the same, and nobody has meant that.
+  on("pointercancel", (el) => is(el, RANGE) && used.delete(el));
   on("click", (el, { detail }) => {
     const u = usedAt(el);
     if (u && is(u, PRESSED) && !(detail > 0 && is(u, "[data-press]") && isMarked(u))) {
@@ -82,8 +92,8 @@ function listen(): Early {
     const { key, shiftKey } = e;
     const line = is(el, "textarea") && (shiftKey || !is(el, "[enterkeyhint]"));
     // For a color and for files, a browser opens something with Enter, and that needs no script. `CHOSEN` says the same, but with that, the
-    // style sheet of these fields would come along into each HTML.
-    const typed = is(el, "input:not([type=color],[type=file]),textarea");
+    // style sheet of these fields would come along into each HTML. And on a slider, that key does nothing.
+    const typed = is(el, `input:not([type=color],[type=file],${RANGE}),textarea`);
     const enter = key === "Enter" && typed && !line;
     const press = (key === "Enter" || key === " ") && is(el, "[data-press]:not(button,[href])");
     if (isPlainKey(e) && (enter || press)) {

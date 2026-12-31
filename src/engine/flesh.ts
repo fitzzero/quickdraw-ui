@@ -31,6 +31,8 @@ export interface Css {
   readonly toggle: (me: string, cell: Cell) => string;
   /** The same for a tick, or an option of a choice with a circle or a tick. */
   readonly sign: (me: string, cell: Cell) => string;
+  /** The same for a slider: its line, the bar on that, and its knob. */
+  readonly slider: (me: string, cell: Cell) => string;
   /**
    * What else belongs to a box while the engine draws the page, and its element only lies there unseen. By `me`, a rule only
    * finds it then.
@@ -45,6 +47,12 @@ export interface Switch {
   readonly track: Rect;
   readonly knob: Rect;
 }
+/** And of a slider: its line, and a bar on that up to the knob. As long as it has no number, there's only the line. */
+export interface Slide {
+  readonly line: Rect;
+  readonly bar?: Rect;
+  readonly knob?: Rect;
+}
 /** Draws the boxes of a page. Some of them can be on their way from one state to another. */
 export interface Dresser {
   /**
@@ -56,6 +64,8 @@ export interface Dresser {
   readonly toggle: (part: Part, cell: Cell, rects: Switch, shapes: Shapes) => Color;
   /** The same for a tick, or an option of a choice with a circle or a tick. */
   readonly sign: (part: Part, cell: Cell, outer: Rect, shapes: Shapes) => Color;
+  /** And for a slider. No words lie on that. */
+  readonly slider: (part: Part, cell: Cell, slide: Slide, shapes: Shapes) => void;
   /** Only its edge. That of what scrolls lies over its rows, and that of a picture over the picture. */
   readonly edge: (part: Part, cell: Cell, rect: Rect, shapes: Shapes) => void;
   /**

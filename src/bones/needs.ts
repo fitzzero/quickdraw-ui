@@ -161,24 +161,26 @@ const USED: Readonly<Partial<Record<Kind, readonly Own[]>>> = {
   choice: ["value", "options", "onChoose"],
   toggle: ["on", "onToggle"],
   tick: ["on", "onToggle"],
+  slider: ["value", "onChoose"],
 };
 /**
  * Any other box can be pressed when an arrow starts from it. Words that aren't drawn come from code, and so do those that
- * are only an example. What is wrong with a field, code says there. And one that has a text says what it's for by that.
+ * are only an example. What is wrong with a field, code says there. And one that has a text says what it's for by that. A slider shows
+ * no words, and an open choice only those of its options. So they are called like their box, when its name says what it's for.
  */
 function ownOf(box: Box, isStart: boolean, hasLabel: boolean): readonly Own[] {
   const { name, kind, takes, words, example, disabled } = box;
   // Nobody types into a field for files, and it shows none of them.
   const used = filesOf(takes) ? (["onFiles"] as const) : kind && USED[kind];
   const own = disabled ? [] : (used ?? (isStart ? ["onPress"] : []));
-  const isNamedOpenChoice = isOpenChoice(box) && !isPlainName(name);
-  const isSaid =
-    (words !== undefined && !example) || hasLabel || isMistake(box) || isNamedOpenChoice;
-  return speaks(kind) && !isSaid ? [...own, "says"] : own;
+  const isSlider = kind === "slider";
+  const isNamed = (isOpenChoice(box) || isSlider) && !isPlainName(name);
+  const isSaid = (words !== undefined && !example) || hasLabel || isMistake(box) || isNamed;
+  return (speaks(kind) || isSlider) && !isSaid ? [...own, "says"] : own;
 }
 /**
- * The addresses of all fields, choices and switches that have a text, such as a label, and of those that have one for what can be
- * wrong.
+ * The addresses of all fields, choices, sliders and switches that have a text, such as a label, and of those that have one for what
+ * can be wrong.
  */
 interface Texts {
   readonly said: ReadonlySet<string>;
