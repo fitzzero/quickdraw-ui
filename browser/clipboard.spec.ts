@@ -153,19 +153,20 @@ step 2: "Then this page is there.", show Help, Save -> Help, look at Help
 \`\`\``);
   await walk.click();
   await expect(words).toHaveText("Somebody needs help and presses Save.");
+  await board.rest();
   // The page only comes with its step.
   expect(await board.see("Help")).toBeUndefined();
-  await page.keyboard.press("ArrowRight");
+  await press(board, "ArrowRight");
   await expect(words).toHaveText("Then this page is there.");
   await expect(page.getByRole("status").filter({ hasText: "2 of 2" })).toContainText("Now there: ");
-  expect(await board.see("Help")).toBeDefined();
+  await expect.poll(() => board.see("Help")).toBeDefined();
   await page.keyboard.press("Escape");
   // A second answer changes the walk that is there.
   await paste('add step: "The way there.", after 1, show Save -> Help');
   await walk.click();
   // It goes on at the step where one was, and that's the third one now.
   await expect(page.locator(".walk .count")).toHaveText("3 of 3");
-  await page.keyboard.press("ArrowLeft");
+  await press(board, "ArrowLeft");
   await expect(words).toHaveText("The way there.");
   await page.keyboard.press("Escape");
   await press(board, "Control+z");
