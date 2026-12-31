@@ -7,28 +7,41 @@ import type { Scrollers } from "#web/names";
 import type { Values } from "#web/pages/address";
 import {
   type Branch,
+  findDefaultIn,
+  type FontPair,
   HERE_KEY,
   isUnchosen,
   matchesDefault,
+  mergedInlineSheets,
   mergePredicates,
   predicateKey,
+  type ResolvedSkinInfo,
   serializeWhen,
+  splitCss,
+  type StaticPreloads,
+  staticPreloadsFor,
+  type VisitSample,
+  type WidthSample,
 } from "#web/pages/choices-tree";
 import { type Ground, groundOf, LOOK, lookOf, type Scheme, schemeOf } from "#web/pages/look";
-import type { Loose } from "#web/pages/visit";
+
+export {
+  findDefaultIn,
+  type FontPair,
+  type ResolvedSkinInfo,
+  type StaticPreloads,
+  staticPreloadsFor,
+  type VisitSample,
+  type WidthSample,
+} from "#web/pages/choices-tree";
 
 type ChoiceWhen = ReturnType<typeof serializeWhen>;
 
-export interface StaticPreloads {
-  readonly lookFile?: string | undefined;
-  readonly fonts: readonly string[];
-}
 export interface AheadSheet {
   readonly wide: number;
   readonly sizeCss?: string | undefined;
   readonly colorCss?: string | undefined;
 }
-export type FontPair = readonly [family: string, url: string];
 export interface AheadLook {
   readonly when: ChoiceWhen;
   readonly widths: readonly number[];
@@ -57,21 +70,6 @@ export interface WrittenChoiceWindow {
   readonly body: string;
   readonly views: Scrollers;
 }
-export interface ResolvedSkinInfo {
-  readonly skin: Skin;
-  readonly lookFile: string | undefined;
-  readonly fonts: readonly FontPair[];
-}
-export interface VisitSample<F> {
-  readonly seenPage: Loose;
-  readonly filled: F;
-  readonly title: string | undefined;
-}
-export interface WidthSample<F> {
-  readonly wide: number;
-  readonly visits: readonly Branch<VisitSample<F>>[];
-  readonly skinsByPage: ReadonlyMap<Loose, readonly Branch<ResolvedSkinInfo>[]>;
-}
 export interface InlineWide {
   readonly head: string;
   readonly body: string;
@@ -82,79 +80,11 @@ export interface InlineWide {
 }
 export type WriteFn<F> = (filled: F, skin: Skin) => Written & { readonly views: Scrollers };
 
-function sheetRule({ rules, when }: Sheet): string {
-  if (when === undefined) {
-    return rules;
-  }
-  const query = `${when === "day" ? "not all and " : ""}(prefers-color-scheme:dark)`;
-  return `@media ${query}{\n${rules}\n}`;
-}
-export const splitCss = (
-  sheets: readonly Sheet[],
-): { readonly sizeCss: string; readonly colorCss: string } => ({
-  sizeCss: sheets
-    .filter((one) => !one.isColors)
-    .map(sheetRule)
-    .join("\n"),
-  colorCss: sheets
-    .filter((one) => Boolean(one.isColors))
-    .map(sheetRule)
-    .join("\n"),
-});
-
-export function mergedInlineSheets(
-  daySheets: readonly Sheet[],
-  nightSheets: readonly Sheet[],
-): readonly Sheet[] {
-  const dayActive = daySheets.filter((s) => s.when !== "night");
-  const nightActive = nightSheets.filter((s) => s.when !== "day");
-  const usedNight = new Set<number>();
-  const out: Sheet[] = [];
-  for (const day of dayActive) {
-    const sharedIdx = nightActive.findIndex(
-      (night, idx) =>
-        !usedNight.has(idx) &&
-        Boolean(night.isColors) === Boolean(day.isColors) &&
-        night.rules === day.rules,
-    );
-    if (sharedIdx >= 0) {
-      usedNight.add(sharedIdx);
-      out.push({ rules: day.rules, ...(day.isColors && { isColors: true }) });
-    } else {
-      out.push({ rules: day.rules, when: "day", ...(day.isColors && { isColors: true }) });
-    }
-  }
-  nightActive.forEach((night, idx) => {
-    if (!usedNight.has(idx)) {
-      out.push({ rules: night.rules, when: "night", ...(night.isColors && { isColors: true }) });
-    }
-  });
-  return out;
-}
-
 export const headWithLook = (sheets: readonly Sheet[], skin: Skin): string =>
   sheets
     .map(({ rules, when, isColors }) => sheetHtml(rules, when, isColors))
     .join("")
     .replace("<style", (style) => `${style} ${LOOK}="${lookOf(skin)}"`);
-
-export function findDefaultIn<F>(
-  data: WidthSample<F>,
-  initial: Values,
-  isDark: boolean,
-): { readonly visit: VisitSample<F>; readonly skinInfo: ResolvedSkinInfo } {
-  const v = data.visits.find((b) => matchesDefault(b.fixed, initial, isDark)) ?? data.visits[0];
-  const s =
-    v &&
-    ((data.skinsByPage.get(v.value.seenPage) ?? []).find((b) =>
-      matchesDefault(b.fixed, initial, isDark),
-    ) ??
-      (data.skinsByPage.get(v.value.seenPage) ?? [])[0]);
-  if (!v || !s) {
-    throw new Error("Missing default branch");
-  }
-  return { visit: v.value, skinInfo: s.value };
-}
 
 export function buildInlineMap<F>(
   builtWidths: readonly WidthSample<F>[],
@@ -262,25 +192,6 @@ export function selectActiveWindows<F>(
     }
   }
   return { windows, darkWindows, activeWidths };
-}
-
-export function staticPreloadsFor<F>(
-  activeWidths: readonly WidthSample<F>[],
-  day0Info: ResolvedSkinInfo,
-  unchosenDarkSplits: boolean,
-): StaticPreloads | undefined {
-  const preloadSigs = new Set<string>();
-  for (const data of activeWidths) {
-    for (const branches of data.skinsByPage.values()) {
-      for (const b of branches) {
-        preloadSigs.add(JSON.stringify([b.value.lookFile ?? "", b.value.fonts]));
-      }
-    }
-  }
-  const hasAny = Boolean(day0Info.lookFile || day0Info.fonts.length > 0);
-  return preloadSigs.size <= 1 && !unchosenDarkSplits && hasAny
-    ? { lookFile: day0Info.lookFile, fonts: day0Info.fonts.map(([, url]) => url) }
-    : undefined;
 }
 
 interface PerWideLook {
