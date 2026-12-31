@@ -68,6 +68,20 @@ always("half of a day tells code nothing, and it stays where it is", async (page
   await expectSilence(page);
 });
 
+always(
+  "whoever takes back a year that was never whole has chosen nothing",
+  async (page, browserName) => {
+    await focus(start(page));
+    await typeDay(page, browserName, "03", "12", "20");
+    await page.keyboard.press("Backspace");
+    await expectSilence(page);
+    await page.keyboard.type("2027");
+    await expectHeard(page, ["start 2027-03-12"]);
+    await page.keyboard.press("Backspace");
+    await expectHeard(page, ["start "]);
+  },
+);
+
 always("whoever goes on from the middle of a year means it", async (page, browserName) => {
   await focus(start(page));
   await typeDay(page, browserName, "03", "12", "27");
@@ -318,10 +332,14 @@ always(
     await set(page, { wrong: true });
     await expect(start(page)).toHaveAccessibleDescription("That's too early.");
     await expect(page.getByText("That's too early.")).toBeVisible();
-    await set(page, { least: undefined, most: undefined, wrong: false });
-    await expect(start(page)).not.toHaveAttribute("min");
-    // A year never gets more than four digits.
-    await expect(start(page)).toHaveAttribute("max", "9999-12-31");
+    // A year never gets more than four digits, also where code has an empty text for a day that nobody has said yet.
+    for (const none of ["", undefined]) {
+      await set(page, { least: none, most: none, wrong: false });
+      await expect(start(page)).not.toHaveAttribute("min");
+      await expect(start(page)).toHaveAttribute("max", "9999-12-31");
+      await set(page, { least: "2027-03-01", most: "2027-03-31" });
+      await expect(start(page)).toHaveAttribute("max", "2027-03-31");
+    }
   },
 );
 

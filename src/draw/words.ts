@@ -121,8 +121,11 @@ interface Meant<F extends string, H extends boolean> {
 }
 /** What can also follow a field. */
 interface Typed<F extends string, H extends boolean> {
-  /** What somebody types there: `takes("email")`. A phone shows the right keys for that, and the browser can fill it in. */
-  takes(what: Takes): Next<"field", F, H>;
+  /**
+   * What somebody types there: `takes("email")`. A phone shows the right keys for that, and the browser can fill it in. With `"files"` or
+   * `"picture"`, nobody types: they choose some, take a photo with a phone, or drop them on the field.
+   */
+  takes<const T extends Takes>(what: T): Next<"field", F | `takes ${T}`, H>;
   /** It's always so many lines high. Whatever doesn't fit rolls in it. */
   lines(count: number): Next<"field", F | "high", H>;
   /** It's one line high at first, and grows up to so many while somebody writes. */

@@ -13,6 +13,7 @@ paths:
   - "browser/aloud*"
   - "browser/choice*"
   - "browser/fields*"
+  - "browser/files*"
   - "browser/heard*"
   - "browser/larger*"
   - "browser/marks*"

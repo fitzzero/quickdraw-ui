@@ -5,7 +5,7 @@ import { isOff, type Part, rectOf } from "#engine/given";
 import { type Cell, hasOffInk, isRolling } from "#engine/page";
 import { type Pen, putSwatch, signAt } from "#engine/part";
 import type { Shapes } from "#engine/shape";
-import { type Color, SIGN, type Skin } from "#skin/skin";
+import { type Color, signFor, type Skin } from "#skin/skin";
 import { readOn, readsHint } from "#web/picked";
 import type { Pictures } from "#web/pictures";
 import type { WebRuler } from "#web/ruler";
@@ -73,9 +73,9 @@ export function fieldPen(
   return {
     write: (part, cell, ink, shapes) => {
       if (cell.look.tail > 0 && cell.picks !== "color") {
-        const { words: letters } = cell.look;
-        const spot = signAt(part, cell, pictures.wideOf(SIGN.says, letters));
-        pictures.put({ words: SIGN.says, letters, ink }, spot, shapes);
+        const [words, { words: letters }] = [signFor(cell.picks), cell.look];
+        const spot = signAt(part, cell, pictures.wideOf(words, letters));
+        pictures.put({ words, letters, ink }, spot, shapes);
       }
       if (cell.box.kind === "choice") {
         const inks = { ink, hint: hintInk(part, cell) };

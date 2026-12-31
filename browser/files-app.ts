@@ -1,0 +1,141 @@
+// The app for files.spec.ts: a page about a boat, with a photo and papers. It says to a test which files code has got, and changes what a
+// test wants to be changed.
+import {
+  button,
+  column,
+  drawing,
+  each,
+  field,
+  fill,
+  row,
+  screen,
+  text,
+  title,
+} from "@fitzzero/quickdraw-ui/draw";
+import { change } from "@fitzzero/quickdraw-ui/bones";
+import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
+import { bones, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import { write } from "@fitzzero/quickdraw-ui/twin";
+import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
+
+const Page = drawing({
+  Boat: screen({
+    "Photo label": text("A photo of your boat").for("Photo"),
+    Photo: field("Choose a picture, or drop one here").takes("picture").high(120),
+    "Photo mistake": text("That's too large.").for("Photo").onlyIn("wrong"),
+    Papers: field("Add files").takes("files"),
+    Note: field("A few words about it"),
+    Crew: column.rest.scrolls({
+      Sailor: row.many.high(56)({
+        Who: text.wide(80),
+        Pass: field("Passport").takes("picture").rest,
+      }),
+    }),
+    Row: row({ Save: button("Save").rest, More: button("More") }),
+    Ask: column.wide(300).over("Boat").at("middle")({
+      Question: title("Is it this one?"),
+      Other: field("Another one").takes("picture"),
+      Yes: button("Yes"),
+    }),
+  }),
+});
+/** Somebody has changed the drawing while its page is open: a picture has become any file, and a field for words takes pictures. */
+const { tree: Changed } = change(Page, [
+  { do: "set", box: "Boat.Photo", facts: { takes: "files" } },
+  { do: "set", box: "Boat.Note", facts: { takes: "picture" } },
+]) as unknown as { readonly tree: typeof Page };
+
+export interface State {
+  readonly crew: readonly string[];
+  readonly note: string;
+  /** Papers can be several at once, and a photo is only one. */
+  readonly several: boolean;
+  /** What stands in the field for papers in the place of the words that the drawing has. */
+  readonly asks?: string | undefined;
+  readonly wrong: boolean;
+  /** Nobody can give any files now. */
+  readonly isOff: boolean;
+  /** The question on top of the page, which comes by itself after each photo when `isAsking`. */
+  readonly isOpen: boolean;
+  readonly isAsking: boolean;
+  /** The page has the other drawing. */
+  readonly isChanged: boolean;
+}
+export interface App {
+  readonly set: Setter<State>;
+  /** Which files code has got since the last time that somebody asked, and what is in them: `photo a.png (hello)`. */
+  readonly heard: () => Promise<readonly string[]>;
+  readonly setPlain: (isPlain: boolean) => void;
+  /** One of the garden, or "bones". */
+  readonly wear: (look: string) => Promise<void>;
+  /** The script comes to a page that a build has written. */
+  readonly play: () => void;
+}
+/** What a test says before the page is there. `isAhead`: a build has written it, and its script takes a while. */
+export interface Given {
+  readonly start?: Partial<State>;
+  readonly isAhead?: boolean;
+}
+
+const given = window as Given;
+const heard: Promise<string>[] = [];
+const hear = async (who: string, files: readonly File[]): Promise<string> => {
+  const all = files.map(async (file) => `${file.name} (${await file.text()})`);
+  return `${who} ${(await Promise.all(all)).join(", ")}`;
+};
+const START: State = {
+  ...{ crew: [], note: "", several: true, wrong: false, isOff: false },
+  ...{ isOpen: false, isAsking: false, isChanged: false },
+};
+const boat: Screen<State> = {
+  start: () => ({ ...START, ...given.start }),
+  show: ({ crew, note, several, asks, wrong, isOff, isOpen, isAsking, isChanged }, set) => {
+    app.set = set;
+    const got = (who: string) =>
+      isOff ? null : (files: readonly File[]) => void heard.push(hear(who, files));
+    const photo = (files: readonly File[]): void => {
+      got("photo")?.(files);
+      set(() => ({ isOpen: isAsking }));
+    };
+    const close = (): void => set(() => ({ isOpen: false }));
+    const noted = { value: note, onType: (words: string) => set(() => ({ note: words })) };
+    return fill(isChanged ? Changed : Page, "Boat", {
+      Photo: { onFiles: isOff ? null : photo, wrong },
+      Papers: { onFiles: got("papers"), several, ...(asks && { says: asks }) },
+      // In the other drawing, it's one for files.
+      Note: { ...noted, ...{ onFiles: got("note") } },
+      Sailor: each(crew, (who: string) => ({ Who: who, Pass: { onFiles: got(who) } }), isOff),
+      Save: () => void heard.push(Promise.resolve("save")),
+      More: () => set(() => ({ isOpen: true })),
+      Ask: isOpen ? { Other: { onFiles: got("other") }, Yes: close, onClose: close } : null,
+    });
+  },
+};
+
+const root = document.getElementById("app") as HTMLElement;
+const skin = withoutNames(bones);
+let playing: Playing | undefined;
+const app: { -readonly [K in keyof App]: App[K] } = {
+  set: () => undefined,
+  heard: () => Promise.all(heard.splice(0)),
+  setPlain: (isPlain) => playing?.setPlain(isPlain),
+  wear: async (look) => {
+    const { default: next } = (await import(`../garden/${look}.ts`)) as { default: Skin };
+    playing?.wear(next);
+  },
+  play: () => {
+    playing = play(root, boat, { skin, isPlain: root.hasAttribute("data-plain") });
+  },
+};
+Object.assign(window, { app });
+if (given.isAhead) {
+  const { head, body } = write(
+    boat.show(boat.start(), () => undefined),
+    skin,
+  );
+  document.head.insertAdjacentHTML("beforeend", head);
+  root.className = "qd";
+  root.innerHTML = body;
+} else {
+  app.play();
+}

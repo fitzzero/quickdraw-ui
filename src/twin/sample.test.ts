@@ -6,6 +6,7 @@ import {
   column,
   drawing,
   field,
+  type Files,
   row,
   same,
   screen,
@@ -113,6 +114,22 @@ it("lets somebody type into a field, although no code is behind it", () => {
   expect(Rename.value).toBe("");
   Rename.onType("Bakery");
   expect(Rename.value).toBe("Bakery");
+});
+
+it("lets somebody give files, although nobody gets them, and shows nothing of them", () => {
+  const boat = drawing({
+    Boat: screen({
+      Photo: field("Photo").takes("picture"),
+      Papers: field("Papers").takes("files"),
+      Dead: field("Dead").takes("files").disabled,
+    }),
+  });
+  const { Photo, Papers, Dead } = sample(boat, "Boat") as Record<string, Files>;
+  // While no code says how many there can be, a picture is one.
+  expect([Photo?.several, Papers?.several]).toEqual([false, true]);
+  expect([Photo, Papers].map((one) => one?.onFiles?.([]))).toEqual([undefined, undefined]);
+  expect(Dead).toEqual({});
+  expect(sample(boat, "Boat", {}, { give: filledOf })).toEqual({ Photo: {}, Papers: {}, Dead: {} });
 });
 
 it("fills in a day, a time and a color that a browser can read, and else the name of the field", () => {

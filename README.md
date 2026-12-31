@@ -141,7 +141,7 @@ Change a word in one of these files, and the open page has it. `npx --no-install
 
 - **There is no player for iOS.** Today it runs in browsers.
 - **In [a table](docs/drawing.md#tables), no cell goes over several columns,** and nobody can pull a column wider.
-- **A field knows no file.** And [whoever chooses out of a list](docs/drawing.md#choosing) gets the one of their browser, which has no search.
+- **[Whoever chooses out of a list](docs/drawing.md#choosing) gets the one of their browser,** which has no search.
 - **Of what appears, only notes on top, what others write in a chat and what is wrong with a field are read out** to whoever can't see the page. [An app says the rest itself](docs/accessibility.md#what-you-say-yourself).
 - **A page goes from left to right,** also in a language that goes the other way.
 - **A picture from code is at most 256 pixels large.** In a larger box, one only sees its letter.

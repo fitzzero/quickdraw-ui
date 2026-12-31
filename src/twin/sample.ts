@@ -3,7 +3,7 @@
 // see: a state, or what lies on top.
 import { whole } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
-import type { Takes } from "#bones/takes";
+import { filesOf, type Takes } from "#bones/takes";
 import {
   type Box,
   examplesOf,
@@ -182,18 +182,23 @@ export function optionsFor(box: Box): readonly string[] {
 const CHOSEN: Readonly<Partial<Record<Takes, string>>> = {
   ...{ date: "2027-03-12", birthday: "1990-05-17", time: "18:30", color: "#2155c4" },
 };
-/** What fields and pictures get where they aren't empty: a field its own words, a choice its first option, and a picture that one. */
+/**
+ * What fields and pictures get where they aren't empty: a field its own words, a choice its first option, and a picture that one. A field
+ * for files always looks the same, whatever somebody has given to it.
+ */
 export const filledOf = (one: Needed): Values => {
   const { kind, takes = "name" } = one.box;
   const firstOption = optionsFor(one.box)[0] ?? OPTIONS[0] ?? "First";
   return {
-    ...(kind === "field" && { value: CHOSEN[takes] ?? saysOf(one) }),
+    ...(kind === "field" && !filesOf(takes) && { value: CHOSEN[takes] ?? saysOf(one) }),
     ...(kind === "choice" && { value: one.box.several ? [firstOption] : firstOption }),
     ...(kind === "picture" && {
       ...{ src: `data:image/svg+xml,${encodeURIComponent(HILLS)}`, says: one.entry.box.name },
     }),
   };
 };
+/** While no code says how many files somebody can give at once, "files" are several, and a picture is one. */
+export const takesSeveral = ({ takes }: Box): boolean => filesOf(takes) === "any";
 const nothing = (): void => undefined;
 const unsaid = (): undefined => undefined;
 const PLAIN = {
@@ -201,6 +206,7 @@ const PLAIN = {
   to: "#",
   value: "",
   onType: nothing,
+  onFiles: nothing,
   options: OPTIONS,
   onChoose: nothing,
   on: true,
@@ -220,6 +226,9 @@ export function ownOf(one: Needed): Values {
   };
   if ("onType" in values) {
     values["onType"] = remember;
+  }
+  if ("onFiles" in values) {
+    values["several"] = takesSeveral(box);
   }
   if ("onChoose" in values) {
     const options = optionsFor(box);

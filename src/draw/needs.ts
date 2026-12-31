@@ -5,6 +5,11 @@ import type { Drawn } from "#draw/words";
 import type { Words } from "#engine/marks";
 import type { Sketch } from "#engine/sketch";
 
+declare global {
+  /** What somebody gives to a field is the browser's own. On iOS there is none, and nobody else asks what's in it. */
+  interface File {}
+}
+
 /** What happens on a press. `null` says that nothing can be pressed now. */
 export type Press = (() => void) | null;
 /** Whatever lies over something can be closed: by Escape, by the back button, or by a press beside it. */
@@ -66,6 +71,17 @@ export interface Field extends Faulty {
    */
   readonly least?: string | number | undefined;
   readonly most?: string | number | undefined;
+}
+/** What a field gets that takes files or a picture. */
+export interface Files extends Faulty {
+  /**
+   * Somebody has chosen these, taken a photo with their phone, or dropped them there. The field goes on showing its own words, so what
+   * becomes of them the app says. For a picture, it's only pictures, whatever somebody drops. `null` says that nobody can give any now.
+   */
+  readonly onFiles: ((files: readonly File[]) => void) | null;
+  /** More than one can come at once. Without this, it's only the first. */
+  readonly several?: boolean;
+  readonly says?: string;
 }
 /** One of those that somebody can choose. A text or a number is its own words. */
 export type Option = string | number | { readonly id: string | number; readonly says: string };
@@ -150,7 +166,11 @@ type UsedOf<K extends keyof Used, F> = K extends "choice"
   ? Has<F, "several"> extends true
     ? ChoiceSeveral
     : Choice
-  : Used[K];
+  : K extends "field"
+    ? Has<F, "takes files" | "takes picture"> extends true
+      ? Files
+      : Field
+    : Used[K];
 /**
  * The words, when the drawing leaves them to the code. In what one only reads, some of them can stand out. That stands there as
  * `string | Words` and has no name of its own, because the compiler would say that one instead of what somebody can give.

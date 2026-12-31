@@ -7,7 +7,7 @@ import { hasLabel, heardName, isMute, isToldInside, isUnit } from "#engine/heard
 import { canSort, type Cell, hasCheck, isLifted } from "#engine/page";
 import { sketchOf } from "#engine/sketch";
 import { tableKit } from "#engine/table-kit";
-import { fieldNow, idIn, meantFor, toldBy, wrongIn } from "#twin/field";
+import { fieldNow, idIn, isPressed, meantFor, toldBy, wrongIn } from "#twin/field";
 import { chosenOf, SORTED } from "#twin/lists";
 
 /** By their names. `undefined` means that an element doesn't have this one. */
@@ -94,8 +94,8 @@ function lineOf(part: Part, cell: Cell): string | undefined {
   return (cell.upTo === undefined ? hint : hint.replaceAll(/\s+/g, " ")) || undefined;
 }
 /**
- * What a field asks for. The browser's own elements for a day, a time and a color show no such words. So those lie on them (picked.ts), and
- * whoever listens hears them beside the name for as long as nothing is chosen.
+ * What a field asks for. The browser's own elements for a day, a time, a color and files show no such words. So those lie on them (picked.ts),
+ * and whoever listens hears them beside the name for as long as nothing is chosen.
  */
 function askOf(part: Part, cell: Cell, name: string | undefined): Attributes {
   const hint = lineOf(part, cell);
@@ -118,8 +118,7 @@ function usedOf(part: Part, cell: Cell, name: string | undefined): Attributes {
     case "field":
       return {
         ...{ ...askOf(part, cell, name), "aria-label": name, ...fieldNow(part, cell) },
-        // A color in HTML knows no way to wait. Nobody has a cursor in there either.
-        ...(onType === null && cell.picks !== "color" ? WAITING : { ...TYPING, disabled }),
+        ...(onType === null && !isPressed(cell.picks) ? WAITING : { ...TYPING, disabled }),
       };
     case "choice":
       return { ...wrongIn(given), disabled };

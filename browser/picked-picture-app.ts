@@ -1,5 +1,5 @@
-// The app for picked-picture.spec.ts: days, times and colors in every state and size, in the bones and in every look of the garden. A field
-// and a choice stand beside them, because they look like the one and have the sign of the other.
+// The app for picked-picture.spec.ts: days, times, colors and fields for files in every state and size, in the bones and in every look of the
+// garden. A field and a choice stand beside them, because they look like the one and have the sign of the other.
 import {
   choice,
   column,
@@ -33,6 +33,11 @@ const Page = drawing({
       High: field("High").takes("time").high(72),
       Tint: field("Tint").takes("color").high(72).wide(170),
     }),
+    Photo: field("Choose a picture, or drop one here").takes("picture").high(120),
+    Papers: row({
+      More: field("Add files").takes("files").rest,
+      Few: field("One file").takes("files").wide(120).disabled,
+    }),
     Closed: field("Nobody can choose here").takes("birthday"),
     Never: field("Never").takes("color").disabled,
     City: field("City"),
@@ -57,6 +62,8 @@ const pageFor = ({ isWrong: wrong, isFull }: State): Filled => {
     ...{ Start: typed("2027-03-12"), From: typed("2027-09-30"), To: typed("2027-12-24") },
     ...{ At: typed("18:30"), Ink: typed("#2155c4") },
     ...{ Narrow: typed("2027-09-30"), High: typed("07:05"), Tint: typed("#ffffff") },
+    // Nobody sees in there what somebody has chosen.
+    ...{ Photo: { onFiles: nothing, wrong }, More: { onFiles: nothing, several: true, wrong } },
     Closed: { ...typed("1815-12-10"), onType: null },
     Never: { ...typed("#c43a21"), onType: null },
     City: typed("Aarhus"),

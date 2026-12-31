@@ -1,6 +1,6 @@
 // What code gave to a list of boxes: to the page, or to one row. From that follows which boxes are
 // there right now, and what they say.
-import type { Choice, Each, Field, Press, Toggle } from "#draw/needs";
+import type { Choice, Each, Field, Files, Press, Toggle } from "#draw/needs";
 import { choiceKit } from "#engine/choice-kit";
 import type { Columns } from "#engine/columns";
 import { isMarked, type OwnWords } from "#engine/marks";
@@ -259,6 +259,8 @@ export interface Hands {
   readonly shown?: boolean;
   readonly least?: Field["least"];
   readonly most?: Field["most"];
+  readonly onFiles?: Files["onFiles"];
+  readonly several?: Files["several"];
   readonly onToggle?: Toggle["onToggle"];
   readonly onClose?: Press;
 }
@@ -283,14 +285,14 @@ export function isOff({ box, needed }: Cell, given: unknown): boolean {
     return false;
   }
   // Alone, a text can also be the words that the drawing leaves out.
-  const { onPress, to, onType, onToggle, onChoose } =
+  const { onPress, to, onType, onToggle, onChoose, onFiles } =
     needed?.own[0] === "says" && !isObject(given) ? {} : handsOf(given);
-  const isByCode = [onPress, onType, onToggle, onChoose].includes(null);
+  const all = [onPress, onType, onToggle, onChoose, onFiles];
   // On a board, there's no code that could give any.
   const isEmpty =
     box.kind === "choice" && needed !== undefined && !choiceKit().options?.hasOptions(given);
-  const isLeft = box.disabled === true && !(onPress ?? to ?? onType ?? onToggle ?? onChoose);
-  return isByCode || isEmpty || isLeft;
+  const isLeft = box.disabled === true && !to && !all.some(Boolean);
+  return all.includes(null) || isEmpty || isLeft;
 }
 /** Whether something is wrong with what somebody has typed there, or with how a switch stands. Words that say nothing are none. */
 export function isWrong(given: unknown): boolean {
@@ -300,8 +302,11 @@ export function isWrong(given: unknown): boolean {
 /** Whether a switch is on, or a button or a link the one that somebody has chosen. Code counts more than the drawing. */
 export const isOn = ({ box }: Cell, given: unknown): boolean =>
   (handsOf(given).on ?? box.on) === true;
-/** What stands in a field. One line has no other one below it, and a browser leaves out whatever ends one by itself. */
+/**
+ * What stands in a field. One line has no other one below it, and a browser leaves out whatever ends one by itself. And where somebody gives
+ * files, nothing ever stands.
+ */
 export function typedIn(cell: Cell, given: unknown): string {
-  const value = (handsOf(given).value ?? "") as string;
+  const value = (cell.picks === "file" ? "" : (handsOf(given).value ?? "")) as string;
   return isRolling(cell) ? value.replaceAll(/\r\n?/g, "\n") : value.replaceAll(/[\r\n]/g, "");
 }
