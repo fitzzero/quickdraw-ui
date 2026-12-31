@@ -47,7 +47,7 @@ function startWord(box: Box, way: "row" | "column" | undefined, shorten: Shorten
   if (box.kind === undefined) {
     return say(box.table ? "table" : (way ?? "box"));
   }
-  return say(box.kind, box.words);
+  return say(box.kind, box.words, ...(box.moreWords ?? []));
 }
 
 function wayWord(box: Box, way: "row" | "column" | undefined): Word[] {
@@ -59,7 +59,7 @@ function wayWord(box: Box, way: "row" | "column" | undefined): Word[] {
 }
 
 function chainOf(box: Box, shorten: Shorten): Word[] {
-  const way = box.row ? "row" : box.inside?.length ? "column" : undefined;
+  const way = box.row ? "row" : box.column || box.inside?.length ? "column" : undefined;
   const { near = [], turned } = box;
   const over = box.over === undefined ? undefined : shorten(box.over);
   const field = box.for === undefined ? undefined : shorten(box.for, false, box);
@@ -69,6 +69,7 @@ function chainOf(box: Box, shorten: Shorten): Word[] {
     ...fact(field, "for"),
     ...fact(box.takes, "takes"),
     ...wayWord(box, way),
+    ...flag(box.several, "several"),
     ...flag(box.rest, "rest"),
     ...flag(box.many, "many"),
     ...flag(box.scrolls, box.scrolls === true ? "scrolls" : "scrollsFromTheEnd"),

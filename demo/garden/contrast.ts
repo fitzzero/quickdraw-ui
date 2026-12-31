@@ -1,7 +1,7 @@
 // How easy the words of the page are to read right now, and how well one sees its switches. It takes a picture without
 // words, looks at every pixel behind each of them, and the worst one counts. So shadows, light and everything see-through
 // are in there as well.
-import { SWITCH } from "#skin/skin";
+import { RADIO, SWITCH, TICK } from "#skin/skin";
 import type { FieldElement } from "#web/focus";
 
 /** A part of a line of words. */
@@ -57,7 +57,7 @@ export function showWords(): void {
 const CLEAR = "transparent!important";
 const HIDDEN =
   `#app *,#app ::before,#app ::placeholder{color:${CLEAR};-webkit-text-fill-color:${CLEAR};text-shadow:none!important;caret-color:${CLEAR}}` +
-  `#app :focus-visible{outline-color:${CLEAR}}`;
+  `#app :focus-visible,#app label:has(>.e:focus-visible){outline-color:${CLEAR}}`;
 function newSheet(rules: string, media = ""): HTMLStyleElement {
   const sheet = document.createElement("style");
   sheet.media = media;
@@ -85,7 +85,9 @@ function* textsIn(root: HTMLElement): Generator<Text> {
 }
 /** What stands in a field, or its hint. Nobody tells where that is exactly. */
 function* fieldsIn(root: HTMLElement): Generator<Text> {
-  for (const field of root.querySelectorAll<FieldElement>("input,textarea")) {
+  for (const field of root.querySelectorAll<FieldElement>(
+    "input:not([type=radio],[type=checkbox]),textarea",
+  )) {
     if (field.checkVisibility()) {
       const { left, top, right, height } = field.getBoundingClientRect();
       const { paddingLeft, paddingTop, lineHeight } = getComputedStyle(field);
@@ -199,7 +201,7 @@ export async function switchesIn(root: HTMLElement, picture: string): Promise<re
   const at = (x: number, y: number): number =>
     pixels[Math.floor(y * scale) * width + Math.floor(x * scale)] ?? 0;
   const all = [...root.querySelectorAll("[role=switch]:enabled")];
-  return all
+  const toggles = all
     .filter((one) => one.checkVisibility())
     .map((one) => {
       const { left, top, height } = one.getBoundingClientRect();
@@ -213,6 +215,30 @@ export async function switchesIn(root: HTMLElement, picture: string): Promise<re
       const onTrack = contrastOf(inkOf(at(knob, middle)), at(empty, middle));
       return { id: one.className, ...(onTrack.by < best.by ? onTrack : best) };
     });
+  const signs = [...root.querySelectorAll<HTMLLabelElement>("label:has(>.e:enabled)")]
+    .filter((one) => one.checkVisibility() && getComputedStyle(one, "::before").content !== "none")
+    .map((one) => {
+      const input = one.querySelector<HTMLInputElement>(":scope>.e");
+      const { left, top, height } = one.getBoundingClientRect();
+      const padX = Number.parseFloat(getComputedStyle(one, "::before").left) || 0;
+      const size = input?.type === "radio" ? RADIO.size : TICK.size;
+      const [cx, middle, half] = [left + padX + size / 2, top + height / 2, size / 2];
+      const page = at(cx, middle - half - ABOVE);
+      const ring = Array.from({ length: 7 }, (_, k) => at(cx, middle - half + k));
+      const best = ring
+        .map((color) => contrastOf(inkOf(color), page))
+        .reduce((most, next) => (next.by > most.by ? next : most));
+      if (!input?.checked) {
+        return { id: one.className, ...best };
+      }
+      const mark =
+        input.type === "radio"
+          ? at(cx, middle)
+          : at(left + padX + size * 0.6, middle - half + size * 0.515);
+      const onSign = contrastOf(inkOf(mark), at(cx, middle - 5.5));
+      return { id: one.className, ...(onSign.by < best.by ? onSign : best) };
+    });
+  return [...toggles, ...signs];
 }
 const inkOf = (pixel: number): readonly number[] => [
   ...[pixel & 255, (pixel >> 8) & 255, (pixel >> 16) & 255, 255],

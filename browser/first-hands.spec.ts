@@ -227,24 +227,50 @@ atEachSize((before) => {
     const cooks = (day: string): Locator => slow.row(day).getByRole("button", { name: "Cook" });
     const wish = (day: string): Locator => slow.row(day).getByRole("textbox");
     const meal = (day: string): Locator => slow.row(day).getByRole("combobox");
+    const keep = (day: string): Locator => slow.row(day).getByRole("checkbox", { name: "Pack" });
     await before(slow, "/days", async () => {
       // In the HTML, it's still the first day of the week.
       await cooks("Monday").click();
       await cooks("Tuesday").click();
       await wish("Monday").pressSequentially("Pie");
       await meal("Monday").selectOption("Cake");
+      await keep("Monday").click();
     });
     expect(await slow.rows()).toEqual(["Tuesday Cook", "Wednesday Cook"]);
     await expect(slow.text("Nobody cooks")).toBeVisible();
     await expect(wish("Tuesday")).toHaveValue("");
     expect(await chosen(meal("Tuesday"))).toBe("Any meal");
+    await expect(keep("Tuesday")).not.toBeChecked();
     // From here on, it's about this day.
     await cooks("Tuesday").click();
     await expect(slow.text("Nobody cooks")).toHaveCount(0);
     await wish("Tuesday").fill("Pie");
     await meal("Tuesday").selectOption("Cake");
+    await keep("Tuesday").click();
     await expect(wish("Tuesday")).toHaveValue("Pie");
     expect(await chosen(meal("Tuesday"))).toBe("Cake");
+    await expect(keep("Tuesday")).toBeChecked();
+  });
+  test("ticks and open choices that they turn before the script count once, by hand and Space", async ({
+    page,
+    slow,
+  }) => {
+    const cold = page.getByRole("radio", { name: "Cold" });
+    const bread = page.getByRole("checkbox", { name: "Bread" });
+    const herb = page.getByRole("checkbox", { name: "Herb" });
+    const packed = page.getByRole("checkbox", { name: "Take it home" });
+    await before(slow, "/about", async () => {
+      await cold.click();
+      await bread.click();
+      await focus(herb);
+      await page.keyboard.press("Space");
+      await packed.click();
+    });
+    await expect(cold).toBeChecked();
+    await expect(bread).toBeChecked();
+    await expect(herb).toBeChecked();
+    await expect(packed).toBeChecked();
+    await expect(slow.text("Cold:Bread+Herb:packed")).toBeVisible();
   });
 });
 

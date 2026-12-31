@@ -6,6 +6,7 @@ import type { Point, Touched } from "#web/dressed";
 import {
   type FieldElement,
   fieldIn,
+  isCheck,
   isField,
   isList,
   isMarked,
@@ -75,7 +76,7 @@ const far = ([x, y]: Point, [left, top]: Point): number => Math.hypot(x - left, 
 /** What a press on this element holds down. In a field, that's nothing. */
 function heldBy(element: Element | undefined): Element | undefined {
   const used = usedAt(element);
-  return used?.matches(PRESSED) ? used : undefined;
+  return used && (used.matches(PRESSED) || isCheck(used)) ? used : undefined;
 }
 /** What somebody presses by its label, with a press on this element. The browser itself presses that right after. */
 function labelledBy(element: Element): Element | undefined {
@@ -130,6 +131,7 @@ export class Hands {
     on("input", ({ target }) => {
       this.type(target);
       this.choose(target);
+      this.turn(target);
     });
     on("keydown", (event) => this.key(event));
     on("pointerdown", (event) => {
@@ -366,7 +368,7 @@ export class Hands {
   /** What somebody has pressed looks like it, until they let go. */
   private hold(isHeld: boolean): void {
     const pressed = isHeld ? heldBy(this.down?.element) : undefined;
-    this.stage.touch({ held: this.stage.twin.boxAt(pressed) });
+    this.stage.touch({ held: pressed ? spotOf(this.stage.twin, pressed) : undefined });
     this.light(pressed);
   }
   /** A link in a text can look otherwise while a hand is on it. */
@@ -403,15 +405,18 @@ export class Hands {
       const spot = field.value === field.defaultValue ? undefined : spotOf(twin, field);
       return spot !== undefined && fields.isTyped(spot);
     };
-    const inputs = [...root.querySelectorAll<FieldElement>("input,textarea")];
+    const inputs = [...root.querySelectorAll<FieldElement>("input,textarea")].filter(isField);
     const typed = new Set<Element>(twin.isTaken ? inputs.filter(isTyped) : []);
     typed.forEach((field) => unheard.add(field));
+    const checks = fields.earlyChecks(root);
+    const toggled = new Map<Element, boolean>(checks.map((box) => [box, box.checked]));
+    checks.forEach((box) => unheard.add(box));
     // What they have seen in a list counts, and that can be another one in a moment.
     const lists = (twin.isTaken && fields.choices?.early()) || [];
     const chosen = new Map(lists.map((list) => [list as Element, fields.choices?.hear(list)]));
     const used = takeEarly(root)?.used ?? new Map<Element, boolean | undefined>();
     // A browser says nothing about a field that it fills in by itself.
-    const others = [...typed, ...lists].filter((one) => !used.has(one));
+    const others = [...typed, ...lists, ...checks].filter((one) => !used.has(one));
     const isStill = root.classList.contains("still");
     if (!isStill && others.length + used.size === 0) {
       return;
@@ -426,8 +431,8 @@ export class Hands {
         root.getBoundingClientRect();
         root.classList.remove("still");
       }
-      others.forEach((one) => this.redo(one, undefined, typed, chosen));
-      used.forEach((isByKey, one) => this.redo(one, isByKey, typed, chosen));
+      others.forEach((one) => this.redo(one, undefined, typed, chosen, toggled));
+      used.forEach((isByKey, one) => this.redo(one, isByKey, typed, chosen, toggled));
     });
   }
   /** What they have done with this one. What stands in all other fields still waits for its turn, and code takes away none of it. */
@@ -436,6 +441,7 @@ export class Hands {
     isByKey: boolean | undefined,
     typed: ReadonlySet<Element>,
     chosen: ReadonlyMap<Element, Chosen>,
+    toggled: ReadonlyMap<Element, boolean>,
   ): void {
     const { stage, tops } = this;
     const isSame = this.isAsBefore(element);
@@ -448,8 +454,15 @@ export class Hands {
       }
     } else if (chosen.has(element)) {
       this.choose(element, isSame ? chosen.get(element) : () => undefined);
+    } else if (toggled.has(element)) {
+      unheard.delete(element);
+      if (isSame) {
+        this.turn(element, toggled.get(element));
+      } else {
+        this.about(element, (spot) => stage.twin.fields.syncCheck(spot, element));
+      }
     }
-    if (isSame && isByKey !== undefined) {
+    if (isSame && isByKey !== undefined && !isCheck(element)) {
       tops.isByKey = isByKey;
       if (isField(element)) {
         this.tell(element, "onEnter");
@@ -485,6 +498,14 @@ export class Hands {
       this.use(target, tell);
       // Whoever doesn't take it over still says what was chosen before.
       this.about(target, (spot) => stage.twin.fields.write(spot));
+    }
+  }
+  /** Somebody has turned a tick, or chosen an option of an open choice. */
+  private turn(target: EventTarget | null, checked?: boolean): void {
+    if (isCheck(target)) {
+      this.tops.isByKey = this.hasKeyed;
+      this.use(target, ({ onToggle }) => onToggle?.(checked ?? target.checked));
+      this.about(target, (spot) => this.stage.twin.fields.syncCheck(spot, target));
     }
   }
   private type(target: EventTarget | null): void {

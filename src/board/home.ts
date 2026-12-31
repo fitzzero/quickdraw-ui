@@ -154,7 +154,7 @@ export function stateIn(
 }
 
 const NEVER = new Set<Kind | undefined>([
-  ...(["title", "text", "picture", "field", "choice", "toggle", "model"] as const),
+  ...(["title", "text", "picture", "field", "choice", "toggle", "tick", "model"] as const),
 ]);
 /** Whether others can stand in a box: in whatever says nothing itself. A card can be a button and hold some. */
 export function canHold({

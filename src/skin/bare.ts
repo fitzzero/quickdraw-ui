@@ -30,6 +30,7 @@ export const bare: Omit<Skin, "paper" | "dark"> = {
     // Below 16, an iPhone zooms in when somebody taps on it.
     field: { pad: [0, 12], wide: 120, high: FINGER, line, round, words: { size: 16 } },
     toggle: { pad: [3, 0], wide: 48, high: FINGER, line, round },
+    tick: { pad: [3, 0], wide: 30, high: FINGER, line, round },
     service: part,
     database: part,
     files: part,

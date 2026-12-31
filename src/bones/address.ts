@@ -1,6 +1,6 @@
 // Addresses: how a name finds its box, and how short an address can be.
 import { type Around, onPage } from "#bones/on-page";
-import { afterFew } from "#bones/remembered";
+import { afterFew, remembered } from "#bones/remembered";
 import { type Arrow, type Box, entriesOf, type Entry, type Tree } from "#bones/tree";
 
 /** Whether the box at this path is that other one, or inside it. */
@@ -36,10 +36,26 @@ function pageOf({ boxes }: Tree, path: string): Box | undefined {
   const [first] = path.split(".", 1);
   return boxes.find(({ name }) => name === first);
 }
+/** The implicit Option entry of a choice, remembered on its page so every lookup gets the same object. */
+const options = remembered((): Map<Entry, Entry> => new Map());
+function optionIn(page: Box, parent: Entry): Entry {
+  const own = options(page);
+  let found = own.get(parent);
+  if (!found) {
+    found = {
+      box: { name: "Option", kind: parent.box.several ? "tick" : "toggle", many: true },
+      path: `${parent.path}.Option`,
+      parent,
+    };
+    own.set(parent, found);
+  }
+  return found;
+}
+
 /** The box at exactly this address. A short one finds nothing here, so it can't find another box. */
 export function entryAt(tree: Tree, path: string): Entry | undefined {
   const page = pageOf(tree, path);
-  return page && onPage(page).at(path);
+  return page ? onPage(page).at(path) : undefined;
 }
 /** The box at this address and everything in it, in order. */
 export function entriesIn(tree: Tree, path: string): readonly Entry[] {
@@ -111,6 +127,45 @@ export function find(tree: Tree, address: string): Entry {
     throw new Error(found);
   }
   return found;
+}
+function optionAt(tree: Tree, path: string): Entry | undefined {
+  if (!path.endsWith(".Option")) {
+    return undefined;
+  }
+  const page = pageOf(tree, path);
+  const parent = page && onPage(page).at(around(path));
+  return page && parent?.box.kind === "choice" ? optionIn(page, parent) : undefined;
+}
+function* optionFits(tree: Tree, address: string): Generator<Entry> {
+  const outer = address.split(".");
+  if (outer.pop() !== "Option") {
+    return;
+  }
+  for (const page of tree.boxes) {
+    for (const parent of onPage(page).those(({ kind }) => kind === "choice")) {
+      if (isUnder(parent, outer)) {
+        yield optionIn(page, parent);
+      }
+    }
+  }
+}
+/** The one box an address means in a look, where `<Choice>.Option` dresses the options of a choice. */
+export function findForLook(tree: Tree, address: string): Entry {
+  const real = seek(tree, address);
+  if (typeof real !== "string" || fits(tree, address).next().done !== true) {
+    return find(tree, address);
+  }
+  const exact = optionAt(tree, address);
+  if (exact) {
+    return exact;
+  }
+  const all = [...optionFits(tree, address)];
+  const found = outerOf(all);
+  if (found) {
+    return found;
+  }
+  const paths = all.map(({ path }) => path).join(", ");
+  throw new Error(paths === "" ? real : `"${address}" fits ${all.length} boxes: ${paths}`);
 }
 
 /**

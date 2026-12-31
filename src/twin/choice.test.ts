@@ -13,6 +13,7 @@ import {
   row,
   screen,
   text,
+  tick,
 } from "#draw/index";
 import { newPart, take } from "#engine/given";
 import { prepare } from "#engine/page";
@@ -219,4 +220,73 @@ it("grows with the letters that somebody has set, before any code comes", () => 
   // Its words, and the sign beside them.
   expect(head).toMatch(/\.b2>\.in,\.b2>\.e\{font-size:1em;line-height:round\(/);
   expect(head).toMatch(/\.b2\{height:max\(50px,/);
+});
+
+it("writes native radio and checkbox groups for open choices and ticks, without <label for> on the group", () => {
+  const Form = drawing({
+    Form: screen({
+      "Size label": text("Shirt size").for("Size"),
+      Size: choice("Small", "Medium").row,
+      "Size mistake": text("Pick one").for("Size").onlyIn("wrong"),
+      Extras: choice("Bag", "Tag").several,
+      "Terms label": text("Rules").for("Terms"),
+      Terms: tick("I agree"),
+    }),
+  });
+  const { body } = write(
+    fill(Form, "Form", {
+      Size: {
+        value: "m",
+        options: [
+          { id: "s", says: "Small" },
+          { id: "m", says: "Medium" },
+        ],
+        onChoose: go,
+        wrong: true,
+      },
+      Extras: { value: ["Tag"], options: ["Bag", "Tag"], onChoose: go },
+      Terms: { on: true, onToggle: go },
+    }),
+    skin,
+  );
+  // The group label has an id for aria-labelledby, and no `for` attribute that would target Option 1.
+  expect(body).toMatch(
+    /<label class="b\d+" id="([^"]+)">Shirt size<\/label>.*aria-labelledby="\1"/,
+  );
+  expect(body).toContain('role="radiogroup"');
+  expect(body).toContain('aria-invalid="true"');
+  expect(body).toMatch(
+    /<label class="b\d+"><span class="in">Medium<\/span><input class="e" type="radio" name="[^"]+" aria-invalid="true" checked><\/label>/,
+  );
+  expect(body).toContain('role="group" aria-label="Extras"');
+  expect(body).toMatch(
+    /<label class="b\d+"><span class="in">Tag<\/span><input class="e" type="checkbox" checked><\/label>/,
+  );
+  // A tick's external label still uses `<label for>` to toggle its checkbox.
+  expect(body).toMatch(/<label class="b\d+" id="[^"]+" for="([^"]+)">Rules<\/label>.*id="\1"/);
+});
+
+it("treats several words on a closed choice as example options, not as its hint or aria-label", () => {
+  const Closed = drawing({
+    Closed: screen({
+      Size: choice("Small", "Medium", "Large"),
+      "Fit label": text("Shirt fit").for("Choice 2"),
+      "Choice 2": choice("Slim", "Wide"),
+    }),
+  });
+  const { body } = write(
+    fill(Closed, "Closed", {
+      Size: { value: null, options: ["Small", "Medium", "Large"], onChoose: go },
+      "Choice 2": { value: null, options: ["Slim", "Wide"], onChoose: go },
+    }),
+    skin,
+  );
+  // Unlabelled `Size` uses its box name for both aria-label and empty placeholder, never "Small".
+  expect(body).toContain(
+    ` aria-label="Size">${hint("Size")}<option value="1">Small</option><option value="2">Medium</option><option value="3">Large</option>`,
+  );
+  // Labelled `Choice 2` has an empty placeholder instead of repeating "Slim".
+  expect(body).toContain(
+    `>${hint("")}<option value="1">Slim</option><option value="2">Wide</option>`,
+  );
 });

@@ -83,7 +83,7 @@ export function aboutAll(all: readonly One[]): AboutAll | undefined {
 }
 /** Whatever of one can be on or off. Whether its words are only an example stands beside those in the editor of one. */
 const switchesOf = ({ example, flags, isSpoken }: About): readonly Flagged[] =>
-  isSpoken ? [example, ...flags] : flags;
+  isSpoken && example ? [example, ...flags] : flags;
 function sizeOf(each: readonly About[], way: 0 | 1): AllSized {
   const all = each.map(({ sizes }) => sizes[way]);
   const [first = { now: 0, by: "number", could: [] } satisfies Sized] = all;

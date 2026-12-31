@@ -20,6 +20,7 @@ export function manyBehind(ink: Ink): NonNullable<Pen["behind"]> {
     write: (...line) => ink.write(...line),
     isDotted: (cell) => ink.isDotted(cell),
     slab: (...box) => ink.slab(...box),
+    rows: (part, cell) => ink.rows(part, cell),
     // It says what the first one is. Nobody has to read that three times.
     name: nothing,
   };

@@ -130,6 +130,12 @@ export const COLUMN = "Column";
  */
 export const isUndrawn = ({ name, kind, many, over, same }: Box): boolean =>
   !(kind ?? many ?? over ?? same) && /^(Row|Column)( \d+)?$/.test(name);
+/** Whether a name only says what a box is, and not what it's for. A board gives such a name to each new box. */
+export const isPlainName = (name: string): boolean =>
+  name === "" ||
+  /^(box|row|column|table|screen|button|link|text|title|picture|image|icon|field|choice|toggle|switch|tick|model)( ?\d+)?$/i.test(
+    name,
+  );
 /** Whether two pages are the same one for two devices, such as "Sign in" and "Sign in phone": one more word says which. */
 export const isPair = (left: string, right: string): boolean =>
   right.startsWith(`${left} `) && /^\s*\S+\s*$/.test(right.slice(left.length + 1));

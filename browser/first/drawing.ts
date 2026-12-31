@@ -10,6 +10,7 @@ import {
   same,
   screen,
   text,
+  tick,
   title,
   toggle,
 } from "@fitzzero/quickdraw-ui/draw";
@@ -77,9 +78,18 @@ export default drawing({
         For: text("Monday").example,
         What: field("A wish"),
         Meal: choice("Any meal"),
+        Keep: tick("Pack"),
       }),
     }),
   }),
-  "About us": screen({ Bar: same("Bar"), Hungry: title("We are hungry").example }),
+  "About us": screen({
+    Bar: same("Bar"),
+    Hungry: title("We are hungry").example,
+    Serve: choice("Warm", "Cold").row,
+    Extra: choice("Bread", "Herb").row.several,
+    Packed: tick("Take it home"),
+    Chosen: text("Warm").example,
+  }),
+  "A cook": screen({ Bar: same("Bar"), Hungry: title("We are hungry").example }),
   "Not found": screen({ Bar: same("Bar"), Sorry: title("There is nothing here") }),
 });

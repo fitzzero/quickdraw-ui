@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { entryAt, find, insideOf, partOf, short } from "#bones/address";
+import { entryAt, find, findForLook, insideOf, partOf, short } from "#bones/address";
 import { type Box, entries, type Tree } from "#bones/tree";
 
 const box = (name: string, ...inside: readonly Box[]): Box => ({ name, inside });
@@ -90,4 +90,42 @@ it("follows a part that repeats another part", () => {
   expect(partOf(tree, drawer)).toBe(list);
   expect(insideOf(tree, drawer)).toBe(list.inside);
   expect(partOf(tree, list)).toBe(list);
+});
+
+it("finds the implicit Option box of a choice only for a look, and never hides a real Option box", () => {
+  const booking: Tree = {
+    boxes: [
+      {
+        name: "Booking",
+        kind: "screen",
+        inside: [
+          { name: "Size", kind: "choice", row: true },
+          { name: "Extras", kind: "choice", several: true },
+        ],
+      },
+    ],
+    arrows: [],
+  };
+  expect(findForLook(booking, "Size.Option").path).toBe("Booking.Size.Option");
+  expect(findForLook(booking, "Booking.Size.Option").box.kind).toBe("toggle");
+  expect(findForLook(booking, "Extras.Option").box.kind).toBe("tick");
+  expect(findForLook(booking, "Booking.Size.Option")).toBe(findForLook(booking, "Size.Option"));
+  expect(() => findForLook(booking, "Option")).toThrow(
+    '"Option" fits 2 boxes: Booking.Size.Option, Booking.Extras.Option',
+  );
+  // In the drawing itself, no choice has a box inside it.
+  expect(entryAt(booking, "Booking.Size.Option")).toBeUndefined();
+  expect(() => find(booking, "Size.Option")).toThrow('no box is called "Size.Option"');
+
+  const withRealOption: Tree = {
+    boxes: [
+      { name: "Booking", kind: "screen", inside: [{ name: "Size", kind: "choice", row: true }] },
+      { name: "Other", kind: "screen", inside: [{ name: "Option", kind: "button" }] },
+    ],
+    arrows: [],
+  };
+  expect(find(withRealOption, "Option").path).toBe("Other.Option");
+  expect(short(withRealOption, "Other.Option")).toBe("Option");
+  expect(findForLook(withRealOption, "Option").path).toBe("Other.Option");
+  expect(findForLook(withRealOption, "Size.Option").path).toBe("Booking.Size.Option");
 });

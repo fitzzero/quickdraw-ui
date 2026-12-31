@@ -336,3 +336,55 @@ it("names a table when nobody has brought along what it needs", () => {
     bringTables({ boxes });
   }
 });
+
+it("checks multi-choice values and warns when an open choice lays 40 or more options on the page", () => {
+  const Form = drawing({
+    Form: screen({
+      Open: choice("S", "M").row,
+      Closed: choice("Choose one"),
+      Extras: choice("Bag", "Tag").several,
+    }),
+  });
+  const many = Array.from({ length: 40 }, (_, k) => `Option ${k}`);
+  const run = (values: object): readonly string[] => {
+    const said: string[] = [];
+    const page = newPart(prepare(Form, "Form", bones));
+    take(page, values);
+    watcher((what) => said.push(what)).part(page);
+    return said;
+  };
+  expect(
+    run({
+      Open: { value: null, options: many.slice(0, 39), onChoose: go },
+      Closed: { value: null, options: many, onChoose: go },
+      Extras: { value: [], options: ["Bag", "Tag"], onChoose: go },
+    }),
+  ).toEqual([]);
+  expect(
+    run({
+      Open: { value: null, options: many, onChoose: go },
+      Closed: { value: null, options: many, onChoose: go },
+      Extras: { value: "Bag", options: ["Bag", "Tag"], onChoose: go },
+    }),
+  ).toEqual([
+    "Form.Open: 40 or more options open on the page are too many to take in at once. Without `row` or `column`, a `choice` opens a list on a press",
+    "Form.Extras: nobody sees what they choose, because its `value` is a string. Give it an array of option `id`s. As long as nothing is chosen, write `value: []`",
+  ]);
+  expect(
+    run({
+      Open: { value: null, options: ["S"], onChoose: go },
+      Closed: { value: null, options: ["S"], onChoose: go },
+      Extras: { value: ["Bag", "Unknown"], options: ["Bag", "Tag"], onChoose: go },
+    }),
+  ).toEqual([
+    'Form.Extras: its `value` has "Unknown", and none of its options is called that. As long as nothing is chosen, write `value: []`',
+  ]);
+  const Unnamed = drawing({ Form: screen({ "Choice 2": choice("S", "M").row }) });
+  const unnamedSaid: string[] = [];
+  const unnamedPage = newPart(prepare(Unnamed, "Form", bones));
+  take(unnamedPage, { "Choice 2": { value: null, options: ["S", "M"], onChoose: go, says: "" } });
+  watcher((what) => unnamedSaid.push(what)).part(unnamedPage);
+  expect(unnamedSaid).toEqual([
+    'Form.Choice 2: whoever can\'t see it only hears "Choice 2". Call the box by what it does, such as "Open menu"',
+  ]);
+});

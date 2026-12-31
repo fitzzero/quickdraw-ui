@@ -2,12 +2,12 @@
 // compiler refuses most of that. But a dev server asks none, and a server can send something else than its type says. Only what watches a
 // page loads this.
 import type { Needed, Own } from "#bones/needs";
-import { isMistake, isUsed } from "#bones/tree";
+import { type Box, isMistake, isOpenChoice, isUsed } from "#bones/tree";
 import { handsOf, isMarked, isObject, type Part, placeIn } from "#engine/given";
 import { choiceKit, tableKit } from "#engine/kits";
 import { isLinked } from "#engine/linked";
 import type { OwnWords } from "#engine/marks";
-import { canSort, type Cell } from "#engine/page";
+import { canSort, type Cell, isRowList } from "#engine/page";
 
 /** The words `table` and `choice` bring along what they need, and a drawing that comes as a text has none. */
 function whyLoose({ box }: Cell): string | undefined {
@@ -56,13 +56,13 @@ export function whyBlank(part: Part, cell: Cell): string | undefined {
   if (value === undefined) {
     return whyNothing(part, cell, !("screen" in list));
   }
-  if (rows) {
+  if (isRowList(cell)) {
     return Array.isArray(value) ? BARE : undefined;
   }
   const isLost = handsOf(value).sorted !== undefined && !canSort(cell);
   return (
     whyNoText(cell, needed, value) ??
-    whyNoChoice(needed, value) ??
+    whyNoChoice(cell, needed, value) ??
     whatLacks(cell, needed, value) ??
     whyUnsaid(part, cell, value) ??
     (isLost ? UNSORTED : undefined)
@@ -110,13 +110,13 @@ function whyNoText(cell: Cell, { own }: Needed, value: unknown): string | undefi
     : `nobody can type in it, because its \`value\` is ${kindOf(typed)}. Give it text, such as \`\${count}\``;
 }
 /** Why somebody can't choose there, or doesn't see what is chosen. */
-function whyNoChoice({ own }: Needed, value: unknown): string | undefined {
+function whyNoChoice({ box }: Cell, { own }: Needed, value: unknown): string | undefined {
   if (!own.includes("options") || !isObject(value)) {
     return undefined;
   }
   const { options } = value;
   if (Array.isArray(options)) {
-    return whyNoOption(options) ?? whyNotChosen(value);
+    return whyNoOption(options) ?? whyNotChosen(box, value) ?? whyTooMany(box, value);
   }
   if (options !== undefined) {
     return `there is nothing to choose from, because its \`options\` is ${kindOf(options)}. Give it an array`;
@@ -124,6 +124,13 @@ function whyNoChoice({ own }: Needed, value: unknown): string | undefined {
   return "options" in value
     ? undefined
     : "without `options`, there is nothing to choose from. As long as nobody knows them, write `options: undefined`";
+}
+const TOO_MANY_OPEN = 40;
+function whyTooMany(box: Box, given: unknown): string | undefined {
+  const count = choiceKit().options?.optionsIn(given).length ?? 0;
+  return isOpenChoice(box) && count >= TOO_MANY_OPEN
+    ? "40 or more options open on the page are too many to take in at once. Without `row` or `column`, a `choice` opens a list on a press"
+    : undefined;
 }
 /** The first one that isn't what it has to be. A server can send anything. */
 function whyNoOption(options: readonly unknown[]): string | undefined {
@@ -139,8 +146,11 @@ function whyNoOption(options: readonly unknown[]): string | undefined {
   return undefined;
 }
 /** Without any options, nobody can know whether the chosen one is among them. */
-function whyNotChosen(given: unknown): string | undefined {
+function whyNotChosen(box: Box, given: unknown): string | undefined {
   const { value }: { readonly value?: unknown } = handsOf(given);
+  if (box.several) {
+    return whyNotSeveral(value, given);
+  }
   const { options } = choiceKit();
   if (value === null || !options?.hasOptions(given) || options.chosenAt(given) >= 0) {
     return undefined;
@@ -152,8 +162,29 @@ function whyNotChosen(given: unknown): string | undefined {
     ? `without \`value\`, nobody sees what they choose. ${NONE}`
     : `nobody sees what they choose, because its \`value\` is ${kindOf(value)}. Give it the \`id\` of an option. ${NONE}`;
 }
+function whyNotSeveral(value: unknown, given: unknown): string | undefined {
+  if (value === undefined) {
+    return `without \`value\`, nobody sees what they choose. ${NONE_SEVERAL}`;
+  }
+  if (!Array.isArray(value)) {
+    return `nobody sees what they choose, because its \`value\` is ${kindOf(value)}. Give it an array of option \`id\`s. ${NONE_SEVERAL}`;
+  }
+  const { options } = choiceKit();
+  if (!options?.hasOptions(given)) {
+    return undefined;
+  }
+  const known = new Set<unknown>(options.optionsIn(given).map(({ id }) => id));
+  const unknown = value.find((one) => !known.has(one));
+  if (unknown === undefined) {
+    return undefined;
+  }
+  return typeof unknown === "string" || typeof unknown === "number"
+    ? `its \`value\` has ${JSON.stringify(unknown)}, and none of its options is called that. ${NONE_SEVERAL}`
+    : `nobody sees what they choose, because its \`value\` has ${kindOf(unknown)}. Give it option \`id\`s. ${NONE_SEVERAL}`;
+}
 const OPTION = 'Give it a text, a number, or `{ id: "s", says: "Small" }`';
 const NONE = "As long as nothing is chosen, write `value: null`";
+const NONE_SEVERAL = "As long as nothing is chosen, write `value: []`";
 /** Why nobody gets to know what is wrong with a field, although code says it. */
 function whyUnsaid({ list }: Part, { box, texts = [] }: Cell, value: unknown): string | undefined {
   const wrong: unknown = handsOf(value).wrong ?? false;

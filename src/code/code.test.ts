@@ -608,3 +608,24 @@ it("keeps typescript out of the runtime code of src/code", () => {
     }
   }
 });
+
+it("reads and writes open choices with example options and ticks byte for byte", () => {
+  const tree = drawWords.drawing({
+    Booking: drawWords.screen({
+      Size: drawWords.choice("Small", "Medium", "Large").row,
+      Extras: drawWords.choice("Breakfast", "Parking").column.several,
+      Tags: drawWords.choice.several,
+      Packed: drawWords.tick("Packed").on,
+      Locked: drawWords.tick.disabled,
+    }),
+  });
+  const code = writeCode(tree);
+  expect(code).toContain('Size: choice("Small", "Medium", "Large").row');
+  expect(code).toContain('Extras: choice("Breakfast", "Parking").column.several');
+  expect(code).toContain("Tags: choice.several");
+  expect(code).toContain('Packed: tick("Packed").on');
+  const read = readCode(ts, code);
+  expect(read.wrong).toEqual([]);
+  expect(equal(read.tree, tree)).toBe(true);
+  expect(writeCode(read.tree)).toBe(code);
+});

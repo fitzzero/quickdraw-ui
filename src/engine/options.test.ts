@@ -1,6 +1,14 @@
 // What there is to choose from, as code gives it. That can come from a server, so it can be anything.
 import { expect, it } from "vitest";
-import { chosenAt, hasOptions, optionsIn } from "#engine/options";
+import {
+  boardOptionsOf,
+  chosenAt,
+  chosenIdsIn,
+  hasOptions,
+  openRowsOf,
+  optionsIn,
+  toggledIds,
+} from "#engine/options";
 
 const given = (value: unknown, ...options: readonly unknown[]): object => ({ value, options });
 const sizes = given("m", "s", { id: "m", says: "Medium" }, 40);
@@ -55,4 +63,18 @@ it("knows whether there is anything to choose from, whatever stands there instea
   }
   expect(hasOptions(sizes)).toBe(true);
   expect(hasOptions(given(null, null, 0))).toBe(true);
+});
+
+it("keeps chosen ids in option order for multi-choice and caches open-choice rows", () => {
+  const multi = { value: [40, "s", "missing"], options: ["s", { id: "m", says: "Medium" }, 40] };
+  expect(chosenIdsIn(multi)).toEqual(["s", 40]);
+  expect(toggledIds(multi, "m")).toEqual(["s", "m", 40]);
+  expect(toggledIds(multi, "s")).toEqual([40]);
+  expect(boardOptionsOf({ words: "S", moreWords: ["M"] })).toEqual([
+    { id: 0, says: "S" },
+    { id: 1, says: "M" },
+  ]);
+  expect(boardOptionsOf({}).map(({ says }) => says)).toEqual(["First", "Second", "Third"]);
+  const box = { name: "Extras", kind: "choice" as const, several: true as const };
+  expect(openRowsOf(box, multi)).toBe(openRowsOf(box, multi));
 });

@@ -7,6 +7,7 @@ import {
   fieldIn,
   focusedIn,
   focusFirst,
+  isCheck,
   isField,
   isGone,
   isNowhere,
@@ -447,11 +448,7 @@ export class Onward {
     if (!way.some((one) => isRow(one) && !one.isConnected)) {
       return false;
     }
-    const [first] = way;
-    // A link in a text has no name of its own. So it's the first one in the same text.
-    const isInText = first !== undefined && isLink(first);
-    const box = isInText ? way.find((one) => this.stage.twin.boxAt(one)) : first;
-    const same = row?.parentElement?.querySelector(`.${box?.className}${isInText ? " a" : ""}`);
+    const same = sameInRow(this.stage.twin, row, way);
     focusFirst(outwards(same ?? row ?? home, this.root), this.tops.isByKey);
     const now = focusedIn(this.root);
     if (row) {
@@ -503,6 +500,17 @@ export class Onward {
 
 /** Whether this is on the ways out from what somebody has pressed. */
 const isOnWay = ({ ways }: Press, one: Element): boolean => ways.some((way) => way.includes(one));
+/** The same thing in another row of the same list. */
+function sameInRow(twin: Twin, row: Element | undefined, way: Way): Element | null | undefined {
+  const [first] = way;
+  // A link in a text and the check in a label have no name of their own.
+  const isInText = first !== undefined && isLink(first);
+  const isInCheck = first !== undefined && isCheck(first);
+  const box = isInText || isInCheck ? way.find((one) => twin.boxAt(one)) : first;
+  return row?.parentElement?.querySelector(
+    `.${box?.className}${isInText ? " a" : isInCheck ? ">.e" : ""}`,
+  );
+}
 /** What stands behind something that is gone, or before it, or else what is around both. From there, Tab goes on. */
 function besideOf(gone: Element, home: Element): Element {
   if (isLink(gone)) {

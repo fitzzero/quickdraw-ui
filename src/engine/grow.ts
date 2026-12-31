@@ -2,7 +2,7 @@
 // is cut off then, and nothing lies over anything: a box gets higher and wider with its words, and a row goes on in a new
 // line. What scrolls needs none of that. Both layouts read what stands here, and with usual letters there is nothing.
 import { isPicture } from "#bones/place";
-import { looksLikeField, speaks } from "#bones/tree";
+import { isOpenChoice, looksLikeField, speaks } from "#bones/tree";
 import type { Cell } from "#engine/page";
 import type { Skin } from "#skin/skin";
 
@@ -77,8 +77,8 @@ function holdBack(cells: readonly Draft[], from: number, around: Cell, most: num
  * Whether what is in a box stands in the columns of a table: in a row, or in a list there. It stays in there, however wide that
  * gets, and the table scrolls to the side.
  */
-const isLined = ({ lined, rows, column }: Cell): boolean =>
-  lined !== undefined || (rows !== undefined && column !== undefined);
+const isLined = ({ lined, rows, column, box }: Cell): boolean =>
+  lined !== undefined || (rows !== undefined && !isOpenChoice(box) && column !== undefined);
 /** What scrolls stays as high as it is, and so does a picture. A table only scrolls to the side. */
 const isStill = ({ scrolls, table, rolls, box, holds }: Cell): boolean =>
   (scrolls && !table) || rolls !== undefined || (isPicture(box.kind) && !holds);

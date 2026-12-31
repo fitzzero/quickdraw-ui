@@ -1,19 +1,16 @@
 // What somebody hears who can't see the page: what a box is called, and which boxes say nothing at all. A drawing has a name
 // for each box, and that helps where its words are only a sign, such as ☰. Every player asks here, and whatever watches a page.
+import { isPlainName } from "#bones/names";
 import { isPicture } from "#bones/place";
 import { isMistake, isUsed, looksLikeField, speaks } from "#bones/tree";
 import { handsOf, newPart, type Part, rowsOf, take } from "#engine/given";
 import { type Cell, type Cells, isLifted } from "#engine/page";
 import { sketchOf } from "#engine/sketch";
 
+export { isPlainName };
+
 /** Whether there's anything to hear in these words. Without a letter or a number, one only hears what a sign looks like. */
 export const isSpoken = (words = ""): boolean => /[\p{L}\p{N}]/u.test(words.replaceAll("ℹ", ""));
-/** Whether a name only says what a box is, and not what it's for. A board gives such a name to each new box. */
-export const isPlainName = (name: string): boolean =>
-  name === "" ||
-  /^(box|row|column|table|screen|button|link|text|title|picture|image|icon|field|choice|toggle|switch|model)( ?\d+)?$/i.test(
-    name,
-  );
 
 /** Whether a text is the label of its field: it stands before that, and it isn't there only while something is wrong. */
 export const isLabel = ({ at, field = -1, box }: Cell): boolean => at < field && !isMistake(box);

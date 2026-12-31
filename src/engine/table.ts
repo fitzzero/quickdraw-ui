@@ -8,7 +8,7 @@ import type { Draft } from "#engine/grow";
 import { hasBar } from "#engine/laying";
 import { NO_SIZE, NOTHING } from "#engine/looks";
 import { isList, type Node } from "#engine/nodes";
-import type { Book, Cell } from "#engine/page";
+import { type Book, type Cell, isRowList } from "#engine/page";
 import type { Full } from "#skin/skin";
 
 /** What all rows of a table have in common. */
@@ -242,15 +242,15 @@ export function numberColumns(kids: readonly Draft[]): void {
     let at = slots.length;
     while (
       at > 0 &&
-      !kid.rows &&
-      slots[at - 1]?.every((one) => !one.rows && isInstead(one.box, kid.box))
+      !isRowList(kid) &&
+      slots[at - 1]?.every((one) => !isRowList(one) && isInstead(one.box, kid.box))
     ) {
       at -= 1;
     }
     slots[at] = [...(slots[at] ?? []), kid];
   }
   for (const [at, own] of slots.entries()) {
-    const lists = slots.slice(0, at).flatMap(([one]) => (one?.rows ? [one.id] : []));
+    const lists = slots.slice(0, at).flatMap(([one]) => (one && isRowList(one) ? [one.id] : []));
     const place = { nth: at - lists.length, lists, isShared: own.length > 1 };
     for (const kid of own) {
       kid.column = { ...START_OF_ROW, ...kid.column, ...place };
@@ -295,7 +295,7 @@ export function* standingIn(
       ...{ ...from, at: from.isMany ? from.at : kid.at, isFirst },
       isMany: from.isMany || box.many === true,
     };
-    const hasRow = yield* rows
+    const hasRow = yield* rows && isRowList(kid)
       ? visit({
           ...own,
           cells: rows.cells,
@@ -372,7 +372,7 @@ export function lineTable(cells: readonly Cell[], table: Draft): void {
     // In a list, that goes for each of its rows.
     for (const kid of kids.flatMap((one) => [
       one,
-      ...(one.rows?.cells.slice(0, 1) ?? []),
+      ...(isRowList(one) ? (one.rows?.cells.slice(0, 1) ?? []) : []),
     ]) as Draft[]) {
       kid.column = { ...START_OF_ROW, ...kid.column, isHead };
       if (isHead) {

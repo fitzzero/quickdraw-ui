@@ -14,6 +14,7 @@ import {
   same,
   screen,
   text,
+  tick,
   title,
   toggle,
 } from "#draw/index";
@@ -313,4 +314,26 @@ it("asks for no more than one page can show, however often its parts repeat othe
   const count = countOf(needs(tree, "Part 1"));
   expect(count).toBeGreaterThan(10_000);
   expect(count).toBeLessThanOrEqual(20_001);
+});
+
+it("asks for the right values on open choices and ticks, and only for words when a name says nothing", () => {
+  const form = drawing({
+    Booking: screen({
+      Size: choice("Small", "Medium", "Large").row,
+      Extras: choice("Bag", "Tag").column.several,
+      "Choice 2": choice.row,
+      Packed: tick("Packed"),
+      "Tick 2": tick,
+      "Terms label": text("Accept terms").for("Terms"),
+      Terms: tick,
+    }),
+  });
+  expect(needs(form, "Booking").inside.map(say)).toEqual([
+    "Size(value options onChoose)",
+    "Extras(value options onChoose)",
+    "Choice 2(value options onChoose says)",
+    "Packed(on onToggle)",
+    "Tick 2(on onToggle says)",
+    "Terms(on onToggle)",
+  ]);
 });

@@ -11,7 +11,7 @@ const cook: Page<Shared, "/cook/[name]"> = {
   tab: "A cook",
   show: (now) => {
     const [name, day] = isThere ? (COOKS[now.name] as readonly string[]) : ["Somebody", "some day"];
-    return fill(Drawing, "About us", { Bar: bar(now), Hungry: `${name} cooks on ${day}` });
+    return fill(Drawing, "A cook", { Bar: bar(now), Hungry: `${name} cooks on ${day}` });
   },
 };
 export default cook;

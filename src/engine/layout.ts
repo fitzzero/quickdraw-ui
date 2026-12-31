@@ -38,6 +38,7 @@ import {
   isEntry,
   isHanging,
   isLifted,
+  isRowList,
   isScroller,
   leastOf,
   scrollsDown,
@@ -140,7 +141,7 @@ class Layout extends Widths {
       // Something scrolls in there. So it only has the room that it gets, whatever is in it.
       return Math.max(slimmest(cell, 1), cell.wants);
     }
-    const isOpen = cell.rows !== undefined || isRestDown || (isLifted(cell) && cell.holds);
+    const isOpen = isRowList(cell) || isRestDown || (isLifted(cell) && cell.holds);
     return isOpen
       ? Math.max(needed, isRestDown ? (cell.wants ?? 0) : 0)
       : cell.size[1] >= 0

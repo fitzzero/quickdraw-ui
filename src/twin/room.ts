@@ -45,7 +45,8 @@ export function placeIn(cell: Cell, around: Cell): readonly string[] {
   return [...rules, ...(tableKit().sheet?.coverOf(cell) ?? [])];
 }
 /** A browser gives a field a width of its own, which no drawing knows about. And a choice would be as wide as its widest option. */
-const isLoose = ({ box }: Cell, way: Way): boolean => looksLikeField(box.kind) && way === 0;
+const isLoose = ({ box, rows }: Cell, way: Way): boolean =>
+  !rows && looksLikeField(box.kind) && way === 0;
 
 /** `isInLines` says that the row around it goes on in a new line when it has no room left. */
 function alongRules(cell: Cell, way: Way, isInLines = false): string[] {

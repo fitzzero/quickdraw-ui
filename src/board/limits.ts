@@ -22,9 +22,17 @@ interface BoxStats {
 
 const lengthOf = (all: readonly string[]): number => all.reduce((sum, one) => sum + one.length, 0);
 /** All that a box says in letters: its name, its words, its states, and the addresses of others. */
-const lettersOf = ({ name, words = "", over = "", same = "", near = [], ...box }: Box): number => {
+const lettersOf = ({
+  name,
+  words = "",
+  moreWords = [],
+  over = "",
+  same = "",
+  near = [],
+  ...box
+}: Box): number => {
   const to = [over, same, box.for ?? "", ...near.map((one) => one.to)];
-  return lengthOf([name, words, ...to, ...saidStates(box)]);
+  return lengthOf([name, words, ...moreWords, ...to, ...saidStates(box)]);
 };
 
 const byBox = new WeakMap<Box, BoxStats>();

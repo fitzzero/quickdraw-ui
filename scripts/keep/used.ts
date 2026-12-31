@@ -356,4 +356,28 @@ export const USED: readonly Drawn[] = [
       { do: "set", box: "Join.The country", facts: { kind: "choice" }, not: ["takes"] },
     ],
   },
+  {
+    // A few answers open on the page, one or several of them, and a tick.
+    ...{ since: "5", id: "e4", by: eve },
+    changes: [
+      {
+        do: "set",
+        box: "Join.Size",
+        facts: { words: "Small", moreWords: ["Medium", "Large"], row: true },
+      },
+      put(
+        "Join",
+        box("Extras", {
+          ...{ kind: "choice", words: "Bag", moreWords: ["Tag"], column: true, several: true },
+        }),
+      ),
+      put("Join", box("Packed", { kind: "tick", words: "Packed", on: true })),
+      {
+        do: "set",
+        box: "Join.The country",
+        facts: {},
+        not: ["moreWords", "column", "several"],
+      },
+    ],
+  },
 ];

@@ -3,21 +3,32 @@
 import { isUsed } from "#bones/tree";
 import { hasInk } from "#engine/around";
 import type { Css } from "#engine/flesh";
-import { canBePressed, type Cell, hasOffInk, isEntry, isFace, isScroller } from "#engine/page";
+import {
+  canBePressed,
+  type Cell,
+  hasCheck,
+  hasOffInk,
+  isEntry,
+  isFace,
+  isScroller,
+  isToggle,
+} from "#engine/page";
 import { canGlide, FAR, FAR_REACH, farAt, flatOf } from "#flesh/numbers";
 import { faded, seenOf } from "#skin/mix";
 import {
   type Color,
   type Full,
   type Paper,
+  RADIO,
   type Run,
   type Settled,
   type Shine,
   type States,
   SWITCH,
+  TICK,
 } from "#skin/skin";
 import { css } from "#twin/color";
-import { hintOf, ITSELF, offOf, WRONG, wrongOf } from "#twin/off";
+import { hintOf, ITSELF, offOf, wrongOf } from "#twin/off";
 import { CHOSEN, SHOWS } from "#twin/shown";
 
 const WAYS = {
@@ -75,6 +86,11 @@ const shadowsOf = ({ glow, shadow }: Settled, { thick = 0 }: Made): readonly str
 /** The edge as a shadow inside, which takes no room. */
 const lineOf = (look: Made, { edge, line = look.line }: Settled): readonly string[] =>
   line === 0 || isRun(edge) || seenOf(edge) === 0 ? [] : [`inset 0 0 0 ${px(line)} ${css(edge)}`];
+const borderOf = (look: Made, { edge, line = look.line }: Settled): readonly string[] => [
+  "box-sizing:border-box",
+  "background-clip:padding-box",
+  `border:${line === 0 || isRun(edge) || seenOf(edge) === 0 ? "0" : `${px(line)} solid ${css(edge)}`}`,
+];
 const pictureOf = (look: Made, { edge, line = look.line }: Settled): readonly string[] =>
   line > 0 && isRun(edge) ? [edgePicture(edge, { ...look, line })] : [];
 
@@ -94,20 +110,28 @@ export interface Way {
   readonly isRunning: boolean;
   /** Its edge lies over what scrolls in it, or over its picture. So another rule draws that. */
   readonly isApart: boolean;
+  /** On a sign without words inside it, a real border clips the fill cleanly at fractional places. */
+  readonly isBorder?: boolean;
   readonly hasWords: boolean;
 }
 const RUNNING = ["--qd-from", "--qd-via", "--qd-to"] as const;
 export function saysOf(state: Settled, way: Way): readonly string[] {
-  const { look, isRunning, isApart, hasWords, more } = way;
+  const { look, isRunning, isApart, isBorder, hasWords, more } = way;
   const { fill } = state;
   const [before, others] = more(way, state);
   const pictures = isApart ? [] : pictureOf(look, state);
   const run = `linear-gradient(to ${isRun(fill) ? wayOf(fill) : "bottom"},${RUNNING.map((name) => `var(${name})`).join(",")})`;
   const colors = stopsOf(fill).map((color, k) => `${RUNNING[k]}:${color}`);
-  const shadows = [...(isApart ? [] : lineOf(look, state)), ...before, ...shadowsOf(state, look)];
+  const hasBorder = isBorder === true && !isRun(state.edge);
+  const shadows = [
+    ...(isApart || hasBorder ? [] : lineOf(look, state)),
+    ...before,
+    ...shadowsOf(state, look),
+  ];
   const images = [...pictures, ...(isRunning ? [run] : [])];
   return [
     ...(isRunning ? colors : [`background-color:${css(flatOf(fill))}`]),
+    ...(hasBorder ? borderOf(look, state) : []),
     `background-image:${images.join(",") || "none"}`,
     `box-shadow:${shadows.join(",") || "none"}`,
     ...(hasWords ? [`color:${css(state.ink)}`] : []),
@@ -117,7 +141,7 @@ export function saysOf(state: Settled, way: Way): readonly string[] {
 /** How long it takes to get to a state. */
 const taking = (ms: number): string => `transition-duration:${ms}ms`;
 const glidingWith = (moves: readonly string[]): string =>
-  `transition:${["background-color", "box-shadow", "color", ...RUNNING, ...moves].join(" 1ms,")} 1ms;transition-timing-function:cubic-bezier(.333,.667,.667,1)`;
+  `transition:${["background-color", "border-color", "box-shadow", "color", ...RUNNING, ...moves].join(" 1ms,")} 1ms;transition-timing-function:cubic-bezier(.333,.667,.667,1)`;
 
 /** A state that a box can be in, and when it is. */
 interface When {
@@ -127,10 +151,12 @@ interface When {
   /** A finger is on nothing before it presses. */
   readonly needsMouse?: boolean;
 }
+const isSwitchCell = (cell: Cell): boolean => isToggle(cell) || hasCheck(cell);
+const onSelectorOf = (cell: Cell): string =>
+  isUsed(cell.box.kind) ? (hasCheck(cell) ? ":has(>.e:checked)" : ON) : CHOSEN;
 /** The states of a box beside the one that it's in most of the time. Each counts more than those before it. */
 function statesOf(cell: Cell, states: States): readonly When[] {
-  const { box, holds } = cell;
-  const isLive = isUsed(box.kind);
+  const isLive = isUsed(cell.box.kind);
   if (!isLive && !canBePressed(cell)) {
     return [];
   }
@@ -138,14 +164,15 @@ function statesOf(cell: Cell, states: States): readonly When[] {
   const [me, ms] = [isLive ? "" : "[data-press]", states.ms[1]];
   const held = `${me}:active${isLive ? "" : ITSELF}`;
   // Whoever types into a field doesn't hold it down, and nobody chooses one. A choice looks like them.
-  const [isField, isSwitch] = [isEntry(cell), box.kind === "toggle" && !holds];
+  const [isField, isSwitch] = [isEntry(cell), isSwitchCell(cell)];
+  const turned = hasCheck(cell) ? ":has(>.e:checked)" : "[aria-checked=true]";
   return [
     { is: `${me}:hover`, state: hover, needsMouse: true },
     { is: held, state: isField ? undefined : press, ms },
     { is: `${held}:hover`, state: isField ? undefined : both, ms, needsMouse: true },
-    { is: isLive ? ON : CHOSEN, state: isField ? undefined : on },
+    { is: onSelectorOf(cell), state: isField ? undefined : on },
     { is: wrongOf(cell), state: isField || isSwitch ? wrong : undefined },
-    { is: `[aria-checked=true]${WRONG}`, state: isSwitch ? wrongOn : undefined },
+    { is: `${turned}${wrongOf(cell)}`, state: isSwitch ? wrongOn : undefined },
     { is: offOf(cell), state: isLive ? off : undefined },
   ];
 }
@@ -194,28 +221,41 @@ export const flatKnob = ({ edge }: Settled): readonly string[] => [
   `background:${css(flatOf(edge))}`,
 ];
 /**
- * A switch has no box around it. What a look says about it is about its track, its knob and its words, and all three glide
- * together.
+ * A switch or a sign has no box around all of it. What a look says about it is about its outer shape, its inner mark and
+ * its words, and all of them glide together.
  */
-const switchRules = (me: string, cell: Cell, knob: Knob, gliding: string): string => {
+function markRules(
+  me: string,
+  cell: Cell,
+  round: number,
+  knob: Knob | undefined,
+  gliding: string,
+): string {
   const { look } = cell;
   const { states } = look;
   if (!states) {
     return "";
   }
-  const { rest, ms: times } = states;
+  const { rest, on, off, ms: times } = states;
   const others = statesOf(cell, states).filter(({ state }) => state !== undefined);
   const track: Way = {
-    look: { line: look.line, round: SWITCH.high / 2, states },
+    look: { line: look.line, round, states },
     isRunning: runsIn([rest, ...others.map(({ state }) => state)]),
-    ...{ isApart: false, hasWords: false, more: FLAT },
+    ...{ isApart: false, isBorder: !knob, hasWords: false, more: FLAT },
   };
-  const knobIn = knob(look);
+  const knobIn = knob?.(look);
   const all = (where: string, state: Settled, more: readonly string[] = []): string =>
     rule(`${me}${where}`, [`color:${css(state.ink)}`, ...more]) +
     rule(`${me}${where}::before`, saysOf(state, track)) +
-    rule(`${me}${where}::after`, knobIn(state));
+    (knobIn ? rule(`${me}${where}::after`, knobIn(state)) : "");
   const glides = canGlide(states);
+  const after = knobIn
+    ? ""
+    : rule(`${me}::after`, ["background-color:transparent"]) +
+      rule(`${me}:has(>.e:checked)::after`, [`background-color:${css(flatOf(on.edge))}`]) +
+      rule(`${me}:where(${offOf(cell)}):has(>.e:checked)::after`, [
+        `background-color:${css(flatOf(off.edge))}`,
+      ]);
   return [
     all("", rest, glides ? [gliding, taking(times[0])] : []),
     glides ? rule(`${me}::before,${me}::after`, ["transition:inherit"]) : "",
@@ -223,8 +263,13 @@ const switchRules = (me: string, cell: Cell, knob: Knob, gliding: string): strin
       const says = all(`:where(${is})`, state, ms === undefined ? [] : [taking(ms)]);
       return needsMouse ? `@media(hover:hover){${says}}` : says;
     }),
+    after,
   ].join("");
-};
+}
+const switchRules = (me: string, cell: Cell, knob: Knob, gliding: string): string =>
+  markRules(me, cell, SWITCH.high / 2, knob, gliding);
+const signRules = (me: string, cell: Cell, gliding: string): string =>
+  markRules(me, cell, cell.sign === "radio" ? RADIO.size / 2 : TICK.round, undefined, gliding);
 /** Only the edge of a box, over what lies in it. `isAnew` says that it had another one before. */
 const edgeOf = (look: Made, state: Settled, isAnew = false): readonly string[] => {
   const [[picture = "none"], [line = "none"]] = [pictureOf(look, state), lineOf(look, state)];
@@ -272,6 +317,7 @@ export const cssWith = (more: More, knob: Knob, moves: readonly string[] = []): 
     behind: (paper) => behindRule(paper),
     box: (me, cell) => boxRules(me, cell, more, gliding),
     toggle: (me, cell) => switchRules(me, cell, knob, gliding),
+    sign: (me, cell) => signRules(me, cell, gliding),
     before: KNOWN,
   };
 };

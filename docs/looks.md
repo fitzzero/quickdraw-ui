@@ -144,13 +144,13 @@ export const dinner = dress(Dinner, { ...evening, boxes: { Dish: { round: 16 } }
 - **`marks`** says how [some words of a text stand out](#words-that-stand-out).
 - **`behind`** is what the page lies on: a `fill`, and if you like `dots: { every: 32, size: 1, ink: 0x14281f40 }`. In `dark`, `dots` is only their color. With `far: { from: 0x5f8df52e, to: 0xb04cc824 }`, two soft lights stand far behind the page, one to the left and one to the right, as of a city at night.
 - **`paper`** has the colors that belong to no box: `ink` for words, `hint` in an empty field, also for a choice in which nothing is chosen, `ring` around what has the focus, `mark` over words that somebody marks, `shade` between a dialog and the page below it, `shadow` for all shadows, and `names` for the names of boxes. `depths` is the `fill` of boxes that say none themselves: the first color is for those right on the page, the next one for those inside of them. `depths: [0]` says that no box has one of its own. And it has [the colors for charts](#colors-for-charts).
-- **`kinds`** says how each kind of box looks: `screen`, `row`, `column`, `title`, `text`, `picture`, `button`, `link`, `field`, `choice`, `toggle`, and `box` for a plain one. Without a `choice`, it looks like your `field`.
+- **`kinds`** says how each kind of box looks: `screen`, `row`, `column`, `title`, `text`, `picture`, `button`, `link`, `field`, `choice`, `toggle`, `tick`, and `box` for a plain one. Without a `choice`, a closed one looks like your `field`, and without a `tick`, it takes its colors from `toggle`.
 - **`many`** is for one of many: each row of a list.
 - **`placed`** is for a word that [code gives a place](code.md#words-in-a-sketch), such as the name of a line in a chart. Several of them often stand right below each other, so it's small, and has no edge. It can also lie on something in a strong color, such as the roof of a tower in [a scene](scenes.md). With the color of the page as its `fill`, and `cc` at the end of that, one can still read it there.
 - **`low`** is for what holds others inside of a low row, where there's little room.
 - **`inOver`** is for what is inside of something that lies on top.
 - **`over`** is for what lies on top: a dialog, a menu, a note.
-- **`boxes`** is for a single box, by its name. When two boxes have the same one, say a bit more: `"Dinner.Dish"`.
+- **`boxes`** is for a single box, by its name. When two boxes have the same one, say a bit more: `"Dinner.Dish"`. For an [open choice](drawing.md#choosing) such as `Size`, `"Size"` dresses the group or track around the answers, and `"Size.Option"` dresses each answer—as a bar of buttons when it gives them a box (`fill`, `pad`, `round`, `line`, `middle` or `on`), or else with its circle or tick.
 - **`dark`** is [the look at night](#by-day-and-by-night).
 
 Where several of them fit a box, the one further down in this list counts, word by word. Three things are easy to miss:
@@ -204,9 +204,9 @@ const marks: WholeLook["marks"] = {
 - **`hover` is for a link that the mouse is on, or a finger:** another `ink`, a `fill`, and `under`. Nothing gets another size there.
 - **In `dark`,** it only has the colors: `ink` and `fill`, also in `hover`.
 
-### A switch
+### A switch and a tick
 
-A `toggle` has no box around it. So what a look says about its colors is about its track and its knob:
+A `toggle` and a `tick` have no box around them. What a look says about `toggle` is about its track and its knob, and `tick` uses the same colors for its square and its mark until `kinds.tick` says otherwise:
 
 ```ts
 import type { BoxLook } from "@fitzzero/quickdraw-ui/flesh";

@@ -54,10 +54,18 @@ const KINDS: readonly (Kind | undefined)[] = [
   ...(["title", "text", "text", "text", "button", "button"] as const),
   ...(["link", "field", "toggle", "picture", "service", undefined] as const),
 ];
-const SPEAKS = new Set<Kind | undefined>(["title", "text", "button", "link", "field", "toggle"]);
+const SPEAKS = new Set<Kind | undefined>([
+  "title",
+  "text",
+  "button",
+  "link",
+  "field",
+  "toggle",
+  "tick",
+]);
 /** What can be on, and what can be there without being of any use. */
-const TURNS = new Set<Kind | undefined>(["button", "link", "toggle"]);
-const USED = new Set<Kind | undefined>([...TURNS, "field"]);
+const TURNS = new Set<Kind | undefined>(["button", "link", "toggle", "tick"]);
+const USED = new Set<Kind | undefined>([...TURNS, "field", "choice"]);
 /** So many lines a field has now and then, whatever else is said about it. */
 const LINES: readonly Lines[] = [2, 4, { upTo: 3 }, { upTo: 6 }];
 /** How deep boxes stand in each other. */
@@ -128,12 +136,34 @@ class Dice {
     return { ...about, ...this.as(kind, size.high), ...words, ...on, ...disabled, ...size };
   }
   /** Some fields are a choice instead, and that has no lines. */
-  private as(kind: Kind | undefined, high: number | undefined): Pick<Facts, "kind" | "lines"> {
+  private as(
+    kind: Kind | undefined,
+    high: number | undefined,
+  ): Pick<Facts, "kind" | "lines" | "row" | "column" | "several"> {
+    if (kind === "toggle") {
+      return { kind: this.nextChoice() < 0.45 ? "tick" : "toggle" };
+    }
     if (kind !== "field") {
       return kind ? { kind } : {};
     }
     const lines = this.lines(high);
-    return this.nextChoice() < 0.4 ? { kind: "choice" } : { kind, ...lines };
+    if (this.nextChoice() >= 0.4) {
+      return { kind, ...lines };
+    }
+    const form = this.nextChoice();
+    if (form < 0.45) {
+      return { kind: "choice" };
+    }
+    if (form < 0.62) {
+      return { kind: "choice", row: true };
+    }
+    if (form < 0.78) {
+      return { kind: "choice", column: true };
+    }
+    if (form < 0.9) {
+      return { kind: "choice", column: true, several: true };
+    }
+    return { kind: "choice", row: true, several: true };
   }
   /** There is no other height beside them. */
   private lines(high: number | undefined): Pick<Facts, "lines"> {
@@ -353,9 +383,21 @@ export function randomValues(tree: Tree, screen: string, seed: number, sayIt = a
     return lines === undefined ? typed.replaceAll("\n", " ") : typed.repeat(3);
   };
   /** In one out of three choices, nothing is chosen. And now and then, there is nothing to choose from. */
-  const chosenIn = (): object => {
+  const chosenIn = (box: Box): object => {
     const at = Math.floor(nextChosen() * OPTIONS.length * 1.5);
-    return { value: OPTIONS[at]?.id ?? null, options: nextChosen() < 0.1 ? undefined : OPTIONS };
+    const options = nextChosen() < 0.1 ? undefined : OPTIONS;
+    if (box.several) {
+      const first = OPTIONS[at]?.id;
+      const second = OPTIONS[at + 1]?.id;
+      const value =
+        first === undefined
+          ? []
+          : second !== undefined && nextChosen() < 0.4
+            ? [first, second]
+            : [first];
+      return { value, options };
+    }
+    return { value: OPTIONS[at]?.id ?? null, options };
   };
   const ownOf = (name: string, box: Box): unknown => {
     if (name === "says") {
@@ -380,7 +422,7 @@ export function randomValues(tree: Tree, screen: string, seed: number, sayIt = a
     ...(others.canBeWrong && wrongIn()),
     ...sortedOf({ box, own, states, inside, ...others }),
     ...Object.fromEntries(own.map((name) => [name, ownOf(name, box)])),
-    ...(own.includes("onChoose") && chosenIn()),
+    ...(own.includes("onChoose") && chosenIn(box)),
     ...Object.fromEntries(inside.map((kid) => [kid.key, valueOf(kid)])),
     ...(states.length > 0 && { is: next() < 0.2 ? null : one(states) }),
   });

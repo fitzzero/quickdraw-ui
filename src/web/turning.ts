@@ -99,7 +99,7 @@ const isClose = (one: number, other: number): boolean => Math.abs(one - other) <
 const needsIt = (element: Element, key: string): boolean =>
   isField(element)
     ? !key.startsWith("Page") || canMove(element)
-    : isList(element) || (key === " " && element.matches("button"));
+    : isList(element) || (key === " " && element.matches("button,input"));
 /**
  * Whether a browser moves something for that: what has the focus, something around it, or the whole document. Not all of
  * them do so for a list around a field, so that one is up to us.

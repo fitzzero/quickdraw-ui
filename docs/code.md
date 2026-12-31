@@ -13,9 +13,10 @@
 | `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                                       |
 | `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                               |
 | `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`: [Fields](#fields)                                                         |
-| `choice("Choose a size")`                              | `{ value: size, options: SIZES, onChoose: (size) => ... }`: [Choices](#choices)                                                         |
-| `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`. With `onToggle: null`, nobody can turn it right now                                           |
-| A field, a choice or a toggle with something wrong     | `wrong: "That's no address"` beside the other values: [What is wrong with a field](#what-is-wrong-with-a-field)                         |
+| `choice("Choose a size")`, or `.row` / `.column`       | `{ value: size, options: SIZES, onChoose: (size) => ... }`: [Choices](#choices)                                                         |
+| `choice("Bag", "Tag").several`                         | `{ value: extras, options: EXTRAS, onChoose: (extras) => ... }`, where `value` is `readonly Id[]`                                       |
+| `toggle("Mute")`, `tick("Packed")`                     | `{ on: isMuted, onToggle: (on) => ... }`. With `onToggle: null`, nobody can turn it right now                                           |
+| A field, a choice, a toggle or a tick with a mistake   | `wrong: "That's no address"` beside the other values: [What is wrong with a field](#what-is-wrong-with-a-field)                         |
 | `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures). Or [a sketch](#what-code-draws-by-itself)                        |
 | `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                                     |
 | A button in the head of a table                        | `{ onPress: sort, sorted: "up" }`: [Tables](#tables)                                                                                    |
@@ -167,7 +168,7 @@ const Email = ({ email, hasLeft }: Form, set: Setter<Form>) => ({
 - **With `wrong: true`,** one sees the words that the drawing has.
 - **The text asks for nothing,** and it has no state. So three fields of one page are wrong one by one, and in a list each row has its own.
 - **When it's time to say it, you decide.** After `onLeave` is kinder than with the first letter, and when somebody presses "Send" it's all of them at once.
-- **A `choice` and a `toggle` take it as well,** such as for "I have read the rules".
+- **A `choice`, a `toggle` and a `tick` take it as well,** such as for "I have read the rules".
 
 ## Choices
 
@@ -193,7 +194,10 @@ const Shirt = (size: Size | null, set: Setter<{ size: Size | null }>) => ({
 - **Nobody goes back to nothing,** once something is chosen. Where they should, give them an option for it: `{ id: "none", says: "No shirt" }`.
 - **Give the same array again as long as nothing in it is different,** and another one when something is. Then a change costs no more than with fields, however many choices there are. And a list that somebody has open stays open while its options change.
 - **A page with many long lists opens as fast as one with fields.** Of more than 12 options, it has the others a moment later, and always before somebody can open the list. So a test that looks for one of them waits a moment, as `selectOption` of Playwright does by itself.
-- **`says`** stands there in the place of the words that the drawing has, and **`called`** is a name for whoever can't see it, as for a field.
+- **An open choice (`choice.row` or `choice.column`) takes the very same `{ value, options, onChoose }`.** So a desk screen can lay the answers open in a row while a phone screen keeps the closed list, and one function fills both.
+- **With `.several`, `value` is an array of chosen `id`s (`readonly Id[]`),** and `onChoose` gets the new array in the order in which the options stand in `options`, or `[]` when none is chosen.
+- **Keep an open choice to a handful of answers.** `watch` warns when an open choice is given 40 or more options, where a closed `choice` or a `many` list belongs.
+- **`says`** stands there in the place of the words that the drawing has on a closed choice, and **`called`** is a name for whoever can't see it, as for a field.
 
 | What code gives                                                             | What one sees                                                                                                                    |
 | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |

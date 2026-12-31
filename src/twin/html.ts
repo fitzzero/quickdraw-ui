@@ -4,12 +4,13 @@
 import { type Kind, looksLikeField } from "#bones/tree";
 import { hasBox } from "#engine/colors";
 import { isLabel, isPlainName, isSpoken } from "#engine/heard";
-import { type Part, typedIn } from "#engine/given";
+import { isOn, type Part, typedIn } from "#engine/given";
 import { choiceKit, tableKit } from "#engine/kits";
 import {
   canSort,
   type Cell,
   type Cells,
+  hasCheck,
   isEntry,
   isHollow,
   isLifted,
@@ -198,6 +199,9 @@ function tagOf(cell: Cell, { title, places, isRow }: Writing): string {
   if (place) {
     return place;
   }
+  if (hasCheck(cell)) {
+    return "label";
+  }
   if (!box.kind) {
     return "div";
   }
@@ -227,9 +231,25 @@ function wordsTag(cell: Cell, title: Cell | undefined, isRow: boolean): string {
   const own = isTitle(cell) ? (cell === title ? "h1" : "h2") : isRow ? "span" : "p";
   return cell.holds ? "div" : own;
 }
+function checkHtml(part: Part, cell: Cell): string {
+  const words = part.marks[cell.at]?.html ?? clean(part.words[cell.at] ?? "");
+  const isRadio = cell.isOption === true && cell.box.kind !== "tick";
+  const cut = part.key.lastIndexOf(".");
+  const groupKey = cut < 0 ? "" : part.key.slice(0, cut);
+  const own = {
+    type: isRadio ? "radio" : "checkbox",
+    name: isRadio && cell.group ? idIn({ key: groupKey }, cell.group.id) : undefined,
+    ...saidOf(part, cell),
+    checked: mark(isOn(cell, part.given[cell.at])),
+  };
+  return `<span class="in">${words}</span><input class="e"${written(own)}>`;
+}
 /** What stands in a box that holds no others. */
 function wordsIn({ part, ahead }: Writing, cell: Cell): string {
   const { kind } = cell.box;
+  if (hasCheck(cell)) {
+    return checkHtml(part, cell);
+  }
   if (isRolling(cell)) {
     const text = typedIn(cell, part.given[cell.at]);
     // A browser leaves out a first line that is empty, unless there is one more.
@@ -266,7 +286,7 @@ function wrap(cell: Cell, inside: string, more: Attributes = {}): string {
     const own = written({ class: "in", ...(cell.table && more) });
     return `<div${written(about)}><div${own}>${inside}</div></div>`;
   }
-  if (!canSort(cell) && (!cell.isShared || isEntry(cell))) {
+  if (!canSort(cell) && (!cell.isShared || isEntry(cell) || hasCheck(cell))) {
     return inside;
   }
   const tag = cell.holds ? "div" : "span";
@@ -336,8 +356,8 @@ export function labelOf({ list, words }: Part, dialog: Cell): string {
 
 function attributesOf(tag: string, part: Part, cell: Cell): Attributes {
   const { id, at, box, rows } = cell;
-  // Where a field shares the rest, the input in it says all of that. And in a choice, that's the element in which one chooses.
-  const isAround = looksLikeField(box.kind) && tag !== "input";
+  // Where a field shares the rest, the input in it says all of that. And in a choice or a tick, that's the element in which one chooses.
+  const isAround = (looksLikeField(box.kind) && tag !== "input") || hasCheck(cell);
   return {
     class: `b${id}`,
     // By this, a button names its menu.

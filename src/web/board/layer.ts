@@ -39,6 +39,7 @@ export interface AsPart {
 }
 /** How the boxes in one can follow each other. */
 const ORDERS: Readonly<Record<Order, { readonly says: string; readonly means?: string }>> = {
+  list: { says: "List", means: "Opens on a press" },
   row: { says: "Row" },
   column: { says: "Column" },
   table: { says: "Table", means: "All rows in it line up, column by column" },
@@ -196,7 +197,7 @@ export class Layer {
     }
   }
   show(all: AboutBox): void {
-    const { path, box, stands, isSpoken, order, looks, states, flags, others, lines } = all.about;
+    const { path, box, stands, isSpoken, orders, looks, states, flags, others, lines } = all.about;
     const { canTake = false, lacks = [] } = all.field ?? {};
     this.lines.name.element.setAttribute("aria-label", "Name");
     this.head(box.kind ?? "box", box.name, path);
@@ -204,7 +205,7 @@ export class Layer {
     this.only({
       ...{ "": true, kind: true, size: true, remark: true, flags: flags.length > 0 },
       ...{ part: all.part !== undefined, words: isSpoken },
-      ...{ order: order !== undefined, looks: looks !== undefined, lines: lines !== undefined },
+      ...{ order: orders.length > 0, looks: looks !== undefined, lines: lines !== undefined },
       ...{ screens: box.kind === "screen", places: stands !== undefined },
       ...{ state: states !== undefined, more: others.length > 0 },
       ...{ made: all.made !== undefined, takes: canTake, texts: lacks.length > 0 },
@@ -226,11 +227,24 @@ export class Layer {
   }
   private fill({ about, remark, part = "", field, canStand, hasOthers }: AboutBox): void {
     const { lines, ways } = this;
-    const { box, kinds, example, order, orders, looks, sizes, stands, flags, states, others } =
-      about;
+    const {
+      box,
+      kinds,
+      words,
+      wordsHint,
+      example,
+      order,
+      orders,
+      looks,
+      sizes,
+      stands,
+      flags,
+      states,
+      others,
+    } = about;
     lines.kind.show(optionsOf(kinds, ways));
-    lines.words.show(box.words ?? "", box.name);
-    lines.example.show([{ ...example, id: example.flag }]);
+    lines.words.show(words, wordsHint);
+    lines.example.show(example ? [{ ...example, id: example.flag }] : []);
     lines.order.show(orders.map((id) => ({ id, ...ORDERS[id], isOn: order === id })));
     lines.looks.show(
       (looks?.states ?? []).map((id) => ({ id, says: id, isOn: hasState(looks ?? {}, id) })),

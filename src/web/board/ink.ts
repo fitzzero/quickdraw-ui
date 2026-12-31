@@ -78,6 +78,9 @@ export class Ink implements Pen {
   isDotted({ box }: Cell): boolean {
     return box.same !== undefined;
   }
+  private goalFor(part: Part): Part {
+    return this.goal?.list === part.list ? this.goal : part;
+  }
   write(part: Part, cell: Cell, ink: Color, shapes: Shapes): void {
     const { at, look, box, place, rolls = place } = cell;
     const { kind } = box;
@@ -91,7 +94,7 @@ export class Ink implements Pen {
     }
     const { padX, tail, words: letters } = look;
     const whole: Line = { from: 0, to: words.length, wide: (part.w[at] ?? 0) - padX * 2 - tail };
-    const lines = canWrap(cell) ? this.ruler.linesOf(this.goal ?? part, at) : [whole];
+    const lines = canWrap(cell) ? this.ruler.linesOf(this.goalFor(part), at) : [whole];
     // A field shows what it asks for, and so does a choice. When nobody can use it, that's as gray as everything else.
     const color = isEntry(cell) && ink === look.ink ? this.skin.paper.hint : ink;
     for (const [k, { x, y }] of linesOn(part, cell, lines).entries()) {
@@ -112,7 +115,10 @@ export class Ink implements Pen {
     this.store.put({ words: SIGN.says, letters, ink }, spot, shapes);
   }
   slab(part: Part, cell: Cell): Rect {
-    return slabFor(part, cell, this.ruler, this.goal);
+    return slabFor(part, cell, this.ruler, this.goalFor(part));
+  }
+  rows(part: Part, cell: Cell): readonly Part[] {
+    return this.ruler.rows(this.goalFor(part), cell.at) as readonly Part[];
   }
   /** Whatever stands at the edge of a box: its name, and its states or the sign of a part that is used again. */
   name(part: Part, cell: Cell, shapes: Shapes): void {

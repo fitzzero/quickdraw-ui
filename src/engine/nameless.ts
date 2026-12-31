@@ -1,7 +1,7 @@
 // Why nobody knows what a button is for when they can't see it. A sign is called like its box, and that helps nobody either as
 // long as the box is only called "Button 2". Only what watches a page loads this.
 import { wrongWords } from "#bones/resolve";
-import { isUsed } from "#bones/tree";
+import { isOpenChoice, isUsed } from "#bones/tree";
 import { handsOf, holdsMore, type Part } from "#engine/given";
 import { hasLabel, heardName, isPlainName, isSpoken, isToldInside } from "#engine/heard";
 import type { Cell } from "#engine/page";
@@ -14,8 +14,9 @@ export function whyNameless(part: Part, cell: Cell): string | undefined {
   if (!isAsked || part.isThere[at] !== true) {
     return undefined;
   }
-  // A label says it as well, also for whoever sees the page.
-  const lacks = hasLabel(part, cell) ? undefined : wrongWords(box, part.words[at]);
+  // A label says it as well, also for whoever sees the page. An open choice shows its options instead of a hint.
+  const lacks =
+    hasLabel(part, cell) || hasOptions(box) ? undefined : wrongWords(box, part.words[at]);
   if (lacks !== undefined) {
     return lacks;
   }
@@ -29,6 +30,7 @@ export function whyNameless(part: Part, cell: Cell): string | undefined {
     ? `one sees "${words}", but it's called "${called}". Whoever speaks to their computer says what they see, so that has to be in there`
     : undefined;
 }
+const hasOptions = (box: Cell["box"]): boolean => isOpenChoice(box) || box.moreWords !== undefined;
 /** Whether something else says what it's for: a label, its own words, or those that stand in it. */
 const isTold = (part: Part, cell: Cell): boolean =>
   hasLabel(part, cell) || isSpoken(part.words[cell.at]) || (cell.holds && isToldInside(part, cell));

@@ -4,6 +4,7 @@ import { saidAs } from "#bones/names";
 import {
   type Facts,
   isSame,
+  isSwitch,
   type Kind,
   KINDS,
   packedStates,
@@ -37,7 +38,7 @@ const beside = (side: Side): readonly (readonly [says: string, means: Means])[] 
 const SIZES = ["wide", "high", "thick"] as const;
 /** These are there or not. */
 const FLAGS = [
-  ...(["row", "table", "rest", "many"] as const),
+  ...(["row", "column", "several", "table", "rest", "many"] as const),
   ...(["scrolls", "on", "disabled", "placed"] as const),
 ] as const;
 /** One of them can be there in another way as well. */
@@ -175,8 +176,14 @@ const saySize: Say = (box, short) =>
 /** Everything that a line can say about its box, always in this order. "" when it doesn't. */
 const SAYS: readonly Say[] = [
   ({ same }, short) => (same === undefined ? "" : `same as ${short(same, true)}`),
-  ({ kind, words }) =>
-    [kind ? nameOf(kind) : [], words === undefined ? [] : JSON.stringify(words)].flat().join(" "),
+  ({ kind, words, moreWords = [] }) => {
+    const first = [kind ? nameOf(kind) : [], words === undefined ? [] : JSON.stringify(words)]
+      .flat()
+      .join(" ");
+    return [first, ...moreWords.map((one) => JSON.stringify(one))]
+      .filter((one) => one !== "")
+      .join(", ");
+  },
   ({ example }) => (example ? "example" : ""),
   ({ for: field }, short) => (field === undefined ? "" : `for ${short(field, false, true)}`),
   ({ takes }) => (takes === undefined ? "" : `takes ${takes}`),
@@ -242,14 +249,15 @@ export function readPieces(
   fail: (what: string) => void,
   was: Facts = {},
 ): readonly Piece[] {
+  const isChoice = kindIn(parts, was) === "choice";
   const before = new Map<string, unknown>();
   const isOther = ([slot, value]: readonly [string, unknown]): boolean =>
     before.has(slot) && !isSame(before.get(slot), value);
   let isState = false;
   const pieces = parts.flatMap((text) => {
-    const said = readFact(text);
+    const said = readChoiceFact(text, isChoice, before) ?? readFact(text);
     isState = said ? said.onlyIn !== undefined : isState;
-    const slots = slotsOf(said ?? {});
+    const slots = slotsOf(said ?? {}, isChoice);
     if (!said || slots.some(isOther)) {
       const why = "it contradicts what this line says before";
       fail(said ? leftOut(text, why) : unknown(text, isState));
@@ -258,23 +266,64 @@ export function readPieces(
     for (const [slot, value] of slots) {
       before.set(slot, value);
     }
+    if (said.moreWords !== undefined) {
+      before.set("moreWords", said.moreWords);
+    }
     return [{ text, said }];
   });
   const { kind = was.kind } = together(pieces);
   // A switch is off, or a tab that was on. Whoever says it about something else means that it's dead.
-  const isLost = ({ text }: Piece): boolean => text === "off" && kind !== "toggle" && !was.on;
+  const isLost = ({ text }: Piece): boolean => text === "off" && !isSwitch(kind) && !was.on;
   if (pieces.some(isLost)) {
     fail(leftOut("off", "it isn't on. What is there but can't be used is `disabled`"));
   }
   return pieces.filter((one) => !isLost(one));
 }
+/** What kind the line makes of its box, before any other parts are weighed against it. */
+function kindIn(parts: readonly string[], was: Facts): Kind | undefined {
+  for (const text of parts) {
+    const said = readFact(text);
+    if (said && "kind" in said) {
+      return said.kind;
+    }
+  }
+  return was.kind;
+}
+/** On a choice, `column` opens its options downwards, and further quoted words are its other example options. */
+function readChoiceFact(
+  text: string,
+  isChoice: boolean,
+  before: ReadonlyMap<string, unknown>,
+): Said | undefined {
+  if (!isChoice) {
+    return undefined;
+  }
+  if (text === "column") {
+    return { column: true };
+  }
+  const [, word = text, quoted] = QUOTED.exec(text) ?? [];
+  if (quoted === undefined) {
+    return undefined;
+  }
+  if (!before.has("words")) {
+    const base = readFact(text);
+    return base && "words" in base ? { ...base, moreWords: undefined } : undefined;
+  }
+  if (word !== "") {
+    return undefined;
+  }
+  const prior = (before.get("moreWords") as readonly string[] | undefined) ?? [];
+  return { moreWords: [...prior, unquote(quoted)] };
+}
 /** All that is said once. Every side is a slot of its own, so a box can stand between two others. */
-const slotsOf = ({
-  near = [],
-  onlyIn,
-  ...facts
-}: Said): readonly (readonly [string, unknown])[] => [
-  ...Object.entries(facts),
+const slotsOf = (
+  { near = [], onlyIn, ...facts }: Said,
+  isChoice = false,
+): readonly (readonly [string, unknown])[] => [
+  ...Object.entries(facts).filter(([key]) => !(isChoice && key === "moreWords")),
+  ...(isChoice && (facts.row || facts.column)
+    ? [["way", facts.row ? "row" : "column"] as const]
+    : []),
   ...saidStates({ onlyIn }).map((one) => [`only in ${one}`, one] as const),
   ...near.map((one) => [one.side, one] as const),
 ];

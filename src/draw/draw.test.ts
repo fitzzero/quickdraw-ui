@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { expect, it } from "vitest";
 import { entries, type Place, PLACES, type Tree } from "#bones/tree";
 import {
+  type Address,
   box,
   button,
   choice,
@@ -19,6 +20,7 @@ import {
   service,
   table,
   text,
+  tick,
   title,
   toggle,
 } from "#draw/index";
@@ -316,4 +318,67 @@ it("says what stands there that is no box, such as a link that knows where it le
 it.each(readdirSync("drawings"))("loads drawings/%s", async (file) => {
   const { default: tree } = (await import(resolve("drawings", file))) as { default: Tree };
   expect(entries(tree).length).toBeGreaterThan(5);
+});
+
+it("draws open choices with variadic options, several, and ticks, and refuses row with column", () => {
+  const { boxes } = drawing({
+    Booking: screen({
+      Size: choice("Small", "Medium", "Large").row,
+      Extras: choice("Bag", "Tag").column.several,
+      Packed: tick("Packed").on,
+    }),
+  });
+  expect(boxes[0]?.inside).toEqual([
+    { name: "Size", kind: "choice", words: "Small", moreWords: ["Medium", "Large"], row: true },
+    {
+      name: "Extras",
+      kind: "choice",
+      words: "Bag",
+      moreWords: ["Tag"],
+      column: true,
+      several: true,
+    },
+    { name: "Packed", kind: "tick", words: "Packed", on: true },
+  ]);
+  // @ts-expect-error: a choice is either a row or a column
+  const bad = (): Tree => drawing({ Booking: screen({ Size: choice("S", "M").row.column }) });
+  expect(bad).toThrow("Booking.Size: a box is a row or a column, not both");
+});
+
+it("keeps <Choice>.Option for looks only and never collides with a real Option box", () => {
+  const withReal = drawing({
+    Booking: screen({
+      Size: choice("Small", "Medium").row,
+      Go: button("Go").to("Option"),
+    }),
+    Other: screen({ Option: text("Real option") }),
+  });
+  expect(withReal.arrows).toEqual([{ from: "Booking.Go", to: "Other.Option", does: "" }]);
+  const lookPath: Address<typeof withReal> = "Booking.Size.Option";
+  expect(lookPath).toBe("Booking.Size.Option");
+
+  const refusePointer = (build: () => Tree): void =>
+    expect(build).toThrow('no box is called "Size.Option"');
+  refusePointer(() =>
+    // @ts-expect-error: Size.Option is not a box that same() can repeat
+    drawing({ Home: screen({ Size: choice("S", "M").row, Again: same("Size.Option") }) }),
+  );
+  refusePointer(() =>
+    drawing({
+      // @ts-expect-error: Size.Option is not a field that text.for() can target
+      Home: screen({ Size: choice("S", "M").row, Label: text("Size").for("Size.Option") }),
+    }),
+  );
+  refusePointer(() =>
+    // @ts-expect-error: Size.Option is not a box that near can stand beside
+    drawing({ Home: screen({ Size: choice("S", "M").row, Tip: text("Hi").below("Size.Option") }) }),
+  );
+  refusePointer(() =>
+    // @ts-expect-error: Size.Option is not a box that over can cover
+    drawing({ Home: screen({ Size: choice("S", "M").row, Cover: column.over("Size.Option") }) }),
+  );
+  refusePointer(() =>
+    // @ts-expect-error: Size.Option is not a box that an arrow can point to
+    drawing({ Home: screen({ Size: choice("S", "M").row, Go: button("Go").to("Size.Option") }) }),
+  );
 });

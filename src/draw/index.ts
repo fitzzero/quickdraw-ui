@@ -20,6 +20,7 @@ export {
   service,
   table,
   text,
+  tick,
   title,
   toggle,
 } from "#draw/draw";
@@ -30,6 +31,7 @@ export type { Words } from "#engine/marks";
 export type {
   Button,
   Choice,
+  ChoiceSeveral,
   Each,
   Field,
   Fill,
@@ -47,6 +49,8 @@ export type {
   Drawn,
   FieldWith,
   Holder,
+  OpenChoice,
+  OpenSeveralChoice,
   Page,
   Part,
   Plain,
@@ -60,6 +64,7 @@ export type {
   SaysText,
   SaysTurned,
   SaysUsed,
+  SeveralChoice,
   EmptyScreen,
   TextWith,
   Worded,

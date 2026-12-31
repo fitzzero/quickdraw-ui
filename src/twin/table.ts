@@ -23,6 +23,7 @@ import {
   type Cells,
   isHollow,
   isLifted,
+  isRowList,
   isScroller,
   scrollsDown,
 } from "#engine/page";
@@ -66,15 +67,17 @@ function tracksBefore({ column }: Cell): string {
 }
 /** Where a box stands in its row. `around` is that row, or a list in it. */
 export function placeInRow(cell: Cell, around: Cell): readonly string[] {
-  const { column, rows, id } = cell;
-  if (around.rows) {
+  const { column, id } = cell;
+  if (isRowList(around)) {
     return [`grid-area:1/calc(2*var(${NTH},0) + 1)`];
   }
   if (column?.isShared) {
     return [];
   }
   const start = startIn(cell, around);
-  return [`grid-area:1/${start}${rows ? `/auto/span calc(2*var(${countOf(id)},1) - 1)` : ""}`];
+  return [
+    `grid-area:1/${start}${isRowList(cell) ? `/auto/span calc(2*var(${countOf(id)},1) - 1)` : ""}`,
+  ];
 }
 const startIn = (cell: Cell, { lined }: Cell): string => {
   const before = tracksBefore(cell);
@@ -256,7 +259,7 @@ export function filledBy(
   for (const [part, row] of rows) {
     for (const kid of kidsOf(part.list, row).filter(({ at }) => part.isThere[at])) {
       const start = startOf(kid, counts);
-      const own = kid.rows ? rowsAt(part, kid).length : spanOf(kid, counts);
+      const own = isRowList(kid) ? rowsAt(part, kid).length : spanOf(kid, counts);
       for (let nth = start; nth < start + own; nth++) {
         isThere[nth] = true;
       }
@@ -267,7 +270,9 @@ export function filledBy(
 function countsIn(rows: readonly Lined[], rowsAt: RowsAt): Measured["counts"] {
   const counts = new Map<number, number>();
   for (const [part, row] of rows) {
-    for (const kid of kidsOf(part.list, row).filter((one) => one.rows && part.isThere[one.at])) {
+    for (const kid of kidsOf(part.list, row).filter(
+      (one) => isRowList(one) && part.isThere[one.at],
+    )) {
       counts.set(kid.id, Math.max(counts.get(kid.id) ?? 0, rowsAt(part, kid).length));
     }
   }
@@ -315,14 +320,16 @@ function heightsIn(
   const hasRest = kids.some(({ box }) => box.rest);
   // What scrolls is as high as what is in it, so nothing in there has too little room.
   const isTight = !isScroller(around) || !scrollsDown(around);
-  const tracks = kids.map(({ at, box, shrinks, rows }) => {
+  const tracks = kids.map((kid) => {
+    const { at, box, shrinks } = kid;
     if (box.rest) {
       return "1fr";
     }
-    const count = rows ? Math.max(1, rowsAt(part, list.cells[at] as Cell).length) : 1;
+    const isList = isRowList(kid);
+    const count = isList ? Math.max(1, rowsAt(part, kid).length) : 1;
     const own = count > 1 ? `repeat(${count},${WHOLE})` : WHOLE;
     const least = shrinks && isTight ? "auto" : own;
-    return hasRest || rows || !spacers.has(at) ? least : `minmax(${least},1fr)`;
+    return hasRest || isList || !spacers.has(at) ? least : `minmax(${least},1fr)`;
   });
   return tracks.every((track) => track.endsWith(WHOLE) || track.endsWith(`${WHOLE})`))
     ? undefined

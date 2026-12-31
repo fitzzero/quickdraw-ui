@@ -3,7 +3,16 @@
 // see: a state, or what lies on top.
 import { whole } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
-import { type Box, packedStates, statesOf, statesTogether, type Tree, WRONG } from "#bones/tree";
+import {
+  type Box,
+  examplesOf,
+  isOpenChoice,
+  packedStates,
+  statesOf,
+  statesTogether,
+  type Tree,
+  WRONG,
+} from "#bones/tree";
 
 /** Something that a page can show in more than one way. */
 export interface Choice {
@@ -161,12 +170,20 @@ const HILLS =
   "<circle cx='168' cy='76' r='26' fill='#f3ead2'/><path d='M0 176 70 96l62 74 40-42 68 66v46H0z' fill='#6d8a7d'/></svg>";
 /** What there is to choose from while no code says it. */
 export const OPTIONS: readonly string[] = ["First", "Second", "Third"];
+export function optionsFor(box: Box): readonly string[] {
+  if (box.moreWords !== undefined || isOpenChoice(box)) {
+    const examples = examplesOf(box);
+    return examples.length > 0 ? examples : OPTIONS;
+  }
+  return OPTIONS;
+}
 /** What fields and pictures get where they aren't empty: a field its own words, a choice its first option, and a picture that one. */
 export const filledOf = (one: Needed): Values => {
   const { kind } = one.box;
+  const firstOption = optionsFor(one.box)[0] ?? OPTIONS[0] ?? "First";
   return {
     ...(kind === "field" && { value: saysOf(one) }),
-    ...(kind === "choice" && { value: OPTIONS[0] }),
+    ...(kind === "choice" && { value: one.box.several ? [firstOption] : firstOption }),
     ...(kind === "picture" && {
       ...{ src: `data:image/svg+xml,${encodeURIComponent(HILLS)}`, says: one.entry.box.name },
     }),
@@ -200,7 +217,10 @@ export function ownOf(one: Needed): Values {
     values["onType"] = remember;
   }
   if ("onChoose" in values) {
-    Object.assign(values, { value: null, onChoose: remember });
+    const options = optionsFor(box);
+    const first = options[0] ?? null;
+    const value = box.several ? (box.on && first !== null ? [first] : []) : box.on ? first : null;
+    Object.assign(values, { value, options, onChoose: remember });
   }
   return values;
 }

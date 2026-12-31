@@ -6,24 +6,26 @@
 // it's as big as what is inside. In a row, a button and its like stand in the middle instead, which
 // `sits` says already. A size, `rest` or a place says otherwise. The browser follows it
 // here, and the engine follows the same rule by itself.
-import { looksLikeField } from "#bones/tree";
+import { isOpenChoice, looksLikeField } from "#bones/tree";
 import { letteringOf } from "#engine/face";
 import { choiceKit, tableKit } from "#engine/kits";
 import { highWith } from "#engine/lines";
 import {
   type Cell,
   type Cells,
+  hasCheck,
   isBlock,
   isChoice,
   isFace,
   isHanging,
   isHollow,
   isRolling,
+  isRowList,
   isScroller,
   type Page,
   scrollWay,
 } from "#engine/page";
-import { type Letters, type Skin, SWITCH } from "#skin/skin";
+import { type Letters, RADIO, type Sign, type Skin, SWITCH, TICK } from "#skin/skin";
 import { standRules } from "#twin/beside";
 import { longRow, placeIn } from "#twin/room";
 import { HIGH, SHOWS } from "#twin/shown";
@@ -56,6 +58,7 @@ export function* cellsOf(
 
 /** Whether code can give a picture to one of its boxes. */
 export const hasFaces = (page: Page): boolean => [...cellsOf(page)].some(([cell]) => isFace(cell));
+const hasChecks = (page: Page): boolean => [...cellsOf(page)].some(([cell]) => hasCheck(cell));
 /** What only a choice needs in a style sheet, for a page that has one. */
 export const choicesOf = (page: Page): ReturnType<typeof choiceKit>["twin"] =>
   [...cellsOf(page)].some(([cell]) => isChoice(cell)) ? choiceKit().twin : undefined;
@@ -66,6 +69,7 @@ export const sheetOf = (all: readonly (string | undefined)[]): string =>
 export const sizes = (page: Page): string =>
   sheetOf([
     ...BASE,
+    ...(hasChecks(page) ? CHECKS : []),
     ...namesOf(page.skin),
     ...(hasFaces(page) ? FACES : []),
     ...(choicesOf(page)?.RULES ?? []),
@@ -77,6 +81,14 @@ export const sizes = (page: Page): string =>
         nameRule(`.b${cell.id}`, cell, page.skin),
     ),
   ]);
+
+const CHECKS = [
+  ".qd label>.in{display:block}",
+  ".qd label>.e{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:inherit;pointer-events:auto}",
+  ".qd label:has(>.e:focus-visible){outline:2px solid;outline-offset:2px}",
+  ".qd :is(.v,.w) label:has(>.e:focus-visible){outline-offset:-2px}",
+  ".qd label>.e:focus-visible{outline:none}",
+];
 
 const BASE = [
   // Its own layers: nothing on the page around it can come between them. And without `will-change`,
@@ -197,12 +209,16 @@ function nameRule(me: string, cell: Cell, { words, names }: Skin): string {
   return rule(`${me}::before`, [`margin:${px(top)} 0 0 ${px(8 - padX)}`]);
 }
 
+const isPlacedCell = (cell: Cell): boolean =>
+  !cell.stands && (cell.carries || isFace(cell) || hasCheck(cell));
+const extraSizesOf = (me: string, cell: Cell): string =>
+  (isFace(cell) ? faceRules(me, cell) : "") + (cell.sign ? signSizes(me, cell, cell.sign) : "");
+
 function sizesOf(cell: Cell, around: Cell | undefined): string {
   const { id, look, rows, lined } = cell;
   const me = `.b${id}`;
-  const isPlaced = cell.carries || isFace(cell);
   const place = around
-    ? [...(isPlaced ? ["position:relative"] : []), ...placeIn(cell, around)]
+    ? [...(isPlacedCell(cell) ? ["position:relative"] : []), ...placeIn(cell, around)]
     : ["position:absolute", "inset:0"];
   // The corners stand here and not among the colors, because the ring around the focus follows them.
   const outside = [...place, ...(look.round > 0 ? [`border-radius:${px(look.round)}`] : [])];
@@ -220,7 +236,49 @@ function sizesOf(cell: Cell, around: Cell | undefined): string {
   const own = isHollow(cell)
     ? hollowRules(me, cell, outside, inside)
     : rule(me, [...outside, ...inside]);
-  return own + gaps + (isFace(cell) ? faceRules(me, cell) : "");
+  return own + gaps + extraSizesOf(me, cell);
+}
+const CHECK_SVG =
+  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'>" +
+  "<path d='M4.32 9.54L7.74 12.96L13.86 5.58' fill='none' stroke='#000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>" +
+  "</svg>";
+const CHECK_MASK = `url("data:image/svg+xml,${CHECK_SVG.replace(/[<>#]/g, encodeURIComponent)}") center/100% 100% no-repeat`;
+function signSizes(me: string, { look: { padX } }: Cell, sign: Sign): string {
+  if (sign === "radio") {
+    const inset = (RADIO.size - RADIO.dot) / 2;
+    return (
+      rule(`${me}::before`, [
+        'content:""',
+        "position:absolute",
+        `left:${px(padX)}`,
+        `top:calc(50% - ${px(RADIO.size / 2)})`,
+        `width:${px(RADIO.size)}`,
+        `height:${px(RADIO.size)}`,
+        "border-radius:50%",
+      ]) +
+      rule(`${me}::after`, [
+        'content:""',
+        "position:absolute",
+        `left:${px(padX + inset)}`,
+        `top:calc(50% - ${px(RADIO.dot / 2)})`,
+        `width:${px(RADIO.dot)}`,
+        `height:${px(RADIO.dot)}`,
+        "border-radius:50%",
+      ])
+    );
+  }
+  const box = [
+    'content:""',
+    "position:absolute",
+    `left:${px(padX)}`,
+    `top:calc(50% - ${px(TICK.size / 2)})`,
+    `width:${px(TICK.size)}`,
+    `height:${px(TICK.size)}`,
+  ];
+  return (
+    rule(`${me}::before`, [...box, `border-radius:${px(TICK.round)}`]) +
+    rule(`${me}::after`, [...box, `mask:${CHECK_MASK}`])
+  );
 }
 /**
  * The padding stands one step further in. A browser gives a box at least its padding, and several boxes that share the rest would
@@ -358,9 +416,15 @@ function listRules(me: string, cell: Cell, around: readonly string[]): string {
   const outside = [...around, "isolation:isolate"];
   if (!isBlock(cell)) {
     // In a row of a table, each of its rows has a column of that.
-    const flow = cell.column
-      ? ["display:grid", "grid:minmax(0,1fr)/subgrid"]
-      : ["display:flex", directionOf(cell), `gap:${px(look.gap)}`];
+    const flow =
+      cell.column && isRowList(cell)
+        ? ["display:grid", "grid:minmax(0,1fr)/subgrid"]
+        : [
+            "display:flex",
+            directionOf(cell),
+            `gap:${px(look.gap)}`,
+            ...(isOpenChoice(cell.box) ? roomOf(cell) : []),
+          ];
     return (
       rule(me, [...outside, ...flow]) +
       rule(`${me}>.r`, ["display:contents"]) +

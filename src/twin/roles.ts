@@ -8,7 +8,7 @@ import { isUsed } from "#bones/tree";
 import { handsOf, type Part, rowsOf } from "#engine/given";
 import { isPlainName, isSpoken } from "#engine/heard";
 import { isLong } from "#engine/list";
-import type { Cell, Cells } from "#engine/page";
+import { type Cell, type Cells, isRowList } from "#engine/page";
 import { written } from "#twin/html";
 import { NTH, slotsOf } from "#twin/table";
 
@@ -28,9 +28,9 @@ const isWrapped = ({ box, holds, needed }: Cell): boolean =>
 const cellRole = ({ column }: Cell): string => (column?.isHead ? "columnheader" : "cell");
 /** What a box is by itself in a table. */
 function roleOf(cell: Cell): string | undefined {
-  const { lined, column, rows, up } = cell;
+  const { lined, column, up } = cell;
   // In a list, that's what stands around each of its rows.
-  const isCell = column !== undefined && up >= 0 && rows === undefined;
+  const isCell = column !== undefined && up >= 0 && !isRowList(cell);
   return lined
     ? "row"
     : isCell && !column.isShared && !isWrapped(cell)
@@ -73,11 +73,13 @@ function countsIn(
   const lists = (table?.table?.rows ?? []).filter(({ at }) => part.isThere[at]);
   const counts = lists.map(({ at }) => {
     const cell = cells[at] as Cell;
-    return [at, cell.rows ? (rowsOf(part, cell)?.items?.length ?? 0) : 1] as const;
+    return [at, isRowList(cell) ? (rowsOf(part, cell)?.items?.length ?? 0) : 1] as const;
   });
   const isSome = counts.some(([at, count]) => isLong(cells[at] as Cell, count));
   // With lists in lists, nobody could count them without making all of them.
-  const isPlain = lists.every(({ at }) => !cells[at]?.rows || cells[at]?.rows?.cells[0]?.lined);
+  const isPlain = lists.every(
+    ({ at }) => !isRowList(cells[at] as Cell) || Boolean(cells[at]?.rows?.cells[0]?.lined),
+  );
   return isSome && isPlain ? counts : [];
 }
 /** Which row of all it is, or the first one of a list. A list in a row has columns, or whatever stands in one of them. */
@@ -122,7 +124,7 @@ export const cellsIn = (part: Part, row: Cell, write: (kid: Cell) => string): st
     .map((kids) => {
       const [one, ...others] = kids;
       const inside = kids.map(write).join("");
-      const isPlain = one.rows !== undefined || (others.length === 0 && !isWrapped(one));
+      const isPlain = isRowList(one) || (others.length === 0 && !isWrapped(one));
       const about = {
         class: others.length > 0 ? `c c${one.id}` : "c",
         role: cellRole(one),

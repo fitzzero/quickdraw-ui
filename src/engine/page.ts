@@ -9,7 +9,9 @@ import {
   entries,
   type Entry,
   isMistake,
+  isOpenChoice,
   isPart,
+  isSwitch,
   isUsed,
   looksLikeField,
   type Side,
@@ -20,7 +22,7 @@ import { cellOf, fillsAcross, wholeList } from "#engine/cell";
 import { type Draft, keepRoom, letGrow } from "#engine/grow";
 import { isIn, isList, type Node, nodeAt, read, wayTo } from "#engine/nodes";
 import { type Column, type Lined, type Table, tableKit } from "#engine/table-kit";
-import type { Full, Skin } from "#skin/skin";
+import type { Full, Sign, Skin } from "#skin/skin";
 
 /** One box in the list. */
 export interface Cell {
@@ -129,6 +131,11 @@ export interface Cell {
    * room, its words go on in a new line, or else it keeps all of its width, and no column gets narrower than that.
    */
   readonly gives?: boolean | undefined;
+  /** Which sign stands before its words, when it isn't a toggle switch or a dressed bar option. */
+  readonly sign?: Sign | undefined;
+  /** It's the repeated `Option` box of an open choice, and belongs to that group. */
+  readonly isOption?: boolean | undefined;
+  readonly group?: { readonly id: number; readonly cell: Cell } | undefined;
 }
 /** A box that something on top stands at. In the direction for which there is none, it's in line with the other one. */
 export interface Stand {
@@ -255,7 +262,7 @@ function listOf(book: Book, first: Box, code: Needed | undefined, around: Around
     placed,
     standing: standing.map(({ at }) => at),
     hasStanding: standing.length > 0 || cells.some(({ rows }) => rows?.hasStanding),
-    reach: Math.max(...cells.map(({ look }) => look.reach ?? 0)),
+    reach: Math.max(...cells.map(({ look, rows }) => Math.max(look.reach ?? 0, rows?.reach ?? 0))),
     hasMistakes: cells.some(({ box, rows }) => rows?.hasMistakes ?? isMistake(box)),
   };
 }
@@ -383,6 +390,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   };
   lineUpInside(book, cells, node, inner, cell);
   settle(book, cells, node, cell, around.isKept, inner.isTaking);
+  attachOptions(book, node, cell, inner, around.isTaking);
   for (const kid of node.over) {
     // What lies over a box that scrolls stays where it is.
     const own = { place: around.place, isInLow: false, isKept: false, isTaking: false };
@@ -391,6 +399,18 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   cell.end = cells.length;
   if (cell.table) {
     boxes?.lineTable(cells, cell);
+  }
+}
+function attachOptions(
+  book: Book,
+  node: Node,
+  cell: Draft,
+  inner: Around,
+  isTaking: boolean,
+): void {
+  if (isOpenChoice(node.whole) && !cell.holds) {
+    cell.rows = optionRowsOf(book, node, cell, inner);
+    letGrow(book.skin, cell, cell.rows.cells, [0], isTaking);
   }
 }
 function lineUpInside(book: Book, cells: Draft[], node: Node, inner: Around, cell: Cell): void {
@@ -421,6 +441,64 @@ function settle(
     tableKit().boxes?.numberColumns(kids.map((one) => cells[one] as Draft));
   }
   letGrow(skin, cell, cells, kids, isTaking);
+}
+/** The repeated `Option` box inside a choice that lies open on the page. */
+function optionRowsOf(book: Book, node: Node, cell: Draft, inner: Around): Cells {
+  const { tree, paths, skin, hasCode } = book;
+  const optionBox: Box = {
+    name: "Option",
+    kind: node.whole.several ? "tick" : "toggle",
+    many: true,
+  };
+  const addresses = [partOf(tree, node.box), node.box].map(
+    (one) => `${paths.get(one) ?? one.name}.Option`,
+  );
+  const path = `${node.needed?.entry.path ?? node.box.name}.Option`;
+  const needed: Needed | undefined = hasCode
+    ? {
+        entry: { box: optionBox, path },
+        box: optionBox,
+        key: "",
+        isOptional: false,
+        isMaybe: false,
+        own: ["says", "on", "onToggle"],
+        states: [],
+        inside: [],
+      }
+    : undefined;
+  const optionNode: Node = {
+    box: optionBox,
+    whole: optionBox,
+    needed,
+    scope: 0,
+    inside: [],
+    over: [],
+    beside: [],
+    at: 0,
+  };
+  const inOption: Around = {
+    ...inner,
+    place: 0,
+    isShared: false,
+    isKept: false,
+    inkFrom: undefined,
+    isAmong: inner.isAmong === "words" ? "words" : undefined,
+  };
+  const option = cellOf(book, optionNode, 0, inOption, undefined, {
+    addresses,
+    group: { id: cell.id, cell },
+  });
+  letGrow(skin, option, [option], [], inOption.isTaking);
+  return {
+    cells: [option],
+    scopes: [{ up: -1, key: "", cell: 0 }],
+    scrollers: [],
+    placed: [],
+    standing: [],
+    hasStanding: false,
+    reach: option.look.reach ?? 0,
+    hasMistakes: false,
+  };
 }
 /** Whether something in a box gets smaller with it: what scrolls, or a box around that. Its own height comes from what is in it. */
 const holdsShrinking = (cell: Draft, { inside }: Node, cells: readonly Draft[]): boolean =>
@@ -465,10 +543,20 @@ export const isRolling = ({ rolls }: Cell): boolean => rolls !== undefined;
 export const showsWords = ({ box, holds, rows }: Cell): boolean =>
   !rows && !holds && !looksLikeField(box.kind) && !isPicture(box.kind);
 /** Whether somebody types or chooses something there. With other boxes in it, or over it, there's no room for that. */
-export const isEntry = ({ box, holds }: Cell): boolean => !holds && looksLikeField(box.kind);
+export const isEntry = ({ box, holds, rows }: Cell): boolean =>
+  !holds && !rows && looksLikeField(box.kind);
 /** Whether they choose one out of a list there. */
 export const isChoice = ({ box, holds, rows }: Cell): boolean =>
   box.kind === "choice" && !holds && !rows;
+/** Whether it's a toggle with a track and a knob, and not an option of an open choice. */
+export const isToggle = ({ box, holds, isOption }: Cell): boolean =>
+  box.kind === "toggle" && !holds && !isOption;
+/** Whether its element is a `<label>` with a native radio or checkbox `<input class="e">` inside it. */
+export const hasCheck = ({ box, holds, isOption }: Cell): boolean =>
+  !holds && (box.kind === "tick" || isOption === true);
+/** Whether it stands for a drawn `many` list of rows, and not for the options of an open choice. */
+export const isRowList = ({ rows, box }: Pick<Cell, "rows" | "box">): boolean =>
+  rows !== undefined && !isOpenChoice(box);
 /** Both of these move what is in them, and cut it off at their edges. */
 const hasPlace = (cell: Cell): boolean => isScroller(cell) || isRolling(cell);
 /** Whether its padding stands one step further in. No other box gets smaller than its padding. In a choice, a sign stands there, too. */
@@ -508,15 +596,15 @@ export function lacks({ box, stands = [] }: Cell, side: Side): boolean {
 export const canLift = ({ cells }: Cells): boolean =>
   cells.some((cell) => isLifted(cell) || (cell.rows !== undefined && canLift(cell.rows)));
 /** Rows below each other, each as high as it wants. */
-export const isBlock = ({ rows, along, box }: Cell): boolean =>
-  rows !== undefined && along === 1 && box.rest !== true;
+export const isBlock = (cell: Cell): boolean =>
+  isRowList(cell) && cell.along === 1 && cell.box.rest !== true;
 /**
  * Whether a browser draws it after the other boxes. One only sees that where there's too little room,
  * and boxes come to lie over each other.
  */
 export const isRaised = (cell: Cell): boolean => {
-  const isSwitch = cell.box.kind === "toggle" && !cell.holds;
-  return cell.carries || cell.rows !== undefined || isScroller(cell) || isSwitch || isFace(cell);
+  const isTurn = isSwitch(cell.box.kind) && !cell.holds;
+  return cell.carries || cell.rows !== undefined || isScroller(cell) || isTurn || isFace(cell);
 };
 /** The least a box gets in one direction, when the drawing gives it no size there. */
 export const leastOf = ({ size, holds, look, least = 0, tall = 0 }: Cell, way: Way): number =>
@@ -537,9 +625,12 @@ export const nameAt = ({ named, up }: Cell): Cell["named"] =>
  * example for the real thing.
  */
 export const wordsOf = (box: Box): string =>
-  box.example ? "" : (box.words ?? (isPart(box.kind) ? nameOf(box) : ""));
+  box.example || isOpenChoice(box) || box.moreWords !== undefined
+    ? ""
+    : (box.words ?? (isPart(box.kind) ? nameOf(box) : ""));
 /**
  * Whether the head of a column can show that. The sign stands right behind its words, so it needs some. One that holds other
  * boxes draws that itself, however it likes.
  */
-export const canSort = (cell: Cell): boolean => cell.column?.isHead === true && showsWords(cell);
+export const canSort = (cell: Cell): boolean =>
+  cell.column?.isHead === true && showsWords(cell) && !hasCheck(cell);

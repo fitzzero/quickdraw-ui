@@ -5,12 +5,13 @@
 // It isn't a second React. Every box has its element from the start, hidden while it isn't there, so
 // `follow` only writes what is different. Rows are the only thing that comes, goes and moves. Of a long
 // list, only those around what one sees are there. In the place of the others there's nothing but room.
-import { givenTo, newPart, type Part, rowsOf, type Spot, take } from "#engine/given";
+import { givenTo, newPart, type Part, rowsIn, rowsOf, type Spot, take } from "#engine/given";
 import { type Id, keyIn, List } from "#engine/list";
 import {
   canLift,
   type Cell,
   type Cells,
+  hasCheck,
   isEntry,
   isFace,
   isInHanging,
@@ -209,7 +210,8 @@ export class Twin {
     if (!home) {
       return part.values;
     }
-    const rows = this.givenTo(home) as ReturnType<typeof rowsOf>;
+    const cell = home.part.list.cells[home.at];
+    const rows = cell && rowsIn(cell, this.givenTo(home));
     return this.held.get(home.part)?.lists.get(home.at)?.valuesOf(part, rows);
   }
   private fill(part: Part, values: unknown, home?: Spot): void {
@@ -511,13 +513,13 @@ export class Twin {
   /** What else an element says, such as whether a button can be pressed. Says whether it looks different. */
   private say(part: Part, cell: Cell, before?: Attributes): boolean {
     const { at } = cell;
-    const isField = isEntry(cell);
-    const element = (isField ? this.fields : this).elementAt(part, at);
+    const isInput = isEntry(cell) || hasCheck(cell);
+    const element = (isInput ? this.fields : this).elementAt(part, at);
     const isOther = setAll(element, newIn(saidOf(part, cell), before));
     this.fields.tables?.sort(part, cell, this.elementAt(part, at));
     this.isUsedAnew ||= isOther;
     const isShown = isFace(cell) && this.faces?.follow(this, part, cell) === true;
-    return (isField && this.fields.write({ part, at })) || isOther || isShown;
+    return (isInput && this.fields.write({ part, at })) || isOther || isShown;
   }
   private followRows(part: Part, cell: Cell, change: Change, before?: Attributes): void {
     const { at } = cell;

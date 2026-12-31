@@ -1,6 +1,18 @@
 // What comes out of `dress` is a skin like any other, and the engine reads it like one.
 import { expect, it } from "vitest";
-import { button, column, drawing, row, same, screen, text, toggle } from "#draw/index";
+import { isSwitch } from "#bones/tree";
+import {
+  button,
+  choice,
+  column,
+  drawing,
+  row,
+  same,
+  screen,
+  text,
+  tick,
+  toggle,
+} from "#draw/index";
 import { type Cell, prepare } from "#engine/page";
 import { asLook, dress, withFar } from "#flesh/dress";
 import { bones } from "#skin/bones";
@@ -26,7 +38,7 @@ const colorsOf = ({ fill, edge, ink }: Off): Off => ({ fill, edge, ink });
 const looksOf = (skin: Skin): readonly object[] =>
   // For a switch, a look has another word for what is pressed in a skin: see below.
   prepare(Settings, "Settings", skin).cells.map(({ box, look }) =>
-    flatOf(box.kind === "toggle" ? { ...look, pressed: 0 } : look),
+    flatOf(isSwitch(box.kind) ? { ...look, pressed: 0 } : look),
   );
 /** The boxes of a page, those in its rows too. */
 const allOf = (skin: Skin, address = "Home"): readonly Cell[] =>
@@ -133,4 +145,52 @@ it("has two lights far behind the page, of which each side has its own, and othe
   ]);
   // All else is as it was, so nothing has to be laid out anew.
   expect({ ...other, paper: look.paper, dark: look.dark }).toEqual(look);
+});
+
+it("dresses the implicit Option box of an open choice as a bar or with a sign, and ticks inherit toggle", () => {
+  const Booking = drawing({
+    Booking: screen({
+      Size: choice("S", "M", "L").row,
+      Extras: choice("Bag", "Tag").column.several,
+      Packed: tick("Packed"),
+    }),
+  });
+  const bar = dress(Booking, {
+    ...PLAIN,
+    kinds: { toggle: { fill: 0xeeeeeeff, edge: 0x333333ff, on: { fill: 0x1155ccff } } },
+    boxes: {
+      Size: { pad: 3, round: 10, fill: 0xf1f3f7ff, gap: 2 },
+      "Size.Option": { round: 8, middle: true, on: { fill: 0xffffffff } },
+    },
+  });
+  const prepared = prepare(Booking, "Booking", bar);
+  const [sizeCell, extrasCell, packedCell] = prepared.cells.slice(1);
+  expect(sizeCell?.rows?.cells[0]?.sign).toBeUndefined();
+  expect(sizeCell?.rows?.cells[0]?.look.middle).toBe(true);
+  expect(sizeCell?.rows?.cells[0]?.look.lead).toBe(0);
+  expect(extrasCell?.rows?.cells[0]?.sign).toBe("tick");
+  expect(packedCell?.sign).toBe("tick");
+  expect(packedCell?.look.fill).toBe(0xeeeeeeff);
+});
+
+it("lets Option alone dress a single choice, while a real Option box wins", () => {
+  const One = drawing({ Home: screen({ Size: choice("S", "M").row }) });
+  const oneSkin = dress(One, {
+    ...PLAIN,
+    kinds: {},
+    boxes: { Option: { round: 9, middle: true } },
+  });
+  expect(prepare(One, "Home", oneSkin).cells[1]?.rows?.cells[0]?.look.round).toBe(9);
+
+  const Both = drawing({
+    Home: screen({ Size: choice("S", "M").row }),
+    Other: screen({ Option: tick("Real") }),
+  });
+  const bothSkin = dress(Both, {
+    ...PLAIN,
+    kinds: {},
+    boxes: { Option: { round: 4 }, "Size.Option": { round: 11, middle: true } },
+  });
+  expect(prepare(Both, "Home", bothSkin).cells[1]?.rows?.cells[0]?.look.round).toBe(11);
+  expect(prepare(Both, "Other", bothSkin).cells[1]?.look.round).toBe(4);
 });

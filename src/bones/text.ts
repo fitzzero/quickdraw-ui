@@ -46,8 +46,9 @@ export function writeWith(
 /** A box as its line says it. When its name is also what it says, it stands there once, in quotes. */
 export function sayBox({ name, inside: _inside, ...facts }: Box, shorten: Shorten): string {
   const { words, ...others } = facts;
-  const about = sayFacts(words === name ? others : facts, shorten);
-  const said = words === name ? JSON.stringify(name) : saidAs(name);
+  const isSameWords = words === name && facts.moreWords === undefined;
+  const about = sayFacts(isSameWords ? others : facts, shorten);
+  const said = isSameWords ? JSON.stringify(name) : saidAs(name);
   return about === "" ? said : `${said}: ${about}`;
 }
 /** An arrow as its line says it. */

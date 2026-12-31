@@ -1,10 +1,14 @@
 // The focus: who has it, who gets it, and who keeps it on the way elsewhere. And the words that somebody has marked.
 export { earlyOn, strange, takeEarly, unheard } from "#web/early";
 
+/** Whether an element is a native radio button or checkbox inside a `<label>`. */
+export const isCheck = (element: unknown): element is HTMLInputElement =>
+  element instanceof HTMLInputElement && (element.type === "checkbox" || element.type === "radio");
 /** What somebody types into, one line or many. */
 export type FieldElement = HTMLInputElement | HTMLTextAreaElement;
 export const isField = (element: unknown): element is FieldElement =>
-  element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+  (element instanceof HTMLInputElement && !isCheck(element)) ||
+  element instanceof HTMLTextAreaElement;
 /** Whether somebody chooses something out of a list there. For Firefox, a press in an open list is one on what stands in it. */
 export const isList = (element: unknown): boolean =>
   element instanceof Element && element.closest("select") !== null;
