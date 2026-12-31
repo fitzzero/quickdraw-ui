@@ -283,7 +283,7 @@ export default drawing({
 
 ### Files and pictures
 
-Nobody types in such a field. A press anywhere in it opens the window of the device with all files in there, and on a phone the camera as well. On a computer, one can also drop files on it.
+Nobody types in such a field. A press anywhere in it opens the window in which a device shows somebody's files, and on a phone, one can also take a photo there. On a computer, one can drop files on the field as well.
 
 <img src="pictures/files.webp" width="824" alt="The same page twice: a form with a high field for a photo and a lower one for papers, each with a plus at its right end. At first, they say: Choose a picture, or drop one here. Add papers. Then the high field has a thick edge, and below it stands: That's larger than 10 MB. And above the lower one stand two rows, Insurance.pdf and Plan of the deck.png, each with a button that says Remove. Both fields still say the same." />
 
@@ -291,10 +291,10 @@ Nobody types in such a field. A press anywhere in it opens the window of the dev
 import { button, drawing, field, row, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
 
 export default drawing({
-  Boat: screen.wide(390).high(420)({
+  Boat: screen.wide(390).high(490)({
     Heading: title("Your boat"),
     "Photo label": text("Photo").for("Photo"),
-    Photo: field("Choose a picture, or drop one here").takes("picture").high(100),
+    Photo: field("Choose a picture, or drop one here").takes("picture").high(80),
     "Photo mistake": text("That's larger than 10 MB.").for("Photo").onlyIn("wrong"),
     "Papers label": text("Papers").for("Papers"),
     Paper: row.many({ Name: text.rest, Drop: button("Remove") }),
@@ -304,11 +304,11 @@ export default drawing({
 });
 ```
 
-- **`"files"` takes anything, and `"picture"` only pictures.** The device offers nothing else then, and when somebody drops something else, nothing happens.
+- **`"files"` takes anything, and `"picture"` only pictures.** A device shows nothing else for that, and whatever else somebody drops there does nothing.
 - **The field always says the same,** and never what somebody has given to it. That stands where you draw it: the papers above are rows, and a photo can be [a picture](code.md#pictures). So one can always give the next one, or the same one again.
 - **It has a plus at its end,** because something comes in there.
 - **A high field is easier to hit** with a file. It still has one line, in its middle.
-- **The look has one color for it below the mouse,** and that also comes while somebody holds a file over it.
+- **While somebody holds a file over it, it looks as it does below the mouse,** when [the look](looks.md#what-it-says-about-a-box) has a color for that.
 - **How many it can be at once, [your code](code.md#files-and-pictures) says,** and also what is wrong with one.
 
 ## Choosing

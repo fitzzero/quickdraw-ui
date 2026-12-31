@@ -7,6 +7,7 @@ import {
   each,
   field,
   fill,
+  picture,
   row,
   screen,
   text,
@@ -25,6 +26,7 @@ const Page = drawing({
     "Photo label": text("A photo of your boat").for("Photo"),
     Photo: field("Choose a picture, or drop one here").takes("picture").high(120),
     "Photo mistake": text("That's too large.").for("Photo").onlyIn("wrong"),
+    Seen: picture.wide(40).high(40).onlyIn("with a photo"),
     Papers: field("Add files").takes("files"),
     Note: field("A few words about it"),
     Crew: column.rest.scrolls({
@@ -60,6 +62,9 @@ export interface State {
   /** The question on top of the page, which comes by itself after each photo when `isAsking`. */
   readonly isOpen: boolean;
   readonly isAsking: boolean;
+  /** One sees the photo on the page, before any server has it. */
+  readonly isShown: boolean;
+  readonly seen: string | null;
   /** The page has the other drawing. */
   readonly isChanged: boolean;
 }
@@ -87,22 +92,28 @@ const hear = async (who: string, files: readonly File[]): Promise<string> => {
 };
 const START: State = {
   ...{ crew: [], note: "", several: true, wrong: false, isOff: false },
-  ...{ isOpen: false, isAsking: false, isChanged: false },
+  ...{ isOpen: false, isAsking: false, isShown: false, seen: null, isChanged: false },
 };
 const boat: Screen<State> = {
   start: () => ({ ...START, ...given.start }),
-  show: ({ crew, note, several, asks, wrong, isOff, isOpen, isAsking, isChanged }, set) => {
+  show: (now, set) => {
+    const { crew, note, several, asks, wrong, isOff, isOpen, isAsking, isShown, seen } = now;
     app.set = set;
     const got = (who: string) =>
       isOff ? null : (files: readonly File[]) => void heard.push(hear(who, files));
     const photo = (files: readonly File[]): void => {
       got("photo")?.(files);
-      set(() => ({ isOpen: isAsking }));
+      set(() => ({
+        isOpen: isAsking,
+        seen: isShown ? URL.createObjectURL(files[0] as File) : null,
+      }));
     };
     const close = (): void => set(() => ({ isOpen: false }));
     const noted = { value: note, onType: (words: string) => set(() => ({ note: words })) };
-    return fill(isChanged ? Changed : Page, "Boat", {
+    return fill(now.isChanged ? Changed : Page, "Boat", {
+      is: seen ? "with a photo" : null,
       Photo: { onFiles: isOff ? null : photo, wrong },
+      Seen: { src: seen, says: "Your photo" },
       Papers: { onFiles: got("papers"), several, ...(asks && { says: asks }) },
       // In the other drawing, it's one for files.
       Note: { ...noted, ...{ onFiles: got("note") } },

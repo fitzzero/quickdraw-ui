@@ -2,6 +2,7 @@
 // So these say when it's asked to open one, and what becomes of all that comes out of it, or falls onto the page.
 import { expect, type Page, test } from "playwright/test";
 import { bringAxe, wrongOn } from "./axe";
+import { costs, countIn, NOTHING, rests } from "./counts";
 import {
   always,
   BILL,
@@ -16,12 +17,13 @@ import {
   PHONE,
   photo,
   play,
+  RED,
   set,
   SIZE,
   UNKNOWN,
   wear,
 } from "./files";
-import { photoOf } from "./pictures";
+import { colorsAt, photoOf } from "./pictures";
 import { WAYS } from "./translating";
 import { focus, quiet } from "./waits";
 
@@ -36,6 +38,16 @@ always("code gets what somebody chooses, as often as they do", async (page) => {
   await expectHeard(page, ["photo boat.png (one)"]);
   await papers(page).setInputFiles([BILL, BOAT]);
   await expectHeard(page, ["papers bill.pdf (three), boat.png (one)"]);
+});
+
+always("a photo can stand on the page before any server has it", async (page) => {
+  await set(page, { isShown: true });
+  await photo(page).setInputFiles(RED);
+  const seen = page.getByRole("img", { name: "Your photo" });
+  await expect(seen).toBeVisible();
+  const { x = 0, y = 0 } = (await seen.boundingBox()) ?? {};
+  const middle = [[Math.round(x) + 20, Math.round(y) + 20]] as const;
+  await expect.poll(async () => colorsAt(page, await photoOf(page), middle)).toEqual(["#ff0000"]);
 });
 
 always("several come at once only where code wants that", async (page) => {
@@ -205,6 +217,35 @@ test("a field that leans toward the mouse does so toward files as well", async (
     await held.out(photo(page));
   }
   expect(all.size).toBe(2);
+});
+
+test("files on their way over a page cost nothing, but for the color of a field below them", async ({
+  page,
+}) => {
+  await countIn(page);
+  await open(page, false);
+  await rests(page);
+  const held = await Dragged.take(page, BOAT);
+  const [over, beside] = [photo(page), note(page)];
+  // In the bones, a field looks the same below a hand. And a browser says some twenty times in a second where that is.
+  const along = async (): Promise<void> => {
+    for (const right of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+      await held.over(beside, [right, 0.5]);
+      await held.over(over, [right, 0.5]);
+    }
+  };
+  await costs(page, along, NOTHING);
+  // Nor does it cost anything that code gets them, as long as it changes nothing.
+  await costs(page, () => held.dropOn(over), NOTHING);
+  await costs(page, () => over.setInputFiles(BOAT), NOTHING);
+  // In another look, a color comes and goes, as with a mouse. Then nothing moves, wherever in the field the hand is.
+  await wear(page, "office");
+  await held.over(over);
+  await rests(page);
+  await costs(page, () => held.over(over, [0.2, 0.3]), NOTHING);
+  await held.over(beside);
+  await rests(page);
+  await costs(page, () => held.over(beside, [0.2, 0.3]), NOTHING);
 });
 
 always("each row has a field of its own", async (page) => {

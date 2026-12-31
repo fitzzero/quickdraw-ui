@@ -74,6 +74,14 @@ export const BILL = paper("bill.pdf", "application/pdf", "three");
 /** From a phone, on a computer that doesn't know what that is. */
 export const PHONE = paper("IMG_0042.HEIC", "", "four");
 export const UNKNOWN = paper("boat", "", "five");
+/** A picture that is one: a single point, and that's red. */
+export const RED: Paper = {
+  ...{ name: "red.png", mimeType: "image/png" },
+  buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mP4z8AAAAMBAQD3A0FDAAAAAElFTkSuQmCC",
+    "base64",
+  ),
+};
 
 /** What came of a step of a drag. */
 interface Came {
