@@ -4,6 +4,7 @@ import { type Locator, type Page, test as base, expect } from "playwright/test";
 import { Reader } from "./develop";
 import { Copy } from "./develop-copy";
 import { type Sends, Site, versionIn } from "./finished-site";
+import { setLetters, USUAL } from "./letter-size";
 
 /** Where the app says that it stands. */
 export const DINNER = "https://dinner.test";
@@ -211,3 +212,20 @@ export const test = base.extend<Given, { built: Built }>({
     await slow.end();
   },
 });
+
+/** Opens a page, does something there, and then its script comes. */
+type Before = (slow: Slow, path: string, does: () => Promise<void>) => Promise<void>;
+/** With larger letters, all that scrolls on a page is another box. So the page is written anew right after its script has come. */
+export function atEachSize(tests: (before: Before) => void): void {
+  for (const letters of [USUAL, USUAL * 2]) {
+    test.describe(`with letters ${letters / USUAL} times as large`, () => {
+      tests(async (slow, path, does) => {
+        await slow.open(path);
+        await setLetters(slow.page, letters);
+        await does();
+        await slow.run();
+        expect(slow.reader.mistakes).toEqual([]);
+      });
+    });
+  }
+}
