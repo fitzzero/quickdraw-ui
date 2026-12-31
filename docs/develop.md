@@ -127,7 +127,7 @@ The server runs in a window of its own, with `node --watch server.ts`. For a fil
 
 **Once it's finished,** `npm run build` makes the files, and with `npm start` the server alone is all that the app needs: http://localhost:4000 has its pages and its dishes. [Where an app runs](hosts.md) goes on from there.
 
-**Install the package before you call it.** In a folder without it, `npx quickdraw-ui` asks npm for another one with that name, and that one isn't ours.
+**Install the package before you call it.** From a shell, run it with `npx --no-install quickdraw-ui`. Without `--no-install`, `npx` in a folder without our package asks npm for another one with that name, and that one isn't ours.
 
 ## What it finds by itself
 

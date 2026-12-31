@@ -171,7 +171,7 @@ const app = pages(
 app.play(document.getElementById("app") as HTMLElement);
 ```
 
-- **With [our own program](develop.md),** `app` stands in `src/app.ts`, with `export` before it, and the last line isn't needed. Then `npx quickdraw-ui dev` shows all of it, without any HTML. The next line is for whoever has another bundler.
+- **With [our own program](develop.md),** `app` stands in `src/app.ts`, with `export` before it, and the last line isn't needed. Then `npx --no-install quickdraw-ui dev` shows all of it, without any HTML. The next line is for whoever has another bundler.
 - **Every address has to answer with the same HTML,** because somebody can open each of them, or load it again. `npx vite` does that by itself, and esbuild with `--serve-fallback=index.html`. Many hosts for plain files take a copy of it that is called `404.html`. In there, the address of the script begins with a slash: `src="/main.js"`. With our own program, each page has an HTML of its own, and [that folder is right at every host](hosts.md).
 - **`nowhere` stands at every address that no page has.** For one with any number of parts, such as `/help/a/b/c`, it can look at `here.path` and show another page. That path is as the browser writes it, with `%20` for a space. A link to such an address is the browser's, as one to another site: it loads the app anew.
 - **An app below a folder** has that in each of its addresses: `"/shop/dish/[id]"`.
