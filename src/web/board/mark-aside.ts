@@ -16,7 +16,7 @@ interface Company {
   readonly others: Pick<Others, "mark">;
 }
 export function markAside(
-  { onBoard, between, letters, onTop }: Beside,
+  { onBoard, between, lettersAt, onTop }: Beside,
   surface: Surface,
   { field, others }: Company,
   words: Letters,
@@ -27,7 +27,7 @@ export function markAside(
   markNames(onBoard, surface, words);
   surface.library?.mark(onBoard, words);
   markSentences(onBoard, surface, field);
-  markArrows(between, surface, field, words, letters);
+  markArrows(between, surface, field, words, lettersAt);
   markRings(penFor, surface, words);
   // A frame that somebody pulls around several lies flat on the board.
   surface.act?.show(onTop(0));

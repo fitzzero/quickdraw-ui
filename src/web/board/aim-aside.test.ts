@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { MEANS, widths } from "#board/fixture";
 import { labelOf, type Lettering, linesOn, signOf, statesOf } from "#board/labels";
 import { cellAt, isOnlyWords, pathOf } from "#board/lay";
-import { common, end, holds, type Point, type Rect, spanOf } from "#board/rect";
+import { center, common, end, holds, type Point, type Rect, spanOf } from "#board/rect";
 import { Dice } from "#board/robot";
 import { wordsCalled } from "#board/several";
 import { heightsOn, slabOf } from "#board/stands-out";
@@ -25,7 +25,7 @@ import { look } from "#web/board/look";
 import { nearestOn } from "#web/board/nearest";
 import { measureOf } from "#web/board/paint";
 import type { Desk } from "#web/board/press";
-import { seenRect, type Sheet } from "#web/board/sheets";
+import { rectOn, seenRect, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 import { titlesOn } from "#web/board/titles";
 
@@ -193,6 +193,22 @@ function wordsOnBoard(surface: Surface): readonly { readonly name: string; reado
 }
 /** When the painter draws the lines of the arrows: right before the faces that are as high. */
 const LINE = STEP * 2 - 0.5;
+/**
+ * When it draws what an arrow says here: last of all. But when a page that floats hides any of it from here, it comes right
+ * before the lowest page that floats.
+ */
+function whenSaid(surface: Surface, words: Rect): number {
+  const { all } = surface.sheets;
+  const floating = all.filter((sheet) => floorOf(all, sheet) > 0);
+  const isHidden = floating.some((sheet) => {
+    const floor = floorOf(all, sheet);
+    const hides = [floor, floor + heightsOn(sheet.laid).top]
+      .flatMap((height) => cornersIn(surface, rectOn(sheet), height))
+      .map((at) => surface.pointAt(at, STEP));
+    return common(spanAround(hides), words) > 0;
+  });
+  return isHidden ? Math.min(...floating.map((one) => floorOf(all, one))) * 2 - 0.5 : Infinity;
+}
 /** What stands between the pages: arrows with what they say, and the words on the board. */
 function betweenFrom(surface: Surface): readonly Drawn[] {
   const { view, pane } = surface;
@@ -208,7 +224,8 @@ function betweenFrom(surface: Surface): readonly Drawn[] {
   const said = [...wordsSeen(surface)].map(([name, { x, y, wide, high }]) => {
     const [left, top] = onBoard(view, pane, [x, y]);
     const rect = { x: left, y: top, wide: wide / view.zoom, high: high / view.zoom };
-    return { name, corners: cornersIn(surface, rect, STEP), isSmall, when: Infinity };
+    const corners = cornersIn(surface, rect, STEP);
+    return { name, corners, isSmall, when: whenSaid(surface, rect) };
   });
   const flat = wordsOnBoard(surface).map(({ name, rect }) => ({
     ...{ name, corners: cornersIn(surface, rect, 0), isSmall, when: -1 },
@@ -322,7 +339,7 @@ it("means from the side what one sees there, down to the sides of a slab", () =>
         // Nobody means one from beside its line, unless there is nothing but the board or a page. But its words are enough.
         const isFree = seen.every((name) => name in PLACES);
         const isByWords = near.some(
-          (one) => one.name === found && one.when === Infinity && isBesideIt(one, at, 4),
+          (one) => one.name === found && one.when > LINE && isBesideIt(one, at, 4),
         );
         const most = isByWords ? Infinity : isFree ? reach.near + 2 : 2;
         expect(farFrom(lines, at, found), `${found} ${where}`).toBeLessThanOrEqual(most);
@@ -345,7 +362,9 @@ it("means a line only where one sees it, and not where it goes on below a box", 
     const surface = boardFrom(turn, 0.9);
     const all = allFrom(surface);
     // A hand needn't hit words exactly: those for a state, or what an arrow says.
-    const words = all.filter(({ name, when }) => name.includes(": ") || when === Infinity);
+    const words = all.filter(
+      ({ name, when }) => name.includes(": ") || (name.includes(" -> ") && when > LINE),
+    );
     for (const { name, pieces } of leadsSeen(surface)) {
       for (const { x, y, wide, high } of pieces) {
         for (let share = 0; share <= 1; share += 0.05) {
@@ -493,6 +512,94 @@ it("means the small sign on the edge of a page, and not the end of an arrow besi
   const at: Point = [x + wide, y + high + 16];
   expect(farFrom(linesSeen(surface), at)).toBeLessThan(FINGER.near + 2);
   expect(meantAside(surface, at, FINGER, measureFor(surface)).sign).toBe("Again");
+});
+
+/** One arrow goes from page to page, and another one stays on its page, where its words lie over a layer. */
+const TIP = `Base: screen, 390 x 600
+  Go: button "Go"
+  All: rest
+    Low: 40 high
+  On: button "On"
+Next: screen, 390 x 600
+Tip: 200 x 200, 1200 in front of Base
+
+Base.Go -> Next: opens the next one
+Base.Go -> Base.On: goes further down
+`;
+/** The same board from there, with the page that floats at this place. */
+function tipFrom(turn: Turn, place: Point): Surface {
+  const surface = surfaceWith(TIP, { Base: [0, 0], Next: [620, 0], Tip: place });
+  surface.view = { x: 500, y: 200, zoom: 0.6 };
+  surface.turnTo(turn, true);
+  return surface;
+}
+it("means what an arrow says over all layers, but not where a page floats above that", () => {
+  /** Of how many words that page hides all or only some. And on how many points of the others they lie over a layer. */
+  const count = { all: 0, some: 0, onLayer: 0 };
+  for (const turn of FROM) {
+    const away = tipFrom(turn, [0, 5000]);
+    const face = floorOf(away.sheets.all, away.sheetNamed("Tip") as Sheet) + 8;
+    for (const [name, rect] of wordsSeen(away)) {
+      const seen = rectSeen(away, rect, STEP);
+      const [x, y] = away.pointAt([center(seen, 0), center(seen, 1)], face);
+      // The left edge of the page goes through the middle of these words, or all of them are below it.
+      for (const left of [0, 100]) {
+        const surface = tipFrom(turn, [x - left, y - 100]);
+        const { view, pane } = surface;
+        const slabs = slabsFrom(surface);
+        const tip = slabs.filter((slab) => slab.name === "Tip");
+        const words = wordsSeen(surface).get(name) as Rect;
+        const hidden = Array.from({ length: 41 }, (_, k) => {
+          const flat: Point = [words.x + (words.wide * k) / 40, center(words, 1)];
+          const at = surface.seen(onBoard(view, pane, flat), STEP);
+          const isHidden = tip.some(({ corners }) => isAround(corners, at));
+          const where = `${k} of ${name} from ${turn.join()}, ${left}`;
+          expect(meantAt(surface, at), where).toBe(isHidden ? "Tip" : name);
+          count.onLayer += Number(!isHidden && lastAt(slabs, at).includes("Base.All"));
+          return isHidden;
+        });
+        expect(hidden).toContain(true);
+        count[hidden.includes(false) ? "some" : "all"]++;
+      }
+    }
+  }
+  expect([count.all, count.some]).toEqual([10, 10]);
+  expect(count.onLayer).toBeGreaterThan(40);
+});
+
+it("means what an arrow says over a layer, also when some page floats lower than that", () => {
+  // The words of the arrow lie over the last layer of the first page. Another page floats far away from there.
+  const surface = surfaceWith(
+    `Base: screen, 390 x 600
+  Go: button "Go"
+  All: rest
+    More: rest
+      Most: rest
+        Low: 40 high
+  On: button "On"
+Little: 100 x 100
+Low: 100 x 100, in front of Little
+
+Base.Go -> Base.On: goes further down
+`,
+    { Base: [0, 0], Little: [900, 0], Low: [900, 300] },
+  );
+  const { all } = surface.sheets;
+  const lowest = floorOf(all, all.find(({ name }) => name === "Low") as Sheet);
+  for (const turn of FROM) {
+    surface.view = { x: 500, y: 200, zoom: 0.6 };
+    surface.turnTo(turn, true);
+    const { view, pane } = surface;
+    const layer = slabsFrom(surface).filter(({ name }) => name === "Base.All.More.Most");
+    const [[name, words]] = [...wordsSeen(surface)] as [[string, Rect]];
+    const isOver = Array.from({ length: 41 }, (_, k) => {
+      const flat: Point = [words.x + (words.wide * k) / 40, center(words, 1)];
+      const at = surface.seen(onBoard(view, pane, flat), STEP);
+      expect(meantAt(surface, at), `${k} from ${turn.join()}`).toBe(name);
+      return layer.some(({ corners, when }) => when > lowest * 2 && isAround(corners, at));
+    });
+    expect(isOver, turn.join()).toContain(true);
+  }
 });
 
 it("means whatever is below a page that has gone past the eye", () => {

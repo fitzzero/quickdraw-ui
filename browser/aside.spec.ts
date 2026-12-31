@@ -217,6 +217,39 @@ for (const face of FACES) {
   });
 }
 
+test("a page that floats hides what an arrow says below it, and a press takes what one sees there", async ({
+  page,
+}) => {
+  const board = await Board.with(
+    page,
+    `Left: 300 x 400
+  Go: button "Go"
+Right: 300 x 400
+Near: 260 x 300, 300 in front of Left
+
+Left.Go -> Right: opens
+`,
+    { Left: [0, 0], Right: [700, 0], Near: [133, -340] },
+  );
+  // Only from the left, the page is in front of these words.
+  for (const [face, isHidden] of [
+    [1, false],
+    [2, true],
+    [3, false],
+  ] as const) {
+    await page.keyboard.press(String(face));
+    await quiet(page);
+    const words = middle(await board.where("Left.Go -> Right"));
+    expect(isIn(words, await board.where("Near")), `from ${face}`).toBe(isHidden);
+    const [, share] = await colorAt(page, words);
+    expect(share === 1, `from ${face}, ${share} of it is plain`).toBe(isHidden);
+    await board.press(words);
+    await expect(board.button(isHidden ? "Name: Near" : "Name: opens")).toBeVisible();
+    await letGo(board);
+  }
+  expect(board.errors).toEqual([]);
+});
+
 /** Whether somebody else's pointer is on this box. */
 async function pointsAt(board: Board, path: string): Promise<boolean> {
   const [{ x, y, wide }, box] = [await rectOf(board.part("pointer")), await board.where(path)];

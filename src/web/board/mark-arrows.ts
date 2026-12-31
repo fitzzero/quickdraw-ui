@@ -18,8 +18,8 @@ export function markArrows(
   /** Says whether somebody writes there right now. Then the words are in a field of their own. */
   field: { readonly isAt: (name: string) => boolean },
   words: Letters,
-  /** From the side, the letters go over all that is higher than the lines. */
-  onTop = over,
+  /** From the side, the letters in this part of the window go over most of what is higher than the lines. */
+  penAt: (words: Parameters<Over["patch"]>[0]) => Over = () => over,
 ): void {
   const { hand, arrows, ground } = over.tint;
   const letters = titleLetters(words);
@@ -46,7 +46,7 @@ export function markArrows(
     if (rect && isThere && !field.isAt(lead.name)) {
       const [edge, ink] = isMeant(lead) ? [hand, hand] : [0, arrows];
       over.patch(rect, { fill: faded(ground, share), edge, round: 5 });
-      onTop.words(lead.does, letters, [rect.x + PAD, rect.y - 1], faded(ink, share));
+      penAt(rect).words(lead.does, letters, [rect.x + PAD, rect.y - 1], faded(ink, share));
     }
   }
 }

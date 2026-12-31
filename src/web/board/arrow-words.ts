@@ -11,6 +11,8 @@ import type { Surface } from "#web/board/surface";
 import { titleLetters, titlesAbove, widthsAbove } from "#web/board/titles";
 import { writtenOn } from "#web/board/written";
 
+/** So high above the board all arrows lie, with their words: as high as the first layer of a page. */
+export { HEIGHT };
 /** From further away than this, one only sees the lines. */
 const READABLE = 0.3;
 /**
@@ -200,7 +202,8 @@ export function seenAt(surface: Surface, name: string): Rect | undefined {
 /** An arrow at a point of the window: by its words, or by its line, which is so many pixels away from there. */
 interface ArrowBy {
   readonly name: string;
-  readonly isByWords: boolean;
+  /** Where these words are in the flat window. */
+  readonly words?: Rect;
   readonly far: number;
 }
 /**
@@ -215,15 +218,15 @@ export function arrowBy(surface: Surface, at: Point, near: number): ArrowBy | un
   const hand = surface.flat(at, HEIGHT);
   const words = [...wordsSeen(surface)].filter(([, rect]) => holds(rect, hand, 2));
   // Those that the hand means can lie on others.
-  const [own] = words.find(([one]) => one === led || one === hovered) ?? words[0] ?? [];
-  if (own !== undefined) {
-    return { name: own, isByWords: true, far: 0 };
+  const own = words.find(([one]) => one === led || one === hovered) ?? words[0];
+  if (own) {
+    return { name: own[0], words: own[1], far: 0 };
   }
   let found: ArrowBy | undefined;
   for (const { name, pieces } of near > 0 ? leadsSeen(surface) : []) {
     for (const piece of pieces) {
       const far = farTo(surface, at, piece, near);
-      found = far <= (found?.far ?? near) ? { name, isByWords: false, far } : found;
+      found = far <= (found?.far ?? near) ? { name, far } : found;
     }
   }
   return found;
