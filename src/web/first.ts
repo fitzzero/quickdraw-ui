@@ -2,7 +2,6 @@
 // know: which window this is, what the address says, what somebody has chosen on this device, and how far they had scrolled. And until the
 // page's own script is there, they write down what somebody does (early.ts). All of that is done once the HTML is there, and then that script
 // begins.
-import { CHOSEN } from "#twin/picked";
 import {
   type ChoiceLook,
   type ChoiceWhenPairs,
@@ -82,8 +81,10 @@ function listen(): Early {
   on("keydown", (el, e) => {
     const { key, shiftKey } = e;
     const line = is(el, "textarea") && (shiftKey || !is(el, "[enterkeyhint]"));
-    // For a color and for files, a browser opens something with Enter, and that needs no script.
-    const enter = key === "Enter" && is(el, `input:not(${CHOSEN}),textarea`) && !line;
+    // For a color and for files, a browser opens something with Enter, and that needs no script. `CHOSEN` says the same, but with that, the
+    // style sheet of these fields would come along into each HTML.
+    const typed = is(el, "input:not([type=color],[type=file]),textarea");
+    const enter = key === "Enter" && typed && !line;
     const press = (key === "Enter" || key === " ") && is(el, "[data-press]:not(button,[href])");
     if (isPlainKey(e) && (enter || press)) {
       e.preventDefault();
