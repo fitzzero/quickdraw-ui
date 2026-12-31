@@ -6,6 +6,7 @@ import { HIGH, PAD, placeWords } from "#board/words-on-arrows";
 import { STEP as HEIGHT } from "#engine/heights";
 import { type Lead, leadsSeen, pagesOf } from "#web/board/arrows";
 import { rectWithLooks, seenRect } from "#web/board/lying";
+import { nearestOn } from "#web/board/nearest";
 import type { Surface } from "#web/board/surface";
 import { titleLetters, titlesAbove, widthsAbove } from "#web/board/titles";
 import { writtenOn } from "#web/board/written";
@@ -244,9 +245,7 @@ function farTo(surface: Surface, at: Point, piece: Rect, near: number): number {
     : farFrom(at, surface.seen([left, top], HEIGHT), surface.seen([right, bottom], HEIGHT));
 }
 /** How far a point is from a straight line that goes from here to there. */
-function farFrom([x, y]: Point, [fromX, fromY]: Point, [toX, toY]: Point): number {
-  const [across, down] = [toX - fromX, toY - fromY];
-  const long = across * across + down * down || 1;
-  const share = Math.max(0, Math.min(1, ((x - fromX) * across + (y - fromY) * down) / long));
-  return Math.hypot(x - fromX - across * share, y - fromY - down * share);
+function farFrom(at: Point, from: Point, to: Point): number {
+  const [x, y] = nearestOn(from, to, at);
+  return Math.hypot(at[0] - x, at[1] - y);
 }

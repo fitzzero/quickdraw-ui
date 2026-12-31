@@ -22,6 +22,9 @@ interface Way {
   readonly to: Turn;
   passed: number;
 }
+/** Nothing is seen from nearer than this, as a share of how far away the eye is from the board. */
+const NEAREST = 0.05;
+
 interface Known {
   readonly turn: Turn;
   readonly pane: Pane;
@@ -137,11 +140,30 @@ export class Turning {
   /** Where one sees this point of the flat window, so high above the board. */
   seenIn(pane: Pane, at: Point, height: number): Point {
     const camera = this.cameraIn(pane);
-    return camera ? turned(camera, pane, at, height * camera.rise) : at;
+    const up = height * (camera?.rise ?? 0);
+    return camera ? turned(camera, pane, inFront(camera, pane, at, up), up) : at;
   }
   /** The way back: what of a layer at this height is there, as if one looked from the front. */
   flatIn(pane: Pane, at: Point, height: number): Point {
     const camera = this.cameraIn(pane);
     return camera ? flatAt(camera, pane, at, height * camera.rise) : at;
   }
+}
+/**
+ * A board like a table goes on behind whoever looks at it. What is there is seen as far out as anything, on the side to which
+ * one would turn for it.
+ */
+function inFront(
+  { right, down, up }: Camera,
+  { wide, high }: Pane,
+  at: Point,
+  height: number,
+): Point {
+  const [x, y] = [at[0] - wide / 2, at[1] - high / 2];
+  const [middle, more] = [1 + up[2] * height, right[2] * x + down[2] * y];
+  if (middle + more >= NEAREST || middle <= NEAREST) {
+    return at;
+  }
+  const share = (NEAREST - middle) / more;
+  return [wide / 2 + x * share, high / 2 + y * share];
 }

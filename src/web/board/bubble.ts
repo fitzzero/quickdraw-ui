@@ -4,6 +4,8 @@ import type { ActiveNote } from "#board/beside";
 import { end, type Point, type Rect } from "#board/rect";
 import { putIn } from "#board/spot";
 import { nameIn } from "#bones/address";
+import { nearestIn } from "#web/board/nearest";
+import type { BoxSeen } from "#web/board/where-seen";
 
 /** What one sees of it. */
 export interface Said {
@@ -33,7 +35,7 @@ export class Bubble {
   said: Said = { on: "", all: [], isOpen: false, hint: "", isTyped: false };
   /** When it's over, the remarks fold. */
   timer = 0;
-  /** The place on the board that the bubble has found, by its upper left corner. */
+  /** The place that the bubble has found, by its upper left corner: a point of the board, or of a layer as high as its box. */
   at: Point | undefined;
   /** Where one sees the bubble in the window right now. */
   own: Rect = { x: 0, y: 0, ...POINT };
@@ -117,15 +119,15 @@ export class Bubble {
     return { x, y, wide: offsetWidth, high: offsetHeight };
   }
   /** Brings the bubble to this point of the window, and the rest to the box, if one sees that. */
-  stand(at: Point, box: Rect | undefined): void {
-    bring(this.corner, box ? [end(box, 0), box.y] : at, `scale(${scaleIn(box).toFixed(2)})`);
+  stand(at: Point, box: BoxSeen | undefined): void {
+    bring(this.corner, box?.corners[1] ?? at, `scale(${scaleIn(box?.rect).toFixed(2)})`);
     if (!this.hasBubble) {
       return;
     }
     const [x, y] = [Math.round(at[0]), Math.round(at[1])];
     this.own = { ...this.own, x, y };
     const { own } = this;
-    const to = box ? putIn(POINT, box, [end(own, 0) - ASIDE, y + ASIDE]) : at;
+    const to = box ? nearestIn(box.corners, [end(own, 0) - ASIDE, y + ASIDE]) : at;
     const from = putIn(POINT, own, to);
     const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
     bring(this.bubble, at);

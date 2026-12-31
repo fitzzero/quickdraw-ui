@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import type { Rect } from "#board/rect";
 import { type Turn, TURNS } from "#board/turn";
 import { STEP } from "#engine/heights";
-import { spanAside } from "#web/board/lifted";
+import { rectSeen } from "#web/board/lifted";
 import { surfaceWith } from "#web/board/fixture";
 import type { Surface } from "#web/board/surface";
 import { cornerSeen, linesSeen, whereSeen } from "#web/board/where-seen";
@@ -35,7 +35,7 @@ it("finds the word for a state on its box, and that of a page beside the name", 
   for (const turn of TURNS.slice(1)) {
     lookFrom(surface, turn);
     expect(names.map((name) => whereSeen(surface, name))).toEqual(
-      Object.values(heights).map((high, k) => spanAside(surface, flat[k] as Rect, high)),
+      Object.values(heights).map((high, k) => rectSeen(surface, flat[k] as Rect, high)),
     );
   }
   expect(whereSeen(surface, "Page.List: loading")).toBeUndefined();
@@ -66,8 +66,8 @@ it("knows what stands right above a selected box, so that its bar lies over none
   for (const turn of TURNS.slice(1)) {
     lookFrom(surface, turn);
     expect(linesSeen(surface)).toEqual([
-      spanAside(surface, words, LIST),
-      spanAside(surface, line, 0),
+      rectSeen(surface, words, LIST),
+      rectSeen(surface, line, 0),
     ]);
   }
   surface.pick(undefined);
