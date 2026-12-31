@@ -196,6 +196,9 @@ describe("how large something is", () => {
   const CHOSEN = `${SMALL}
     import { choice } from "@fitzzero/quickdraw-ui/draw";
     console.log(choice("Choose a size"));`;
+  const PULLED = `${SMALL}
+    import { slider } from "@fitzzero/quickdraw-ui/draw";
+    console.log(slider);`;
   const BOARD = `
     import { alone } from "@fitzzero/quickdraw-ui/board";
     import { bones } from "@fitzzero/quickdraw-ui/skin";
@@ -230,6 +233,7 @@ describe("how large something is", () => {
     ["what people type", "docs/speed.md", /#what-people-type\) (\S+) KB more/, TYPED, MARKED, 1],
     ["a table", "docs/speed.md", /\*\*\[A table\]\S+ adds about (\S+) KB/, TABLED, SMALL, 1.5],
     ["a choice", "docs/speed.md", /\[a choice\]\S+ about (\S+) KB/, CHOSEN, SMALL, 0.5],
+    ["a slider", "docs/speed.md", /\[a slider\]\S+ about (\S+) KB/, PULLED, SMALL, 0.5],
     [
       "several pages",
       "docs/speed.md",

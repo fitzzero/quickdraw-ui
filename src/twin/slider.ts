@@ -54,12 +54,13 @@ const NATIVE = [
 /**
  * What holds for all of them. A finger that goes up or down scrolls the page, and one that goes to the side pulls the knob. Firefox makes
  * such an element higher with its letters, although it has none. What one sees takes no room and no press away from the element, and it
- * needs no `position` for that, by which a browser would draw it after its neighbors.
+ * needs no `position` for that, by which a browser would draw it after its neighbors. On paper, a browser leaves out all fills. But these say
+ * which number it is.
  */
 export const RULES: readonly string[] = [
   `${RANGE}{font-size:0;touch-action:pan-y;-webkit-tap-highlight-color:transparent}${RANGE}:enabled{cursor:pointer}`,
   ...NATIVE.flat(),
-  `.qd .t{flex:none;width:0;min-width:100%;margin-left:-100%;align-self:center;height:${px(SLIDE.line)};border-radius:${px(SLIDE.line / 2)};display:flex;align-items:center;pointer-events:none}`,
+  `.qd .t{flex:none;width:0;min-width:100%;margin-left:-100%;align-self:center;height:${px(SLIDE.line)};border-radius:${px(SLIDE.line / 2)};display:flex;align-items:center;pointer-events:none;print-color-adjust:exact}`,
   `.qd .t[style]::before{content:"";flex:none;width:calc(var(${AT})*max(0px,100% - ${px(SLIDE.knob)}) + ${px(SLIDE.knob / 2)});height:100%;border-radius:inherit}`,
   `.qd .t[style]::after{content:"";flex:none;width:${px(SLIDE.knob)};height:${px(SLIDE.knob)};margin-left:${px(-SLIDE.knob / 2)};border-radius:50%}`,
 ];

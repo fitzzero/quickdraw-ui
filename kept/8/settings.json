@@ -1,7 +1,7 @@
 {
   "start": {
     "n": 0,
-    "text": "Settings: screen, 390 x 844\n  Tabs: row\n    \"Mine\": button, on\n    \"Team\": button\n    \"Bills\": button, disabled\n  \"Sounds\": title\n  \"Mute\": switch, on\n  Loud: switch \"Louder at night\"\n  \"Buzz\": switch, on, disabled\n  \"Blink\": switch, disabled\n  Name: row\n    Hint: text \"For owners only\"\n    Team: field \"Team name\", rest, disabled\n  About: field \"A few words about you\", 2 lines\n  Size label: text \"Shirt size\", for Size\n  Size: choice \"Choose a size\"\n  Berth: choice \"Choose a berth\", disabled\n  Open: row\n    Fit: choice \"Slim\", \"Loose\", row\n    Extras: choice \"Bag\", \"Tag\", row, several\n  Ticks: row\n    \"Packed\": tick, on\n    \"Terms\": tick\n    \"Locked\": tick, on, disabled\n  Rest: rest\n  Menu: row\n    \"Home\": link\n    \"You\": link, on\n    \"Shop\": link, disabled\n\nAway: screen, 390 x 844\n  Heading: title \"While you're away\"\n  Row: row\n    Column: rest\n      From label: text \"From\", for From\n      From: field \"Choose a day\", takes date\n    Column 2: rest\n      To label: text \"To\", for To\n      To: field \"Choose a day\", takes date\n  To mistake: text \"That's before you leave.\", for To, only in wrong\n  Quiet label: text \"When does your day end?\", for Quiet\n  Quiet: field \"Choose a time\", takes time\n  Ink label: text \"Your color in the calendar\", for Ink\n  Ink: field \"Choose a color\", takes color\n  Born label: text \"Your birthday\", for Born\n  Born: field \"Nobody else sees it\", takes birthday\n  Closed: row\n    Since: field \"Here since\", takes date, rest, disabled\n    Team: field \"Team color\", takes color, rest, disabled\n  Rest: rest\n  \"Save\": button\n\nBoat: screen, 390 x 844\n  Heading: title \"Your boat\"\n  Photo label: text \"Photo\", for Photo\n  Photo: field \"Choose a picture, or drop one here\", takes picture, 120 high\n  Photo mistake: text \"That's larger than 10 MB.\", for Photo, only in wrong\n  Papers label: text \"Papers\", for Papers\n  Papers: field \"Add files\", takes files\n  Pass label: text \"Passport\", for Pass\n  Pass: field \"Only the captain adds one\", takes picture, disabled\n  Rest: rest\n  \"Save\": button\n",
+    "text": "Settings: screen, 390 x 844\n  Tabs: row\n    \"Mine\": button, on\n    \"Team\": button\n    \"Bills\": button, disabled\n  \"Sounds\": title\n  \"Mute\": switch, on\n  Loud: switch \"Louder at night\"\n  \"Buzz\": switch, on, disabled\n  \"Blink\": switch, disabled\n  Name: row\n    Hint: text \"For owners only\"\n    Team: field \"Team name\", rest, disabled\n  About: field \"A few words about you\", 2 lines\n  Size label: text \"Shirt size\", for Size\n  Size: choice \"Choose a size\"\n  Berth: choice \"Choose a berth\", disabled\n  Open: row\n    Fit: choice \"Slim\", \"Loose\", row\n    Extras: choice \"Bag\", \"Tag\", row, several\n  Ticks: row\n    \"Packed\": tick, on\n    \"Terms\": tick\n    \"Locked\": tick, on, disabled\n  Rest: rest\n  Menu: row\n    \"Home\": link\n    \"You\": link, on\n    \"Shop\": link, disabled\n\nAway: screen, 390 x 844\n  Heading: title \"While you're away\"\n  Row: row\n    Column: rest\n      From label: text \"From\", for From\n      From: field \"Choose a day\", takes date\n    Column 2: rest\n      To label: text \"To\", for To\n      To: field \"Choose a day\", takes date\n  To mistake: text \"That's before you leave.\", for To, only in wrong\n  Quiet label: text \"When does your day end?\", for Quiet\n  Quiet: field \"Choose a time\", takes time\n  Ink label: text \"Your color in the calendar\", for Ink\n  Ink: field \"Choose a color\", takes color\n  Born label: text \"Your birthday\", for Born\n  Born: field \"Nobody else sees it\", takes birthday\n  Closed: row\n    Since: field \"Here since\", takes date, rest, disabled\n    Team: field \"Team color\", takes color, rest, disabled\n  Rest: rest\n  \"Save\": button\n\nBoat: screen, 390 x 844\n  Heading: title \"Your boat\"\n  Photo label: text \"Photo\", for Photo\n  Photo: field \"Choose a picture, or drop one here\", takes picture, 120 high\n  Photo mistake: text \"That's larger than 10 MB.\", for Photo, only in wrong\n  Papers label: text \"Papers\", for Papers\n  Papers: field \"Add files\", takes files\n  Pass label: text \"Passport\", for Pass\n  Pass: field \"Only the captain adds one\", takes picture, disabled\n  Rest: rest\n  \"Save\": button\n\nEvening: screen, 390 x 844\n  Heading: title \"A quiet evening\"\n  Loud label: text \"Loudness\", for Loud\n  Loud: slider\n  Loud mistake: text \"The neighbors are asleep.\", for Loud, only in wrong\n  Lights label: text \"How bright each lamp is\"\n  Lamps\n    Lamp: row, many\n      Name: text \"Kitchen\", example, 110 wide\n      Bright: slider, rest\n  Warmth label: text \"Warmth, once the stove is lit\", for Warmth\n  Warmth: slider, disabled\n  Rest: rest\n  \"Save\": button\n",
     "words": 8,
     "beside": { "places": {}, "notes": [] },
     "since": 0,
@@ -113,7 +113,30 @@
       "disabled": true
     },
     "Boat.Rest": { "rest": true },
-    "Boat.Save": { "kind": "button", "words": "Save" }
+    "Boat.Save": { "kind": "button", "words": "Save" },
+    "Evening": { "kind": "screen", "wide": 390, "high": 844 },
+    "Evening.Heading": { "kind": "title", "words": "A quiet evening" },
+    "Evening.Loud label": { "kind": "text", "words": "Loudness", "for": "Evening.Loud" },
+    "Evening.Loud": { "kind": "slider" },
+    "Evening.Loud mistake": {
+      "kind": "text",
+      "words": "The neighbors are asleep.",
+      "for": "Evening.Loud",
+      "onlyIn": "wrong"
+    },
+    "Evening.Lights label": { "kind": "text", "words": "How bright each lamp is" },
+    "Evening.Lamps": {},
+    "Evening.Lamps.Lamp": { "row": true, "many": true },
+    "Evening.Lamps.Lamp.Name": { "kind": "text", "words": "Kitchen", "example": true, "wide": 110 },
+    "Evening.Lamps.Lamp.Bright": { "kind": "slider", "rest": true },
+    "Evening.Warmth label": {
+      "kind": "text",
+      "words": "Warmth, once the stove is lit",
+      "for": "Evening.Warmth"
+    },
+    "Evening.Warmth": { "kind": "slider", "disabled": true },
+    "Evening.Rest": { "rest": true },
+    "Evening.Save": { "kind": "button", "words": "Save" }
   },
   "arrows": [],
   "pins": [],

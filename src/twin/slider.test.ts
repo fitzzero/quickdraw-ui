@@ -111,6 +111,8 @@ describe("its style sheet", () => {
     // Firefox would make it higher with its letters. And only what has a place of its own would come before its neighbors.
     expect(rules).toMatch(/\.qd input\[type=range\]\{font-size:0;/);
     expect(rules).not.toMatch(/\.t[^{]*\{[^}]*position/);
+    // On paper, a browser leaves out all fills, and then nobody would know which number it is.
+    expect(rules).toMatch(/\.qd \.t\{[^}]*print-color-adjust:exact/);
   });
 
   it("shows a knob only where there is a number, and has a color for each of its states", () => {

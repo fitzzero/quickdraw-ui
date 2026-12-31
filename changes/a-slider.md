@@ -1,0 +1,5 @@
+- **A slider is a knob on a line, for a number that nobody types,** such as how loud: `Loud: slider`, and a text that is `.for("Loud")` says what it's for. One pulls the knob, presses the line where it should be, or uses the keys. Code gives `{ value, onChoose }`, with `least`, `most` and `step`, and gets a single number once somebody lets go. With `onMove`, it also gets those on the way there. `docs/drawing.md` and `docs/code.md` have all of it.
+- **Every look has one already.** It has the colors of the switches there, until the look says something about a `slider` itself.
+- **On a board, "Slider" stands behind "More",** and a box without others in it can become one. An older version doesn't open a board that this one has stored, so bring your server to this version before its pages, as always.
+- **In Firefox, one sees the ring again** when a color or a field for files was off for a moment while it had the focus. The focus came back before, and nobody saw it.
+- **Each page loads about 0.7 KB more,** also in an app without a slider, and one with it 3.4 KB on top of that. With `quickdraw-ui build --at-most`, your limit can be too low for that now.

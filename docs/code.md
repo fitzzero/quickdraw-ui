@@ -17,7 +17,8 @@
 | `choice("Choose a size")`, or `.row` / `.column`       | `{ value: size, options: SIZES, onChoose: (size) => ... }`: [Choices](#choices)                                                         |
 | `choice("Bag", "Tag").several`                         | `{ value: extras, options: EXTRAS, onChoose: (extras) => ... }`, where `value` is `readonly Id[]`                                       |
 | `toggle("Mute")`, `tick("Packed")`                     | `{ on: isMuted, onToggle: (on) => ... }`. With `onToggle: null`, nobody can turn it right now                                           |
-| A field, a choice, a toggle or a tick with a mistake   | `wrong: "That's no address"` beside the other values: [What is wrong with a field](#what-is-wrong-with-a-field)                         |
+| `slider`                                               | `{ value: loud, onChoose: (loud) => ... }`, and `least`, `most` and `step`: [Sliders](#sliders)                                         |
+| A field, choice, toggle, tick or slider with a mistake | `wrong: "That's no address"` beside the other values: [What is wrong with a field](#what-is-wrong-with-a-field)                         |
 | `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures). Or [a sketch](#what-code-draws-by-itself)                        |
 | `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                                     |
 | A button in the head of a table                        | `{ onPress: sort, sorted: "up" }`: [Tables](#tables)                                                                                    |
@@ -241,7 +242,7 @@ const Email = ({ email, hasLeft }: Form, set: Setter<Form>) => ({
 - **With `wrong: true`,** one sees the words that the drawing has.
 - **The text asks for nothing,** and it has no state. So three fields of one page are wrong one by one, and in a list each row has its own.
 - **When it's time to say it, you decide.** After `onLeave` is kinder than with the first letter, and when somebody presses "Send" it's all of them at once.
-- **A `choice`, a `toggle` and a `tick` take it as well,** such as for "I have read the rules".
+- **A `choice`, a `slider`, a `toggle` and a `tick` take it as well,** such as for "I have read the rules".
 
 ## Choices
 
@@ -280,6 +281,41 @@ const Shirt = (size: Size | null, set: Setter<{ size: Size | null }>) => ({
 | `onChoose: null`                                                            | What is chosen, and nobody can change it right now                                                                               |
 | Still the old `value`, after somebody has chosen something else             | The old one again, as in a field                                                                                                 |
 | Options from a server that aren't what they should be                       | An option whose `says` is no text shows its `id`, and one without an `id` isn't there. Whatever they say is text, and never HTML |
+
+## Sliders
+
+[A slider](drawing.md#sliders) is a number between two others. Code says which ones, and gets the number that somebody has chosen:
+
+```ts
+interface Sound {
+  /** What counts, and what the server has. */
+  readonly loud: number;
+  /** Where the knob is while somebody pulls it. */
+  readonly pulled?: number | undefined;
+}
+const Loud = ({ loud }: Sound, set: Setter<Sound>) => ({
+  value: loud,
+  ...{ least: 0, most: 100, step: 5 },
+  onChoose: (next: number) => set(() => ({ loud: next, pulled: undefined })),
+  onMove: (next: number) => set(() => ({ pulled: next })),
+});
+const HowLoud = ({ loud, pulled = loud }: Sound): string => `${pulled} %`;
+```
+
+- **`onChoose` gets the number once somebody lets go of the knob,** and never one of those on the way there. So your server hears of a single one. It also gets the one of a press on the line, and of each key. With the arrow keys, that can be several right after each other, so an app that asks a server each time waits a moment first.
+- **`onMove` can stay away.** It gets each number that the knob comes across meanwhile, for a text beside it, or for a song that gets louder at once. None of them is chosen yet. When somebody takes it back with Escape, or a finger only wanted to scroll the page, the knob goes back, and `onMove` gets the number from before.
+- **Without `least`, `most` and `step`, it goes from 0 to 100, one by one.** Steps count from `least`. So from 0 to 10 in steps of 3, the last number is 9. On [schema.org](https://schema.org/PropertyValueSpecification), the three are called `minValue`, `maxValue` and `stepValue`.
+- **While somebody holds the knob, it stays in their hand,** whatever code gives meanwhile. After that, one sees what code says.
+- **`called` and `says` are both a name** for whoever can't see it, because nobody sees any words on a slider. With a label, it needs none.
+
+| What code gives                                              | What one sees                                                   |
+| ------------------------------------------------------------ | --------------------------------------------------------------- |
+| `value: null`, because nobody has chosen yet                 | A line without a knob. The first press or key brings it         |
+| A `value` that is less than `least`, or more than `most`     | The knob at that end, and [`watch`](#while-you-develop) says so |
+| A `value` between two steps                                  | The knob at the nearest one, and `watch` says so                |
+| A `value` from a server that is no number, such as `"30"`    | The same as with `null`, and `watch` says so                    |
+| `onChoose: null`                                             | Where the knob is, and nobody can pull it right now             |
+| Still the old `value`, after somebody has let go of the knob | The knob where it was before, as with a field                   |
 
 ## Words that stand out
 
@@ -533,7 +569,7 @@ play(element, chats, { skin: bones, checks: watch(console.warn) });
 The page then says what is wrong with it, and what to do. Each thing comes once, with the name of its box:
 
 - **Why it stays blank:** a number where text belongs, a value that code forgets or a server leaves out, an array without `each`, an element without a height, or a second page in the same document.
-- **Why nobody can use something:** a field without `onType`, a choice without `options`, a button without words or one of which somebody only hears "Button 2", a menu that nobody can close, or a `wrong` for which the drawing has no text.
+- **Why nobody can use something:** a field without `onType`, a choice without `options`, a slider that goes from 100 to 0, a button without words or one of which somebody only hears "Button 2", a menu that nobody can close, or a `wrong` for which the drawing has no text.
 - **What costs too much, or looks wrong:** rows that run for nothing, a picture that one doesn't see, a style sheet that reaches in, or a box that covers a [chart](charts.md) or a [scene](scenes.md) behind the page.
 - **Which numbers are none:** a lane of a chart or a thing in a scene with `NaN`, or a lane that goes below 0.
 

@@ -154,7 +154,7 @@ These pages come along with the package, without their pictures, in `node_module
 
 - [Parts to take](docs/parts.md): a list from a server, a question, a menu, the frame of an app and five more, each with all of its code. Look there before you draw one yourself. [All of them run on a page](https://fitzzero.github.io/quickdraw-ui/parts/).
 - [The words of a drawing](docs/drawing.md): boxes, sizes, places, lists, states and menus.
-- [Code for it](docs/code.md): what each box gets, a page with a state, lists, fields, choices, pictures, menus, and tests.
+- [Code for it](docs/code.md): what each box gets, a page with a state, lists, fields, choices, sliders, pictures, menus, and tests.
 - [Several pages](docs/pages.md): an address for each, the way there and back, and what all of them share.
 - [One command for an app](docs/develop.md): it shows the app while you write it, and makes finished files. With a whole app to copy.
 - [Where an app runs](docs/hosts.md): one folder for your own server, for Cloudflare, for an image and for any host of plain files.

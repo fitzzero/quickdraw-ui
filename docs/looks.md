@@ -175,7 +175,7 @@ All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much 
 - **`crossed: true`** draws a cross from corner to corner, for a picture that isn't there yet.
 - **`hover` and `press`** say what is different while the mouse is on it, and while somebody holds it down: `fill`, `edge`, `ink`, `shadow`, `glow` or `light`. With `ms`, it takes so many milliseconds. A field that [takes files](drawing.md#files-and-pictures) also looks like `hover` while somebody holds some over it.
 - **`on` and `off`** say the same for the one that somebody has chosen, such as the tab they are on, and for what nobody can use right now. Without `on`, that one looks as if somebody held it down. And a row of a list or of a table for which a look says neither has the color of marked words then, `mark`. The `ink` of both is also for the words of a `text` or a `title` in there, unless `boxes` gives these an `ink`, or they lie on a `fill` of their own.
-- **`wrong`** says it for a field, a choice or a switch with [something wrong](drawing.md#fields). Its edge is always thicker then, by a pixel or more, because not everybody can tell two colors apart. Without `wrong`, that edge has the color of `alarm`, or of the words of the page if `paper` has none.
+- **`wrong`** says it for a field, a choice, a slider or a switch with [something wrong](drawing.md#fields). Its edge is always thicker then, by a pixel or more, because not everybody can tell two colors apart. Without `wrong`, that edge has the color of `alarm`, or of the words of the page if `paper` has none.
 - **`thick`, `rises` and `leans`** make a thing of it: [Things that one can press](#things-that-one-can-press).
 - **`turned`** lets a panel stand at an angle. Only `boxes` knows that word: [Panels at an angle](#panels-at-an-angle).
 
@@ -225,6 +225,26 @@ const toggle: BoxLook = {
 - **`fill`** is its track, and **`edge`** the line around that, and also its knob.
 - **`on`** says what the two look like while it's on. **`press`** is for holding it down, and **`off`** for one that nobody can use, as everywhere. Of **`wrong`**, it only takes the edge, because one still has to see whether it's on.
 - **`ink`** is for the words beside it. A `shadow` and a `glow` go around the track.
+
+### A slider
+
+A `slider` has no box around it either: a line, a bar on that up to the knob, and the knob. As long as a look says nothing about it, it has what `toggle` says, and the bar and the knob have the color that a switch is filled with while it's on. Where one could hardly see that on the page, they have the color of its knob.
+
+```ts
+import type { BoxLook } from "@fitzzero/quickdraw-ui/flesh";
+
+const slider: BoxLook = {
+  pad: [0, 4],
+  fill: 0xdfe3eaff,
+  on: { fill: 0x0b6b4bff, edge: 0x084c35ff },
+  off: { fill: 0xeef0f4ff, edge: 0xb9bec7ff },
+};
+```
+
+- **`fill`** is the line, and **`edge`** goes around that, as thick as `line` says.
+- **`on`** says it for the two on it: its `fill` is the bar, and its `edge` is the knob.
+- **`press`** is for the line while somebody pulls the knob. Of **`off`**, the bar and the knob take the edge. And of **`wrong`**, the knob does, and an edge around the line as well.
+- **`pad`** is the room at both ends, which one can press as well. The line is always 6 pixels high and the knob 20 large, however large the box is.
 
 ## Things that one can press
 
