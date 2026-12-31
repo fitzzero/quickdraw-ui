@@ -16,7 +16,7 @@ const TEXT = `Lesson: screen, 390 x 844
   Save: button "Save"
   List: rest
     Row: 90 high
-Lessons: screen, 390 x 844
+Lessons: screen, 390 x 844, in front of Lesson
   Card: 120 high
   Foot: rest, row
     Sure: button "Sure"

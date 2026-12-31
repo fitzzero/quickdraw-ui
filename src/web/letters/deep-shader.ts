@@ -1,6 +1,7 @@
 // The shaders for whoever looks from the side. They have the text of those for the front, with a few pieces in place of
 // others. Everything is as on the flat board until the very end. Then a matrix takes it to where one sees it from there,
 // with its height above the board as the third number. So the front pays nothing for any of this.
+import { NEAREST } from "#board/turn";
 import { AWAY, GAPS } from "#engine/shader";
 import { SOFT } from "#engine/shape";
 import { FINER } from "#web/letters/plan";
@@ -23,7 +24,8 @@ const after = (from: string, more: string): readonly [string, string] => [from, 
 
 export const DEEP_VERTEX = rewrite(BOARD_VERTEX, [
   // `one`: which entry it is, and whether these are its sides | the first row of its places, whether it's a label, and
-  // how high it stands. Whatever lies flat on the board comes without.
+  // how high it stands, which is below zero for what is below the board. Whatever lies flat on that comes without. And nobody
+  // sees what has gone past the eye.
   after(
     "uniform float uBarPx;",
     `layout(location = 0) in uvec2 one;
@@ -58,7 +60,11 @@ vec2 softAt(vec2 pt) {
   ["int placeId = uFrom.y + ", "int placeId = (isOrdered ? int(one.y & 0xffffu) : uFrom.y) + "],
   [
     "  vec2 side = vec2(gl_VertexID & 1, gl_VertexID >> 1);",
-    `  height = isOrdered ? float(one.y >> 17) * scale * uRise : 0.0;
+    `  height = isOrdered ? float(int(one.y) >> 17) * scale * uRise : 0.0;
+  if (height > uEye.z * ${1 - NEAREST}) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   float share = isOrdered && ((one.y >> 16) & 1u) == 1u ? uLabels : 1.0;
   int vertex = min(gl_VertexID, 3);
   vec2 side = vec2(vertex & 1, vertex >> 1);`,

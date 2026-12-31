@@ -1,5 +1,5 @@
-// Draws whatever somebody sees from the side: first what lies flat on the board, then the pages from the board up, with
-// whatever lies flat between their layers, and last what lies over all of it.
+// Draws whatever somebody sees from the side: first what is below the board, then what lies flat on it, then the pages from the
+// board up, with whatever lies flat between their layers, and last what lies over all of it.
 import type { Color } from "#skin/skin";
 import type { Layer } from "#web/letters/blocks";
 import type { Block, BlockBuilder } from "#web/letters/compile";
@@ -51,8 +51,8 @@ export class AsidePainter {
   /** Before anything is drawn: puts the pages in order, if there are others than in the last picture. */
   begin(layers: readonly Layer[], blocks: readonly Block[], builder: BlockBuilder): Uniforms {
     this.uniforms ??= linkProgram(this.gl, this.program);
-    const floors = layers.flatMap(({ isPage, place }, k) =>
-      isPage ? { block: blocks[k] as Block, place } : [],
+    const floors = layers.flatMap(({ isPage, place, floor = 0 }, k) =>
+      isPage ? { block: blocks[k] as Block, place, floor } : [],
     );
     this.stack.of(floors, builder);
     return this.uniforms;
@@ -63,11 +63,16 @@ export class AsidePainter {
     const uniforms = this.uniforms as Uniforms;
     setAside(gl, uniforms, aside);
     const lastPage = layers.map(({ isPage }) => isPage === true).lastIndexOf(true);
+    const drawPages = (height?: number): void => {
+      gl.uniform2i(uniforms.uFrom, -1, 0);
+      stack.draw(height === undefined ? undefined : below(height));
+    };
+    // One sees through the board to whatever is below it.
+    drawPages(0);
     for (const [k, { isPage, height }] of layers.entries()) {
       if (!isPage) {
         if (k > lastPage) {
-          gl.uniform2i(uniforms.uFrom, -1, 0);
-          stack.draw(height === undefined ? undefined : below(height));
+          drawPages(height);
         }
         drawFlat(k);
       }

@@ -1,5 +1,5 @@
-// What a hand means from the side: whatever one sees there. All of it stands at one height or another above the board, and
-// the painter draws it from the board up. So it's the last thing that is drawn at this point.
+// What a hand means from the side: whatever one sees there. All of it stands at one height or another above the board, or
+// below it, and the painter draws it from there up. So it's the last thing that is drawn at this point.
 import type { Point } from "#board/rect";
 import { paneFrom } from "#board/turn";
 import { turnAt } from "#board/under";
@@ -13,6 +13,8 @@ import { statesAmong, type Title, titleAt, titlesOn } from "#web/board/titles";
 
 /** At most one of the last five is there. Beside a word on an edge or an arrow, `target` is the box there, or the page. */
 export type Meant = Pick<Press, "target" | "noted" | "led" | "state" | "sign" | "look">;
+/** The board itself, with the words on it. One sees through it to whatever is drawn before that. */
+const BOARD = drawnAt(0);
 /** The lines of the arrows come right before whatever is as high as they lie. */
 const LINES = drawnAt(STEP);
 /** On a box or on words, a hand only means a line when it's right on it. So far beside its middle, that's still so. */
@@ -26,8 +28,11 @@ export function meantAside(
   measure: Measure,
   hasArrows = true,
 ): Meant {
-  const slab = slabAt(surface, at, reach, measure);
-  const below = slab ? onSlab(surface, slab) : flatAt(surface, at, reach, measure);
+  const seen = slabAt(surface, at, reach, measure);
+  const flat = seen && seen.when >= BOARD ? undefined : flatAt(surface, at, reach, measure);
+  const isFlat = (flat?.target ?? flat?.noted) !== undefined;
+  const slab = isFlat ? undefined : seen;
+  const below = slab ? onSlab(surface, slab) : (flat ?? { target: undefined });
   const arrow = hasArrows ? arrowBy(surface, at, reach.near + 2) : undefined;
   return arrow && (arrow.isByWords || isOver(arrow.far, slab, below))
     ? { target: below.target, led: arrow.name }

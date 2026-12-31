@@ -5,10 +5,11 @@
 import type { Block, BlockBuilder } from "#web/letters/compile";
 import type { Table } from "#web/letters/table";
 
-/** A page, and where its own places begin. */
+/** A page, where its own places begin, and how far above the board it begins itself. */
 export interface Floor {
   readonly block: Block;
   readonly place: number;
+  readonly floor: number;
 }
 /** All that is drawn at one height: whatever lies there, or the sides of all slabs that stand on that. */
 interface Step {
@@ -18,7 +19,10 @@ interface Step {
 }
 interface Sorted {
   readonly steps: readonly Step[];
-  /** Two numbers for each: the entry, and how high it stands with the bit for a label. The shader wants them like that. */
+  /**
+   * Two numbers for each: the entry, and how high it stands with the bit for a label. The shader wants them like that. The height
+   * has 15 bits with a sign, because a page can lie below the board.
+   */
   readonly entries: Uint32Array;
 }
 const IS_SIDES = 0x80000000;
@@ -63,13 +67,17 @@ export class Stack {
   /** Puts these pages in order. When it's the same ones as in the last picture, there is nothing to do. */
   of(floors: readonly Floor[], builder: BlockBuilder): void {
     this.at = 0;
-    const now = floors.flatMap(({ block, place }) => [block, place]);
+    const now = floors.flatMap(({ block, place, floor }) => [block, place, floor]);
     if (now.length === this.known.length && now.every((one, k) => one === this.known[k])) {
       return;
     }
     this.known = now;
     const all = floors.map(({ block }) => this.sortedOf(block, builder));
-    const keys = new Set(all.flatMap(({ steps }) => steps.map(({ key }) => key)));
+    /** So much later all of a page comes that begins above the board, or so much earlier. */
+    const later = floors.map(({ floor }) => floor * 2);
+    const keys = new Set(
+      all.flatMap(({ steps }, k) => steps.map(({ key }) => key + (later[k] ?? 0))),
+    );
     const data = new Uint32Array(all.reduce((sum, { entries }) => sum + entries.length, 0));
     /** Which step of each page comes next. */
     const next = all.map(() => 0);
@@ -79,12 +87,12 @@ export class Stack {
       const from = to;
       for (const [k, sorted] of all.entries()) {
         const step = sorted.steps[next[k] ?? 0];
-        if (step?.key === key) {
+        if (step && step.key + (later[k] ?? 0) === key) {
           next[k] = (next[k] ?? 0) + 1;
-          const { place } = floors[k] as Floor;
+          const { place, floor } = floors[k] as Floor;
           for (let at = step.from; at < step.to; at += 2) {
             data[to++] = sorted.entries[at] as number;
-            data[to++] = (sorted.entries[at + 1] as number) | place;
+            data[to++] = ((sorted.entries[at + 1] as number) + (floor << 17)) | place;
           }
         }
       }

@@ -8,6 +8,7 @@ import { heightsOn } from "#board/stands-out";
 import { FRONT, type Turn, TURNS, within } from "#board/turn";
 import { clearIn, type View } from "#board/view";
 import { surfaceWith } from "#web/board/fixture";
+import { floorOf } from "#web/board/floors";
 import { look } from "#web/board/look";
 import { rectOn } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
@@ -22,6 +23,11 @@ const TEXT = ["One", "Two", "Three"]
 `,
   )
   .join("");
+/** One of these lies far below the board, and one floats so high that it goes past the eye when somebody comes nearer. */
+const DEEP = TEXT.replace("Two: screen", "Two: screen, 300 behind One").replace(
+  "Three: screen",
+  "Three: screen, 600 in front of One",
+);
 const PLACES = { One: [0, 0], Two: [430, 0], Three: [860, 0] } as const;
 const [, LEFT, RIGHT, TABLE] = TURNS as readonly [Turn, Turn, Turn, Turn];
 
@@ -120,12 +126,17 @@ it("swings from one side to the other without coming nearer in between", () => {
 
 /** The corners of all boxes that are in this part of the window, and how high they stand. */
 function cornersIn(surface: Surface, room: Rect): readonly (readonly [Point, height: number])[] {
-  return surface.sheets.all.flatMap(({ laid, place: [left, top] }) => {
+  const { sheets, camera, view } = surface;
+  return sheets.all.flatMap((sheet) => {
+    const { laid, place } = sheet;
     const { foot, thick } = heightsOn(laid);
+    const floor = floorOf(sheets.all, sheet);
     return laid.page.cells.flatMap(({ at, isBare }) => {
       const { x, y, ...size } = rectOf(laid.part, at);
-      const height = (foot[at] ?? 0) + (thick[at] ?? 0);
-      const all = isBare ? [] : cornersOf({ x: x + left, y: y + top, ...size });
+      const height = floor + (foot[at] ?? 0) + (thick[at] ?? 0);
+      const isGone = camera !== undefined && height * view.zoom * camera.rise > camera.most;
+      const own = { x: x + place[0], y: y + place[1], ...size };
+      const all = isBare || isGone ? [] : cornersOf(own);
       return all
         .filter((point) => holds(room, surface.seen(point, height), 1e-6))
         .map((point) => [point, height] as const);
@@ -149,8 +160,8 @@ function expectSame(surface: Surface, rooms: readonly Rect[], turns: readonly Tu
 it("keeps clear of the bar what was clear of it, and in the window what was only in the window", () => {
   const dice = new Dice(31);
   let count = 0;
-  for (let k = 0; k < 60; k++) {
-    const surface = surfaceWith(TEXT, PLACES);
+  for (let k = 0; k < 90; k++) {
+    const surface = surfaceWith(k % 3 === 0 ? DEEP : TEXT, PLACES);
     const { wide, high } = surface.pane;
     const rooms = [clearIn(surface.pane), { x: 0, y: 0, wide, high }];
     const [x, y] = [dice.from(-200, 1450), dice.from(-100, 950)];

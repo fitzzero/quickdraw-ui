@@ -5,6 +5,7 @@ import type { Pane } from "#board/view";
 import { STEP } from "#engine/heights";
 import { Shapes } from "#engine/shape";
 import type { Dots } from "#web/board/dots";
+import { floorOf } from "#web/board/floors";
 import type { Over } from "#web/board/over";
 import { clipOf, heightsNow, type Seen } from "#web/board/seen";
 import type { Spread } from "#web/board/spread";
@@ -49,8 +50,15 @@ export class PaintingAside {
     const { ground, onBoard, between, parts } = this;
     const { view, sheets } = front;
     const { shapes, places } = parts.spread.composer;
-    const top = Math.max(0, ...sheets.map((sheet) => heightsNow(sheet).top));
-    const pane = paneFrom(camera, front.pane, top * view.zoom * camera.rise);
+    const floors = sheets.map((sheet) => floorOf(sheets, sheet));
+    const tops = sheets.map((sheet, k) => (floors[k] ?? 0) + heightsNow(sheet).top);
+    const by = view.zoom * camera.rise;
+    const pane = paneFrom(
+      camera,
+      front.pane,
+      Math.max(0, ...tops) * by,
+      Math.min(0, ...floors) * by,
+    );
     const seen: Seen = { ...front, pane, camera, isZooming: true };
     const { x, y } = parts.dots.layFlat(view, pane, tint.dots, ground);
     const place = places.add(x * density, y * density, density, clipOf(pane, density), true);

@@ -18,6 +18,7 @@ import {
   turned,
 } from "#board/turn";
 import { clearIn, onBoard, onPane, type Pane, type View } from "#board/view";
+import { floorOf } from "#web/board/floors";
 import { rectOn, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
@@ -274,9 +275,13 @@ function shownIn(
     level.points.push(...points);
     found.set(key, level);
   };
+  const most = camera.most / view.zoom / (camera.rise || Number.EPSILON);
   for (const sheet of sheets.all) {
-    for (const [height, rect] of layersOf(sheet)) {
-      add(height, 0, clipped(rect, windowAt(height)));
+    for (const [height, rect] of layersOf(sheet, floorOf(sheets.all, sheet))) {
+      // Nobody sees what has gone past the eye.
+      if (height <= most) {
+        add(height, 0, clipped(rect, windowAt(height)));
+      }
     }
     // Its name stands above it. Mostly that's less wide.
     const above = cornersOf(rectOn(sheet)).slice(0, 2);
@@ -300,15 +305,15 @@ function shownIn(
     levels: levels.map((level) => ({ ...level, points: outerOf(level.points) })),
   };
 }
-/** How far the boxes of a page go at each height, by their upper faces. The page itself begins at the board. */
-function layersOf(sheet: Sheet): ReadonlyMap<number, Rect> {
+/** How far the boxes of a page go at each height, by their upper faces. Mostly the page itself begins at the board. */
+function layersOf(sheet: Sheet, floor: number): ReadonlyMap<number, Rect> {
   const { laid, place } = sheet;
   const { foot, thick } = heightsOn(laid);
-  const found = new Map([[0, rectOn(sheet)]]);
+  const found = new Map([[floor, rectOn(sheet)]]);
   for (const { at, isBare } of laid.page.cells) {
     if (laid.part.isThere[at] && !isBare) {
       const own = rectOf(laid.part, at);
-      const height = (foot[at] ?? 0) + (thick[at] ?? 0);
+      const height = floor + (foot[at] ?? 0) + (thick[at] ?? 0);
       const [x, y] = [own.x + place[0], own.y + place[1]];
       const before = found.get(height) ?? { ...own, x, y };
       const [left, top] = [Math.min(before.x, x), Math.min(before.y, y)];

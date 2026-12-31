@@ -1,7 +1,7 @@
 // What was in sight stays in sight when somebody looks at the board from another side. There, everything is elsewhere in
 // the window, and some of it is larger. So the view moves a bit, and it goes further away only as far as it has to.
 import { end, type Point, type Rect, start } from "#board/rect";
-import type { Camera } from "#board/turn";
+import { type Camera, NEAREST } from "#board/turn";
 import type { Pane, View } from "#board/view";
 
 type Size = Pick<Pane, "wide" | "high">;
@@ -77,8 +77,7 @@ interface Extent {
   /** How far away from the eye the points at these edges are. Twice as far is half as large. */
   readonly away: { readonly from: Point; readonly to: Point };
 }
-/** Nothing that one sees is nearer to the eye than this. Whatever is behind it counts as if it was here. */
-const NEAREST = 0.05;
+/** Whatever is too near to the eye, or behind it, counts as if it was as near as something can be. */
 function extentOf(
   levels: readonly Level[],
   { x, y, zoom }: View,
@@ -161,11 +160,16 @@ export function keepIn(all: readonly Held[], view: View, pane: Size, camera: Cam
     y: view.y - (moved[1] * right[0] - moved[0] * right[1]) / size / zoom,
     zoom,
   });
+  // Whatever stands far above the board grows faster than the zoom says. So a whole step can go too far, and the next one back
+  // again. Then it takes smaller ones.
+  let [share, last] = [1, 0];
   for (let round = 0; held.length > 0 && round < ROUNDS; round++) {
-    const before = zoom;
-    const by = tightIn(held, now(), pane, camera).map((one) => one.by);
-    zoom = Math.min(view.zoom, zoom * Math.min(...by));
-    let far = Math.abs(zoom / before - 1) * pane.wide;
+    const by = Math.min(...tightIn(held, now(), pane, camera).map((one) => one.by));
+    const whole = Math.min(view.zoom, zoom * by) / zoom;
+    share = (whole - 1) * last < 0 ? share / 2 : Math.min(1, share * 1.5);
+    last = whole - 1;
+    zoom *= whole ** share;
+    let far = Math.abs(last) * pane.wide;
     for (const [way, { least, most }] of tightIn(held, now(), pane, camera).entries()) {
       const step = stepIn(least, most, -(moved[way] ?? 0));
       moved[way] = (moved[way] ?? 0) + step;

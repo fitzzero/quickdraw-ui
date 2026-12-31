@@ -37,8 +37,11 @@ it("finds the way back from each point, layer and turn", () => {
       anyPoint(dice, pane),
       dice.from(0, TOP),
     ];
-    const [x, y] = turned(camera, pane, flatAt(camera, pane, at, height), height);
-    expect(Math.hypot(x - at[0], y - at[1])).toBeLessThan(1e-6);
+    // Right below the eye, and far below the board as well.
+    for (const up of [height, -height * 20, camera.most]) {
+      const [x, y] = turned(camera, pane, flatAt(camera, pane, at, up), up);
+      expect(Math.hypot(x - at[0], y - at[1])).toBeLessThan(1e-6);
+    }
   }
 });
 
@@ -61,7 +64,8 @@ it("looks at each layer from above, wherever on the board that is", () => {
     const pane = BOTH[k % 2] as Pane;
     const camera = cameraFor(anyTurn(dice), pane);
     // The eye is above the highest layer. So a line from there meets higher layers before it meets lower ones.
-    expect(camera.eye[2]).toBeGreaterThan(TOP);
+    expect(camera.most).toBeGreaterThan(TOP);
+    expect(camera.most).toBeLessThan(camera.eye[2]);
     // And nothing that one sees is behind the eye.
     for (const at of [
       [0, 0],
@@ -81,8 +85,11 @@ it("has all in the flat window that one sees", () => {
   for (let k = 0; k < 500; k++) {
     const pane = BOTH[k % 2] as Pane;
     const camera = cameraFor(anyTurn(dice), pane);
-    const flat = paneFrom(camera, pane, TOP);
-    const [x, y] = flatAt(camera, pane, anyPoint(dice, pane), dice.from(0, TOP));
+    // A page can lie below the board, and one that floats can be as high as the eye.
+    const [low, high] = [dice.pick([0, -2000]), dice.pick([TOP, camera.eye[2]])];
+    const flat = paneFrom(camera, pane, high, low);
+    const height = Math.min(dice.from(low, high), camera.most);
+    const [x, y] = flatAt(camera, pane, anyPoint(dice, pane), height);
     expect(Math.abs(x - pane.wide / 2)).toBeLessThanOrEqual(flat.wide / 2);
     expect(Math.abs(y - pane.high / 2)).toBeLessThanOrEqual(flat.high / 2);
   }

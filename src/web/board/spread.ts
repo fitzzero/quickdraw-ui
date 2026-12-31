@@ -3,6 +3,7 @@
 import { Composer } from "#engine/frame";
 import { type Drawn, drawPart, newDrawn } from "#engine/part";
 import { Shapes } from "#engine/shape";
+import { floorOf } from "#web/board/floors";
 import type { Ink } from "#web/board/ink";
 import { placeCopies } from "#web/board/many";
 import type { Paint } from "#web/board/paint";
@@ -44,8 +45,12 @@ export class Spread {
       // From the side, all shadows lie on the board. Whatever is lifted is only drawn after the others.
       const isOver = !camera && isLifted(sheet);
       const shapes = isOver ? this.shadow(++lifted) : onBoard;
-      // A shadow counts in pixels of the window, and nobody sees whether it begins on a whole one of the screen.
-      shade(shapes, rect, places.add(left, top, density, clip, true, much), paint, depth);
+      const floor = camera ? floorOf(sheets, sheet) : 0;
+      if (floor >= 0) {
+        // What is below the board throws none on it. A shadow counts in pixels of the window, and nobody sees whether it begins
+        // on a whole one of the screen.
+        shade(shapes, rect, places.add(left, top, density, clip, true, much), paint, depth);
+      }
       if (isOver) {
         layers.push({ shapes, place: 0 });
       }
@@ -53,8 +58,7 @@ export class Spread {
       const [x, y] = isZooming ? [left, top] : [Math.round(left), Math.round(top)];
       layers.push({
         shapes: this.drawn(sheet, paint, ink, camera !== undefined),
-        place: places.count,
-        isPage: true,
+        ...{ place: places.count, floor, isPage: true },
       });
       const views = composer.place(sheet.glide.part, {
         ...{ x, y, scale: view.zoom * density * scale, clip, isMoving: isZooming, much },

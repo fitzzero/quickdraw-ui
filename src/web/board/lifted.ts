@@ -2,6 +2,7 @@
 import { cornersOf } from "#board/keep";
 import { rectOf } from "#board/lay";
 import { holds, type Point, type Rect, spanOf } from "#board/rect";
+import { floorOf } from "#web/board/floors";
 import { heightsNow } from "#web/board/seen";
 import type { Surface } from "#web/board/surface";
 
@@ -13,7 +14,7 @@ export function faceOf(surface: Surface, path = ""): number {
   }
   const { foot, thick } = heightsNow(sheet);
   const at = sheet.glide.numberOf(path);
-  return (foot[at] ?? 0) + (thick[at] ?? 0);
+  return floorOf(surface.sheets.all, sheet) + (foot[at] ?? 0) + (thick[at] ?? 0);
 }
 /** How high whatever one sees at this point of the board is from the side: the highest box there, or the board itself. */
 export function heightAt(surface: Surface, at: Point): number {
@@ -24,10 +25,11 @@ export function heightAt(surface: Surface, at: Point): number {
   const { foot, thick } = heightsNow(sheet);
   const { goal, part } = sheet.glide;
   const point: Point = [at[0] - sheet.at[0], at[1] - sheet.at[1]];
-  return goal.page.cells.reduce((highest, { at: k, isBare }) => {
+  const highest = goal.page.cells.reduce((most, { at: k, isBare }) => {
     const isThere = !isBare && part.isThere[k] && holds(rectOf(part, k), point);
-    return isThere ? Math.max(highest, (foot[k] ?? 0) + (thick[k] ?? 0)) : highest;
+    return isThere ? Math.max(most, (foot[k] ?? 0) + (thick[k] ?? 0)) : most;
   }, 0);
+  return floorOf(surface.sheets.all, sheet) + highest;
 }
 /**
  * Where one sees the corners of this from here, the upper right one second. It's a rectangle from the front, so high above

@@ -15,7 +15,7 @@ const TEXT = `Home: screen, 390 x 844
   List: rest
     Row: 60 high, only in filled
     Hint: text, only in empty
-Room: screen, 390 x 844
+Room: screen, 390 x 844, in front of Home
 `;
 /** All that is drawn: what it is, how far around its box it goes, and on which box or as high as that. */
 function drawn(surface: Surface): readonly string[] {
@@ -42,10 +42,12 @@ function drawn(surface: Surface): readonly string[] {
 it("draws each ring as high as its box, and what stands on its edge over that", () => {
   const surface = surfaceWith(TEXT, { Home: [0, 0], Room: [500, 0] });
   surface.turnTo(TURNS[1] ?? [0, 0], true);
-  const [page, list, button] = ["Home", "Home.List", "Home.Head.New"].map((path) =>
+  const [page, list, button, room] = ["Home", "Home.List", "Home.Head.New", "Room"].map((path) =>
     faceOf(surface, path),
-  ) as [number, number, number];
-  expect(0 < page && page < list && list < button).toBe(true);
+  ) as [number, number, number, number];
+  expect([0, page, list, button, room]).toEqual(
+    [0, page, list, button, room].sort((a, b) => a - b),
+  );
   expect(drawn(surface)).toEqual([]);
   // The one that is selected, and the one below the mouse. A list stands on an edge with its name and its states.
   surface.pick("Home.Head.New");
@@ -64,9 +66,9 @@ it("draws each ring as high as its box, and what stands on its edge over that", 
     `ring 2 at ${button}`,
     `around 11 at ${button}`,
   ]);
-  // Around pages, it lies on the board.
+  // Around pages, it lies on the board, also when one of them floats.
   surface.take(["Home", "Room"]);
-  expect(drawn(surface)).toEqual([`ring 2 at ${page}`, `ring 2 at ${page}`, "around 11 at 0"]);
+  expect(drawn(surface)).toEqual([`ring 2 at ${page}`, `ring 2 at ${room}`, "around 11 at 0"]);
   // What the board asks about has a thinner one.
   surface.pick(undefined);
   surface.asked = () => ["Home.Head.New"];
