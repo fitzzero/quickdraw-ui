@@ -25,7 +25,7 @@ export function sliderHtml(part: Part, cell: Cell, says: string): string {
 }
 /**
  * Which numbers there are, as the element of a slider says it. That always has a number itself, and without one from code, it's the one in
- * the middle. So whoever listens hears nothing in its place.
+ * the middle. So whoever listens hears a space in its place. Chrome would forget an empty text, and say that number.
  */
 export function rangeSays(cell: Cell, given: unknown): Attributes | undefined {
   if (!isSlider(cell)) {

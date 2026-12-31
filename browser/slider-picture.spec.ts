@@ -88,3 +88,51 @@ for (const look of ALL) {
     await expectBoth(page, info);
   });
 }
+
+test("in a theme of one's own, one sees where the knob is, what is wrong, and what nobody can use", async ({
+  page,
+}) => {
+  await open(page, "quickdraw", "light");
+  await show(page, { isWrong: true, isFull: true });
+  // From here on, the browser draws the page, and takes all of our colors away.
+  await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+  await expect(page.locator("canvas")).toBeHidden();
+  const { theme, sliders } = await page.evaluate(() => {
+    const colorOf = (name: string): string => {
+      const probe = document.createElement("i");
+      probe.style.color = name;
+      document.body.append(probe);
+      const { color } = getComputedStyle(probe);
+      probe.remove();
+      return color;
+    };
+    const names = ["Canvas", "CanvasText", "Highlight", "GrayText"] as const;
+    const all = [...document.querySelectorAll<HTMLInputElement>("[type=range]")].map((range) => {
+      const line = range.nextElementSibling as HTMLElement;
+      const { backgroundColor: fill, outlineColor, outlineWidth } = getComputedStyle(line);
+      const [bar, knob] = ["::before", "::after"].map((part) => {
+        const { content, backgroundColor } = getComputedStyle(line, part);
+        return content === "none" ? "none" : backgroundColor;
+      });
+      const name = range.getAttribute("aria-label") ?? range.labels?.[0]?.textContent;
+      return [name, fill, outlineColor, outlineWidth, bar, knob] as const;
+    });
+    return { theme: names.map((name) => [colorOf(name), name] as const), sliders: all };
+  });
+  const nameOf = new Map(theme);
+  expect(nameOf.size).toBe(4);
+  const seen = sliders.map(([name, ...all]) =>
+    [name, ...all.map((one = "") => nameOf.get(one) ?? one)].join(" "),
+  );
+  expect(seen).toEqual([
+    // Something is wrong with this one, and no color says that, but a thicker edge.
+    "Loudness Canvas CanvasText 3px Highlight CanvasText",
+    ...["Low", "Treble", "Mid"].map((name) => `${name} Canvas CanvasText 1px Highlight CanvasText`),
+    "Balance Canvas CanvasText 3px Highlight CanvasText",
+    // It has no number yet.
+    "Speed Canvas CanvasText 3px none none",
+    "Light Canvas GrayText 3px GrayText GrayText",
+    "Stopped Canvas GrayText 1px GrayText GrayText",
+    "Never Canvas GrayText 1px none none",
+  ]);
+});
