@@ -29,11 +29,20 @@ const Page = drawing({
     Seen: picture.wide(40).high(40).onlyIn("with a photo"),
     Papers: field("Add files").takes("files"),
     Note: field("A few words about it"),
+    Since: field("Yours since").takes("date"),
     Crew: column.rest.scrolls({
       Sailor: row.many.high(56)({
         Who: text.wide(80),
         Pass: field("Passport").takes("picture").rest,
       }),
+    }),
+    Plans: column.states({
+      none: { "Add one": button("Add a plan") },
+      one: { Plan: field("Choose a plan").takes("files") },
+      named: {
+        "A plan": field("Choose a plan").takes("files"),
+        Called: field("What is it called?"),
+      },
     }),
     Row: row({ Save: button("Save").rest, More: button("More") }),
     Ask: column.wide(300).over("Boat").at("middle")({
@@ -52,6 +61,7 @@ const { tree: Changed } = change(Page, [
 export interface State {
   readonly crew: readonly string[];
   readonly note: string;
+  readonly since: string;
   /** Papers can be several at once, and a photo is only one. */
   readonly several: boolean;
   /** What stands in the field for papers in the place of the words that the drawing has. */
@@ -59,6 +69,9 @@ export interface State {
   readonly wrong: boolean;
   /** Nobody can give any files now. */
   readonly isOff: boolean;
+  /** A press on "Add a plan" brings a field for that. When plans have names, one for the name comes along. */
+  readonly plan: "none" | "one" | "named";
+  readonly hasNames: boolean;
   /** The question on top of the page, which comes by itself after each photo when `isAsking`. */
   readonly isOpen: boolean;
   readonly isAsking: boolean;
@@ -91,7 +104,8 @@ const hear = async (who: string, files: readonly File[]): Promise<string> => {
   return `${who} ${(await Promise.all(all)).join(", ")}`;
 };
 const START: State = {
-  ...{ crew: [], note: "", several: true, wrong: false, isOff: false },
+  ...{ crew: [], note: "", since: "", several: true, wrong: false, isOff: false },
+  ...{ plan: "none", hasNames: false },
   ...{ isOpen: false, isAsking: false, isShown: false, seen: null, isChanged: false },
 };
 const boat: Screen<State> = {
@@ -110,6 +124,10 @@ const boat: Screen<State> = {
     };
     const close = (): void => set(() => ({ isOpen: false }));
     const noted = { value: note, onType: (words: string) => set(() => ({ note: words })) };
+    const dated = (since: string): void => {
+      heard.push(Promise.resolve(`since ${since}`));
+      set(() => ({ since }));
+    };
     return fill(now.isChanged ? Changed : Page, "Boat", {
       is: seen ? "with a photo" : null,
       Photo: { onFiles: isOff ? null : photo, wrong },
@@ -117,7 +135,13 @@ const boat: Screen<State> = {
       Papers: { onFiles: got("papers"), several, ...(asks && { says: asks }) },
       // In the other drawing, it's one for files.
       Note: { ...noted, ...{ onFiles: got("note") } },
+      Since: { value: now.since, onType: dated },
       Sailor: each(crew, (who: string) => ({ Who: who, Pass: { onFiles: got(who) } }), isOff),
+      Plans: now.plan,
+      "Add one": () => set(({ hasNames }) => ({ plan: hasNames ? "named" : "one" })),
+      Plan: { onFiles: got("plan") },
+      "A plan": { onFiles: got("plan") },
+      Called: { value: "", onType: () => undefined },
       Save: () => void heard.push(Promise.resolve("save")),
       More: () => set(() => ({ isOpen: true })),
       Ask: isOpen ? { Other: { onFiles: got("other") }, Yes: close, onClose: close } : null,

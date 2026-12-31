@@ -122,13 +122,12 @@ export class Hands {
     this.onward = new Onward(root, stage, this.tops, this.own, signal);
     this.typing = new Typing(root, stage, this.own, this.onward, signal);
     const rest = (place: Point | null, element: Element | null): void => {
-      [this.mouse, this.hasKeyed] = [place, false];
+      this.mouse = place;
       stage.touch({ mouse: place ?? undefined });
       this.over(element);
     };
     const use = (element: Element, tell: (given: Given) => void): void => {
       this.typing.finish();
-      this.tops.isByKey = this.hasKeyed;
       this.use(element, tell);
     };
     this.giving = new Giving(root, { rest, use }, signal);

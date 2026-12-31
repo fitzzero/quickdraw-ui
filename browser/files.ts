@@ -74,6 +74,8 @@ export const BILL = paper("bill.pdf", "application/pdf", "three");
 /** From a phone, on a computer that doesn't know what that is. */
 export const PHONE = paper("IMG_0042.HEIC", "", "four");
 export const UNKNOWN = paper("boat", "", "five");
+/** A page can't make a folder, so this one only says that it's one. */
+export const FOLDER = paper("photos", "a folder", "");
 /** A picture that is one: a single point, and that's red. */
 export const RED: Paper = {
   ...{ name: "red.png", mimeType: "image/png" },
@@ -102,6 +104,9 @@ export class Dragged {
     );
     const data = await page.evaluateHandle((what) => {
       const held = new DataTransfer();
+      DataTransferItem.prototype.webkitGetAsEntry = function entry(): FileSystemEntry {
+        return { isDirectory: this.type === "a folder" } as FileSystemEntry;
+      };
       // Only a real drag takes this word from a page. So here it's written down.
       Object.defineProperty(held, "dropEffect", { value: "", writable: true });
       for (const one of what) {

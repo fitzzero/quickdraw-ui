@@ -9,6 +9,7 @@ import {
   BOAT,
   Dragged,
   expectHeard,
+  FOLDER,
   HARBOUR,
   LABEL,
   note,
@@ -23,6 +24,7 @@ import {
   UNKNOWN,
   wear,
 } from "./files";
+import { typeDay } from "./picked";
 import { colorsAt, photoOf } from "./pictures";
 import { WAYS } from "./translating";
 import { focus, quiet } from "./waits";
@@ -100,6 +102,27 @@ always("for a picture, only pictures come through, whatever somebody drops", asy
   await expectHeard(page, []);
   await (await Dragged.take(page, UNKNOWN, BILL)).dropOn(papers(page));
   await expectHeard(page, ["papers boat (five), bill.pdf (three)"]);
+});
+
+always("a folder is no file, and what lies beside it comes through", async (page) => {
+  await (await Dragged.take(page, FOLDER, BILL)).dropOn(papers(page));
+  await expectHeard(page, ["papers bill.pdf (three)"]);
+  expect(await (await Dragged.take(page, FOLDER)).dropOn(papers(page))).toEqual({
+    ...{ isOurs: true, effect: "copy" },
+  });
+  await expectHeard(page, []);
+});
+
+always("whoever is in the middle of a year has it said before the photo", async (page, name) => {
+  const since = page.getByLabel("Yours since", { exact: true });
+  await focus(since);
+  await typeDay(page, name, "03", "12", "27");
+  await expectHeard(page, []);
+  await (await Dragged.take(page, BOAT)).dropOn(photo(page));
+  // Firefox has no day before all of its year is there.
+  const day = name === "firefox" ? [] : ["since 0027-03-12"];
+  await expectHeard(page, [...day, "photo boat.png (one)"]);
+  await expect(since).toBeFocused();
 });
 
 always("all of a field takes what somebody drops, up to its edges", async (page) => {
@@ -260,6 +283,12 @@ always("each row has a field of its own", async (page) => {
   await expect(passes).toHaveCount(3);
   await passes.first().setInputFiles(BOAT);
   await expectHeard(page, ["Cleo boat.png (one)"]);
+  // When that of somebody goes, they are still there. But they aren't at the one of somebody else, where Enter would open a window.
+  await focus(passes.last());
+  await set(page, { crew: ["Cleo", "Ada"] });
+  await expect(passes).toHaveCount(2);
+  await expect(page.locator("#app :focus")).toHaveCount(1);
+  await expect(page.locator("#app input:focus")).toHaveCount(0);
 });
 
 always("the focus waits for a field that is off, and is back in it after that", async (page) => {
@@ -273,6 +302,21 @@ always("the focus waits for a field that is off, and is back in it after that", 
   await expect(photo(page)).toBeFocused();
   await expectHeard(page, ["photo boat.png (one)"]);
 });
+
+always(
+  "a field that comes with a press has the focus, but one for words goes first",
+  async (page) => {
+    const plan = page.getByRole("button", { name: "Choose a plan" });
+    for (const hasNames of [false, true]) {
+      await set(page, { plan: "none", hasNames });
+      await focus(page.getByRole("button", { name: "Add a plan" }));
+      await page.keyboard.press("Enter");
+      // With the next Enter, it opens a window. And whoever can type does that first.
+      await expect(hasNames ? page.getByLabel("What is it called?") : plan).toBeFocused();
+      await expect(plan).toHaveCount(1);
+    }
+  },
+);
 
 always("what opens after a photo has the focus, and gives it back", async (page) => {
   await set(page, { isAsking: true });
@@ -347,15 +391,21 @@ for (const isPlain of [false, true]) {
     page,
   }) => {
     await open(page, isPlain, { isAhead: true, start: { crew: ["Ada"] } });
-    const seen = (): Promise<string | null | undefined> =>
-      photo(page).evaluate((one) => one.nextElementSibling?.textContent);
+    // All that has ever stood there.
+    const said = await photo(page).evaluateHandle((one) => {
+      const read = one.nextElementSibling as Element;
+      const all = new Set([read.textContent]);
+      const what = { subtree: true, childList: true, characterData: true };
+      new MutationObserver(() => all.add(read.textContent)).observe(read, what);
+      return all;
+    });
     await photo(page).setInputFiles(BOAT);
     await papers(page).setInputFiles([BILL, HARBOUR]);
     await page.getByLabel("Passport", { exact: true }).setInputFiles(BILL);
     await play(page, isPlain);
     // The last one is no picture. And nobody ever reads there where a file lies on somebody's computer.
     await expectHeard(page, ["photo boat.png (one)", "papers bill.pdf (three), harbour.jpg (two)"]);
-    expect(await seen()).toBe("Choose a picture, or drop one here");
+    expect(await said.evaluate((all) => [...all])).toEqual(["Choose a picture, or drop one here"]);
     await expect(photo(page)).toHaveValue("");
     await photo(page).setInputFiles(BOAT);
     await expectHeard(page, ["photo boat.png (one)"]);

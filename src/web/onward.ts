@@ -28,9 +28,13 @@ import { isLink } from "#web/words";
 const LONG = 2000;
 /** Whoever does any of this has gone on by themselves. */
 const DOES = ["pointerdown", "keydown", "wheel"] as const;
+/** In all of these, somebody can type. */
 const FIELDS = "input:enabled:not([type=color],[type=file]),textarea:enabled";
-/** What somebody can use, and goes on with. Nobody gains anything from a list, a color or a field for files that has the focus by itself. */
-const USED = `button:enabled,a[href],${FIELDS},[data-press]`;
+/**
+ * What somebody can use, and goes on with. A field for files is one more button. But nobody gains anything from a list or a color that has the
+ * focus by itself.
+ */
+const USED = `button:enabled,a[href],${FIELDS},[type=file]:enabled,[data-press]`;
 /** Where Tab stops. */
 const STOPS = `${USED},select:enabled,input:enabled`;
 
@@ -376,7 +380,7 @@ export class Onward {
   }
   private give(last: Press, next: Element): void {
     last.given = next;
-    focusFirst([next], isField(next) ? undefined : this.tops.isByKey);
+    focusFirst([next], next.matches(FIELDS) ? undefined : this.tops.isByKey);
     this.mark(last);
     this.show(next, next === last.element);
   }
@@ -401,7 +405,7 @@ export class Onward {
     };
     const far = (field: Element): number => way.findIndex((one) => one.contains(field));
     return came
-      .filter(({ one }) => isField(one))
+      .filter(({ one }) => one.matches(FIELDS))
       .sort(({ one }, { one: other }) => far(one) - far(other))
       .find(isOurs)?.one;
   }
