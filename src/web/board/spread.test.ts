@@ -2,6 +2,8 @@
 import { expect, it } from "vitest";
 import { MEANS, widths } from "#board/fixture";
 import { newRuler } from "#board/letters";
+import { FRONT, type Turn, TURNS } from "#board/turn";
+import { APART } from "#engine/heights";
 import { bones } from "#skin/bones";
 import { surfaceWith } from "#web/board/fixture";
 import { Ink } from "#web/board/ink";
@@ -64,4 +66,32 @@ it("says nothing at the edges of boxes while somebody walks, and a box with noth
   };
   expect(wordsOf(false)).toEqual(["Empty", "List", "Save", "empty"]);
   expect(wordsOf(true)).toEqual(["Empty", "Save"]);
+});
+
+it("says how far above the board each page begins from the side, and below the board none has a shadow", () => {
+  const surface = surfaceWith(`One: 300 x 200
+Two: 300 x 200, 90 behind One
+Three: 300 x 200, in front of One
+`);
+  surface.view = { x: 500, y: 100, zoom: 0.5 };
+  const letters: Partial<Letters> = { wideOf: (words, own) => widths(words, own), put: () => {} };
+  const ink = new Ink(newRuler(widths), letters as Letters, MEANS.skin);
+  const paint = { density: 2, skin: bones, tint: { shadow: 0x00000033 } } as unknown as Paint;
+  const spread = new Spread();
+  const drawn = (turn: Turn): readonly [floors: unknown, shadows: number] => {
+    surface.turnTo(turn, true);
+    const { view, pane, sheets, camera } = surface;
+    const [onBoard, ...pages] = spread.layOut(
+      { view, pane, sheets: sheets.all, isZooming: true, ...(camera && { camera }) },
+      paint,
+      ink,
+    );
+    return [pages.map(({ floor }) => floor), onBoard?.shapes.count ?? 0];
+  };
+  const [front, shadows] = drawn(FRONT);
+  expect(front).toEqual([0, 0, 0]);
+  // A page is as high as its own slab, and that one floats a step above it.
+  for (const turn of TURNS.slice(1)) {
+    expect(drawn(turn)).toEqual([[0, -98, 8 + APART], (shadows / 3) * 2]);
+  }
 });
