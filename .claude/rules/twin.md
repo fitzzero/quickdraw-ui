@@ -47,6 +47,7 @@ paths:
 - **Which field is for many lines, and how high that makes it, only `src/engine/lines.ts` says,** for both layouts and for the board. It's a box with a `<textarea>` in it. So whoever wants the field itself asks `Fields.elementAt`, and whoever looks for an `input` wants a `textarea` as well (`isField` in `src/web/focus.ts`).
 - **A choice is a field in which nobody types** (`src/twin/choice.ts`, `src/web/choices.ts`). So whoever means both asks `looksLikeField` for the kind, or `isEntry` for the box, and whoever looks for an `input` mostly wants a `select` as well. `Part.words` has its hint, and never what is chosen, or somebody would hear "Medium" as the name of it.
 - **A day, a time and a color are the browser's own elements** (`src/twin/picked.ts`), and one only sees them where somebody types. Else one reads what lies on them (`readOn`). `Cell.picks` says which ones. Of many, most have no `type` at first (`src/web/waiting.ts`). A browser throws when one puts a cursor there, so only `setCursor` does that (`src/web/focus.ts`).
+- **Files come onto a page in two ways, and `src/web/files.ts` has both:** out of the window that a browser opens, and dropped. The field forgets them at once, so nobody ever reads there which ones somebody has given. A browser leaves the page for a file that falls beside a field. Only that file holds it back, and only when nobody else on the page has taken the file by then.
 
 ## Words that stand out, and links
 
