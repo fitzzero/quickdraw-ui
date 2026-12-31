@@ -329,8 +329,8 @@ const formAt = ({ step, draft, day, ink, isOff }: State): Filled =>
     ...{ Read: "Read all of this first.", Rules: "And all of that." },
     Next: ask("Next", () => ({ step: 2 })),
     Mail: { value: draft, onType: (words) => set({ draft: words }) },
-    Day: { value: day, onType: isOff ? null : (words) => set({ day: words }) },
-    Ink: { value: ink, onType: isOff ? null : (words) => set({ ink: words }) },
+    Day: { value: day, onType: isOff ? null : (one) => hear(`Day ${one}`, { day: one })() },
+    Ink: { value: ink, onType: isOff ? null : (one) => hear(`Ink ${one}`, { ink: one })() },
     Back: ask("Back", () => ({ step: 1 })),
     Finish: ask("Finish", () => ({ step: 0 })),
   });

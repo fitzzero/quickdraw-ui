@@ -1,4 +1,6 @@
 // The focus: who has it, who gets it, and who keeps it on the way elsewhere. And the words that somebody has marked.
+import { TYPED } from "#twin/picked";
+
 export { earlyOn, strange, takeEarly, unheard } from "#web/early";
 
 /** Whether an element is a native radio button or checkbox inside a `<label>`. */
@@ -133,8 +135,14 @@ export const GONE = "[hidden],dialog:not([open]),[data-away]";
 /** Whether an element isn't on the page any more, or hidden there. */
 export const isGone = (element: Element): boolean =>
   !element.isConnected || element.closest(GONE) !== null;
-/** Whether nobody can use it right now: it's gone, or a button that is off. A browser takes the focus away from both. */
-export const isOut = (element: Element): boolean => isGone(element) || element.matches(":disabled");
+/**
+ * Whether nobody can use it right now: it's gone, or a button that is off. A browser takes the focus away from both. Firefox does the same
+ * with a day or a time, a moment after it has gone off. In all others, somebody goes on typing right there once it's on again.
+ */
+export const isOut = (element: Element): boolean => isGone(element) || element.matches(offHere());
+let off: string | undefined;
+const offHere = (): string =>
+  (off ??= `:disabled${CSS.supports("-moz-appearance", "none") ? `,${TYPED}[readonly]` : ""}`);
 /** Whether somebody has marked words in an element, or a part of them. */
 export function isMarked(element: Element): boolean {
   const home = element.getRootNode() as Document;

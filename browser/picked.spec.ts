@@ -19,7 +19,7 @@ import {
   start,
   typeDay,
 } from "./picked";
-import { focus } from "./waits";
+import { focus, quiet } from "./waits";
 
 test.use({ viewport: SIZE });
 
@@ -84,6 +84,13 @@ always("whoever goes on from the middle of a year means it", async (page, browse
   await expectSilence(page);
   await page.getByRole("button", { name: "Save" }).click();
   await expectHeard(page, ["start 0028-03-12", "save 0028-03-12", "start left"]);
+  // And the same without any press.
+  await set(page, { start: "" });
+  await focus(start(page));
+  await typeDay(page, browserName, "03", "12", "29");
+  await expectSilence(page);
+  await focus(name(page));
+  await expectHeard(page, ["start 0029-03-12", "start left"]);
 });
 
 always("a color can be black at first, and nobody hears of one that nobody chose", async (page) => {
@@ -425,6 +432,23 @@ always("a color has the focus back as soon as somebody can choose again", async 
   await expect(save).toBeFocused();
   await expectSilence(page);
 });
+
+always(
+  "whoever is in a day while nobody can type goes on there after that",
+  async (page, browserName) => {
+    for (const field of [start(page), at(page)]) {
+      await focus(field);
+      await set(page, { does: "forget" });
+      await expect(field).toHaveAttribute("aria-disabled", "true");
+      await quiet(page);
+      // Firefox lets no day have it that is off. So there, it waits on the box around it, as for a color.
+      await expect(browserName === "firefox" ? field.locator("..") : field).toBeFocused();
+      await set(page, { does: "take" });
+      await expect(field).toBeFocused();
+    }
+    await expectSilence(page);
+  },
+);
 
 always("one gets through all of them with the keyboard", async (page) => {
   const all = [start(page), born(page), at(page), ink(page), name(page)];

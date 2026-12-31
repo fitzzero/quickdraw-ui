@@ -188,7 +188,7 @@ const To = ({ from, to }: Trip, set: Setter<Trip>) => ({
 - **Half a day tells your code nothing.** While somebody is still typing, `onType` stays quiet, also in the middle of a year. It gets `""` once, when there was a whole day before and one part of it is gone.
 - **A palette says each color that a hand comes across,** at most one for each picture. So tell your server once somebody has left the field, with `onLeave`, or when nothing new has come for a moment.
 - **What isn't written like that counts as nothing,** such as `"12.3.2027"` or a day with a time behind it. The field shows its hint then, and [`watch`](#while-you-develop) says why.
-- **With `onType: null`, nobody can choose either.** No browser leaves the focus on a color then, so that has it back as soon as there is a function again. Firefox also takes it away from a day and a time, and whoever was typing there goes back by themselves.
+- **With `onType: null`, nobody can choose either.** No browser leaves the focus on a color then, and Firefox takes it away from a day and a time as well. Whoever was there is back as soon as there is a function again.
 
 ### What is wrong with a field
 

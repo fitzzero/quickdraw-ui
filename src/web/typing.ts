@@ -82,7 +82,7 @@ export class Typing {
     if (isColor) {
       // A palette says several colors within one picture, while a hand goes through it. The last one of them counts.
       requestAnimationFrame(() => {
-        if (this.stage.twin.fields.composing === field && !this.signal.aborted) {
+        if (this.stage.twin.fields.composing === field) {
           this.finish();
         }
       });
@@ -93,9 +93,10 @@ export class Typing {
   finish(): void {
     const { fields } = this.stage.twin;
     const { composing } = fields;
-    if (fields.hints.picked.has(composing)) {
+    if (fields.hints.picked.has(composing) && !this.signal.aborted) {
       fields.composing = undefined;
       this.type(composing, true);
+      this.leaving.wait();
     }
   }
   /** Something has got the focus, or lost it. */
@@ -103,7 +104,8 @@ export class Typing {
     const { twin } = this.stage;
     this.leaving.hear(target, isIn);
     if (!isIn && target === twin.fields.composing) {
-      this.finish();
+      // Only once the focus has arrived where it goes: code can change the whole page when it hears of that.
+      setTimeout(() => this.finish());
     }
     const spot = isField(target) ? spotOf(twin, target) : undefined;
     if (spot) {
