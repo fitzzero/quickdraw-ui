@@ -1,0 +1,1 @@
+- **Words on a board are sharp in every size.** When the same words stood on a page and in the small states beside a part, some letters stayed blurred on the page, also on paper and while somebody zoomed. Now each size has pictures of its own.

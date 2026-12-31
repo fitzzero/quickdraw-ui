@@ -11,6 +11,7 @@ import {
   MASK_WIDE,
   RUNGS,
   rungOf,
+  SIZES,
   type Slot,
 } from "#web/letters/atlas";
 import { type FontStyle, setContextFont } from "#web/letters/units";
@@ -25,6 +26,7 @@ export {
   MASK_WIDE,
   RUNGS,
   rungOf,
+  SIZES,
   type Slot,
 };
 
