@@ -28,8 +28,8 @@ export interface Slab extends OnEdge {
   readonly when: number;
   /** What a hand takes by it. */
   readonly target: Target;
-  /** It's the page itself, and no box on it. */
-  readonly isPage: boolean;
+  /** It's the free room of a page: no box there, and not the sign on its own edge. */
+  readonly isFree: boolean;
 }
 /**
  * When the painter draws what lies at this height: from the board up, and later is more. What stands on an edge comes right
@@ -89,8 +89,9 @@ function slabOn(surface: Surface, sheet: Sheet, hit: Hit, { least }: Reach): Sla
   const isFar = isFarFor(surface, least, sheet);
   const target = isFar ? name : takenAs(laid, cellAt(laid.page, hit.at));
   return {
-    ...{ ...hit, sheet, path: pathOf(laid.page, hit.at), isPage: hit.at === 0 },
-    target: { sheet, path: target, isThing: true, isFar },
+    ...{ ...hit, sheet, path: pathOf(laid.page, hit.at) },
+    ...{ target: { sheet, path: target, isThing: true, isFar } },
+    isFree: hit.at === 0 && !isFar && !hit.isSign,
   };
 }
 function hitsOn(hand: OnPage): readonly Hit[] {

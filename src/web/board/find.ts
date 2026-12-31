@@ -86,9 +86,9 @@ function pressAt(
 /** The same from the side, where nothing is there to be pulled. */
 function pressAside(press: Press, surface: Surface, desk: Desk): Press {
   const { at, reach, tool, isAdding } = press;
-  const { target, noted, ...others } = meantAside(surface, at, reach, desk.measure());
-  // Whoever says something about a box doesn't mean what lies over it, and nobody adds an arrow to others.
-  return tool.does === "select"
-    ? { ...press, target, noted, ...(isAdding ? {} : others) }
-    : { ...press, target };
+  const isSelecting = tool.does === "select";
+  const hasArrows = isSelecting && !isAdding;
+  const meant = meantAside(surface, at, reach, desk.measure(), hasArrows);
+  const { target, noted } = meant;
+  return hasArrows ? { ...press, ...meant } : { ...press, target, ...(isSelecting && { noted }) };
 }

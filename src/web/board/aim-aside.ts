@@ -11,33 +11,47 @@ import type { Press } from "#web/board/press";
 import type { Surface } from "#web/board/surface";
 import { statesAmong, type Title, titleAt, titlesOn } from "#web/board/titles";
 
-/** At most one of the last five is there. Beside a word on an edge or an arrow, `target` is the box there. */
+/** At most one of the last five is there. Beside a word on an edge or an arrow, `target` is the box there, or the page. */
 export type Meant = Pick<Press, "target" | "noted" | "led" | "state" | "sign" | "look">;
 /** The lines of the arrows come right before whatever is as high as they lie. */
 const LINES = drawnAt(STEP);
 /** On a box or on words, a hand only means a line when it's right on it. So far beside its middle, that's still so. */
 const ON_LINE = 2;
 
-export function meantAside(surface: Surface, at: Point, reach: Reach, measure: Measure): Meant {
+/** Nobody says something about an arrow, or adds one to others. Whoever does that means what is below, without `hasArrows`. */
+export function meantAside(
+  surface: Surface,
+  at: Point,
+  reach: Reach,
+  measure: Measure,
+  hasArrows = true,
+): Meant {
   const slab = slabAt(surface, at, reach, measure);
-  const look = slab && surface.library?.all.find((one) => one === slab.sheet);
-  const target = look ? undefined : slab?.target;
-  const arrow = arrowBy(surface, at, reach.near + 2);
-  if (arrow && (arrow.isByWords || isOver(slab, arrow.far))) {
-    return { target, led: arrow.name };
-  }
-  if (!slab) {
-    return flatAt(surface, at, reach, measure);
-  }
-  const { path, turn, isSign } = slab;
-  return { target, look, ...(turn && { state: { path, ...turn } }), ...(isSign && { sign: path }) };
+  const below = slab ? onSlab(surface, slab) : flatAt(surface, at, reach, measure);
+  const arrow = hasArrows ? arrowBy(surface, at, reach.near + 2) : undefined;
+  return arrow && (arrow.isByWords || isOver(arrow.far, slab, below))
+    ? { target: below.target, led: arrow.name }
+    : below;
 }
 /**
- * Whether one means a line that is so far beside this point, and not what is below it. A page is so large that one can press
- * it anywhere else. But whatever lies flat on it is small.
+ * Whether one means a line that is so far beside this point, and not what is below it. The bare board and the free room of a
+ * page are so large that one can press them anywhere else. But boxes and words are small. As from the front, words on the
+ * board also count from a bit beside them.
  */
-const isOver = (slab: Slab | undefined, far: number): boolean =>
-  !slab || (slab.when < LINES && ((slab.isPage && !slab.target.isFar) || far <= ON_LINE));
+function isOver(far: number, slab: Slab | undefined, { target, noted }: Meant): boolean {
+  const isCovered = slab !== undefined && slab.when >= LINES;
+  const isFree = slab ? slab.isFree : (target ?? noted) === undefined;
+  return !isCovered && (isFree || far <= ON_LINE);
+}
+/** A box, a state or the sign on its edge, or a look of a part. */
+function onSlab({ library }: Surface, { sheet, path, target, turn, isSign }: Slab): Meant {
+  const look = library?.all.find((one) => one === sheet);
+  return {
+    ...{ target: look ? undefined : target, look },
+    ...(turn && { state: { path, ...turn } }),
+    ...(isSign && { sign: path }),
+  };
+}
 
 /** What lies flat on the board, where no page is: a sentence, the name of a page, or something that stands beside that. */
 function flatAt(surface: Surface, at: Point, reach: Reach, { titles }: Measure): Meant {
