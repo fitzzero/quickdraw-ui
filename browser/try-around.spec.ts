@@ -379,7 +379,13 @@ test("whoever goes back and tries a page again in the same moment still has the 
   const trying = await Trying.board(page);
   await trying.board.press(await trying.board.spot("Shop.Search"));
   await trying.start();
-  // The browser takes its own step back a little later than all of this.
+  // The browser takes our own step back a little later than all of this, and only then is there a new entry to go back from.
+  // Whoever presses its button before that goes back twice, and leaves the page. This one hears of it after the board does.
+  const heard = await page.evaluateHandle(() => ({
+    step: new Promise((then) => {
+      window.addEventListener("popstate", then, { once: true });
+    }),
+  }));
   await page.evaluate(
     async (keys) => {
       for (const key of keys) {
@@ -394,6 +400,10 @@ test("whoever goes back and tries a page again in the same moment still has the 
     },
     ["Escape", "g", "Enter"],
   );
+  await heard.evaluate(async (all) => {
+    await all.step;
+  });
+  expect(await page.evaluate(() => history.state as unknown)).toEqual({ "quickdraw-over": true });
   await expect(page.locator(".over")).toHaveCount(1);
   await trying.isThere();
   await page.goBack();
