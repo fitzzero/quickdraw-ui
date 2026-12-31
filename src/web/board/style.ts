@@ -160,7 +160,6 @@ textarea.wrap, textarea.sentence { white-space: pre-wrap; overflow-wrap: anywher
 textarea.sentence { font-weight: 600; }
 textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .others, .bubbles { position: absolute; inset: 0; pointer-events: none; }
-.bubbles.aside { visibility: hidden; }
 .die {
   position: absolute; right: calc(14px + var(--right, 0px) + env(safe-area-inset-right)); bottom: calc(14px + ${LOW});
   display: grid; gap: 6px; justify-items: center; padding: 8px; border-radius: 14px; background: var(--raised);

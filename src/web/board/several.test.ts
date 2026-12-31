@@ -13,7 +13,7 @@ import { onPane } from "#board/view";
 import type { Beside, Start, Stroke, Who } from "#board/wire";
 import type { Act, Over } from "#web/board/act";
 import { FINGER, MOUSE } from "#web/board/aim";
-import { faceOf } from "#web/board/aim-aside";
+import { faceOf } from "#web/board/lifted";
 import { CarrySeveral } from "#web/board/carry-several";
 import { duplicate, lineUp, remove } from "#web/board/changes";
 import { hoveredBy } from "#web/board/does";

@@ -12,7 +12,7 @@ import {
   type Target,
   targetAt,
 } from "#web/board/aim";
-import { targetAside } from "#web/board/aim-aside";
+import { meantAside } from "#web/board/aim-aside";
 import type { Desk, Press } from "#web/board/press";
 import { ruleAt } from "#web/board/rules";
 import type { Surface } from "#web/board/surface";
@@ -40,15 +40,15 @@ export function find(
     : { ...press, look: lookAt(surface, press) };
 }
 /** One look of a part: the picture that is there, below everything else, or the next one, by the words above the part. */
-function lookAt(surface: Surface, { at, tool, target, noted, led }: Press): Press["look"] {
-  const { library } = surface;
+function lookAt(surface: Surface, { at, tool, target, noted, led, look }: Press): Press["look"] {
+  const { library, camera } = surface;
   if (tool.does !== "select" || (noted ?? led) !== undefined) {
     return undefined;
   }
   if (target) {
     return target.isLooks ? library?.next(target.sheet) : undefined;
   }
-  return library?.at(surface.pointAt(at));
+  return camera ? look : library?.at(surface.pointAt(at));
 }
 /** With `isAdding`, there is nothing else that one could do with a box. */
 function pressAt(
@@ -62,8 +62,7 @@ function pressAt(
   const isSelecting = tool.does === "select";
   const press = { at, reach, tool, target: undefined, edges: [], isAdding };
   if (surface.camera) {
-    // From the side, a hand only takes boxes and pages. It selects them, or says something about them.
-    return { ...press, target: targetAside(surface, at, desk.measure()) };
+    return pressAside(press, surface, desk);
   }
   const dot = isAdding ? undefined : dotAt(surface);
   const isDot = dot && Math.hypot(at[0] - dot[0], at[1] - dot[1]) < reach.dot / 2;
@@ -83,4 +82,13 @@ function pressAt(
     edges: surface.canTake ? edgesAt(surface, at, reach) : [],
     ...{ state, sign, rule: (state ?? sign) ? undefined : ruleAt(surface, at, reach) },
   };
+}
+/** The same from the side, where nothing is there to be pulled. */
+function pressAside(press: Press, surface: Surface, desk: Desk): Press {
+  const { at, reach, tool, isAdding } = press;
+  const isSelecting = tool.does === "select";
+  const hasArrows = isSelecting && !isAdding;
+  const meant = meantAside(surface, at, reach, desk.measure(), hasArrows);
+  const { target, noted } = meant;
+  return hasArrows ? { ...press, ...meant } : { ...press, target, ...(isSelecting && { noted }) };
 }

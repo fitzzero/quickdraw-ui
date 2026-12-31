@@ -1,6 +1,6 @@
 // The view makes room for the editor, so that one still sees what it's about.
 import type { View } from "#board/view";
-import { cornersAside, faceOf } from "#web/board/aim-aside";
+import { cornersAside, faceOf } from "#web/board/lifted";
 import { keepInSight } from "#web/board/sight";
 import type { Surface } from "#web/board/surface";
 import { flatSeen } from "#web/board/where-seen";

@@ -17,7 +17,7 @@ function lit(surface: Surface): readonly string[] {
     patch: () => undefined,
     words: (says) => all.push(says),
   };
-  markStates(over as Over, surface, bones.words);
+  markStates(() => over as Over, surface, bones.words);
   return all;
 }
 const news = (path: string, to: string): News => ({ path, to, color: 7, share: 1 });

@@ -3,6 +3,7 @@
 import type { Point, Span } from "#board/rect";
 import type { Hand, Wire } from "#board/wire";
 import type { Field } from "#web/board/field";
+import { faceOf } from "#web/board/lifted";
 import type { Surface } from "#web/board/surface";
 
 /** Not more often than that, in milliseconds. */
@@ -102,8 +103,10 @@ export class Teller {
     };
   }
   private pointOf([x, y]: Point): Point {
+    const { surface } = this;
     const { left, top } = this.board.getBoundingClientRect();
-    const [onX, onY] = this.surface.pointAt([x - left, y - top]);
+    // From the side, a box is higher than the board. The others see the point where the mouse is on it, wherever they look from.
+    const [onX, onY] = surface.pointAt([x - left, y - top], faceOf(surface, surface.hovered));
     return [round(onX), round(onY)];
   }
   /** This page goes. That's the last thing that the others hear of it. */

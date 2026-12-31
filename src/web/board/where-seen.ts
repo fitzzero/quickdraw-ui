@@ -3,19 +3,41 @@ import { end, type Point, type Rect, spanOf } from "#board/rect";
 import { idIn, isWords } from "#board/several";
 import { rectOnPane } from "#board/view";
 import { STEP } from "#engine/heights";
-import { faceOf, spanAside } from "#web/board/aim-aside";
+import { cornersAside, faceOf, heightAt, rectSeen } from "#web/board/lifted";
 import { wordsSeen } from "#web/board/arrow-words";
 import { linesAbove, where } from "#web/board/look";
-import { seenRect } from "#web/board/sheets";
+import { homeOf, seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 import type { TryPlace } from "#web/try";
 
 export { seenRect };
-/** A box by its address, one of its states, or the words of an arrow by its name. */
+/** A box by its address, one of its states, a sentence or the words of an arrow by the name that one selects them by. */
 export function whereSeen(surface: Surface, at: string): Rect | undefined {
-  const box = where(surface, at);
+  const own = flatSeen(surface, at);
   // The words of an arrow are as high as the first layer of a page.
-  return from(surface, box ?? wordsSeen(surface).get(at), box ? heightOf(surface, at) : STEP);
+  const [rect, height] = own ? [own, heightOf(surface, at)] : [wordsSeen(surface).get(at), STEP];
+  return rect && rectSeen(surface, rect, height);
+}
+/** Where one sees a box: in which part of the window, and all of its corners there, the upper right one second. */
+export interface BoxSeen {
+  readonly rect: Rect;
+  readonly corners: readonly Point[];
+}
+export function boxSeen(surface: Surface, path: string): BoxSeen | undefined {
+  const [flat, height] = [where(surface, path), faceOf(surface, path)];
+  return (
+    flat && {
+      rect: rectSeen(surface, flat, height),
+      corners: cornersAside(surface, flat, height),
+    }
+  );
+}
+/** Where a box is going to be once nothing is on its way. When it lies on top and is hidden, it's where the page is. */
+export function homeSeen(surface: Surface, path: string): Rect | undefined {
+  const { view, pane } = surface;
+  const sheet = surface.sheetNamed(path.split(".")[0]);
+  const flat = sheet && rectOnPane(view, pane, homeOf(sheet, path));
+  return flat && rectSeen(surface, flat, faceOf(surface, path));
 }
 /** Whether the window shows any of a page, or of a box. */
 export function isInSight(surface: Surface, at: string): boolean {
@@ -48,16 +70,16 @@ export function cornerSeen(surface: Surface, path: string): Point | undefined {
   const rect = seenRect(surface, path);
   return rect && surface.seen([rect.x + rect.wide, rect.y], faceOf(surface, path));
 }
+/** Where one sees that somebody points at this point of the board: on whatever lies there, as high as that is. */
+export const pointSeen = (surface: Surface, at: Point): Point =>
+  surface.seen(at, heightAt(surface, at));
 /** The same as `whereSeen` for whatever is selected. That can also be a sentence, or several at once. */
 export function whereSelected(surface: Surface): Rect | undefined {
   const { names, led, isAdding, pane } = surface;
   if (led !== undefined) {
     return whereSeen(surface, led);
   }
-  const all = names.flatMap((name) => {
-    const words = isWords(name) ? from(surface, flatSeen(surface, name), 0) : undefined;
-    return words ?? whereSeen(surface, name) ?? [];
-  });
+  const all = names.flatMap((name) => whereSeen(surface, name) ?? []);
   if (all.length > 0) {
     return spanOf(all);
   }
@@ -65,7 +87,7 @@ export function whereSelected(surface: Surface): Rect | undefined {
   const isEmpty = isAdding && names.length === 0;
   return isEmpty ? { x: pane.wide / 2, y: pane.high - pane.bottom, wide: 0, high: 0 } : undefined;
 }
-/** Where a box or a sentence would be in the window if one looked from the front. */
+/** Where a box, one of its states or a sentence would be in the window if one looked from the front. */
 export function flatSeen(surface: Surface, name: string): Rect | undefined {
   const { view, pane, sentences } = surface;
   if (!isWords(name)) {
@@ -79,12 +101,9 @@ export const linesSeen = (surface: Surface): readonly Rect[] =>
   surface.names
     .filter((name) => !isWords(name))
     .flatMap((name) => linesAbove(surface, name))
-    .flatMap(({ on, rect }) => from(surface, rect, faceOf(surface, on)) ?? []);
-/** The word for a state stands on its box: "Home.List: empty". For a page it's beside the name, and that lies on the board. */
+    .map(({ on, rect }) => rectSeen(surface, rect, faceOf(surface, on)));
+/** The word for a state stands on its box: "Home.List: empty". That of a page lies on the board, and so does a sentence. */
 function heightOf(surface: Surface, at: string): number {
   const [, path = at] = surface.has(at) ? [] : (/^(.*): /.exec(at) ?? []);
   return path === at || path.includes(".") ? faceOf(surface, path) : 0;
 }
-/** `rect` is where it would be from the front, and `height` is how high above the board it lies. */
-const from = (surface: Surface, rect: Rect | undefined, height: number): Rect | undefined =>
-  rect && surface.camera ? spanAside(surface, rect, height) : rect;

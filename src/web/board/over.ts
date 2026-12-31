@@ -25,6 +25,12 @@ export interface Look {
   /** So far outside of it, in pixels of the window. */
   readonly out?: number;
 }
+/**
+ * The pen for what lies on this box, or flat on the board without one. From the front, it's always the same one. From the side,
+ * a box stands higher than the one around it, and so does whatever is drawn there. Two that are as high have the same pen.
+ */
+export type PenFor = (path?: string) => Over;
+
 export class Over {
   readonly tint: Paint["tint"];
   readonly view: View;
@@ -44,6 +50,8 @@ export class Over {
    */
   private readonly nearer: number;
   private readonly eye: Point;
+  /** How much one sees of what stands on the edges of boxes. */
+  private readonly labels: number;
 
   constructor(
     composer: Pick<Composer, "shapes" | "places">,
@@ -58,16 +66,24 @@ export class Over {
     [this.composer, this.store, this.ink, this.density] = [composer, store, ink, density];
     this.clip = clipOf(pane, density);
     this.isAside = camera !== undefined;
+    this.labels = camera?.labels ?? 1;
     const [x, y, above] = camera?.eye ?? [0, 0, 1];
     this.nearer = camera ? above / (above - height * view.zoom * camera.rise) : 1;
     this.eye = [(x + pane.wide / 2) * density, (y + pane.high / 2) * density];
     this.window = this.add(0, 0, density, this.clip, this.isAside);
   }
-  private add(x: number, y: number, scale: number, clip: Clip, isMoving: boolean): number {
+  private add(
+    x: number,
+    y: number,
+    scale: number,
+    clip: Clip,
+    isMoving: boolean,
+    much = 1,
+  ): number {
     const { places } = this.composer;
     return this.isAside
-      ? places.add(this.lifted(x, 0), this.lifted(y, 1), scale * this.nearer, clip, true)
-      : places.add(x, y, scale, clip, isMoving);
+      ? places.add(this.lifted(x, 0), this.lifted(y, 1), scale * this.nearer, clip, true, much)
+      : places.add(x, y, scale, clip, isMoving, much);
   }
   private lifted(at: number, way: 0 | 1): number {
     return (at - this.eye[way]) * this.nearer + this.eye[way];
@@ -78,13 +94,17 @@ export class Over {
       ...{ right: this.lifted(right, 0), bottom: this.lifted(bottom, 1), round },
     };
   }
-  /** Something begins at this point of the board, and is so many times as large as it is there. */
-  private placeAt(at: Point, by = 1): number {
+  /** Something begins at this point of the board, and is so many times as large as it is there. One sees so much of it. */
+  private placeAt(at: Point, by = 1, much = 1): number {
     const { clip, density, view, pane, isZooming } = this;
     const [x, y] = onPane(view, pane, at).map((size) =>
       isZooming ? size * density : Math.round(size * density),
     ) as [number, number];
-    return this.add(x, y, view.zoom * by * density, clip, isZooming);
+    return this.add(x, y, view.zoom * by * density, clip, isZooming, much);
+  }
+  /** The same for what stands on an edge of a box of this page. */
+  private onEdge({ at }: Sheet, cell: Cell): Cell {
+    return { ...cell, place: this.placeAt(at, 1, this.labels) };
   }
   /** A box around something on the board. */
   box({ x, y, wide, high }: Rect, look: Look): void {
@@ -202,17 +222,16 @@ export class Over {
     }
   }
   /** The name of a box once more, where a ring lies over it. */
-  name({ glide, at }: Sheet, cell: Cell): void {
-    this.ink.name(glide.part, { ...cell, place: this.placeAt(at) }, this.composer.shapes);
+  name(sheet: Sheet, cell: Cell): void {
+    this.ink.name(sheet.glide.part, this.onEdge(sheet, cell), this.composer.shapes);
   }
   /** The word for one of the states of a box once more, in other colors. */
-  light({ glide, at }: Sheet, cell: Cell, light: Light): void {
-    const own = { ...cell, place: this.placeAt(at) };
-    this.ink.light(glide.part, own, light, this.composer.shapes);
+  light(sheet: Sheet, cell: Cell, light: Light): void {
+    this.ink.light(sheet.glide.part, this.onEdge(sheet, cell), light, this.composer.shapes);
   }
   /** The small sign of a box that shows a part, darker than it is by itself. */
-  sign({ glide, at }: Sheet, cell: Cell): void {
-    this.ink.sign(glide.part, { ...cell, place: this.placeAt(at) }, this.composer.shapes);
+  sign(sheet: Sheet, cell: Cell): void {
+    this.ink.sign(sheet.glide.part, this.onEdge(sheet, cell), this.composer.shapes);
   }
   wideOf(words: string, letters: Letters): number {
     return this.store.wideOf(words, letters);
