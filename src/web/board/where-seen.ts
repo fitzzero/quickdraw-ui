@@ -11,11 +11,11 @@ import type { Surface } from "#web/board/surface";
 import type { TryPlace } from "#web/try";
 
 export { seenRect };
-/** A box by its address, one of its states, or the words of an arrow by its name. */
+/** A box by its address, one of its states, a sentence or the words of an arrow by the name that one selects them by. */
 export function whereSeen(surface: Surface, at: string): Rect | undefined {
-  const box = where(surface, at);
+  const own = flatSeen(surface, at);
   // The words of an arrow are as high as the first layer of a page.
-  const [rect, height] = box ? [box, heightOf(surface, at)] : [wordsSeen(surface).get(at), STEP];
+  const [rect, height] = own ? [own, heightOf(surface, at)] : [wordsSeen(surface).get(at), STEP];
   return rect && rectSeen(surface, rect, height);
 }
 /** Where one sees a box: in which part of the window, and all of its corners there, the upper right one second. */
@@ -79,10 +79,7 @@ export function whereSelected(surface: Surface): Rect | undefined {
   if (led !== undefined) {
     return whereSeen(surface, led);
   }
-  const all = names.flatMap((name) => {
-    const words = isWords(name) ? flatSeen(surface, name) : undefined;
-    return (words ? rectSeen(surface, words, 0) : whereSeen(surface, name)) ?? [];
-  });
+  const all = names.flatMap((name) => whereSeen(surface, name) ?? []);
   if (all.length > 0) {
     return spanOf(all);
   }
@@ -90,7 +87,7 @@ export function whereSelected(surface: Surface): Rect | undefined {
   const isEmpty = isAdding && names.length === 0;
   return isEmpty ? { x: pane.wide / 2, y: pane.high - pane.bottom, wide: 0, high: 0 } : undefined;
 }
-/** Where a box or a sentence would be in the window if one looked from the front. */
+/** Where a box, one of its states or a sentence would be in the window if one looked from the front. */
 export function flatSeen(surface: Surface, name: string): Rect | undefined {
   const { view, pane, sentences } = surface;
   if (!isWords(name)) {
@@ -105,7 +102,7 @@ export const linesSeen = (surface: Surface): readonly Rect[] =>
     .filter((name) => !isWords(name))
     .flatMap((name) => linesAbove(surface, name))
     .map(({ on, rect }) => rectSeen(surface, rect, faceOf(surface, on)));
-/** The word for a state stands on its box: "Home.List: empty". For a page it's beside the name, and that lies on the board. */
+/** The word for a state stands on its box: "Home.List: empty". That of a page lies on the board, and so does a sentence. */
 function heightOf(surface: Surface, at: string): number {
   const [, path = at] = surface.has(at) ? [] : (/^(.*): /.exec(at) ?? []);
   return path === at || path.includes(".") ? faceOf(surface, path) : 0;

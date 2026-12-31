@@ -2,24 +2,28 @@
 // in the window, as the painter does, and the last one that it draws there is the one.
 import { expect, it } from "vitest";
 import { MEANS, widths } from "#board/fixture";
-import { labelOf, type Lettering, linesOn, statesOf } from "#board/labels";
+import { labelOf, type Lettering, linesOn, signOf, statesOf } from "#board/labels";
 import { cellAt, isOnlyWords, pathOf } from "#board/lay";
 import { common, end, type Point, type Rect, spanOf } from "#board/rect";
 import { Dice } from "#board/robot";
 import { wordsCalled } from "#board/several";
 import { heightsOn, slabOf } from "#board/stands-out";
 import { type Turn, turned, TURNS, within } from "#board/turn";
-import { onBoard, onPane } from "#board/view";
+import { onBoard, onPane, rectOnPane } from "#board/view";
 import { STEP } from "#engine/heights";
+import type { Cell } from "#engine/page";
 import { MOUSE } from "#web/board/aim";
 import { type Meant, meantAside } from "#web/board/aim-aside";
 import { wordsSeen } from "#web/board/arrow-words";
 import { leadsSeen } from "#web/board/arrows";
 import { surfaceWith } from "#web/board/fixture";
+import { Library } from "#web/board/library";
+import { rectSeen } from "#web/board/lifted";
 import { look } from "#web/board/look";
 import { measureOf } from "#web/board/paint";
-import { seenRect } from "#web/board/sheets";
+import { seenRect, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
+import { titlesOn } from "#web/board/titles";
 
 const TEXT = `Chats: screen, 390 x 844
   Head: 64 high, row
@@ -244,6 +248,70 @@ it("means from the side what one sees there, down to the sides of a slab", () =>
   // All of them have been hit, however small they are: arrows, sentences, and the words for both states as well.
   expect([...hits].sort()).toEqual([...drawn].sort());
   expect(hits.size).toBe(23);
+});
+
+const PARTS = `Home: screen, 560 x 640
+  Side: same as Side
+  Me: button "Me", only in signed in
+  You: button "Sign in", only in signed out
+  Ask: over Home, middle, 300 x 200
+Side: 430 x 400
+  Me: button, only in signed in
+  In: link "Sign in", only in signed out
+`;
+it("means the names above a page, what stands beside them, the sign of a part, and its looks", () => {
+  const surface = surfaceWith(PARTS, { Home: [0, 0], Side: [660, 0] });
+  surface.library = new Library(surface);
+  surface.view = { x: 780, y: 300, zoom: 0.7 };
+  const [home, side] = surface.sheets.all as [Sheet, Sheet];
+  for (const turn of TURNS.slice(1)) {
+    surface.turnTo(turn, true);
+    while (surface.library.step(Number.POSITIVE_INFINITY)) {
+      // One more picture.
+    }
+    const measure = measureFor(surface);
+    /** What a press in the middle of this means. It's where it would be from the front, and so high above the board. */
+    const at = (flat: Rect, height: number): Meant => {
+      const { x, y, wide, high } = rectSeen(surface, flat, height);
+      return meantAside(surface, [x + wide / 2, y + high / 2], MOUSE, measure);
+    };
+    const titles = titlesOn(surface, measure.titles).flat();
+    const says: string[] = [];
+    for (const { path, words, rect, state, isLooks } of titles) {
+      const meant = at(rect, 0);
+      const sheet = path.startsWith("Home") ? home : side;
+      expect(meant.target, `${words} from ${turn.join()}`).toMatchObject({ sheet, isName: true });
+      expect(meant.target?.path).toBe(path);
+      expect(meant.target?.isLooks).toBe(isLooks);
+      expect(meant.state?.to).toBe(state?.turn?.to);
+      expect(meant.state?.path).toBe(state && path);
+      says.push(state?.words ?? words);
+    }
+    expect(says).toEqual([
+      "Home",
+      "signed in",
+      "signed out",
+      "Ask",
+      "Side",
+      "signed in",
+      "signed out",
+    ]);
+    // The sign stands on the edge of the box that shows a part. On a table, one doesn't see it.
+    const cell = home.laid.page.cells.find(({ box }) => box.name === "Side") as Cell;
+    const sign = signOf(home.laid.part, cell, letteringFor(surface)) as Rect;
+    const { foot, thick } = heightsOn(home.laid);
+    const height = (foot[cell.at] ?? 0) + (thick[cell.at] ?? 0);
+    const onSign = at(rectOnPane(surface.view, surface.pane, sign), height);
+    expect(onSign.sign, `from ${turn.join()}`).toBe(turn === TURNS[3] ? undefined : "Home.Side");
+    // Each look is a slab as well, and a press on it shows that one.
+    const pictures = surface.library.all;
+    expect(pictures).toHaveLength(2);
+    for (const one of pictures) {
+      const flat = rectOnPane(surface.view, surface.pane, one.rect as Rect);
+      const { look: found, target } = at(flat, heightsOn(one.laid).top * one.picture.scale);
+      expect([found?.look.says, target]).toEqual([one.look.says, undefined]);
+    }
+  }
 });
 
 /** Three pages beside each other. On each of them, words stand right above a list and right below it. */

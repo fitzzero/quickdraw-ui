@@ -1,0 +1,130 @@
+// Where an open bubble stands: beside its box as one sees that from here, in the window, and over nothing that one reads.
+import { beforeEach, expect, it, vi } from "vitest";
+import { common, end, type Point, type Rect } from "#board/rect";
+import { FRONT, TURNS } from "#board/turn";
+import type { Bubble } from "#web/board/bubble";
+import { surfaceWith } from "#web/board/fixture";
+import { Stands } from "#web/board/stands";
+import type { Surface } from "#web/board/surface";
+import { takenIn } from "#web/board/taken";
+import { whereSeen } from "#web/board/where-seen";
+
+const TEXT = `Lesson: screen, 390 x 844
+  Head: 64 high
+  Day: field "Which day?"
+  Save: button "Save"
+  List: rest
+    Row: 90 high
+Lessons: screen, 390 x 844
+  Card: 120 high
+  Foot: rest, row
+    Sure: button "Sure"
+`;
+const nothing = (): void => {};
+/** As much of a bubble as its place asks for. */
+function bubbleOn(on: string): Bubble {
+  const one = {
+    at: undefined as Point | undefined,
+    own: { x: 0, y: 0, wide: 264, high: 105 },
+    ...{ said: { on }, hasBubble: true, measure: nothing },
+    stand([x, y]: Point): void {
+      one.own = { ...one.own, x, y };
+    },
+  };
+  return one as unknown as Bubble;
+}
+interface Asked {
+  readonly surface: Surface;
+  readonly all: readonly Bubble[];
+  /** One picture. */
+  readonly place: () => void;
+  /** How often they have looked around for a place. */
+  readonly looks: () => number;
+}
+function board(...on: readonly string[]): Asked {
+  const surface = surfaceWith(TEXT, { Lesson: [0, 0], Lessons: [900, 0] });
+  surface.view = { x: 640, y: 420, zoom: 0.7 };
+  let looked = 0;
+  surface.die = () => {
+    looked++;
+    return { x: 1290, y: 700, wide: 100, high: 130 };
+  };
+  const [stands, all] = [new Stands(surface, [], nothing), on.map(bubbleOn)];
+  const place = (): void => stands.place(all, undefined, Number.POSITIVE_INFINITY, false);
+  return { surface, all, place, looks: () => looked };
+}
+const between = (one: Rect, two: Rect): number =>
+  Math.hypot(
+    Math.max(0, one.x - end(two, 0), two.x - end(one, 0)),
+    Math.max(0, one.y - end(two, 1), two.y - end(one, 1)),
+  );
+const isIn = ({ x, y, wide, high }: Rect, { pane }: Surface): boolean =>
+  x >= 8 && y >= 0 && x + wide <= pane.wide - 8 && y + high <= pane.high - pane.bottom;
+
+beforeEach(() => {
+  vi.stubGlobal("window", globalThis);
+});
+
+it("stands beside its box from each side, and covers nothing that one reads there", () => {
+  const boxes = ["Lesson.Day", "Lesson.List.Row", "Lessons.Foot.Sure"];
+  const { surface, all, place } = board(...boxes);
+  for (const turn of [FRONT, ...TURNS]) {
+    surface.turnTo(turn, true);
+    place();
+    const { things } = takenIn(surface, { x: 0, y: 0, wide: 1400, high: 900 }, []);
+    expect(things.length).toBeGreaterThan(8);
+    for (const { own, said } of all) {
+      const where = `${said.on} from ${turn.join()}`;
+      expect(isIn(own, surface), where).toBe(true);
+      expect(between(own, whereSeen(surface, said.on) as Rect), where).toBeLessThan(200);
+      expect(Math.max(...things.map((thing) => common(thing, own))), where).toBe(0);
+    }
+    const [one, two, three] = all.map(({ own }) => own) as [Rect, Rect, Rect];
+    expect(common(one, two) + common(two, three) + common(one, three)).toBe(0);
+  }
+});
+
+it("goes along while the board turns, and looks around once that has come to rest", () => {
+  const { surface, all, place, looks } = board("Lesson.Day");
+  const [one] = all as [Bubble];
+  place();
+  expect(looks()).toBe(1);
+  place();
+  expect(looks()).toBe(1);
+  for (const turn of [TURNS[1], TURNS[3], TURNS[2], FRONT]) {
+    const [before, { at }] = [looks(), one];
+    surface.turnTo(turn ?? FRONT);
+    const way: string[] = [];
+    while (surface.angle.step(50) && !surface.angle.isAtRest) {
+      place();
+      // It's still at the same point of the board, and that is somewhere else in the window now.
+      expect(one.at).toBe(at);
+      expect(isIn(one.own, surface)).toBe(true);
+      way.push(`${one.own.x} ${one.own.y}`);
+    }
+    expect(new Set(way).size).toBeGreaterThan(5);
+    expect(looks()).toBe(before);
+    place();
+    expect(looks()).toBe(before + 1);
+  }
+});
+
+it("stays on the side to which its box has gone, also when that is behind whoever looks", () => {
+  const { surface, all, place } = board("Lesson.Day");
+  const [one] = all as [Bubble];
+  // Like a table, the board goes on below whoever looks at it.
+  surface.turnTo(TURNS[3] ?? FRONT, true);
+  place();
+  const { y: before } = one.own;
+  const lowest = surface.pane.high - surface.pane.bottom - one.own.high;
+  expect(before).toBeLessThan(lowest);
+  let last = before;
+  for (let k = 0; k < 60; k++) {
+    // The wheel goes on and on, and pushes the page out of the window at the bottom.
+    surface.push({ ...surface.view, y: surface.view.y - 100 });
+    place();
+    expect(one.own.y, `after ${k}`).toBeGreaterThanOrEqual(last - 1);
+    last = one.own.y;
+  }
+  expect(last).toBe(lowest);
+});
