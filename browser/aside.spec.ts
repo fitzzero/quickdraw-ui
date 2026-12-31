@@ -143,16 +143,18 @@ Far: row, 400 x 300, 300 behind Base
 ${plain("Sea")}${thin("Waves")}`,
   4: `Base: 400 x 400
 ${plain("Free")}${thin("Full")}Near: 300 x 200, 450 in front of Base
-Far: 300 x 400, 300 behind Base
+Far: 300 x 400, 460 behind Base
 ${plain("Sea")}${thin("Waves")}`,
 } as const;
 const AROUND = {
   2: { Base: [0, 0], Near: [-240, -100], Far: [440, 150] },
   3: { Base: [0, 0], Near: [440, -100], Far: [-440, 150] },
-  4: { Base: [0, 0], Near: [50, 440], Far: [50, -440] },
+  4: { Base: [0, 0], Near: [50, 440], Far: [50, -540] },
 } as const;
+/** Where on the board a sentence lies, so that one sees the page that is behind below it. */
+const SAID = { 2: [470, 100], 3: [-120, 100], 4: [90, -115] } as const;
 /** Where in a box there is nothing else: no name, and nothing of the shadow beside it. */
-const SPOTS = { 2: [0.8, 0.7], 3: [0.2, 0.7], 4: [0.25, 0.6] } as const;
+const SPOTS = { 2: [0.8, 0.7], 3: [0.2, 0.7], 4: [0.75, 0.6] } as const;
 const isIn = ([x, y]: Point, rect: Rect): boolean =>
   x > rect.x && x < rect.x + rect.wide && y > rect.y && y < rect.y + rect.high;
 /** Escape goes from a box to the one around it first. Until then, the bar can lie over what comes next. */
@@ -177,7 +179,8 @@ for (const face of FACES) {
   test(`one page floats in front of another one, and one sees the last one through the board, from ${face}`, async ({
     page,
   }) => {
-    const board = await Board.with(page, DEEP[face], AROUND[face]);
+    const notes = [{ id: "one", says: "Tide", at: SAID[face] }];
+    const board = await Board.with(page, DEEP[face], AROUND[face], false, { notes });
     const kept = await board.kept();
     await look(board, face);
     const spots: Point[] = [];
@@ -194,11 +197,16 @@ for (const face of FACES) {
     const [color, share] = await colorAt(page, beside);
     expect(color).toBe(free[0]);
     expect(share).toBeGreaterThan(0.9);
+    // The words on the board lie over it.
+    const said = middle(await board.where('"one'));
+    expect(isIn(said, await board.where("Far.Sea"))).toBe(true);
+    expect((await colorAt(page, said))[1]).toBeLessThan(0.8);
     // A press takes what one sees there.
     for (const [at, name] of [
       [above, "Near"],
       [covered, "Free"],
       [beside, "Sea"],
+      [said, "Tide"],
     ] as const) {
       await board.press(at);
       await expect(board.button(`Name: ${name}`)).toBeVisible();

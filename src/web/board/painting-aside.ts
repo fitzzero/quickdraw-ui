@@ -48,19 +48,10 @@ export class PaintingAside {
     mark: (beside: Beside, pane: Pane) => void,
   ): Pick<BoardFrame, "layers" | "aside"> {
     const { ground, onBoard, between, parts } = this;
-    const { view, sheets } = front;
     const { shapes, places } = parts.spread.composer;
-    const floors = sheets.map((sheet) => floorOf(sheets, sheet));
-    const tops = sheets.map((sheet, k) => (floors[k] ?? 0) + heightsNow(sheet).top);
-    const by = view.zoom * camera.rise;
-    const pane = paneFrom(
-      camera,
-      front.pane,
-      Math.max(0, ...tops) * by,
-      Math.min(0, ...floors) * by,
-    );
+    const pane = flatPane(front, camera);
     const seen: Seen = { ...front, pane, camera, isZooming: true };
-    const { x, y } = parts.dots.layFlat(view, pane, tint.dots, ground);
+    const { x, y } = parts.dots.layFlat(front.view, pane, tint.dots, ground);
     const place = places.add(x * density, y * density, density, clipOf(pane, density), true);
     onBoard.clear();
     between.clear();
@@ -86,6 +77,16 @@ export class PaintingAside {
     ];
     return { layers, aside: { ...onScreen(camera, pane, density), ...sides } };
   }
+}
+/** A flat window with all in it that one sees from there, also of a page that floats or lies below the board. */
+export function flatPane(
+  { view, pane, sheets }: Pick<Seen, "view" | "pane" | "sheets">,
+  camera: Camera,
+): Pane {
+  const by = view.zoom * camera.rise;
+  const floors = sheets.map((sheet) => floorOf(sheets, sheet) * by);
+  const tops = sheets.map((sheet, k) => (floors[k] ?? 0) + heightsNow(sheet).top * by);
+  return paneFrom(camera, pane, Math.max(0, ...tops), Math.min(0, ...floors));
 }
 interface Look {
   readonly density: number;
