@@ -9,7 +9,7 @@
 - **[A table](drawing.md#tables)** adds about 9 KB, and [a choice](drawing.md#choosing) about 2.1 KB.
 - **What [code draws by itself](code.md#what-code-draws-by-itself)** adds about 19 KB, with light, glass and round things. [A chart](charts.md) needs that as well, and is 19 KB more, with its ring and its meter. [A scene](scenes.md) is 16 KB more, and both together 34.
 - **Several pages** are about 8 KB, for [the way from one to the next](pages.md) and what a device keeps of them. An app with one page loads none of it.
-- **A board** is about 288 KB. An app without one loads none of it.
+- **A board** is about 297 KB. An app without one loads none of it.
 - **Trying a page** on a board comes with an `import()` of its own, as soon as the board is at rest.
 
 `bun run size` says how large each part is, and for two apps also what comes first and what later. Each has a budget, and CI refuses whatever goes beyond it.

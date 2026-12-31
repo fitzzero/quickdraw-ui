@@ -4,7 +4,7 @@ import type { Point, Span } from "#board/rect";
 import { FRONT, isSameTurn, type Turn } from "#board/turn";
 import type { Hand, Wire } from "#board/wire";
 import type { Field } from "#web/board/field";
-import { faceOf } from "#web/board/lifted";
+import { faceOf, pointOn } from "#web/board/lifted";
 import type { Surface } from "#web/board/surface";
 
 /** Not more often than that, in milliseconds. */
@@ -122,9 +122,12 @@ export class Teller {
     const { left, top } = this.canvas.getBoundingClientRect();
     // The word for a state stands on the edge of its box, and a sign does, too. But that of a page lies on the board.
     const state = turning?.path.includes(".") ? turning.path : undefined;
-    const box = isByName ? undefined : (hovered ?? sign ?? state);
+    const at: Point = [x - left, y - top];
     // From the side, a box is higher than the board. The others see the point where the mouse is on it, wherever they look from.
-    const [onX, onY] = surface.pointAt([x - left, y - top], faceOf(surface, box));
+    const [onX, onY] =
+      hovered === undefined || isByName
+        ? surface.pointAt(at, faceOf(surface, sign ?? state))
+        : pointOn(surface, hovered, at);
     return [round(onX), round(onY)];
   }
   /** This page goes. That's the last thing that the others hear of it. */

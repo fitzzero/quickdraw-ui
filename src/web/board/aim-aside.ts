@@ -6,7 +6,7 @@ import { turnAt } from "#board/under";
 import { isFarFor, type Measure, noteAt, type Reach } from "#web/board/aim";
 import { drawnAt, type Slab, slabAt } from "#web/board/aim-slabs";
 import { arrowBy, HEIGHT } from "#web/board/arrow-words";
-import { coveredBy, lowestOf } from "#web/board/floors";
+import { coversIn, standsFor } from "#web/board/covers";
 import type { Press } from "#web/board/press";
 import type { Surface } from "#web/board/surface";
 import { statesAmong, type Title, titleAt, titlesOn } from "#web/board/titles";
@@ -39,9 +39,13 @@ export function meantAside(
   return isLed ? { target: below.target, led: arrow.name } : below;
 }
 /** What an arrow says lies over all layers. But where a page floats above that, it's drawn before the lowest such page. */
-function isHidden({ sheets, camera, view, pane }: Surface, words: Rect, slab?: Slab): boolean {
-  const isLower = slab === undefined || slab.when < drawnAt(lowestOf(sheets.all));
-  return !isLower && camera !== undefined && coveredBy(sheets.all, { view, pane }, camera)(words);
+function isHidden(surface: Surface, words: Rect, slab?: Slab): boolean {
+  const { inPicture, camera, view, pane } = surface;
+  if (!slab || !camera) {
+    return false;
+  }
+  const { from, hides } = coversIn({ sheets: inPicture, view, camera }, pane, standsFor(surface));
+  return slab.when >= drawnAt(from) && hides(words);
 }
 /**
  * Whether one means a line that is so far beside this point, and not what is below it. The bare board and the free room of a

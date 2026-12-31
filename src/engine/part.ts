@@ -195,9 +195,9 @@ class Drawing {
       names.push(cell);
     }
   }
-  /** Only for somebody who compares two lists of shapes. */
+  /** For somebody who compares two lists of shapes. And from the side, one sees on which turned box they stand. */
   private tag({ at }: Cell): void {
-    this.drawn.shapes.tag = this.pen.dresser ? at : 0;
+    this.drawn.shapes.tag = this.pen.dresser ? at : (this.heights.on?.[at] ?? 0);
   }
   /** The example options of an open choice on a board, where no composer puts rows between cuts. */
   private options(cell: Cell, rows: readonly Part[]): void {
@@ -209,6 +209,7 @@ class Drawing {
       foot: [hasTrack ? foot + thick : foot],
       thick: [hasTrack ? 0 : thick],
       top: foot + thick,
+      on: [this.heights.on?.[cell.at] ?? 0],
     };
     const paper = { ...this.paper, ground: this.below(cell) };
     for (const row of rows) {

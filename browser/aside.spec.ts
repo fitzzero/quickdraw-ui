@@ -250,53 +250,149 @@ Left.Go -> Right: opens
   expect(board.errors).toEqual([]);
 });
 
+/** A page with a free box, and a button below that. */
+const card = (name: string, turn: string, wide = 300): string =>
+  `${name}: ${wide} x 400, turned ${turn}\n  Free: rest\n  Foot: 120 high, row\n    Go: button "Go"\n`;
+/**
+ * The higher edge of the first page is in front of the second one from here, which has lines everywhere. From the left, that's
+ * its right edge. The third page shows its back.
+ */
+const askew = (side: "left" | "right"): string =>
+  `${card("Map", `60 ${side}`, 500)}Base: 300 x 400\n${thin("Full")}${card("Back", `160 ${side}`)}`;
+const ASKEW = { 2: askew("left"), 3: askew("right"), 4: askew("left") } as const;
+const BESIDE = {
+  2: { Map: [0, 0], Base: [520, 0], Back: [900, 0] },
+  3: { Map: [0, 0], Base: [-320, 0], Back: [-700, 0] },
+  4: { Map: [0, 0], Base: [225, -420], Back: [600, 0] },
+} as const;
+/** Where one sees something of the free box in front of those lines, in parts of all that one sees of that box. */
+const HIGHER = { 2: [0.88, 0.5], 3: [0.12, 0.5], 4: [0.85, 0.3] } as const;
+for (const face of FACES) {
+  test(`a page that stands turned covers what is behind it, and a press takes what one sees there, from ${face}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    const board = await Board.with(page, ASKEW[face], BESIDE[face]);
+    const kept = await board.kept();
+    await look(board, face);
+    // Lines go on below it there, and one sees none of them.
+    const higher = await board.spot("Map.Free", ...HIGHER[face]);
+    expect(isIn(higher, await board.where("Base.Full"))).toBe(true);
+    expect((await colorAt(page, higher))[1]).toBe(1);
+    // By day, only the face of a button is as white as that. So one sees one of them, and it's where the board says.
+    const picture = await photoOf(page, {
+      style: ".bar, .die, .corner, .tip, .say, #inks { visibility: hidden !important }",
+    });
+    const [white, button] = [
+      await findColor(page, picture, "#ffffff"),
+      await board.where("Map.Foot.Go"),
+    ];
+    expect(white.count).toBeGreaterThan(200);
+    expect(farFrom(middle(white), middle(button))).toBeLessThan(2.5);
+    for (const way of ["wide", "high"] as const) {
+      expect(button[way] - white[way], way).toBeGreaterThan(0);
+      expect(button[way] - white[way], way).toBeLessThan(12);
+    }
+    // From behind, there is nothing on a page.
+    const behind = middle(await board.where("Back"));
+    expect((await colorAt(page, behind))[1]).toBe(1);
+    for (const [at, name] of [
+      [higher, "Name: Free"],
+      [middle(button), "Words: Go"],
+      [behind, "Name: Back"],
+    ] as const) {
+      await board.press(at);
+      await expect(board.button(name)).toBeVisible();
+      await letGo(board);
+    }
+    expect(await board.kept()).toEqual(kept);
+    expect(board.errors).toEqual([]);
+  });
+}
+
+test("a page that stands turned hides what an arrow says behind its higher edge, and only from there", async ({
+  page,
+}) => {
+  const board = await Board.with(
+    page,
+    `Left: 300 x 400
+  Go: button "Go"
+Right: 300 x 400
+Near: 400 x 300, turned 70 left
+
+Left.Go -> Right: opens
+`,
+    { Left: [0, 0], Right: [700, 0], Near: [100, -340] },
+  );
+  for (const [face, isHidden] of [
+    [1, false],
+    [2, true],
+    [3, false],
+  ] as const) {
+    await page.keyboard.press(String(face));
+    await quiet(page);
+    const words = middle(await board.where("Left.Go -> Right"));
+    expect(isIn(words, await board.where("Near")), `from ${face}`).toBe(isHidden);
+    const [, share] = await colorAt(page, words);
+    expect(share === 1, `from ${face}, ${share} of it is plain`).toBe(isHidden);
+    await board.press(words);
+    await expect(board.button(isHidden ? "Name: Near" : "Name: opens")).toBeVisible();
+    await letGo(board);
+  }
+  expect(board.errors).toEqual([]);
+});
+
 /** Whether somebody else's pointer is on this box. */
 async function pointsAt(board: Board, path: string): Promise<boolean> {
   const [{ x, y, wide }, box] = [await rectOf(board.part("pointer")), await board.where(path)];
   return wide > 0 && isIn([x, y], box);
 }
-test("one sees from each side what somebody else has selected, in their color and with their name", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 2562, height: 800 });
-  const button =
-    'Page: screen, 390 x 844\n  Head: 90 high\n  Foot: 90 high, row\n    Save: button "Save"\n';
-  const [ada, ben] = await Board.together(page, button);
-  await ada.press(await ada.spot("Page.Foot.Save"));
-  const tag = ben.part("tag");
-  for (const face of FACES) {
-    // The mouse is in his window then. So hers points at nothing, and her name stands at the box.
-    await press(ben, face);
-    await ben.quiet();
-    await expect(tag).toHaveText("Ada");
-    await expect(tag).toBeVisible();
-    const color = await tag.evaluate((one) => {
-      const pen = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
-      pen.fillStyle = getComputedStyle(one).getPropertyValue("--own");
-      return pen.fillStyle;
-    });
-    const box = await ben.where("Page.Foot.Save");
-    expect(between(await rectOf(tag), box), `from ${face}`).toBeLessThan(12);
-    const picture = await photoOf(page, {
-      style: ".corner, .others { visibility: hidden !important }",
-    });
-    const ring = await findColor(page, picture, color);
-    // It goes around the box as one sees that from here, six pixels away from it.
-    expect(farFrom(middle(ring), middle(box)), `from ${face}`).toBeLessThan(3);
-    expect(ring.wide - box.wide, `from ${face}`).toBeGreaterThan(5);
-    expect(ring.wide - box.wide, `from ${face}`).toBeLessThan(18);
-    // What she points at is that also for him, although a button stands high above the board.
-    await page.mouse.move(...(await ada.spot("Page.Foot.Save", 0.5, 0.6)));
-    await expect.poll(() => pointsAt(ben, "Page.Foot.Save"), `from ${face}`).toBe(true);
-  }
-  // And when she looks from the side herself, he sees her on it from the front.
-  await press(ben, "tip");
-  await press(ada, 2);
-  await ada.quiet();
-  await page.mouse.move(...(await ada.spot("Page.Foot.Save")));
-  await expect.poll(() => pointsAt(ben, "Page.Foot.Save")).toBe(true);
-  expect([ada.errors, ben.errors]).toEqual([[], []]);
-});
+for (const [stands, turn] of [
+  ["lies flat", ""],
+  ["stands turned", ", turned 20 left"],
+] as const) {
+  test(`one sees from each side what somebody else has selected on a page that ${stands}, in their color and with their name`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 2562, height: 800 });
+    const button = `Page: screen, 390 x 844${turn}\n  Head: 90 high\n  Foot: 90 high, row\n    Save: button "Save"\n`;
+    const [ada, ben] = await Board.together(page, button);
+    await ada.press(await ada.spot("Page.Foot.Save"));
+    const tag = ben.part("tag");
+    for (const face of FACES) {
+      // The mouse is in his window then. So hers points at nothing, and her name stands at the box.
+      await press(ben, face);
+      await ben.quiet();
+      await expect(tag).toHaveText("Ada");
+      await expect(tag).toBeVisible();
+      const color = await tag.evaluate((one) => {
+        const pen = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
+        pen.fillStyle = getComputedStyle(one).getPropertyValue("--own");
+        return pen.fillStyle;
+      });
+      const box = await ben.where("Page.Foot.Save");
+      expect(between(await rectOf(tag), box), `from ${face}`).toBeLessThan(12);
+      const picture = await photoOf(page, {
+        style: ".corner, .others { visibility: hidden !important }",
+      });
+      const ring = await findColor(page, picture, color);
+      // It goes around the box as one sees that from here, six pixels away from it.
+      expect(farFrom(middle(ring), middle(box)), `from ${face}`).toBeLessThan(3);
+      expect(ring.wide - box.wide, `from ${face}`).toBeGreaterThan(5);
+      expect(ring.wide - box.wide, `from ${face}`).toBeLessThan(18);
+      // What she points at is that also for him, although a button stands high above the board.
+      await page.mouse.move(...(await ada.spot("Page.Foot.Save", 0.5, 0.6)));
+      await expect.poll(() => pointsAt(ben, "Page.Foot.Save"), `from ${face}`).toBe(true);
+    }
+    // And when she looks from the side herself, he sees her on it from the front.
+    await press(ben, "tip");
+    await press(ada, 2);
+    await ada.quiet();
+    await page.mouse.move(...(await ada.spot("Page.Foot.Save")));
+    await expect.poll(() => pointsAt(ben, "Page.Foot.Save")).toBe(true);
+    expect([ada.errors, ben.errors]).toEqual([[], []]);
+  });
+}
 
 const ASKED = `Page: screen, 390 x 844
   Head: 90 high

@@ -9,12 +9,13 @@ import { MOUSE } from "#web/board/aim";
 import { showBelow } from "#web/board/does";
 import { find } from "#web/board/find";
 import { surfaceWith } from "#web/board/fixture";
-import { faceOf } from "#web/board/lifted";
+import { faceOf, type High } from "#web/board/lifted";
 import { measureOf } from "#web/board/paint";
 import type { Desk } from "#web/board/press";
 import { seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 import { Teller } from "#web/board/teller";
+import { boxSeen, type BoxSeen, pointSeen } from "#web/board/where-seen";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -60,17 +61,25 @@ class Ada {
   }
 }
 
+/** What a hand has to know of the letters to find the names. */
+const deskOf = (surface: Surface): Desk => {
+  const looks = { skin: MEANS.skin, wideOf: widths };
+  return { measure: () => measureOf(looks, surface.view.zoom) } as unknown as Desk;
+};
 const TEXT = `Base: 300 x 300
   Go: button "Go"
 Tip: 300 x 300, 400 in front of Base
   In: 90 high
 Deep: 300 x 300, 300 behind Base
   In: 90 high
+Map: 300 x 300, turned 40 left
+  In: 200 x 120, turned 30 right
+    Go: button "Go"
 
 Tip.In -> Base: closes
 Tip -> Base: goes back
 `;
-const PLACES = { Base: [0, 0], Tip: [400, 0], Deep: [800, 0] } as const;
+const PLACES = { Base: [0, 0], Tip: [400, 0], Deep: [800, 0], Map: [1200, 0] } as const;
 
 it("says where the mouse is on whatever it's on: a box however high, a name, a sentence or an arrow", () => {
   const notes = [{ id: "one", says: "1 Out here", at: [100, 500] }] as const;
@@ -83,7 +92,7 @@ it("says where the mouse is on whatever it's on: a box however high, a name, a s
     /** Somewhere in this part of the board, on something that is so high. */
     const isRight = (
       { x, y, wide, high }: Rect,
-      height: number,
+      height: High,
       on: Parameters<Ada["move"]>[1] = {},
     ): void => {
       for (let k = 0; k < 20; k++) {
@@ -94,10 +103,13 @@ it("says where the mouse is on whatever it's on: a box however high, a name, a s
         expect(Math.hypot(toX - point[0], toY - point[1]), where).toBeLessThan(0.2);
       }
     };
-    for (const path of ["Base", "Base.Go", "Tip", "Tip.In", "Deep", "Deep.In"]) {
+    const flat = ["Base", "Base.Go", "Tip", "Tip.In", "Deep", "Deep.In"];
+    for (const path of [...flat, "Map", "Map.In", "Map.In.Go"]) {
       const rect = seenRect(surface, path) as Rect;
       const [height, edge] = [faceOf(surface, path), { ...rect, y: rect.y - 8, high: 16 }];
-      expect(Math.abs(height) > 250, path).toBe(!path.startsWith("Base"));
+      // On a box that stands turned, each point has another height.
+      expect(typeof height === "number", path).toBe(flat.includes(path));
+      expect(Math.abs(Number(height)) > 250, path).toBe(/^(Tip|Deep)/.test(path));
       isRight(rect, height, { hovered: path });
       isRight(edge, height, { sign: path });
       const turning = { path, to: "empty" };
@@ -117,10 +129,51 @@ it("says where the mouse is on whatever it's on: a box however high, a name, a s
   }
 });
 
+/** A few pixels to both sides of the left and the right edge of a page, not far from its upper corners. */
+function besideEdges(surface: Surface, page: string): readonly Point[] {
+  const [one, two, three, four] = (boxSeen(surface, page) as BoxSeen).corners as Point[];
+  const edges = [[one, four] as [Point, Point], [two, three] as [Point, Point]];
+  return edges.flatMap(([[x, y], [toX, toY]]) =>
+    Array.from({ length: 17 }, (_, k): Point => [x + (toX - x) * 0.3 + k - 8, y + (toY - y) * 0.3]),
+  );
+}
+it("says where the mouse is also on the thin side of a box that stands turned", () => {
+  let sides = 0;
+  for (let degrees = -165; degrees < 180; degrees += 15) {
+    const words = `turned ${Math.abs(degrees)} ${degrees < 0 ? "right" : "left"}`;
+    // What they hear is rounded to a tenth, and still has to be on that page.
+    const places = { Map: [400.04, 50] } as const;
+    const ada = new Ada(surfaceWith(`Map: 500 x 700, ${words}\n  In: 200 x 120\n`, places));
+    const { surface } = ada;
+    // From the front, it lies flat. There, a hand can also mean something that is a bit beside it.
+    surface.view = { x: 640, y: 420, zoom: 1 };
+    ada.move(surface.seen([395, 300]), { hovered: "Map" });
+    expect(ada.now?.at).toEqual([395, 300]);
+    for (const turn of TURNS.slice(1)) {
+      surface.view = { x: 640, y: 420, zoom: 0.7 };
+      surface.turnTo(turn, true);
+      for (const at of besideEdges(surface, "Map")) {
+        showBelow(find(at, MOUSE, surface, deskOf(surface)), surface);
+        const { hovered, isByName } = surface;
+        if (hovered !== undefined && !isByName) {
+          ada.move(at, { hovered });
+          const [toX, toY] = pointSeen(surface, ada.now?.at ?? [Infinity, Infinity]);
+          const where = `${at.join()} on ${words}, from ${turn.join()}`;
+          // They see it at the edge of its face. So it's only as far away as the side is thick.
+          expect(Math.hypot(toX - at[0], toY - at[1]), where).toBeLessThan(20);
+          const [onX] = surface.pointAt(at, faceOf(surface, hovered));
+          sides += +(onX < 400 || onX > 900);
+        }
+      }
+    }
+  }
+  // There, the level of its face is already beside the page.
+  expect(sides).toBeGreaterThan(100);
+});
+
 it("hears from a hand whether it's on a page or on its name, wherever that page is", () => {
   const surface = surfaceWith(TEXT, PLACES);
-  const looks = { skin: MEANS.skin, wideOf: widths };
-  const desk = { measure: () => measureOf(looks, surface.view.zoom) } as unknown as Desk;
+  const desk = deskOf(surface);
   // On a table, a page that floats hides its own name.
   for (const turn of TURNS.slice(0, 3)) {
     surface.view = { x: 550, y: 150, zoom: 0.6 };

@@ -5,20 +5,23 @@ import {
   cameraFor,
   flatAt,
   FRONT,
+  type High,
   isFace,
   isFront,
   isSameTurn,
   NEAREST,
   onTheWay,
   shareAfter,
+  stepTo,
+  through,
   type Turn,
-  turned,
   TURNS,
 } from "#board/turn";
 import type { Pane, View } from "#board/view";
 import { Kept } from "#web/board/kept";
 import type { Surface } from "#web/board/surface";
 
+export type { Camera, High };
 interface Way {
   readonly from: Turn;
   readonly to: Turn;
@@ -141,15 +144,24 @@ export class Turning {
     }
     return this.known?.camera;
   }
+  /** Through which camera one sees something that is so high, and how high it is there in pixels of the window. */
+  through(pane: Pane, view: View, high: High): ReturnType<typeof through<Camera | undefined>> {
+    return through(this.cameraIn(pane), view, high);
+  }
   /** Where one sees this point of the flat window, so high above the board. */
-  seenIn(pane: Pane, at: Point, height: number): Point {
-    const camera = this.cameraIn(pane);
-    const up = camera ? liftedBy(camera, height) : 0;
-    return camera ? turned(camera, pane, inFront(camera, pane, at, up), up) : at;
+  seenIn(pane: Pane, at: Point, height: number, camera = this.cameraIn(pane)): Point {
+    if (!camera) {
+      return at;
+    }
+    // Whoever looks right along a box that stands turned is below what stands on it, and still has all of that in front of them.
+    const isFlat = camera === this.cameraIn(pane);
+    const up = isFlat ? liftedBy(camera, height) : height * camera.rise;
+    const [across, along, away] = stepTo(camera, pane, inFront(camera, pane, at, up), up);
+    const far = Math.max(NEAREST, 1 + away);
+    return [pane.wide / 2 + across / far, pane.high / 2 + along / far];
   }
   /** The way back: what of a layer at this height is there, as if one looked from the front. */
-  flatIn(pane: Pane, at: Point, height: number): Point {
-    const camera = this.cameraIn(pane);
+  flatIn(pane: Pane, at: Point, height: number, camera = this.cameraIn(pane)): Point {
     return camera ? flatAt(camera, pane, at, liftedBy(camera, height)) : at;
   }
 }
@@ -161,13 +173,13 @@ const liftedBy = (camera: Camera, height: number): number =>
  * one would turn for it.
  */
 function inFront(
-  { right, down, up }: Camera,
+  { right, down, up, from }: Camera,
   { wide, high }: Pane,
   at: Point,
   height: number,
 ): Point {
   const [x, y] = [at[0] - wide / 2, at[1] - high / 2];
-  const [middle, more] = [1 + up[2] * height, right[2] * x + down[2] * y];
+  const [middle, more] = [1 + from[2] + up[2] * height, right[2] * x + down[2] * y];
   if (middle + more >= NEAREST || middle <= NEAREST) {
     return at;
   }

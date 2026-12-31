@@ -20,7 +20,7 @@ export const UNIT_COLOR = 8;
 /** The second half is only for whoever looks from the side. The program for the front has none of those. */
 const UNIFORMS = [
   ...["uFrom", "uTok", "uScreen", "uBarPx", "uLinePx"],
-  ...["uTurn", "uMiddle", "uEye", "uRise", "uLabels", "uSoft", "uSide", "uShades"],
+  ...["uTurn", "uFirst", "uMiddle", "uEye", "uRise", "uLabels", "uSoft", "uSide", "uShades"],
 ] as const;
 export type Uniforms = Readonly<Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>>;
 

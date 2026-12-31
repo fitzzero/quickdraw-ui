@@ -16,9 +16,15 @@ const TEXT = `Page: screen, 390 x 844
   Foot: rest
 Other: screen, 390 x 844
   Last: 90 high
+Askew: screen, 390 x 844, turned 40 left
+  First: 90 high
+  Inner: 200 x 200, turned 60 right
+    Go: button "Go"
 `;
-const PLACES = { Page: [0, 0], Other: [460, 0] } as const;
-const BOXES = ["Page.Head", "Page.Card.Save", "Page.Foot", "Other.Last"];
+const PLACES = { Page: [0, 0], Other: [460, 0], Askew: [920, 0] } as const;
+const FLAT = ["Page.Head", "Page.Card.Save", "Page.Foot", "Other.Last"];
+/** These are on a page that stands turned. */
+const TURNED = ["Askew.First", "Askew.Inner", "Askew.Inner.Go"];
 /** On a phone, a sheet covers the lower half. */
 const PHONE = { wide: 390, high: 780, top: 78, bottom: 420, side: 10 };
 /** So much room a pin at the corner of a box needs. */
@@ -37,7 +43,7 @@ function arrive(surface: Surface): void {
 
 it("brings all of a box into sight from each side, and moves nothing for one that is", () => {
   for (const turn of TURNS) {
-    for (const path of BOXES) {
+    for (const path of [...FLAT, ...TURNED]) {
       const surface = surfaceWith(TEXT, PLACES);
       surface.turnTo(turn, true);
       surface.pane = PHONE;
@@ -97,7 +103,7 @@ it("brings nothing to where the die would lie over it, and moves no further than
   const die = { x: 1274, y: 742, wide: 112, high: 144 };
   for (const turn of TURNS) {
     let moved = 0;
-    for (const path of BOXES) {
+    for (const path of [...FLAT, ...TURNED]) {
       for (const [x, y] of [-900, -500, -100, 300, 700].flatMap((k) => [
         [k, -700],
         [k, -200],

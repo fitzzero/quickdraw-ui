@@ -68,17 +68,18 @@ it("says nothing at the edges of boxes while somebody walks, and a box with noth
   expect(wordsOf(true)).toEqual(["Empty", "Save"]);
 });
 
-it("says how far above the board each page begins from the side, and below the board none has a shadow", () => {
+it("says from the side how far above the board each page begins and what stands turned, and below the board none has a shadow", () => {
   const surface = surfaceWith(`One: 300 x 200
 Two: 300 x 200, 90 behind One
 Three: 300 x 200, in front of One
+Four: 300 x 200, turned 40 left
 `);
   surface.view = { x: 500, y: 100, zoom: 0.5 };
   const letters: Partial<Letters> = { wideOf: (words, own) => widths(words, own), put: () => {} };
   const ink = new Ink(newRuler(widths), letters as Letters, MEANS.skin);
   const paint = { density: 2, skin: bones, tint: { shadow: 0x00000033 } } as unknown as Paint;
   const spread = new Spread();
-  const drawn = (turn: Turn): readonly [floors: unknown, shadows: number] => {
+  const drawn = (turn: Turn): readonly [floors: unknown, turned: unknown, shadows: number] => {
     surface.turnTo(turn, true);
     const { view, pane, sheets, camera } = surface;
     const [onBoard, ...pages] = spread.layOut(
@@ -86,12 +87,20 @@ Three: 300 x 200, in front of One
       paint,
       ink,
     );
-    return [pages.map(({ floor }) => floor), onBoard?.shapes.count ?? 0];
+    const turned = pages.map((page) => page.turned?.map(({ tag }) => tag));
+    return [pages.map(({ floor }) => floor), turned, onBoard?.shapes.count ?? 0];
   };
-  const [front, shadows] = drawn(FRONT);
-  expect(front).toEqual([0, 0, 0]);
-  // A page is as high as its own slab, and that one floats a step above it.
+  const [front, straight, shadows] = drawn(FRONT);
+  expect(front).toEqual([0, 0, 0, 0]);
+  expect(straight).toEqual([undefined, undefined, undefined, undefined]);
+  // A page is as high as its own slab, and that one floats a step above it. The last one stands turned, and nobody else does.
   for (const turn of TURNS.slice(1)) {
-    expect(drawn(turn)).toEqual([[0, -98, 8 + APART], (shadows / 3) * 2]);
+    expect(drawn(turn)).toEqual([
+      ...[
+        [0, -98, 8 + APART, 0],
+        [undefined, undefined, undefined, [1]],
+      ],
+      (shadows / 4) * 3,
+    ]);
   }
 });

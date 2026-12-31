@@ -35,7 +35,7 @@ import type { Library } from "#web/board/library";
 import { type Looks, Sentences } from "#web/board/sentences";
 import { rectOn, saysSame, type Sheet, sheetIn, Sheets } from "#web/board/sheets";
 import { Tools } from "#web/board/tools";
-import { Turning } from "#web/board/turning";
+import { type Camera, type High, Turning } from "#web/board/turning";
 
 /** Whoever shows the board. */
 export interface Ears {
@@ -511,19 +511,22 @@ export class Surface {
   }
   /**
    * Which point of the board is below this one of the window. From the side, a layer so high above the board has another
-   * one there, in pixels of the board.
+   * one there, in pixels of the board. On a box that stands turned, it's the point as if that box lay flat.
    */
-  pointAt(at: Point, height = 0): Point {
-    return onBoard(this.view, this.pane, this.flat(at, height));
+  pointAt(at: Point, high: High = 0): Point {
+    return onBoard(this.view, this.pane, this.flat(at, high));
   }
   /** Where in the window one sees this point of the board, or of a layer so high above it. */
-  seen(point: Point, height = 0): Point {
+  seen(point: Point, high: High = 0): Point {
     const { view, pane, angle } = this;
-    return angle.seenIn(pane, onPane(view, pane, point), height * view.zoom);
+    const { camera, height } = angle.through(pane, view, high);
+    return angle.seenIn(pane, onPane(view, pane, point), height, camera);
   }
   /** Where this point of the window would be if one looked from the front. */
-  flat(at: Point, height = 0): Point {
-    return this.angle.flatIn(this.pane, at, height * this.view.zoom);
+  flat(at: Point, high: High = 0): Point {
+    const { view, pane, angle } = this;
+    const { camera, height } = angle.through(pane, view, high);
+    return angle.flatIn(pane, at, height, camera);
   }
 
   // --- the view
@@ -561,7 +564,7 @@ export class Surface {
     this.ears.wake();
   }
   /** What looking from the side does to each point. From the front, it's nothing. */
-  get camera(): ReturnType<Turning["cameraIn"]> {
+  get camera(): Camera | undefined {
     return this.angle.cameraIn(this.pane);
   }
   /** Does something as if the window was this one. */

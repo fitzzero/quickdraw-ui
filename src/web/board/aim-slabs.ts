@@ -2,15 +2,16 @@
 // and its sides. Whatever stands on the edge of that face is there as well: its name, the words for its states, and its sign.
 import { labelOf, type Lettering, ROOM, signOf, statesOf } from "#board/labels";
 import { cellAt, isOnlyWords, type Laid, pathOf } from "#board/lay";
-import { center, end, holds, type Point, type Rect, start } from "#board/rect";
+import { center, end, holds, type Point, type Rect, shareInto } from "#board/rect";
 import { heightsOn, slabOf } from "#board/stands-out";
 import { type Aim, takenAs, type Turned, turnAt } from "#board/under";
 import { aimFor, isFarFor, type Measure, type Reach, type Target } from "#web/board/aim";
-import { floorOf } from "#web/board/floors";
+import { drawnAt, type Points, pointsOn } from "#web/board/aim-points";
 import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
-import { below } from "#web/letters/stack";
+import { flatOn, type Stand, standsFor } from "#web/board/tilts";
 
+export { drawnAt };
 /** What stands on an edge: a word for a state, with what a press on that shows, or the sign that leads to a part. */
 interface OnEdge {
   readonly turn?: Omit<Turned, "path">;
@@ -32,27 +33,22 @@ export interface Slab extends OnEdge {
   /** It's the free room of a page: no box there, and not the sign on its own edge. */
   readonly isFree: boolean;
 }
-/**
- * When the painter draws what lies at this height: from the board up, and later is more. What stands on an edge comes right
- * after all faces that are as high, and then come the sides of the slabs that stand on those.
- */
-export const drawnAt = (height: number, is: "face" | "edge" | "sides" = "face"): number =>
-  below(height) + { face: 0, edge: 0.5, sides: 1 }[is];
 /** On a table, what stands on edges fades away. With less of it than this, nobody means it. */
 const SEEN = 0.5;
 
-/** What a hand has to know of a page to find its boxes there. */
-interface OnPage {
+/** What a hand has to know of a page to find its boxes there, or of a turned box to find what is on that. */
+interface OnPage extends Points {
   readonly laid: Laid;
-  /** So far above the board it begins. And so high above that is the eye: nobody sees anything that has gone past it. */
-  readonly floor: number;
-  readonly most: number;
-  /** Which point of the page a layer at this height has here. */
-  readonly pointAt: (height: number) => Point;
+  /** Only the boxes on this one count, by its tag, or with 0 those that lie flat on the page. */
+  readonly tag: number;
+  /** From where to where all of a page goes, when it's about one. */
+  readonly whole?: readonly [low: number, high: number];
   readonly aim: Aim;
   /** How large the words on edges are, when one sees them. */
   readonly lettering: Lettering | undefined;
 }
+/** The same for each page, whatever stands on it. */
+type Looks = (sheet: Sheet) => Pick<OnPage, "laid" | "aim" | "lettering">;
 /** It looks across all pages, and the looks beside the parts. */
 export function slabAt(
   surface: Surface,
@@ -60,37 +56,50 @@ export function slabAt(
   reach: Reach,
   { lettering }: Pick<Measure, "lettering">,
 ): Slab | undefined {
-  const { view, angle, camera } = surface;
-  const points = new Map<number, Point>();
-  const onBoard = (height: number): Point => {
-    const point = points.get(height) ?? surface.pointAt(at, height);
-    points.set(height, point);
-    return point;
-  };
+  const { view, angle, camera, inPicture } = surface;
   // From the side, everything is smaller only because more has to fit in. The names of boxes are as large as from the front.
   const letters = { ...lettering, zoom: view.zoom / angle.share };
   const hasEdges = (camera?.labels ?? 1) > SEEN;
-  const most = camera ? camera.most / camera.rise / view.zoom : Infinity;
   const aim = aimFor(surface, reach);
-  let [found, last]: [Sheet | undefined, Hit] = [undefined, { at: -1, when: -Infinity }];
-  for (const sheet of surface.inPicture) {
-    const { laid, picture, at: corner } = sheet;
-    const scale = picture?.scale ?? 1;
-    const floor = floorOf(surface.sheets.all, sheet);
-    const pointAt = (height: number): Point => {
-      const [x, y] = onBoard((floor + height) * scale);
-      return [(x - corner[0]) / scale, (y - corner[1]) / scale];
-    };
+  const looksOf: Looks = (sheet) => {
     // A picture of a part says neither names nor states.
-    const isPlain = !hasEdges || picture !== undefined || isFarFor(surface, reach.least, sheet);
-    const lettered = isPlain ? undefined : letters;
-    const hand = { laid, floor, most: most / scale, pointAt, aim, lettering: lettered };
-    for (const hit of hitsOn(hand)) {
-      // Of two that are as high, it's the one that comes later.
-      [found, last] = hit.when >= last.when ? [sheet, hit] : [found, last];
-    }
+    const isPlain =
+      !hasEdges || sheet.picture !== undefined || isFarFor(surface, reach.least, sheet);
+    return { laid: sheet.laid, aim, lettering: isPlain ? undefined : letters };
+  };
+  let [found, last]: [Sheet | undefined, Hit] = [undefined, NOTHING];
+  for (const sheet of inPicture) {
+    const [looks, whole] = [looksOf(sheet), [0, heightsOn(sheet.laid).top] as const];
+    const hit = lastOf(hitsOn({ ...looks, tag: 0, whole, ...pointsOn(surface, at, sheet) }));
+    // Of two that are as high, it's the one that comes later.
+    [found, last] = hit.when >= last.when ? [sheet, hit] : [found, last];
   }
-  return found && slabOn(surface, found, last, reach);
+  for (const stand of standsFor(surface)) {
+    const hit = hitOn(surface, at, stand, looksOf);
+    [found, last] = hit && hit.when >= last.when ? [stand.sheet, hit] : [found, last];
+  }
+  return found && last.at >= 0 ? slabOn(surface, found, last, reach) : undefined;
+}
+const NOTHING: Hit = { at: -1, when: -Infinity };
+const lastOf = (hits: readonly Hit[]): Hit =>
+  hits.reduce((last, hit) => (hit.when >= last.when ? hit : last), NOTHING);
+/** What a hand finds on a box that stands turned. As the painter draws it, all of that has one turn among all others. */
+function hitOn(surface: Surface, at: Point, stand: Stand, looksOf: Looks): Hit | undefined {
+  const { sheet, own, camera, key, inside } = stand;
+  if (own.copy) {
+    // Those are only faint pictures of it.
+    return undefined;
+  }
+  const hand = {
+    ...{ ...looksOf(sheet), tag: own.tag, ...pointsOn(surface, at, sheet, stand) },
+    ...(own.at === 0 && { whole: [own.foot, own.foot + own.top] as const }),
+  };
+  // From behind, one sees nothing but the box itself.
+  const all = camera.isBack
+    ? hitsOn({ ...hand, lettering: undefined }).filter((hit) => hit.at === own.at)
+    : [...hitsOn(hand), ...inside.flatMap((one) => hitOn(surface, at, one, looksOf) ?? [])];
+  const last = lastOf(all);
+  return last.at < 0 ? undefined : { ...last, when: key };
 }
 function slabOn(surface: Surface, sheet: Sheet, hit: Hit, { least }: Reach): Slab {
   const { laid, name } = sheet;
@@ -103,14 +112,17 @@ function slabOn(surface: Surface, sheet: Sheet, hit: Hit, { least }: Reach): Sla
   };
 }
 function hitsOn(hand: OnPage): readonly Hit[] {
-  const { laid, floor, most, pointAt, aim } = hand;
-  const { page, part } = laid;
-  const { foot, thick, top } = heightsOn(laid);
-  // Most pages are somewhere else, whatever stands on them.
-  if (!isOnWay(slabOf(laid, 0), pointAt(0), pointAt(top), aim.least.high)) {
-    return [];
+  const { laid, tag, whole, floor, most, pointAt, aim } = hand;
+  const { part } = laid;
+  const { foot, thick } = heightsOn(laid);
+  if (whole) {
+    const [from, to] = whole.map(pointAt) as [Point, Point];
+    // Most pages are somewhere else, whatever stands on them.
+    if (shareInto(slabOf(laid, 0), from, to, aim.least.high) === undefined) {
+      return [];
+    }
   }
-  return page.cells.flatMap((cell): readonly Hit[] => {
+  return flatOn(laid, tag).flatMap((cell): readonly Hit[] => {
     const { at, isBare } = cell;
     if (isBare || !part.isThere[at]) {
       return [];
@@ -129,7 +141,8 @@ function hitsOn(hand: OnPage): readonly Hit[] {
     if (holds(rect, onFace, to === from && isOnlyWords(cell) ? aim.reach : 0)) {
       return [{ at, when: drawnAt(floor + to) }];
     }
-    return to > from && isOnWay(rect, pointAt(from), onFace)
+    // One looks through the slab here, but not through its face. So it's one of its sides.
+    return to > from && shareInto(rect, pointAt(from), onFace) !== undefined
       ? [{ at, when: drawnAt(floor + from, "sides") }]
       : [];
   });
@@ -157,15 +170,4 @@ function isNear(sign: Rect, [x, y]: Point, { reach, least }: Aim): boolean {
   const far = Math.max(sign.x - x, 0, x - end(sign, 0));
   const isLevel = Math.abs(y - center(sign, 1)) <= Math.max(sign.high, least.high) / 2;
   return isLevel && far <= Math.max(reach, ROOM);
-}
-/** Whether the way from here to there goes through a rectangle. That's what one sees of the sides of a slab. */
-function isOnWay(rect: Rect, from: Point, to: Point, by = 0): boolean {
-  let [first, last] = [0, 1];
-  for (const way of [0, 1] as const) {
-    const long = to[way] - from[way] || 1e-9;
-    const one = (start(rect, way) - by - from[way]) / long;
-    const two = (end(rect, way) + by - from[way]) / long;
-    [first, last] = [Math.max(first, Math.min(one, two)), Math.min(last, Math.max(one, two))];
-  }
-  return first <= last;
 }
