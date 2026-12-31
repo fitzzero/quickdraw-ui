@@ -55,8 +55,9 @@ class Window {
   readonly following: Following;
   /** Whether Ada is here right now. */
   isAway = false;
-  /** So many pictures it has painted. */
+  /** So many pictures it has painted, and so many of them since anything has moved. */
   pictures = 0;
+  private idle = 0;
   private readonly press: typeof press;
   private isAwake = false;
 
@@ -94,20 +95,29 @@ class Window {
       if (this.isAwake) {
         this.pictures++;
         this.isAwake = false;
+        const { surface } = this;
+        const before = [...Object.values(surface.view), ...surface.angle.at].join();
         this.following.step();
         const passed = isStill ? Number.POSITIVE_INFINITY : 16;
         // In the order of `Stage`.
-        const moves = [this.surface.move(passed), this.surface.angle.step(passed)];
+        const moves = [surface.move(passed), surface.angle.step(passed)];
         this.isAwake ||= moves.includes(true);
+        const now = [...Object.values(surface.view), ...surface.angle.at].join();
+        this.idle = now === before ? this.idle + 1 : 0;
       }
     }
   }
-  /** Longer than any flight, and than it takes until the view goes after somebody. Then nothing runs any more. */
+  /**
+   * Longer than any flight, and than it takes until the view goes after somebody. Then nothing runs any more. And as soon as
+   * everything was there, it has painted hardly another picture.
+   */
   rest(): void {
     this.pass(4000);
     const { pictures } = this;
     this.pass(200);
     expect(this.pictures).toBe(pictures);
+    expect(this.idle).toBeLessThan(6);
+    this.idle = 0;
   }
   hear(hand: Hand, by = ADA as Who, page = "hers"): void {
     this.following.hear(by, hand, page);
@@ -158,21 +168,101 @@ it("sees all that she looks at, from the side from which she does", () => {
 });
 
 it("turns along while everything stays in sight, and ends exactly where it began", () => {
-  const ben = new Window();
-  ben.hear(from(undefined, "Page 4"));
-  ben.follow();
-  ben.rest();
-  const { view } = ben.surface;
-  for (const turn of [LEFT, TABLE, RIGHT, undefined]) {
-    ben.hear(from(turn, "Page 4"));
-    for (let time = 0; time < 500; time += 16) {
-      ben.pass(16);
-      expect(ben.sees("Page 4"), `on the way to ${turn?.join()}`).toBe(true);
+  const dice = new Dice(7);
+  for (let board = 0; board < 40; board++) {
+    const ben = new Window();
+    // In a narrow window, hardly anything beside the page has room.
+    const wide = dice.from(380, board % 4 < 2 ? 600 : 1900);
+    const size = { wide: Math.round(wide), high: Math.round(dice.from(600, 1100)) };
+    ben.surface.pane = { ...ben.surface.pane, ...size };
+    ben.hear(from(undefined, "Page 4"));
+    ben.follow();
+    ben.rest();
+    const { view } = ben.surface;
+    if (board % 2 === 0) {
+      // He only begins when she already looks from there.
+      ben.follow();
+    }
+    for (const turn of [dice.pick([LEFT, RIGHT, TABLE]), TABLE, LEFT, RIGHT, undefined]) {
+      ben.hear(from(turn, "Page 4"));
+      if (!ben.following.whom) {
+        ben.follow();
+      }
+      for (let time = 0; time < 500; time += 16) {
+        ben.pass(16);
+        const where = `on the way to ${turn?.join()} in ${JSON.stringify(size)}`;
+        expect(ben.sees("Page 4"), where).toBe(true);
+      }
+      ben.rest();
+      expect(ben.turn).toEqual(turn ?? FRONT);
+    }
+    expect(ben.surface.view).toEqual(view);
+  }
+});
+
+it("gets to the same view whenever she turns, also while it's on its way or the window changes", () => {
+  const dice = new Dice(29);
+  /** Where it ends when she goes to another page and turns there. `wait` says how long it is until something else happens. */
+  const endOf = (turns: readonly (Turn | undefined)[], wait: () => number): View => {
+    const ben = new Window();
+    ben.follow();
+    for (const turn of [LEFT, undefined]) {
+      ben.hear(from(turn, "Page 0"));
+      ben.rest();
+    }
+    ben.hear(from(undefined, "Page 8"));
+    // Until then, she could still only come by. Now he begins to fly.
+    ben.pass(304);
+    ben.pass(wait() * 3);
+    const changes = turns.map((turn) => [
+      (): void => ben.hear(from(turn, "Page 8")),
+      (): void => {
+        ben.surface.pane = { ...ben.surface.pane, wide: ben.surface.pane.wide + 40 };
+        ben.surface.ears.wake();
+      },
+    ]);
+    for (const change of changes.flatMap((both) => dice.shuffle(both))) {
+      change();
+      ben.pass(wait());
     }
     ben.rest();
-    expect(ben.turn).toEqual(turn ?? FRONT);
+    expect(ben.turn).toEqual(turns.at(-1) ?? FRONT);
+    return ben.surface.view;
+  };
+  for (const turns of [[LEFT], [LEFT, undefined], [TABLE, RIGHT], [LEFT, TABLE, undefined]]) {
+    const calm = endOf(turns, () => 4000);
+    for (let k = 0; k < 60; k++) {
+      const waits: number[] = [];
+      const wait = (): number => {
+        waits.push(dice.pick([0, 16, dice.from(0, 600), dice.from(0, 600)]));
+        return waits.at(-1) ?? 0;
+      };
+      const { x, y, zoom } = endOf(turns, wait);
+      const off = Math.hypot(x - calm.x, y - calm.y) * zoom + Math.abs(zoom / calm.zoom - 1) * 1000;
+      expect(off, `${turns.join(" | ")} after ${waits.join()}`).toBeLessThan(0.1);
+    }
   }
-  expect(ben.surface.view).toBe(view);
+});
+
+it("turns off to the new view at once when she turns while he's on his way", () => {
+  for (const time of [0, 16, 300, 900]) {
+    const ben = new Window();
+    ben.follow();
+    for (const turn of [LEFT, undefined]) {
+      ben.hear(from(turn, "Page 0"));
+      ben.rest();
+    }
+    ben.hear(from(undefined, "Page 8"));
+    ben.pass(304 + time);
+    const { ahead } = ben.surface;
+    expect(ahead).toBeDefined();
+    ben.hear(from(LEFT, "Page 8"));
+    ben.pass(16);
+    const next = ben.surface.ahead;
+    expect(next).not.toEqual(ahead);
+    ben.rest();
+    expect(ben.surface.view, `${time}`).toEqual(next);
+  }
 });
 
 it("is there with one picture for whoever wants less motion", () => {
@@ -236,6 +326,9 @@ it("ends with one's own turn, and nothing that she does after that turns the boa
     ben.surface.turnTo(RIGHT, isAtOnce);
     // She pulls the die, and that comes before the next picture.
     ben.hear(from([10, 20], "Page 0"));
+    ben.pass(16);
+    // The letters get sharp for where that ends.
+    expect(ben.surface.ahead === undefined).toBe(isAtOnce);
     ben.rest();
     expect(ben.following.whom).toBeUndefined();
     expect(ben.turn).toEqual(RIGHT);
@@ -327,6 +420,18 @@ it("goes on into the nearest view when nobody pulls the die any more", () => {
   }
 });
 
+it("comes back to a face with the button for the side, also when she pulled the die and one went to the front", () => {
+  const ben = new Window();
+  ben.follow();
+  ben.hear(from([21, 30], "Page 0"));
+  ben.rest();
+  ben.surface.turnTo(FRONT);
+  ben.rest();
+  expect(ben.following.whom).toBeUndefined();
+  ben.surface.angle.turnOver();
+  expect(isFace(ben.surface.angle.goal)).toBe(true);
+});
+
 it("goes no further than a board turns, whatever comes from her", () => {
   const ben = new Window();
   ben.follow();
@@ -337,14 +442,15 @@ it("goes no further than a board turns, whatever comes from her", () => {
   expect(ben.sees("Page 0")).toBe(true);
 });
 
-it("keeps up with whatever she does, in a window that changes, until she rests", () => {
+it("keeps up with whatever she does, in a window that changes, and is there whenever she rests", () => {
   const dice = new Dice(23);
-  let turned = 0;
+  let [rests, turned] = [0, 0];
   for (let board = 0; board < 12; board++) {
     const ben = new Window();
+    const { zoom } = ben.surface.view;
     ben.follow();
     let [turn, page]: [Turn | undefined, string] = [undefined, "Page 0"];
-    for (let k = 0; k < 40; k++) {
+    for (let k = 0; k < 60; k++) {
       switch (dice.below(5)) {
         case 0:
           page = dice.pick(PAGES);
@@ -364,16 +470,23 @@ it("keeps up with whatever she does, in a window that changes, until she rests",
           ben.hear(from(turn, dice.pick(PAGES)));
       }
       ben.hear(from(turn, page));
-      ben.pass(dice.pick([0, 16, 60, 300, 900]));
-      expect(ben.following.whom, `${board}, ${k}`).toBe(ADA);
+      ben.pass(dice.pick([0, 0, 16, 60, 300, 900]));
+      const where = `${board}, ${k}: ${page} from ${turn?.join()}`;
+      expect(ben.following.whom, where).toBe(ADA);
+      if (dice.below(3) === 0) {
+        ben.rest();
+        const [above, left] = turn ?? FRONT;
+        const off = Math.hypot(ben.turn[0] - above, ben.turn[1] - left);
+        expect(off, where).toBeLessThan(1e-9);
+        expect(ben.sees(page), where).toBe(true);
+        // From the front, a page is as large as ever, with a bit of room around it. From a side, more has to fit in.
+        expect(ben.surface.view.zoom / zoom, where).toBeGreaterThan(turn ? 0.3 : 0.92);
+        rests++;
+        turned += Number(turn !== undefined);
+      }
     }
-    ben.rest();
-    const where = `${board}: ${page} from ${turn?.join()}`;
-    expect(ben.turn, where).toEqual(turn ?? FRONT);
-    expect(ben.sees(page), where).toBe(true);
-    turned += isFace(ben.turn) && ben.turn[0] === 0 ? 0 : 1;
   }
-  expect(turned).toBeGreaterThan(5);
+  expect(Math.min(turned, rests - turned)).toBeGreaterThan(20);
 });
 
 it("tells the others from which side one looks, and nothing about the front", () => {

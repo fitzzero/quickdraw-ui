@@ -61,6 +61,7 @@ it("says the same with both words, and as far as somebody says", () => {
   for (const laid of ways) {
     // Above the button in there as well, and what is in the box goes along.
     expect(clear(laid, "Home.Other", "Home.Card")).toBe(APART);
+    expect(heightsOn(laid).top).toBe(spanOf(laid, "Home.Other")[1]);
     expect(spanOf(laid, "Home.Other.Inner")[0]).toBe(spanOf(laid, "Home.Other")[0] + STEP);
     for (const same of ["Home.Card", "Home.Third"]) {
       expect(spanOf(laid, same)).toEqual(spanOf(plain, same));
@@ -81,24 +82,75 @@ it("keeps what lies on top above whatever has risen", () => {
   expect(clear(laid, "Home.Ask", "Home.Card")).toBeGreaterThan(APART);
 });
 
+it("goes on when a page contradicts itself, and a dialog still stands above all of that", () => {
+  // The reader refuses that. But it doesn't see that a page shows a part with this box in it.
+  const contradicting = (tip: string, one: string, name: string): Laid =>
+    lay(
+      read(`Home: screen, 390 x 844
+  Tip: 40 high${tip}
+  One: same as Row${one}
+  Ask: over Home, middle
+  Foot: 40 high
+Row: 390 x 72
+  Name: 40 high${name}
+`),
+    );
+  const plain = contradicting("", "", "");
+  // The first one can't be above a box that has to be above it. So it stays where it was.
+  const one = contradicting(", in front of Row.Name", ", in front of Tip", "");
+  expect(spanOf(one, "Home.Tip")).toEqual(spanOf(plain, "Home.Tip"));
+  expect(clear(one, "Home.One", "Home.Tip")).toBe(APART);
+  // And here it's only above the other one itself.
+  const two = contradicting(", in front of One", "", ", in front of Home.Tip");
+  expect(spanOf(two, "Home.Tip")[0]).toBe(STEP + 8 + APART);
+  expect(clear(two, "Home.One.Name", "Home.Tip")).toBe(APART);
+  for (const laid of [one, two]) {
+    expect(clear(laid, "Home.Ask", "Home.One")).toBe(APART);
+    expect(heightsOn(laid).top).toBe(spanOf(laid, "Home.Ask")[1]);
+  }
+});
+
 it("means the box in the same part, when a page shows that twice", () => {
   const tree = read(`Home: screen, 390 x 844
   One: same as Row
-  Two: same as Row
+  Two: same as Line, in front of One
   Tip: 40 high, in front of Two
-Row: 390 x 72
-  Face: 40 high, in front of Name
+Row: 390 x 144
   Name: 40 high
+  Face: 40 high, in front of Name, behind Foot
+  Foot: 40 high
+Line: same as Row
 `);
   const laid = lay(tree);
+  // The second one is the same as a part that is the same as the first one.
   for (const row of ["Home.One", "Home.Two"]) {
     expect(clear(laid, `${row}.Face`, `${row}.Name`), row).toBe(APART);
+    expect(clear(laid, `${row}.Foot`, `${row}.Face`), row).toBe(APART);
   }
-  expect(spanOf(laid, "Home.One")).toEqual(spanOf(laid, "Home.Two"));
+  expect(clear(laid, "Home.Two", "Home.One")).toBe(APART);
   expect(clear(laid, "Home.Tip", "Home.Two")).toBe(APART);
   // The part itself is a page of its own here.
   const own = lay(tree, "Row");
   expect(clear(own, "Row.Face", "Row.Name")).toBe(APART);
+});
+
+it("means what a page shows of a part, by the address in that part", () => {
+  const tree = read(`Home: screen, 390 x 844
+  Top: same as Bar
+  Tip: 40 high, in front of Bar.More
+  Hint: 40 high, in front of Bar
+Bar: 390 x 200
+  More: 40 high
+    Go: button "Go"
+  Row: same as Row
+Row: 390 x 72
+  Name: 40 high, in front of Bar
+`);
+  const laid = lay(tree);
+  expect(clear(laid, "Home.Tip", "Home.Top.More")).toBe(APART);
+  expect(clear(laid, "Home.Hint", "Home.Top")).toBe(APART);
+  // This one is in that bar, so it can't be in front of it.
+  expect(spanOf(laid, "Home.Top.Row.Name")[0]).toBe(spanOf(laid, "Home.Top.Row")[0] + STEP);
 });
 
 it("stays the same object as long as nobody says anything else", () => {

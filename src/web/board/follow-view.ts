@@ -21,13 +21,13 @@ export class FollowView {
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
   /** Where they are is always found from the front. This is the view from there, whichever side one looks from. */
   private front: View;
-  /** The view as it was in the last picture, and the side. With another one, somebody has moved or turned it themselves. */
+  /** The view to which it has flown last, and the side. When one looks from elsewhere, somebody has moved or turned it. */
   private view: View;
   private turn: Turn = FRONT;
   private flight: Flight | undefined;
   private began = 0;
-  /** All that one sees from the front stays in sight while the board turns. Otherwise the view from the side is found anew. */
-  private isKept = true;
+  /** All that one sees from the front stays in sight while the board turns. Otherwise, the view from there is found anew. */
+  private isKept = false;
 
   constructor(surface: Surface, onFly: () => void) {
     [this.surface, this.onFly] = [surface, onFly];
@@ -36,12 +36,10 @@ export class FollowView {
   /** From wherever one looks right now, it goes to this side. */
   begin(turn: Turn): void {
     const { surface } = this;
-    const { angle } = surface;
-    // Whoever has looked from the side already can have begun there. Then something else than that stays in sight.
-    const isKept = isFront(angle.at) && !angle.isStill;
-    [this.turn, surface.goal] = [angle.goal, undefined];
+    [this.turn, surface.goal] = [surface.angle.goal, undefined];
     this.turnTo(FRONT);
-    [this.front, this.view, this.isKept] = [surface.ahead ?? surface.view, surface.view, isKept];
+    // The last turn can have begun with something else, when one has pushed the board from the side.
+    [this.front, this.view, this.isKept] = [surface.ahead ?? surface.view, surface.view, false];
     this.turnTo(turn);
   }
   /** Nobody follows any more. */
@@ -60,9 +58,9 @@ export class FollowView {
       return;
     }
     this.turn = turn;
-    this.isKept &&= !flight && (angle.isStill || isFront(angle.at));
+    // The board turns on with whatever the last turn has begun with. After a move, it begins with what one sees now.
+    this.isKept = angle.isStill ? this.isKept : isFront(angle.at) && !flight;
     surface.turnTo(turn);
-    this.isKept &&= surface.goal === undefined;
     surface.goal = undefined;
     this.onFly();
   }
@@ -112,15 +110,10 @@ export class FollowView {
   step(at: Where | undefined): void {
     const { surface } = this;
     const { angle } = surface;
-    if (angle.isUntouched) {
-      this.view = surface.view;
-    }
-    if (angle.isAside && !this.flight && !angle.isStill && surface.view === this.view) {
-      // Nobody has moved it. But it has just flown here, or the window is another one.
-      this.isKept = false;
-    }
+    // Nobody has moved it. But it can have just flown here, or the window is another one.
+    this.isKept &&= this.flight !== undefined || angle.isStill;
     const front = this.frontFor(at);
-    if (front !== this.front || (!this.isKept && (angle.isAside || this.flight))) {
+    if (front !== this.front || !this.isKept) {
       this.front = front;
       this.goTo(angle.viewFor(front));
     }
