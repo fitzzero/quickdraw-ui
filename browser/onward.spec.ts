@@ -470,6 +470,34 @@ always("others turn the page while somebody chooses a color, or is in a year", a
   }
 });
 
+always(
+  "a slider that is off for a moment gets it back, and the next key moves it",
+  async (page) => {
+    await set(page, { step: 2, loud: 40 });
+    await focus(page.getByLabel("Photo", { exact: true }));
+    await page.keyboard.press("Tab");
+    await expectNow(page, { on: "Loud", hasRing: true });
+    for (const [key, number] of [
+      ["ArrowRight", 41],
+      ["ArrowLeft", 40],
+    ] as const) {
+      // Others are at it. No browser leaves the focus on a slider that is off, so it waits right there.
+      await set(page, { isOff: true });
+      await pass(page);
+      await expectNow(page, { on: "a box" });
+      await set(page, { isOff: false });
+      await pass(page);
+      await expectNow(page, { on: "Loud", hasRing: true });
+      await page.keyboard.press(key);
+      expect(await heard(page)).toEqual([`Loud ${number}`]);
+    }
+    // Whoever reaches its end is done here, and it goes away with its page.
+    await page.keyboard.press("End");
+    expect(await heard(page)).toEqual(["Loud 100"]);
+    await expectNow(page, { on: "Next" });
+  },
+);
+
 test("a row that gets it on its way glides on, and nothing scrolls for that", async ({ page }) => {
   await open(page);
   await page.clock.pauseAt(new Date(Date.now() + 60_000));

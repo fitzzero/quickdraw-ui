@@ -18,9 +18,18 @@ const UNDER = {
   ...{ ...CLEAR, line: 0, pressed: 0, states: undefined },
   ...{ off: CLEAR, on: CLEAR, wrong: { ...CLEAR, line: 0 } },
 };
-/** One only sees what is in its box. So that has the look of a slider, and the box has none. */
-export const partsOf = (skin: Skin, seen: Seen, look: Full): Pick<Cell, "look" | "slide"> => ({
+/**
+ * One only sees what is in its box. So that has the look of a slider, and the box has none. Below others, it's never lower than its look
+ * says, also when it takes the rest of a column: it has no words that would hold its room, and a finger couldn't hit it.
+ */
+export const partsOf = (
+  skin: Skin,
+  seen: Seen,
+  look: Full,
+  isInRow: boolean,
+): Pick<Cell, "look" | "slide" | "wants"> => ({
   ...{ look: { ...look, ...UNDER }, slide: asSlider(skin, seen, look) },
+  ...(!isInRow && { wants: look.high }),
 });
 /**
  * The knob of a switch can be as light as the page, because it lies on something dark there. But that of a slider lies on a thin line. So as

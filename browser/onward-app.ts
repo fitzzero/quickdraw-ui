@@ -14,6 +14,7 @@ import {
   picture,
   row,
   screen,
+  slider,
   text,
   title,
   toggle,
@@ -51,6 +52,7 @@ export interface State {
   readonly step: number;
   readonly day: string;
   readonly ink: string;
+  readonly loud: number | null;
   /** A list in which all that one can use is always there. */
   readonly things: readonly string[];
   /** What somebody has chosen for some of them, and for which one the server still thinks about that. */
@@ -140,10 +142,11 @@ const Desk = drawing({
       },
       second: {
         Mail: field("Mail"),
-        // The device opens something for these. And no browser leaves the focus on a color or a field for files that is off.
+        // The device opens something for these. And no browser leaves the focus on a color, a field for files or a slider that is off.
         Day: field("Day").takes("date"),
         Ink: field("Ink").takes("color"),
         Photo: field("Photo").takes("picture"),
+        Loud: slider,
         Rules: text.high(1200),
         Back: button("Back"),
         Finish: button("Finish"),
@@ -192,6 +195,7 @@ let state: State = {
     step: 0,
     day: "",
     ink: "",
+    loud: null,
     things: [],
     sizes: {},
     sizing: null,
@@ -329,7 +333,10 @@ const photo = (): void => {
   set({ isOff: true });
   ask("Photo", () => ({ isOff: false }))();
 };
-const formAt = ({ step, draft, day, ink, isOff }: State): Filled =>
+/** Whoever goes to the end of it is done here, and it goes away with its page. */
+const loudAt = (one: number): void =>
+  hear(`Loud ${one}`, { loud: one, step: one === 100 ? 1 : 2 })();
+const formAt = ({ step, draft, day, ink, loud, isOff }: State): Filled =>
   fill(Desk, "Form", {
     Steps: step === 1 ? "first" : "second",
     ...{ Read: "Read all of this first.", Rules: "And all of that." },
@@ -338,6 +345,7 @@ const formAt = ({ step, draft, day, ink, isOff }: State): Filled =>
     Day: { value: day, onType: isOff ? null : (one) => hear(`Day ${one}`, { day: one })() },
     Ink: { value: ink, onType: isOff ? null : (one) => hear(`Ink ${one}`, { ink: one })() },
     Photo: { onFiles: isOff ? null : photo },
+    Loud: { value: loud, onChoose: isOff ? null : loudAt },
     Back: ask("Back", () => ({ step: 1 })),
     Finish: ask("Finish", () => ({ step: 0 })),
   });

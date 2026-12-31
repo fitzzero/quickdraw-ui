@@ -44,13 +44,15 @@ export function lookAndSize(
   seen: Seen,
   { isInRow, across }: Around & { readonly across: Sits },
   isPage: boolean,
-): Pick<Cell, "look" | "slide" | "size" | "rolls" | "upTo" | "sign" | "picks"> {
+): Pick<Cell, "look" | "slide" | "wants" | "size" | "rolls" | "upTo" | "sign" | "picks"> {
   const { box, holds, picks } = seen;
   const sign = signOf(skin, seen);
   const more = { ...(sign && { sign }), ...(picks && { picks }) };
   const look = lookFor(skin, seen, across);
   if (box.kind === "slider" && !holds) {
-    return { look, ...sliderKit().looks?.partsOf(skin, seen, look), size: sizeOf(box, skin) };
+    const parts = sliderKit().looks?.partsOf(skin, seen, look, isInRow);
+    // It has no words that could be larger.
+    return { look, ...parts, size: [box.wide ?? -1, box.high ?? -1] };
   }
   const long = longOf(box, isInRow);
   if (!long) {

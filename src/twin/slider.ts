@@ -38,7 +38,8 @@ export function rangeSays(cell: Cell, given: unknown): Attributes | undefined {
   };
 }
 
-const RANGE = ".qd [type=range]";
+/** It says more than the rules of a single box, which give each element its letters. */
+const RANGE = ".qd input[type=range]";
 const [LINE, BAR, KNOB] = [">.t", ">.t::before", ">.t::after"] as const;
 /** What a browser draws of one itself. A rule with a name in it that a browser doesn't know counts for nothing there. */
 const NATIVE = [
@@ -51,12 +52,12 @@ const NATIVE = [
   ),
 );
 /**
- * What holds for all of them. A finger that goes up or down scrolls the page, and one that goes to the side pulls the knob. What one sees
- * takes no room and no press away from the element, and it needs no `position` for that, by which a browser would draw it after its
- * neighbors.
+ * What holds for all of them. A finger that goes up or down scrolls the page, and one that goes to the side pulls the knob. Firefox makes
+ * such an element higher with its letters, although it has none. What one sees takes no room and no press away from the element, and it
+ * needs no `position` for that, by which a browser would draw it after its neighbors.
  */
 export const RULES: readonly string[] = [
-  `${RANGE}{touch-action:pan-y;-webkit-tap-highlight-color:transparent}${RANGE}:enabled{cursor:pointer}`,
+  `${RANGE}{font-size:0;touch-action:pan-y;-webkit-tap-highlight-color:transparent}${RANGE}:enabled{cursor:pointer}`,
   ...NATIVE.flat(),
   `.qd .t{flex:none;width:0;min-width:100%;margin-left:-100%;align-self:center;height:${px(SLIDE.line)};border-radius:${px(SLIDE.line / 2)};display:flex;align-items:center;pointer-events:none}`,
   `.qd .t[style]::before{content:"";flex:none;width:calc(var(${AT})*max(0px,100% - ${px(SLIDE.knob)}) + ${px(SLIDE.knob / 2)});height:100%;border-radius:inherit}`,
