@@ -82,7 +82,7 @@ const LEGIBLE = 0.22;
 export const isFarFor = ({ view: { zoom } }: Surface, least: Size, sheet: Sheet): boolean =>
   zoom < LEGIBLE || rectOn(sheet).wide * zoom < least.wide * FAR;
 /** The same in pixels of a page. */
-function aimFor({ view: { zoom } }: Surface, { near, least, room, bar }: Reach): Aim {
+export function aimFor({ view: { zoom } }: Surface, { near, least, room, bar }: Reach): Aim {
   const [name, box] = [least, room].map((one) => ({
     ...{ wide: one.wide / zoom, high: one.high / zoom },
   })) as [Size, Size];

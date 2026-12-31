@@ -82,7 +82,7 @@ export class Following {
     // From now on whatever gets selected is one's own move.
     surface.pick(undefined);
     surface.goal = undefined;
-    // Only from the front one sees what somebody else has selected.
+    // Nobody hears from where they look. So the view shows what they do from the front.
     surface.angle.goToFront();
     this.view = surface.view;
     this.refresh();

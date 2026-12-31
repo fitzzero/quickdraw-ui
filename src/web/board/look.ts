@@ -133,14 +133,15 @@ export function where(surface: Surface, at: string): Rect | undefined {
 }
 /** The words for the states of this box, and where one sees them in the window. */
 function statesSeen(surface: Surface, path: string): readonly Word[] {
-  const { sheets, looks, view, pane } = surface;
+  const { sheets, looks, view, pane, angle } = surface;
   const k = sheets.all.findIndex(({ name }) => name === path.split(".")[0]);
   const { laid, at } = sheets.all[k] ?? {};
   const number = laid ? numberOf(laid.page, path) : -1;
   if (!laid || !at || number < 0) {
     return [];
   }
-  const { lettering, titles } = measureOf(looks, view.zoom);
+  // They are as large as from the front, also where all else is smaller because more has to fit in from the side.
+  const { lettering, titles } = measureOf(looks, view.zoom / angle.share);
   if (number === 0) {
     // Those of a page stand beside its name.
     return statesAmong(titlesOn(surface, titles)[k] ?? []);

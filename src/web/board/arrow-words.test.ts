@@ -90,6 +90,32 @@ it("finds an arrow by its words, and by the nearest line", () => {
   expect(arrowNear(surface, [5, 5], 12)).toBeUndefined();
 });
 
+it("means the arrow whose words lie on top, where those of two cover each other", () => {
+  const surface = appAt(0.5);
+  let count = 0;
+  for (const { name } of leadsSeen(surface).filter((one) => !wordsSeen(surface).has(one.name))) {
+    surface.led = name;
+    const words = wordsSeen(surface);
+    const own = words.get(name) as Rect;
+    const [, below] =
+      [...words].find(([one, rect]) => one !== name && common(rect, own) > 60) ?? [];
+    if (below) {
+      const [left, top] = [Math.max(own.x, below.x), Math.max(own.y, below.y)];
+      const [right, bottom] = [
+        Math.min(own.x + own.wide, below.x + below.wide),
+        Math.min(own.y + own.high, below.y + below.high),
+      ];
+      const both: Point = [(left + right) / 2, (top + bottom) / 2];
+      expect(arrowNear(surface, both, 0)).toBe(name);
+      surface.led = undefined;
+      expect(arrowNear(surface, both, 0)).not.toBe(name);
+      count++;
+    }
+    surface.led = undefined;
+  }
+  expect(count).toBeGreaterThan(2);
+});
+
 it("lies on no name above a page and on no heading, on 300 boards from 12 zooms each", () => {
   const dice = new Dice(38);
   const says = ["opens", "asks for the name first", "3 per day", "says what went wrong, and why"];

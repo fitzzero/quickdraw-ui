@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import type { Rect } from "#board/rect";
 import { type Turn, TURNS } from "#board/turn";
 import { STEP } from "#engine/heights";
-import { spanAside } from "#web/board/aim-aside";
+import { rectSeen } from "#web/board/lifted";
 import { surfaceWith } from "#web/board/fixture";
 import type { Surface } from "#web/board/surface";
 import { cornerSeen, linesSeen, whereSeen } from "#web/board/where-seen";
@@ -35,10 +35,37 @@ it("finds the word for a state on its box, and that of a page beside the name", 
   for (const turn of TURNS.slice(1)) {
     lookFrom(surface, turn);
     expect(names.map((name) => whereSeen(surface, name))).toEqual(
-      Object.values(heights).map((high, k) => spanAside(surface, flat[k] as Rect, high)),
+      Object.values(heights).map((high, k) => rectSeen(surface, flat[k] as Rect, high)),
     );
   }
   expect(whereSeen(surface, "Page.List: loading")).toBeUndefined();
+});
+
+it("finds a sentence, which lies on the board", () => {
+  const surface = surfaceWith(TEXT, {}, [{ id: "one", says: "1 Buy", at: [450, 0] }]);
+  lookFrom(surface, [0, 0]);
+  const flat = whereSeen(surface, '"one') as Rect;
+  for (const turn of TURNS.slice(1)) {
+    lookFrom(surface, turn);
+    expect(whereSeen(surface, '"one')).toEqual(rectSeen(surface, flat, 0));
+  }
+});
+
+it("finds the word for a state from as far away as one still reads it", () => {
+  // With another page far away from it, a lot has to fit in.
+  const surface = surfaceWith(`${TEXT}Next: screen, 390 x 844\n`, {
+    Page: [0, 0],
+    Next: [1500, 0],
+  });
+  for (const turn of TURNS.slice(1)) {
+    surface.turnTo([0, 0], true);
+    surface.view = { x: 945, y: 422, zoom: 0.7 };
+    expect(whereSeen(surface, "Page.List: empty")).toBeDefined();
+    surface.turnTo(turn, true);
+    // All of it is smaller, but only because more has to fit in. The words are as large as they were.
+    expect(surface.view.zoom).toBeLessThan(0.65);
+    expect(whereSeen(surface, "Page.List: empty"), `from ${turn.join()}`).toBeDefined();
+  }
 });
 
 it("finds the corner of a box, where its pins stand", () => {
@@ -66,8 +93,8 @@ it("knows what stands right above a selected box, so that its bar lies over none
   for (const turn of TURNS.slice(1)) {
     lookFrom(surface, turn);
     expect(linesSeen(surface)).toEqual([
-      spanAside(surface, words, LIST),
-      spanAside(surface, line, 0),
+      rectSeen(surface, words, LIST),
+      rectSeen(surface, line, 0),
     ]);
   }
   surface.pick(undefined);

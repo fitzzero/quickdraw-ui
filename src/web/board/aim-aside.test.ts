@@ -1,18 +1,32 @@
-// A press from the side has to hit what one sees there. So this asks the picture: it lays out the corners of every face
-// and of the sides below it in the window, as the painter does, and the last one that it draws there is the one.
+// A press from the side has to hit what one sees there. So this asks the picture: it lays out the corners of all that is drawn
+// in the window, as the painter does, and the last one that it draws there is the one.
 import { expect, it } from "vitest";
-import { linesOn } from "#board/labels";
-import { cellAt, pathOf } from "#board/lay";
-import { common, type Point, type Rect, spanOf } from "#board/rect";
+import { MEANS, widths } from "#board/fixture";
+import { labelOf, type Lettering, linesOn, signOf, statesOf } from "#board/labels";
+import { cellAt, isOnlyWords, pathOf } from "#board/lay";
+import { common, end, holds, type Point, type Rect, spanOf } from "#board/rect";
 import { Dice } from "#board/robot";
+import { wordsCalled } from "#board/several";
 import { heightsOn, slabOf } from "#board/stands-out";
-import { type Turn, turned, TURNS, within } from "#board/turn";
-import { onPane } from "#board/view";
-import { targetAside } from "#web/board/aim-aside";
+import { paneFrom, type Turn, turned, TURNS, within } from "#board/turn";
+import { onBoard, onPane, rectOnPane } from "#board/view";
+import { STEP } from "#engine/heights";
+import type { Cell } from "#engine/page";
+import { FINGER, MOUSE } from "#web/board/aim";
+import { type Meant, meantAside } from "#web/board/aim-aside";
+import { wordsSeen } from "#web/board/arrow-words";
+import { leadsSeen } from "#web/board/arrows";
+import { find } from "#web/board/find";
 import { surfaceWith } from "#web/board/fixture";
+import { Library } from "#web/board/library";
+import { rectSeen } from "#web/board/lifted";
 import { look } from "#web/board/look";
-import { seenRect } from "#web/board/sheets";
+import { nearestOn } from "#web/board/nearest";
+import { measureOf } from "#web/board/paint";
+import type { Desk } from "#web/board/press";
+import { seenRect, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
+import { titlesOn } from "#web/board/titles";
 
 const TEXT = `Chats: screen, 390 x 844
   Head: 64 high, row
@@ -21,19 +35,32 @@ const TEXT = `Chats: screen, 390 x 844
   Chat: 90 high, row
     Face: picture, 40 x 40
     Open: button "Open"
+  Says: text "Three are open"
   List: rest
-    Inner: 300 x 200
+    Inner: 300 x 200, only in filled
       Deep: 100 x 100
+    None: text "No chats yet", only in empty
 Settings: screen, 390 x 844
   Head: 64 high, row
     Save: button "Save"
   Ask: over Settings, middle, 300 x 200
     Yes: button "Yes"
+
+Chats.Head.New -> Settings: opens
+Settings.Head.Save -> Chats: goes back
+Chats.Chat.Open -> Chats.List: shows
 `;
-const MEASURE = {
-  lettering: { letters: { font: "", size: 11, weight: 400, line: 12 }, zoom: 1, wideOf: () => 0 },
-  titles: () => 0,
-};
+const NOTES = [
+  { id: "1", says: "1 Talking", at: [0, -120] },
+  { id: "2", says: "2 Below them", at: [430, 900] },
+] as const;
+/** How large everything is that one reads there. The names of boxes are as large as they'd be from the front. */
+const measureFor = (surface: Surface) =>
+  measureOf({ skin: MEANS.skin, wideOf: widths }, surface.view.zoom);
+const letteringFor = (surface: Surface): Lettering => ({
+  ...measureFor(surface).lettering,
+  zoom: surface.view.zoom / surface.angle.share,
+});
 const isLeft = ([ax, ay]: Point, [bx, by]: Point, [x, y]: Point): number =>
   (bx - ax) * (y - ay) - (by - ay) * (x - ax);
 const isBeside = ([x, y]: Point, [atX, atY]: Point): boolean =>
@@ -60,66 +87,474 @@ function isAround(points: readonly Point[], at: Point): boolean {
   );
 }
 const around = (x: number, y: number): Rect => ({ x, y, wide: 0, high: 0 });
-/** What is drawn last at this point of the window. */
-function seenAt(surface: Surface, at: Point): string | undefined {
-  const { view, pane, camera } = surface;
-  let [found, last]: [string | undefined, number] = [undefined, -1];
-  if (!camera) {
-    return undefined;
-  }
-  for (const { laid, at: corner } of surface.sheets.all) {
+/** Something that is drawn, by the name of what a press on it means. All that comes later lies over it. */
+interface Drawn {
+  readonly name: string;
+  readonly corners: readonly Point[];
+  readonly when: number;
+  /** A hand needn't hit it exactly. */
+  readonly isSmall: boolean;
+}
+/** Where the corners of something at this height are in the window. */
+const cornersIn = (
+  { camera, view, pane }: Surface,
+  { x, y, wide, high }: Rect,
+  height: number,
+): readonly Point[] =>
+  [
+    [x, y],
+    [x + wide, y],
+    [x + wide, y + high],
+    [x, y + high],
+  ].map(([left = 0, top = 0]) => {
+    const flat = onPane(view, pane, [left, top]);
+    return camera ? turned(camera, pane, flat, height * view.zoom * camera.rise) : flat;
+  });
+const moved = (rect: Rect, [x, y]: Point): Rect => ({ ...rect, x: rect.x + x, y: rect.y + y });
+/** The slabs of all pages: a face, and around it the sides down to where it stands. */
+const slabsFrom = (surface: Surface): readonly Drawn[] =>
+  surface.sheets.all.flatMap(({ laid, at: corner }) => {
     const { foot, thick } = heightsOn(laid);
-    for (const { at: k, isBare } of laid.page.cells) {
-      if (isBare || !laid.part.isThere[k]) {
-        continue;
+    const { page, part } = laid;
+    return page.cells.flatMap(({ at, isBare }) => {
+      if (isBare || !part.isThere[at]) {
+        return [];
       }
-      const { x, y, wide, high }: Rect = slabOf(laid, k);
-      const cornersAt = (height: number): readonly Point[] =>
-        [
-          [x, y],
-          [x + wide, y],
-          [x + wide, y + high],
-          [x, y + high],
-        ].map(([left = 0, top = 0]) => {
-          const flat = onPane(view, pane, [corner[0] + left, corner[1] + top]);
-          return turned(camera, pane, flat, height * view.zoom * camera.rise);
-        });
-      const [from, to] = [foot[k] ?? 0, (foot[k] ?? 0) + (thick[k] ?? 0)];
-      const face = cornersAt(to);
-      const isFace = isAround(face, at);
-      const isHit = isFace || isAround([...face, ...cornersAt(from)], at);
-      const when = isFace ? to * 2 : from * 2 + 1;
-      if (isHit && when >= last) {
-        [found, last] = [pathOf(laid.page, cellAt(laid.page, k).at), when];
-      }
+      const [from, rect] = [foot[at] ?? 0, moved(slabOf(laid, at), corner)];
+      const to = from + (thick[at] ?? 0);
+      const [name, face] = [pathOf(page, at), cornersIn(surface, rect, to)];
+      const body = [...face, ...cornersIn(surface, rect, from)];
+      const isSmall = isOnlyWords(cellAt(page, at));
+      return [
+        { name, corners: body, when: from * 2 + 1, isSmall },
+        { name, corners: face, when: to * 2, isSmall },
+      ];
+    });
+  });
+/** What stands on the edges of boxes: their names, and the words for their states. */
+const edgesFrom = (surface: Surface): readonly Drawn[] =>
+  surface.sheets.all.flatMap(({ laid, at: corner }) => {
+    const { foot, thick } = heightsOn(laid);
+    return laid.page.cells.flatMap((cell) => {
+      const [path, lettering] = [pathOf(laid.page, cell.at), letteringFor(surface)];
+      const height = (foot[cell.at] ?? 0) + (thick[cell.at] ?? 0);
+      const name = labelOf(laid.part, cell, lettering);
+      const all = [
+        ...(name ? [{ name: path, rect: name.rect, isSmall: false }] : []),
+        ...statesOf(laid.part, cell, lettering).map(({ words, rect }) => {
+          return { name: `${path}: ${words}`, rect, isSmall: true };
+        }),
+      ];
+      return all.map(({ rect, ...one }) => {
+        const corners = cornersIn(surface, moved(rect, corner), height);
+        return { ...one, corners, when: height * 2 + 0.5 };
+      });
+    });
+  });
+/** The words that lie on the board, below everything else: names of pages with what stands beside them, and sentences. */
+function wordsOnBoard(surface: Surface): readonly { readonly name: string; readonly rect: Rect }[] {
+  const { view, pane, camera, sentences } = surface;
+  // From the side, one sees further than the flat window goes.
+  const wide = camera ? paneFrom(camera, pane, 0) : pane;
+  const found: { readonly name: string; readonly rect: Rect }[] = [];
+  surface.within(wide, () => {
+    for (const { path, rect, state } of titlesOn(surface, measureFor(surface).titles).flat()) {
+      const [x, y] = onBoard(view, wide, [rect.x, rect.y]);
+      const own = { x, y, wide: rect.wide / view.zoom, high: rect.high / view.zoom };
+      found.push({ name: state ? `${path}: ${state.turn?.to}` : `name of ${path}`, rect: own });
     }
-  }
-  return found;
+  });
+  const said = sentences.from(view.zoom).map(({ id, rect }) => ({ name: wordsCalled(id), rect }));
+  return [...found, ...said];
+}
+/** When the painter draws the lines of the arrows: right before the faces that are as high. */
+const LINE = STEP * 2 - 0.5;
+/** What stands between the pages: arrows with what they say, and the words on the board. */
+function betweenFrom(surface: Surface): readonly Drawn[] {
+  const { view, pane } = surface;
+  const isSmall = true;
+  const lines = leadsSeen(surface).flatMap(({ name, pieces }) =>
+    pieces.map(({ x, y, wide, high }) => {
+      const by = 1 / view.zoom;
+      const line = { x: x - by, y: y - by, wide: wide + by * 2, high: high + by * 2 };
+      const corners = cornersIn(surface, line, STEP);
+      return { name, corners, isSmall, when: LINE };
+    }),
+  );
+  const said = [...wordsSeen(surface)].map(([name, { x, y, wide, high }]) => {
+    const [left, top] = onBoard(view, pane, [x, y]);
+    const rect = { x: left, y: top, wide: wide / view.zoom, high: high / view.zoom };
+    return { name, corners: cornersIn(surface, rect, STEP), isSmall, when: Infinity };
+  });
+  const flat = wordsOnBoard(surface).map(({ name, rect }) => ({
+    ...{ name, corners: cornersIn(surface, rect, 0), isSmall, when: -1 },
+  }));
+  return [...lines, ...said, ...flat];
+}
+/** All that one sees. On a table, that's nothing of what stands on edges. */
+const allFrom = (surface: Surface): readonly Drawn[] => [
+  ...slabsFrom(surface),
+  ...((surface.camera?.labels ?? 1) > 0.5 ? edgesFrom(surface) : []),
+  ...betweenFrom(surface),
+];
+/** What is drawn last at this point of the window. Two arrows can cross. */
+function lastAt(all: readonly Drawn[], at: Point): readonly string[] {
+  const here = all.filter(({ corners }) => isAround(corners, at));
+  const last = Math.max(...here.map(({ when }) => when));
+  return here.filter(({ when }) => when === last).map(({ name }) => name);
+}
+/** What is drawn last of all boxes at this point. */
+const seenAt = (surface: Surface, at: Point): string | undefined =>
+  lastAt(slabsFrom(surface), at).at(-1);
+/** The same names for what a hand means. */
+function nameOf({ target, led, noted, state, sign }: Meant): string | undefined {
+  const box = target?.isName ? `name of ${target.path}` : target?.path;
+  return (
+    led ??
+    (noted === undefined ? undefined : wordsCalled(noted)) ??
+    (state && `${state.path}: ${state.to}`) ??
+    sign ??
+    box
+  );
+}
+const meantAt = (surface: Surface, at: Point, reach = MOUSE): string | undefined =>
+  nameOf(meantAside(surface, at, reach, measureFor(surface)));
+/** How far the nearest line of this arrow is from here, or of any, in pixels of the window. */
+const farFromLines = (surface: Surface, at: Point, arrow?: string): number =>
+  Math.min(
+    ...leadsSeen(surface)
+      .filter(({ name }) => arrow === undefined || name === arrow)
+      .flatMap(({ pieces }) => pieces)
+      .map(({ x, y, wide, high }) => {
+        const [from, to] = [surface.seen([x, y], STEP), surface.seen([x + wide, y + high], STEP)];
+        const [across, down] = nearestOn(from, to, at);
+        return Math.hypot(at[0] - across, at[1] - down);
+      }),
+  );
+
+/** So far beside something small a mouse and a finger can still mean it, in pixels of the window. */
+const BESIDE = new Map([
+  [MOUSE, 16],
+  [FINGER, 26],
+]);
+function isBesideIt({ corners }: Drawn, [x, y]: Point, near: number): boolean {
+  const rect = spanOf(corners.map(([left, top]) => around(left, top)));
+  const far = Math.hypot(
+    Math.max(rect.x - x, 0, x - end(rect, 0)),
+    Math.max(rect.y - y, 0, y - end(rect, 1)),
+  );
+  return far < near;
+}
+/** From each side, and from two in between, as while somebody turns the board. */
+const FROM: readonly Turn[] = [...TURNS.slice(1), [-20, 30], [40, -10]];
+/** A board with all of it, seen from there. The dialog is open, because it's selected. */
+function boardFrom(turn: Turn, zoom: number): Surface {
+  const surface = surfaceWith(TEXT, { Chats: [0, 0], Settings: [430, 0] }, NOTES);
+  surface.pick("Settings.Ask");
+  surface.pane = { ...surface.pane, wide: 900, high: 800 };
+  // All that is in sight stays in sight, so from the side the board is smaller. But the names on edges aren't.
+  surface.view = { x: 410, y: 420, zoom };
+  surface.turnTo(turn, true);
+  return surface;
 }
 
-it("selects from the side what one sees there, down to the sides of a slab", () => {
-  const surface = surfaceWith(TEXT, { Chats: [0, 0], Settings: [430, 0] });
-  surface.pick("Settings.Ask");
+it("means from the side what one sees there, down to the sides of a slab", () => {
   const dice = new Dice(11);
-  const hits = new Set<string>();
-  const turns: readonly Turn[] = [...TURNS.slice(1), [-20, 30], [40, -10]];
-  for (let k = 0; k < 4000; k++) {
-    if (k % 400 === 0) {
-      surface.turnTo(turns[(k / 400) % turns.length] as Turn, true);
-      surface.view = { x: 410, y: 420, zoom: k < 2000 ? 0.8 : 1.6 };
-    }
-    const at: Point = [dice.from(0, surface.pane.wide), dice.from(0, surface.pane.high)];
-    const seen = seenAt(surface, at);
-    const target = targetAside(surface, at, MEASURE);
-    // The names of pages lie on the board, where no slab is.
-    const found = target?.isName ? undefined : target?.path;
-    expect(found, `at ${at.join()} from ${surface.angle.at.join()}`).toBe(seen);
-    if (seen) {
-      hits.add(seen);
+  const [drawn, hits] = [new Set<string>(), new Set<string>()];
+  for (let k = 0; k < 10; k++) {
+    const surface = boardFrom(FROM[k % FROM.length] as Turn, k < 5 ? 0.75 : 1.6);
+    const all = allFrom(surface);
+    const small = all.filter(({ isSmall }) => isSmall);
+    all.forEach(({ name }) => drawn.add(name));
+    for (let n = 0; n < 400; n++) {
+      const reach = n % 4 < 2 ? MOUSE : FINGER;
+      // Most of the board is empty. So every second hand is near something small.
+      const [x, y] = n % 2 === 0 ? [undefined, undefined] : dice.pick(dice.pick(small).corners);
+      const at: Point = [
+        x === undefined ? dice.from(0, surface.pane.wide) : x + dice.from(-30, 30),
+        y === undefined ? dice.from(0, surface.pane.high) : y + dice.from(-30, 30),
+      ];
+      const [seen, found] = [lastAt(all, at), meantAt(surface, at, reach)];
+      const where = `at ${at.join()} from ${surface.angle.at.join()}, zoom ${surface.view.zoom}`;
+      const near = small.filter((one) => isBesideIt(one, at, BESIDE.get(reach) ?? 0));
+      const beside = near.filter(({ name }) => !name.includes(" -> ")).map(({ name }) => name);
+      if (found?.includes(" -> ")) {
+        // Nobody means one from beside its line, unless there is nothing but the board or a page. But its words are enough.
+        const isFree = seen.every((name) => name === "Chats" || name === "Settings");
+        const isByWords = near.some(
+          (one) => one.name === found && one.when === Infinity && isBesideIt(one, at, 4),
+        );
+        const most = isByWords ? Infinity : isFree ? reach.near + 2 : 2;
+        expect(farFromLines(surface, at, found), `${found} ${where}`).toBeLessThanOrEqual(most);
+      } else {
+        expect([...(seen.length > 0 ? seen : [undefined]), ...beside], where).toContain(found);
+      }
+      if (found !== undefined) {
+        hits.add(found);
+      }
     }
   }
-  // All of them have been hit, however small they are.
-  expect(hits.size).toBe(15);
+  // All of them have been hit, however small they are: arrows, sentences, names, and the words for both states as well.
+  expect([...hits].sort()).toEqual([...drawn].sort());
+  expect(hits.size).toBe(26);
+});
+
+it("means a line only where one sees it, and not where it goes on below a box", () => {
+  let [seen, hidden] = [0, 0];
+  for (const turn of FROM) {
+    const surface = boardFrom(turn, 0.9);
+    const all = allFrom(surface);
+    // A hand needn't hit words exactly: those for a state, or what an arrow says.
+    const words = all.filter(({ name, when }) => name.includes(": ") || when === Infinity);
+    for (const { name, pieces } of leadsSeen(surface)) {
+      for (const { x, y, wide, high } of pieces) {
+        for (let share = 0; share <= 1; share += 0.05) {
+          // Some lines run right along the edge of a box. So it's a bit beside their middle, where that isn't both.
+          const [across, down] = surface.seen([x + wide * share, y + high * share], STEP);
+          const at: Point = [across + 0.21, down + 0.37];
+          const last = lastAt(all, at);
+          const beside = words.filter((one) => isBesideIt(one, at, 4)).map((one) => one.name);
+          expect([...last, ...beside], `${name} from ${turn.join()}`).toContain(
+            meantAt(surface, at),
+          );
+          [seen, hidden] = last.includes(name) ? [seen + 1, hidden] : [seen, hidden + 1];
+        }
+      }
+    }
+  }
+  expect(Math.min(seen, hidden)).toBeGreaterThan(40);
+});
+
+/** Points all along the arrows, so many pixels of the window beside their lines. */
+const besideLines = (surface: Surface, by: number): readonly Point[] =>
+  leadsSeen(surface).flatMap(({ pieces }) =>
+    pieces.flatMap(({ x, y, wide, high }) => {
+      const [from, to] = [surface.seen([x, y], STEP), surface.seen([x + wide, y + high], STEP)];
+      const [across, down] = [to[0] - from[0], to[1] - from[1]];
+      const aside = by / Math.hypot(across, down);
+      return Array.from(
+        { length: 21 },
+        (_, k): Point => [
+          from[0] + (across * k) / 20 - down * aside,
+          from[1] + (down * k) / 20 + across * aside,
+        ],
+      );
+    }),
+  );
+it("means a line from as far beside it as from the front, on the bare board and on a page", () => {
+  const count = { board: 0, page: 0 };
+  for (const turn of FROM) {
+    const surface = boardFrom(turn, 0.9);
+    const others = allFrom(surface).filter(({ when }) => when !== LINE);
+    for (const reach of [MOUSE, FINGER]) {
+      const by = reach.near + 1;
+      for (const at of [...besideLines(surface, by), ...besideLines(surface, -by)]) {
+        const [below] = lastAt(others, at);
+        const isAlone = !others.some(
+          (one) => one.isSmall && isBesideIt(one, at, BESIDE.get(reach) ?? 0),
+        );
+        if (isAlone && !below?.includes(".")) {
+          const { target, led = "none" } = meantAside(surface, at, reach, measureFor(surface));
+          const where = `at ${at.join()} from ${turn.join()}`;
+          expect(farFromLines(surface, at, led), where).toBeLessThan(reach.near + 2);
+          // The page is still below the hand, so it goes on showing its arrows.
+          expect(target?.path, where).toBe(below);
+          count[below ? "page" : "board"]++;
+        }
+      }
+    }
+  }
+  expect(Math.min(count.board, count.page)).toBeGreaterThan(100);
+});
+
+/** Two of these arrows go around the page in the middle, and so past the names of pages. */
+const ROW = `One: screen, 390 x 844
+  Go: button "Go"
+  On: button "On"
+Two: screen, 390 x 844, only in open
+  On: button "On"
+  Off: button "Off", only in closed
+Three: screen, 390 x 844
+  Back: button "Back"
+
+One.Go -> Three: goes far
+One.On -> Two: goes on
+Two.On -> Three: goes on
+Three.Back -> One: goes back
+`;
+it("means the words on the board, and not a line that only goes past them", () => {
+  const places = { One: [0, 0], Two: [600, 0], Three: [1200, 0] } as const;
+  const leads = leadsSeen(surfaceWith(ROW, places));
+  const lineFrom = (box: string): Point =>
+    leads.find(({ name }) => name.startsWith(box))?.path[0] ?? [0, 0];
+  const [first, second] = [lineFrom("One.On"), lineFrom("Two.On")];
+  const notes = [
+    { id: "right below a line", says: "1 Buy", at: [first[0] + 20, first[1] + 4] },
+    { id: "with a line through it", says: "2 Sell", at: [second[0] + 20, second[1] - 12] },
+    { id: "far from all lines", says: "3 Pay", at: [1200, -160] },
+  ] as const;
+  const count = { onLine: 0, onWords: 0, beside: 0 };
+  for (const [k, turn] of [...FROM, ...FROM].entries()) {
+    const [reach, zoom] = [k < FROM.length ? MOUSE : FINGER, [0.5, 0.75, 1][k % 3] ?? 1];
+    const surface = surfaceWith(ROW, places, notes);
+    surface.view = { x: 795, y: 300, zoom };
+    surface.turnTo(turn, true);
+    const [words, slabs] = [wordsOnBoard(surface), slabsFrom(surface)];
+    const said = [...wordsSeen(surface).values()];
+    // As from the front, a hand can also be a bit beside them, but not below: there, a page begins.
+    const by = (reach.near - 0.5) / zoom;
+    for (const { name, rect } of words) {
+      for (let n = 0; n < 128; n++) {
+        const point: Point = [
+          rect.x - by + ((rect.wide + by * 2) * (n % 16)) / 15,
+          rect.y - by + ((rect.high + by) * Math.floor(n / 16)) / 7,
+        ];
+        const at = surface.seen(point);
+        const isOnArrow = said.some((own) => holds(own, surface.flat(at, STEP), 2));
+        if (isOnArrow || lastAt(slabs, at).length > 0) {
+          continue;
+        }
+        const [found, far] = [meantAt(surface, at, reach), farFromLines(surface, at)];
+        const where = `near ${reach.near} at ${name} from ${turn.join()}, zoom ${zoom}`;
+        const isOn = holds(rect, point);
+        if (far <= 2) {
+          // There, one sees the line and not the words.
+          expect(farFromLines(surface, at, found), where).toBeLessThanOrEqual(2);
+          count.onLine++;
+        } else {
+          // Between two of them it can be either, but no arrow.
+          expect(isOn ? [name] : words.map((one) => one.name), where).toContain(found);
+          count[isOn ? "onWords" : "beside"] += Number(far < reach.near + 2);
+        }
+      }
+    }
+  }
+  // Hands have been right on a line, and so near to one that they'd mean it anywhere else.
+  expect(Math.min(...Object.values(count))).toBeGreaterThan(100);
+});
+
+/** The sign of a page is at its upper right corner. An arrow from the right ends a bit below that. */
+const AGAIN = `Part: 390 x 844
+Again: same as Part
+Next: screen, 390 x 844
+  Back: button "Back"
+
+Next.Back -> Again: goes back
+`;
+it("means the small sign on the edge of a page, and not the end of an arrow beside it", () => {
+  const surface = surfaceWith(AGAIN, { Part: [0, 0], Again: [600, 0], Next: [1200, 0] });
+  surface.view = { x: 795, y: 300, zoom: 0.75 };
+  surface.turnTo([28, -36], true);
+  const { laid, at: corner } = surface.sheetNamed("Again") as Sheet;
+  const own = signOf(laid.part, cellAt(laid.page, 0), letteringFor(surface)) as Rect;
+  const flat = rectOnPane(surface.view, surface.pane, own, corner);
+  const { x, y, wide, high } = rectSeen(surface, flat, heightsOn(laid).thick[0] ?? 0);
+  // It's small, so a finger needn't hit it. Here, it would also be near enough to the line.
+  const at: Point = [x + wide, y + high + 16];
+  expect(farFromLines(surface, at)).toBeLessThan(FINGER.near + 2);
+  expect(meantAside(surface, at, FINGER, measureFor(surface)).sign).toBe("Again");
+});
+
+it("means only boxes and sentences with Shift, and only boxes for whoever says something", () => {
+  const surface = boardFrom([28, 36], 0.9);
+  const desk = { measure: () => measureFor(surface) } as unknown as Desk;
+  const [name = "", words] =
+    [...wordsSeen(surface)].find(([one]) => one.includes("Settings")) ?? [];
+  const state = surface.sheets.all.flatMap((sheet) => {
+    const { page, part } = sheet.laid;
+    return page.cells.flatMap((cell) => statesOf(part, cell, letteringFor(surface)));
+  })[1];
+  const inWindow = (rect: Rect): Rect => rectOnPane(surface.view, surface.pane, rect);
+  const { foot, thick } = heightsOn((surface.sheetNamed("Chats") as Sheet).laid);
+  const list = surface.sheetNamed("Chats")?.glide.numberOf("Chats.List") ?? -1;
+  const [note] = surface.sentences.from(surface.view.zoom);
+  const spots = [
+    rectSeen(surface, words as Rect, STEP),
+    rectSeen(surface, inWindow(state?.rect as Rect), (foot[list] ?? 0) + (thick[list] ?? 0)),
+    rectSeen(surface, inWindow(note?.rect as Rect), 0),
+  ].map(({ x, y, wide, high }): Point => [x + wide / 2, y + high / 2]);
+  /** What a press means there: an arrow, a state or a sentence. */
+  const pressed = (isShift = false): readonly unknown[] => {
+    const [arrow, onEdge, sentence] = spots.map((at) => find(at, MOUSE, surface, desk, isShift));
+    return [arrow?.led, onEdge?.state?.to, sentence?.noted];
+  };
+  expect(pressed()).toEqual([name, "empty", "1"]);
+  expect(pressed(true)).toEqual([undefined, undefined, "1"]);
+  const [, onEdge] = spots.map((at) => find(at, MOUSE, surface, desk, true));
+  expect(onEdge?.target?.path).toBe("Chats.List");
+  surface.tools.chooseBy("c");
+  expect(surface.tools.now.does).toBe("say");
+  expect(pressed()).toEqual([undefined, undefined, undefined]);
+});
+
+const PARTS = `Home: screen, 560 x 640
+  Side: same as Side
+  Me: button "Me", only in signed in
+  You: button "Sign in", only in signed out
+  Ask: over Home, middle, 300 x 200
+Side: 430 x 400
+  Me: button, only in signed in
+  In: link "Sign in", only in signed out
+`;
+/** A page that shows a part, and the part itself with both of its looks. */
+function partsFrom(turn: Turn): Surface & { readonly library: Library } {
+  const surface = surfaceWith(PARTS, { Home: [0, 0], Side: [660, 0] });
+  surface.view = { x: 780, y: 300, zoom: 0.7 };
+  surface.turnTo(turn, true);
+  const library = new Library(surface);
+  while (library.step(Number.POSITIVE_INFINITY)) {
+    // One more picture.
+  }
+  return Object.assign(surface, { library });
+}
+/** What a press in the middle of this means. It's where it would be from the front, and so high above the board. */
+function meantOn(surface: Surface, flat: Rect, height: number): Meant {
+  const { x, y, wide, high } = rectSeen(surface, flat, height);
+  return meantAside(surface, [x + wide / 2, y + high / 2], MOUSE, measureFor(surface));
+}
+it("means the page by its name, and what stands beside that: its states and its tabs", () => {
+  for (const turn of TURNS.slice(1)) {
+    const surface = partsFrom(turn);
+    const says: string[] = [];
+    for (const { path, words, rect, state } of titlesOn(
+      surface,
+      measureFor(surface).titles,
+    ).flat()) {
+      const { target, state: found } = meantOn(surface, rect, 0);
+      const sheet = surface.sheetNamed(path.split(".")[0]);
+      expect(target, `${words} from ${turn.join()}`).toMatchObject({ sheet, path, isName: true });
+      expect([found?.path, found?.to]).toEqual([state && path, state?.turn?.to]);
+      says.push(state?.words ?? words);
+    }
+    const states = ["signed in", "signed out"];
+    expect(says).toEqual(["Home", ...states, "Ask", "Side", ...states]);
+  }
+});
+
+it("means the sign of a part, and each of its looks", () => {
+  for (const turn of TURNS.slice(1)) {
+    const surface = partsFrom(turn);
+    const { view, pane, library } = surface;
+    const { laid } = surface.sheetNamed("Home") as Sheet;
+    const cell = laid.page.cells.find(({ box }) => box.name === "Side") as Cell;
+    const rect = signOf(laid.part, cell, letteringFor(surface)) as Rect;
+    const { foot, thick } = heightsOn(laid);
+    const height = (foot[cell.at] ?? 0) + (thick[cell.at] ?? 0);
+    const { sign } = meantOn(surface, rectOnPane(view, pane, rect), height);
+    // It stands on an edge, and on a table one doesn't see that.
+    expect(sign, `from ${turn.join()}`).toBe(turn === TURNS[3] ? undefined : "Home.Side");
+    // Each look is a slab as well, and a press on it shows that one.
+    expect(library.all).toHaveLength(2);
+    for (const one of library.all) {
+      const flat = rectOnPane(view, pane, one.rect as Rect);
+      const { look: found, target } = meantOn(
+        surface,
+        flat,
+        heightsOn(one.laid).top * one.picture.scale,
+      );
+      expect([found?.look.says, target]).toEqual([one.look.says, undefined]);
+    }
+  }
 });
 
 /** Three pages beside each other. On each of them, words stand right above a list and right below it. */

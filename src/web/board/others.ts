@@ -6,7 +6,7 @@ import type { Color } from "#skin/skin";
 import { type Around, Films } from "#web/board/film";
 import { Fresh } from "#web/board/fresh";
 import { Other, QUIET } from "#web/board/other";
-import type { Over } from "#web/board/over";
+import type { PenFor } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
 import { Unseen } from "#web/board/unseen";
 
@@ -142,9 +142,9 @@ export class Others {
       one.place(this.colorOf(one.by), tags);
     }
   }
-  mark(over: Over): void {
+  mark(penFor: PenFor): void {
     for (const one of this.all.values()) {
-      one.mark(over, this.colorOf(one.by));
+      one.mark(penFor, this.colorOf(one.by));
     }
   }
   close(): void {

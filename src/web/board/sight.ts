@@ -12,7 +12,7 @@ import {
   type View,
 } from "#board/view";
 import { seenRect } from "#web/board/aim";
-import { cornersAside, faceOf } from "#web/board/aim-aside";
+import { cornersAside, faceOf } from "#web/board/lifted";
 import type { Surface } from "#web/board/surface";
 import { cornerSeen, whereSeen } from "#web/board/where-seen";
 

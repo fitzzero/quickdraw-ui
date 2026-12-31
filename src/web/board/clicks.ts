@@ -108,7 +108,7 @@ export class Clicks {
     const words = noted ?? led;
     if (words === undefined) {
       this.selectBox(press, when);
-    } else if (words === surface.selected && surface.canDraw) {
+    } else if (words === surface.selected && surface.canDraw && !surface.camera) {
       desk.change(words);
     } else {
       surface.note(words);

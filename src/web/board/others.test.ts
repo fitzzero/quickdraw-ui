@@ -52,7 +52,7 @@ function board() {
     picture: (): void => {
       others.step(16);
       others.place();
-      others.mark(over);
+      others.mark(() => over);
     },
   };
 }

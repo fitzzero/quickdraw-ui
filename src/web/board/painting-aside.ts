@@ -19,7 +19,7 @@ export interface Beside {
   readonly between: Over;
   /** As high as that, but nothing hides it. Otherwise, a layer would hide some letters of what an arrow says. */
   readonly letters: Over;
-  /** It lies so high above the board, and over everything else. */
+  /** It lies so high above the board, and over everything else. As high as that, there is only one. */
   readonly onTop: (height: number) => Over;
 }
 /** What it takes from the picture of the front. */
@@ -57,11 +57,16 @@ export class PaintingAside {
     onBoard.clear();
     between.clear();
     const [shadows, ...pages] = parts.layPages(seen);
+    const pens = new Map<number, Over>();
+    const onTop = (height: number): Over => {
+      const pen = pens.get(height) ?? parts.over(shapes, seen, height);
+      pens.set(height, pen);
+      return pen;
+    };
     const beside: Beside = {
       onBoard: parts.over(onBoard, seen, 0),
       between: parts.over(between, seen, STEP),
-      letters: parts.over(shapes, seen, STEP),
-      onTop: (height) => parts.over(shapes, seen, height),
+      ...{ letters: onTop(STEP), onTop },
     };
     mark(beside, pane);
     const layers = [

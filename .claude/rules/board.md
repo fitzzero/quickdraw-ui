@@ -41,6 +41,7 @@ What people do there stands in [docs/by-hand.md](../../docs/by-hand.md), and wha
 - **The looks beside a part are pictures of it** (`src/web/board/library.ts`), and only one's own window knows of them. Whoever draws the board gets them as smaller pages (`Surface.inPicture`). Everything else asks `Surface.sheets`, which has the pages and the parts themselves, and never meets one. They come last: a hand has to be quick without them, and nothing moves out of their way.
 - **From the side, height has a meaning** (`src/engine/heights.ts`): what holds others is a layer, what one can press stands out, and all else lies flat. The front pays nothing for that. Its shader knows of no side, and the one for the side is made from its text (`src/web/letters/deep-shader.ts`).
 - **From the side, everything is somewhere else in the window.** So whoever wants to know where asks `whereSeen` or `Surface.seen`, and never works it out from the view alone. And the way back to the front ends exactly where it began, until somebody moves the view themselves. A panel that covers a part of it, or moves it to make room, is no such move, and says so with `Turning.stay`.
+- **From the side, a press means whatever is drawn last there.** The painter puts all of it in order (`src/web/letters/stack.ts`), and a hand goes by the same order (`src/web/board/aim-slabs.ts`). So whoever changes one changes the other. And whatever is new at a box is drawn as high as that box is, with the pen from a `PenFor` (`src/web/board/over.ts`).
 
 ## A walk, and "Try"
 

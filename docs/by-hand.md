@@ -71,6 +71,7 @@ Nobody can draw while they walk. But whatever others draw meanwhile is there at 
 ## Look around
 
 - **The die in the lower right corner turns the board:** press one of its four faces, pull it, or use the keys `1` to `4`. From the side, the layers of a page come apart, so one sees what lies in what.
+- **Whatever you see from there, you can press:** a box down to its sides, an arrow, a sentence, and the small words for states at the corner of a box. A question stands beside its box from each side. A pull turns the board further, and as soon as you draw or type, you are back at the front.
 - **With more than three pages,** "Pages" at the lower left or Ctrl+K finds one by its name.
 - **Whoever else is there** has a round sign at the upper right edge. A press on it follows them, until you move the board yourself.
 
