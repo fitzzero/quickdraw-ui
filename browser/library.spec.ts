@@ -2,7 +2,7 @@
 // they follow a hand that is still down.
 import { expect, type Page, test } from "playwright/test";
 import { Board } from "./board";
-import { colorsAt, expectSame } from "./pictures";
+import { colorsAt, expectSame, photoOf } from "./pictures";
 import { DESK, PHONE, type Point } from "./several";
 import { quiet } from "./waits";
 
@@ -220,4 +220,38 @@ test("whoever is at the same board sees no other state after a press on a look",
   await ben.rest();
   expect(await shown(ben)).toEqual(["Me"]);
   expect([...ada.errors, ...ben.errors]).toEqual([]);
+});
+
+test("the words of a part are as sharp with its looks beside it as without them", async ({
+  page,
+}, info) => {
+  // Every step at once, so that nothing is still on its way.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const text = `Side: 380 x 460
+  Name: title "The garden of Ada and Ben"
+  List: rest, only in full
+    Row: 50 high, many
+  None: text "Nothing here", only in empty
+  Wait: 40 high, only in loading
+`;
+  const board = await Board.with(page, text);
+  /** Its title and what stands beside it, from the whole pixel on where the part begins: without looks, the view is another one. */
+  const photos = async (looks: "on" | "off") => {
+    await page.evaluate((is) => localStorage.setItem("quickdraw-looks", is), looks);
+    await board.reload();
+    await board.quiet();
+    const { x, y, wide } = await board.where("Side");
+    const [left, top] = [Math.round(x), Math.round(y) + 4];
+    const style = ".bar, .corner, .die, .hint, .say { opacity: 0 !important }";
+    const photo = (from: number, width: number, height: number): Promise<Buffer> =>
+      photoOf(page, { clip: { x: left + from, y: top, width, height }, style });
+    const title = await photo(4, Math.floor(wide) - 8, 40);
+    return { wide, title, beside: await photo(Math.ceil(wide) + 8, 160, 120) };
+  };
+  const [alone, together] = [await photos("off"), await photos("on")];
+  expect(together.wide).toBe(alone.wide);
+  expect(together.beside.equals(alone.beside)).toBe(false);
+  // One pixel around the same place, a blurred letter has all the colors of a sharp one. So here each pixel counts by itself.
+  await expectSame(page, info, { html: alone.title, engine: together.title }, { reach: 0 });
+  expect(board.errors).toEqual([]);
 });
