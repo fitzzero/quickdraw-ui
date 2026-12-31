@@ -193,6 +193,7 @@ export default drawing({
 - **With `.takes("email")`, a phone shows the right keys,** and the browser offers what it knows: an address, a name, a saved password, or the code from a message. Without it, a browser fills in nothing.
 - **Nobody sees a password.** There's a dot for each letter, until [code shows it](code.md#fields). It always has one line.
 - **For a day, a time or a color, a press opens what the device has for that,** such as its calendar: [A day, a time and a color](#a-day-a-time-and-a-color).
+- **For files and pictures, a press opens the files of the device,** and one can also drop some on the field: [Files and pictures](#files-and-pictures).
 
 None of these words is only ours. Each has its place in [the list of HTML](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#autofill) that browsers, phones and password managers read, and most of them have a name on [schema.org](https://schema.org/):
 
@@ -221,6 +222,8 @@ None of these words is only ours. Each has its place in [the list of HTML](https
 | `"birthday"`     | `bday`                                                          | Its calendar                                     | `birthDate`       |
 | `"time"`         | `off`                                                           | Its clock                                        | `startTime`       |
 | `"color"`        | `off`                                                           | Its palette                                      | `color`           |
+| `"files"`        | `off`                                                           | Its files, its pictures and its camera           | `associatedMedia` |
+| `"picture"`      | `off`                                                           | Its pictures and its camera                      | `image`           |
 
 - **A contract with your server is easiest to read when its columns have the names of the last one:** `givenName`, `postalCode`, `telephone`. Whoever reads it knows them already.
 - **An `"email"` right before a `"password"` is a `username` for the browser,** because it wants to know who has that password.
@@ -277,6 +280,36 @@ export default drawing({
 - **Its hint goes as soon as something is chosen,** as in every field. So give it a label when there are several, or nobody knows any more which day is which.
 - **These always have one line,** however high you draw them.
 - **For a day and a time,** and for the first and the last day of something, take two fields beside each other. On a phone, that's easier than one for both.
+
+### Files and pictures
+
+Nobody types in such a field. A press anywhere in it opens the window in which a device shows somebody's files, and on a phone, one can also take a photo there. On a computer, one can drop files on the field as well.
+
+<img src="pictures/files.webp" width="824" alt="The same page twice: a form with a high field for a photo and a lower one for papers, each with a plus at its right end. At first, they say: Choose a picture, or drop one here. Add papers. Then the high field has a thick edge, and below it stands: That's larger than 10 MB. And above the lower one stand two rows, Insurance.pdf and Plan of the deck.png, each with a button that says Remove. Both fields still say the same." />
+
+```ts
+import { button, drawing, field, row, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Boat: screen.wide(390).high(490)({
+    Heading: title("Your boat"),
+    "Photo label": text("Photo").for("Photo"),
+    Photo: field("Choose a picture, or drop one here").takes("picture").high(80),
+    "Photo mistake": text("That's larger than 10 MB.").for("Photo").onlyIn("wrong"),
+    "Papers label": text("Papers").for("Papers"),
+    Paper: row.many({ Name: text.rest, Drop: button("Remove") }),
+    Papers: field("Add papers").takes("files"),
+    Save: button("Save"),
+  }),
+});
+```
+
+- **`"files"` takes anything, and `"picture"` only pictures.** A device shows nothing else for that, and whatever else somebody drops there does nothing.
+- **The field always says the same,** and never what somebody has given to it. That stands where you draw it: the papers above are rows, and a photo can be [a picture](code.md#pictures). So one can always give the next one, or the same one again.
+- **It has a plus at its end,** because something comes in there.
+- **A high field is easier to hit** with a file. It still has one line, in its middle.
+- **While somebody holds a file over it, it looks as it does below the mouse,** when [the look](looks.md#what-it-says-about-a-box) has a color for that.
+- **How many it can be at once, [your code](code.md#files-and-pictures) says,** and also what is wrong with one.
 
 ## Choosing
 

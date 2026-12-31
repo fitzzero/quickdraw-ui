@@ -426,6 +426,8 @@ export const TICK = { size: 18, round: 4, gap: 8 } as const;
 export type Sign = "radio" | "tick";
 /** The sign at the end of a choice, a day or a time, in the same letters, and the room between its words and that. */
 export const SIGN = { says: "▾", wide: 12, gap: 6 } as const;
+/** What stands there. A field for files never shows what somebody has chosen, as a list would. So it says that one more can come. */
+export const signFor = (picks: Picks | undefined): string => (picks === "file" ? "+" : SIGN.says);
 /** The round at the end of a color, and the room between its words and that. So much one sees of the ink of the words in its edge. */
 export const SWATCH = { size: 18, gap: 8, edge: 0.4 } as const;
 

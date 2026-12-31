@@ -101,6 +101,22 @@ for (const [From, To, Quiet, Ink] of [["", "", "", ""], ["2027-03-12", "2027-03-
   });
   show(page, bones, wide, high);
 }`;
+/** Nobody has given anything yet, and then two papers, and a photo that is too large. */
+const FILES = `${SHOW}
+import { each, fill } from "@fitzzero/quickdraw-ui/draw";
+import { bones } from "@fitzzero/quickdraw-ui/skin";
+import Drawing from "below:docs/drawing.md#files";
+const nothing = (): void => undefined;
+const [{ wide, high }] = Drawing.boxes;
+for (const papers of [[], ["Insurance.pdf", "Plan of the deck.png"]]) {
+  const page = fill(Drawing, "Boat", {
+    Photo: { onFiles: nothing, wrong: papers.length > 0 },
+    Papers: { onFiles: nothing, several: true },
+    Paper: each(papers, (name) => ({ Name: name, Drop: nothing })),
+    Save: nothing,
+  });
+  show(page, bones, wide, high);
+}`;
 /** The small app, with three dishes in it. */
 const DINNER = `${SHOW}
 import { each, fill } from "@fitzzero/quickdraw-ui/draw";
@@ -151,6 +167,7 @@ export const STILLS: readonly Still[] = [
   { name: "fields", code: drawn("fields", [{}, { "Email/wrong": ["wrong"] }]) },
   { name: "choices", code: CHOICES },
   { name: "days", code: DAYS },
+  { name: "files", code: FILES },
   { name: "on-top", code: drawn("on-top", [{ Menu: true }, { Sure: true }]) },
   { name: "tables", code: TABLES },
   { name: "looks", code: LOOKS },

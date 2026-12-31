@@ -340,6 +340,31 @@ it("names what no browser reads as a day, a time or a color, because it says not
   ]);
 });
 
+it("names a field that nobody can give any files, and never what stands in one", () => {
+  const Boat = drawing({
+    Boat: screen({
+      Photo: field("Photo").takes("picture"),
+      Papers: field.takes("files"),
+      Mistake: text.for("Photo").onlyIn("wrong"),
+    }),
+  });
+  const heard = (values: object): readonly string[] => {
+    const said: string[] = [];
+    const page = newPart(prepare(Boat, "Boat", bones));
+    take(page, values);
+    watcher((what) => said.push(what)).part(page);
+    return said;
+  };
+  const Papers = { onFiles: go, says: "Papers", several: true };
+  expect(heard({ Photo: { onFiles: go }, Papers })).toEqual([]);
+  expect(heard({ Photo: { onFiles: null, wrong: "Too large" }, Papers })).toEqual([]);
+  // Whoever has only changed the word in the drawing still gives it what a field with letters needs.
+  expect(heard({ Photo: { value: "", onType: go }, Papers: { onFiles: go } })).toEqual([
+    "Boat.Photo: without `onFiles`, nobody can give it any files. If that's meant so, write `onFiles: null`",
+    "Boat.Papers: a field needs words, because not everybody can see it",
+  ]);
+});
+
 it("names a box that says how the rows are sorted, but isn't in the head of a table", () => {
   const Runs = drawing({
     Runs: screen({

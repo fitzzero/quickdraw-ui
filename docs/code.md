@@ -13,6 +13,7 @@
 | `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                                       |
 | `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                               |
 | `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`: [Fields](#fields)                                                         |
+| `field("Add papers").takes("files")`, or `"picture"`   | `{ onFiles: (files) => ..., several: true }`: [Files and pictures](#files-and-pictures)                                                 |
 | `choice("Choose a size")`, or `.row` / `.column`       | `{ value: size, options: SIZES, onChoose: (size) => ... }`: [Choices](#choices)                                                         |
 | `choice("Bag", "Tag").several`                         | `{ value: extras, options: EXTRAS, onChoose: (extras) => ... }`, where `value` is `readonly Id[]`                                       |
 | `toggle("Mute")`, `tick("Packed")`                     | `{ on: isMuted, onToggle: (on) => ... }`. With `onToggle: null`, nobody can turn it right now                                           |
@@ -189,6 +190,35 @@ const To = ({ from, to }: Trip, set: Setter<Trip>) => ({
 - **A palette says each color that a hand comes across,** at most one for each picture. So tell your server once somebody has left the field, with `onLeave`, or when nothing new has come for a moment.
 - **What isn't written like that counts as nothing,** such as `"12.3.2027"` or a day with a time behind it. The field shows its hint then, and [`watch`](#while-you-develop) says why.
 - **With `onType: null`, nobody can choose either.** No browser leaves the focus on a color then, and Firefox takes it away from a day and a time as well. Whoever was there is back as soon as there is a function again.
+
+### Files and pictures
+
+A field that [takes files or a picture](drawing.md#files-and-pictures) never shows what somebody has given to it, so it has no `value`. Your code gets that once, whether they have chosen it, dropped it or taken a photo with their phone:
+
+```ts
+interface Boat {
+  readonly photo: File | undefined;
+  readonly papers: readonly File[];
+}
+const LARGEST = 10_000_000;
+
+const Photo = ({ photo }: Boat, set: Setter<Boat>) => ({
+  onFiles: ([file]: readonly File[]) => set(() => ({ photo: file })),
+  wrong: photo !== undefined && photo.size > LARGEST && "That's larger than 10 MB.",
+});
+const Papers = (set: Setter<Boat>) => ({
+  several: true,
+  onFiles: (files: readonly File[]) => set(({ papers }) => ({ papers: [...papers, ...files] })),
+});
+```
+
+- **`onFiles` gets a list, also of a single one,** and never an empty list. With `several: true`, that's everything that somebody gives at once. Without it, it's only the first.
+- **Each of them is a [`File`](https://developer.mozilla.org/docs/Web/API/File) as every browser has it,** with a `name`, a `size` in bytes and a `type`. It goes to a server as it is: `fetch("/api/photo", { method: "PUT", body: file })`.
+- **Show what has come,** because the field doesn't. A photo can stand in [a picture](#pictures) before any server has it: `{ src: URL.createObjectURL(file), says: "Your photo" }`. Make that address once, in `onFiles`, and never in `show`, or it's another one with every change. In rows, each file needs an `id` that you give to it, because two of them can have the same name.
+- **A field for a picture only gets pictures,** whatever somebody drops there. That goes by what the device says about a file, and nobody has looked into it. So let your server do that. And not every browser can show every kind, such as the `image/heic` of an iPhone.
+- **A folder isn't a file.** When somebody drops one, your code hears nothing of it.
+- **With `onFiles: null`, nobody can give any,** for instance while the last ones are still on their way. No browser leaves the focus on such a field then, and whoever was there is back as soon as there is a function again.
+- **What falls beside a field does nothing.** Without us, a browser would leave the page and show that file, and all that somebody has typed would be gone. An app that takes files anywhere else does so as on every page, with `dragover` and `drop`, and we leave those alone.
 
 ### What is wrong with a field
 

@@ -25,7 +25,7 @@ import { goFrom, stopAt } from "#web/rows";
 import { Tops } from "#web/tops";
 import { Turning } from "#web/turning";
 import type { Spot, Twin } from "#web/twin";
-import { Typing } from "#web/typing";
+import { Giving, Typing } from "#web/typing";
 
 /** What the hands need of the player. */
 export interface Stage {
@@ -94,6 +94,7 @@ export class Hands {
   private readonly root: HTMLElement;
   private readonly stage: Stage;
   private readonly turning: Turning;
+  private readonly giving: Giving;
   /** What a finger or the mouse went down on last. */
   private down: Down | undefined;
   private isDown = false;
@@ -120,6 +121,18 @@ export class Hands {
     this.tops = new Tops(root, stage, signal);
     this.onward = new Onward(root, stage, this.tops, this.own, signal);
     this.typing = new Typing(root, stage, this.own, this.onward, signal);
+    const rest = (place: Point | null, element: Element | null): void => {
+      [this.mouse, this.tops.isByKey] = [place, false];
+      stage.touch({ mouse: place ?? undefined });
+      this.over(element);
+    };
+    const use = (element: Element, tell: (given: Given) => void): void => {
+      this.typing.finish();
+      // Whatever opens now has been opened from here, and a menu in a list stands at this row.
+      this.tops.pressed = element;
+      this.use(element, tell);
+    };
+    this.giving = new Giving(root, { rest, use }, signal);
     const on = <K extends keyof HTMLElementEventMap>(
       name: K,
       then: (event: HTMLElementEventMap[K]) => void,
@@ -131,7 +144,7 @@ export class Hands {
       }
     });
     on("input", ({ target }) => {
-      this.typing.type(target);
+      this.hear(target);
       this.choose(target);
       this.turn(target);
     });
@@ -455,7 +468,7 @@ export class Hands {
     if (typed.has(element)) {
       unheard.delete(element);
       if (isSame) {
-        this.typing.type(element);
+        this.hear(element);
       } else {
         this.about(element, (spot) => stage.check(spot));
       }
@@ -493,6 +506,12 @@ export class Hands {
       row = row.parentElement?.closest(".r") ?? null;
     }
     return element.isConnected;
+  }
+  /** Somebody has given files to this field, or typed something there. */
+  private hear(target: EventTarget | null): void {
+    if (!this.giving.hear(target)) {
+      this.typing.type(target);
+    }
   }
   /** Somebody has chosen something in a list. The browser shows that already, and with a key it closes no list for it. */
   private choose(

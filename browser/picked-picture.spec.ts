@@ -1,5 +1,5 @@
-// A day, a time and a color look the same whoever draws them, our engine or the browser, in the bones and in every look of the garden: with
-// nothing chosen, with something, when nobody can choose there, and when something is wrong with them.
+// A day, a time, a color and a field for files look the same whoever draws them, our engine or the browser, in the bones and in every look of
+// the garden: with nothing chosen, with something, when nobody can choose there, and when something is wrong with them.
 import { expect, type Page, type TestInfo, test } from "playwright/test";
 import { drawnNow, expectSoon, LOOKS, QUICK } from "./looks";
 import type { App, State } from "./picked-picture-app";
@@ -8,7 +8,7 @@ import { runApp } from "./run-app";
 import { focus, quiet } from "./waits";
 
 type Shown = Window & { app: App };
-const [WIDE, HIGH] = [400, 720];
+const [WIDE, HIGH] = [400, 920];
 test.use({ ...QUICK, viewport: { width: WIDE, height: HIGH }, trace: "off" });
 
 async function open(page: Page, look: string, light: "light" | "dark"): Promise<void> {

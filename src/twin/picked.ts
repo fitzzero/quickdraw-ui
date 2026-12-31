@@ -1,9 +1,10 @@
-// A day, a time or a color as HTML: the browser's own element. It has the press, the keys, the parts of a date that somebody types, and the
-// calendar or the wheel that a device opens for it. But every browser shows something else in there. So one only sees it where somebody
-// types, and otherwise what lies on it: the hint, or what is chosen, and a sign at the end.
+// A day, a time, a color or files as HTML: the browser's own element. It has the press, the keys, the parts of a date that somebody types,
+// and the calendar, the wheel or the window that a device opens for it. But every browser shows something else in there. So one only sees it
+// where somebody types, and otherwise what lies on it: the hint, or what is chosen, and a sign at the end.
+import type { Picks } from "#bones/tree";
 import { type Part, typedIn } from "#engine/given";
 import type { Cell } from "#engine/page";
-import { type Color, SIGN, SWATCH } from "#skin/skin";
+import { type Color, SIGN, signFor, SWATCH } from "#skin/skin";
 import { css } from "#twin/color";
 import { offOf } from "#twin/off";
 
@@ -11,6 +12,11 @@ const px = (size: number): string => `${size}px`;
 
 /** Those of them in which somebody can type. */
 export const TYPED = ":is([type=date],[type=time])";
+/** All others are only for a press, and nobody has a cursor in there. */
+export const CHOSEN = ":is([type=color],[type=file])";
+/** Whether it's one of these. HTML knows no way to wait for them. */
+export const isPressed = (picks: Picks | undefined): boolean =>
+  picks === "color" || picks === "file";
 /**
  * What stands in the element of a color as long as nobody has chosen one. A browser knows no empty one, and would take black for that. Then
  * nobody could choose black first, because that's no change, and no code would hear of it. This is a gray that nobody looks for.
@@ -57,16 +63,19 @@ const showing = (own: string): string =>
  */
 export const PICKED: readonly string[] = [
   `.qd ${NATIVE}{contain:size;height:auto;opacity:0;color:transparent;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}`,
-  // One sees the ring around it. Nobody types there, so it has nothing else to show.
-  ".qd [type=color]:focus{opacity:1}",
+  // One sees the ring around it. Nobody types there, so it has nothing else to show. What a browser says of files, such as "No file chosen",
+  // would come back in somebody's own colors, so it has no size.
+  `.qd ${CHOSEN}:focus{opacity:1}`,
+  ".qd .in[type=file]{font-size:0}",
   ".qd ::-webkit-calendar-picker-indicator,.qd ::-webkit-color-swatch-wrapper{display:none}",
-  ".qd ::-moz-color-swatch{display:none}",
+  ".qd ::-moz-color-swatch,.qd ::file-selector-button{display:none}",
   ".qd ::-webkit-date-and-time-value{margin:0;text-align:start}",
   // It lies on all of the element, and takes no room itself. Nothing needs a `position` for that, by which a browser would draw it after its
   // neighbors.
   ".qd .p{flex:none;width:0;min-width:100%;margin-left:-100%;border-radius:inherit;display:flex;align-items:center;pointer-events:none}",
   ".qd .p>span{flex:1 1 0%;min-width:0;overflow-x:clip;white-space:pre;font-size:calc(1em*var(--hint,1))}",
   `.qd .p::after{content:"${SIGN.says}";flex:none;width:${px(SIGN.wide)};display:flex;justify-content:center}`,
+  `.qd [type=file]+.p::after{content:"${signFor("file")}"}`,
   // Somebody types into the parts of a day on a computer. A phone has none, so there our words stay. A tablet can have some that nobody uses,
   // and one doesn't see those either. When the focus goes, Safari only looks anew at what goes by the box around it.
   `@media(hover:hover){${showing(`.qd :focus-within>${TYPED}`)}}`,

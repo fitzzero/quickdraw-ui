@@ -16,6 +16,7 @@ import {
   type Picked,
   sample,
   saysOf,
+  takesSeveral,
   type Values,
 } from "#twin/sample";
 import { hasArrowFrom, readOn, type Step, stepsFrom, topsOn } from "#twin/steps";
@@ -158,6 +159,10 @@ export class Trial {
         // For a field, that's what a press is for a button.
         values["onEnter"] = press;
       }
+    }
+    if (own.includes("onFiles")) {
+      // As with a choice, that's what a press is for a button. Nobody keeps the files.
+      Object.assign(values, { onFiles: press, several: takesSeveral(box) });
     }
     if (own.includes("onChoose")) {
       this.giveChoice(values, one, at, first, press);

@@ -33,6 +33,7 @@ const WITHOUT: Readonly<Partial<Record<Own, string>>> = {
   onToggle: "nobody can turn it",
   onType: "nobody can type in it",
   onChoose: "nobody can choose anything there",
+  onFiles: "nobody can give it any files",
   to: "it leads nowhere",
   value: "nobody sees what they type",
 };
@@ -110,14 +111,16 @@ function whyNoText(cell: Cell, { own }: Needed, value: unknown): string | undefi
     : `nobody can type in it, because its \`value\` is ${kindOf(typed)}. Give it text, such as \`\${count}\``;
 }
 /** The one way in which a browser reads each of them, and an example. It leaves out all else, and says nothing. */
-const READS: Readonly<Record<Picks, readonly [what: string, such: string, pattern: RegExp]>> = {
+const READS: Readonly<
+  Record<Exclude<Picks, "file">, readonly [what: string, such: string, pattern: RegExp]>
+> = {
   date: ["day", "2027-03-12", /^\d{4}-\d\d-\d\d$/],
   time: ["time", "18:30", /^\d\d:\d\d(:\d\d(\.\d+)?)?$/],
   color: ["color", "#2155c4", /^#[\da-f]{6}$/i],
 };
 /** Why a day, a time or a color stays empty, or somebody can choose others than code says. */
 function whyUnread({ picks }: Cell, given: unknown): string | undefined {
-  if (!picks) {
+  if (!picks || picks === "file") {
     return undefined;
   }
   const { value, least, most } = handsOf(given);

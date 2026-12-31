@@ -34,6 +34,7 @@ export type {
   ChoiceSeveral,
   Each,
   Field,
+  Files,
   Fill,
   Item,
   Link,

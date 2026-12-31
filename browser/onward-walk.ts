@@ -24,8 +24,9 @@ const LENT = '[style*="outline"],[tabindex="-1"]:not(.v,.w,dialog,[data-press])'
 const BRINGS = ["Edit", "Rename", "Add", "Add one", "Write"];
 const SPOTS = ["North", "South", "West"];
 const STOPS = 'button:enabled,a[href],input:enabled,textarea,select:enabled,[tabindex="0"]';
-/** The box of a day or a color. While nobody can choose there, the focus can wait on it. */
-const PICKS = "div:has(>[type=date],>[type=color])";
+/** Where the device opens something, and the box of that. While nobody can choose there, the focus can wait on it. */
+const PICKED = ["[type=date]", "[type=color]", "[type=file]"];
+const PICKS = `div:has(${PICKED.map((one) => `>${one}`).join()})`;
 /** A link in the words of a text. One that is a box has a class. */
 const IN_TEXT = "a:not([class])";
 /** What somebody presses with. In Safari, the mouse gives no button the focus. A screen reader only says that it's a press. */
@@ -57,8 +58,8 @@ const picture = (): Promise<unknown> => new Promise(requestAnimationFrame).then(
 
 const isField = (one: unknown): one is Field =>
   one instanceof HTMLInputElement || one instanceof HTMLTextAreaElement;
-/** Where nobody types on the glass of a phone: the device opens something for a day and for a color. */
-const isPicked = (one: Element): boolean => one.matches("[type=date],[type=color]");
+/** Where nobody types on the glass of a phone. */
+const isPicked = (one: Element): boolean => one.matches(PICKED.join());
 /** Whether it's a field, and one begins there as one should: with all words marked, or behind many lines. */
 const isBegun = (one: Element): boolean =>
   isField(one) &&
@@ -119,7 +120,7 @@ class Walk {
     this.random = seed * 7919;
     app.answers.splice(0);
     app.after = this.below(3) === 0 ? Infinity : 0;
-    // Some begin in the form, where one chooses a day and a color.
+    // Some begin in the form, where one chooses a day, a color and a photo.
     const isForm = this.below(4) === 0;
     app.set({
       ...{ is: "shown", draft: "", why: "", people: this.people, menu: null, sure: null },
@@ -270,7 +271,7 @@ class Walk {
     one.dispatchEvent(new MouseEvent("click", { ...INIT, detail }));
   }
   private press(): void {
-    // Only a few pages have a list, a day or a color, so there, these get their turn often.
+    // Only a few pages have a list, a day, a color or a photo, so there, these get their turn often.
     const often = <T extends Element>(what: string, one: number): T | undefined =>
       this.pick(
         [...document.querySelectorAll<T>(what)].filter(isThere).filter(() => this.below(one) === 0),
@@ -280,7 +281,7 @@ class Walk {
       this.choose(list);
       return;
     }
-    const picked = often<Field>("[type=date]:enabled,[type=color]:enabled", 2);
+    const picked = often<Field>(PICKED.map((one) => `${one}:enabled`).join(), 2);
     if (picked) {
       this.goInto(picked);
       return;
@@ -381,13 +382,28 @@ class Walk {
     }
   }
   private type(field: Field): void {
-    if (!field.readOnly) {
+    if (field instanceof HTMLInputElement && field.type === "file") {
+      this.give(field);
+    } else if (!field.readOnly) {
       const isMany = field instanceof HTMLTextAreaElement;
       const more = isMany ? ["One\nmore", "One\ntwo\nthree\nfour"] : [];
       const words = isPicked(field)
         ? { date: ["", "2027-03-12", "0202-03-12"], color: ["#2155c4", "#000000"] }[field.type]
         : ["", "x", "Night", ...more];
       field.value = this.pick(words ?? []) as string;
+      field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
+  }
+  /** Somebody chooses a photo there, or drops one on it. */
+  private give(field: HTMLInputElement): void {
+    const [held, isDropped] = [new DataTransfer(), this.below(2) === 0];
+    held.items.add(new File(["a boat"], "boat.png", { type: "image/png" }));
+    this.story.push(`${this.story.pop()}, ${isDropped ? "drop" : "choose"} a photo`);
+    [this.pressed, this.from, this.kept] = [field, undefined, active()];
+    if (isDropped) {
+      field.dispatchEvent(new DragEvent("drop", { ...INIT, dataTransfer: held }));
+    } else {
+      field.files = held.files;
       field.dispatchEvent(new InputEvent("input", { bubbles: true }));
     }
   }
@@ -424,7 +440,7 @@ class Walk {
       ...[{ spots: SPOTS.slice(at % 4) }, { spots: SPOTS.slice(0, at % 4) }],
       { isLinked: at < 3 },
     ];
-    // Whoever is at a link mostly has the words around it changed. And a day or a color goes off, and on again.
+    // Whoever is at a link mostly has the words around it changed. And a day, a color or a photo goes off, and on again.
     const [isAtLink, isAtDay] = [linkOf(active()) !== undefined, active().closest(PICKS) !== null];
     const own = isAtLink ? said : isAtDay ? [{ isOff: true }, { isOff: false }] : [];
     const change = this.pick(own.length > 0 && this.below(3) > 0 ? own : all);

@@ -67,11 +67,14 @@ it("says at the end of a field that a press opens something there, as on a page 
       Day: field("Choose a day").takes("date"),
       Until: field("Choose a time").takes("time"),
       Tint: field("Choose a color").takes("color"),
+      Photo: field("Choose a photo").takes("picture"),
+      Papers: field("Add papers").takes("files"),
       Name: field("Your name").takes("name"),
     }),
   });
   const { part, find } = layPage(tree, "Trip", { wide: 390, high: 844 }, { skin: bones });
-  const drawn = ["Size", "Day", "Until", "Tint", "Name"].map((name) => {
+  const names = ["Size", "Day", "Until", "Tint", "Photo", "Papers", "Name"];
+  const drawn = names.map((name) => {
     const words: string[] = [];
     const store = {
       wideOf: () => 10,
@@ -91,6 +94,8 @@ it("says at the end of a field that a press opens something there, as on a page 
     ["▾", "Choose a day in 324"],
     ["▾", "Choose a time in 324"],
     ["Choose a color in 316", "a round"],
+    ["+", "Choose a photo in 324"],
+    ["+", "Add papers in 324"],
     ["Your name"],
   ]);
 });

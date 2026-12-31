@@ -2,6 +2,7 @@
 // to the compiler, and a test holds the two together.
 import { find, whole } from "#bones/address";
 import { isPlainName } from "#bones/names";
+import { filesOf } from "#bones/takes";
 import {
   type Box,
   type Entry,
@@ -19,6 +20,7 @@ export type Own =
   | "onPress"
   | "to"
   | ("value" | "onType")
+  | "onFiles"
   | ("options" | "onChoose")
   | ("on" | "onToggle");
 
@@ -165,8 +167,10 @@ const USED: Readonly<Partial<Record<Kind, readonly Own[]>>> = {
  * are only an example. What is wrong with a field, code says there. And one that has a text says what it's for by that.
  */
 function ownOf(box: Box, isStart: boolean, hasLabel: boolean): readonly Own[] {
-  const { name, kind, words, example, disabled } = box;
-  const own = disabled ? [] : ((kind && USED[kind]) ?? (isStart ? ["onPress"] : []));
+  const { name, kind, takes, words, example, disabled } = box;
+  // Nobody types into a field for files, and it shows none of them.
+  const used = filesOf(takes) ? (["onFiles"] as const) : kind && USED[kind];
+  const own = disabled ? [] : (used ?? (isStart ? ["onPress"] : []));
   const isNamedOpenChoice = isOpenChoice(box) && !isPlainName(name);
   const isSaid =
     (words !== undefined && !example) || hasLabel || isMistake(box) || isNamedOpenChoice;

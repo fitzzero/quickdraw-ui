@@ -8,6 +8,8 @@ import type { Onward } from "#web/onward";
 import type { Own } from "#web/own";
 import type { Spot, Twin } from "#web/twin";
 
+export { Giving } from "#web/files";
+
 /** What this needs of the player. The hands say more about each of these. */
 interface Stage {
   readonly twin: Twin;
@@ -54,8 +56,12 @@ export class Typing {
       stage.grow(spot);
     }
     stage.update();
-    // That's no press. Somebody can write an answer to an old message, and still sees that one.
-    givenTo(stage.twin, target)?.onType?.(value);
+    const { onType, value: known } = givenTo(stage.twin, target) ?? {};
+    // Whoever takes back a part of a day that was never whole has changed nothing.
+    if (value + known !== "" || !stage.twin.fields.hints.picked.has(target)) {
+      // That's no press. Somebody can write an answer to an old message, and still sees that one.
+      onType?.(value);
+    }
     stage.update();
     const now = spotOf(stage.twin, target);
     if (now) {
