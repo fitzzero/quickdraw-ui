@@ -479,3 +479,35 @@ it("keeps backslashes in a box's name when its words are the same", () => {
   expect(wrong).toEqual([]);
   expect(readText(writeText(tree))).toEqual({ tree, wrong: [] });
 });
+
+it("reads and writes open choices with example options, several, and ticks", () => {
+  const text = `Booking: screen
+  Size: choice "Small", "Medium", "Large", row
+  Extras: choice "Breakfast", "Parking", column, several
+  Tags: choice "Urgent", "Mine", several
+  "Packed": tick, on
+  Terms: tick "I've read the terms", disabled
+`;
+  const { tree, wrong } = readText(text);
+  expect(wrong).toEqual([]);
+  expect(tree.boxes[0]?.inside).toEqual([
+    { name: "Size", kind: "choice", words: "Small", moreWords: ["Medium", "Large"], row: true },
+    {
+      name: "Extras",
+      kind: "choice",
+      words: "Breakfast",
+      moreWords: ["Parking"],
+      column: true,
+      several: true,
+    },
+    { name: "Tags", kind: "choice", words: "Urgent", moreWords: ["Mine"], several: true },
+    { name: "Packed", kind: "tick", words: "Packed", on: true },
+    { name: "Terms", kind: "tick", words: "I've read the terms", disabled: true },
+  ]);
+  expect(writeText(tree)).toBe(text);
+  expect(again("Packed: tick, off\n")).toEqual({ text: "Packed: tick\n", wrong: [] });
+  expect(again('Size: choice "S", "M", row, column\n')).toEqual({
+    text: 'Size: choice "S", "M", row\n',
+    wrong: ["line 1: `column` is left out: it contradicts what this line says before"],
+  });
+});

@@ -1,6 +1,6 @@
 // Addresses: how a name finds its box, and how short an address can be.
 import { type Around, onPage } from "#bones/on-page";
-import { afterFew } from "#bones/remembered";
+import { afterFew, remembered } from "#bones/remembered";
 import { type Arrow, type Box, entriesOf, type Entry, type Tree } from "#bones/tree";
 
 /** Whether the box at this path is that other one, or inside it. */
@@ -36,10 +36,31 @@ function pageOf({ boxes }: Tree, path: string): Box | undefined {
   const [first] = path.split(".", 1);
   return boxes.find(({ name }) => name === first);
 }
+/** The implicit Option entry of a choice, remembered on its page so every lookup gets the same object. */
+const options = remembered((): Map<Entry, Entry> => new Map());
+function optionIn(page: Box, parent: Entry): Entry {
+  const own = options(page);
+  let found = own.get(parent);
+  if (!found) {
+    found = {
+      box: { name: "Option", kind: parent.box.several ? "tick" : "toggle", many: true },
+      path: `${parent.path}.Option`,
+      parent,
+    };
+    own.set(parent, found);
+  }
+  return found;
+}
+
 /** The box at exactly this address. A short one finds nothing here, so it can't find another box. */
 export function entryAt(tree: Tree, path: string): Entry | undefined {
   const page = pageOf(tree, path);
-  return page && onPage(page).at(path);
+  const found = page && onPage(page).at(path);
+  if (found || !page || !path.endsWith(".Option")) {
+    return found;
+  }
+  const parent = onPage(page).at(around(path));
+  return parent?.box.kind === "choice" ? optionIn(page, parent) : undefined;
 }
 /** The box at this address and everything in it, in order. */
 export function entriesIn(tree: Tree, path: string): readonly Entry[] {
@@ -50,12 +71,18 @@ export function entriesIn(tree: Tree, path: string): readonly Entry[] {
 /** The boxes of a page by their names. Whoever has whole addresses never needs these. */
 const byName = afterFew((page): ReadonlyMap<string, readonly Entry[]> => {
   const all = new Map<string, Entry[]>();
-  for (const entry of entriesOf(page)) {
+  const add = (entry: Entry): void => {
     const others = all.get(entry.box.name);
     if (others) {
       others.push(entry);
     } else {
       all.set(entry.box.name, [entry]);
+    }
+  };
+  for (const entry of entriesOf(page)) {
+    add(entry);
+    if (entry.box.kind === "choice") {
+      add(optionIn(page, entry));
     }
   }
   return all;
@@ -68,6 +95,13 @@ function isUnder(home: Around | undefined, names: readonly string[]): boolean {
   }
   return left === 0;
 }
+function* optionsOn(page: Box, outer: readonly string[]): Generator<Entry> {
+  for (const parent of onPage(page).those(({ kind }) => kind === "choice")) {
+    if (isUnder(parent, outer)) {
+      yield optionIn(page, parent);
+    }
+  }
+}
 /** The boxes an address fits, one after another, so that nobody has to look at more than needed. */
 export function* fits(tree: Tree, address: string): Generator<Entry> {
   const outer = address.split(".");
@@ -76,6 +110,9 @@ export function* fits(tree: Tree, address: string): Generator<Entry> {
     const all = byName(page);
     if (!all) {
       yield* onPage(page).those(({ name }, home) => name === last && isUnder(home, outer));
+      if (last === "Option") {
+        yield* optionsOn(page, outer);
+      }
       continue;
     }
     for (const entry of all.has(outer[0] ?? last) ? (all.get(last) ?? []) : []) {

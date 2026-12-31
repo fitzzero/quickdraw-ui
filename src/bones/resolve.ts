@@ -191,14 +191,33 @@ function* wrongTable({ name, kind, row, table }: Box): Generator<Mistake> {
 }
 
 /**
- * What there is to choose from, only code knows. So nothing stands in a choice, and nothing in there goes from left to right. When
- * somebody has put boxes in there all the same, those stay, and it's a plain box around them.
+ * What there is to choose from, only code knows. So no boxes stand in a choice; instead `row`, `column` and `several` lay its
+ * options open on the page. When somebody has put boxes in there all the same, those stay, and it's a plain box around them.
  */
 function* wrongChoice(box: Box): Generator<Mistake> {
-  const { name, kind, words, example, disabled, row, inside } = box;
-  if (kind === "choice" && (row ?? inside?.[0]) !== undefined) {
-    const own = { kind, words, example, disabled };
-    yield [`"${name}" is a choice, so nothing can stand in it`, inside?.[0] ? own : { row }];
+  const { name, kind, words, moreWords, example, disabled, row, column, several, inside } = box;
+  if (kind === "choice" && inside?.[0] !== undefined) {
+    const own = { kind, words, moreWords, column, several, example, disabled };
+    yield [`"${name}" is a choice, so nothing can stand in it`, own];
+    return;
+  }
+  if (kind === "choice") {
+    if (row && column) {
+      yield ["a box is a row or a column, not both", { column }];
+    }
+    if (moreWords !== undefined && (words === undefined || moreWords.length === 0)) {
+      yield ['an option needs words, like choice "Small", "Medium", row', { moreWords }];
+    }
+    return;
+  }
+  if (column) {
+    yield ["only a choice can say column", { column }];
+  }
+  if (several) {
+    yield ["only a choice can say several", { several }];
+  }
+  if (moreWords !== undefined) {
+    yield ["only a choice can list several options", { moreWords }];
   }
 }
 
@@ -217,9 +236,18 @@ function* wrongFlags(box: Box): Generator<Mistake> {
     yield [ONLY_USED, { disabled }];
   }
 }
+const OWN_FACTS: readonly (keyof Box)[] = [
+  "kind",
+  "words",
+  "moreWords",
+  "row",
+  "column",
+  "several",
+  "table",
+];
 /** A box at the top has none around it. */
 function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
-  const { name, kind, words, example, row, table, inside = [], same } = box;
+  const { name, kind, words, moreWords, example, inside = [], same } = box;
   yield* wrongSizes(box);
   yield* wrongLines(box);
   yield* wrongFlags(box);
@@ -229,11 +257,12 @@ function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   yield* wrongRest(box, around);
   yield* wrongOnlyIn(box, around);
   // Without its words, nothing is an example any more.
-  const said = { words, ...(example && { example }) };
+  const said = { words, ...(moreWords && { moreWords }), ...(example && { example }) };
   if (kind === "screen" && around) {
     yield [`"${name}" is a screen, so it can't stand inside another box`, { kind, ...said }];
   }
-  if (same !== undefined && (kind ?? words ?? row ?? table ?? inside[0]) !== undefined) {
+  const hasOwn = inside.length > 0 || OWN_FACTS.some((key) => box[key] !== undefined);
+  if (same !== undefined && hasOwn) {
     yield [
       `"${name}" is a part used again, so it can't hold anything of its own`,
       { same, ...(kind === undefined && said) },
@@ -241,11 +270,16 @@ function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   } else if (kind === undefined && words !== undefined) {
     yield [`"${name}" says something, so it needs a kind, such as text or button`, said];
   }
-  const empty = wrongWords(box, words);
+  const empty = emptyWordsIn(box);
   if (empty !== undefined) {
     yield [empty, said];
   }
 }
+const emptyWordsIn = (box: Box): string | undefined =>
+  wrongWords(box, box.words) ??
+  (box.kind === "choice"
+    ? box.moreWords?.map((one) => wrongWords(box, one)).find(Boolean)
+    : undefined);
 /** A state is one of the box around it. A box at the top has none around it, so it's always there. */
 function* wrongOnlyIn(box: Box, around: Box | undefined): Generator<Mistake> {
   const { name, onlyIn } = box;

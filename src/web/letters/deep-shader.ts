@@ -7,7 +7,7 @@ import { FINER } from "#web/letters/plan";
 import { BOARD_FRAGMENT, BOARD_VERTEX, BOX } from "#web/letters/shader";
 
 /** One more kind of box, and only in here: the sides of a slab. */
-const SIDES = 5;
+const SIDES = 10;
 
 /** This text, with each second piece in place of the first one. All of them have to be in there. */
 function rewrite(text: string, pieces: readonly (readonly [from: string, to: string])[]): string {
@@ -214,6 +214,17 @@ export const DEEP_FRAGMENT = rewrite(BOARD_FRAGMENT, [
         float up = abs(dot(vec2(size.x - here.x, here.y), vec2(slope.x, -slope.y))) - sizes.y * 0.5;
         float far = min(down * nearIn(vec2(slope.x, -slope.y)), up * nearIn(slope));
         covered = max(covered, clamp(0.5 - far, 0.0, 1.0));
+      } else if (sort == 5.0) {
+        vec2 a = size * vec2(0.24, 0.53);
+        vec2 b = size * vec2(0.43, 0.72);
+        vec2 c = size * vec2(0.77, 0.31);
+        vec2 ab = b - a;
+        vec2 bc = c - b;
+        vec2 o1 = here - a - ab * clamp(dot(here - a, ab) / dot(ab, ab), 0.0, 1.0);
+        vec2 o2 = here - b - bc * clamp(dot(here - b, bc) / dot(bc, bc), 0.0, 1.0);
+        float f1 = (length(o1) - sizes.y * 0.5) * nearIn(o1 / max(length(o1), 1e-3));
+        float f2 = (length(o2) - sizes.y * 0.5) * nearIn(o2 / max(length(o2), 1e-3));
+        covered = clamp(0.5 - min(f1, f2), 0.0, 1.0);
       }
       color = (rim * covered + inside * (1.0 - rim.a * covered)) * clamp(0.5 - outside, 0.0, 1.0);
     }`,

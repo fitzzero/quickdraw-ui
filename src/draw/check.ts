@@ -16,7 +16,11 @@ type Paths<B> =
     ? {
         [N in keyof In]:
           | Text<N>
-          | (Broken<In[N]> extends true ? never : `${Text<N>}.${Paths<In[N]>}`);
+          | (Broken<In[N]> extends true
+              ? never
+              : In[N] extends Drawn<"choice">
+                ? `${Text<N>}.Option`
+                : `${Text<N>}.${Paths<In[N]>}`);
       }[keyof In]
     : never;
 /** `box -> address` for everything that points somewhere, and the names and places that can't be. */
@@ -107,7 +111,9 @@ type Filled<B> =
         [N in keyof In]: Broken<In[N]> extends true
           ? never
           :
-              | (In[N] extends Drawn<"field" | "choice" | "toggle" | "part"> ? Text<N> : never)
+              | (In[N] extends Drawn<"field" | "choice" | "toggle" | "tick" | "part">
+                  ? Text<N>
+                  : never)
               | `${Text<N>}.${Filled<In[N]>}`;
       }[keyof In]
     : never;

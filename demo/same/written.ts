@@ -30,8 +30,10 @@ export function* written(
   const page = prepare(tree, screen, skin);
   const cells = [...cellsOf(page)];
   const isInLow = cells.some(isLowRow) && cells.some(isNumbered);
+  const hasTwoShrinking =
+    cells.filter(([cell]) => cell.isBetween === true && cell.shrinks).length > 1;
   // A build only writes pages for letters of the usual size.
-  if ((skin.larger ?? 1) > 1 || isInLow || cells.some(isOdd)) {
+  if ((skin.larger ?? 1) > 1 || isInLow || hasTwoShrinking || cells.some(isOdd)) {
     return;
   }
   // The page before it has said how wide a scroll bar is, and nobody has done that yet when a new one comes.

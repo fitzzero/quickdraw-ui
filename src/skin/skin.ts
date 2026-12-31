@@ -1,7 +1,7 @@
 // How things look. A skin is plain data, one typed object for a whole app. It never says what is
 // there, so a page in another skin is the same page. The twin's CSS and the engine's own layout
 // both read it, so no distance is written down twice.
-import type { Box, Kind } from "#bones/tree";
+import { type Box, isOpenChoice, type Kind } from "#bones/tree";
 import type { Flesh } from "#engine/flesh";
 
 /** 0xRRGGBBAA */
@@ -411,17 +411,66 @@ export interface Seen {
   readonly depth: number;
   readonly isInLow: boolean;
   readonly isInOver: boolean;
+  /** It's one of the options of a choice that lies open on the page. */
+  readonly isOption?: boolean | undefined;
 }
 
 /** The switch of a toggle, and the room between it and the words. */
 export const SWITCH = { wide: 36, high: 20, gap: 8 } as const;
+/** The circle of one out of a few, and the room between it and the words. */
+export const RADIO = { size: 18, dot: 8, gap: 8 } as const;
+/** The square of a tick, and the room between it and the words. */
+export const TICK = { size: 18, round: 4, gap: 8 } as const;
+export type Sign = "radio" | "tick";
 /** The sign at the end of a choice, in the same letters, and the room between its words and that. */
 export const SIGN = { says: "▾", wide: 12, gap: 6 } as const;
 
+const BAR_KEYS = ["pad", "round", "fill", "line", "middle", "on"] as const;
+const BAR_OPTION: Look = { pad: [6, 12], high: 36, round: 7, fill: 0 };
+/** Whether a look dresses the options of an open choice as boxes, such as the pieces of one bar. */
+function isBarOption({ boxes }: Skin, { box, addresses, isOption }: Seen): boolean {
+  if (!isOption || !boxes) {
+    return false;
+  }
+  const own = addresses.map((address) => boxes[address]).filter((one) => one !== undefined);
+  return box.kind === "tick"
+    ? own.some((look) => look.middle === true)
+    : own.some((look) =>
+        BAR_KEYS.some((key) => key in look || (look.more !== undefined && key in look.more)),
+      );
+}
+/** Which sign stands before the words of a box, when it isn't a toggle switch or a dressed bar option. */
+export function signOf(skin: Skin, seen: Seen): Sign | undefined {
+  const { box, holds, isOption } = seen;
+  if (holds) {
+    return undefined;
+  }
+  if (isOption) {
+    return isBarOption(skin, seen) ? undefined : box.kind === "tick" ? "tick" : "radio";
+  }
+  return box.kind === "tick" ? "tick" : undefined;
+}
+
+const fallbackOf = (kinds: Skin["kinds"], kind: Kind | undefined): Look | undefined =>
+  kind === "choice" ? kinds.field : kind === "tick" ? kinds.toggle : undefined;
+const optionLook = (skin: Skin, seen: Seen): Look | undefined =>
+  isBarOption(skin, seen)
+    ? BAR_OPTION
+    : seen.box.kind === "tick"
+      ? (skin.kinds.tick ?? skin.kinds.toggle)
+      : skin.kinds.toggle;
 /** What a kind says. A button that holds others has the room of a row or a column, and its own colors. */
-function looksOfKind({ kinds }: Skin, { box, holds }: Seen): readonly (Look | undefined)[] {
-  // As long as a skin says nothing about a choice, that looks like its fields.
-  const own = box.kind && (kinds[box.kind] ?? (box.kind === "choice" ? kinds.field : undefined));
+function looksOfKind(skin: Skin, seen: Seen): readonly (Look | undefined)[] {
+  const { kinds } = skin;
+  const { box, holds, isOption } = seen;
+  if (isOption) {
+    return [optionLook(skin, seen)];
+  }
+  if (isOpenChoice(box) && !holds) {
+    return [{ fill: 0, gap: box.row ? 10 : 4 }];
+  }
+  // As long as a skin says nothing about a choice, that looks like its fields. And a tick looks like a switch.
+  const own = box.kind && (kinds[box.kind] ?? fallbackOf(kinds, box.kind));
   if (own && (!holds || box.kind === "screen")) {
     return [own];
   }
@@ -443,7 +492,7 @@ function looksOf(skin: Skin, seen: Seen): readonly Look[] {
   const isPressed = box.kind === "button" || box.kind === "link";
   return [
     ...looksOfKind(skin, seen),
-    box.many && skin.many,
+    !seen.isOption && box.many && skin.many,
     box.placed && !holds && skin.placed,
     isInLow && holds && skin.low,
     isBare && { pad: 0, line: 0, fill: 0 },
@@ -475,7 +524,10 @@ export function lookOf(skin: Skin, seen: Seen): Full {
   return (looks[sortOf(skin, seen)] ??= newLook(skin, seen));
 }
 /** Everything that a look depends on beside the kind, as one number. */
-function sortOf({ paper }: Skin, { box, holds, isBare, depth, isInLow, isInOver }: Seen): number {
+function sortOf(
+  { paper }: Skin,
+  { box, holds, isBare, depth, isInLow, isInOver, isOption }: Seen,
+): number {
   const marks =
     bit(holds, 1) +
     bit(box.row, 2) +
@@ -484,8 +536,10 @@ function sortOf({ paper }: Skin, { box, holds, isBare, depth, isInLow, isInOver 
     bit(isInLow, 16) +
     bit(isInOver, 32) +
     bit(isBare, 64) +
-    bit(box.placed, 128);
-  return marks + 256 * Math.min(depth, paper.depths.length);
+    bit(box.placed, 128) +
+    bit(isOpenChoice(box), 256) +
+    bit(isOption, 512);
+  return marks + 1024 * Math.min(depth, paper.depths.length);
 }
 const bit = (is: boolean | undefined, value: number): number => (is ? value : 0);
 /** So thick the edge of a field is at least while something is wrong, and always thicker than at rest. */
@@ -498,15 +552,26 @@ const wrongOf = (
   line: Math.max(WRONG, line + 1),
 });
 /** The room that it takes to draw something beside the words of a box. */
-const besideWords = ({ box: { kind }, holds }: Seen): Pick<Full, "lead" | "tail"> => ({
-  lead: kind === "toggle" && !holds ? SWITCH.wide + SWITCH.gap : 0,
-  tail: kind === "choice" && !holds ? SIGN.wide + SIGN.gap : 0,
-});
+function besideWords(skin: Skin, seen: Seen): Pick<Full, "lead" | "tail"> {
+  const { box, holds, isOption } = seen;
+  const sign = signOf(skin, seen);
+  return {
+    lead:
+      sign === "radio"
+        ? RADIO.size + RADIO.gap
+        : sign === "tick"
+          ? TICK.size + TICK.gap
+          : box.kind === "toggle" && !holds && !isOption
+            ? SWITCH.wide + SWITCH.gap
+            : 0,
+    tail: box.kind === "choice" && !isOpenChoice(box) && !holds ? SIGN.wide + SIGN.gap : 0,
+  };
+}
 function newLook(skin: Skin, seen: Seen): Full {
   const { box, depth } = seen;
   const { ink, depths, mark } = skin.paper;
   // Somebody can choose one of these, and one has to see that. When a skin says nothing about it, it has the color of marked words.
-  const isRow = box.many === true && box.kind === undefined;
+  const isRow = (box.many === true && box.kind === undefined) || isBarOption(skin, seen);
   const looks = looksOf(skin, seen);
   const start = { ...PLAIN, ink, fill: depths[Math.min(depth, depths.length - 1)] ?? 0 };
   const { pad, more: _more, marks: _marks, ...look } = Object.assign(start, ...looks) as Said;
@@ -516,7 +581,7 @@ function newLook(skin: Skin, seen: Seen): Full {
     ...look,
     padY,
     padX,
-    ...besideWords(seen),
+    ...besideWords(skin, seen),
     words: Object.assign({}, skin.words, ...looks.map(({ words }) => words)) as Letters,
     // With larger letters, theirs are as much larger, so nobody has to touch what a look says about them.
     ...(marks.length > 0 && {

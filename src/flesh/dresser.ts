@@ -8,6 +8,7 @@ import type { Rect, Shapes } from "#engine/shape";
 import {
   canGlide,
   canSee,
+  flatOf,
   GROUND,
   groundOf,
   mix,
@@ -18,7 +19,7 @@ import {
   THICK,
 } from "#flesh/numbers";
 import { mixColor } from "#skin/mix";
-import { type Color, type Paper, type Settled, SWITCH } from "#skin/skin";
+import { type Color, type Paper, RADIO, type Settled, SWITCH, TICK } from "#skin/skin";
 
 /** A box and the state that it goes to, or has reached. */
 interface Glide {
@@ -30,6 +31,7 @@ interface Glide {
 }
 /** Quick at first, and slower towards the end. In CSS it's `cubic-bezier(1/3, 2/3, 2/3, 1)`. */
 const ease = (part: number): number => (part >= 1 ? 1 : part * (2 - part));
+const canBeWrong = ({ rows, holds, box }: Cell): boolean => !rows && !holds && isFilled(box.kind);
 
 export class Tailor implements Dresser {
   private readonly ground: Numbers | undefined;
@@ -110,6 +112,39 @@ export class Tailor implements Dresser {
     this.knob(cell, knob, to, all, shapes);
     return ink;
   }
+  sign(part: Part, cell: Cell, outer: Rect, shapes: Shapes): Color {
+    const { at, look, place, sign } = cell;
+    const to = this.stateOf(part, cell);
+    if (!to) {
+      return look.ink;
+    }
+    const round = sign === "radio" ? RADIO.size / 2 : TICK.round;
+    const made = { ...look, line: 1, round };
+    const [all, ink] = this.glide(part, { ...cell, look: made }, to);
+    const { line, wrong, states } = look;
+    const thin = (one: number): number =>
+      line + ((one - 1) * (wrong.line - line)) / (wrong.line - 1);
+    const flat = all.map((one, k) => (k === LINE ? thin(one) : k === THICK ? 0 : one));
+    if (this.isWhole || canSee(flat)) {
+      put(shapes, outer, place, flat);
+    }
+    const given = part.given[at];
+    if (isOn(cell, given)) {
+      const mark = flatOf(
+        isOff(cell, given)
+          ? (states?.off.edge ?? look.off.edge)
+          : (states?.on.edge ?? look.on.edge),
+      );
+      if (sign === "radio") {
+        const inset = (RADIO.size - RADIO.dot) / 2;
+        const dot = { x: outer.x + inset, y: outer.y + inset, wide: RADIO.dot, high: RADIO.dot };
+        shapes.box(dot, { place, fill: mark, round: RADIO.dot / 2 });
+      } else {
+        shapes.box(outer, { place, fill: 0, edge: mark, line: 2, isCheck: true });
+      }
+    }
+    return ink;
+  }
   edge(part: Part, cell: Cell, rect: Rect, shapes: Shapes): void {
     const { look, place } = cell;
     const state = this.stateOf(part, cell);
@@ -150,7 +185,7 @@ export class Tailor implements Dresser {
     }
     // Whatever somebody has chosen stays like that, also under the mouse. And so does what is wrong.
     const isTurned = isOn(cell, part.given[at]);
-    if (isFilled(cell.box.kind) && isWrong(part.given[at])) {
+    if (canBeWrong(cell) && isWrong(part.given[at])) {
       return isTurned ? states.wrongOn : states.wrong;
     }
     if (isTurned) {

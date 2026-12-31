@@ -12,7 +12,7 @@ import {
   choices,
   filledOf,
   isInState,
-  OPTIONS,
+  optionsFor,
   type Picked,
   sample,
   saysOf,
@@ -69,6 +69,7 @@ export class Trial {
   private states = new Map<string, string | undefined>();
   /** What stands in the fields, what is chosen, and how switches are turned. The keys are those that `sample` gives. */
   private typed = new Map<string, string>();
+  private chosen = new Map<string, string | readonly string[] | null>();
   private turned = new Map<string, boolean>();
   /** Boxes with more in them than there is room for, although nobody has drawn them as something that scrolls. */
   private long: ReadonlySet<string> = new Set();
@@ -159,12 +160,7 @@ export class Trial {
       }
     }
     if (own.includes("onChoose")) {
-      Object.assign(values, { value: this.typed.get(at) ?? (first || null), options: OPTIONS });
-      values["onChoose"] = (option: string) => {
-        this.typed.set(at, option);
-        press();
-        this.how.onChange();
-      };
+      this.giveChoice(values, one, at, first, press);
     }
     if (own.includes("onToggle")) {
       values["on"] = this.turned.get(at) ?? box.on === true;
@@ -178,6 +174,33 @@ export class Trial {
       values["onClose"] = () => this.turn(entry.path, false);
     }
     return values;
+  }
+  private giveChoice(
+    values: Values,
+    { box }: Needed,
+    at: string,
+    first: unknown,
+    press: () => void,
+  ): void {
+    const options = optionsFor(box);
+    const stored = this.chosen.get(at);
+    const value = box.several
+      ? Array.isArray(stored)
+        ? stored
+        : Array.isArray(first)
+          ? first
+          : []
+      : stored !== undefined && !Array.isArray(stored)
+        ? stored
+        : typeof first === "string" && first !== ""
+          ? first
+          : null;
+    Object.assign(values, { value, options });
+    values["onChoose"] = (next: string | readonly string[]) => {
+      this.chosen.set(at, next);
+      press();
+      this.how.onChange();
+    };
   }
 
   // --- what a press does
@@ -295,9 +318,10 @@ export class Trial {
       .map(to)
       .filter((one) => entryAt(tree, one))
       .filter((one, k, all) => one !== all[k - 1]);
-    [this.states, this.typed, this.turned] = [
+    [this.states, this.typed, this.chosen, this.turned] = [
       new Map([...this.states].map(([key, is]) => [now(key), is])),
       new Map([...this.typed].map(([key, text]) => [now(key), text])),
+      new Map([...this.chosen].map(([key, pick]) => [now(key), pick])),
       new Map([...this.turned].map(([key, isOn]) => [now(key), isOn])),
     ];
     this.long = new Set([...this.long].map(to));

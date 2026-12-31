@@ -19,25 +19,57 @@ export function fillsAcross(
   const isInRow = around?.along === 0 && box.over === undefined;
   return !around || (isInRow ? box.rest === true : sits[0] === "fill");
 }
+/** What an implicit `Option` box knows about the open choice around it. */
+export interface OptionCell {
+  readonly addresses: readonly string[];
+  readonly group: NonNullable<Cell["group"]>;
+}
+function addressesOf(
+  { tree, paths }: Book,
+  node: Node,
+  option: OptionCell | undefined,
+): readonly string[] {
+  return (
+    option?.addresses ?? [partOf(tree, node.box), node.box].map((one) => paths.get(one) ?? one.name)
+  );
+}
+type TableBoxes = NonNullable<ReturnType<typeof tableKit>["boxes"]>;
+function tableIn(
+  tree: Tree,
+  node: Node,
+  around: Around,
+  place: Cell["sits"],
+): readonly [role: ReturnType<TableBoxes["roleIn"]>, sits: Cell["sits"]] {
+  const role = tableKit().boxes?.roleIn(tree, node, around);
+  return [role, role ? ["fill", place[1]] : place];
+}
 /** One box of the drawing, with all that is known before anything stands in it. */
-export function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cell): Draft {
-  const { tree, skin, paths } = book;
+export function cellOf(
+  book: Book,
+  node: Node,
+  at: number,
+  around: Around,
+  parent?: Cell,
+  option?: OptionCell,
+): Draft {
+  const { tree, skin } = book;
   const [part, box] = [partOf(tree, node.box), node.whole];
   const holds = node.inside.length + node.over.length > 0;
-  const addresses = [part, node.box].map((one) => paths.get(one) ?? one.name);
-  const isPage = !parent && box.kind === "screen";
+  const hasParent = parent !== undefined;
+  const isPage = !hasParent && box.kind === "screen";
   // The first box of a page is always to be seen.
-  const isBare = holds && parent !== undefined && isUndrawn(box);
-  const seen = { box, holds, isBare, addresses, ...around };
-  const isBeside = parent !== undefined && standsBeside(box);
-  const place = isBeside ? sitsBeside(box) : sitsOf(box, holds, around, parent !== undefined);
+  const isBare = holds && hasParent && isUndrawn(box);
+  const addresses = addressesOf(book, node, option);
+  const seen = { box, holds, isBare, addresses, isOption: option !== undefined, ...around };
+  const isBeside = hasParent && standsBeside(box);
+  const place = isBeside ? sitsBeside(box) : sitsOf(box, holds, around, hasParent);
   // In a table, a row is as wide as all of them, and so is a box around some of them.
-  const { boxes } = tableKit();
-  const role = boxes?.roleIn(tree, node, around);
-  const sits = role ? (["fill", place[1]] as const) : place;
+  const [role, sits] = tableIn(tree, node, around, place);
   const isWide = fillsAcross({ box, sits }, parent);
   const up = parent?.at ?? -1;
   const { size, ...looks } = lookAndSize(skin, seen, { ...around, across: sits[0] }, isPage);
+  const { boxes } = tableKit();
+  const inTable = boxes ? boxes.inTable(node, around, role, holds, looks.look) : { box };
   // A row of a table stands beside what scrolls there, and not in its place.
   const isHeld = around.isHeld && role !== "row";
   return {
@@ -47,7 +79,7 @@ export function cellOf(book: Book, node: Node, at: number, around: Around, paren
     up,
     within: -1,
     ...looks,
-    ...(boxes ? boxes.inTable(node, around, role, holds, looks.look) : { box }),
+    ...inTable,
     size: role ? [-1, size[1]] : size,
     along: box.row ? 0 : 1,
     holds,
@@ -64,6 +96,7 @@ export function cellOf(book: Book, node: Node, at: number, around: Around, paren
     place: around.place,
     needed: node.needed,
     scope: node.scope,
+    ...(option && { isOption: true, group: option.group }),
   };
 }
 const isDialogOf = (tree: Tree, part: Box, box: Box, sits: Cell["sits"], parent?: Cell): boolean =>

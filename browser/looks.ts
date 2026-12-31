@@ -90,7 +90,7 @@ export async function openLook(page: Page, asked: Asked, isPlain: boolean): Prom
     // Without the first, whatever glides would have to arrive before a picture. And the ring around the focus always is
     // HTML, so it lies over everything that the engine draws.
     const content =
-      "*,::before,::after{transition:none!important}#app :focus-visible{outline-color:transparent!important}";
+      "*,::before,::after{transition:none!important}#app :focus-visible,#app label:has(>.e:focus-visible){outline-color:transparent!important}";
     await page.addStyleTag({ content });
   }
   await page.evaluate(

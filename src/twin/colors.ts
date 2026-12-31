@@ -6,11 +6,14 @@ import { hasInk } from "#engine/around";
 import {
   canBePressed,
   type Cell,
+  hasCheck,
   hasOffInk,
   isFace,
   isHollow,
   isRolling,
+  isRowList,
   isScroller,
+  isToggle,
   type Page,
 } from "#engine/page";
 import type { Color, Off, Skin } from "#skin/skin";
@@ -38,7 +41,9 @@ export function hands(page: Page): string {
   const drawn = `.qd>canvas:not([hidden])~.b${page.cells[0]?.id} `;
   const marked = [`background:${css(paper.mark)}`];
   return [
-    rule(".qd :focus-visible", [`outline-color:${css(paper.ring)}`]),
+    rule(".qd label:has(>.e:focus-visible),.qd :focus-visible", [
+      `outline-color:${css(paper.ring)}`,
+    ]),
     // Everything in the page gets this from it. In older browsers, each element needs it from a rule. There,
     // Chrome works out a second look for every row when a dialog opens. Whoever knows `base-select` is new.
     rule(".qd::selection", marked),
@@ -102,7 +107,7 @@ export function colors(page: Page): string {
     rule(".qd dialog.o", [`background:${css(paper.shade)}`]),
     ...(hasFaces(page) ? SEEN : []),
     ...[...cellsOf(page)].map(([cell, , { cells }]) =>
-      cell.rows
+      isRowList(cell)
         ? ""
         : colorsOf(cell, page.skin) + inkRule(cell, cells[cell.inkFrom ?? -1], page.skin),
     ),
@@ -114,30 +119,38 @@ const SEEN = [
   ".qd [data-picture=coming] img{opacity:0}",
   `.qd ${SHOWS}{background:none!important}`,
 ];
+const isTurnedBox = (cell: Cell): boolean =>
+  cell.box.kind === "button" || cell.box.kind === "link" || hasCheck(cell);
+
 function colorsOf(cell: Cell, { paper: { names }, flesh }: Skin): string {
-  const { id, look, box, holds } = cell;
+  const { id, look, box } = cell;
   const me = `.b${id}`;
-  if (box.kind === "toggle" && !holds) {
+  if (cell.sign) {
+    return flesh ? flesh.css.sign(me, cell) : signRules(me, cell);
+  }
+  if (isToggle(cell)) {
     return flesh ? flesh.css.toggle(me, cell) : toggleRules(me, cell);
   }
   const name = nameColors(me, cell, names);
   if (flesh && !look.crossed) {
     return flesh.css.box(me, cell) + name;
   }
+  return flatColorsOf(me, cell, name) + (isUsed(box.kind) && !cell.rows ? offRules(me, cell) : "");
+}
+function flatColorsOf(me: string, cell: Cell, name: string): string {
+  const { look } = cell;
   const edge =
     look.line > 0 && look.edge % 256 > 0 ? [`box-shadow:${edgeOf(look.line, look.edge)}`] : [];
-  const fill = fillOf(cell);
   const isApart = isScroller(cell) || isFace(cell);
   return [
     rule(me, [
-      ...fill,
+      ...fillOf(cell),
       ...(isApart ? [] : edge),
       ...(hasInk(cell) ? [`color:${css(look.ink)}`] : []),
     ]),
     isApart ? rule(`${me}::after`, edge) : "",
     name,
-    box.kind === "button" || box.kind === "link" ? turnedRules(me, cell) : pressRule(me, cell),
-    isUsed(box.kind) ? offRules(me, cell) : "",
+    isTurnedBox(cell) ? turnedRules(me, cell) : pressRule(me, cell),
   ].join("");
 }
 /**
@@ -184,8 +197,10 @@ function crossOf(side: string, line: number, color: string): string {
   return `linear-gradient(to top ${side},transparent ${at(-soft)},${color} ${at(-full)},${color} ${at(full)},transparent ${at(soft)})`;
 }
 /** When it's the one that they have chosen, as a selector. */
-const turnedOf = ({ box }: Cell): string =>
-  `[${box.kind === "link" ? "aria-current" : "aria-pressed=true"}]`;
+const turnedOf = (cell: Cell): string =>
+  hasCheck(cell)
+    ? ":has(>.e:checked)"
+    : `[${cell.box.kind === "link" ? "aria-current" : "aria-pressed=true"}]`;
 /** While somebody presses it, and when it's the one that they have chosen. */
 const turnedRules = (me: string, cell: Cell): string => {
   const { look } = cell;
@@ -199,9 +214,19 @@ const turnedRules = (me: string, cell: Cell): string => {
 function offRules(me: string, cell: Cell): string {
   const { box, look } = cell;
   const off = `${me}${offOf(cell)}`;
-  const isField = looksLikeField(box.kind);
+  const isField = looksLikeField(box.kind) && !cell.rows;
+  const hasBoxWrong = isField || (hasCheck(cell) && !cell.sign);
+  const wrongRule = hasBoxWrong
+    ? rule(`${me}${wrongOf(cell)}`, inState(cell, look.wrong)) +
+      (hasCheck(cell)
+        ? rule(
+            `${me}:has(>.e:checked)${wrongOf(cell)}`,
+            inState(cell, { ...look.on, edge: look.wrong.edge, line: look.wrong.line }),
+          )
+        : "")
+    : "";
   return (
-    (isField ? rule(`${me}${wrongOf(cell)}`, inState(cell, look.wrong)) : "") +
+    wrongRule +
     rule(off, inState(cell, look.off)) +
     (isField && hasOffInk(cell) ? rule(hintOf(off, cell), [`color:${css(look.off.ink)}`]) : "")
   );
@@ -225,20 +250,27 @@ const pressRule = (me: string, cell: Cell): string => {
     (isChosen ? rule(`${me}:is(${CHOSEN})`, inState(cell, on)) : "")
   );
 };
-/** A toggle has no box around it, only its switch and its words. */
-function toggleRules(me: string, cell: Cell): string {
-  const { line, fill, edge, ink, pressed, off, wrong } = cell.look;
+/** A toggle or a sign before the words, without a box around all of it. */
+function markRules(me: string, cell: Cell, isSign: boolean): string {
+  const { line, fill, edge, ink, pressed, on, off, wrong } = cell.look;
+  const [checked, offAt] = isSign
+    ? [":has(>.e:checked)", `${me}${offOf(cell)}`]
+    : ["[aria-checked=true]", `${me}:disabled`];
   return [
     rule(me, [`color:${css(ink)}`]),
     rule(`${me}::before`, [`background:${css(fill)}`, `box-shadow:${edgeOf(line, edge)}`]),
-    rule(`${me}::after`, [`background:${css(edge)}`]),
-    rule(`${me}[aria-checked=true]::before`, [`background:${css(pressed)}`]),
-    rule(`${me}${WRONG}::before`, [`box-shadow:${edgeOf(wrong.line, wrong.edge)}`]),
-    rule(`${me}${WRONG}::after`, [`background:${css(wrong.edge)}`]),
-    rule(`${me}:disabled`, [`color:${css(off.ink)}`]),
-    rule(`${me}:disabled::before`, [
-      ...[`background:${css(off.fill)}`, `box-shadow:${edgeOf(line, off.edge)}`],
+    isSign ? "" : rule(`${me}::after`, [`background:${css(edge)}`]),
+    rule(`${me}${checked}::before`, [`background:${css(pressed)}`]),
+    isSign ? rule(`${me}${checked}::after`, [`background:${css(on.edge)}`]) : "",
+    rule(`${me}${wrongOf(cell)}::before`, [`box-shadow:${edgeOf(wrong.line, wrong.edge)}`]),
+    isSign ? "" : rule(`${me}${WRONG}::after`, [`background:${css(wrong.edge)}`]),
+    rule(offAt, [`color:${css(off.ink)}`]),
+    rule(`${offAt}::before`, [
+      `background:${css(off.fill)}`,
+      `box-shadow:${edgeOf(line, off.edge)}`,
     ]),
-    rule(`${me}:disabled::after`, [`background:${css(off.edge)}`]),
+    rule(`${offAt}${isSign ? checked : ""}::after`, [`background:${css(off.edge)}`]),
   ].join("");
 }
+const toggleRules = (me: string, cell: Cell): string => markRules(me, cell, false);
+const signRules = (me: string, cell: Cell): string => markRules(me, cell, true);

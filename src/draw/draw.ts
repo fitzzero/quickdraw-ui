@@ -82,10 +82,15 @@ const WORDS = Object.create(null, {
   example: word((from) => add(from, { example: true })),
   on: word((from) => add(from, { on: true })),
   disabled: word((from) => add(from, { disabled: true })),
+  several: word((from) => add(from, { several: true })),
   for: given((from, field: string) => add(from, { for: field })),
   takes: given((from, takes: Takes) => add(from, { takes })),
-  row: word((from) => hold(from, { row: true })),
-  column: word((from) => hold(from, {})),
+  row: word((from) =>
+    from[SAID].facts.kind === "choice" ? openWay(from, { row: true }) : hold(from, { row: true }),
+  ),
+  column: word((from) =>
+    from[SAID].facts.kind === "choice" ? openWay(from, { column: true }) : hold(from, {}),
+  ),
   wide: given((from, wide: number) => add(from, { wide })),
   high: given((from, high: number) => add(from, { high })),
   lines: given((from, lines: number) => add(from, { lines })),
@@ -145,6 +150,14 @@ function hold(from: Chain, facts: Facts): Chain {
   const { [SAID]: said } = add(from, facts);
   return chain({ ...said, holds: true });
 }
+/** Opens a choice side by side or below each other, without letting boxes stand in it. */
+function openWay(from: Chain, facts: Facts): Chain {
+  const { facts: before } = from[SAID];
+  if (before.row || before.column) {
+    return refused(from, "a box is a row or a column, not both");
+  }
+  return add(from, facts);
+}
 /** Another state that has to hold as well. One from `.states` comes first, so the writer groups by it. */
 function withState(from: Chain, state: string, isOuter = false): Chain {
   const said = from[SAID];
@@ -168,8 +181,14 @@ function chain(said: Said, isStart = false): Chain {
       return linked({ says: what as string, to: to[0] }) as unknown as Chain;
     }
     const isWords = typeof what === "string";
-    const after = isWords ? add(self, { words: what }) : chain({ ...said, inside: what });
-    const why = whyNot(said, isWords, isStart);
+    const isMore = isStart && isWords && said.facts.kind === "choice" && to.length > 0;
+    const allStrings = isMore && to.every((one): one is string => typeof one === "string");
+    const more = allStrings ? { moreWords: to } : {};
+    const after = isWords ? add(self, { words: what, ...more }) : chain({ ...said, inside: what });
+    const why =
+      to.length > 0 && !allStrings
+        ? "only words in quotes can stand here"
+        : whyNot(said, isWords, isStart);
     return why === undefined ? after : refused(after, why);
   };
   const self = Object.assign(next, { [SAID]: said });
@@ -226,6 +245,8 @@ export const field: SaysField = start({ kind: "field" });
 export const choice: SaysChoice = /* @__PURE__ */ withKit(bringChoices, { kind: "choice" });
 /** A switch, to turn something on and off. */
 export const toggle: SaysTurned<"toggle"> = start({ kind: "toggle" });
+/** A switch that looks like a tick, to turn something on and off: `tick("I've read the terms")`. */
+export const tick: SaysTurned<"tick"> = start({ kind: "tick" });
 /** A 3D model. */
 export const model = kind("model");
 

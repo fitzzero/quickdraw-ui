@@ -91,3 +91,26 @@ it("follows a part that repeats another part", () => {
   expect(insideOf(tree, drawer)).toBe(list.inside);
   expect(partOf(tree, list)).toBe(list);
 });
+
+it("finds the implicit Option box inside a choice by full or short address", () => {
+  const booking: Tree = {
+    boxes: [
+      {
+        name: "Booking",
+        kind: "screen",
+        inside: [
+          { name: "Size", kind: "choice", row: true },
+          { name: "Extras", kind: "choice", several: true },
+        ],
+      },
+    ],
+    arrows: [],
+  };
+  expect(find(booking, "Size.Option").path).toBe("Booking.Size.Option");
+  expect(find(booking, "Booking.Size.Option").box.kind).toBe("toggle");
+  expect(find(booking, "Extras.Option").box.kind).toBe("tick");
+  expect(entryAt(booking, "Booking.Size.Option")).toBe(find(booking, "Size.Option"));
+  expect(() => find(booking, "Option")).toThrow(
+    '"Option" fits 2 boxes: Booking.Size.Option, Booking.Extras.Option',
+  );
+});

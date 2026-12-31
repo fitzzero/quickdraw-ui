@@ -18,7 +18,7 @@ import type { Words as Written } from "#engine/marks";
 /** What a box starts with. A "part" repeats another box. */
 type Start = Kind | "box" | "row" | "column" | "table" | "part";
 /** What can be on. */
-type Turning = "button" | "link" | "toggle";
+type Turning = "button" | "link" | "toggle" | "tick";
 /** What shows words. */
 type Speaking = "title" | "text" | "field" | "choice" | Turning;
 
@@ -147,7 +147,7 @@ export interface Worded<K extends Speaking, F extends string, H extends boolean>
 type Chained<K extends Start, F extends string, H extends boolean> = K extends "screen"
   ? Page<F>
   : K extends "choice"
-    ? PlainChoice<F>
+    ? ChoiceChain<F>
     : H extends true
       ? K extends "field"
         ? FieldWith<F>
@@ -165,6 +165,13 @@ type Chained<K extends Start, F extends string, H extends boolean> = K extends "
             : K extends Turning
               ? Control<K, F>
               : Plain<K, F>;
+type ChoiceChain<F extends string> = [Extract<F, "row" | "column">] extends [never]
+  ? [Extract<F, "several">] extends [never]
+    ? PlainChoice<F>
+    : SeveralChoice<F>
+  : [Extract<F, "several">] extends [never]
+    ? OpenChoice<F>
+    : OpenSeveralChoice<F>;
 
 interface Holds<K extends Start, F extends string> {
   /** What is inside, in its order. */
@@ -212,9 +219,23 @@ export interface PlainField<F extends string>
   extends Plain<"field", F>, Usable<"field", F, false>, Typed<F, false> {}
 export interface FieldWith<F extends string>
   extends Holder<"field", F>, Usable<"field", F, true>, Typed<F, true> {}
-/** One out of a list. It holds no boxes, and what there is to choose from comes from code. */
-export interface PlainChoice<F extends string>
+/** One or several out of a list. It holds no boxes, and what there is to choose from comes from code. */
+export interface OpenSeveralChoice<F extends string>
   extends Words<"choice", F, false>, Usable<"choice", F, false> {}
+/** An open choice where one option is chosen, and `several` can still follow. */
+export interface OpenChoice<F extends string> extends OpenSeveralChoice<F> {
+  /** All options lie open on the page, and one can choose any number of them. */
+  readonly several: Next<"choice", F | "several", false>;
+}
+/** An open choice for any number of options, where `row` or `column` can still say which way they go. */
+export interface SeveralChoice<F extends string> extends OpenSeveralChoice<F> {
+  /** All options lie open on the page, side by side. */
+  readonly row: Next<"choice", F | "row", false>;
+  /** All options lie open on the page, below each other. */
+  readonly column: Next<"choice", F | "column", false>;
+}
+/** A choice before `row`, `column` or `several` has opened it on the page. */
+export interface PlainChoice<F extends string> extends OpenChoice<F>, SeveralChoice<F> {}
 /** And for a text, which can be for one of them. */
 export interface PlainText<F extends string> extends Plain<"text", F>, Meant<F, false> {}
 export interface TextWith<F extends string> extends Holder<"text", F>, Meant<F, true> {}
@@ -231,8 +252,11 @@ export interface SaysUsed<K extends Start> extends Says<K>, Usable<K, never, fal
 export interface SaysTurned<K extends Start> extends SaysUsed<K>, Turned<K, never, false> {}
 export interface SaysField extends SaysUsed<"field">, Typed<never, false> {}
 export interface SaysChoice extends PlainChoice<never> {
-  /** What stands there as long as nothing is chosen. Without words here, code gives them. */
-  <const V extends string>(words: V): Next<"choice", "says", false>;
+  /**
+   * What stands there as long as nothing is chosen: `choice("Choose a size")`. Or the example options when all of them lie open on the
+   * page: `choice("Small", "Medium", "Large").row`. Without words here, code gives them.
+   */
+  <const V extends string>(first: V, ...more: readonly string[]): Next<"choice", "says", false>;
 }
 export interface SaysText extends Says<"text">, Meant<never, false> {}
 /** Some of the words that code gives to a text. */

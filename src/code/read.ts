@@ -251,6 +251,27 @@ class Reader {
     const { ts } = this;
     const from = this.chain(node.expression);
     const [first, ...extra] = node.arguments;
+    const isChoiceWords =
+      from[words.SAID].facts.kind === "choice" &&
+      Boolean(first && !ts.isObjectLiteralExpression(first)) &&
+      extra.length > 0;
+    if (isChoiceWords) {
+      const options = node.arguments.map((arg) => {
+        if (ts.isObjectLiteralExpression(arg)) {
+          this.fail(arg, "only words in quotes can stand here");
+          return undefined;
+        }
+        const one = this.value(arg);
+        if (typeof one === "number") {
+          this.fail(arg, "in these brackets stand words in quotes");
+          return undefined;
+        }
+        return one;
+      });
+      return options.includes(undefined)
+        ? from
+        : this.run(node, from, () => (from as unknown as Act)(...options));
+    }
     for (const one of extra) {
       this.fail(one, "only one thing stands in these brackets");
     }

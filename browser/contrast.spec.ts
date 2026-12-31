@@ -8,7 +8,10 @@ import { openPage } from "./pages";
 const edges = (page: Page): Promise<readonly string[]> =>
   page.locator("#app :is(button,input,textarea,.o>*)").evaluateAll((all) =>
     all
-      .filter((one) => one.checkVisibility() && one.getAttribute("role") !== "switch")
+      .filter(
+        (one) =>
+          one.checkVisibility() && one.getAttribute("role") !== "switch" && one.className !== "e",
+      )
       .map((one) => {
         const { outlineStyle, outlineWidth, backgroundImage } = getComputedStyle(one);
         const isSeen = outlineStyle === "solid" && Number.parseFloat(outlineWidth) >= 1;
@@ -42,7 +45,7 @@ test("one sees whether a switch is on, and what nobody can use", async ({ page }
   await page.emulateMedia({ forcedColors: "active" });
   await expect(page.locator("#page canvas")).toBeHidden();
   await goAside(page);
-  const { switches, theme } = await page.evaluate(() => {
+  const { switches, ticks, theme } = await page.evaluate(() => {
     const colorOf = (name: string): string => {
       const probe = document.createElement("i");
       probe.style.color = name;
@@ -62,6 +65,14 @@ test("one sees whether a switch is on, and what nobody can use", async ({ page }
         getComputedStyle(one, "::after").backgroundColor,
         getComputedStyle(one).color,
       ]),
+      ticks: [
+        ...document.querySelectorAll<HTMLLabelElement>("#page label:has(>input[type=checkbox])"),
+      ].map((one) => [
+        one.textContent,
+        getComputedStyle(one, "::before").backgroundColor,
+        getComputedStyle(one, "::after").backgroundColor,
+        getComputedStyle(one).color,
+      ]),
     };
   });
   const { off, on, knob, knobOn, dead } = theme;
@@ -75,4 +86,10 @@ test("one sees whether a switch is on, and what nobody can use", async ({ page }
   const inks = Object.fromEntries(switches.map(([name, , , ink]) => [name, ink]));
   expect([inks["Buzz"], inks["Blink"]]).toEqual([dead, dead]);
   expect([inks["Mute"], inks["Louder at night"]]).not.toContain(dead);
+  const byTick = Object.fromEntries(
+    ticks.map(([name, box, mark, ink]) => [name, [box, mark, ink]]),
+  );
+  expect(byTick["Packed"]?.slice(0, 2)).toEqual([on, knobOn]);
+  expect(byTick["Terms"]?.[0]).toBe(off);
+  expect(byTick["Locked"]).toEqual([on, dead, dead]);
 });

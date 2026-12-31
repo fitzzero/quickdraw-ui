@@ -64,6 +64,7 @@ function sideOf({ own = {}, ...shades }: Shades): Side {
     // There's no color for what is wrong. So its thicker edge is as strong as the words.
     field: { ...open, wrong: { fill: ground, edge: ink, ink } },
     toggle: { ...open, pressed: press.pressed },
+    tick: { ...open, pressed: press.pressed },
   };
   const paper = { ground, board, shade, ink, hint: names, ring: hand, mark: pale(hand) };
   return {

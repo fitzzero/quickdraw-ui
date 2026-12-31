@@ -38,8 +38,8 @@ Every box has a name, and then one of these words. All others follow with a dot,
 | `title("Letters")`, `text("Monday")`                       | Words to read.                                                                                                                              |
 | `button("Write")`, `link("Home")`                          | Something to press. A link leads to another page, and code says to which address.                                                           |
 | `field("Your name")`                                       | [Something to type into](#fields), one line high, or [as many as you say](#fields-with-many-lines). Its words stand there while it's empty. |
-| `choice("Choose a size")`                                  | [One out of a list](#choosing), which code gives. Its words stand there as long as nothing is chosen.                                       |
-| `toggle("Mute")`                                           | A switch. `toggle("Mute").on` is one that is on.                                                                                            |
+| `choice("Choose a size")`                                  | [One or several out of a list](#choosing), which code gives: closed, or open on the page with `.row`, `.column` and `.several`.             |
+| `toggle("Mute")`, `tick("Packed")`                         | A switch, or a small box to check. `toggle("Mute").on` and `tick("Packed").on` are on.                                                      |
 | `picture`                                                  | A photo, a face, an icon. Code says which one, and until then it's a cross.                                                                 |
 | `same("Letters.Head")`                                     | The same part once more, by its address. Whoever changes the part changes it everywhere.                                                    |
 | `model`                                                    | Something solid, in 3D. A page only shows its room so far.                                                                                  |
@@ -48,7 +48,7 @@ Every box has a name, and then one of these words. All others follow with a dot,
 - **Each word goes once with a box.** Only `.onlyIn` and `.to` can come more often.
 - **Words in the brackets are what the page says.** Without any, code gives them: `Name: text`.
 - **What only the app knows is an example,** and that word stands behind the others: `text("Ada").example`, and in the same way `title("Your trips").example` or `link("Lisbon").example`. So you can judge a list on a board, and the compiler asks code for the real names. In a page that runs, nobody ever sees the example.
-- **A button, a link, a field, a choice and a toggle always say something,** because not everybody can see them. If the drawing leaves that open, the compiler asks code for it. Only a field, a choice and a toggle [with a label](#fields) need nothing more.
+- **A button, a link, a field, a choice, a toggle and a tick always say something,** because not everybody can see them. If the drawing leaves that open, the compiler asks code for it. Only a field, a choice, a toggle and a tick [with a label](#fields) need nothing more.
 - **`button("Mine").on`** is the button or the link that somebody has chosen, such as the tab they are on. **`button("Send").disabled`** is there, but nobody can use it.
 - **A button can hold others:** `button.row({ Face: picture, Name: text })`.
 - **For solid things,** there are also `.thick(12)`, `.turned(30, "left")`, `.behind("Letters", 400)` and `.inFrontOf("Letters")`. No page shows them yet.
@@ -61,7 +61,7 @@ Three sentences are the whole rule:
 2. **`.wide(280)` and `.high(64)`** say it in pixels. In a column, no box gets wider than the column. In a row, it keeps its width, also where there is no room for it.
 3. **`.rest`** takes all the room that the others leave. Several of them share it.
 
-**In a row, whatever one reads or uses stands in the middle by itself:** words, a button, a link, a field, a choice, a toggle, and a picture with a height. A box that holds others gets as high as the row, and what is in it begins at the top. One more column puts that into the middle, too: `Column: column.rest({ "Column 2": column.at("left middle")({ ... }) })`.
+**In a row, whatever one reads or uses stands in the middle by itself:** words, a button, a link, a field, a choice, a toggle, a tick, and a picture with a height. A box that holds others gets as high as the row, and what is in it begins at the top. One more column puts that into the middle, too: `Column: column.rest({ "Column 2": column.at("left middle")({ ... }) })`.
 
 <img src="pictures/sizes.webp" width="414" alt="Three rows and a column: one as large as its content, one with a size, one in which the words take the rest, and a column that takes what is left below." />
 
@@ -243,11 +243,13 @@ export default drawing({
 });
 ```
 
-- **What there is to choose from never stands in the drawing,** because only the app knows it: [code gives it](code.md#choices). On a board, in the lab and in "Try", it's "First", "Second" and "Third".
-- **It's always exactly one.** For yes or no, there is a `toggle`.
+- **What there is to choose from comes from code:** [Choices](code.md#choices). On a board, in the lab and in "Try", it's "First", "Second" and "Third", unless the drawing gives example options such as `choice("Small", "Medium", "Large").row`.
+- **With `.row` or `.column`, all answers lie open on the page,** side by side or below each other, so one sees them at once and takes one with a single press. On a wide screen a choice can lie open as `.row`, and on a phone the same `Size` can stay closed without changing a line of code.
+- **With `.several`, one can take any number of them,** or none at all: `Extras: choice("Bag", "Tag").several`. Without `.row`, they stand in a column, each with a tick before its words.
+- **For a single box to check,** such as "I have read the rules" or a row in a list, there is `tick("I've read the rules")`. It works like a `toggle` and takes the same `{ on, onToggle }` from code, with a tick in a square instead of a track and knob.
 - **A label, a hint and a mistake belong to it as to [a field](#fields).**
-- **It's as wide as a field would be there,** and never as wide as the longest of all that is in it. So nothing moves when somebody chooses something else. Words that have no room end before the triangle.
-- **It looks like the fields of [your look](looks.md),** until that says something else about a `choice`.
+- **A closed choice is as wide as a field would be there,** and never as wide as the longest of all that is in it. So nothing moves when somebody chooses something else. Words that have no room end before the triangle.
+- **A closed choice looks like the fields of [your look](looks.md),** until that says something else about a `choice`. An open one draws a circle or a tick before each answer, or [a bar of buttons](looks.md#where-a-look-says-something) when the look dresses `Size.Option`.
 
 What somebody chooses often has a name in a standard already. Then take that as its `id`, and nobody has to translate it, on your server or anywhere else:
 

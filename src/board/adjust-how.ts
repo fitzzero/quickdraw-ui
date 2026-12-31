@@ -6,6 +6,7 @@ import { whyNoRest } from "#bones/resolve";
 import { type Box, isSame, type Lines, mostOf } from "#bones/tree";
 import {
   aboutBox,
+  choiceOrderOf,
   columnOf,
   type Flag,
   isFlagged,
@@ -21,10 +22,29 @@ import { hasContent, type Kid, type Laid, rectOf } from "#board/lay";
 import { size } from "#board/rect";
 
 /** What is in it goes from left to right from now on, or from top to bottom, also when those are the rows of a table. */
+function choiceInOrder(path: string, box: Box, to: Order): readonly Change[] {
+  if (to === "table" || choiceOrderOf(box) === to) {
+    return [];
+  }
+  const draft = new Draft();
+  if (to === "list") {
+    draft.set(path, {}, ["row", "column", "several"]);
+  } else {
+    draft.set(path, { [to]: true }, [to === "row" ? "column" : "row"]);
+  }
+  return draft.changes;
+}
+/** What is in it goes from left to right from now on, or from top to bottom, also when those are the rows of a table. */
 export function inOrder(laid: Laid, path: string, to: Order): readonly Change[] {
   const { cell, box } = thereIn(laid, path) ?? {};
-  const was = box && orderOf(box);
-  if (!cell || !box || was === to) {
+  if (!cell || !box) {
+    return [];
+  }
+  if (box.kind === "choice" && !cell.holds) {
+    return choiceInOrder(path, box, to);
+  }
+  const was = orderOf(box);
+  if (to === "list" || was === to) {
     return [];
   }
   const draft = new Draft();

@@ -209,12 +209,14 @@ function pour(work: Work, part: string, { path: home, box: user }: Entry): void 
 }
 /** What a part says that nobody else can say who repeats it. In another box, it can't be a screen with words. */
 function ownOf(box: Box, home: string): Facts {
-  const { kind, words, example, on, disabled, lines, takes, row } = box;
+  const { kind, words, moreWords, example, on, disabled, lines, takes, row, column, several } = box;
   const isBox = kind === "screen" && home.includes(".");
   const says = {
     ...{ ...(kind && { kind }), ...(words !== undefined && { words }) },
+    ...(moreWords && { moreWords }),
     ...{ ...(example && { example }), ...(on && { on }), ...(disabled && { disabled }) },
     ...{ ...(lines !== undefined && { lines }), ...(takes && { takes }) },
+    ...{ ...(column && { column }), ...(several && { several }) },
   };
   return { ...(!isBox && says), ...(row && { row }) };
 }

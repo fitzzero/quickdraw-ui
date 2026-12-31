@@ -12,7 +12,7 @@ const NAMES = [...TOPS, "Box", "Head", "Row", "Column", "Hint", "List"];
 const OTHERS = [...TOPS, "Page.Box", "Box", "Page.Row.Box", "Home.List", "Nobody"];
 
 /** All of them but the one that has come last. Some boxes get that one by their throw, so all others are still what they were. */
-const FIRST_KINDS = KINDS.filter((kind) => kind !== "choice");
+const FIRST_KINDS = KINDS.filter((kind) => kind !== "choice" && kind !== "tick");
 /** A box with any facts at all, whether they go together or not. */
 function oddBox(dice: Dice, name: string, deep: number): Box {
   const other = (): string => dice.pick(OTHERS);
@@ -21,7 +21,7 @@ function oddBox(dice: Dice, name: string, deep: number): Box {
       0.35,
       (thrown) => {
         const kind = dice.pick(FIRST_KINDS);
-        return { kind: thrown > 0.33 ? "choice" : kind };
+        return { kind: thrown > 0.34 ? "tick" : thrown > 0.33 ? "choice" : kind };
       },
     ],
     [0.25, () => ({ words: dice.pick(["Hello", "", "A long line of words", "x"]) })],
@@ -99,7 +99,7 @@ function fieldWith(dice: Dice, tree: Tree, name: string): readonly Change[] {
   const all = entries(tree);
   const { path: into, parent } = dice.pick(all);
   const thrown = dice.next();
-  const kind = thrown < 0.65 ? "field" : thrown < 0.8 ? "choice" : "toggle";
+  const kind = thrown < 0.65 ? "field" : thrown < 0.8 ? "choice" : thrown < 0.9 ? "toggle" : "tick";
   const field = `${into}.${name}`;
   const text = (says: string, more: Facts = {}): Change => ({
     do: "add",

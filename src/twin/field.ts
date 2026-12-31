@@ -1,6 +1,7 @@
 // What a field says to a browser beside its words, and what the texts say that are for it. A browser does a lot with that by itself:
 // it shows the right keys on a phone, fills in what it knows, and is in the field as soon as somebody presses its label.
 import { aboutTaking, isSecret } from "#bones/takes";
+import { isOpenChoice } from "#bones/tree";
 import { handsOf, isWrong, type Part, typedIn } from "#engine/given";
 import { isLabel, isSpoken, textsFor } from "#engine/heard";
 import { type Cell, type Cells, isRolling } from "#engine/page";
@@ -60,9 +61,15 @@ export function toldBy(part: Part, cell: Cell): Attributes {
   const own = isSpoken(part.words[at]) ? [cell] : [];
   return {
     id: idIn(part, id),
-    // A field has the name of its label by itself. But a switch is a button, and not every browser gives that one.
+    // A field has the name of its label by itself. But a switch is a button, and an open choice is a group.
     "aria-labelledby":
-      box.kind === "toggle" && labels.length > 0 ? idsOf([...labels, ...own]) : undefined,
+      labels.length > 0
+        ? isOpenChoice(box)
+          ? idsOf(labels)
+          : box.kind === "toggle"
+            ? idsOf([...labels, ...own])
+            : undefined
+        : undefined,
     "aria-describedby": idsOf(others),
   };
 }
@@ -73,6 +80,6 @@ export function meantFor(part: Part, cell: Cell): Attributes {
     return {};
   }
   const own = part.list.cells[field] as Cell;
-  const isNow = part.isThere[at] === true && isLabel(cell);
+  const isNow = part.isThere[at] === true && isLabel(cell) && !isOpenChoice(own.box);
   return { id: idIn(part, id), for: isNow ? idIn(part, own.id) : undefined };
 }

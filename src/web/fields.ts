@@ -1,13 +1,13 @@
 // The fields of a page: what stands in them, and how high those get that grow with what somebody writes. Its tables belong to that,
 // because their columns are as wide as what is in them. And so does whatever somebody chooses out of a list.
 import { isSecret } from "#bones/takes";
-import { type Part, typedIn } from "#engine/given";
+import { isOn, type Part, typedIn } from "#engine/given";
 import { choiceKit, tableKit } from "#engine/kits";
 import { highWith } from "#engine/lines";
-import type { Cell } from "#engine/page";
+import { type Cell, hasCheck, isChoice } from "#engine/page";
 import { COMES, GOES } from "#twin/colors";
 import { lying } from "#web/angles";
-import { type FieldElement, unheard } from "#web/focus";
+import { type FieldElement, isField, unheard } from "#web/focus";
 import type { Choices, Tables } from "#web/kits";
 import type { Spot, Twin } from "#web/twin";
 
@@ -25,6 +25,8 @@ export class Fields {
   private readonly twin: Twin;
   /** How many lines stood in each field that grows when the page was laid out last. */
   private readonly lines = new WeakMap<Element, number>();
+  /** What the picture last saw for each tick or option. Checking one radio unchecks its siblings in the DOM before their turn. */
+  private readonly checked = new WeakMap<HTMLInputElement, boolean>();
   /** Those in which something else stands since then. */
   private written: readonly Spot[] = [];
   constructor(twin: Twin) {
@@ -37,15 +39,24 @@ export class Fields {
   /** The element that takes the typing. Some fields have it one step further in. */
   elementAt(part: Part, at: number): FieldElement {
     const element = this.twin.elementAt(part, at);
-    return (element.firstElementChild ?? element) as FieldElement;
+    const isEnd = hasCheck(part.list.cells[at] as Cell);
+    return ((isEnd ? element.lastElementChild : element.firstElementChild) ??
+      element) as FieldElement;
   }
   /**
    * A box has its element from here on. A password never stands in the HTML. So it comes here, unless somebody has typed one already, or a
    * browser has. And what there is to choose from can be too much for the beginning.
    */
-  begin(part: Part, { at, box }: Cell): void {
-    if (box.kind === "choice") {
+  begin(part: Part, cell: Cell): void {
+    const { at, box } = cell;
+    if (isChoice(cell)) {
       this.choices?.begin({ part, at });
+    }
+    if (hasCheck(cell)) {
+      const check = this.elementAt(part, at);
+      if (check instanceof HTMLInputElement) {
+        this.checked.set(check, isOn(cell, part.given[at]));
+      }
     }
     const value = isSecret(box.takes) ? valueOf(part, at) : "";
     if (value !== "" && this.elementAt(part, at).value === "") {
@@ -58,10 +69,17 @@ export class Fields {
     return field !== this.composing && field.value !== valueOf(part, at);
   }
   /** Brings what stands in a field or a choice in line with what code gives. Says whether the picture shows that. */
-  write({ part, at }: Spot): boolean {
-    if (part.list.cells[at]?.box.kind === "choice") {
-      return this.choices?.write({ part, at }) === true;
+  write(spot: Spot): boolean {
+    const cell = spot.part.list.cells[spot.at];
+    if (!cell || cell.rows) {
+      return false;
     }
+    if (isChoice(cell)) {
+      return this.choices?.write(spot) === true;
+    }
+    return hasCheck(cell) ? this.writeCheck(spot, cell) : this.writeField(spot);
+  }
+  private writeField({ part, at }: Spot): boolean {
     const field = this.elementAt(part, at);
     if (this.typed?.part === part && this.typed.at === at) {
       this.typed = undefined;
@@ -84,6 +102,46 @@ export class Fields {
       field.setSelectionRange(cursor, cursor);
     }
     return !isTyping;
+  }
+  private writeCheck(
+    { part, at }: Spot,
+    cell: NonNullable<Spot["part"]["list"]["cells"][number]>,
+  ): boolean {
+    const box = this.elementAt(part, at);
+    const now = isOn(cell, part.given[at]);
+    if (!(box instanceof HTMLInputElement) || unheard.has(box)) {
+      return false;
+    }
+    const was = this.checked.get(box);
+    this.checked.set(box, now);
+    if (box.checked === now && was === now) {
+      return false;
+    }
+    box.checked = now;
+    return was !== now;
+  }
+  /** Restores a tick or every radio in an open choice when code refuses a turn. */
+  syncCheck(spot: Spot, target: Element): void {
+    const home = this.twin.homeOf(spot.part);
+    if (home && target instanceof HTMLInputElement && target.type === "radio") {
+      for (const row of this.twin.rowsAt(home.part, home.at)) {
+        this.write({ part: row, at: 0 });
+      }
+    } else {
+      this.write(spot);
+    }
+  }
+  /** Ticks and options that somebody turned before the script arrived. */
+  earlyChecks(root: HTMLElement): readonly HTMLInputElement[] {
+    if (!this.twin.isTaken) {
+      return [];
+    }
+    return [...root.querySelectorAll<HTMLInputElement>("label>.e")].filter(
+      (box) =>
+        !box.disabled &&
+        box.checked !== box.defaultChecked &&
+        (box.type !== "radio" || box.checked),
+    );
   }
   /** Where somebody has scrolled a long text. With the focus, the field shows that by itself. */
   rolled(target: EventTarget | null): Spot | undefined {
@@ -174,7 +232,12 @@ export class Fields {
   private fitHints(): void {
     const { root, page } = this.twin;
     const { larger = 1 } = page.skin;
-    const all = larger > 1 ? [...root.querySelectorAll<Entry>("input,textarea,select")] : [];
+    const all =
+      larger > 1
+        ? [...root.querySelectorAll<Entry>("input,textarea,select")].filter(
+            (one) => one instanceof HTMLSelectElement || isField(one),
+          )
+        : [];
     if (all.length === 0) {
       return;
     }

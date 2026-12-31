@@ -7,7 +7,7 @@ import { isMarked, type OwnWords } from "#engine/marks";
 import { type Cell, type Cells, isRolling, type Scope, wordsOf } from "#engine/page";
 import type { Rect } from "#engine/shape";
 import type { Color } from "#skin/skin";
-import { isMistake, isUsed, statesOf } from "#bones/tree";
+import { isMistake, isOpenChoice, isUsed, statesOf } from "#bones/tree";
 
 export { isMarked, type MarksKit, type OwnWords, type Stretch } from "#engine/marks";
 /** How far something is from its place, in pixels of the page, and how much one sees of it, from 0 to 1. */
@@ -168,11 +168,17 @@ function isShown(cells: readonly Cell[], given: readonly unknown[], cell: Cell):
   );
 }
 /** Whether code wants it to be there. A list without rows isn't, or it would leave a gap. */
-function isGiven({ rows, up, needed }: Cell, given: unknown): boolean {
+function isGiven({ rows, up, needed, box }: Cell, given: unknown): boolean {
+  if (up < 0) {
+    return true;
+  }
   if (rows) {
+    if (isOpenChoice(box)) {
+      return needed === undefined || choiceKit().options?.hasOptions(given) === true;
+    }
     return isObject(given) && Array.isArray(given["items"]) && given["items"].length > 0;
   }
-  if (up < 0 || needed?.group !== "on top") {
+  if (needed?.group !== "on top") {
     return true;
   }
   return given === undefined ? needed.isOptional : given !== null && given !== false;
@@ -222,9 +228,18 @@ export const holdsMore = ({ marks, isThere }: Part, { at, end, holdsUsed }: Cell
   holdsUsed ||
   marks.some((one, k) => k >= at && k < end && one?.hasLinks === true && isThere[k] === true);
 
-/** What `each` gave to a list. */
-export const rowsOf = ({ given }: Part, { at, rows }: Cell): Each<unknown> | undefined =>
-  rows && isObject(given[at]) ? (given[at] as unknown as Each<unknown>) : undefined;
+/** What `each` gave to a list, or what an open choice gives to its options. */
+export function rowsIn({ rows, box }: Cell, given: unknown): Each<unknown> | undefined {
+  if (!rows) {
+    return undefined;
+  }
+  if (isOpenChoice(box)) {
+    return choiceKit().options?.openRowsOf(box, given);
+  }
+  return isObject(given) ? (given as unknown as Each<unknown>) : undefined;
+}
+export const rowsOf = ({ given }: Part, cell: Cell): Each<unknown> | undefined =>
+  rowsIn(cell, given[cell.at]);
 
 /** What somebody can do with a box, and what it shows about that. `fill` asked for the right ones. */
 export interface Hands {

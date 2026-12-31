@@ -175,7 +175,15 @@ export function asLook({
   const all = (own: Partial<Looks<Look>>): Looks<BoxLook> => {
     const { kinds, ...others } = each(own, wide);
     const toggle = own.kinds?.toggle;
-    return { ...others, kinds: { ...kinds, ...(toggle && { toggle: turned(toggle) }) } };
+    const tick = own.kinds?.tick;
+    return {
+      ...others,
+      kinds: {
+        ...kinds,
+        ...(toggle && { toggle: turned(toggle) }),
+        ...(tick && { tick: turned(tick) }),
+      },
+    };
   };
   // Without the color of the page itself: that's what lies behind it now. And there's no board around it.
   const sheet = ({ ground: _ground, board: _board, depths, ...others }: Paper): LookPaper => ({

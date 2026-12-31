@@ -8,6 +8,7 @@ import {
   row,
   screen,
   text,
+  tick,
   title,
   toggle,
 } from "@fitzzero/quickdraw-ui/draw";
@@ -28,10 +29,19 @@ export default drawing({
       Hint: text("For owners only"),
       Team: field("Team name").rest.disabled,
     }),
-    About: field("A few words about you").lines(4),
+    About: field("A few words about you").lines(2),
     "Size label": text("Shirt size").for("Size"),
     Size: choice("Choose a size"),
     Berth: choice("Choose a berth").disabled,
+    Open: row({
+      Fit: choice("Slim", "Loose").row,
+      Extras: choice("Bag", "Tag").row.several,
+    }),
+    Ticks: row({
+      Packed: tick("Packed").on,
+      Terms: tick("Terms"),
+      Locked: tick("Locked").on.disabled,
+    }),
     Rest: box.rest,
     Menu: row({
       Home: link("Home"),

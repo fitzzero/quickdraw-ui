@@ -7,7 +7,15 @@ import { rectOnPane } from "#board/view";
 import { call, write } from "#board/write";
 import type { Change } from "#bones/act";
 import { entryAt } from "#bones/address";
-import { type Box, isPart, looksLikeField, speaks, type Tree } from "#bones/tree";
+import {
+  type Box,
+  examplesOf,
+  isOpenChoice,
+  isPart,
+  looksLikeField,
+  speaks,
+  type Tree,
+} from "#bones/tree";
 import { changed, Preview } from "#web/board/preview";
 import type { Surface } from "#web/board/surface";
 
@@ -36,8 +44,9 @@ export interface BoxStyle {
 /** What the field begins with for a box, and what it asks for while empty. */
 export function openingOf(box: Box, isName: boolean): readonly [says: string, hint: string] {
   const isSpoken = speaks(box.kind) && !isName;
-  const says = isSpoken ? (box.words ?? "") : isGiven(box) ? "" : box.name;
-  return [says, isSpoken ? "What it says" : box.name];
+  const words = box.kind === "choice" ? examplesOf(box).join("\n") : (box.words ?? "");
+  const says = isSpoken ? words : isGiven(box) ? "" : box.name;
+  return [says, isSpoken ? (isOpenChoice(box) ? "One per line" : "What it says") : box.name];
 }
 
 export class TypedPreview {
@@ -120,7 +129,7 @@ function changesFor(
     return [{ do: "set", box: path, facts: { words: raw } }];
   }
   const changes = write(tree, path, raw);
-  if (raw === raw.trim()) {
+  if (raw === raw.trim() || box.kind === "choice") {
     return changes;
   }
   return changes.length === 0
@@ -175,7 +184,9 @@ export function styleForOver(
   return labelStyle(surface, path, cell, shown, seen);
 }
 const isBoxWords = (cell: Cell, isName: boolean): boolean =>
-  !cell.holds && ((!isName && speaks(cell.box.kind)) || isPart(cell.box.kind));
+  !cell.holds &&
+  !isOpenChoice(cell.box) &&
+  ((!isName && speaks(cell.box.kind)) || isPart(cell.box.kind));
 function arrowStyle(surface: Surface, shown: string, seen: Rect): BoxStyle {
   const line = LEAST * 1.75;
   const letters = { ...surface.looks.skin.words, size: LEAST };

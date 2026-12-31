@@ -11,7 +11,9 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => `${hour}:00`);
 const MEALS = ["Soup", "Cake"];
 
 /** What somebody has typed and chosen for each day. */
-type Plans = Readonly<Record<string, { readonly wish?: string; readonly meal?: string }>>;
+type Plans = Readonly<
+  Record<string, { readonly wish?: string; readonly meal?: string; readonly keep?: boolean }>
+>;
 interface State {
   readonly cooks: readonly string[];
   readonly plans: Plans;
@@ -44,6 +46,10 @@ const days: Page<Shared, "/days", State> = {
           Meal: {
             ...{ value: plans[day]?.meal ?? null, options: MEALS },
             onChoose: (meal: string) => plan(day, { meal }),
+          },
+          Keep: {
+            on: plans[day]?.keep === true,
+            onToggle: (keep: boolean) => plan(day, { keep }),
           },
         }),
         now.plans,

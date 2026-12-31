@@ -4,7 +4,7 @@
 import type { Change } from "#bones/act";
 import { entryAt } from "#bones/address";
 import { cleaned, isUndrawn, wrongName } from "#bones/names";
-import { type Box, speaks, type Tree } from "#bones/tree";
+import { type Box, examplesOf, isOpenChoice, isSame, speaks, type Tree } from "#bones/tree";
 import { isGiven, withoutNumber, wordFor } from "#board/labels";
 
 /** The name that comes nearest to these words. Nothing comes back when nothing of them can stay. */
@@ -19,11 +19,38 @@ export function nameFor(words: string): string | undefined {
   return [name, big].find((one) => wrongName(one) === undefined) ?? `Box ${name}`;
 }
 
+function writeChoice(tree: Tree, box: string, there: Box, words: string): readonly Change[] {
+  const lines = words
+    .split("\n")
+    .map((one) => one.trim())
+    .filter(Boolean);
+  if (isSame(lines, examplesOf(there))) {
+    return [];
+  }
+  const [first, ...moreWords] = lines;
+  if (first === undefined) {
+    return [{ do: "set", box, facts: {}, not: ["words", "moreWords"] }];
+  }
+  const isNamedByWords =
+    moreWords.length === 0 && !isOpenChoice(there) && follows(there) && !there.example;
+  return [
+    {
+      do: "set",
+      box,
+      facts: { words: first, ...(moreWords.length > 0 && { moreWords }) },
+      ...(moreWords.length === 0 && there.moreWords !== undefined && { not: ["moreWords"] }),
+    },
+    ...(isNamedByWords ? call(tree, box, nameFor(first) ?? wordFor(there.kind)) : []),
+  ];
+}
 /** Types what a box says. The changes, or none when it says that already. */
 export function write(tree: Tree, box: string, words: string): readonly Change[] {
   const there = entryAt(tree, box)?.box;
   if (!there || !speaks(there.kind)) {
     return call(tree, box, words);
+  }
+  if (there.kind === "choice") {
+    return writeChoice(tree, box, there, words);
   }
   const says = words.trim();
   if (says === (there.words ?? "")) {

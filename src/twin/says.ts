@@ -4,7 +4,7 @@ import { isUsed, looksLikeField } from "#bones/tree";
 import { faceOf } from "#engine/face";
 import { handsOf, holdsMore, isOff, isOn, type Part } from "#engine/given";
 import { hasLabel, heardName, isMute, isToldInside, isUnit } from "#engine/heard";
-import { canSort, type Cell, isLifted } from "#engine/page";
+import { canSort, type Cell, hasCheck, isLifted } from "#engine/page";
 import { sketchOf } from "#engine/sketch";
 import { tableKit } from "#engine/table-kit";
 import { fieldNow, idIn, meantFor, toldBy, wrongIn } from "#twin/field";
@@ -99,6 +99,9 @@ function usedOf(part: Part, cell: Cell, name: string | undefined): Attributes {
   const { onType, to = "" } = handsOf(given);
   const isTurned = isOn(cell, given);
   const disabled = mark(isOff(cell, given));
+  if (hasCheck(cell)) {
+    return { ...wrongIn(given), disabled };
+  }
   switch (cell.box.kind) {
     case "field":
       return {

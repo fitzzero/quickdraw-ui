@@ -59,14 +59,24 @@ export interface Field extends Faulty {
 }
 /** One of those that somebody can choose. A text or a number is its own words. */
 export type Option = string | number | { readonly id: string | number; readonly says: string };
-/** One out of a list. The device opens that list in its own way. */
+/** One out of a list. Either the device opens that list, or `row` or `column` lays all options open on the page. */
 export interface Choice extends Called, Faulty {
-  /** The chosen one, by its `id`. With `null` nothing is chosen, and one sees the words of the drawing. */
+  /** The chosen one, by its `id`. With `null` nothing is chosen, and a closed choice shows the words of the drawing. */
   readonly value: string | number | null;
   /** All that there is to choose from. It's `undefined` as long as nobody knows, and then nobody can choose. */
   readonly options: readonly Option[] | undefined;
   /** Gets the `id` of the one that somebody has chosen. `null` says that nobody can choose now. */
   readonly onChoose: ((value: never) => void) | null;
+  readonly says?: string;
+}
+/** Any number out of a list, all open on the page. */
+export interface ChoiceSeveral extends Called, Faulty {
+  /** The chosen ones, by their `id`s. With `[]` nothing is chosen. */
+  readonly value: readonly (string | number)[];
+  /** All that there is to choose from. It's `undefined` as long as nobody knows, and then nobody can choose. */
+  readonly options: readonly Option[] | undefined;
+  /** Gets the `id`s of the ones that are chosen now. `null` says that nobody can choose now. */
+  readonly onChoose: ((values: never) => void) | null;
   readonly says?: string;
 }
 export interface Toggle extends Called, Faulty {
@@ -124,7 +134,13 @@ interface Used {
   field: Field;
   choice: Choice;
   toggle: Toggle;
+  tick: Toggle;
 }
+type UsedOf<K extends keyof Used, F> = K extends "choice"
+  ? Has<F, "several"> extends true
+    ? ChoiceSeveral
+    : Choice
+  : Used[K];
 /**
  * The words, when the drawing leaves them to the code. In what one only reads, some of them can stand out. That stands there as
  * `string | Words` and has no name of its own, because the compiler would say that one instead of what somebody can give.
@@ -136,14 +152,14 @@ type Off<F, V> = Has<F, "disabled"> extends true ? Partial<V> : V;
 type Pressed<F> = Has<F, `to ${string}`> extends true ? { onPress: Press } : Nothing;
 /** What a box needs itself, as an object: a state or other boxes can stand beside it. */
 type Own<K, F> = K extends keyof Used
-  ? Off<F, Exclude<Used[K], string | Press>> & Says<F>
+  ? Off<F, Exclude<UsedOf<K, F>, string | Press>> & Says<F>
   : Pressed<F> & (K extends "title" | "text" ? Says<F, string | Words> : Nothing);
 /** The same when nothing stands beside it. Then a single value needs no object. */
 type Alone<K, F> = K extends keyof Used
   ? Has<F, "disabled"> extends true
-    ? Flat<Own<K, F>> | (Has<F, "says"> extends true ? Used[K] : string)
+    ? Flat<Own<K, F>> | (Has<F, "says"> extends true ? UsedOf<K, F> : string)
     : Has<F, "says"> extends true
-      ? Used[K]
+      ? UsedOf<K, F>
       : Flat<Own<K, F>>
   : keyof Own<K, F> extends infer N
     ? [N] extends [never]
@@ -182,15 +198,60 @@ type Labelled<In> = {
         | Labelled<Boxes>
     : never;
 }[keyof In];
-/** Who needs no words from code: a mistake, and whatever has a label. */
+type PlainWord =
+  | "box"
+  | "row"
+  | "column"
+  | "table"
+  | "screen"
+  | "button"
+  | "link"
+  | "text"
+  | "title"
+  | "picture"
+  | "image"
+  | "icon"
+  | "field"
+  | "choice"
+  | "toggle"
+  | "switch"
+  | "tick"
+  | "model";
+type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
+type Digits<S extends string> = S extends `${Digit}${infer R}`
+  ? R extends ""
+    ? true
+    : Digits<R>
+  : false;
+type IsPlainTail<S extends string> = S extends ""
+  ? true
+  : S extends ` ${infer R}`
+    ? Digits<R>
+    : Digits<S>;
+type AfterPlain<S extends string, W extends string = PlainWord> = W extends unknown
+  ? S extends `${W}${infer R}`
+    ? R
+    : never
+  : never;
+type IsPlainName<N extends string> = N extends ""
+  ? true
+  : true extends IsPlainTail<AfterPlain<Lowercase<N>>>
+    ? true
+    : false;
+type IsOpenChoice<K, F> = K extends "choice" ? Has<F, "row" | "column" | "several"> : false;
+/** Who needs no words from code: a mistake, whatever has a label, and an open choice whose name says what it is. */
 type Spoken<D, K, F, N> = K extends "text"
   ? IsMistake<F> extends true
     ? "says"
     : never
-  : K extends "field" | "choice" | "toggle"
+  : K extends "field" | "choice" | "toggle" | "tick"
     ? N extends Labelled<D>
       ? "says"
-      : never
+      : IsOpenChoice<K, F> extends true
+        ? IsPlainName<Text<N>> extends true
+          ? never
+          : "says"
+        : never
     : never;
 
 /** The box at exactly this address. */
@@ -377,14 +438,16 @@ export type Fill<T, A extends string> =
           ? OrEmpty<
               Values<Whole<T>, In> & (Has<F, `over ${string}`> extends true ? Closing : Nothing)
             >
-          : Seen<Whole<T>, B> extends [infer K, infer F, infer In]
-            ? Has<F, "many"> extends true
-              ? Row<Whole<T>, K, F, In>
-              : Has<F, `over ${string}`> extends true
-                ?
-                    | Together<Whole<T>, K, F, In, Closing>
-                    | (Asks<Whole<T>, K, F, In> extends true ? never : true | { onClose: Press })
-                : OrNothing<Together<Whole<T>, K, F, In, Nothing>, NoValues>
+          : Seen<Whole<T>, B> extends [infer K, infer RawF, infer In]
+            ? RawF | Spoken<Whole<T>, K, RawF, Last<A>> extends infer F
+              ? Has<F, "many"> extends true
+                ? Row<Whole<T>, K, F, In>
+                : Has<F, `over ${string}`> extends true
+                  ?
+                      | Together<Whole<T>, K, F, In, Closing>
+                      | (Asks<Whole<T>, K, F, In> extends true ? never : true | { onClose: Press })
+                  : OrNothing<Together<Whole<T>, K, F, In, Nothing>, NoValues>
+              : never
             : never
     : never;
 /** Where nothing is needed, nothing fits. The type `{}` would take any value. */

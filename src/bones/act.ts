@@ -300,33 +300,61 @@ function checkNames(others: readonly Box[], { name, inside = [] }: Box): void {
 }
 /** An empty list says nothing, so a tree never has one. */
 function tidy(box: Box): Box {
-  const { inside = [], near } = box;
-  const next = near?.length === 0 ? withFacts(box, { near: undefined }) : box;
-  return withInside(next, keep(inside.map(tidy), inside));
+  const { inside = [], near, moreWords } = box;
+  const clean =
+    near?.length === 0 || moreWords?.length === 0
+      ? withFacts(box, {
+          ...(near?.length === 0 && { near: undefined }),
+          ...(moreWords?.length === 0 && { moreWords: undefined }),
+        })
+      : box;
+  return withInside(clean, keep(inside.map(tidy), inside));
 }
 /** What a part used again can't say for itself. */
 const OWN = none([
-  ...["kind", "words", "example", "row", "table", "lines", "on", "disabled", "for", "takes"],
+  ...["kind", "words", "moreWords", "example", "row", "column", "several", "table"],
+  ...["lines", "on", "disabled", "for", "takes"],
 ]);
+const OWN_KEYS: readonly (keyof Changed)[] = [
+  "kind",
+  "words",
+  "moreWords",
+  "row",
+  "column",
+  "several",
+  "table",
+];
 /** The box with other facts. An old one that can't stand beside a new one goes. */
 function replace(box: Box, said: Changed): Box {
   const next = withFacts(box, said);
   if (said.same !== undefined) {
     return withFacts(next, { ...OWN, ...said });
   }
-  const isOwn = (said.kind ?? said.words ?? said.row ?? said.table) !== undefined;
+  const isOwn = OWN_KEYS.some((key) => said[key] !== undefined);
   // Without its kind, a box can't say anything any more, and without words there is no example.
   const words = next.kind === undefined ? said.words : next.words;
+  const moreWords = next.kind === "choice" && words !== undefined ? next.moreWords : said.moreWords;
   const example = canBeExample({ ...next, words }) ? next.example : said.example;
   const own = ofKind(next, said);
   // Whatever was wrong was so with the field. When a text is for none any more, that's no state of the box around it.
   const { onlyIn } = own.for === undefined && !("onlyIn" in said) ? forNobody(box) : next;
-  // It's one of the two. The one that was said now counts.
-  const row = said.table ? said.row : next.row;
-  const table = canBeTable(next) && !said.row ? next.table : said.table;
   const same = isOwn ? undefined : next.same;
-  return withFacts(next, { ...own, same, words, example, onlyIn, row, table });
+  return withFacts(next, {
+    ...own,
+    ...orderFacts(next, said),
+    same,
+    words,
+    moreWords,
+    example,
+    onlyIn,
+  });
 }
+const orderFacts = (next: Box, said: Changed): Changed => ({
+  // It's one of the two. The one that was said now counts.
+  row: said.table || said.column ? said.row : next.row,
+  column: next.kind === "choice" && !said.row ? next.column : said.column,
+  table: canBeTable(next) && !said.row ? next.table : said.table,
+});
 /** Only some kinds can be on, or disabled, or have lines, or be for a field. With another kind, that goes, unless a change says it. */
 const ofKind = (next: Box, said: Changed): Changed => ({
   on: canBeOn(next) ? next.on : said.on,
@@ -334,6 +362,7 @@ const ofKind = (next: Box, said: Changed): Changed => ({
   lines: canHaveLines(next) ? next.lines : said.lines,
   takes: canTake(next) ? next.takes : said.takes,
   for: canBeFor(next) ? next.for : said.for,
+  several: next.kind === "choice" ? next.several : said.several,
 });
 const IN_ROW = ["wide", "at"] as const;
 const IN_COLUMN = ["high", "lines", "at"] as const;
@@ -406,7 +435,7 @@ function sayNewArrow(tree: Tree, arrow: Arrow, old: Arrow | undefined): string {
 
 function must(tree: Tree, path: string): Entry {
   const entry = entryAt(tree, path);
-  if (!entry) {
+  if (!entry || entry.parent?.box.kind === "choice") {
     throw new Refused(`no box is called "${path}"`);
   }
   return entry;

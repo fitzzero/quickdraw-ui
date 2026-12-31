@@ -16,6 +16,7 @@ export const KINDS = [
   "field",
   "choice",
   "toggle",
+  "tick",
   "model",
   ...BACK_END,
 ] as const;
@@ -27,12 +28,13 @@ export const isPart = (kind: Kind | undefined): boolean => BACK_END.some((one) =
  */
 export const looksLikeField = (kind: Kind | undefined): boolean =>
   kind === "field" || kind === "choice";
+/** A switch, or one that looks like a tick. */
+export const isSwitch = (kind: Kind | undefined): boolean => kind === "toggle" || kind === "tick";
 /**
  * What somebody fills in, because they type into it, choose something there or turn it. A text can be for that, and something can
  * be wrong with it.
  */
-export const isFilled = (kind: Kind | undefined): boolean =>
-  looksLikeField(kind) || kind === "toggle";
+export const isFilled = (kind: Kind | undefined): boolean => looksLikeField(kind) || isSwitch(kind);
 /** What somebody can use. */
 export const isUsed = (kind: Kind | undefined): boolean =>
   kind === "button" || kind === "link" || isFilled(kind);
@@ -83,6 +85,8 @@ export interface Facts {
   readonly kind?: Kind;
   /** What the screen says. Without them, code gives the words. */
   readonly words?: string;
+  /** The other example options of a choice, after the first one in `words`. */
+  readonly moreWords?: readonly string[];
   /**
    * Those words are only an example, such as a name in a list. One sees them where somebody draws. In a page that runs
    * nobody does, because code gives the real ones.
@@ -95,8 +99,12 @@ export interface Facts {
   readonly for?: string;
   /** What somebody types into this field, such as an email address. A phone shows the keys for it, and a browser can fill it in. */
   readonly takes?: Takes;
-  /** What is inside goes from left to right. Without it, from top to bottom. */
+  /** What is inside goes from left to right. Without it, from top to bottom. On a choice, its options lie open side by side. */
   readonly row?: true;
+  /** On a choice: all options lie open on the page, below each other. */
+  readonly column?: true;
+  /** On a choice: all options lie open on the page, and one can choose any number of them. */
+  readonly several?: true;
   /** All rows in it line up, column by column. The first one that isn't one of many is its head. */
   readonly table?: true;
   readonly wide?: number;
@@ -131,6 +139,17 @@ export interface Facts {
    */
   readonly onlyIn?: string | readonly string[];
 }
+
+/** Whether a choice lies open on the page, instead of opening a list on a press. */
+export const isOpenChoice = (
+  box: Pick<Facts, "kind" | "takes" | "row" | "column" | "several">,
+): boolean => box.kind === "choice" && !box.takes && Boolean(box.row || box.column || box.several);
+/** All words that a box has in the drawing: one for most boxes, or the example options of a choice. */
+export const examplesOf = ({
+  words,
+  moreWords = [],
+}: Pick<Facts, "words" | "moreWords">): readonly string[] =>
+  words === undefined ? moreWords : [words, ...moreWords];
 
 /** All states that a box says. Several are the same list as in the box. */
 export const saidStates = ({

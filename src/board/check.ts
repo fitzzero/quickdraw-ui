@@ -39,6 +39,7 @@ export const MAX_PLACES = 500;
 export const MAX_NOTES = 200;
 export const MAX_DOES = 240;
 export const MAX_NAMED = 50;
+const MAX_OPTIONS = 200;
 const MAX_NOT = 20;
 
 type Keys<T> = Readonly<Record<keyof Required<T>, true>>;
@@ -118,6 +119,12 @@ const FACT_CHECKS: {
       ? undefined
       : `unknown kind "${String(v)}"`,
   words: (v) => checkFreeText("words", v),
+  moreWords: (v) =>
+    !isPlainArray(v) || v.length === 0
+      ? "moreWords must be a non-empty list of option texts"
+      : checkList(v, MAX_OPTIONS, `moreWords can list at most ${MAX_OPTIONS} options`, (one) =>
+          checkFreeText("moreWords", one),
+        ),
   example: (v) => checkTrue("example", v),
   for: (v) => checkAddress("for", v),
   takes: (v) =>
@@ -125,6 +132,8 @@ const FACT_CHECKS: {
       ? undefined
       : `nobody knows what a field takes as "${String(v)}"`,
   row: (v) => checkTrue("row", v),
+  column: (v) => checkTrue("column", v),
+  several: (v) => checkTrue("several", v),
   table: (v) => checkTrue("table", v),
   wide: (v) => checkPositiveSize("wide", v),
   high: (v) => checkPositiveSize("high", v),

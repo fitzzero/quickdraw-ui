@@ -3,7 +3,7 @@
 // way, by the tracks that src/twin/table.ts writes.
 import type { Part } from "#engine/given";
 import { fine, padsOf, sum } from "#engine/laying";
-import type { Cell } from "#engine/page";
+import { type Cell, isRowList } from "#engine/page";
 import { shareOut } from "#engine/shares";
 import { NO_ROWS } from "#engine/table";
 
@@ -36,9 +36,9 @@ export const startOf = ({ column }: Pick<Cell, "column">, counts: Measured["coun
   (column?.nth ?? 0) + sum((column?.lists ?? []).map((list) => counts.get(list) ?? 0));
 /** So many of them it takes itself. */
 export const spanOf = (
-  { rows, id }: Pick<Cell, "rows" | "id">,
+  cell: Pick<Cell, "rows" | "id" | "box">,
   counts: Measured["counts"],
-): number => (rows ? (counts.get(id) ?? 0) : 1);
+): number => (isRowList(cell) ? (counts.get(cell.id) ?? 0) : 1);
 
 /**
  * Which box says how wide a column is. The head counts, also when it says nothing. Only where it has no box, or where there is
@@ -75,7 +75,7 @@ function saidBy(cell: Cell): Says {
 }
 /** So wide a box says that its column is, or -1. Those of a list say it for each of their columns. */
 export function widthBy(cell: Cell): number {
-  const { column, size } = cell.rows?.cells[0] ?? cell;
+  const { column, size } = (isRowList(cell) ? cell.rows?.cells[0] : undefined) ?? cell;
   return column?.wide ?? size[0];
 }
 

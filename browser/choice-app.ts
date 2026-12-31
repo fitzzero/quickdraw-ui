@@ -13,6 +13,7 @@ import {
   row,
   screen,
   text,
+  tick,
 } from "@fitzzero/quickdraw-ui/draw";
 import { change } from "@fitzzero/quickdraw-ui/bones";
 import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
@@ -42,7 +43,33 @@ const Shop = drawing({
       Sort: choice("Sort by"),
       Last: button("Last"),
     }),
-    Sure: column.over("Order").at("middle")({ Role: choice("Role"), Done: button("Done") }),
+    Sure: column.over("Order").at("middle")({
+      Role: choice("Role"),
+      Done: button("Done"),
+    }),
+  }),
+  Cabin: screen({
+    Ask: button("Ask"),
+    "Size label": text("Shirt size").for("Size"),
+    Size: choice("Choose a size"),
+    "Deck label": text("Deck").for("Deck"),
+    Deck: choice("Lower", "Main", "Upper").row,
+    "Deck mistake": text("Pick a deck").for("Deck").onlyIn("wrong"),
+    Extras: choice("Bag", "Tag", "Map").column.several,
+    PackRow: row({
+      "Packed label": text("Pack it").for("Packed"),
+      Packed: tick("Packed"),
+    }),
+    Sure: column.over("Cabin").at("middle")({
+      Seat: choice("Window", "Aisle").row,
+      Confirm: tick("I'm sure"),
+      Done: button("Done"),
+    }),
+  }),
+  "Cabin phone": screen({
+    "Deck label": text("Deck").for("Deck"),
+    Deck: choice("Choose a deck"),
+    Packed: tick("Packed"),
   }),
 });
 /** Somebody has changed the drawing while its page is open. */
@@ -52,7 +79,15 @@ const { tree: Changed } = change(Shop, [
 type Id = string | number;
 export interface State {
   readonly isChanged: boolean;
+  readonly mode: "order" | "cabin" | "phone";
   readonly size: Id | null;
+  readonly deck: Id | null;
+  readonly deckOptions: readonly Option[] | undefined;
+  readonly deckWrong: string | boolean;
+  readonly extras: readonly Id[];
+  readonly packed: boolean;
+  readonly seat: Id | null;
+  readonly confirmed: boolean;
   readonly options: readonly Option[] | undefined;
   /** What code does with what somebody chooses: it takes that, or leaves it as it is, or nobody can choose while a server thinks. */
   readonly does: "take" | "refuse" | "wait" | "forget";
@@ -80,6 +115,13 @@ export const SIZES = [
   { id: "m", says: "Medium" },
   { id: "l", says: "Large" },
 ] as const;
+const DECKS = [
+  { id: "low", says: "Lower" },
+  { id: "main", says: "Main" },
+  { id: "up", says: "Upper" },
+] as const;
+const EXTRA_ITEMS = ["Bag", "Tag", "Map"] as const;
+const SEATS = ["Window", "Aisle"] as const;
 const ROLES = ["Captain", "Cook", "Mate"] as const;
 
 const heard: string[] = [];
@@ -89,7 +131,8 @@ const hear = (what: string): void => {
   heard.push(what);
 };
 /** Whoever writes JSON tells a text from a number. */
-const write = (what: string, id: Id): void => hear(`${what} ${JSON.stringify(id)}`);
+const write = (what: string, id: Id | readonly Id[] | boolean): void =>
+  hear(`${what} ${JSON.stringify(id)}`);
 
 const ShirtRow = (
   who: string,
@@ -107,13 +150,90 @@ const ShirtRow = (
     },
   },
 });
+const cabinSure = (state: State, set: Setter<State>, onClose: () => void) =>
+  state.open === "dialog"
+    ? {
+        Seat: {
+          value: state.seat,
+          options: SEATS,
+          onChoose: (next: Id) => {
+            write("seat", next);
+            set(() => ({ seat: next }));
+          },
+        },
+        Confirm: {
+          on: state.confirmed,
+          onToggle: (on: boolean) => {
+            write("confirm", on);
+            set(() => ({ confirmed: on }));
+          },
+        },
+        Done: onClose,
+        onClose,
+      }
+    : null;
+
+const showCabin = (state: State, set: Setter<State>, chooseSize: (next: Id) => void) => {
+  const { size, deck, deckOptions, deckWrong, extras, packed, options, does } = state;
+  const chooseDeck = (next: Id): void => {
+    write("deck", next);
+    if (does === "take") {
+      set(() => ({ deck: next }));
+    }
+  };
+  const togglePacked = (on: boolean): void => {
+    write("packed", on);
+    if (does === "take") {
+      set(() => ({ packed: on }));
+    }
+  };
+  const onClose = (): void => {
+    hear("closed");
+    set(() => ({ open: null }));
+  };
+  if (state.mode === "phone") {
+    return fill(Shop, "Cabin phone", {
+      Deck: { value: deck, options: deckOptions, onChoose: does === "forget" ? null : chooseDeck },
+      Packed: { on: packed, onToggle: does === "forget" ? null : togglePacked },
+    });
+  }
+  return fill(Shop, "Cabin", {
+    Ask: () => set(() => ({ open: "dialog" })),
+    Size: { value: size, options, onChoose: does === "forget" ? null : chooseSize },
+    Deck: {
+      value: deck,
+      options: deckOptions,
+      wrong: deckWrong,
+      onChoose: does === "forget" ? null : chooseDeck,
+    },
+    Extras: {
+      value: extras,
+      options: EXTRA_ITEMS,
+      onChoose:
+        does === "forget"
+          ? null
+          : (next: readonly Id[]) => {
+              write("extras", next);
+              if (does === "take") {
+                set(() => ({ extras: next }));
+              }
+            },
+    },
+    Packed: { on: packed, onToggle: does === "forget" ? null : togglePacked },
+    Sure: cabinSure(state, set, onClose),
+  });
+};
+
 const order: Screen<State> = {
   start: () => ({
     ...{ size: null, options: SIZES, does: "take", wrong: false, open: null, role: null, name: "" },
-    ...{ color: null, isChanged: false },
+    ...{ color: null, isChanged: false, mode: "order" },
+    ...{ deck: null, deckOptions: DECKS, deckWrong: false, extras: [], packed: false },
+    ...{ seat: null, confirmed: false },
     ...{ shirts: ["Ada", "Ben", "Cleo"], fits: { Cleo: "Wide" }, fittings: ["Slim", "Wide", 46] },
   }),
-  show: ({ size, options, does, wrong, shirts, open, role, color, name, ...more }, set) => {
+  show: (state, set) => {
+    const { size, options, does, wrong, shirts, open, role, color, name } = state;
     const choose = (next: Id): void => {
       write("size", next);
       if (does === "take" || does === "wait") {
@@ -123,6 +243,13 @@ const order: Screen<State> = {
         answers.push(() => set(() => ({ does: "take" })));
       }
     };
+    if (state.mode !== "order") {
+      return showCabin(state, set, choose);
+    }
+    const onClose = (): void => {
+      hear("closed");
+      set(() => ({ open: null }));
+    };
     const roles = (what: string) => ({
       ...{ value: role, options: ROLES },
       onChoose: (next: (typeof ROLES)[number]) => {
@@ -130,11 +257,7 @@ const order: Screen<State> = {
         set(() => ({ role: next }));
       },
     });
-    const onClose = (): void => {
-      hear("closed");
-      set(() => ({ open: null }));
-    };
-    return fill(more.isChanged ? Changed : Shop, "Order", {
+    return fill(state.isChanged ? Changed : Shop, "Order", {
       More: () => set((now) => ({ open: now.open === "menu" ? null : "menu" })),
       Ask: () => set(() => ({ open: "dialog" })),
       Name: {
@@ -143,7 +266,7 @@ const order: Screen<State> = {
         onLeave: () => hear("left"),
       },
       Size: { value: size, options, wrong, onChoose: does === "forget" ? null : choose },
-      Shirt: each(shirts, ShirtRow, { fits: more.fits, fittings: more.fittings, set }),
+      Shirt: each(shirts, ShirtRow, { fits: state.fits, fittings: state.fittings, set }),
       Foot: color === null ? null : "chosen",
       Color: {
         ...{ value: color, options: ["Red", "Blue"] },

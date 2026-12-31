@@ -19,6 +19,7 @@ import {
   service,
   table,
   text,
+  tick,
   title,
   toggle,
 } from "#draw/index";
@@ -316,4 +317,29 @@ it("says what stands there that is no box, such as a link that knows where it le
 it.each(readdirSync("drawings"))("loads drawings/%s", async (file) => {
   const { default: tree } = (await import(resolve("drawings", file))) as { default: Tree };
   expect(entries(tree).length).toBeGreaterThan(5);
+});
+
+it("draws open choices with variadic options, several, and ticks, and refuses row with column", () => {
+  const { boxes } = drawing({
+    Booking: screen({
+      Size: choice("Small", "Medium", "Large").row,
+      Extras: choice("Bag", "Tag").column.several,
+      Packed: tick("Packed").on,
+    }),
+  });
+  expect(boxes[0]?.inside).toEqual([
+    { name: "Size", kind: "choice", words: "Small", moreWords: ["Medium", "Large"], row: true },
+    {
+      name: "Extras",
+      kind: "choice",
+      words: "Bag",
+      moreWords: ["Tag"],
+      column: true,
+      several: true,
+    },
+    { name: "Packed", kind: "tick", words: "Packed", on: true },
+  ]);
+  // @ts-expect-error: a choice is either a row or a column
+  const bad = (): Tree => drawing({ Booking: screen({ Size: choice("S", "M").row.column }) });
+  expect(bad).toThrow("Booking.Size: a box is a row or a column, not both");
 });

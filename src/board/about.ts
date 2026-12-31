@@ -3,7 +3,7 @@
 import { entryAt, nameIn } from "#bones/address";
 import type { Sits, Way } from "#bones/place";
 import { canBeTable } from "#bones/resolve";
-import { type Box, type Near, speaks } from "#bones/tree";
+import { type Box, examplesOf, isOpenChoice, type Near, speaks } from "#bones/tree";
 import {
   canTakeRest,
   columnOf,
@@ -29,9 +29,17 @@ export type Stands = readonly [across: Sits, down: Sits];
 /** What a box can look like, and how one sees it right now. Without a state, one sees what is always there. */
 export type Looks = Pick<Given, "is" | "with" | "states">;
 /** How the boxes in one follow each other. In a table, those are rows, and all of them line up. */
-export type Order = "row" | "column" | "table";
+export type Order = "list" | "row" | "column" | "table";
 /** Something that is so or not. */
-export type Flag = "many" | "rest" | "scrolls" | "from the end" | "over" | "example" | State;
+export type Flag =
+  | "many"
+  | "rest"
+  | "scrolls"
+  | "from the end"
+  | "over"
+  | "several"
+  | "example"
+  | State;
 export interface Flagged {
   readonly flag: Flag;
   /** The word that people read for it, and what that means where the word alone doesn't say so. */
@@ -47,8 +55,11 @@ export interface About {
   readonly kinds: readonly Could[];
   /** Whether it says something, and not only its name. */
   readonly isSpoken: boolean;
-  /** Whether that is only an example. */
-  readonly example: Flagged;
+  /** The words as the editor shows them, and the hint while none stand there. */
+  readonly words: string;
+  readonly wordsHint: string;
+  /** Whether that is only an example. An open choice lists example options by itself. */
+  readonly example: Flagged | undefined;
   /** How what is in it follows each other, and how it could. Nothing can be in some of them. */
   readonly order: Order | undefined;
   readonly orders: readonly Order[];
@@ -90,12 +101,15 @@ export function aboutBox(laid: Laid, path: string): About | undefined {
   const { cell, box } = there;
   const isPage = cell.up < 0;
   const holds = cell.holds || canHold(cell);
-  const order = holds && box.same === undefined ? orderOf(box) : undefined;
+  const [order, orders] = ordersFor(box, holds);
+  const isOpen = isOpenChoice(box);
   return {
     ...{ path, box, kinds: couldBe(laid.tree, path), isSpoken: speaks(box.kind) },
-    example: exampleOf(box),
+    words: box.kind === "choice" ? examplesOf(box).join("\n") : (box.words ?? ""),
+    wordsHint: isOpen ? "One per line" : box.name,
+    example: isOpen || box.moreWords !== undefined ? undefined : exampleOf(box),
     order,
-    orders: order ? ["row", "column", ...(canBeTable(box) ? (["table"] as const) : [])] : [],
+    orders,
     sizes: [sizedIn(laid, there, 0), sizedIn(laid, there, 1)],
     lines: linesIn(laid, there),
     stands: isPage ? undefined : standsNow(there, columnOf(laid, cell) !== undefined),
@@ -107,8 +121,22 @@ export function aboutBox(laid: Laid, path: string): About | undefined {
   };
 }
 
-export const orderOf = ({ row, table }: Pick<Box, "row" | "table">): Order =>
+export const orderOf = ({ row, table }: Pick<Box, "row" | "table">): "row" | "column" | "table" =>
   table ? "table" : row ? "row" : "column";
+export const choiceOrderOf = (box: Box): "list" | "row" | "column" =>
+  box.row ? "row" : isOpenChoice(box) ? "column" : "list";
+function ordersFor(box: Box, holds: boolean): readonly [Order | undefined, readonly Order[]] {
+  if (box.same !== undefined) {
+    return [undefined, []];
+  }
+  if (box.kind === "choice" && !holds) {
+    return [choiceOrderOf(box), ["list", "row", "column"]];
+  }
+  if (!holds) {
+    return [undefined, []];
+  }
+  return [orderOf(box), ["row", "column", ...(canBeTable(box) ? (["table"] as const) : [])]];
+}
 const NO_LOOKS: Looks = { is: undefined, states: [] };
 /** All states of the box around this one. */
 export function statesAround({ page, part }: Laid, path: string): readonly string[] {
@@ -165,6 +193,9 @@ function flagsOf(
         ]
       : []),
     ...(isPage ? [] : [flag("over", "On top")]),
+    ...(!holds && cell.box.kind === "choice"
+      ? [{ ...flag("several", "Several"), means: "More than one can be chosen" }]
+      : []),
     ...statesOf(box).map(({ state, says }) => flag(state, says)),
   ];
 }

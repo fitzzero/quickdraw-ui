@@ -152,6 +152,15 @@ test("one hears and sees what is on, and what is disabled takes neither focus no
       - text: Shirt size
       - combobox "Shirt size"
       - combobox "Choose a berth" [disabled]
+      - radiogroup "Fit":
+        - radio "Slim"
+        - radio "Loose"
+      - group "Extras":
+        - checkbox "Bag"
+        - checkbox "Tag"
+      - checkbox "Packed" [checked]
+      - checkbox "Terms"
+      - checkbox "Locked" [checked] [disabled]
       - link "Home"
       - link "You"
       - link "Shop" [disabled]
@@ -162,9 +171,12 @@ test("one hears and sees what is on, and what is disabled takes neither focus no
   // Safari goes to buttons and links with Tab only for those who have asked it to.
   if (browserName !== "webkit") {
     const met: string[] = [];
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < 13; k++) {
       await page.keyboard.press("Tab");
       const seen = page.locator(":focus").evaluate((one: HTMLElement) => {
+        if (one instanceof HTMLInputElement && (one.type === "radio" || one.type === "checkbox")) {
+          return one.labels?.[0]?.innerText ?? "";
+        }
         const [chosen] = one instanceof HTMLSelectElement ? one.selectedOptions : [];
         return one.getAttribute("placeholder") ?? chosen?.text ?? one.innerText;
       });
@@ -172,14 +184,14 @@ test("one hears and sees what is on, and what is disabled takes neither focus no
     }
     expect(met).toEqual([
       ...["Mine", "Team", "Mute", "Louder at night", "A few words about you", "Choose a size"],
-      ...["Home", "You"],
+      ...["Slim", "Bag", "Tag", "Packed", "Terms", "Home", "You"],
     ]);
     await page.locator(":focus").blur();
   }
   const before = await both(page);
   await expectSame(page, info, before);
   const address = page.url();
-  for (const name of ["Bills", "Buzz", "Blink", "Shop"]) {
+  for (const name of ["Bills", "Buzz", "Blink", "Locked", "Shop"]) {
     await main.getByText(name, { exact: true }).hover({ force: true });
     await page.mouse.down();
     expect((await both(page)).engine.equals(before.engine), name).toBe(true);

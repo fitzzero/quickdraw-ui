@@ -10,7 +10,7 @@ const SAID = {
   long: (words: string): string => `${words} ${words}`,
   short: (words: string): string => words.split(" ").find(isWord) ?? words,
 };
-const TURNED: ReadonlySet<Kind | undefined> = new Set(["button", "link", "toggle"]);
+const TURNED: ReadonlySet<Kind | undefined> = new Set(["button", "link", "toggle", "tick"]);
 
 /** The same drawing, as code could fill it. */
 export function saidIn(tree: Tree, { words, buttons }: Pick<Asked, "words" | "buttons">): Tree {
@@ -18,11 +18,15 @@ export function saidIn(tree: Tree, { words, buttons }: Pick<Asked, "words" | "bu
     return tree;
   }
   const change = (box: Box): Box => {
-    const { kind, inside } = box;
+    const { kind, moreWords, inside } = box;
     const said = box.words ?? box.name;
     return {
       ...without(box, buttons === "off" ? "on" : undefined),
       ...(words !== "drawn" && speaks(kind) && isWord(said) && { words: SAID[words](said) }),
+      ...(words !== "drawn" &&
+        moreWords && {
+          moreWords: moreWords.map((one) => (isWord(one) ? SAID[words](one) : one)),
+        }),
       ...(buttons === "on" && TURNED.has(kind) && { on: true }),
       ...(buttons === "disabled" && isUsed(kind) && { disabled: true }),
       ...(inside && { inside: inside.map(change) }),

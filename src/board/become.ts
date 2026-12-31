@@ -33,7 +33,7 @@ export interface Could {
   readonly isOff: boolean;
 }
 const ON_SCREEN: readonly Kind[] = [
-  ...(["title", "text", "button", "field", "choice", "toggle", "link", "picture"] as const),
+  ...(["title", "text", "button", "field", "choice", "toggle", "tick", "link", "picture"] as const),
 ];
 
 /** What a box could be where it is: something on a screen, a part of a back end, or a page. */

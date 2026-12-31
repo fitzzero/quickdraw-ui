@@ -1,11 +1,21 @@
 // A box with flesh as a row of numbers. Halfway between two of them is one as well, so everything glides by the
 // same few lines: a button under the mouse, and a whole page on its way to another skin.
-import { BOX, CROSSED, DOTTED, MORE, pair, type Rect, SHAPE, type Shapes } from "#engine/shape";
+import {
+  BOX,
+  CHECK,
+  CROSSED,
+  DOTTED,
+  MORE,
+  pair,
+  type Rect,
+  SHAPE,
+  type Shapes,
+} from "#engine/shape";
 import { faded, mixColor, seenOf } from "#skin/mix";
 import type { Behind, Color, Full, Run, Settled, States } from "#skin/skin";
 
 /** Kinds of shapes, beside those of the engine. */
-export const RICH = 5;
+export const RICH = 10;
 /** What a page lies on. */
 export const GROUND = 7;
 /**
@@ -184,7 +194,7 @@ const halves = (word = 0): readonly [number, number] => [
 export const kindOf = ({ words }: Shapes, shape: number): number =>
   ((words[shape * SHAPE + 5] ?? 0) >>> 16) & 15;
 export const isBox = (kind: number): boolean =>
-  kind === RICH || kind === GROUND || kind === BOX || kind === CROSSED;
+  kind === RICH || kind === GROUND || kind === BOX || kind === CROSSED || kind === CHECK;
 /** It belongs to the shape beside it, and says nothing by itself. */
 export const isBeside = (kind: number): boolean => [MORE, SHADE, WET].includes(kind);
 /** A shadow or light. */
@@ -204,7 +214,7 @@ export function read(shapes: Shapes, shape: number): Numbers {
   const [round, line] = halves(words[at + 6]);
   const [fill = 0, edge = 0] = words.subarray(at + 7, at + 9);
   const kind = kindOf(shapes, shape);
-  if (kind === BOX || kind === CROSSED) {
+  if (kind === BOX || kind === CROSSED || kind === CHECK) {
     return [fill, fill, fill, edge, edge, edge, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, line, round, 0];
   }
   const [via = 0, to = 0, edgeVia = 0, edgeTo = 0] = words.subarray(at + SHAPE, at + SHAPE + 4);

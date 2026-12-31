@@ -124,11 +124,11 @@ Mill
       .map(({ says, isOn, isOff }) => (isOn ? `(${says})` : isOff ? `-${says}` : says))
       .join(" ");
   expect(offers("Home.Card.Photo")).toBe(
-    "Box Title Text Button Field Choice Switch Link (Picture)",
+    "Box Title Text Button Field Choice Switch Tick Link (Picture)",
   );
   // With others in it, it can't say anything itself.
   expect(offers("Home.Card")).toBe(
-    "(Box) -Title -Text -Button -Field -Choice -Switch -Link Picture",
+    "(Box) -Title -Text -Button -Field -Choice -Switch -Tick -Link Picture",
   );
   expect(offers("Home")).toBe("(Screen) Box Service Database Files Queue Job External");
   expect(offers("Gate.Store")).toBe("Box Service (Database) Files Queue Job External");

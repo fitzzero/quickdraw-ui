@@ -33,7 +33,7 @@ import {
   sum,
   takesRest,
 } from "#engine/laying";
-import { type Cell, isHollow, isLifted, leastOf, showsWords } from "#engine/page";
+import { type Cell, isHollow, isLifted, isRowList, leastOf, showsWords } from "#engine/page";
 import { further, linesIn } from "#engine/row";
 import type { Ruler } from "#engine/ruler";
 import { shareOut, shrinkTo } from "#engine/shares";
@@ -72,13 +72,13 @@ function inColumns(
     void found.set(nth, [...(found.get(nth) ?? []), kid]);
   for (const [k, kid] of kids.entries()) {
     // In a list, each of its rows has a column.
-    add(cell.rows ? k : startOf(kid.cell, counts), kid);
+    add(isRowList(cell) ? k : startOf(kid.cell, counts), kid);
   }
   return found;
 }
 /** Whether what is in a box stands in the columns of a table: in a row, or in a list there. */
-export const isInColumns = ({ lined, rows, column }: Cell): boolean =>
-  lined !== undefined || (rows !== undefined && column !== undefined);
+export const isInColumns = (cell: Cell): boolean =>
+  cell.lined !== undefined || (isRowList(cell) && cell.column !== undefined);
 
 /** Where a box begins in its row, and how much room it has there. */
 type Seat = readonly [kid: Node, left: number, room: number];
@@ -245,7 +245,7 @@ export class Widths {
   private measure(rows: readonly Node[]): Measured {
     const counts = new Map<number, number>();
     for (const { cell, kids } of rows.flatMap((row) => row.kids)) {
-      if (cell.rows) {
+      if (isRowList(cell)) {
         counts.set(cell.id, Math.max(counts.get(cell.id) ?? 0, kids.length));
       }
     }
@@ -260,7 +260,7 @@ export class Widths {
     for (const { cell, kids: all } of rows) {
       for (const [nth, kids] of inColumns({ cell, kids: all }, { counts })) {
         const [first] = kids;
-        if (first?.cell.rows) {
+        if (first && isRowList(first.cell)) {
           first.kids.forEach((kid, k) => add(cell, nth + k, [kid]));
         } else {
           add(cell, nth, kids);
@@ -309,7 +309,7 @@ export class Widths {
     const { cell } = node;
     const { columns = NO_COLUMNS } = this;
     const { wide, left, counts } = columns;
-    const first = cell.rows ? startOf(cell, counts) : 0;
+    const first = isRowList(cell) ? startOf(cell, counts) : 0;
     for (const [nth, kids] of inColumns(node, columns)) {
       const [kid] = kids;
       const start = (left[first + nth] ?? 0) - (left[first] ?? 0);

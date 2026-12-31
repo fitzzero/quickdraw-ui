@@ -1,10 +1,12 @@
 // What code has to give to a drawing, for running code. The types in draw/needs.ts say the same
 // to the compiler, and a test holds the two together.
 import { find, whole } from "#bones/address";
+import { isPlainName } from "#bones/names";
 import {
   type Box,
   type Entry,
   isMistake,
+  isOpenChoice,
   type Kind,
   speaks,
   statesOf,
@@ -123,7 +125,10 @@ function alone(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
     entry,
     box,
     // An arrow from a whole screen is no press. But a small one inside another page can be pressed.
-    own: entry.box.kind === "screen" ? [] : ownOf(box, isStart, hasText(tree, entry)),
+    own:
+      entry.box.kind === "screen"
+        ? []
+        : ownOf(whole(tree, entry.box), isStart, hasText(tree, entry)),
     ...(textsIn(tree).wrong.has(entry.path) && { canBeWrong: true as const }),
     states: [...states],
     isMaybe,
@@ -153,15 +158,18 @@ const USED: Readonly<Partial<Record<Kind, readonly Own[]>>> = {
   field: ["value", "onType"],
   choice: ["value", "options", "onChoose"],
   toggle: ["on", "onToggle"],
+  tick: ["on", "onToggle"],
 };
 /**
  * Any other box can be pressed when an arrow starts from it. Words that aren't drawn come from code, and so do those that
  * are only an example. What is wrong with a field, code says there. And one that has a text says what it's for by that.
  */
 function ownOf(box: Box, isStart: boolean, hasLabel: boolean): readonly Own[] {
-  const { kind, words, example, disabled } = box;
+  const { name, kind, words, example, disabled } = box;
   const own = disabled ? [] : ((kind && USED[kind]) ?? (isStart ? ["onPress"] : []));
-  const isSaid = (words !== undefined && !example) || hasLabel || isMistake(box);
+  const isNamedOpenChoice = isOpenChoice(box) && !isPlainName(name);
+  const isSaid =
+    (words !== undefined && !example) || hasLabel || isMistake(box) || isNamedOpenChoice;
   return speaks(kind) && !isSaid ? [...own, "says"] : own;
 }
 /**
