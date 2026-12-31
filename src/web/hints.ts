@@ -37,7 +37,6 @@ export class Hints {
    */
   fit(): void {
     const { root, page } = this.twin;
-    this.picked.come();
     const all =
       (page.skin.larger ?? 1) > 1
         ? [...root.querySelectorAll<Entry>("input,textarea,select")].filter(

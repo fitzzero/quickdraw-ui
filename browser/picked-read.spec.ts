@@ -89,7 +89,13 @@ always("on paper, each row of a long list says its day", async (page) => {
   expect(read).toEqual(guests.map(() => "March 12, 2027"));
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await expect.poll(() => days.count()).toBeLessThanOrEqual(200);
-  await expectRead(days.first(), "March 12, 2027");
+  // And so does each one to which somebody scrolls.
+  await page.locator(".v").evaluate((view) => {
+    view.scrollTop = view.scrollHeight;
+  });
+  await expect(page.getByText("Guest 1099", { exact: true })).toBeVisible();
+  await expectRead(days.last(), "March 12, 2027");
+  await expect(days.last()).toHaveAttribute("type", "date");
 });
 
 always("code can ask for something else meanwhile", async (page) => {

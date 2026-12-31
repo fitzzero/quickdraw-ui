@@ -42,6 +42,7 @@ const Page = drawing({
 /** Somebody has changed the drawing while its page is open. */
 const { tree: Changed } = change(Page, [
   { do: "set", box: "Trip.Start", facts: { high: 60 } },
+  { do: "set", box: "Trip.Guests.Guest.Comes", facts: { takes: "time" } },
 ]) as unknown as { readonly tree: typeof Page };
 export type Name = "start" | "born" | "at" | "ink" | "name" | "until";
 export interface State extends Readonly<Record<Name, string>> {

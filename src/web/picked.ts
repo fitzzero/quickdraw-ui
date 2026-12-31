@@ -27,7 +27,7 @@ export class Picked {
   private seen = new WeakMap<Element, string>();
   /** What each of them is for a browser. */
   private readonly kinds = new WeakMap<Element, Picks>();
-  /** These have just come. As a page that runs writes them, they are only fields for words, and so are those that wait. */
+  /** These have just come, and are only fields for words yet. So are those that wait. */
   private readonly bare: HTMLInputElement[] = [];
   private readonly waiting = new Waiting<HTMLInputElement>((field) => this.complete(field));
   /** So many have come lately, and when the last of them did. */
@@ -41,10 +41,12 @@ export class Picked {
     this.all.add(field);
     this.anew.add(field);
     this.kinds.set(field, picks);
-    if (isShown) {
-      this.bare.push(field);
-    } else {
+    if (!isShown) {
       this.complete(field);
+    } else if (isBare(field)) {
+      // Whatever code gives, a field for words takes it. But what is no day counts as nothing.
+      field.value = takenFor(picks, field.value);
+      this.bare.push(field);
     }
   }
   /**
@@ -52,8 +54,7 @@ export class Picked {
    * longer than for all else in a row. So where many come at once, they wait for it. One reads the same on them meanwhile.
    */
   come(): void {
-    // A build has written what they are, and so it is with a color.
-    const all = this.bare.splice(0).filter(isBare);
+    const all = this.bare.splice(0);
     if (all.length === 0) {
       return;
     }
@@ -62,7 +63,6 @@ export class Picked {
     this.lately = { many: (now - last < SOON ? many : 0) + all.length, last: now };
     for (const field of all) {
       if (this.lately.many > MANY) {
-        field.value = takenFor(this.kinds.get(field) as Picks, field.value);
         this.waiting.add(field);
       } else {
         this.complete(field);
@@ -160,7 +160,7 @@ export class Picked {
   }
 }
 
-/** Whether it's only a field for words yet. */
+/** Whether it's only a field for words yet. A build has written what each one is, and with a color, the page that runs does so, too. */
 const isBare = (field: Element): boolean => !field.hasAttribute("type");
 /** What lies on its element, and whether that's the hint. */
 export const readOn = (field: Element): HTMLElement => field.nextElementSibling as HTMLElement;
