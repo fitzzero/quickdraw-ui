@@ -23,6 +23,7 @@ The program's words and answers stand in [docs/develop.md](../../docs/develop.md
 ## Several pages
 
 - **Nothing in `src/web/pages` asks a browser before `play`.** So a build can ask an app which pages it has, and what each of them shows at first. `src/web/pages/pages.test.ts` runs in Node.
+- **What a device keeps of what all pages share, only `src/web/pages/device.ts` and `src/web/first.ts` read,** under `quickdraw-ui:<scope>:<name>`. Choosing what `start` gives anyway removes the entry, and `localStorage` is always behind `typeof document !== "undefined"` and `try` for Node 22 and strict browsers. What a build explores of `keeps` and `here.isDark` stands in `src/web/pages/choices.ts`, which only `ahead.ts` imports so no browser downloads it.
 - **What the browser keeps of the way through an app, only `src/web/pages/kept.ts` writes,** and for a board that fills the window, `src/web/board/back.ts`. Both leave alone what others have put into `history.state`, because one can lie above the other. Only another page takes nothing of that along, or a board would think that it still lies over all of it. And a tab outlives an update of the app, so another version may have written what stands there: `keptNow` only takes what is sound.
 - **An address only follows what somebody does once they rest,** because a browser takes only so many: Safari throws then, and Chrome says nothing. And while a page goes, only the place is written, at `beforeunload` as well, and never another address. With one, Chrome and Safari forget the whole entry on a reload.
 - **Whoever adds a way to get to a page, or away from it, adds it to `browser/going-walk.ts`,** which goes through an app at random. `browser/going.spec.ts` and the six beside it hold all of this.
@@ -30,7 +31,7 @@ The program's words and answers stand in [docs/develop.md](../../docs/develop.md
 
 ## While somebody develops
 
-- **`src/web/pages/develops.ts` stands in the place of `src/web/pages/code-of.ts` then** (`#code-of` in `package.json`), and a finished app has nothing of it. A page stays the same one while its code changes. So whoever gives a page one more word (`Page` in `src/web/pages/page.ts`) says in `src/web/pages/develops.ts` what new code does with it.
+- **`src/web/pages/develops.ts` stands in the place of `src/web/pages/code-of.ts` then** (`#code-of` in `package.json`), and a finished app has nothing of it. A page stays the same one while its code changes, and a lazy look loader (`lookCodeOf`) is re-imported inside `renew` so `changes.ts` sees it in `used` and sweeps the new look across the open page instead of reloading. So whoever gives a page one more word (`Page` in `src/web/pages/page.ts`) says in `src/web/pages/develops.ts` what new code does with it.
 - **`src/web/develop/changes.ts` knows no page,** and imports nothing but types and `src/web/develop/made.ts`. It also has to work when the app's own code doesn't run.
 - **Each file of an app keeps its name until something in it is another one** (`src/node/bundles.ts`). A page only takes in what has a new name. So nothing that changes by itself, such as a time or a number that counts, gets into one of them.
 - **What a finished page can't do, one can't do with `dev` either:** the policy is the same, and a contract has no schemas (`src/node/core.ts`). Otherwise somebody only hears of that after a release.

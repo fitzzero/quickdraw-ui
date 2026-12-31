@@ -68,8 +68,10 @@ export class Sheets {
     this.color(true);
     this.root.querySelector(THERE)?.setAttribute(MADE, madeBy(page));
   }
-  private find(what: string): NodeListOf<HTMLStyleElement> {
-    return this.home.querySelectorAll<HTMLStyleElement>(`style[${what}]`);
+  private find(what: string): NodeListOf<HTMLStyleElement | HTMLLinkElement> {
+    return this.home.querySelectorAll<HTMLStyleElement | HTMLLinkElement>(
+      `:is(style,link)[${what}]`,
+    );
   }
   /** Writes the sheets for a page, unless they're there. They hold both sides of the skin. */
   open({ drawing, screen }: Filled, skin: Skin): void {

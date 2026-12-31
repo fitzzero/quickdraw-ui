@@ -3,7 +3,7 @@
 import { join, resolve } from "node:path";
 import { Bundles, type Made as Bundled, nameFor, withLately } from "#node/bundles";
 import { type Esbuild, type Given, KNOWN, lineFor, MAIN, type Values } from "#node/esbuild";
-import { environmentIn, findIn, type Found, PLACES, valuesOf } from "#node/found";
+import { appNameIn, environmentIn, findIn, type Found, PLACES, valuesOf } from "#node/found";
 import { askedIn, guarded, htmlOf, withFirst } from "#node/html";
 import { withoutEnding } from "#node/lists";
 import { isHalfWritten, Live } from "#node/live";
@@ -145,8 +145,10 @@ export class AppNow {
     const { last, mistake, saved } = this.live;
     const isThere = last?.found.documents.some(({ entry }) => entry === of) === true;
     const document = isThere ? of : "";
+    const app = appNameIn(this.about.folder);
     const about = {
       ...{ of: document, root: last ? nameFor(htmlNow(document, last)) : "" },
+      ...(app !== undefined && { app }),
       later: Object.fromEntries(last?.own.at ?? []),
       ...(mistake !== undefined && { mistake }),
     };

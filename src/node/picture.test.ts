@@ -1,7 +1,8 @@
 // Where the first picture of a page goes in its HTML, and in that of somebody's own app.
 import { expect, it } from "vitest";
 import { ITSELF } from "#node/finished";
-import { saidOf, withPicture } from "#node/picture";
+import { compileChoices, saidOf, withPicture } from "#node/picture";
+import type { Outputs } from "#node/outputs";
 import type { OnePage } from "#node/ways";
 import { FIRST_ID } from "#web/early";
 
@@ -102,4 +103,71 @@ it("the page for all other addresses knows those of the app", () => {
     ways: ["/", "/dish/[id]"],
     windows: [[0, {}]],
   });
+});
+it("compiles content-hashed choice deltas and indexes them by window without leaking <script>", () => {
+  const empty = new Uint8Array();
+  const outputs: Outputs = new Map([
+    ["/assets/main-1.js", { contents: empty, begins: undefined, now: [], later: [] }],
+    [
+      "/assets/evening-1.js",
+      { contents: empty, begins: "src/evening.ts", now: ["/assets/shared-1.js"], later: [] },
+    ],
+    ["/assets/shared-1.js", { contents: empty, begins: undefined, now: [], later: [] }],
+  ]);
+  const at = new Map([["src/evening.ts", "/assets/evening-1.js"]]);
+  const extra = new Map<string, string>();
+  const { compiled, extraTexts } = compileChoices(
+    {
+      keeps: { look: ["evening"], language: ["de"] },
+      looks: [
+        {
+          when: { look: "evening" },
+          widths: [0, 900],
+          ground: ["#15101e", "#15101e", "dark"],
+          lookFile: "src/evening.ts",
+          fonts: [["Inter", "/assets/inter-1.woff2"]],
+          look: "L2",
+          sheets: [{ wide: 0, sizeCss: ".s{}", colorCss: ".c{}" }],
+        },
+      ],
+      bodies: [
+        {
+          when: { language: "de" },
+          widths: [0, 900],
+          title: "Gerichte </script>",
+          windows: [{ wide: 0, title: "Gerichte </script>", body: "<main>[id]</main>", views: {} }],
+        },
+      ],
+    },
+    [0, 900],
+    "dinner",
+    outputs,
+    at,
+    ["/assets/main-1.js"],
+    extra,
+  );
+  expect([...extra.keys()].sort()).toEqual([
+    expect.stringMatching(/^assets\/colors-\w+\.css$/),
+    expect.stringMatching(/^assets\/first-\w+\.json$/),
+    expect.stringMatching(/^assets\/look-\w+\.css$/),
+  ]);
+  const tag = saidOf(
+    page("/dish/[id]", [phone, desk], "Dish"),
+    ["/", "/dish/[id]"],
+    compiled,
+    extraTexts,
+  );
+  expect(tag).not.toContain("</script><");
+  const parsed = JSON.parse(tag.replace(/^<script[^>]*>|<\/script>$/g, "")) as {
+    app: string;
+    lacks: boolean;
+    files: string[];
+    looks: unknown[];
+    bodies: unknown[];
+  };
+  expect([parsed.app, parsed.lacks]).toEqual(["dinner", true]);
+  expect(parsed.files).toEqual(
+    expect.arrayContaining(["evening-1.js", "shared-1.js", "inter-1.woff2"]),
+  );
+  expect([parsed.looks.length, parsed.bodies.length]).toEqual([1, 1]);
 });

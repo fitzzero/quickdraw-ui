@@ -20,6 +20,7 @@ import {
 } from "#draw/index";
 import { type Cells, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
+import { asLook, dress } from "#flesh/dress";
 import { inDark, inLight, type Skin } from "#skin/skin";
 import { css } from "#twin/color";
 import { choices, type Picked, sample } from "#twin/sample";
@@ -438,4 +439,23 @@ it("says of what code draws whether a finger is for it, or goes through it to wh
   const through = body.match(/<[^>]*data-through[^>]*>/g) ?? [];
   expect([through.length, through[0]]).toEqual([1, expect.stringContaining("The rain")]);
   expect(head).toContain(".o>:not([data-through])");
+});
+
+it("carries the files of a look's letters through dress and asLook, and writes @font-face rules ahead of sizes", () => {
+  const fonts = { Inter: "/assets/inter-1.woff2", Serif: "/assets/serif-1.otf?v=1" };
+  const look = dress(chats, {
+    ...asLook(bones),
+    words: { ...bones.words, font: "Inter, sans-serif" },
+    fonts,
+  });
+  expect(look.fonts).toEqual(fonts);
+  expect(asLook(look).fonts).toEqual(fonts);
+  const { head, sheets } = write(said(), look);
+  const expectedInter =
+    '@font-face{font-family:"Inter";src:url("/assets/inter-1.woff2") format("woff2");font-weight:1 1000;font-display:block}';
+  const expectedSerif =
+    '@font-face{font-family:"Serif";src:url("/assets/serif-1.otf?v=1") format("opentype");font-weight:1 1000;font-display:block}';
+  expect(sheets[0]?.rules.startsWith(`${expectedInter}\n${expectedSerif}\n`)).toBe(true);
+  expect(sheets.slice(1).some(({ rules }) => rules.includes("@font-face"))).toBe(false);
+  expect(head).toContain(expectedInter);
 });

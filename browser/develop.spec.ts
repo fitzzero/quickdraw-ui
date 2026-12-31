@@ -378,3 +378,59 @@ test("all of it works below a strict policy, and the console stays empty", async
   await allIsThere(reader, DRAFT, "Ada is here");
   expect([reader.loads, reader.mistakes, reader.told]).toEqual([1, [], []]);
 });
+test("a look in a file of its own sweeps into the open page without reloading, and keeps the old one on a mistake", async ({
+  copy,
+  reader,
+}) => {
+  const { page } = reader;
+  copy.write(
+    "src/evening.ts",
+    `import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
+import { bones, inDark, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import Drawing from "./drawing";
+const start = asLook(withoutNames(inDark(bones)));
+export default dress(Drawing, {
+  ...start,
+  name: "Evening",
+  behind: { fill: 0x15101eff },
+});
+`,
+  );
+  copy.save(
+    APP,
+    "skin: ({ isNight }: Shared) => (isNight ? night : day),",
+    `skin: () => () => import("./evening"),`,
+  );
+  await expect.poll(async () => (await copy.made()).saved).toContain("src/app.ts");
+
+  await inTheMiddle(reader, copy.site);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.style.background))
+    .toContain("rgb(21, 16, 30)");
+  reader.loads = 0;
+
+  copy.save("src/evening.ts", "0x15101eff", "0x0a2233ff");
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.style.background))
+    .toContain("rgb(10, 34, 51)");
+  await allIsThere(reader);
+  await isSame(reader);
+  expect(reader.loads).toBe(0);
+
+  // Syntax and runtime errors in the look file show the alert bar and leave the open page and look intact.
+  copy.save("src/evening.ts", "0x0a2233ff", "0x0a2233ff +");
+  await expect(reader.line).toHaveText(/^src\/evening\.ts:\d+: /);
+  copy.save("src/evening.ts", "0x0a2233ff +", "(nobody as number)");
+  await expect(reader.line).toHaveText(new RegExp(`^src/evening\\.ts: ${NOBODY}$`));
+  await allIsThere(reader);
+  expect(reader.loads).toBe(0);
+
+  copy.save("src/evening.ts", "(nobody as number)", "0x1d2b1fff");
+  await expect(reader.line).toBeHidden();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.style.background))
+    .toContain("rgb(29, 43, 31)");
+  await allIsThere(reader);
+  await isSame(reader);
+  expect([reader.loads, reader.mistakes]).toEqual([0, []]);
+});

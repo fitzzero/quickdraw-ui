@@ -76,9 +76,11 @@ export class Slow {
       this.letGo = then;
     });
   }
-  /** All of the HTML is there. */
+  /** All of the HTML is there, and any pre-script choice has settled. */
   async isWhole(): Promise<void> {
-    await this.page.waitForFunction(() => document.readyState !== "loading");
+    await this.page.waitForFunction(
+      () => document.readyState !== "loading" && !document.head.querySelector("[data-veil]"),
+    );
   }
   async open(path: string, held?: RegExp): Promise<void> {
     this.hold(held);

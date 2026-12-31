@@ -296,3 +296,35 @@ it("without a page that develops, and without a place to keep anything, all is a
   expect((await codeOf(() => Promise.resolve({ default: page }))).tab).toBe("Dish");
   expect((codeOf(page) as Loose).tab).toBe("Dish");
 });
+it("re-imports a lazy look when a file is saved, rolls back a broken look, and marks a wave", async () => {
+  const { bones, inDark, inLight } = await import("@fitzzero/quickdraw-ui/skin");
+  const [day, night] = [inLight(bones), inDark(bones)];
+  let current: unknown = day;
+  const loadLook = () => Promise.resolve({ default: current });
+  const { codeOf, goTo, takeIn } = await load({});
+  const { lookCodeOf, takeLookWave, tell } = await import("#web/pages/develops");
+  const home: Loose = { tab: "Home", show: () => says("Soup") };
+  tell(
+    {},
+    {
+      ways: [],
+      options: { nowhere: home, skin: () => loadLook },
+    },
+  );
+  await goTo(() => Promise.resolve({ default: home }));
+  expect(await lookCodeOf(loadLook)).toBe(day);
+  expect(lookCodeOf(loadLook)).toBe(day);
+  expect(takeLookWave()).toBe(false);
+
+  // Saving another look updates the cached value and flags a wave once.
+  current = night;
+  await takeIn();
+  expect(lookCodeOf(loadLook)).toBe(night);
+  expect([takeLookWave(), takeLookWave()]).toEqual([true, false]);
+
+  // Saving a broken look rejects during rehearsal and keeps the previous look in place.
+  current = undefined;
+  await expect(takeIn()).rejects.toThrow("no `export default`");
+  expect(lookCodeOf(loadLook)).toBe(night);
+  expect(codeOf(home)).toBeDefined();
+});

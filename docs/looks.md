@@ -131,14 +131,15 @@ export const chats = dress(Chats, { ...evening, boxes: { Chat: { round: 16 } } }
 export const dinner = dress(Dinner, { ...evening, boxes: { Dish: { round: 16 } } });
 ```
 
-- **The next page brings its look along:** `page.show(next, { skin: chats })`.
+- **The next page brings its look along:** `page.show(next, { skin: chats })`. With [several pages](pages.md#all-of-them), `pages` can hand `{ chats, dinner }` to each `Page<Shared, "/chats", State, Look>`, whose `skin: (_now, look) => look.chats` picks its own, and `() => import("./evening")` loads a look only for whoever wears it.
 - **When one drawing has all pages in it,** one `dress` is enough.
 - **For what several drawings share,** such as a bar, `boxes` can begin with the same lines: `boxes: { ...bar, Chat: { round: 16 } }`.
 
 ## Where a look says something
 
 - **`name`** is what a switch between looks can call it.
-- **`words`** are the letters of the whole page: `font`, `size`, `weight`, and in `line` how high a line is. If you like, `track` for more room between two letters, and `caps: true` for capitals only. Nothing loads a font, so name some that devices have, and end with `sans-serif` or `serif`.
+- **`words`** are the letters of the whole page: `font`, `size`, `weight`, and in `line` how high a line is. If you like, `track` for more room between two letters, and `caps: true` for capitals only. Where `fonts` doesn't bring one along, name some that devices have, and end with `sans-serif` or `serif`.
+- **`fonts`** are the files of its letters, by the names that `words` gives them: `fonts: { Inter: inter }`, with `import inter from "./inter.woff2"`. Their letters come before an open page puts this look on, and [a finished page](pages.md#what-a-build-writes) asks only for those of the look that one sees.
 - **`names`** are the letters for the names of the boxes. Without it, none shows its name.
 - **`marks`** says how [some words of a text stand out](#words-that-stand-out).
 - **`behind`** is what the page lies on: a `fill`, and if you like `dots: { every: 32, size: 1, ink: 0x14281f40 }`. In `dark`, `dots` is only their color. With `far: { from: 0x5f8df52e, to: 0xb04cc824 }`, two soft lights stand far behind the page, one to the left and one to the right, as of a city at night.

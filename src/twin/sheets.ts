@@ -29,6 +29,19 @@ export const bothOf =
     night
       ? [make(rulesOf(page), "day", isColors), make(rulesOf(night), "night", isColors)]
       : [make(rulesOf(page), undefined, isColors)];
+const FORMATS: Readonly<Record<string, string>> = {
+  otf: "opentype",
+  ttf: "truetype",
+  woff: "woff",
+  woff2: "woff2",
+};
+const fontFaces = (fonts: Page["skin"]["fonts"]): string =>
+  Object.entries(fonts ?? {})
+    .map(([name, url]) => {
+      const as = FORMATS[/\.(\w+)(?:[?#]|$)/.exec(url.toLowerCase())?.[1] ?? ""];
+      return `@font-face{font-family:${JSON.stringify(name)};src:url(${JSON.stringify(url)})${as ? ` format("${as}")` : ""};font-weight:1 1000;font-display:block}\n`;
+    })
+    .join("");
 /** The style sheets of a page: for the light, and for the dark when its skin knows about that. */
 export function sheetsOf<T>(page: Page, drawing: Tree, make: Make<T>): readonly T[] {
   const night = nightOf(page, drawing);
@@ -37,7 +50,7 @@ export function sheetsOf<T>(page: Page, drawing: Tree, make: Make<T>): readonly 
   const other = (side: Page): string =>
     night ? `\n.by-${side === night ? "day" : "night"}{display:none}` : "";
   return [
-    make(`${sizes(page)}\n${contrast(page)}`),
+    make(`${fontFaces(page.skin.fonts)}${sizes(page)}\n${contrast(page)}`),
     ...both((side) => hands(side) + other(side)),
     ...both(colors, true),
   ];

@@ -43,14 +43,18 @@ function asks(app: string, later: readonly string[] | undefined): string {
 import { app } from ${JSON.stringify(`./${app}`)};
 import { toldBy } from ${ours("web/pages/develops")};
 import { groundOf } from ${ours("web/pages/look")};
+import { isPromise, resolveSkin } from ${ours("web/pages/wear")};
 ${files ? `import { pagesAhead } from ${ours("web/pages/ahead")};` : ""}
 const told = toldBy.get(app);
 if (!told) throw new Error("there is no \`export const app = pages(...)\` in it");
 const { ways, options: { skin, start } } = told;
-const here = { path: "/", from: undefined, wide: 0, goingTo: undefined };
 let ground;
 try {
-  ground = groundOf(typeof skin === "function" ? skin({ ...start?.(), here }) : skin);
+  const shared = start?.() ?? {};
+  const day = resolveSkin(skin, undefined, { ...shared, here: { path: "/", from: undefined, wide: 0, isDark: false, goingTo: undefined } });
+  const night = resolveSkin(skin, undefined, { ...shared, here: { path: "/", from: undefined, wide: 0, isDark: true, goingTo: undefined } });
+  const [daySkin, nightSkin] = await Promise.all([isPromise(day) ? day : Promise.resolve(day), isPromise(night) ? night : Promise.resolve(night)]);
+  ground = [groundOf(daySkin)[0], groundOf(nightSkin)[1]];
 } catch {}
 export const said = {
   ...{ paths: ways.map(({ path }) => path), ground },

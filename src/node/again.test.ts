@@ -19,7 +19,7 @@ async function hashOf(script: string): Promise<string> {
 
 it("both scripts are small, and nothing in them ends the element that they stand in", async () => {
   const first = await firstWith(esbuild);
-  expect([again.length < 1100, first.length < 4500]).toEqual([true, true]);
+  expect([again.length < 1100, first.length < 6200]).toEqual([true, true]);
   for (const lines of [again, first]) {
     expect(lines).not.toMatch(/<\/script|<!--/i);
   }
@@ -127,6 +127,19 @@ describe("a page that lacks a file", () => {
     await wait(3);
     expect(loads).toEqual([]);
     // "Not found" is a page as well.
+    await wait(60);
+    expect(loads).toEqual([4]);
+  });
+  it("waits for a choice sheet named only in the page's data as well", async () => {
+    const pageHtml = `${html("main-1.js")}<script id="quickdraw-ui-first" type="application/json">{"files":["look-1.css"]}</script>`;
+    const { loads, fails } = open({
+      "/dish/7": [[200, pageHtml, "text/html"]],
+      [`/${MADE_IN}/main-1.js`]: [[200]],
+      [`/${MADE_IN}/look-1.css`]: [[404], [200, ".a{}", "text/css"]],
+    });
+    fails("LINK", { href: `${SITE}/${MADE_IN}/look-1.css` });
+    await wait(3);
+    expect(loads).toEqual([]);
     await wait(60);
     expect(loads).toEqual([4]);
   });
