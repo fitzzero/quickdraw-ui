@@ -77,27 +77,19 @@ export function resolveSkin(
   pageSkin: unknown,
   now: Values,
   loadLook: LoadLook = lookCodeOf,
-  fallback?: Skin,
 ): Skin | Promise<Skin> {
-  try {
-    if (pageSkin !== undefined && typeof pageSkin !== "function") {
-      return assertSkin(pageSkin);
-    }
-    const appLook = resolveAppLook(appSkin, pageSkin, now, loadLook);
-    const finish = (look: unknown): Skin | Promise<Skin> => {
-      if (pageSkin === undefined) {
-        return assertSkin(look);
-      }
-      const res = stepEntry(pageSkin, [now, look], loadLook);
-      return isPromise(res) ? res.then(assertSkin) : assertSkin(res);
-    };
-    return isPromise(appLook) ? appLook.then(finish) : finish(appLook);
-  } catch (error) {
-    if (fallback) {
-      return fallback;
-    }
-    throw error;
+  if (pageSkin !== undefined && typeof pageSkin !== "function") {
+    return assertSkin(pageSkin);
   }
+  const appLook = resolveAppLook(appSkin, pageSkin, now, loadLook);
+  const finish = (look: unknown): Skin | Promise<Skin> => {
+    if (pageSkin === undefined) {
+      return assertSkin(look);
+    }
+    const res = stepEntry(pageSkin, [now, look], loadLook);
+    return isPromise(res) ? res.then(assertSkin) : assertSkin(res);
+  };
+  return isPromise(appLook) ? appLook.then(finish) : finish(appLook);
 }
 
 const loadedFonts = new Set<string>();
@@ -193,7 +185,7 @@ export function looksWith(usual: unknown, shared: () => Values): Looks {
     if (!run) {
       run = again((own) => {
         watchLookRenew(own);
-        return resolveSkin(usual, page.skin, own, lookCodeOf, worn ?? said);
+        return resolveSkin(usual, page.skin, own, lookCodeOf);
       });
       cached = [page.skin, run];
     }
@@ -212,7 +204,7 @@ export function looksWith(usual: unknown, shared: () => Values): Looks {
     },
     resolve: (visit) => withLoadedFonts(compute(visit), accept),
     warm: (pageSkin, sharedNow) =>
-      withLoadedFonts(resolveSkin(usual, pageSkin, sharedNow, lookCodeOf, worn ?? said), accept),
+      withLoadedFonts(resolveSkin(usual, pageSkin, sharedNow, lookCodeOf), accept),
     put: (skin) => {
       worn = skin;
     },
