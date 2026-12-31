@@ -299,6 +299,15 @@ it("names a slider of which nobody hears what it's for, because it never shows a
   ]);
 });
 
+it("asks no number of a slider that is drawn off, also when its name comes from code", () => {
+  const Sound = drawing({
+    Sound: screen({ Loudness: slider.disabled, "Slider 2": slider.disabled, "Slider 3": slider }),
+  });
+  const given = { "Slider 2": { says: "Bass" }, "Slider 3": { says: "Treble" } };
+  const said = watchedIn(prepare(Sound, "Sound", bones), [fill(Sound, "Sound", given as never)]);
+  expect(said.map((one) => one.split(": ", 1)[0])).toEqual(["Sound.Slider 3"]);
+});
+
 it("names a dialog that nobody can close", () => {
   expect(watched(page({ Ask: { Yes: nothing } }))).toEqual([
     expect.stringMatching(/^Chats\.Ask: without `onClose`, neither Escape nor/),

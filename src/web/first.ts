@@ -29,6 +29,7 @@ const make = <K extends keyof HTMLElementTagNameMap>(t: K): HTMLElementTagNameMa
   doc.createElement(t);
 const media = (q: string): boolean => matchMedia(q).matches;
 const is = (el: Element, s: string): boolean => el.matches(s);
+const lineOf = (range: Element): HTMLElement => range.nextElementSibling as HTMLElement;
 
 function wordsAt(pattern: string): Readonly<Record<string, string>> | undefined {
   const cut = (p: string): readonly string[] => p.split("/").filter(Boolean);
@@ -57,31 +58,46 @@ function listen(): Early {
   const early: Early = { hasActed: false, used, end: () => over.abort() };
   const on = <Name extends "click" | "input" | "keydown" | "pointercancel" | "pointerdown">(
     name: Name,
-    then?: (element: Element, event: DocumentEventMap[Name]) => void,
+    then: (element: Element, event: DocumentEventMap[Name]) => void,
   ): void => {
     doc.addEventListener(
       name,
       (event) => {
         const { target } = event;
         early.hasActed = true;
-        if (then && target instanceof Element && target.closest(`#${HOME}`)) {
+        if (target instanceof Element && target.closest(`#${HOME}`)) {
           then(target, event);
         }
       },
       { capture: true, signal: over.signal },
     );
   };
-  on("pointerdown");
+  // A finger that only scrolls the page has moved the knob below it all the same, and nobody has meant that. So it goes back to where it was,
+  // also when somebody has brought it there before.
+  const back = new Map<Element, () => void>();
+  on("pointerdown", (el) => {
+    if (is(el, RANGE)) {
+      const { value } = el as HTMLInputElement;
+      const line = lineOf(el).cloneNode();
+      const had = used.has(el);
+      back.set(el, () => {
+        (el as HTMLInputElement).value = value;
+        lineOf(el).replaceWith(line);
+        if (!had) {
+          used.delete(el);
+        }
+      });
+    }
+  });
+  on("pointercancel", (el) => back.get(el)?.());
   on("input", (el) => {
     used.set(el, used.get(el));
     if (is(el, RANGE)) {
       // Of a slider, one only sees what lies on it, and that knows by this how far its knob is (src/twin/slider.ts).
-      const { value, min, max, nextElementSibling: line } = el as HTMLInputElement;
-      (line as HTMLElement).style.setProperty("--at", `${(+value - +min) / (+max - +min)}`);
+      const { value, min, max } = el as HTMLInputElement;
+      lineOf(el).style.setProperty("--at", `${(+value - +min) / (+max - +min)}`);
     }
   });
-  // A finger that only scrolls the page has moved the knob below it all the same, and nobody has meant that.
-  on("pointercancel", (el) => is(el, RANGE) && used.delete(el));
   on("click", (el, { detail }) => {
     const u = usedAt(el);
     if (u && is(u, PRESSED) && !(detail > 0 && is(u, "[data-press]") && isMarked(u))) {

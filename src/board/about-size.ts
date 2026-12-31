@@ -31,7 +31,8 @@ export function saysBy(by: By, kind?: Kind, page = ""): string {
     case "page":
       return `as on ${page}`;
     case "content":
-      return speaks(kind) ? "as its words" : "as its content";
+      // A slider shows no words, and nothing stands in it.
+      return kind === "slider" ? "as its look" : speaks(kind) ? "as its words" : "as its content";
     case "lines":
       return "as its lines";
     case "rest":

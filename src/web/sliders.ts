@@ -11,7 +11,7 @@ import type { Shapes } from "#engine/shape";
 import { putSlide, shareOf, slideIn } from "#engine/slider";
 import { SLIDE } from "#skin/slider";
 import { AT } from "#twin/slider";
-import { isGone, isRange, unheard } from "#web/focus";
+import { isGone, isPlainKey, isRange, unheard } from "#web/focus";
 import { type Given, givenTo, spotOf } from "#web/links";
 import type { Spot, Twin } from "#web/twin";
 
@@ -90,12 +90,13 @@ const KEYS = /^(Arrow(Up|Down|Left|Right)|Page(Up|Down)|Home|End)$/;
 class Sliders {
   private readonly stage: Stage;
   private readonly use: Use;
-  private held: Held | undefined;
+  /** Somebody with two fingers can pull two of them at once. Each only has one hand on it. */
+  private readonly held = new Map<Element, Held>();
   /**
-   * Somebody has just let go of this one, and code has heard of that already. Or they hold it, and meant what stood there before. Whatever
-   * a browser still says about their hand counts for nothing.
+   * Somebody has just let go of these, and code has heard of that already. Or they hold one, and meant what stood there before. Whatever a
+   * browser still says about their hand counts for nothing.
    */
-  private done: Element | undefined;
+  private readonly done = new Set<Element>();
   /** Somebody has pressed a key on this one, and it has no number yet. */
   private keyed: Element | undefined;
   /** Somebody was holding this one when the page has begun to hear of anything. */
@@ -117,32 +118,52 @@ class Sliders {
 
   private begin(event: PointerEvent): void {
     const { target, button, isPrimary, pointerId, pointerType } = event;
-    if (!isRange(target) || target.disabled || button !== 0 || !isPrimary) {
+    if (isPrimary) {
+      this.dropAll(pointerType);
+    }
+    // A second finger on the same one counts for nothing.
+    if (!isRange(target) || target.disabled || button !== 0 || this.held.has(target)) {
       return;
     }
     const [number, isFinger] = [this.numberAt(target, event), pointerType === "touch"];
     const from = this.givenTo(target)?.value;
-    this.hold({ range: target, start: event, from, ...(isFinger && { tap: number }) });
+    const held: Held = { range: target, start: event, from, ...(isFinger && { tap: number }) };
+    this.hold(held);
     if (!isFinger) {
       target.setPointerCapture(pointerId);
-      this.go(number);
+      this.go(held, number);
     }
   }
   private hold(held: Held): void {
-    this.giveUp();
-    this.held = held;
+    this.held.set(held.range, held);
     unheard.add(held.range);
+  }
+  /** One of this type has come down, and it's the only one. So all others are up by now, also when no browser has said so. */
+  private dropAll(type: string): void {
+    for (const held of this.held.values()) {
+      if ((held.start?.pointerType ?? type) === type) {
+        this.giveUp(held);
+        this.held.delete(held.range);
+      }
+    }
+  }
+  /** What this hand holds. When it was there before the page has heard of anything, nobody knows its number. */
+  private heldBy({ pointerId }: PointerEvent): Held | undefined {
+    const all = [...this.held.values()];
+    return (
+      all.find(({ start }) => start?.pointerId === pointerId) ?? all.find(({ start }) => !start)
+    );
   }
   /** Whether it still belongs to the hand. When code has turned it off (`write`) or taken it away meanwhile, it doesn't. */
   private isPulled({ range }: Held): boolean {
     return unheard.has(range) && !isGone(range);
   }
   private pull(event: PointerEvent): void {
-    const { held } = this;
-    const { range, start } = held ?? {};
-    if (!held || !range || start?.pointerId !== event.pointerId || !this.isPulled(held)) {
+    const held = this.heldBy(event);
+    if (!held?.start || !this.isPulled(held)) {
       return;
     }
+    const { range, start } = held;
     const [across, down] = [event.clientX - start.clientX, event.clientY - start.clientY];
     // One that goes up or down is about to scroll the page.
     held.tap = Math.abs(across) > Math.abs(down) ? undefined : held.tap;
@@ -150,18 +171,18 @@ class Sliders {
       return;
     }
     if (event.target === range) {
-      this.go(this.numberAt(range, event));
+      this.go(held, this.numberAt(range, event));
     } else {
       // Its row stands elsewhere on the page by now, and then a browser forgets whom the hand belongs to.
       range.setPointerCapture(event.pointerId);
     }
   }
   /** The knob goes there. Code only hears of a number when it's another one than the last. */
-  private go(number: number): void {
-    const { held, stage } = this;
-    if (!held || !this.isPulled(held)) {
+  private go(held: Held, number: number): void {
+    if (!this.isPulled(held)) {
       return;
     }
+    const { stage } = this;
     const { range, from, now = from } = held;
     show(range, this.givenTo(range), number);
     held.now = range.valueAsNumber;
@@ -178,21 +199,22 @@ class Sliders {
   }
   /** The hand is up. Or the browser has taken it away, because it scrolls the page: whoever does that didn't mean what is below it. */
   private letGo(event: PointerEvent, isLost = false): void {
-    const { held } = this;
-    if (!held || (held.start && held.start.pointerId !== event.pointerId)) {
+    const held = this.heldBy(event);
+    if (!held) {
       this.forget();
       return;
     }
     // Code can say something else since the last picture. While it's still in somebody's hand, one doesn't see that.
     this.stage.update();
     if (isLost) {
-      this.giveUp();
+      this.giveUp(held);
     } else if (held.tap !== undefined) {
-      this.go(held.tap);
+      this.go(held, held.tap);
     }
     const { range, now, from } = held;
     const isPulled = this.isPulled(held);
-    [this.held, this.done] = [undefined, range];
+    this.held.delete(range);
+    this.done.add(range);
     unheard.delete(range);
     this.forget();
     // Whoever comes back to where they have begun has chosen nothing, unless code says something else by now.
@@ -204,16 +226,13 @@ class Sliders {
   }
   /** The hand is up. Firefox has a last word about that, after everything else. */
   private forget(): void {
-    if (this.done) {
-      setTimeout(() => {
-        this.done = undefined;
-      });
+    if (this.done.size > 0) {
+      setTimeout(() => this.done.clear());
     }
   }
   /** It's as if nobody had pulled it, also while the hand is still down. Says whether somebody did. */
-  private giveUp(): boolean {
-    const { held } = this;
-    if (!held || !this.isPulled(held)) {
+  private giveUp(held: Held): boolean {
+    if (!this.isPulled(held)) {
       return false;
     }
     const { range, from, hasTold } = held;
@@ -225,9 +244,10 @@ class Sliders {
     }
     return true;
   }
-  /** With Escape, somebody takes back what they pull. Then it means nothing else, and closes nothing. */
+  /** With Escape, somebody takes back all that they pull. Then it means nothing else, and closes nothing. */
   private leave(event: KeyboardEvent): void {
-    if (event.key === "Escape" && this.giveUp()) {
+    const all = event.key === "Escape" ? [...this.held.values()] : [];
+    if (all.map((held) => this.giveUp(held)).includes(true)) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
@@ -249,27 +269,31 @@ class Sliders {
       return;
     }
     this.keyed = undefined;
-    const { held } = this;
-    if (this.done === range || (held?.range === range && !this.isPulled(held))) {
+    const held = this.held.get(range);
+    if (this.done.has(range) || (held && !this.isPulled(held))) {
       this.settle(range);
-    } else if (held?.range !== range) {
+    } else if (!held) {
       this.tell(range, range.valueAsNumber);
     } else if (held.start) {
       // It counts a hand by whole pixels, so right between two numbers, it takes the other one.
       show(range, this.givenTo(range), held.now ?? held.from);
     } else {
-      this.go(range.valueAsNumber);
+      this.go(held, range.valueAsNumber);
     }
   }
   /**
    * Without a number from code, the element has one all the same. When a key leads to just that one, nothing has changed for a browser, and it
-   * says nothing.
+   * says nothing. But with Alt, an arrow leads back to the last page, and somebody else can have a use for a key as well.
    */
-  private key({ target, key }: KeyboardEvent): void {
-    if (isRange(target) && KEYS.test(key) && this.givenTo(target)?.value === null) {
+  private key(event: KeyboardEvent): void {
+    const { target, key } = event;
+    if (!isRange(target) || !KEYS.test(key) || !isPlainKey(event)) {
+      return;
+    }
+    if (shareOf(this.givenTo(target)) === undefined) {
       this.keyed = target;
       setTimeout(() => {
-        if (this.keyed === target && !target.disabled) {
+        if (this.keyed === target && !target.disabled && !event.defaultPrevented) {
           this.tell(target, target.valueAsNumber);
         }
       });
@@ -297,7 +321,9 @@ class Sliders {
     } else if (isSame && now !== from) {
       this.tell(range, now);
     } else {
-      this.done = isHeld ? range : undefined;
+      if (isHeld) {
+        this.done.add(range);
+      }
       this.settle(range);
     }
   }

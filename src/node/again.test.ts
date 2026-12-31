@@ -19,7 +19,7 @@ async function hashOf(script: string): Promise<string> {
 
 it("both scripts are small, and nothing in them ends the element that they stand in", async () => {
   const first = await firstWith(esbuild);
-  expect([again.length < 1100, first.length < 6400]).toEqual([true, true]);
+  expect([again.length < 1100, first.length < 6500]).toEqual([true, true]);
   for (const lines of [again, first]) {
     expect(lines).not.toMatch(/<\/script|<!--/i);
   }

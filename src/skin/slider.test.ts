@@ -9,6 +9,7 @@ const Page = drawing({
   Sound: screen({ Loud: slider, Mute: toggle("Mute"), Bar: row({ Bass: slider.rest }) }),
 });
 const [WHITE, BLACK, BLUE, PALE] = [0xffffffff, 0x000000ff, 0x1d4ed8ff, 0xe8eefcff];
+const GRAY = 0x808080ff;
 const paper = { ...BARE.paper, ground: WHITE, depths: [WHITE] };
 const cellIn = (skin: Skin, name = "Loud"): Cell =>
   prepare(Page, "Sound", skin).cells.find(({ box }) => box.name === name) as Cell;
@@ -52,6 +53,32 @@ describe("the look of a slider", () => {
     expect(seenOf(cell)).toEqual([PALE, WHITE]);
     // With only a word about its line, the knob still stands out.
     expect(seenOf(cellIn(dressed(mute, { fill: BLACK })))).toEqual([BLUE, BLUE]);
+  });
+
+  it("never calls it held when a switch would only be on", () => {
+    const flat = { pad: 4, fill: PALE, edge: BLACK, pressed: BLUE };
+    const heldAndSeen = (cell: Cell): readonly unknown[] => [cell.slide?.pressed, ...seenOf(cell)];
+    expect(heldAndSeen(cellIn(dressed(flat)))).toEqual([PALE, BLUE, BLUE]);
+    // Its own word about that is for its line, and says nothing about the bar and the knob.
+    expect(heldAndSeen(cellIn(dressed(flat, { pressed: GRAY })))).toEqual([GRAY, BLUE, BLUE]);
+    const on = { fill: BLACK, edge: GRAY, ink: 0 };
+    expect(heldAndSeen(cellIn(dressed(flat, { on })))).toEqual([PALE, BLACK, GRAY]);
+    expect(heldAndSeen(cellIn(dressed(flat, { on, pressed: BLUE })))).toEqual([BLUE, BLACK, GRAY]);
+    // And neither do the colors of its line, nor an edge around that.
+    const pale = { ...flat, pressed: PALE };
+    expect(heldAndSeen(cellIn(dressed(pale, { fill: BLUE, edge: GRAY })))).toEqual([
+      ...[BLUE, BLACK, BLACK],
+    ]);
+    const without = { pad: 4, fill: PALE, edge: BLACK };
+    expect(heldAndSeen(cellIn(dressed(without, { pressed: BLUE })))).toEqual([BLUE, BLACK, BLACK]);
+  });
+
+  it("can also be another one for a single slider", () => {
+    const on = { fill: BLACK, edge: GRAY, ink: 0 };
+    const own = { ...dressed(mute), boxes: { "Sound.Loud": { on, pressed: BLUE } } };
+    expect([cellIn(own).slide?.pressed, ...seenOf(cellIn(own))]).toEqual([BLUE, BLACK, GRAY]);
+    const other = cellIn(own, "Bass");
+    expect([other.slide?.pressed, ...seenOf(other)]).toEqual([PALE, BLUE, BLUE]);
   });
 
   it("is so high that a finger can hit it, and so wide that one can pull it, whatever the switches are", () => {

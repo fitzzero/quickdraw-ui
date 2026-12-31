@@ -137,7 +137,8 @@ function whyUnread({ picks }: Cell, given: unknown): string | undefined {
 /** Why somebody can't choose there, or doesn't see what is chosen. */
 function whyNoChoice({ box }: Cell, { own }: Needed, value: unknown): string | undefined {
   if (box.kind === "slider") {
-    return whyNoNumber(value) ?? whyElsewhere(value);
+    // One that is drawn off has no number from code, and only its name can come from there.
+    return own.includes("onChoose") ? (whyNoNumber(value) ?? whyElsewhere(value)) : undefined;
   }
   if (!own.includes("options") || !isObject(value)) {
     return undefined;

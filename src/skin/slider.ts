@@ -1,16 +1,20 @@
 // How large the line and the knob of a slider are, and what they look like. Only the word `slider` brings this along.
 import type { Cell } from "#engine/page";
 import { lightOf } from "#skin/lab";
-import type { Color, Full, Look, Seen, Skin } from "#skin/skin";
+import type { Color, Full, Look, Off, Seen, Skin } from "#skin/skin";
 
 /** So high is its line, and so large the knob on it. */
 export const SLIDE = { line: 6, knob: 20 } as const;
 /** Without a word about that in its look, it's so large that a finger can hit it. */
 const [HIGH, WIDE] = [{ high: 44 }, { wide: 120 }] as const;
-/** What a skin doesn't say about a slider is as with its switches. But how wide those are says nothing about one. The strongest comes last. */
-export const looksIn = ({ kinds }: Skin): readonly (Look | undefined)[] => [
-  ...[HIGH, kinds.toggle, WIDE, kinds.slider],
-];
+/**
+ * What a skin doesn't say about a slider is as with its switches. But how wide those are says nothing about one. And in flat colors, what
+ * they call `pressed` is a switch that is on, and nobody holds that down.
+ */
+export function looksIn({ kinds }: Skin): readonly (Look | undefined)[] {
+  const { pressed: _on, ...toggle } = kinds.toggle ?? {};
+  return [{ ...HIGH, ...toggle, ...WIDE }, kinds.slider];
+}
 
 const CLEAR = { fill: 0, edge: 0, ink: 0 };
 /** Its box shows nothing itself, in none of its states. */
@@ -36,22 +40,32 @@ export const partsOf = (
  * long as a skin says nothing about it, the knob and the bar up to it both have the color of what the one of a switch lies on while that is
  * on. Only where one could hardly see that, they have the other one.
  */
-function asSlider({ kinds, paper }: Skin, { depth }: Seen, look: Full): Full {
-  const { fill, on, states } = look;
-  if (kinds.slider?.on ?? kinds.slider?.more?.on) {
+function asSlider(skin: Skin, seen: Seen, look: Full): Full {
+  if (hasOwnKnob(skin, seen)) {
     return look;
   }
-  const around = paper.depths[Math.min(depth, paper.depths.length - 1)] ?? 0;
+  const { paper } = skin;
+  const { on, states } = look;
+  const lit = states ? on : switchOn(skin, look);
+  const around = paper.depths[Math.min(seen.depth, paper.depths.length - 1)] ?? 0;
   const behind = around % 256 > 0 ? around : paper.ground;
-  const strong = on.fill % 256 > 0 && standsOut(on.fill, behind) ? on.fill : on.edge;
+  const strong = lit.fill % 256 > 0 && standsOut(lit.fill, behind) ? lit.fill : lit.edge;
   const own = { fill: strong, edge: strong };
   return {
-    ...look,
-    on: { ...on, ...own },
-    // In flat colors, a switch calls what it looks like while it's on that. Nobody holds it down then.
-    ...(states ? { states: { ...states, on: { ...states.on, ...own } } } : { pressed: fill }),
+    ...{ ...look, on: { ...on, ...own } },
+    ...(states && { states: { ...states, on: { ...states.on, ...own } } }),
   };
 }
+/** What the one of a switch lies on in flat colors while that is on, and that knob. Those of the slider itself say nothing about it. */
+const switchOn = ({ kinds: { toggle = {} } }: Skin, look: Full): Omit<Off, "ink"> => ({
+  ...{ fill: toggle.pressed ?? toggle.fill ?? look.fill, edge: toggle.edge ?? look.edge },
+  ...toggle.on,
+});
+/** Whether a skin says what the knob looks like, for all sliders or just for this one. */
+const hasOwnKnob = ({ kinds, boxes }: Skin, { addresses }: Seen): boolean =>
+  [kinds.slider, ...addresses.map((address) => boxes?.[address])].some(
+    (own) => (own?.on ?? own?.more?.on) !== undefined,
+  );
 /** Whether everybody can see something without words on that color. The numbers are those of WCAG. */
 function standsOut(one: Color, behind: Color): boolean {
   const [a, b] = [one, behind].map((color) => {

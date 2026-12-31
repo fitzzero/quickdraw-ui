@@ -102,21 +102,39 @@ test("a finger that scrolls before the script pulls nothing", async ({
   await expect(slow.text("30, nothing, told 0 times")).toBeVisible();
   expect(slow.reader.mistakes).toEqual([]);
 });
-test("a knob that has gone below such a finger goes back", async ({ page, slow }) => {
+test("a knob that has gone below such a finger goes back to where it was", async ({
+  page,
+  slow,
+}) => {
   await slow.open("/taste");
-  const salt = slider(page, "How much salt");
+  const [salt, heat] = [slider(page, "How much salt"), slider(page, "Heat")];
   // Some browsers bring it there before they know whether the finger only scrolls. No test can move one in these.
-  await salt.evaluate((one: HTMLInputElement) => {
-    const how = { pointerType: "touch", isPrimary: true, bubbles: true };
-    one.dispatchEvent(new PointerEvent("pointerdown", how));
-    one.value = "90";
-    one.dispatchEvent(new InputEvent("input", { bubbles: true }));
-    one.dispatchEvent(new PointerEvent("pointercancel", how));
-  });
-  expect(await knobOf(salt)).toBe("0.9");
+  const scrollFrom = (what: Locator, to: string): Promise<string> =>
+    what.evaluate((one: HTMLInputElement, next) => {
+      const how = { pointerType: "touch", isPrimary: true, bubbles: true };
+      one.dispatchEvent(new PointerEvent("pointerdown", how));
+      one.value = next;
+      one.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      const below = (one.nextElementSibling as HTMLElement).style.getPropertyValue("--at");
+      one.dispatchEvent(new PointerEvent("pointercancel", how));
+      return below;
+    }, to);
+  expect([await scrollFrom(salt, "90"), await knobOf(salt)]).toEqual(["0.9", "0.3"]);
+  expect([await scrollFrom(heat, "90"), await knobOf(heat)]).toEqual(["0.9", "none"]);
   await slow.run();
-  await expect.poll(() => knobOf(salt)).toBe("0.3");
   await expect(slow.text("30, nothing, told 0 times")).toBeVisible();
+  expect([await knobOf(salt), await knobOf(heat)]).toEqual(["0.3", "none"]);
+  // What somebody has chosen before that stays chosen.
+  await slow.open("/taste");
+  await pull(page, salt, 0.3, 0.6);
+  await page.mouse.up();
+  await focus(heat);
+  await page.keyboard.press("ArrowRight");
+  expect([await scrollFrom(salt, "90"), await knobOf(salt)]).toEqual(["0.9", "0.6"]);
+  expect([await scrollFrom(heat, "90"), await knobOf(heat)]).toEqual(["0.9", "0.51"]);
+  await slow.run();
+  await expect(slow.text("60, 51, told 2 times")).toBeVisible();
+  expect([await knobOf(salt), await knobOf(heat)]).toEqual(["0.6", "0.51"]);
   expect(slow.reader.mistakes).toEqual([]);
 });
 test("the first page with a slider can come later, and that works as well", async ({
