@@ -395,3 +395,35 @@ it("knows when a box can take the rest", () => {
     `"Main" can't take the rest: in a box that scrolls, there is no end to the room`,
   ]);
 });
+
+it("refuses pointers to a choice's Option and lets a real Option box stand beside choices", () => {
+  const { tree, wrong } = resolve({
+    boxes: [
+      {
+        name: "Home",
+        kind: "screen",
+        inside: [
+          { name: "Size", kind: "choice", row: true },
+          { name: "Again", same: "Size.Option" },
+          { name: "Label", kind: "text", words: "Pick", for: "Size.Option" },
+          { name: "Below", near: [{ side: "below", to: "Size.Option" }] },
+          { name: "Cover", over: "Size.Option" },
+          save,
+        ],
+      },
+      { name: "Shop", kind: "screen", inside: [{ name: "Option", kind: "button" }] },
+    ],
+    arrows: [
+      { from: "Save", to: "Size.Option", does: "" },
+      { from: "Save", to: "Option", does: "picks" },
+    ],
+  });
+  expect(wrong.map(({ box, what }) => `${box}: ${what}`)).toEqual([
+    'Home.Again: no box is called "Size.Option"',
+    'Home.Label: no box is called "Size.Option". The fields, choices and switches on this page: Size',
+    'Home.Below: no box is called "Size.Option"',
+    'Home.Cover: no box is called "Size.Option"',
+    'Home.Save: no box is called "Size.Option"',
+  ]);
+  expect(tree.arrows).toEqual([{ from: "Home.Save", to: "Shop.Option", does: "picks" }]);
+});

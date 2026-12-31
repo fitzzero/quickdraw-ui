@@ -4,6 +4,7 @@ import { meter } from "#chart/meter";
 import {
   bold,
   button,
+  choice,
   column,
   drawing,
   each,
@@ -258,6 +259,21 @@ it("names a button of which nobody hears what it's for", () => {
   take(row1, { Name: "Ada", Toggle: { on: true, onToggle: nothing } });
   checks.part(row1);
   expect(said.slice(3)).toEqual([`Signs.Row.Toggle: ${why("Toggle")}`]);
+
+  // A closed choice that kept several example options falls back to its box name, and warns when that name says nothing.
+  const Closed = drawing({
+    Closed: screen({
+      Size: choice("Small", "Medium", "Large"),
+      "Choice 2": choice("Small", "Medium", "Large"),
+    }),
+  });
+  const closedSaid = watchedIn(prepare(Closed, "Closed", bones), [
+    fill(Closed, "Closed", {
+      Size: { value: null, options: ["Small", "Medium", "Large"], onChoose: nothing },
+      "Choice 2": { value: null, options: ["Small", "Medium", "Large"], onChoose: nothing },
+    }),
+  ]);
+  expect(closedSaid).toEqual([`Closed.Choice 2: ${why("Choice 2")}`]);
 });
 
 it("names a dialog that nobody can close", () => {

@@ -5,7 +5,7 @@ import type { Item } from "#draw/needs";
 import { handsOf, type Part } from "#engine/given";
 import { isMute, isSpoken } from "#engine/heard";
 import { idOf, type List } from "#engine/list";
-import { type Cell, isInHanging, isLifted } from "#engine/page";
+import { type Cell, isInHanging, isLifted, isRowList } from "#engine/page";
 
 /** Whoever runs a page has its lists. */
 export type ListAt = (part: Part, at: number) => List | undefined;
@@ -161,7 +161,7 @@ export type Held = WeakMap<List, readonly Item[]>;
  */
 export function newsIn(part: Part, listAt: ListAt, held: Held, isInside = false): readonly Come[] {
   const lists = part.list.cells.flatMap((cell) => {
-    const list = cell.rows && listAt(part, cell.at);
+    const list = isRowList(cell) ? listAt(part, cell.at) : undefined;
     return list ? [{ cell, list, before: held.get(list) }] : [];
   });
   const found = lists.flatMap(({ cell, list, before }): readonly Come[] => {
@@ -173,7 +173,7 @@ export function newsIn(part: Part, listAt: ListAt, held: Held, isInside = false)
     const isOther = isChat && before !== undefined && before !== list.all;
     const news = isOther ? newOnes(list.all, before, beside()) : [];
     // The messages of one day can be a list in the row of that day.
-    const inside = rows?.cells.some((one) => one.rows) ? list.rows : [];
+    const inside = rows?.cells.some(isRowList) ? list.rows : [];
     return [
       ...news.map((number) => ({ part, at, list, number })),
       ...inside.flatMap((row) => newsIn(row, listAt, held, isChat)),
@@ -202,4 +202,4 @@ function newOnes(
 }
 /** All lists in the same box. */
 export const besideOf = (part: Part, listAt: ListAt, { up }: Cell): readonly List[] =>
-  part.list.cells.flatMap((one) => (one.up === up && one.rows && listAt(part, one.at)) || []);
+  part.list.cells.flatMap((one) => (one.up === up && isRowList(one) && listAt(part, one.at)) || []);

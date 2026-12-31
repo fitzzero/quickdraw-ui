@@ -625,7 +625,9 @@ export const nameAt = ({ named, up }: Cell): Cell["named"] =>
  * example for the real thing.
  */
 export const wordsOf = (box: Box): string =>
-  box.example || isOpenChoice(box) ? "" : (box.words ?? (isPart(box.kind) ? nameOf(box) : ""));
+  box.example || isOpenChoice(box) || box.moreWords !== undefined
+    ? ""
+    : (box.words ?? (isPart(box.kind) ? nameOf(box) : ""));
 /**
  * Whether the head of a column can show that. The sign stands right behind its words, so it needs some. One that holds other
  * boxes draws that itself, however it likes.

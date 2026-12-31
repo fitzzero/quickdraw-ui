@@ -60,6 +60,14 @@ const Shop = drawing({
       "Packed label": text("Pack it").for("Packed"),
       Packed: tick("Packed"),
     }),
+    Tasks: column.rest.scrolls({
+      Task: row.many({
+        Item: text.rest,
+        Meal: choice("Any meal").wide(110),
+        Hold: tick("Hold"),
+        Clear: tick("Clear"),
+      }),
+    }),
     Sure: column.over("Cabin").at("middle")({
       Seat: choice("Window", "Aisle").row,
       Confirm: tick("I'm sure"),
@@ -88,6 +96,7 @@ export interface State {
   readonly packed: boolean;
   readonly seat: Id | null;
   readonly confirmed: boolean;
+  readonly tasks: readonly string[];
   readonly options: readonly Option[] | undefined;
   /** What code does with what somebody chooses: it takes that, or leaves it as it is, or nobody can choose while a server thinks. */
   readonly does: "take" | "refuse" | "wait" | "forget";
@@ -147,6 +156,18 @@ const ShirtRow = (
     onChoose: (fit: Id) => {
       write(who, fit);
       set((now) => ({ fits: { ...now.fits, [who]: fit } }));
+    },
+  },
+});
+const taskRow = (who: string, set: Setter<State>): Fill<typeof Shop, "Task"> => ({
+  Item: who,
+  Meal: { value: null, options: ["Soup", "Bread"], onChoose: (meal: Id) => write(who, meal) },
+  Hold: { on: false, onToggle: (on: boolean) => write(`hold ${who}`, on) },
+  Clear: {
+    on: false,
+    onToggle: () => {
+      write("cleared", who);
+      set((now) => ({ tasks: now.tasks.filter((one) => one !== who) }));
     },
   },
 });
@@ -220,6 +241,7 @@ const showCabin = (state: State, set: Setter<State>, chooseSize: (next: Id) => v
             },
     },
     Packed: { on: packed, onToggle: does === "forget" ? null : togglePacked },
+    Task: each(state.tasks, taskRow, set),
     Sure: cabinSure(state, set, onClose),
   });
 };
@@ -229,7 +251,7 @@ const order: Screen<State> = {
     ...{ size: null, options: SIZES, does: "take", wrong: false, open: null, role: null, name: "" },
     ...{ color: null, isChanged: false, mode: "order" },
     ...{ deck: null, deckOptions: DECKS, deckWrong: false, extras: [], packed: false },
-    ...{ seat: null, confirmed: false },
+    ...{ seat: null, confirmed: false, tasks: [] },
     ...{ shirts: ["Ada", "Ben", "Cleo"], fits: { Cleo: "Wide" }, fittings: ["Slim", "Wide", 46] },
   }),
   show: (state, set) => {

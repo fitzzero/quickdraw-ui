@@ -172,3 +172,25 @@ it("dresses the implicit Option box of an open choice as a bar or with a sign, a
   expect(packedCell?.sign).toBe("tick");
   expect(packedCell?.look.fill).toBe(0xeeeeeeff);
 });
+
+it("lets Option alone dress a single choice, while a real Option box wins", () => {
+  const One = drawing({ Home: screen({ Size: choice("S", "M").row }) });
+  const oneSkin = dress(One, {
+    ...PLAIN,
+    kinds: {},
+    boxes: { Option: { round: 9, middle: true } },
+  });
+  expect(prepare(One, "Home", oneSkin).cells[1]?.rows?.cells[0]?.look.round).toBe(9);
+
+  const Both = drawing({
+    Home: screen({ Size: choice("S", "M").row }),
+    Other: screen({ Option: tick("Real") }),
+  });
+  const bothSkin = dress(Both, {
+    ...PLAIN,
+    kinds: {},
+    boxes: { Option: { round: 4 }, "Size.Option": { round: 11, middle: true } },
+  });
+  expect(prepare(Both, "Home", bothSkin).cells[1]?.rows?.cells[0]?.look.round).toBe(11);
+  expect(prepare(Both, "Other", bothSkin).cells[1]?.look.round).toBe(4);
+});

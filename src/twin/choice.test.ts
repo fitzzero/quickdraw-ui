@@ -265,3 +265,28 @@ it("writes native radio and checkbox groups for open choices and ticks, without 
   // A tick's external label still uses `<label for>` to toggle its checkbox.
   expect(body).toMatch(/<label class="b\d+" id="[^"]+" for="([^"]+)">Rules<\/label>.*id="\1"/);
 });
+
+it("treats several words on a closed choice as example options, not as its hint or aria-label", () => {
+  const Closed = drawing({
+    Closed: screen({
+      Size: choice("Small", "Medium", "Large"),
+      "Fit label": text("Shirt fit").for("Choice 2"),
+      "Choice 2": choice("Slim", "Wide"),
+    }),
+  });
+  const { body } = write(
+    fill(Closed, "Closed", {
+      Size: { value: null, options: ["Small", "Medium", "Large"], onChoose: go },
+      "Choice 2": { value: null, options: ["Slim", "Wide"], onChoose: go },
+    }),
+    skin,
+  );
+  // Unlabelled `Size` uses its box name for both aria-label and empty placeholder, never "Small".
+  expect(body).toContain(
+    ` aria-label="Size">${hint("Size")}<option value="1">Small</option><option value="2">Medium</option><option value="3">Large</option>`,
+  );
+  // Labelled `Choice 2` has an empty placeholder instead of repeating "Slim".
+  expect(body).toContain(
+    `>${hint("")}<option value="1">Slim</option><option value="2">Wide</option>`,
+  );
+});

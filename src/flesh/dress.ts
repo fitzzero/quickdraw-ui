@@ -1,7 +1,7 @@
 // Puts a look on a drawing. What comes out is a skin like any other, and it brings along whoever draws the rest of
 // it. The compiler holds the look against the drawing: it can name every box there, and it has no word for what is
 // there, in which order, and what's in what.
-import { find } from "#bones/address";
+import { findForLook } from "#bones/address";
 import type { Drawing, Misfit } from "#draw/check";
 import type { Flesh } from "#engine/flesh";
 import { Way } from "#flesh/change";
@@ -216,7 +216,7 @@ type Named<L> = Readonly<Record<string, L>>;
 /** By their whole addresses, as the engine knows them. */
 const byPath = <L>(drawing: Drawing, boxes: Named<L> = {}): Named<L> =>
   Object.fromEntries(
-    Object.entries(boxes).map(([address, one]) => [find(drawing, address).path, one]),
+    Object.entries(boxes).map(([address, one]) => [findForLook(drawing, address).path, one]),
   );
 const LAYERS = ["many", "placed", "low", "inOver", "over"] as const;
 /** Does the same with every look for a box. */

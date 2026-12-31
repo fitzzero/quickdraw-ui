@@ -17,6 +17,7 @@ import {
   title,
 } from "@fitzzero/quickdraw-ui/draw";
 import { asLook, dress as dressFlat } from "@fitzzero/quickdraw-ui/flesh";
+import { RICH } from "#flesh/numbers";
 import { bones, type Skin } from "@fitzzero/quickdraw-ui/skin";
 import { dress } from "@fitzzero/quickdraw-ui/solid";
 import { type ShowOptions, play } from "@fitzzero/quickdraw-ui/web";
@@ -278,7 +279,7 @@ function drawnNow(): readonly Box[] {
     const word = shapes[at + 5] ?? 0;
     const place = (word & 0xffff) * 12;
     const [much = 0, pose = 0] = table.subarray(place + 8);
-    if (((word >>> 16) & 15) === 5 && pose > 0 && much === 1) {
+    if (((word >>> 16) & 15) === RICH && pose > 0 && much === 1) {
       all.push(
         boxOf(floats.subarray(at, at + 4), table.subarray(place), table.subarray(pose * 12)),
       );

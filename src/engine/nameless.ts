@@ -16,7 +16,7 @@ export function whyNameless(part: Part, cell: Cell): string | undefined {
   }
   // A label says it as well, also for whoever sees the page. An open choice shows its options instead of a hint.
   const lacks =
-    hasLabel(part, cell) || isOpenChoice(box) ? undefined : wrongWords(box, part.words[at]);
+    hasLabel(part, cell) || hasOptions(box) ? undefined : wrongWords(box, part.words[at]);
   if (lacks !== undefined) {
     return lacks;
   }
@@ -30,6 +30,7 @@ export function whyNameless(part: Part, cell: Cell): string | undefined {
     ? `one sees "${words}", but it's called "${called}". Whoever speaks to their computer says what they see, so that has to be in there`
     : undefined;
 }
+const hasOptions = (box: Cell["box"]): boolean => isOpenChoice(box) || box.moreWords !== undefined;
 /** Whether something else says what it's for: a label, its own words, or those that stand in it. */
 const isTold = (part: Part, cell: Cell): boolean =>
   hasLabel(part, cell) || isSpoken(part.words[cell.at]) || (cell.holds && isToldInside(part, cell));

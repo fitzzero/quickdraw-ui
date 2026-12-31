@@ -86,6 +86,11 @@ const shadowsOf = ({ glow, shadow }: Settled, { thick = 0 }: Made): readonly str
 /** The edge as a shadow inside, which takes no room. */
 const lineOf = (look: Made, { edge, line = look.line }: Settled): readonly string[] =>
   line === 0 || isRun(edge) || seenOf(edge) === 0 ? [] : [`inset 0 0 0 ${px(line)} ${css(edge)}`];
+const borderOf = (look: Made, { edge, line = look.line }: Settled): readonly string[] => [
+  "box-sizing:border-box",
+  "background-clip:padding-box",
+  `border:${line === 0 || isRun(edge) || seenOf(edge) === 0 ? "0" : `${px(line)} solid ${css(edge)}`}`,
+];
 const pictureOf = (look: Made, { edge, line = look.line }: Settled): readonly string[] =>
   line > 0 && isRun(edge) ? [edgePicture(edge, { ...look, line })] : [];
 
@@ -105,20 +110,28 @@ export interface Way {
   readonly isRunning: boolean;
   /** Its edge lies over what scrolls in it, or over its picture. So another rule draws that. */
   readonly isApart: boolean;
+  /** On a sign without words inside it, a real border clips the fill cleanly at fractional places. */
+  readonly isBorder?: boolean;
   readonly hasWords: boolean;
 }
 const RUNNING = ["--qd-from", "--qd-via", "--qd-to"] as const;
 export function saysOf(state: Settled, way: Way): readonly string[] {
-  const { look, isRunning, isApart, hasWords, more } = way;
+  const { look, isRunning, isApart, isBorder, hasWords, more } = way;
   const { fill } = state;
   const [before, others] = more(way, state);
   const pictures = isApart ? [] : pictureOf(look, state);
   const run = `linear-gradient(to ${isRun(fill) ? wayOf(fill) : "bottom"},${RUNNING.map((name) => `var(${name})`).join(",")})`;
   const colors = stopsOf(fill).map((color, k) => `${RUNNING[k]}:${color}`);
-  const shadows = [...(isApart ? [] : lineOf(look, state)), ...before, ...shadowsOf(state, look)];
+  const hasBorder = isBorder === true && !isRun(state.edge);
+  const shadows = [
+    ...(isApart || hasBorder ? [] : lineOf(look, state)),
+    ...before,
+    ...shadowsOf(state, look),
+  ];
   const images = [...pictures, ...(isRunning ? [run] : [])];
   return [
     ...(isRunning ? colors : [`background-color:${css(flatOf(fill))}`]),
+    ...(hasBorder ? borderOf(look, state) : []),
     `background-image:${images.join(",") || "none"}`,
     `box-shadow:${shadows.join(",") || "none"}`,
     ...(hasWords ? [`color:${css(state.ink)}`] : []),
@@ -128,7 +141,7 @@ export function saysOf(state: Settled, way: Way): readonly string[] {
 /** How long it takes to get to a state. */
 const taking = (ms: number): string => `transition-duration:${ms}ms`;
 const glidingWith = (moves: readonly string[]): string =>
-  `transition:${["background-color", "box-shadow", "color", ...RUNNING, ...moves].join(" 1ms,")} 1ms;transition-timing-function:cubic-bezier(.333,.667,.667,1)`;
+  `transition:${["background-color", "border-color", "box-shadow", "color", ...RUNNING, ...moves].join(" 1ms,")} 1ms;transition-timing-function:cubic-bezier(.333,.667,.667,1)`;
 
 /** A state that a box can be in, and when it is. */
 interface When {
@@ -228,7 +241,7 @@ function markRules(
   const track: Way = {
     look: { line: look.line, round, states },
     isRunning: runsIn([rest, ...others.map(({ state }) => state)]),
-    ...{ isApart: false, hasWords: false, more: FLAT },
+    ...{ isApart: false, isBorder: !knob, hasWords: false, more: FLAT },
   };
   const knobIn = knob?.(look);
   const all = (where: string, state: Settled, more: readonly string[] = []): string =>

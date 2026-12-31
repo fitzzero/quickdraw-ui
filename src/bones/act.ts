@@ -435,7 +435,7 @@ function sayNewArrow(tree: Tree, arrow: Arrow, old: Arrow | undefined): string {
 
 function must(tree: Tree, path: string): Entry {
   const entry = entryAt(tree, path);
-  if (!entry || entry.parent?.box.kind === "choice") {
+  if (!entry) {
     throw new Refused(`no box is called "${path}"`);
   }
   return entry;

@@ -256,19 +256,21 @@ function markRules(me: string, cell: Cell, isSign: boolean): string {
   const [checked, offAt] = isSign
     ? [":has(>.e:checked)", `${me}${offOf(cell)}`]
     : ["[aria-checked=true]", `${me}:disabled`];
+  const rim = (width: number, color: Color): string =>
+    isSign
+      ? `border:${width > 0 && color % 256 > 0 ? `${width}px solid ${css(color)}` : "0"}`
+      : `box-shadow:${edgeOf(width, color)}`;
+  const clip = isSign ? ["box-sizing:border-box", "background-clip:padding-box"] : [];
   return [
     rule(me, [`color:${css(ink)}`]),
-    rule(`${me}::before`, [`background:${css(fill)}`, `box-shadow:${edgeOf(line, edge)}`]),
+    rule(`${me}::before`, [...clip, `background:${css(fill)}`, rim(line, edge)]),
     isSign ? "" : rule(`${me}::after`, [`background:${css(edge)}`]),
     rule(`${me}${checked}::before`, [`background:${css(pressed)}`]),
     isSign ? rule(`${me}${checked}::after`, [`background:${css(on.edge)}`]) : "",
-    rule(`${me}${wrongOf(cell)}::before`, [`box-shadow:${edgeOf(wrong.line, wrong.edge)}`]),
+    rule(`${me}${wrongOf(cell)}::before`, [rim(wrong.line, wrong.edge)]),
     isSign ? "" : rule(`${me}${WRONG}::after`, [`background:${css(wrong.edge)}`]),
     rule(offAt, [`color:${css(off.ink)}`]),
-    rule(`${offAt}::before`, [
-      `background:${css(off.fill)}`,
-      `box-shadow:${edgeOf(line, off.edge)}`,
-    ]),
+    rule(`${offAt}::before`, [`background:${css(off.fill)}`, rim(line, off.edge)]),
     rule(`${offAt}${isSign ? checked : ""}::after`, [`background:${css(off.edge)}`]),
   ].join("");
 }

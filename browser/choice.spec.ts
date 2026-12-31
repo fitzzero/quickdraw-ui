@@ -508,3 +508,22 @@ always(
     await expect(page.getByRole("radio", { name: "Main" })).toBeFocused();
   },
 );
+
+always(
+  "a tick that removes its row hands the focus to the same tick in the next row, past a closed choice",
+  async (page) => {
+    await set(page, { mode: "cabin", tasks: ["First", "Second"] });
+    const rows = page.locator(".r").filter({ hasText: /First|Second/ });
+    await expect(rows).toHaveCount(2);
+    const clearFirst = rows.nth(0).getByRole("checkbox", { name: "Clear" });
+    await focus(clearFirst);
+    await page.keyboard.press("Space");
+    expect(await heard(page)).toEqual(['cleared "First"']);
+    await expect(rows).toHaveCount(1);
+    const clearSecond = rows.nth(0).getByRole("checkbox", { name: "Clear" });
+    await expect(clearSecond).toBeFocused();
+    await page.keyboard.press("Space");
+    expect(await heard(page)).toEqual(['cleared "Second"']);
+    await expect(rows).toHaveCount(0);
+  },
+);
