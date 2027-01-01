@@ -170,7 +170,8 @@ const NUMBERS = [HALF, 0, null] as const;
  * that there is none yet. `at` says which row it's in.
  */
 export function numberAt(at: string): number | null {
-  const [row = "0"] = /\d+(?=\/[^/]*$)/.exec(at) ?? [];
+  // A part used again stands there as well, and can be called "Lamp 2".
+  const [, row = "0"] = /\/(\d+)\/[^/]*$/.exec(at) ?? [];
   return NUMBERS[Number(row) % NUMBERS.length] ?? null;
 }
 

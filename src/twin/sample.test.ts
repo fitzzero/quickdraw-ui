@@ -197,6 +197,9 @@ it("has a number for each slider, and in the rows of a list also the first one a
     [0, 0],
     [null, null],
   ]);
+  // A number in the name of a part is none of a row.
+  const hall = drawing({ Hall: screen({ "Lamp 2": same("Lamp") }), Lamp: row({ Light: slider }) });
+  expect(sample(hall, "Hall")).toMatchObject({ "Lamp 2": { Light: { value: 50 } } });
   const full = sample(room, "Room", {}, { give: filledOf }) as Record<string, Partial<Pulled>>;
   expect(full["Loud"]?.value).toBe(50);
 });
