@@ -272,16 +272,11 @@ test("of two fields that are the same part, only the one is wrong that one has c
 
 Mail: field "you@example.com", takes email
 `;
-  const trying = await Trying.board(page, {
-    text,
-    places: { Join: [0, 0], Mail: [600, 0] },
-  });
-  const { board } = trying;
-  const [post, reply] = [
-    page.getByText("No post gets there"),
-    page.getByText("Nobody can answer that"),
-  ];
-  await board.press(await board.spot("Join.Post: wrong"));
+  const places = { Join: [0, 0], Mail: [600, 0] } as const;
+  const trying = await Trying.board(page, { text, places });
+  const post = page.getByText("No post gets there");
+  const reply = page.getByText("Nobody can answer that");
+  await trying.board.press(await trying.board.spot("Join.Post: wrong"));
   await trying.start("Join");
   await expect(post).toBeVisible();
   await expect(reply).toBeHidden();

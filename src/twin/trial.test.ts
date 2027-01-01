@@ -393,8 +393,8 @@ Join.Next -> Other: goes there
   expect(trial.show(renamed, (path) => now(path, moved))).toBe(true);
   expect(wrong(trial, "Post", "Answer")).toEqual([false, true]);
   // And another page with the same part has nothing of it.
-  const { Next } = trial.filled().values as Readonly<Record<string, Values>>;
-  (Next?.["onPress"] as () => void)();
+  const { Next } = trial.filled().values as { readonly Next: { readonly onPress: () => void } };
+  Next.onPress();
   expect(trial.at).toBe("Other");
   expect(wrong(trial, "Post")).toEqual([false]);
 });
