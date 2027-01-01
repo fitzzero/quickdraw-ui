@@ -407,6 +407,13 @@ it("keeps what somebody has put in a slider, but then it's a plain box", () => {
     tree: { boxes: [{ name: "Loud", kind: "slider", wide: 200 }], arrows: [] },
     wrong: [{ box: "Loud", what: SHOWS_NO_WORDS }],
   });
+  // As a row or a column, it would hold something as well.
+  for (const way of [{ row: true }, { column: true }] as const) {
+    expect(resolve({ boxes: [{ name: "Loud", kind: "slider", ...way }], arrows: [] })).toEqual({
+      tree: { boxes: [{ name: "Loud", kind: "slider" }], arrows: [] },
+      wrong: [{ box: "Loud", what: SHOWS_NO_WORDS }],
+    });
+  }
 });
 
 it("refuses pointers to a choice's Option and lets a real Option box stand beside choices", () => {

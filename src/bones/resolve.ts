@@ -206,9 +206,6 @@ function* wrongChoice(box: Box): Generator<Mistake> {
     yield [`"${name}" is a ${kind}, so nothing can stand in it`, own];
     return;
   }
-  if (kind === "slider") {
-    yield* wrongSlider(box);
-  }
   if (kind === "choice") {
     if (row && column) {
       yield ["a box is a row or a column, not both", { column }];
@@ -218,7 +215,9 @@ function* wrongChoice(box: Box): Generator<Mistake> {
     }
     return;
   }
-  if (column) {
+  if (kind === "slider") {
+    yield* wrongSlider(box);
+  } else if (column) {
     yield ["only a choice can say column", { column }];
   }
   if (several) {
@@ -229,10 +228,10 @@ function* wrongChoice(box: Box): Generator<Mistake> {
   }
 }
 
-/** With boxes in it, it's a plain one, and then it can be a row. */
-function* wrongSlider({ row, words, example }: Box): Generator<Mistake> {
-  if (row || words !== undefined) {
-    yield [SHOWS_NO_WORDS, { row, words, example }];
+/** With boxes in it, it's a plain one, and then it can be a row or a column. */
+function* wrongSlider({ row, column, words, example }: Box): Generator<Mistake> {
+  if (row || column || words !== undefined) {
+    yield [SHOWS_NO_WORDS, { row, column, words, example }];
   }
 }
 

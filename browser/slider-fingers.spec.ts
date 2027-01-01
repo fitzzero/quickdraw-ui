@@ -1,8 +1,8 @@
 // What fingers do with a slider: they pull it, tap on it, scroll the page across it, and two of them pull two at once.
 import { expect, type Locator, test } from "playwright/test";
 import { runApp } from "./run-app";
-import { placeOn, type Point, slider } from "./slider";
-import { always, button, expectKnob, heard, LOUD, set, type Shown } from "./slider-room";
+import { knobOf, placeOn, type Point, slider } from "./slider";
+import { always, button, expectKnob, heard, LOUD, says, set, type Shown } from "./slider-room";
 import { nothingFor, quiet } from "./waits";
 
 test.use({ viewport: { width: 400, height: 600 }, hasTouch: true });
@@ -39,7 +39,7 @@ always("a finger pulls to the side, and one that taps is enough", async (page) =
   const speed = slider(page, "Speed");
   const middle = await placeOn(speed, 0.5);
   await page.touchscreen.tap(middle.x, middle.y);
-  await expect.poll(() => heard(page)).toEqual(["speed 50"]);
+  await expect.poll(() => heard(page)).toEqual(["speed at 50", "speed 50"]);
   await expectKnob(speed, "0.5", "50");
 });
 
@@ -71,6 +71,16 @@ always(
     expect(await heard(page)).toEqual(["moved 90"]);
     await finger("up", { x: end.x, y: end.y + 80 });
     expect(await heard(page)).toEqual(["loud 90"]);
+    // It can also go a bit to the side, and then the browser scrolls the page with it all the same.
+    const speed = slider(page, "Speed");
+    const other = fingerOn(speed);
+    await other("down", await placeOn(speed, 0.5));
+    await other("move", await placeOn(speed, 0.6));
+    await says(page, "60 km/h");
+    await other("cancel", await placeOn(speed, 0.6));
+    expect(await heard(page)).toEqual(["speed at 60", "speed over at null"]);
+    await expect.poll(() => knobOf(speed)).toBe("none");
+    await says(page, "no km/h");
   },
 );
 
@@ -85,7 +95,7 @@ always("two fingers pull two knobs at once, and each of them chooses once", asyn
   await other("move", await placeOn(speed, 0.6));
   await expectKnob(loud, "0.4", "40");
   await expectKnob(speed, "0.6", "60");
-  expect(await heard(page)).toEqual(["moved 40"]);
+  expect(await heard(page)).toEqual(["moved 40", "speed at 30", "speed at 60"]);
   // Both stay in their hands, whatever comes in.
   await set(page, { loud: 10, speed: 10 });
   await expectKnob(loud, "0.4", "40");
@@ -125,7 +135,8 @@ always("Escape takes both out of two hands, and one that is lost holds nothing",
   await one("up", await placeOn(loud, 0.8));
   await other("up", await placeOn(speed, 0.9));
   await nothingFor(page, 50);
-  expect(await heard(page)).toEqual(["moved 80", "moved 30"]);
+  const way = ["moved 80", "speed at 90", "over at 30", "speed over at 20"];
+  expect(await heard(page)).toEqual(way);
   // No browser says that these are up. But the next one is the first of a hand, so there are no others.
   await pullBoth();
   await fingerOn(button(page, "Ask"))("down", { x: 5, y: 5 });
@@ -135,7 +146,7 @@ always("Escape takes both out of two hands, and one that is lost holds nothing",
   await expectKnob(loud, "0.55", "55");
   await expectKnob(speed, "0.66", "66");
   await one("up", { x: 5, y: 5 });
-  expect(await heard(page)).toEqual(["moved 80", "moved 30"]);
+  expect(await heard(page)).toEqual(way);
 });
 
 test("a browser that moves both knobs itself chooses nothing before two fingers are up", async ({
@@ -162,9 +173,16 @@ test("a browser that moves both knobs itself chooses nothing before two fingers 
   }
   await expectKnob(loud, "0.7", "70");
   await expectKnob(speed, "0.8", "80");
-  expect((await heard(page)).filter((what) => !what.startsWith("moved"))).toEqual([]);
+  const isChoice = (what: string): boolean => /^(loud|speed) \d/.test(what);
+  expect((await heard(page)).filter(isChoice)).toEqual([]);
   await touch("touchEnd");
-  await expect.poll(() => heard(page)).toHaveLength(2);
+  // Nobody knows which of the two is up first.
+  const all: string[] = [];
+  const hearAll = async (): Promise<readonly string[]> => {
+    all.push(...(await heard(page)));
+    return [...all].sort();
+  };
+  await expect.poll(hearAll).toEqual(["loud 70", "speed 80"]);
   await expectKnob(loud, "0.7", "70");
   await expectKnob(speed, "0.8", "80");
 });

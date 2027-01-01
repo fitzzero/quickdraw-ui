@@ -77,11 +77,12 @@ const isBesideNumber = (part: Part, cell: Cell): boolean =>
 /** What code draws there can have all of it in words as well, such as a table. */
 const tells = (part: Part, cell: Cell): boolean => sketchOf(part, cell)?.table !== undefined;
 const canPress = (given: unknown): boolean => typeof handsOf(given).onPress === "function";
-/** Whether a row can have anything to say. */
+/** Whether a row can have anything to say. A slider shows no words, but somebody uses it, and then they have to hear of it. */
 const hasWords = ({ cells }: Cells): boolean =>
   cells.some(
     ({ box, rows }) =>
       speaks(box.kind) ||
+      isUsed(box.kind) ||
       box.words !== undefined ||
       isPicture(box.kind) ||
       (rows !== undefined && hasWords(rows)),

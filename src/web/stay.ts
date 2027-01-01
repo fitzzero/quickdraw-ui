@@ -1,7 +1,15 @@
 // What stays of an open page when its drawing is another one: the element of each box that is still there. So whoever
 // types, scrolls or holds down a button in that moment goes on with it, and nobody has to put anything back.
 import type { Cells, Page } from "#engine/page";
-import { focusedIn, focusFirst, isField, moveBefore, setCursor } from "#web/focus";
+import {
+  focusedIn,
+  focusFirst,
+  isField,
+  isRange,
+  moveBefore,
+  setCursor,
+  unheard,
+} from "#web/focus";
 import { Sight } from "#web/still";
 import { Twin } from "#web/twin";
 import { OURS } from "#web/words";
@@ -117,7 +125,9 @@ function match(before: Keys, after: Keys, onSwap: () => void): void {
     used.add(own);
     if (own !== made) {
       const { innerHTML } = made;
-      dress(own, made);
+      if (!isInHand(own)) {
+        dress(own, made);
+      }
       words.push(() => say(own, kids.length === 0 ? innerHTML : null));
     }
     put(
@@ -148,11 +158,21 @@ function match(before: Keys, after: Keys, onSwap: () => void): void {
     write();
   }
 }
-/** Whether one can become the other. Which title is the main one, the next twin says in `aria-level`. */
+/**
+ * Whether one can become the other. Which title is the main one, the next twin says in `aria-level`. But where a field comes in the place of
+ * a slider, nobody holds a knob any more, and its number would be the words in there.
+ */
 const isAlike = (own: Element, made: Element): boolean =>
-  own.tagName === made.tagName || (own.matches(TITLE) && made.matches(TITLE));
+  (own.tagName === made.tagName && isRange(own) === isRange(made)) ||
+  (own.matches(TITLE) && made.matches(TITLE));
 const TITLE = "h1,h2";
-/** Gives an element all that the other one says about itself. */
+/** What one sees of a slider lies right behind its element. As long as somebody pulls that one, the knob stays where their hand has it. */
+const isInHand = (one: Element): boolean =>
+  one.matches(".t") && unheard.has(one.previousElementSibling as Element);
+/**
+ * Gives an element all that the other one says about itself. The number of a slider stays in its element, whatever the attributes say, and
+ * in a row nobody writes it again after this.
+ */
 function dress(own: Element, made: Element): void {
   for (const { name } of [...own.attributes]) {
     if (!made.hasAttribute(name)) {
@@ -163,6 +183,9 @@ function dress(own: Element, made: Element): void {
     if (own.getAttribute(name) !== value) {
       own.setAttribute(name, value);
     }
+  }
+  if (isRange(own) && !unheard.has(own)) {
+    own.value = (made as HTMLInputElement).value;
   }
 }
 /** Its words as HTML, or none where it holds other boxes. What stands in a field is no part of the drawing. */

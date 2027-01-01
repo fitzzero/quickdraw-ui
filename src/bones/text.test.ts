@@ -136,6 +136,7 @@ it.each<[line: string, left: string, wrong?: string]>([
   ['Loud: slider "Loudness"', "Loud: slider", `\`"Loudness"\` is left out: ${SHOWS_NO_WORDS}`],
   ['"Loud": slider', "Loud: slider", `\`"Loud"\` is left out: ${SHOWS_NO_WORDS}`],
   ["Loud: slider, row", "Loud: slider", `\`row\` is left out: ${SHOWS_NO_WORDS}`],
+  ["Loud: slider, column", "Loud: slider", `\`column\` is left out: ${SHOWS_NO_WORDS}`],
 ])("reads how something is that one can use: %s", (line, left, wrong) => {
   expect(again(line)).toEqual({ text: `${left}\n`, wrong: wrong ? [`line 1: ${wrong}`] : [] });
 });

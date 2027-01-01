@@ -913,7 +913,7 @@ const go = (): void => undefined;
 it("gives numbers to a slider, and gets one back", () => {
   const all = [
     `(set: (to: number) => void): Fill<typeof Sound, "Loud"> => ({ value: 30, onChoose: set })`,
-    `(set: (to: number) => void): Fill<typeof Sound, "Loud"> => ({ value: 0.5, least: 0, most: 1, step: 0.1, onChoose: set, onMove: set })`,
+    `(set: (to: number | null) => void): Fill<typeof Sound, "Loud"> => ({ value: 0.5, least: 0, most: 1, step: 0.1, onChoose: set, onMove: set })`,
     `(most?: number): Fill<typeof Sound, "Bright"> => ({ value: null, most, onChoose: null, wrong: "Too bright" })`,
     `(): Fill<typeof Sound, "Bright"> => ({ value: 30, says: "How bright it is", onChoose: (value) => value.toFixed(1) })`,
     `(): Fill<typeof Sound, "Slider"> => ({ value: 30, says: "How bright it is", onChoose: go })`,
@@ -931,6 +931,12 @@ it.each<[box: string, value: string, says: string]>([
     "Property 'value' is missing in type '{ onChoose: () => void; }' but",
   ],
   ["Loud", "30", "Type 'number' is not assignable to type 'Slider'."],
+  // Whoever hears where the knob goes also has to say what they do when nothing comes of that.
+  [
+    "Loud",
+    "{ value: 30, onChoose: go, onMove: (to: number) => to.toFixed(1) }",
+    "Type '(to: number) => string' is not assignable to type '(value: number | null) => void'.",
+  ],
   [
     "Loud",
     "{ value: 30, options: [10, 30], onChoose: go }",

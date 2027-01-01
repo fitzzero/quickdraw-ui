@@ -3,7 +3,7 @@
 // they know whether the finger only scrolls the page, and none says anything about a press on the middle of a slider without a number.
 //
 // While somebody pulls the knob, it belongs to them, and code only hears where it goes. Once they let go, code gets the number, and from
-// then on, one sees what code says.
+// then on, one sees what code says. And when nothing comes of it, code hears that as well.
 import type { Dresser } from "#engine/flesh";
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
@@ -81,8 +81,8 @@ interface Held {
   tap?: number | undefined;
   /** Where the knob is by now, if it has gone anywhere. */
   now?: number;
-  /** Code has heard where it went. */
-  hasTold?: boolean;
+  /** Who has heard last where it went. They also have to hear it when nothing comes of that. */
+  told?: Given["onMove"];
 }
 /** With these, a browser moves the knob. */
 const KEYS = /^(Arrow(Up|Down|Left|Right)|Page(Up|Down)|Home|End)$/;
@@ -162,6 +162,8 @@ class Sliders {
   private pull(event: PointerEvent): void {
     const held = this.heldBy(event);
     if (!held?.start || !this.isPulled(held)) {
+      // Code can have turned it off since the last time, or taken it away.
+      this.end(held);
       return;
     }
     const { range, start } = held;
@@ -194,9 +196,11 @@ class Sliders {
     // First what one sees, and then what code makes of it.
     stage.update();
     const { onMove } = this.givenTo(range) ?? {};
-    held.hasTold ||= onMove !== undefined;
+    held.told = onMove ?? held.told;
     onMove?.(held.now);
     stage.update();
+    // It can turn off just for that.
+    this.end(held);
   }
   /** The hand is up. Or the browser has taken it away, because it scrolls the page: whoever does that didn't mean what is below it. */
   private letGo(event: PointerEvent, isLost = false): void {
@@ -223,6 +227,21 @@ class Sliders {
       this.tell(range, now);
     } else {
       this.settle(range);
+      this.end(held);
+    }
+  }
+  /**
+   * Nobody pulls it any more, and nothing has come of it. Code that has heard where the knob went hears that as well, or it would go on
+   * saying a number that nobody has chosen. So each pull that it has heard of ends with a choice or with this, and never with both.
+   */
+  private end(held: Held | undefined): void {
+    if (held?.told && !this.isPulled(held)) {
+      const { range, told } = held;
+      held.told = undefined;
+      // What code gives there can be something else by now, also since the last picture, or nothing at all.
+      this.stage.update();
+      (this.givenTo(range)?.onMove ?? told)(null);
+      this.stage.update();
     }
   }
   /** The hand is up. Firefox has a last word about that, after everything else. */
@@ -233,17 +252,13 @@ class Sliders {
   }
   /** It's as if nobody had pulled it, also while the hand is still down. Says whether somebody did. */
   private giveUp(held: Held): boolean {
-    if (!this.isPulled(held)) {
-      return false;
+    const isPulled = this.isPulled(held);
+    if (isPulled) {
+      unheard.delete(held.range);
+      this.settle(held.range);
     }
-    const { range, from, hasTold } = held;
-    unheard.delete(range);
-    this.settle(range);
-    if (hasTold && typeof from === "number") {
-      this.givenTo(range)?.onMove?.(from);
-      this.stage.update();
-    }
-    return true;
+    this.end(held);
+    return isPulled;
   }
   /** With Escape, somebody takes back all that they pull. Then it means nothing else, and closes nothing. */
   private leave(event: KeyboardEvent): void {

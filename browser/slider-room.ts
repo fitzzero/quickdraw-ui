@@ -28,6 +28,9 @@ export const heard = (page: Page): Promise<readonly string[]> =>
   page.evaluate(() => (window as unknown as Shown).app.heard());
 export const said = (page: Page): Promise<readonly string[]> =>
   page.evaluate(() => (window as unknown as Shown).app.said);
+/** What stands at the top beside the buttons: where each knob is, or what code says. */
+export const says = (page: Page, words: string): Promise<void> =>
+  expect(page.getByText(words, { exact: true })).toBeVisible();
 export const button = (page: Page, name: string): Locator =>
   page.getByRole("button", { name, exact: true });
 
