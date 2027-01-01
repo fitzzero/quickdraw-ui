@@ -63,8 +63,11 @@ export interface State {
   readonly least: number;
   readonly most: number;
   readonly step: number;
-  /** What code does with what somebody chooses: it takes that, or leaves it as it is, or nobody can choose while a server thinks. */
-  readonly does: "take" | "refuse" | "wait" | "forget";
+  /**
+   * What code does with what somebody chooses: it takes that, or leaves it as it is, or nobody can choose while a server thinks. Or it
+   * closes the dialog with the slider in it, or fails.
+   */
+  readonly does: "take" | "refuse" | "wait" | "forget" | "close" | "fail";
   readonly wrong: string | boolean;
   readonly lamps: readonly Lamp[];
   readonly open: "menu" | "dialog" | null;
@@ -124,9 +127,11 @@ const room: Screen<State> = {
     const { least, most, step } = state;
     const choose = (what: "loud" | "speed") => (next: number) => {
       hear(`${what} ${next}`);
+      if (does === "fail") {
+        throw new Error("Nobody can store that");
+      }
       const [isWaiting, isTaken] = [does === "wait", does === "take" || does === "wait"];
       set(() => ({
-        ...(what === "loud" ? { now: null } : { pulled: null }),
         ...(isTaken && { [what]: next }),
         ...(isWaiting && { does: "forget" as const }),
       }));
@@ -176,7 +181,12 @@ const room: Screen<State> = {
           ? {
               Treble: {
                 value: 50,
-                onChoose: (next) => hear(`treble ${next}`),
+                onChoose: (next) => {
+                  hear(`treble ${next}`);
+                  if (does === "close") {
+                    set(() => ({ open: null }));
+                  }
+                },
                 onMove: (next) => hear(next === null ? "treble over" : `treble at ${next}`),
               },
               Done: onClose,

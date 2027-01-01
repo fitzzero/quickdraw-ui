@@ -34,12 +34,12 @@ always("a finger pulls to the side, and one that taps is enough", async (page) =
   const loud = slider(page, LOUD);
   const { x, y } = await placeOn(loud, 0.8);
   await page.touchscreen.tap(x, y);
-  await expect.poll(() => heard(page)).toEqual(["moved 80", "loud 80"]);
+  await expect.poll(() => heard(page)).toEqual(["moved 80", "loud 80", "over at 80"]);
   await expectKnob(loud, "0.8", "80");
   const speed = slider(page, "Speed");
   const middle = await placeOn(speed, 0.5);
   await page.touchscreen.tap(middle.x, middle.y);
-  await expect.poll(() => heard(page)).toEqual(["speed at 50", "speed 50"]);
+  await expect.poll(() => heard(page)).toEqual(["speed at 50", "speed 50", "speed over at 50"]);
   await expectKnob(speed, "0.5", "50");
 });
 
@@ -63,14 +63,14 @@ always(
     await finger("down", start);
     await finger("move", { x: start.x + 1, y: start.y + 2 });
     await finger("up", { x: start.x + 1, y: start.y + 2 });
-    expect(await heard(page)).toEqual(["moved 80", "loud 80"]);
+    expect(await heard(page)).toEqual(["moved 80", "loud 80", "over at 80"]);
     // And one that goes to the side pulls, wherever it goes after that.
     await finger("down", start);
     await finger("move", { x: end.x, y: end.y + 3 });
     await finger("move", { x: end.x, y: end.y + 80 });
     expect(await heard(page)).toEqual(["moved 90"]);
     await finger("up", { x: end.x, y: end.y + 80 });
-    expect(await heard(page)).toEqual(["loud 90"]);
+    expect(await heard(page)).toEqual(["loud 90", "over at 90"]);
     // It can also go a bit to the side, and then the browser scrolls the page with it all the same.
     const speed = slider(page, "Speed");
     const other = fingerOn(speed);
@@ -101,7 +101,7 @@ always("two fingers pull two knobs at once, and each of them chooses once", asyn
   await expectKnob(loud, "0.4", "40");
   await expectKnob(speed, "0.6", "60");
   await other("up", await placeOn(speed, 0.6));
-  expect(await heard(page)).toEqual(["speed 60"]);
+  expect(await heard(page)).toEqual(["speed 60", "speed over at 60"]);
   await one("move", await placeOn(loud, 0.5));
   // One more finger on the same slider does nothing, whatever a browser makes of it.
   const third = fingerOn(loud, 9);
@@ -111,7 +111,7 @@ always("two fingers pull two knobs at once, and each of them chooses once", asyn
   await third("up", await placeOn(loud, 1));
   await expectKnob(loud, "0.5", "50");
   await one("up", await placeOn(loud, 0.5));
-  expect(await heard(page)).toEqual(["moved 50", "loud 50"]);
+  expect(await heard(page)).toEqual(["moved 50", "loud 50", "over at 50"]);
   await expectKnob(loud, "0.5", "50");
   await expectKnob(speed, "0.6", "60");
 });
@@ -182,7 +182,7 @@ test("a browser that moves both knobs itself chooses nothing before two fingers 
     all.push(...(await heard(page)));
     return [...all].sort();
   };
-  await expect.poll(hearAll).toEqual(["loud 70", "speed 80"]);
+  await expect.poll(hearAll).toEqual(["loud 70", "over at 70", "speed 80", "speed over at 80"]);
   await expectKnob(loud, "0.7", "70");
   await expectKnob(speed, "0.8", "80");
 });
