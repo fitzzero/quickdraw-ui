@@ -65,7 +65,7 @@ A build or a server that [writes the page itself](code.md#a-page-that-is-there-b
 - **One change is one picture,** however much comes in at once. Only rows that glide take a few more, for a quarter of a second.
 - **Only what is different is worked out again.** For a list, that needs items that get replaced and never changed: [Lists](code.md#lists).
 - **HTML comes first.** The browser shows the page as plain HTML, and the engine takes over as soon as [its script](#what-comes-behind-the-page) is there. Without a graphics card, on paper, in somebody's own colors, and once it's translated, the HTML is the page.
-- **A drawing can be there as data.** Then no page puts it in order or looks for mistakes in it when it begins: [In a finished app](short-text.md#in-a-finished-app).
+- **A drawing can be there as data.** Then no page puts it in order or looks for mistakes in it when it begins, and none has to load the words of a drawing: [In a finished app](short-text.md#in-a-finished-app).
 
 ## Long lists
 

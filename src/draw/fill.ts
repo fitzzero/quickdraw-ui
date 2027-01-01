@@ -1,8 +1,29 @@
 // Code fills a drawing: for each box it gives what the drawing leaves open. The types of it are
 // in needs.ts.
+//
+// This is a door of its own, for a page whose drawing comes as data. So it only imports types: whatever else it asked for, each page
+// of an app would load.
 import type { Drawing } from "#draw/check";
 import type { Fill, Item } from "#draw/needs";
 import type { Sketch } from "#engine/sketch";
+
+export type { Drawing } from "#draw/check";
+export type {
+  Button,
+  Choice,
+  ChoiceSeveral,
+  Each,
+  Field,
+  Files,
+  Fill,
+  Item,
+  Link,
+  Option,
+  Picture,
+  Press,
+  Slider,
+  Toggle,
+} from "#draw/needs";
 
 /** A screen of a drawing with what code gives to it. */
 export interface Filled {

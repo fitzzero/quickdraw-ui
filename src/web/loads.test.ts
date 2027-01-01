@@ -178,10 +178,24 @@ it("loads nothing of a slider, while no drawing says the word", async () => {
   expect(forAnother.filter((path) => path.startsWith("src/web"))).toEqual([]);
 });
 it("gives each page of an app whose drawings are data what its own drawing needs, and nothing that another one does", async () => {
-  const pages = {
-    tabled: "demo/moorings/drawing.ts",
-    chosen: "drawings/settings.ts",
-    plain: "demo/dinner/drawing.ts",
+  const filled = (drawing: string): string => `
+    import { fill } from "@fitzzero/quickdraw-ui/draw/fill";
+    import { bones } from "@fitzzero/quickdraw-ui/skin";
+    import { play } from "@fitzzero/quickdraw-ui/web";
+    import Drawing from "./${drawing}";
+    play(document.body, fill(Drawing, Drawing.boxes[0].name, {}), { skin: bones });`;
+  const pages: Readonly<Record<string, string>> = {
+    tabled: filled("demo/moorings/drawing.ts"),
+    chosen: filled("drawings/settings.ts"),
+    plain: filled("demo/dinner/drawing.ts"),
+    marked: `${filled("demo/dinner/drawing.ts")}
+      import { bold, code, link, words } from "@fitzzero/quickdraw-ui/draw/text";
+      console.log(words(bold("See "), code("bun"), link("the plan", "/plans/7")));`,
+    // This one draws by itself, so it takes all words there are.
+    drawn: `
+      import * as draw from "@fitzzero/quickdraw-ui/draw";
+      export { openLab } from "@fitzzero/quickdraw-ui/web/lab";
+      console.log(draw);`,
   };
   const asData: Plugin = {
     name: "drawings as data",
@@ -192,22 +206,17 @@ it("gives each page of an app whose drawings are data what its own drawing needs
       }),
   };
   const asPages: Plugin = {
-    name: "a page for each drawing",
+    name: "the code of each page",
     setup: ({ onResolve, onLoad }) => {
       onResolve({ filter: /^page:/ }, ({ path }) => ({ path: path.slice(5), namespace: "page" }));
       onLoad({ filter: /./, namespace: "page" }, ({ path }) => ({
-        contents: `
-          import { fill } from "@fitzzero/quickdraw-ui/draw";
-          import { bones } from "@fitzzero/quickdraw-ui/skin";
-          import { play } from "@fitzzero/quickdraw-ui/web";
-          import Drawing from "./${path}";
-          play(document.body, fill(Drawing, Drawing.boxes[0].name, {}), { skin: bones });`,
+        contents: pages[path],
         resolveDir: ".",
       }));
     },
   };
   const { metafile } = await build({
-    entryPoints: Object.entries(pages).map(([out, file]) => ({ in: `page:${file}`, out })),
+    entryPoints: Object.keys(pages).map((out) => ({ in: `page:${out}`, out })),
     ...{ bundle: true, format: "esm", target: "es2022", write: false, outdir: "pages" },
     ...{ splitting: true, metafile: true, plugins: [asPages, asData, withoutLater] },
   });
@@ -225,19 +234,24 @@ it("gives each page of an app whose drawings are data what its own drawing needs
       ...one.imports.flatMap(({ path }) => filesOf(path, known)),
     ];
   };
-  const [tabled, chosen, plain] = Object.keys(pages).map((name) => filesOf(`pages/${name}.js`));
-  const KITS = [...TABLE, ...CHOICE, ...SLIDER].sort();
-  const kitsIn = (files: readonly string[] = []): readonly string[] =>
-    KITS.filter((path) => files.includes(path));
-  expect(kitsIn(tabled)).toEqual([...TABLE].sort());
-  expect(kitsIn(chosen)).toEqual([...CHOICE, ...SLIDER].sort());
-  expect(kitsIn(plain)).toEqual([]);
-  for (const files of [tabled, chosen, plain]) {
-    expect(files).toEqual(expect.arrayContaining(["src/draw/fill.ts", "src/web/play.ts"]));
-    // The words, and what puts a drawing in order and finds the mistakes in it.
-    expect(files).not.toContain("src/draw/draw.ts");
-    expect(files).not.toContain("src/bones/resolve.ts");
-  }
+  /** What puts a drawing in order and finds the mistakes in it, behind the words themselves. */
+  const WORDS = ["src/draw/draw.ts", "src/bones/resolve.ts"];
+  const MARKS = "src/marks/words.ts";
+  const ASKED = [...TABLE, ...CHOICE, ...SLIDER, ...WORDS, MARKS];
+  const has = Object.fromEntries(
+    Object.keys(pages).map((name) => {
+      const files = filesOf(`pages/${name}.js`);
+      expect(files, name).toEqual(expect.arrayContaining(["src/draw/fill.ts", "src/web/play.ts"]));
+      return [name, ASKED.filter((path) => files.includes(path))];
+    }),
+  );
+  expect(has).toEqual({
+    tabled: TABLE,
+    chosen: [...CHOICE, ...SLIDER],
+    plain: [],
+    marked: [MARKS],
+    drawn: ASKED,
+  });
 });
 /** The files of which something is left in the first script. */
 async function codeOf(file: string): Promise<ReadonlySet<string>> {

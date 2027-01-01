@@ -1,4 +1,5 @@
-import { fill, link, words } from "@fitzzero/quickdraw-ui/draw";
+import { fill } from "@fitzzero/quickdraw-ui/draw/fill";
+import { link, words } from "@fitzzero/quickdraw-ui/draw/text";
 import type { Page } from "@fitzzero/quickdraw-ui/web/pages";
 import { app, bar, type Shared } from "./app";
 import Drawing from "./drawing";

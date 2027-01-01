@@ -147,7 +147,7 @@ import type { Plugin } from "esbuild";
 export const asData: Plugin = {
   name: "drawing as data",
   setup: ({ onLoad }) =>
-    onLoad({ filter: /\/src\/drawing\.ts$/ }, async ({ path }) => {
+    onLoad({ filter: /[\\/]src[\\/]drawing\.ts$/ }, async ({ path }) => {
       const { default: tree } = (await import(pathToFileURL(path).href)) as { default: Tree };
       return { contents: writeData(tree) };
     }),
@@ -159,6 +159,7 @@ export const asData: Plugin = {
 - **Node runs `drawing.ts` for this.** That needs Node 22.18 or newer, and the package from npm.
 - **Vite and Rollup take the same text from `load`,** and webpack takes it from a loader.
 - **For a package with another name,** there is `writeData(tree, { from: "./draw" })`. Each line then begins there, such as `./draw/table`.
+- **A page that shows such data needs none of the words of a drawing.** With several pages and esbuild, take `fill` and `each` from `/draw/fill`, and `words`, `bold`, `code` and `link` for a text from `/draw/text`. `/draw` has all of them as well. But esbuild gives a page every file to which its imports lead, as soon as any page uses it. So from `/draw`, each page also loads the words with which another one draws, such as one with the lab.
 
 **When a drawing comes another way,** such as from a JSON file, bring that along yourself before you show it. Each has a door of its own, so take only what your drawing has:
 

@@ -29,22 +29,9 @@ export { each, fill, type Filled } from "#draw/fill";
 export { bold, code, words } from "#marks/words";
 export type { Linked } from "#engine/linked";
 export type { Words } from "#engine/marks";
-export type {
-  Button,
-  Choice,
-  ChoiceSeveral,
-  Each,
-  Field,
-  Files,
-  Fill,
-  Item,
-  Link,
-  Option,
-  Picture,
-  Press,
-  Slider,
-  Toggle,
-} from "#draw/needs";
+// Only types may come through a star. With values, esbuild can lose one of them in an app that loads some of its code later, and `fill`
+// is undefined then: https://github.com/evanw/esbuild/issues/4601
+export type * from "#draw/fill";
 // Nobody writes these. But an app that makes .d.ts files has to be able to name them.
 export type {
   Control,
