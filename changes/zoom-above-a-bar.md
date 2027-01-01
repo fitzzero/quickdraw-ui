@@ -1,0 +1,1 @@
+- **Whoever zooms a board with the mouse above one of its bars zooms the board.** With two fingers on a trackpad, or with Ctrl and the wheel, the browser zoomed the whole page instead, as soon as the mouse was above the tools, the editor or the small bar at a box.

@@ -7,13 +7,15 @@ import type { Change } from "#bones/act";
 import { around, entryAt, find, isIn, join, whole } from "#bones/address";
 import { statesBeside } from "#bones/beside-field";
 import { cleaned } from "#bones/names";
-import { asIn, insideAs } from "#bones/shown-as";
+import { asIn, heldIn, insideAs, insteadOf, neededFor, statesWithin } from "#bones/shown-as";
 import {
   asOf,
   type Box,
+  type Facts,
   isMistake,
   isSame,
   isUsed,
+  packedStates,
   speaks,
   statesIn,
   statesOf,
@@ -354,3 +356,59 @@ export function newState(tree: Tree, path: string, words: string): NewState | un
 export const alwaysThere = (box: string): readonly Change[] => [
   { do: "set", box, facts: {}, not: ["onlyIn"] },
 ];
+
+// --- in which states a box always shows its part
+
+/** A state of the part that a box shows. */
+export interface InState {
+  readonly state: string;
+  /** It always holds here, somewhere in the part: because the box says so, or because something in there needs it. */
+  readonly isOn: boolean;
+  /** Nobody draws it any more, or nobody has yet. So one sees nothing of it. */
+  readonly isLost: boolean;
+}
+/** All that the part knows, and whatever the box says besides. Nothing comes back when that's none at all. */
+export function inStates(tree: Tree, box: Box): readonly InState[] | undefined {
+  if (box.same === undefined) {
+    return undefined;
+  }
+  const [known, held] = [statesWithin(tree, box), heldIn(tree, box, asOf(box))];
+  const all = [...new Set([...known, ...held])].map((state) => ({
+    ...{ state, isOn: held.includes(state), isLost: !known.has(state) },
+  }));
+  return all.length === 0 ? undefined : all;
+}
+/** Those that are said there once somebody has pressed on this one. */
+export function pressedIn(tree: Tree, box: Box, state: string): Facts["as"] {
+  const held = heldIn(tree, box, asOf(box));
+  return packedStates(
+    held.includes(state) ? withoutIt(tree, box, held, state) : withIt(tree, box, asOf(box), state),
+  );
+}
+/** It takes the place of whatever one sees instead of it. And what it needs beside it does the same. */
+function withIt(tree: Tree, box: Box, as: readonly string[], state: string): readonly string[] {
+  const without = (all: readonly string[], one: string): readonly string[] => {
+    const instead = insteadOf(tree, box, one);
+    return all.filter((other) => !instead.includes(other));
+  };
+  const others = without(as, state);
+  const needed = neededFor(tree, box, state, others);
+  return [...needed.reduce((all, one) => [...without(all, one), one], others), state];
+}
+/** All others stay that can be there without it. One of them can need another one for that, so those that stay already count. */
+function withoutIt(
+  tree: Tree,
+  box: Box,
+  held: readonly string[],
+  state: string,
+  left: readonly string[] = [],
+): readonly string[] {
+  const more = held.filter((one) => !heldIn(tree, box, [...left, one]).includes(state));
+  return more.length > left.length ? withoutIt(tree, box, held, state, more) : more;
+}
+/** From now on one always sees the part in these states there. Without any, the app says it. */
+export function showsAs(tree: Tree, path: string, as: Facts["as"]): readonly Change[] {
+  const own = as === undefined ? { facts: {}, not: ["as"] as const } : { facts: { as } };
+  const isSo = isSame(entryAt(tree, path)?.box.as, as);
+  return isSo ? [] : [{ do: "set", box: path, ...own }];
+}

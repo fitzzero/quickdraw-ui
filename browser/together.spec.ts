@@ -254,6 +254,7 @@ test("40 random hands, two at one board, while their lines break", async ({ page
     );
     expect(boards[ADA].errors, `hand ${k}, a ${kind}`).toEqual([]);
   }
+  expect(await page.evaluate(() => innerWidth)).toBe(1400);
   for (const whose of [ADA, BEN]) {
     await turn(page, whose, true);
   }
