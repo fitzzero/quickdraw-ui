@@ -36,7 +36,10 @@ export interface Shown {
   /** States in which nobody has drawn anything yet. Only this window knows them. */
   readonly more?: readonly string[];
 }
-/** The same for all boxes, by their addresses. What stands in a part used again has the address that it has in that part. */
+/**
+ * The same for all boxes, by their addresses. What stands in a part used again has the address that it has in that part. But a field that
+ * can be wrong has its own address.
+ */
 export type States = ReadonlyMap<string, Shown>;
 export const NO_STATES: States = new Map();
 

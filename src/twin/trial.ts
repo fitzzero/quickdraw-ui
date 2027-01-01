@@ -1,7 +1,7 @@
 // A drawing that somebody tries, although no code is behind it: on which page they are, what is open there, what they have
 // typed and turned, and what a press does. None of that is in the drawing, and nothing here changes one. It knows no
 // browser, so every player can use it.
-import { entriesIn, entryAt, find, insideOf, isIn, join, whole, writtenAt } from "#bones/address";
+import { entriesIn, entryAt, find, insideOf, isIn, join, whole } from "#bones/address";
 import { statesBeside } from "#bones/beside-field";
 import type { Needed } from "#bones/needs";
 import { type Box, type Entry, isSame, statesOf, statesWith, type Tree } from "#bones/tree";
@@ -12,6 +12,7 @@ import {
   choices,
   filledOf,
   isInState,
+  keptAt,
   numberAt,
   optionsFor,
   type Picked,
@@ -31,7 +32,10 @@ export interface Begin {
   readonly page: string;
   /** The addresses of what is open then, for whoever knows that better. */
   readonly open?: readonly string[] | undefined;
-  /** The state that a box shows, or all that hold there at once, until somebody chooses another one here. */
+  /**
+   * The state that a box shows, or all that hold there at once, until somebody chooses another one here. `path` is its address, or that
+   * of the part that it repeats. A field that can be wrong has its own address.
+   */
   readonly stateOf?: ((path: string) => string | readonly string[] | undefined) | undefined;
   /** Something looks different now. */
   readonly onChange: () => void;
@@ -67,7 +71,7 @@ export class Trial {
   private pages: readonly string[];
   /** The addresses of what is open on top of it. The last one is in front. */
   private tops: readonly string[] = [];
-  /** The states that somebody has chosen here, by the address of the box or of the part that it repeats. */
+  /** The states that somebody has chosen here, by the address that `keptAt` gives. */
   private states = new Map<string, string | undefined>();
   /** What stands in the fields, what is chosen, and how switches are turned. The keys are those that `sample` gives. */
   private typed = new Map<string, string>();
@@ -102,7 +106,7 @@ export class Trial {
       rows: (list) => this.rowsIn(list),
       // A row can show something else now, although its item is still the same one.
       shared: {},
-      inState: ({ entry }) => this.statesAt(entry.path),
+      inState: (one) => this.statesAt(keptAt(drawn, one)),
     });
     return { drawing: drawn as Drawing, screen: at, values };
   }
@@ -111,10 +115,12 @@ export class Trial {
     const open = choices(drawn, at).filter(({ path, states }) => !states && tops.includes(path));
     return Object.fromEntries(open.map(({ key }) => [key, true]));
   }
-  /** The states that hold in a box, once somebody has said so. Without any words about that, it shows its first one. */
-  private statesAt(path: string): readonly string[] | undefined {
-    const { drawn, states, how } = this;
-    const at = writtenAt(drawn, path);
+  /**
+   * The states that hold in a box, once somebody has said so, by the address that `keptAt` gives. Without any words about that, it
+   * shows its first one.
+   */
+  private statesAt(at: string): readonly string[] | undefined {
+    const { states, how } = this;
     const isChosen = states.has(at);
     const is = isChosen ? (states.get(at) ?? []) : (how.stateOf?.(at) ?? []);
     const all = typeof is === "string" ? statesWith(this.insideOf(at), is) : is;
@@ -296,12 +302,13 @@ export class Trial {
       });
     return [...states, ...(onTop.length > 0 ? [{ name: "On top", all: onTop }] : [])];
   }
-  private statesOf({ name, path, states = [], isAlwaysInOne = false }: Choice): Looks {
+  private statesOf(one: Choice): Looks {
+    const { name, path, kept = path, states = [], isAlwaysInOne = false } = one;
     const inside = this.insideOf(path);
     const first = inside.map(statesOf).find((all) => all.length > 0);
-    const now = this.statesAt(path) ?? (isAlwaysInOne ? first : undefined) ?? [];
+    const now = this.statesAt(kept) ?? (isAlwaysInOne ? first : undefined) ?? [];
     const show = (state: string | undefined): void => {
-      this.states.set(writtenAt(this.drawn, path), state);
+      this.states.set(kept, state);
       this.how.onChange();
     };
     const all = states.map((says): Look => {

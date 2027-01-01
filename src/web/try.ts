@@ -22,7 +22,10 @@ export interface TryOptions {
   /** The addresses of what is open at first, for whoever knows that better. */
   readonly open?: readonly string[] | undefined;
   readonly skin: Skin;
-  /** The state that a box shows, by its address, or all that hold there at once, until somebody chooses another one here. */
+  /**
+   * The state that a box shows, by its address, or all that hold there at once, until somebody chooses another one here. A box that repeats
+   * a part has the address of that part. But a field that can be wrong has its own address.
+   */
   readonly stateOf?: ((path: string) => string | readonly string[] | undefined) | undefined;
   /** Fields hold their own words at first, and pictures show one. Without this, they are empty. */
   readonly isFilled?: boolean | undefined;
