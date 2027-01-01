@@ -15,7 +15,7 @@ import type { Color, Full, Run } from "#skin/skin";
 import { cellsOf, slidersOf } from "#twin/css";
 import { EMPTY, HINT, offOf, WRONG, wrongOf } from "#twin/off";
 
-const isInk = (color: Color | Run): boolean => typeof color === "object" || color % 256 > 0;
+const isInk = (color: Color | Run<Color>): boolean => typeof color === "object" || color % 256 > 0;
 /** Whether a look shows where a box ends, by its edge or by its fill, also when that's only so while nobody can use it. */
 function hasEdge({ states, line, fill, edge, off, on }: Full): boolean {
   const all = states ? [states.rest, states.off, states.on] : [{ fill, edge }, off, on];

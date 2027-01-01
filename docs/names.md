@@ -182,8 +182,11 @@ What an app can import, and through which door. The door is what stands behind t
 /flesh      LookPaper       type
 /flesh      OffLook         type
 /flesh      OwnLook         type
+/flesh      Paint           type
+/flesh      palette         function
 /flesh      Run             type
 /flesh      StateLook       type
+/flesh      Tone            type
 /flesh      TouchLook       type
 /flesh      Turned          type
 /flesh      WholeLook       type

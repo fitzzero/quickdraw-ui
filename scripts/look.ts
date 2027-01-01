@@ -19,7 +19,7 @@ const names = asked.length > 0 ? asked : LOOKS;
 function plainly(says: string): string {
   const [, own] = /Property '"(.+?)"' is missing in type/.exec(says) ?? [];
   // About some words it has a sentence itself, and that only names a type.
-  const [, word] = /'(\w+)' does not exist in type '(?:BoxLook|WholeLook)'/.exec(says) ?? [];
+  const [, word] = /'(\w+)' does not exist in type '(?:Box|Own|Whole)Look<Paint>'/.exec(says) ?? [];
   const why = /^(?:font|size|weight|track|caps)$/.test(word ?? "")
     ? "it's about letters, so it belongs into words"
     : "a look has no such word, because it can't touch the bones";

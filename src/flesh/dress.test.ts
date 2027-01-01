@@ -27,7 +27,7 @@ const Page = drawing({
   }),
   Phone: screen({ Again: same("Home.Head") }),
 });
-const { paper, words } = asLook(bones);
+const { paper, words } = asLook(inLight(bones));
 const PLAIN = { name: "x", words, paper: { ...paper, depths: [0] }, behind: { fill: 0x111111ff } };
 
 /** Flat colors and sizes, as the engine asks for them. */
@@ -68,14 +68,16 @@ it("keeps what a skin says about words that stand out, by day and at night", () 
   expect(inDark(again).boxes?.["Settings"]?.marks).toEqual(own);
 });
 it("knows that what a skin calls pressed is on for a switch, and not held down", () => {
-  const Switch = drawing({ Home: screen({ Mute: toggle("Mute") }) });
+  const Switch = drawing({ Home: screen({ Mute: toggle("Mute"), Packed: tick("Packed") }) });
   const look = dress(Switch, asLook(bones));
   for (const own of [inLight, inDark]) {
-    const [was, now] = [own(bones), own(look)].map(
-      (skin) => prepare(Switch, "Home", skin).cells[1]?.look,
-    );
-    expect(now?.on).toMatchObject({ fill: was?.pressed, edge: was?.edge });
-    expect(now?.states?.press).toBeUndefined();
+    for (const at of [1, 2]) {
+      const [was, now] = [own(bones), own(look)].map(
+        (skin) => prepare(Switch, "Home", skin).cells[at]?.look,
+      );
+      expect(now?.on).toMatchObject({ fill: was?.pressed, edge: was?.edge });
+      expect(now?.states?.press).toBeUndefined();
+    }
   }
 });
 it("finds a box by as much of its address as it takes, wherever it's used again", () => {

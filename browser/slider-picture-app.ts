@@ -21,10 +21,7 @@ const Page = drawing({
   }),
 });
 
-const { dark: night, ...base } = asLook(withoutNames(bones));
-if (!night) {
-  throw new Error("The bones have a dark side");
-}
+const base = asLook(withoutNames(bones));
 /** Its line has room at both ends, and no edge. And each state has colors of its own, so that one sees which one it is. */
 const own = dress(Page, {
   ...base,
@@ -41,9 +38,7 @@ const own = dress(Page, {
     },
   },
   dark: {
-    ...night,
     kinds: {
-      ...night.kinds,
       slider: {
         ...{ fill: 0x7d879dff, edge: 0x7d879dff },
         hover: { fill: 0x97a1b6ff },

@@ -32,11 +32,11 @@ const NONE: Halo = { soft: 0, strong: 0 };
  */
 export function settle(full: Full, looks: readonly Look[], paper: Paper, isRow = false): Full {
   const { line, ink, wrong: own } = full;
-  const resolve = (...all: readonly StateLook[]): Settled => {
-    const said: StateLook = Object.assign({}, ...all);
+  const resolve = (...all: readonly StateLook<Color>[]): Settled => {
+    const said: StateLook<Color> = Object.assign({}, ...all);
     const { fill = 0, edge = 0 } = said;
     const light = flatOf(line > 0 && seenOf(flatOf(edge)) > 0 ? edge : fill);
-    const { rises, leans } = said as TouchLook;
+    const { rises, leans } = said as TouchLook<Color>;
     return {
       ...{ fill, edge, ink: said.ink ?? ink },
       shadow: shineOf(said.shadow, paper.shadow ?? 0),
@@ -45,7 +45,7 @@ export function settle(full: Full, looks: readonly Look[], paper: Paper, isRow =
       ...(leans !== undefined && { leans }),
     };
   };
-  const rest: StateLook = Object.assign(
+  const rest: StateLook<Color> = Object.assign(
     { fill: full.fill, edge: full.edge },
     ...looks.flatMap(({ fill, edge, more = {} }) => [
       ...(fill === undefined ? [] : [{ fill }]),
@@ -55,7 +55,7 @@ export function settle(full: Full, looks: readonly Look[], paper: Paper, isRow =
   );
   const [hover, press, off, on, wrong] = STATES.map((state) => {
     const all = looks.flatMap(({ more }) => more?.[state] ?? []);
-    return all.length === 0 ? undefined : (Object.assign({}, ...all) as TouchLook);
+    return all.length === 0 ? undefined : (Object.assign({}, ...all) as TouchLook<Color>);
   });
   const quick = hover?.ms ?? HOVER;
   const chosen = resolve(rest, on ?? press ?? (isRow ? { fill: paper.mark } : {}));
@@ -78,7 +78,7 @@ export function settle(full: Full, looks: readonly Look[], paper: Paper, isRow =
 }
 const STATES = ["hover", "press", "off", "on", "wrong"] as const;
 /** What nobody can use never stands out further than what one can. */
-const lowered = ({ rises, ...off }: OffLook = {}): OffLook =>
+const lowered = ({ rises, ...off }: OffLook<Color> = {}): OffLook<Color> =>
   rises === undefined ? off : { ...off, rises: Math.min(0, rises) };
 /** A switch that is on stands out as far as one that is off, whatever a press does with it. */
 const flatOn = ({ rises: _rises, leans: _leans, ...on }: Settled): Settled => on;
@@ -94,7 +94,7 @@ const reachOf = ({ rest, off, on, wrong, hover, press, both }: States, thick = 0
   return Math.max(...around) + thick + Math.max(0, hover?.rises ?? 0);
 };
 /** What it always says, and not only for a while. */
-const restOf = ({ fill, edge, light, shadow, glow }: StateLook): StateLook => ({
+const restOf = ({ fill, edge, light, shadow, glow }: StateLook<Color>): StateLook<Color> => ({
   ...(fill !== undefined && { fill }),
   ...(edge !== undefined && { edge }),
   ...(light !== undefined && { light }),

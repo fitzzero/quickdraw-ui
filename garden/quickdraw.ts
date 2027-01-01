@@ -1,26 +1,28 @@
+import { palette } from "@fitzzero/quickdraw-ui/flesh";
 import { dress } from "@fitzzero/quickdraw-ui/solid";
 import YourChats from "../drawings/your-chats";
 
 const NONE = 0;
 const FONT = 'Inter, "SF Pro Display", "Segoe UI Variable Display", system-ui, sans-serif';
 
+/** It's always dark here, so each of them is the same by day and at night. */
+const { blue, violet } = palette({ blue: 0x7aa2f7ff, violet: 0x7c4dffff });
+
 /** Light falls on the glass from the top left. There its edge is blue, and violet at the other end. */
-const rim = { from: 0x7dcfffa0, via: 0x7aa2f74d, to: 0x9d6bffa0, goes: "down right" } as const;
-const faint = { from: 0x7dcfff52, via: 0x7aa2f726, to: 0x9d6bff52, goes: "down right" } as const;
+const rim = { from: 0x7dcfffa0, via: blue.at(30), to: 0x9d6bffa0, goes: "down right" } as const;
+const faint = { from: 0x7dcfff52, via: blue.at(15), to: 0x9d6bff52, goes: "down right" } as const;
 const lit = { from: 0xa5e3ffff, via: 0x9db2ffff, to: 0xa67cffff, goes: "down right" } as const;
 /** A thin line of light, the brightest in its middle. */
-const beam = { from: 0x7c4dff40, via: 0x9fdcffd0, to: 0x7c4dff40, goes: "right" } as const;
+const beam = { from: violet.at(25), via: 0x9fdcffd0, to: violet.at(25), goes: "right" } as const;
 
 const pane = { round: 20, line: 1, shadow: { far: 10, soft: 28, strong: 0.45 } } as const;
-const BLUE = 0x7aa2f7ff;
-const VIOLET = 0x7c4dffff;
 
 /** What a screen is there for. There's one of it, or two. */
 const first = {
   fill: { from: 0x7f52ffff, to: 0x5b2fe0ff },
   edge: { from: 0xd6c6ffff, to: 0x8a62ffff },
   ink: 0xffffffff,
-  light: VIOLET,
+  light: violet,
   glow: { soft: 22, strong: 0.6 },
   hover: {
     ...{ edge: { from: 0xffffffff, to: 0xb79dffff }, glow: { far: 1, soft: 34, strong: 0.95 } },
@@ -41,8 +43,8 @@ const quiet = {
   ink: 0xb4bde2ff,
   glow: "none",
   thick: 0,
-  hover: { fill: 0x7aa2f724, edge: NONE, ink: 0xffffffff, glow: "none", rises: 0, leans: 0 },
-  press: { fill: 0x7aa2f740, edge: NONE, glow: "none", rises: 0 },
+  hover: { fill: blue.at(14), edge: NONE, ink: 0xffffffff, glow: "none", rises: 0, leans: 0 },
+  press: { fill: blue.at(25), edge: NONE, glow: "none", rises: 0 },
   off: { rises: 0 },
 } as const;
 
@@ -51,7 +53,7 @@ export default dress(YourChats, {
   words: { font: FONT, size: 15, weight: 400, line: 22 },
   behind: {
     fill: { from: 0x181a2cff, to: 0x0b0c15ff },
-    dots: { every: 32, size: 1, ink: 0x7aa2f740 },
+    dots: { every: 32, size: 1, ink: blue.at(25) },
   },
   paper: {
     shade: 0x05060cb8,
@@ -59,7 +61,7 @@ export default dress(YourChats, {
     ink: 0xe4e9fdff,
     hint: 0x9aa5ceff,
     ring: 0x7dcfffff,
-    mark: 0x7c4dff80,
+    mark: violet.at(50),
     names: 0xaab4daff,
     depths: [NONE],
     things: { words: 0x649efdff, photos: 0x8a5cecff, calls: 0x76daf5ff, rest: 0x787b95ff },
@@ -75,10 +77,10 @@ export default dress(YourChats, {
       wide: 32,
       high: 32,
       round: 10,
-      fill: { from: 0x8fdcffff, via: BLUE, to: VIOLET, goes: "down right" },
+      fill: { from: 0x8fdcffff, via: blue, to: violet, goes: "down right" },
       ink: 0x05060cff,
       glow: { soft: 18, strong: 0.5 },
-      light: VIOLET,
+      light: violet,
     },
     button: {
       pad: [8, 18],
@@ -91,7 +93,7 @@ export default dress(YourChats, {
       edge: rim,
       words: { weight: 600 },
       glow: { soft: 14, strong: 0.22 },
-      light: BLUE,
+      light: blue,
       thick: 5,
       hover: { edge: lit, ink: 0xffffffff, glow: { soft: 24, strong: 0.55 }, rises: 4, leans: 3 },
       press: {
@@ -109,12 +111,12 @@ export default dress(YourChats, {
       edge: NONE,
       ink: 0xb4bde2ff,
       words: { weight: 500 },
-      light: VIOLET,
-      hover: { fill: 0x7aa2f724, ink: 0xffffffff },
-      press: { fill: 0x7aa2f740 },
+      light: violet,
+      hover: { fill: blue.at(14), ink: 0xffffffff },
+      press: { fill: blue.at(25) },
       on: {
-        fill: { from: 0x7c4dff80, to: 0x7c4dff1a, goes: "right" },
-        edge: { from: 0x9fdcffd0, to: 0x7c4dff33, goes: "right" },
+        fill: { from: violet.at(50), to: violet.at(10), goes: "right" },
+        edge: { from: 0x9fdcffd0, to: violet.at(20), goes: "right" },
         ink: 0xffffffff,
         glow: { soft: 18, strong: 0.35 },
       },
@@ -127,10 +129,10 @@ export default dress(YourChats, {
       fill: 0x0c0d17ff,
       edge: 0x59628fff,
       words: { size: 16 },
-      hover: { edge: BLUE },
+      hover: { edge: blue },
     },
     toggle: {
-      ...{ high: 44, line: 1, words: { weight: 500 }, fill: 0x0c0d17ff, edge: BLUE },
+      ...{ high: 44, line: 1, words: { weight: 500 }, fill: 0x0c0d17ff, edge: blue },
       thick: 3,
       hover: { rises: 1 },
       press: { fill: 0x1e2547ff, rises: -2 },
@@ -159,7 +161,7 @@ export default dress(YourChats, {
     edge: rim,
     shadow: { far: 24, soft: 60, strong: 0.7 },
     glow: { soft: 60, strong: 0.28 },
-    light: VIOLET,
+    light: violet,
   },
   boxes: {
     "Your chats.Sidebar": {
@@ -225,7 +227,7 @@ export default dress(YourChats, {
       line: 1,
       fill: { from: 0x2a2e52e6, to: 0x1c1f39e6 },
       edge: faint,
-      light: BLUE,
+      light: blue,
       shadow: { far: 4, soft: 10, strong: 0.35 },
       thick: 6,
       hover: {

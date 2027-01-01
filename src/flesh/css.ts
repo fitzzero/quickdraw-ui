@@ -38,15 +38,15 @@ const WAYS = {
   "down right": "bottom right",
   "up right": "top right",
 } as const;
-const wayOf = ({ goes = "down" }: Run): string => WAYS[goes];
-const stopsOf = (paint: Color | Run): readonly string[] =>
+const wayOf = ({ goes = "down" }: Run<Color>): string => WAYS[goes];
+const stopsOf = (paint: Color | Run<Color>): readonly string[] =>
   (typeof paint === "number" ? [paint, paint, paint] : [paint.from, flatOf(paint), paint.to]).map(
     css,
   );
 
 export const rule = (where: string, says: readonly string[]): string =>
   says.length === 0 ? "" : `${where}{${says.join(";")}}`;
-const isRun = (paint: Color | Run): paint is Run => typeof paint !== "number";
+const isRun = (paint: Color | Run<Color>): paint is Run<Color> => typeof paint !== "number";
 
 /** What a look says about how a box is made, beside its colors. */
 type Made = Pick<Full, "line" | "round" | "thick" | "states">;
@@ -58,7 +58,7 @@ const POINTS = {
   "up right": "y1='1'",
 } as const;
 /** A line that is twice as thick as the edge. The round corners of the box cut off its outer half. */
-function edgePicture(edge: Run, { line, round }: Made): string {
+function edgePicture(edge: Run<Color>, { line, round }: Made): string {
   const [from, via, to] = stopsOf(edge);
   const stops = `<stop stop-color='${from}'/><stop offset='.5' stop-color='${via}'/><stop offset='1' stop-color='${to}'/>`;
   const all =

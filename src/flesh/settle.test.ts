@@ -2,10 +2,18 @@ import { expect, it } from "vitest";
 import { drawing, screen, text } from "#draw/index";
 import { asLook, dress } from "#flesh/dress";
 import { bones } from "#skin/bones";
-import { type Full, lookOf, type Seen, type Skin, type States, type WholeLook } from "#skin/skin";
+import {
+  type Full,
+  inLight,
+  lookOf,
+  type Seen,
+  type Skin,
+  type States,
+  type WholeLook,
+} from "#skin/skin";
 
 const Page = drawing({ Home: screen({ Hint: text("Hi") }) });
-const PAPER = { ...asLook(bones).paper, shadow: 0x101010ff, depths: [] };
+const PAPER = { ...asLook(inLight(bones)).paper, shadow: 0x101010ff, depths: [] };
 const LETTERS = { font: "x", size: 10, weight: 400, line: 12 };
 const skinOf = (look: Partial<WholeLook>): Skin =>
   dress(Page, {
