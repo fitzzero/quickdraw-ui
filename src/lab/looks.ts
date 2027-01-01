@@ -7,6 +7,7 @@ import { isUndrawn } from "#bones/names";
 import { type Needed, needs } from "#bones/needs";
 import { asIn, insideAs } from "#bones/shown-as";
 import { isSame, statesTogether, type Tree, WRONG } from "#bones/tree";
+import { lostOn } from "#engine/lost";
 import { isInState } from "#twin/sample";
 
 export interface Look {
@@ -23,8 +24,10 @@ interface In {
   readonly tree: Tree;
   /** Whether the box at this address has all of its looks somewhere else. */
   readonly isElsewhere: (path: string) => boolean;
-  /** Whether the page always shows that box in the same state. So nobody has to look at it like that. */
+  /** Whether the page always shows that box in the same state, wherever it does. So nobody has to look at it like that. */
   readonly isSet: (path: string) => boolean;
+  /** What nobody can open there. */
+  readonly lost: ReadonlySet<Needed>;
 }
 /** A state of one box or of several, or something on top. */
 interface Found extends Look {
@@ -42,25 +45,27 @@ export function looksOf(
   const usual: Look = { says: "", open: [], states: NO_STATES };
   const start = needs(tree, page);
   const set = setOn(tree, page);
-  const within: In = { tree, isElsewhere, isSet: (path) => set.has(path) };
+  const isSet = (path: string): boolean => set.get(path) === true;
+  const within: In = { tree, isElsewhere, isSet, lost: lostOn(tree, page) };
   const found = [...statesOf(within, start, usual), ...foundIn(within, start, usual)];
   const all = found
     .reduce<readonly Found[]>((so, one) => merged(within, so, one), [])
     .filter(({ isGuest }) => !isGuest);
   return [usual, ...all.map((one) => named(tree, one, all))];
 }
-/** Where on a page some states always hold, by where each of those boxes is written. */
-function setOn(tree: Tree, page: string): ReadonlySet<string> {
-  const [set, seen] = [new Set<string>(), new Set<string>()];
+/**
+ * Whether some states always hold in a box on a page, by where that is written. The page can show the same one as usual as well, and then
+ * somebody can look at it there.
+ */
+function setOn(tree: Tree, page: string): ReadonlyMap<string, boolean> {
+  const [set, seen] = [new Map<string, boolean>(), new Set<string>()];
   const go = (path: string, outer: readonly string[]): void => {
     const [at, as] = [writtenAt(tree, path), asIn(whole(tree, find(tree, path).box), outer)];
     const key = [at, ...as].join("\n");
     if (!seen.has(key)) {
       seen.add(key);
       const { all, now } = insideAs(tree, find(tree, at).box, as);
-      if (now.length > 0) {
-        set.add(at);
-      }
+      set.set(at, now.length > 0 && set.get(at) !== false);
       all.forEach(({ box }) => go(join(at, box.name), as));
     }
   };
@@ -68,7 +73,7 @@ function setOn(tree: Tree, page: string): ReadonlySet<string> {
   return set;
 }
 const foundIn = (within: In, { inside }: Needed, from: Look): readonly Found[] =>
-  inside.flatMap((one) => foundOf(within, one, from));
+  inside.flatMap((one) => (within.lost.has(one) ? [] : foundOf(within, one, from)));
 
 function foundOf(within: In, one: Needed, from: Look): readonly Found[] {
   const { tree, isElsewhere, isSet } = within;

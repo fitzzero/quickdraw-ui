@@ -3,7 +3,7 @@
 import { find, join, partOf, whole } from "#bones/address";
 import type { Needed } from "#bones/needs";
 import type { Way } from "#bones/place";
-import { asIn, hasIn, type Inner, insideAs } from "#bones/shown-as";
+import { asIn, hasIn, hasNamed, type Inner, insideAs } from "#bones/shown-as";
 import {
   asOf,
   type Box,
@@ -44,6 +44,8 @@ export interface Node {
   field?: Node;
   /** Its number in the list, once it has one. */
   at: number;
+  /** Else it's only drawn for a state that never holds here, or it needs a box like that. */
+  isThere: boolean;
   /** It's what scrolls below the head of a table. No drawing has this box. */
   readonly below?: Below;
 }
@@ -59,6 +61,8 @@ export interface Read {
   readonly objects: readonly { readonly up: number; readonly key: string; readonly node: Node }[];
   /** Whatever stands at another box. A menu at a box in another menu comes after that one. */
   readonly standing: readonly Node[];
+  /** What one never sees here, although nothing says so: a menu at a button that is only there in another state, with all that is in it. */
+  readonly lost: readonly Node[];
 }
 /** `as` says which states count around the first box: it can be a row in a part that one always sees in one of them. */
 export function read(
@@ -67,8 +71,8 @@ export function read(
   code: Needed | undefined,
   as: readonly string[] = [],
 ): Read {
-  const { nodes: all, objects } = written(tree, first, code, as);
-  const nodes = withoutLost(tree, all);
+  const { nodes: all, never, objects } = written(tree, first, code, as);
+  const { nodes, lost } = withoutLost(tree, all, never);
   const [root, ...others] = nodes;
   const tops = others.filter((node) => node.whole.over !== undefined);
   for (const node of tops) {
@@ -94,7 +98,7 @@ export function read(
   for (const { over } of standing.length > 0 ? nodes : []) {
     over.splice(0, over.length, ...inTurn(over));
   }
-  return { nodes, objects, standing: inTurn(standing) };
+  return { nodes, objects, standing: inTurn(standing), lost };
 }
 /** Finds the field that a text is for. In the rows of a list, or on another page, nobody would know which one that is. */
 function aim(tree: Tree, nodes: readonly Node[], node: Node): void {
@@ -118,15 +122,24 @@ function written(
   first: Box,
   code: Needed | undefined,
   around: readonly string[],
-): Omit<Read, "standing"> {
+): Pick<Read, "nodes" | "objects"> & { readonly never: readonly Node[] } {
   const all = whole(tree, first);
   const start = { box: first, whole: all, as: asIn(all, around), always: undefined };
   const root: Node = { ...fresh(start), needed: code, scope: 0 };
   const nodes: [Node, ...Node[]] = [root];
+  const never: Node[] = [];
   const objects = [{ up: -1, key: "", node: root }];
+  const miss = (one: Inner, within: Node): void => {
+    if (nodes.length + never.length < MOST) {
+      const kid: Node = { ...fresh(one), needed: undefined, scope: 0, within, isThere: false };
+      never.push(kid);
+      insideAs(tree, one.box, []).all.forEach((inner) => miss(inner, kid));
+    }
+  };
   const walk = (node: Node, known: readonly Needed[]): void => {
-    for (const one of insideAs(tree, node.box, node.as).all) {
-      if (nodes.length >= MOST) {
+    const inside = insideAs(tree, node.box, node.as);
+    for (const one of inside.all) {
+      if (nodes.length + never.length >= MOST) {
         return;
       }
       const needed = known.find(({ entry }) => entry.box === one.box);
@@ -144,9 +157,10 @@ function written(
         walk(kid, isOwn ? needed.inside : known);
       }
     }
+    inside.never.forEach((one) => miss(one, node));
   };
   walk(root, code?.inside ?? []);
-  return { nodes, objects };
+  return { nodes, never, objects };
 }
 /** Whether code gives it rows. */
 export const isList = ({ needed }: Node): boolean => needed?.group === "rows";
@@ -157,6 +171,7 @@ const fresh = (one: Inner): Omit<Node, "needed" | "scope"> => ({
   over: [],
   beside: [],
   at: -1,
+  isThere: true,
 });
 
 // --- what somebody can do in there
@@ -195,14 +210,21 @@ function needs(node: Node, other: Node): boolean {
 }
 
 const grouped = new WeakMap<readonly Node[], ReadonlyMap<Box, readonly Node[]>>();
-/** The boxes of a page by the part that each of them is or repeats. So nobody goes through all of them for each address. */
-function byPart(tree: Tree, nodes: readonly Node[]): ReadonlyMap<Box, readonly Node[]> {
+/**
+ * The boxes of a page by the part that each of them is or repeats, also those that are never there. So nobody goes through all of them
+ * for each address.
+ */
+function byPart(
+  tree: Tree,
+  nodes: readonly Node[],
+  never: readonly Node[] = [],
+): ReadonlyMap<Box, readonly Node[]> {
   const before = grouped.get(nodes);
   if (before) {
     return before;
   }
   const all = new Map<Box, Node[]>();
-  for (const node of nodes) {
+  for (const node of [...nodes, ...never]) {
     const part = partOf(tree, node.box);
     const others = all.get(part);
     if (others) {
@@ -224,7 +246,7 @@ export function nodeAt(
   const found = lookFor(tree, nodes, from, address);
   return found === "never" ? undefined : found;
 }
-/** One never sees it when the part that it stands in is here, but without it, because that always is in another state. */
+/** One never sees it when it's drawn here, but only for another state than the one that always holds. */
 function lookFor(
   tree: Tree,
   nodes: readonly Node[],
@@ -233,35 +255,41 @@ function lookFor(
 ): Found | "never" | undefined {
   const all = byPart(tree, nodes);
   const names: string[] = [];
-  const own = partFor(tree, all, from, address);
+  const isSeen = (one: Node): boolean =>
+    one.isThere && (names.length === 0 || (isList(one) && hasNamed(tree, one, names)));
   for (let entry: Entry | undefined = find(tree, address); entry; entry = entry.parent) {
-    const those = all.get(partOf(tree, entry.box)) ?? [];
-    // The same part can be here once more. But that is another one.
-    const node = nearest(from, own ? those.filter((one) => isWrittenIn(one, own)) : those, entry);
-    if (node) {
-      return names.length === 0 || isList(node) ? { node, names } : "never";
+    // A menu can show that part in itself, and that isn't what it stands at.
+    const those = (all.get(partOf(tree, entry.box)) ?? []).filter(
+      (one) => one.isThere || !isWrittenIn(one, from),
+    );
+    const best = nearest(from, those, entry);
+    if (best && isSeen(best)) {
+      return { node: best, names };
+    }
+    if (best) {
+      const own = ownOf(tree, from, best, address);
+      const others = those.filter((one) => isSeen(one) && (!own || isWrittenIn(one, own)));
+      const node = nearest(from, others, entry);
+      return node ? { node, names } : names.length === 0 || isList(best) ? "never" : undefined;
     }
     names.unshift(entry.box.name);
   }
   return undefined;
 }
-/** The part in which an address means something for this box: the one around it, or else the nearest one that is always in one state. */
-function partFor(
-  tree: Tree,
-  all: ReturnType<typeof byPart>,
-  from: Node,
-  address: string,
-): Node | undefined {
-  let part: Node | undefined;
+/**
+ * When one never sees the box that an address means here, another one will do that stands in the same part as this one. That part can be
+ * here once more, but what is in one of them never goes over to the other one. On the page itself, any will do.
+ */
+function ownOf(tree: Tree, from: Node, best: Node, address: string): Node | undefined {
+  const way: Box[] = [];
   for (let entry: Entry | undefined = find(tree, address); entry; entry = entry.parent) {
-    for (let around = from.within; around; around = around.within) {
-      if (partOf(tree, around.box) === entry.box) {
-        return around;
-      }
-    }
-    part = nearest(from, all.get(partOf(tree, entry.box)) ?? [], entry);
+    way.push(entry.box);
   }
-  return part && part.as.length > 0 ? part : undefined;
+  let own = from.within;
+  while (own && !((own.box.same || way.includes(own.box)) && isWrittenIn(best, own))) {
+    own = own.within;
+  }
+  return own;
 }
 function isWrittenIn(node: Node, outer: Node): boolean {
   let at: Node | undefined = node;
@@ -270,30 +298,46 @@ function isWrittenIn(node: Node, outer: Node): boolean {
   }
   return at === outer;
 }
-/** What something on top needs: the box that it lies over, and those at which it stands. */
-const neededBy = ({ over, near = [] }: Box): readonly string[] =>
-  over === undefined ? [] : [over, ...near.flatMap(({ side, to }) => (wayTo(side) ? to : []))];
+/** What something on top needs: the box that it lies over, and for each direction one of those that it can stand at. */
+function neededBy({ over, near = [] }: Box): readonly (readonly string[])[] {
+  const along = (way: Way): readonly string[] =>
+    near.flatMap(({ side, to }) => (wayTo(side)?.[0] === way ? to : []));
+  return over === undefined ? [] : [[over], along(0), along(1)];
+}
 /** Without a menu whose button one never sees here, and without all that needs that menu. */
-function withoutLost(tree: Tree, nodes: Read["nodes"]): Read["nodes"] {
+function withoutLost(
+  tree: Tree,
+  nodes: Read["nodes"],
+  never: readonly Node[],
+): Pick<Read, "nodes" | "lost"> {
   // Only a part that is always in one state can lack a box. So that's for nearly no page.
   if (nodes.every(({ as }) => as.length === 0)) {
-    return nodes;
+    return { nodes, lost: [] };
   }
+  const all = byPart(tree, nodes, never);
+  const [root, ...others] = nodes;
   const lost = new Set<Node>();
   const along = new Map<Node, Node[]>(nodes.map((node) => [node, []]));
-  for (const node of nodes) {
-    const needed = neededBy(node.whole).map((to) => lookFor(tree, nodes, node, to));
+  for (const node of others) {
+    const needed = neededBy(node.whole).flatMap((some) => {
+      const those = some.map((to) => lookFor(tree, nodes, node, to));
+      return those.find((one) => typeof one === "object") ?? those.find(Boolean) ?? [];
+    });
     if (needed.includes("never")) {
       lost.add(node);
     }
-    const all = needed.flatMap((one) => (typeof one === "object" ? one.node : []));
-    [...(node.within ? [node.within] : []), ...all].forEach((one) => along.get(one)?.push(node));
+    const found = needed.flatMap((one) =>
+      one === "never" || isWrittenIn(one.node, node) ? [] : one.node,
+    );
+    [node.within ?? root, ...found].forEach((one) => along.get(one)?.push(node));
   }
   for (const node of lost) {
+    node.isThere = false;
     along.get(node)?.forEach((one) => lost.add(one));
   }
-  const [root, ...others] = nodes;
-  return [root, ...others.filter((node) => !lost.has(node))];
+  const there: Read["nodes"] = [root, ...others.filter((node) => node.isThere)];
+  grouped.set(there, all);
+  return { nodes: there, lost: [...lost] };
 }
 /**
  * When a part is on a page twice, whatever is in it means the boxes of its own one. And whatever isn't means the box at this

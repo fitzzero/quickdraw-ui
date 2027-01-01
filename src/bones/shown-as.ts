@@ -41,6 +41,8 @@ export interface Inner extends Shown {
 export interface Inside {
   /** Without whatever is never there. */
   readonly all: readonly Inner[];
+  /** What is drawn in there as well, but only for other states. */
+  readonly never: readonly Inner[];
   /** The states in which one always sees the box itself. With any of them, nobody says in which one it is. */
   readonly now: readonly string[];
 }
@@ -52,17 +54,15 @@ export function insideAs(tree: Tree, box: Box, as: readonly string[]): Inside {
   });
   const now = as.length === 0 ? as : holding(all, as);
   if (now.length === 0) {
-    return { all, now };
+    return { all, never: [], now };
   }
-  const there = all.flatMap((one): Inner | readonly Inner[] => {
+  const isThere = ({ whole: own }: Inner): boolean =>
+    statesOf(own).every((state) => now.includes(state));
+  const there = all.filter(isThere).map((one): Inner => {
     const always = statesOf(one.whole);
-    if (always.length === 0) {
-      return one;
-    }
-    const isThere = always.every((state) => now.includes(state));
-    return isThere ? { ...one, whole: withoutState(one.whole), always } : [];
+    return always.length === 0 ? one : { ...one, whole: withoutState(one.whole), always };
   });
-  return { all: there, now };
+  return { all: there, never: all.filter((one) => !isThere(one)), now };
 }
 /**
  * All that hold in a box as long as these count there. One that nothing needs alone brings along what it takes: words that are only
@@ -77,31 +77,44 @@ function holding(all: readonly Shown[], as: readonly string[]): readonly string[
   });
   return [...new Set(now)];
 }
-/**
- * Every state in which somebody can show this box: all that something in there knows, however deep, also in the parts that it shows.
- * One of those that says itself how one sees it listens to nobody else. And with a field, something can be wrong.
- */
-export function statesWithin(tree: Tree, box: Box): ReadonlySet<string> {
-  const known = new Set<string>(canHaveLabel(partOf(tree, box)) ? [WRONG] : []);
-  const seen = new Set<Box>();
-  const walk = (one: Box): void => {
-    const part = partOf(tree, one);
-    if (seen.has(part)) {
-      return;
-    }
-    seen.add(part);
-    for (const kid of part.inside ?? []) {
+/** What the boxes of a part say about states themselves, and which parts in there show whatever this one is shown in. */
+export interface Saying {
+  readonly states: ReadonlySet<string>;
+  readonly parts: ReadonlySet<Box>;
+}
+export function sayingIn(tree: Tree, part: Box): Saying {
+  const [states, parts] = [new Set<string>(), new Set<Box>()];
+  const walk = ({ inside = [] }: Box): void => {
+    for (const kid of inside) {
       const all = whole(tree, kid);
       // Here it counts as well that something is wrong with a field. All fields in there are like that then.
-      saidStates(all).forEach((state) => known.add(state));
-      if (all.as === undefined) {
+      saidStates(all).forEach((state) => states.add(state));
+      if (kid.same === undefined) {
         walk(kid);
+      } else if (all.as === undefined) {
+        // One that says itself how one sees it listens to nobody else.
+        parts.add(partOf(tree, kid));
       }
     }
   };
-  walk(box);
+  walk(part);
+  return { states, parts };
+}
+/**
+ * Every state in which somebody can show this box: all that something in there knows, however deep, also in the parts that it shows.
+ * And with a field, something can be wrong. Whoever asks for thousands of boxes shares that work, as `src/bones/hints.ts` does.
+ */
+export function statesWithin(tree: Tree, box: Box): ReadonlySet<string> {
+  const part = partOf(tree, box);
+  const [known, parts] = [new Set<string>(wrongIn(part)), new Set([part])];
+  for (const one of parts) {
+    const said = sayingIn(tree, one);
+    said.states.forEach((state) => known.add(state));
+    said.parts.forEach((other) => parts.add(other));
+  }
   return known;
 }
+export const wrongIn = (part: Box): readonly string[] => (canHaveLabel(part) ? [WRONG] : []);
 
 // --- what one sees in a box, and on a page
 
@@ -121,7 +134,7 @@ export function hasIn(tree: Tree, top: Shown, isIt: (all: Box) => boolean): bool
       return false;
     }
     seen.set(part, known.add(states));
-    return insideAs(tree, box, as).all.some(look);
+    return insideAs(tree, part, as).all.some(look);
   };
   return look(top);
 }
@@ -153,6 +166,9 @@ function partsSeenOn(tree: Tree, page: Box): readonly Seen[] {
   look(page, []);
   return [...found.values()];
 }
+/** Whether a page shows something always in the same state, however deep that is. */
+export const showsInState = (tree: Tree, page: Box): boolean =>
+  partsSeenOn(tree, page).some(({ as }) => as.length > 0);
 /** The parts that a page repeats, and those that they repeat themselves. */
 export const repeatedOn = (tree: Tree, page: Box): readonly Entry[] => [
   ...new Set(partsSeenOn(tree, page).map(({ part }) => part)),
@@ -166,16 +182,22 @@ export function seenOn(tree: Tree, page: Box): (path: string) => boolean {
   return (path) => isIn(path, page.name) || parts.some((one) => isSeenIn(tree, one, path));
 }
 export const isSeenOn = (tree: Tree, page: Box, path: string): boolean => seenOn(tree, page)(path);
-function isSeenIn(tree: Tree, { part, as }: Seen, path: string): boolean {
-  if (as.length === 0 || !isIn(path, part.path)) {
-    return isIn(path, part.path);
+const isSeenIn = (tree: Tree, { part, as }: Seen, path: string): boolean =>
+  isIn(path, part.path) &&
+  (as.length === 0 ||
+    hasNamed(tree, { box: part.box, as }, path.slice(part.path.length).split(".").slice(1)));
+/** Whether one sees a box that stands in this one, by the names on the way to it. */
+export function hasNamed(
+  tree: Tree,
+  top: Pick<Shown, "box" | "as">,
+  [name, ...others]: readonly string[],
+): boolean {
+  if (name === undefined || top.as.length === 0) {
+    // Without any state around it, each of them is there.
+    return true;
   }
-  const names = path.slice(part.path.length).split(".").slice(1);
-  let at: Pick<Shown, "box" | "as"> | undefined = { box: part.box, as };
-  for (const name of names) {
-    at = at && kidNamed(tree, at, name);
-  }
-  return at !== undefined;
+  const kid = kidNamed(tree, top, name);
+  return kid !== undefined && hasNamed(tree, kid, others);
 }
 const kidNamed = (
   tree: Tree,

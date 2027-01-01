@@ -158,6 +158,7 @@ export default drawing({
 
 - **Said twice, both hold:** `.as("signed out").as("loading")`. And what needs two states at once, such as the words "The server is slow", brings along the other one.
 - **With `.as("wrong")`, a form shows its mistakes:** each [text for one](#fields) is there, and its field looks like that.
+- **A menu goes with its button.** When a page never shows the button, the menu isn't there either.
 - **When nothing in there knows such a state,** one sees the part as usual, and the compiler names the box.
 
 ## Fields

@@ -6,7 +6,9 @@ import { needs } from "#bones/needs";
 import { resolve } from "#bones/resolve";
 import { hasIn, insideAs, isSeenOn, type Shown, statesWithin, writtenIn } from "#bones/shown-as";
 import { readText, writeText } from "#bones/text";
-import type { Tree } from "#bones/tree";
+import { asOf, entries, type Tree } from "#bones/tree";
+import { oddTree, withFields, withSame } from "#board/drawings";
+import { Dice } from "#board/robot";
 
 const TEXT = `Home: screen, 1280 x 800, row
   Side: same as Side
@@ -253,6 +255,67 @@ describe("what nobody has drawn yet", () => {
       'nothing in "Side" is only in "stat 5"',
     ]);
   });
+  it("isn't said of a state that is drawn there, however many others are", () => {
+    const all = Array.from({ length: 300 }, (_, k) => `\n  S${k}: text, only in state ${k}`);
+    const side = `Side: same as Foot\nFoot\n  Bar: same as Bar\nBar${all.join("")}`;
+    expect(readText(`Home: same as Side, as state 250, as state 299\n${side}`).wrong).toEqual([]);
+  });
+  it("is told of a hundred different ones at most", () => {
+    // Nobody makes that many slips in one text. And so a long chain of parts never has to keep more.
+    const boxes = Array.from({ length: 101 }, (_, k) => `\n  B${k}: same as Side, as gone ${k}`);
+    const { wrong: said } = readText(`Home: screen${boxes.join("")}\nSide\n  Go: button`);
+    expect(said).toHaveLength(100);
+    expect(said.at(-1)?.what).toBe('nothing in "Side" is only in "gone 99"');
+  });
+  it("is told of each box as if that one was alone, in any drawing", () => {
+    let count = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const dice = new Dice(seed);
+      const text = writeText(withSame(dice, withFields(dice, oddTree(dice))));
+      const other = (state: string): string => dice.pick([state, state, "as gone", "as wrong"]);
+      const { tree, wrong: told } = readText(text.replaceAll(/as (?:empty|full)\b/g, other));
+      const all = entries(tree).flatMap(({ box }) => {
+        const known = box.as === undefined ? undefined : statesWithin(tree, box);
+        return asOf(box).filter((state) => known?.has(state) === false);
+      });
+      const said = told.flatMap(({ what, isHint }) => (isHint ? what : []));
+      const states = said.map((what) => / only in "(\w+)"/.exec(what)?.[1]);
+      expect(states.sort(), `${seed}`).toEqual(all.sort());
+      count += all.length;
+    }
+    expect(count).toBeGreaterThan(200);
+  });
+  /** So long nobody waits, also on a busy machine. When each box looks through its part again, it's ten times as much and more. */
+  const MOMENT = 2000;
+  const lines = (line: (k: number) => string): string =>
+    Array.from({ length: 1000 }, (_, k) => `${line(k)}\n`).join("");
+  it.each([
+    ["knows the same states", "", (): string => "gone", 1000],
+    [
+      "draws another one",
+      "\n  Own: text, only in s#",
+      (k: number): string => (k ? `s${k}` : "gone"),
+      1,
+    ],
+  ])(
+    "is found in a moment when parts show each other in a chain, and each %s",
+    (_what, own, state, count) => {
+      const parts = lines((k) => {
+        const next = k < 999 ? `same as Part${k + 1}` : "text, only in end";
+        return `Part${k}\n  Next: ${next}${own.replace("#", String(k))}`;
+      });
+      const boxes = lines((k) => `  B${k}: same as Part${k}, as ${state(k)}`);
+      const from = performance.now();
+      const { wrong: read } = readText(`Home: screen\n${boxes}${parts}`);
+      const { wrong: added } = change(
+        readText(`Home: screen\n${parts}`).tree,
+        `add Home.Bar\n${boxes}`,
+      );
+      expect(performance.now() - from).toBeLessThan(MOMENT);
+      expect([read.length, added.length]).toEqual([count, count]);
+      expect(read[0]?.what).toBe('nothing in "Part0" is only in "gone"');
+    },
+  );
   it("isn't said by a line that is refused", () => {
     const { tree } = change(TREE, "set Home.Side: as gone");
     const { wrong: said } = change(tree, "add Home.Side: same as Side, as gone");

@@ -233,6 +233,94 @@ Side
     ["loading", ["Side.Out.List", "Gate.Main"]],
   ]);
 });
+it("chooses no state of the part for what is only there in the one that one always sees", () => {
+  const { tree } = readText(`Gate: screen
+  Side: same as Side, as signed out
+Side
+  Me: text, only in signed in
+  Out: only in signed out
+    List
+      Row: link, only in filled
+      Gray: 30 high, only in loading
+    Foot: button
+    Help: over Side, below Foot
+      Why: button`);
+  expect(
+    looksOf(tree, "Gate").map(({ says, states, open }) => [says, [...states.keys()], open]),
+  ).toEqual([
+    ["", [], []],
+    ["loading", ["Side.Out.List"], []],
+    ["Help", [], ["Side.Out.Help"]],
+  ]);
+});
+it.each([
+  ["A", "B"],
+  ["B", "A"],
+])(
+  "looks at a box in every state when the page shows it as usual as well: %s before %s",
+  (first) => {
+    const a = `
+  A
+    One: button, only in x
+    Two: only in y
+      P: text, only in p
+      Q: text, only in q`;
+    const b = "\n  B: same as Page.A, as x";
+    const { tree } = readText(`Page: screen${first === "A" ? a + b : b + a}`);
+    const looks = looksOf(tree, "Page");
+    expect(looks.map(({ says, states }) => [says, [...states.keys()]])).toEqual([
+      ["", []],
+      ["y", ["Page.A"]],
+      ["q", ["Page.A", "Page.A.Two"]],
+    ]);
+    const { page, part } = layPage(tree, "Page", {
+      ...MEANS,
+      states: looks[2]?.states ?? NO_STATES,
+    });
+    const seen = page.cells.filter(({ at }) => part.isThere[at]).map(({ box }) => box.name);
+    expect(seen.filter((name) => "APQTwoOne".includes(name)).sort()).toEqual([
+      "A",
+      "One",
+      "Q",
+      "Two",
+    ]);
+  },
+);
+it("has no look for a menu that nobody can open there, because one never sees its button", () => {
+  const { tree } = readText(`Home: screen
+  Side: same as Side
+Gate: screen
+  Side: same as Side, as shut
+Side
+  Me: button, only in open
+  Ask: button, only in shut
+  Menu: over Side, below Me
+    More: button
+  Sub: over Side, right of Menu.More
+    Out: button
+  Help: over Side, below Ask
+    Why: button
+  Row: many
+    Box: rest
+      Edit: button, only in open
+      Late: button, only in shut
+      Tools: over Row.Box, below Row.Box.Edit
+        Cut: button
+      Hint: over Row.Box, below Row.Box.Late
+        Why: button`);
+  const opensOn = (page: string): readonly string[] =>
+    looksOf(tree, page).flatMap(({ says, open }) => (open.length > 0 ? says : []));
+  expect(opensOn("Home")).toEqual(["Menu", "Sub", "Help", "Tools", "Hint"]);
+  expect(opensOn("Gate")).toEqual(["Help", "Hint"]);
+  // Also when the menu stands on the page itself. With the part there as usual as well, somebody can open it.
+  const own = (...copies: readonly string[]): readonly string[] => {
+    const page = ["Page: screen", ...copies, "Own: over Page, below Side.Me"].join("\n  ");
+    const parts = "Side\n  Me: button, only in open\n  Ask: button, only in shut";
+    return looksOf(readText(`${page}\n${parts}`).tree, "Page").map(({ says }) => says);
+  };
+  expect(own("One: same as Side, as shut")).toEqual([""]);
+  expect(own("One: same as Side, as shut", "Two: same as Side")).toEqual(["", "shut", "Own"]);
+});
 it("says so in the text of each look", () => {
   const texts = statesAsText({ app: APP }, "Welcome").map(({ text }) => text.split("\n")[1]);
   expect(texts).toEqual(Array(2).fill("  Side: same as Side, as signed out, 240 wide"));

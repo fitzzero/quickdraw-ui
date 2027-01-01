@@ -54,7 +54,7 @@ export function away(tree: Tree, path: string): Away {
     return { changes: [{ do: "remove", box: path }], given: new Map() };
   }
   // One that went into another part in there has gone along with that one.
-  const given = [...work.given].filter(([, to]) => !isIn(to, path) && entryAt(work.tree, to));
+  const given = [...work.given].filter(([, to]) => !isIn(to, path));
   return { changes: work.changes, given: new Map(given) };
 }
 
@@ -114,6 +114,8 @@ function saidBetween(all: Box, part: Box, { over, ...own }: Box, path: string): 
 interface Need {
   readonly part: string;
   readonly users: readonly Entry[];
+  /** They, and whoever repeats something else in there and stays. */
+  readonly all: readonly Entry[];
 }
 /** The first part in there that somebody needs who stays, or who goes to somebody else together with such a part. */
 function needIn(tree: Tree, gone: string): Need | undefined {
@@ -129,10 +131,15 @@ function needIn(tree: Tree, gone: string): Need | undefined {
   if (!part) {
     return undefined;
   }
-  const users = all.filter((one) => one.box.same === part && stays(one));
+  const those = all.filter(stays);
+  const users = those.filter(({ box }) => box.same === part);
   // Best it goes to somebody who isn't in there themselves.
   const isOwn = ({ path }: Entry): boolean => isIn(path, gone);
-  return { part, users: [...users.filter((one) => !isOwn(one)), ...users.filter(isOwn)] };
+  return {
+    part,
+    users: [...users.filter((one) => !isOwn(one)), ...users.filter(isOwn)],
+    all: those,
+  };
 }
 /** Whoever repeats exactly this box. */
 const usersOf = (tree: Tree, part: string): readonly Entry[] =>
@@ -143,8 +150,9 @@ function showFrom(work: Work, path: string, same: string): void {
   work.set(path, { same, ...(as !== undefined && { as }) });
 }
 
-function handOver(work: Work, { part, users: before }: Need): void {
-  const users = withoutState(work, part, before);
+function handOver(work: Work, need: Need): void {
+  const { part } = need;
+  const users = withoutState(work, need);
   const box = work.boxAt(part);
   // A screen can't stand in another box. So best a page gets it, or it's a box like any other from then on. And a page
   // can't lie on top.
@@ -171,11 +179,11 @@ function handOver(work: Work, { part, users: before }: Need): void {
  * When all of these always see a part in the same state, nobody ever sees the rest of it. So that goes first, and then nobody has to say
  * that state any more.
  */
-function withoutState(work: Work, part: string, users: readonly Entry[]): readonly Entry[] {
+function withoutState(work: Work, { part, users, all }: Need): readonly Entry[] {
   const as = asOf(users[0]?.box ?? {});
   const isOne = users.every(({ box }) => isInStates(box, as));
   // Only whoever shows a part can say that something in it is always wrong.
-  if (as.length === 0 || !isOne || as.includes(WRONG) || isSeenElse(work.tree, part, as)) {
+  if (as.length === 0 || !isOne || as.includes(WRONG) || isSeenElse(work.tree, part, as, all)) {
     return users;
   }
   keepOnly(work, part, as, (path) => goOut(work, path));

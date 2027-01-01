@@ -1,9 +1,18 @@
 // When a part goes that everybody always sees in the same state, only what they see of it stays. All that one never sees then goes
 // along with it.
-import { around, find, isIn, join, writtenAt } from "#bones/address";
+import { find, isIn, join, writtenAt } from "#bones/address";
 import { pointingInto } from "#bones/edit";
 import { insideAs, statesWithin } from "#bones/shown-as";
-import { asOf, type Box, isSame, packedStates, statesOf, type Tree, WRONG } from "#bones/tree";
+import {
+  asOf,
+  type Box,
+  type Entry,
+  isSame,
+  packedStates,
+  statesOf,
+  type Tree,
+  WRONG,
+} from "#bones/tree";
 import { NO_STATES, statesNow } from "#board/states";
 import type { Work } from "#board/work";
 
@@ -30,24 +39,45 @@ export function isAsUsual(tree: Tree, path: string, as: readonly string[]): bool
 export const isInStates = (box: Pick<Box, "as">, as: readonly string[]): boolean =>
   isSame([...asOf(box)].sort(), [...as].sort());
 /**
- * Whether somebody sees a piece of this box in another way, as long as that piece knows one of these states: somewhere else, or in there
- * with a word of its own.
+ * Whether one of these sees a piece of the box at this address in another way, as long as that piece knows one of these states: somewhere
+ * else, or in there with a word of its own.
  */
-export const isSeenElse = (tree: Tree, path: string, as: readonly string[]): boolean =>
-  pointingInto(tree, path).some(({ path: user, box }) => {
+export const isSeenElse = (
+  tree: Tree,
+  path: string,
+  as: readonly string[],
+  users: readonly Entry[],
+): boolean =>
+  users.some(({ path: user, box }) => {
     const { same = "" } = box;
     const isElse = (box.as !== undefined || !isIn(user, path)) && !isInStates(box, as);
-    const isPiece = isElse && isIn(around(same), path);
-    const known = isPiece ? statesWithin(tree, find(tree, same).box) : undefined;
-    return as.some((state) => known?.has(state));
+    const known = isElse && isIn(same, path) && statesWithin(tree, find(tree, same).box);
+    return known && as.some((state) => known.has(state));
   });
 
-/** Of what is in the box at this address, only that stays, and it's always there. `goes` takes a box away, whatever others need of it. */
+/** Whoever shows this box somewhere else than in the part has its state from it. They say that themselves from now on. */
+function sayElse(work: Work, at: string, part: string): void {
+  const { onlyIn } = work.boxAt(at);
+  if (onlyIn === undefined) {
+    return;
+  }
+  for (const { path, box } of pointingInto(work.tree, at)) {
+    // A page is always there.
+    if (box.same === at && box.onlyIn === undefined && path.includes(".") && !isIn(path, part)) {
+      work.set(path, { onlyIn });
+    }
+  }
+}
+/**
+ * Of what is in the box at this address, only that stays, and it's always there. `goes` takes a box away, whatever others need of it. And
+ * `part` is what all of this is about.
+ */
 export function keepOnly(
   work: Work,
   path: string,
   as: readonly string[],
   goes: (path: string) => void,
+  part = path,
 ): void {
   const parts: string[] = [];
   const keep = (at: string): void => {
@@ -64,6 +94,7 @@ export function keepOnly(
         continue;
       }
       if (there.always) {
+        sayElse(work, to, part);
         work.always(to);
       }
       keep(to);
@@ -74,7 +105,7 @@ export function keepOnly(
     const box = work.boxAt(at);
     if (box.same === undefined) {
       // It showed one that has just gone, and has got what was in there.
-      keepOnly(work, at, as, goes);
+      keepOnly(work, at, as, goes, part);
     } else if (box.as === undefined) {
       // What it shows is somewhere else, and others can see that in another state. Or it's in here, and has none of them any more.
       const known = statesWithin(work.tree, box);

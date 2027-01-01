@@ -158,7 +158,7 @@ export function boxNamed(tree: Tree, name: string): Named | undefined {
 /** What one can see in the box at this path on a page, and in which states it always is there. */
 function insideAt(tree: Tree, path: string): Inside {
   const there = thereAt(tree, path);
-  return there ? insideAs(tree, there.box, there.as) : { all: [], now: [] };
+  return there ? insideAs(tree, there.box, there.as) : { all: [], never: [], now: [] };
 }
 /** The box itself and all around it, from the inside out. */
 function outwards(path: string): readonly string[] {

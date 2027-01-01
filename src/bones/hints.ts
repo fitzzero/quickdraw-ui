@@ -1,7 +1,7 @@
 // What somebody should know about a drawing, although nothing in it is wrong or left out.
-import { entryAt } from "#bones/address";
+import { entryAt, partOf } from "#bones/address";
 import type { Written } from "#bones/resolve";
-import { statesWithin } from "#bones/shown-as";
+import { type Saying, sayingIn, wrongIn } from "#bones/shown-as";
 import type { WrongLine } from "#bones/text";
 import { asOf, type Box, type Tree } from "#bones/tree";
 import { nearestOf } from "#bones/words";
@@ -33,19 +33,18 @@ export class Hints {
 
   /** All of them, once the drawing is finished. `now` says where a box is by then. */
   in(tree: Tree, now = (path: string): string => path): readonly WrongLine[] {
-    // Thousands of boxes can show the same part. So this looks through it once for all of them.
-    const known = new Map<Box, ReadonlySet<string>>();
+    const asked = new Set([...new Set(this.all.flatMap(({ as }) => as))].slice(0, MANY));
+    const knows = knowing(tree, asked);
     return this.all.flatMap(({ line, path, as }) => {
       const box = entryAt(tree, now(path))?.box;
       const part = entryAt(tree, box?.same ?? "")?.box;
       if (!box || !part) {
         return [];
       }
-      const states = known.get(part) ?? statesWithin(tree, part);
-      known.set(part, states);
+      const states = knows(part);
       // Some of them couldn't stay. And a later line can have said something else, or have drawn that state.
       return as
-        .filter((one) => asOf(box).includes(one) && !states.has(one))
+        .filter((one) => asked.has(one) && asOf(box).includes(one) && !states.has(one))
         .map((one) => ({
           line,
           what: sayUnknown(box.same ?? "", one, states),
@@ -54,8 +53,46 @@ export class Hints {
     });
   }
 }
-/** Nobody draws more of them in one part. With thousands, it would take long to find the nearest one for each slip. */
+/**
+ * Nobody draws more states than that in one part, or asks for more of them in one text. With thousands, each part of a long chain would
+ * have to keep all of them, and it would take long to find the nearest one for each slip.
+ */
 const MANY = 100;
+/**
+ * Says in which states somebody can show a box, as `statesWithin` does, but for many of them. Anybody can send thousands of parts that
+ * show each other, and a box for each. So each part is looked through once for all, and learns the rest from those that it shows. Of one
+ * that knows more than `MANY`, it says so many, and all those that somebody has asked for.
+ */
+function knowing(tree: Tree, asked: ReadonlySet<string>): (box: Box) => ReadonlySet<string> {
+  const known = new Map<Box, ReadonlySet<string>>();
+  const learn = ({ states, parts }: Saying): ReadonlySet<string> => {
+    const all = new Set<string>();
+    for (const some of [states, ...[...parts].map((one) => known.get(one) ?? [])]) {
+      for (const state of some) {
+        if (all.size <= MANY || asked.has(state)) {
+          all.add(state);
+        }
+      }
+    }
+    return all;
+  };
+  return (box) => {
+    const top = partOf(tree, box);
+    // Each part waits for those that it shows. Going into them from within it, one would get stuck in a long chain.
+    const waiting: (readonly [part: Box, saying?: Saying])[] = [[top]];
+    for (let next = waiting.pop(); next; next = waiting.pop()) {
+      const [part, before] = next;
+      if (before) {
+        known.set(part, learn(before));
+      } else if (!known.has(part)) {
+        const saying = sayingIn(tree, part);
+        waiting.push([part, saying]);
+        saying.parts.forEach((one) => waiting.push([one]));
+      }
+    }
+    return new Set([...wrongIn(top), ...(known.get(top) ?? [])]);
+  };
+}
 function sayUnknown(part: string, state: string, known: ReadonlySet<string>): string {
   const guess = known.size > MANY ? undefined : nearestOf(state, [...known]);
   const ask = guess === undefined ? "" : `. Did you mean "${guess}"?`;

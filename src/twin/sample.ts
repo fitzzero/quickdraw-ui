@@ -4,6 +4,7 @@
 import { whole } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
 import { filesOf, type Takes } from "#bones/takes";
+import { lostOn } from "#engine/lost";
 import {
   type Box,
   examplesOf,
@@ -30,20 +31,28 @@ export interface Choice {
 /** What somebody picked: the states that a box is in, or `true` for what lies on top. */
 export type Picked = Readonly<Record<string, readonly string[] | true>>;
 
-/** What there is to pick on a page. The rows of a list aren't in here, because each shows another state. */
+/**
+ * What there is to pick on a page. The rows of a list aren't in here, because each shows another state. And neither is a menu that nobody
+ * can open there.
+ */
 export function choices(tree: Tree, screen: string): readonly Choice[] {
-  const page = needs(tree, screen);
+  const [page, lost] = [needs(tree, screen), lostOn(tree, screen)];
   return [
     ...stateOf(tree, page, page.entry.box.name, ""),
-    ...page.inside.flatMap((one) => choicesOf(tree, one, "")),
+    ...page.inside.flatMap((one) => choicesOf(tree, one, "", lost)),
   ];
 }
-function choicesOf(tree: Tree, one: Needed, before: string): readonly Choice[] {
-  if (one.group === "rows") {
+function choicesOf(
+  tree: Tree,
+  one: Needed,
+  before: string,
+  lost: ReadonlySet<Needed>,
+): readonly Choice[] {
+  if (one.group === "rows" || lost.has(one)) {
     return [];
   }
   const key = before + one.key;
-  const inside = one.inside.flatMap((kid) => choicesOf(tree, kid, `${key}/`));
+  const inside = one.inside.flatMap((kid) => choicesOf(tree, kid, `${key}/`, lost));
   const states = stateOf(tree, one, one.key, key);
   // What a state shows needs no choice of its own.
   return one.group === "on top" && !isInState(tree, one.entry.box)

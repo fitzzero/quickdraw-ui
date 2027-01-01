@@ -488,7 +488,7 @@ function optionRowsOf(book: Book, node: Node, cell: Draft, inner: Around): Cells
     whole: optionBox,
     needed,
     scope: 0,
-    ...{ as: [], always: undefined, isWrong: false },
+    ...{ as: [], always: undefined, isWrong: false, isThere: true },
     inside: [],
     over: [],
     beside: [],

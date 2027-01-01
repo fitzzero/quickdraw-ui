@@ -27,9 +27,13 @@ const shows = (tree: Tree, page: Box, box: Box): boolean =>
 /** Deletes this box, and looks whether all is well after that. In an odd drawing, not all looks can stay. */
 function deleted(tree: Tree, path: string, isOdd = false): Tree {
   const copy = new Copy("a", tree);
-  const { wrong } = copy.make(away(tree, path).changes);
+  const { changes, given } = away(tree, path);
+  const { wrong } = copy.make(changes);
   expect(wrong, `delete ${path}`).toEqual([]);
   const next = copy.shown;
+  for (const to of given.values()) {
+    expect(entryAt(next, to), `delete ${path}: ${to} has got something`).toBeDefined();
+  }
   if (next.boxes.length % 4 === 0) {
     // It can be read again without a mistake. That takes longer than all the rest.
     const again = readText(writeText(next));
@@ -185,6 +189,26 @@ it("prefers whoever sees a part as usual, also when somebody else comes first", 
   expect(text).toContain("  Side: same as Home.Side, as signed out\n");
   expect(text).toMatch(/^Home: screen, .*\n {2}Side: 280 wide\n {4}List: rest$/m);
 });
+it.each([
+  [
+    "a form with its mistakes",
+    ["same as Form, as wrong", "same as Form"],
+    'Form\n  Mail: field\n  Mistake: text "No", for Mail, only in wrong',
+  ],
+  [
+    "another state deeper in the part",
+    ["same as Side, as shut", "same as Side"],
+    "Side\n  Menu\n    Me: button, only in open\n    Ask: button, 64 high, only in shut",
+  ],
+])("prefers whoever sees it as usual to one who sees %s", (_what, [first, second], part) => {
+  const [name = ""] = part.split("\n");
+  const app = `One: screen, 390 x 844\n  Use: ${first}\nTwo: screen, 390 x 844\n  Use: ${second}\n${part}`;
+  const text = after(app, name)[0];
+  expect(text).toContain(
+    `One: screen, 390 x 844\n  Use: same as Two.Use, ${first?.split(", ")[1]}\n`,
+  );
+  expect(text).toMatch(/^Two: screen, 390 x 844\n {2}Use\n {4}\w/m);
+});
 /** The same when something comes along that is only there in another state. So this compares only what one sees on each page. */
 function afterSeen(text: string, path: string): string {
   const [next = ""] = after(text, path, true);
@@ -200,6 +224,22 @@ function afterSeen(text: string, path: string): string {
   }
   return next;
 }
+it("counts it as usual when what differs in there says itself in which state one sees it", () => {
+  // So the first one can have it. Else the second one would, and then the first one would take the rest as well.
+  const app = `One: screen, 390 x 844
+  Side: same as Side, as shut
+Two: screen, 390 x 844
+  Side: same as Side, rest
+Side
+  Menu: same as Menu, as open, only in shut
+  Wait: text "Wait", only in loading
+Menu
+  Me: button, only in open
+  Ask: button, 64 high, only in shut`;
+  const text = afterSeen(app, "Side");
+  expect(text).toContain("  Side\n    Menu: same as Menu, as open, only in shut\n");
+  expect(text).toContain("  Side: same as One.Side, rest\n");
+});
 it("gives a part to the page that always shows what one sees of it anyway, when none shows it as usual", () => {
   const [home = "", ...others] = SIGNED.split(/(?=^(?:Welcome|Late|Side): )/m);
   const last = home.replace("same as Side", "same as Side, as signed in");
@@ -255,6 +295,80 @@ Side
     expect(own).not.toContain("as shut");
   }
 });
+it("keeps all of a part that shows a piece of itself in another way", () => {
+  const app = `Gate: screen, 390 x 844
+  Side: same as Side, as shut
+Side
+  Menu
+    Me: button, only in open
+    Ask: button "Ask", only in shut
+  Again: same as Side.Menu, as open`;
+  const text = after(app, "Side", true)[0];
+  expect(text).toContain("    Menu\n      Me: button, only in open\n");
+  expect(text).toContain("    Again: same as Gate.Menu, as open\n");
+});
+it("doesn't ask whoever goes along in which state they see the part, or a piece of it", () => {
+  const app = (extra: string): string => `Home: screen, 390 x 844
+  Side
+    Menu
+      Me: button, only in open
+      Ask: button "Ask", 64 high, only in shut
+  Extra: ${extra}
+  Foot
+    On: picture, only in open
+    Off: text "Off", only in shut
+Gate: screen, 390 x 844
+  Side: same as Home.Side, as shut
+Other: screen, 390 x 844
+  Foot: same as Home.Foot`;
+  for (const extra of ["Side.Menu, as open", "Side.Menu", "Side, as open", "Side"]) {
+    // And what somebody sees of something else on that page doesn't matter for this part.
+    expect(after(app(`same as Home.${extra}`), "Home")[0], extra).toBe(`Gate: screen, 390 x 844
+  Side
+    Menu
+      "Ask": button, 64 high
+
+Other: screen, 390 x 844
+  Foot
+    On: picture, only in open
+    "Off": text, only in shut
+`);
+  }
+});
+it("leaves a piece where it is on another page, also when it's only there in the state that goes", () => {
+  // In the part, it's always there from then on. So the other page says itself when it is. And a page is always there.
+  const app = `Gate: screen, 390 x 844
+  Side: same as Side, as shut
+Other: screen, 390 x 844
+  Late: same as Side.Late
+  Own: same as Side.Late, only in late
+  Logo: same as Side.Box.Logo
+  Foot: text "Foot"
+Night: same as Side.Late
+Side
+  Me: text "Me", only in open
+  Late: text "It's late", only in shut, only in late
+  Shut: text "Shut", only in shut
+  Again: same as Side.Shut
+  Box: 40 high, only in shut
+    Logo: picture`;
+  const both = app.replace("as shut", "as shut, as late");
+  expect(after(both, "Side")[0]).toBe(`Gate: screen, 390 x 844
+  Side
+    Late: text "It's late"
+    "Shut": text
+    Again: same as Gate.Shut
+    Box: 40 high
+      Logo: picture
+
+Other: screen, 390 x 844
+  Late: same as Gate.Late, only in shut, only in late
+  Own: same as Gate.Late, only in late
+  Logo: same as Gate.Logo
+  "Foot": text
+Night: same as Gate.Late
+`);
+});
 it("keeps only what one sees of a part that shows a piece of itself once more", () => {
   const piece = `  Again: same as Side.Menu
   Menu
@@ -271,6 +385,32 @@ it("keeps only what one sees of a part that shows a piece of itself once more", 
     Menu
       "Ask": button
     Own: button, only in open
+`);
+});
+it("says no state of what is the same in each of them by now, and keeps none of what has come there", () => {
+  const app = `Gate: screen, 390 x 844
+  Side: same as Side, as shut, as empty
+Side
+  Again: same as Side.Menu
+  Own: same as Side.Old.Card
+  Also: same as Side.Old.Card.Nobody
+  Menu
+    Me: button, only in open
+    Ask: button "Ask", only in shut
+  Old: 40 high, only in open
+    Card
+      Face: picture, only in open
+      Nobody: text "Nobody", only in shut
+  None: text "None", only in empty`;
+  expect(after(app, "Side")[0]).toBe(`Gate: screen, 390 x 844
+  Side
+    Again: same as Gate.Menu
+    Own
+      "Nobody": text
+    Also: same as Gate.Nobody
+    Menu
+      "Ask": button
+    "None": text
 `);
 });
 it("leaves it to all others to show a form with its mistakes, because no form can say that itself", () => {

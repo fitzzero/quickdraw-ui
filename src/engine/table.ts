@@ -178,7 +178,7 @@ export function divide(tree: Tree, node: Node, how: Below): void {
     inside.push({
       ...{ box, whole: box, needed: undefined, scope: node.scope, within: node, inside: below },
       ...{ over: [], beside: [], at: -1, below: how },
-      ...{ as: [], always: undefined, isWrong: false },
+      ...{ as: [], always: undefined, isWrong: false, isThere: true },
     });
   }
 }
