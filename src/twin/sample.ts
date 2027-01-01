@@ -163,13 +163,13 @@ function faultNow({ picked, inState }: Sampling, one: Needed, key: string): Valu
   return pick !== undefined && pick !== true && pick.includes(WRONG) ? { wrong: true } : {};
 }
 
+const HALF = 50;
+const NUMBERS = [HALF, 0, null] as const;
 /**
  * Where the knob of a slider stands while no code says it: in the middle, as on a board. In a list, one also sees it at its first number, and
  * that there is none yet. `at` says which row it's in.
  */
-export const HALF = 50;
-const NUMBERS = [HALF, 0, null] as const;
-function numberAt(at: string): number | null {
+export function numberAt(at: string): number | null {
   const [row = "0"] = /\d+(?=\/[^/]*$)/.exec(at) ?? [];
   return NUMBERS[Number(row) % NUMBERS.length] ?? null;
 }

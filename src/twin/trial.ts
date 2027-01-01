@@ -11,8 +11,8 @@ import {
   type Choice,
   choices,
   filledOf,
-  HALF,
   isInState,
+  numberAt,
   optionsFor,
   type Picked,
   sample,
@@ -148,7 +148,7 @@ export class Trial {
     };
     const { value: first = "", ...filled } = this.how.isFilled ? filledOf(one) : {};
     const values: Values = {
-      ...(box.kind === "slider" && { value: HALF }),
+      ...(box.kind === "slider" && { value: numberAt(at) }),
       ...filled,
       ...(own.includes("says") && { says: saysOf(one) }),
     };
@@ -190,7 +190,7 @@ export class Trial {
     }
     return values;
   }
-  /** What there is to choose from, and what somebody has chosen. A slider begins in the middle, as one has seen it on a board. */
+  /** What there is to choose from, and what somebody has chosen. */
   private chosenIn({ box }: Needed, at: string, first: unknown): Values {
     const stored = this.chosen.get(at);
     if (box.kind === "slider") {

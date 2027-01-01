@@ -8,6 +8,7 @@ import { asLook, dress } from "#flesh/dress";
 import { Tailor } from "#flesh/dresser";
 import { kindOf, read, ROUND } from "#flesh/numbers";
 import { bones } from "#skin/bones";
+import type { StateLook } from "#skin/skin";
 
 const Sound = drawing({ Sound: screen({ Loud: slider }) });
 const [WHITE, GRAY, BLACK] = [0xffffffff, 0x808080ff, 0x000000ff];
@@ -52,6 +53,27 @@ it("is a line, a bar in the color of a switch that is on, and a knob in that of 
   expect(see(new Tailor(skin.paper), pageWith({}), 0)).toEqual([WHITE, BAR, KNOB, 3]);
   // Without a number, there is nothing on its line.
   expect(see(new Tailor(skin.paper), pageWith({ value: null }), 0)).toEqual([WHITE, 3]);
+});
+
+it("has a knob in the color of its bar when a look only says that one, and the bar of a switch when it only says the knob", () => {
+  const { kinds, ...others } = asLook(bones);
+  const colorsIn = (on: StateLook): readonly number[] => {
+    const toggle = { ...kinds?.toggle, on: { fill: BAR, edge: WHITE } };
+    const own = dress(Sound, { ...others, kinds: { ...kinds, toggle, slider: { on } } });
+    const given = { value: 50, onChoose: nothing };
+    const at = layPage(
+      Sound,
+      "Sound",
+      { wide: 200, high: 300 },
+      { skin: own, values: { Loud: given } },
+    );
+    return see(new Tailor(own.paper), at, 0).slice(1, 3);
+  };
+  expect(colorsIn({ fill: GRAY })).toEqual([GRAY, GRAY]);
+  expect(colorsIn({ edge: BLACK })).toEqual([BAR, BLACK]);
+  expect(colorsIn({ fill: GRAY, edge: BLACK })).toEqual([GRAY, BLACK]);
+  // The knob of this switch is as light as the page.
+  expect(colorsIn({})).toEqual([BAR, BAR]);
 });
 
 it("says with its knob that something is wrong, and is pale as a whole while nobody can use it", () => {

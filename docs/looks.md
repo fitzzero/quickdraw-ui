@@ -242,7 +242,7 @@ const slider: BoxLook = {
 ```
 
 - **`fill`** is the line, and **`edge`** goes around that, as thick as `line` says.
-- **`on`** says it for the two on it: its `fill` is the bar, and its `edge` is the knob.
+- **`on`** says it for the two on it: its `fill` is the bar, and its `edge` is the knob. Without an `edge`, the knob has the color of the bar.
 - **`press`** is for the line while somebody pulls the knob. Of **`off`**, the bar and the knob take the edge. And of **`wrong`**, the knob does, and an edge around the line as well.
 - **`pad`** is the room at both ends, which one can press as well. The line is always 6 pixels high and the knob 20 large, however large the box is.
 

@@ -199,16 +199,16 @@ Done.Back -> Room: goes back
   const trial = new Trial({ tree, page: "Room", onChange: vi.fn(), onSay: vi.fn() });
   const at = (): Room => trial.filled().values as Room;
   const numbers = ({ Loud, Lamp: { row } }: Room): readonly unknown[] =>
-    [Loud, row(0).Light, row(1).Light].map(({ value }) => value);
-  // As one has seen them on the board.
-  expect(numbers(at())).toEqual([50, 50, 50]);
+    [Loud, row(0).Light, row(1).Light, row(2).Light].map(({ value }) => value);
+  // The first ones are as one has seen them on a board, and all of them as in the lab.
+  expect(numbers(at())).toEqual([50, 50, 0, null]);
   expect(at().Loud).not.toHaveProperty("options");
   expect(at()["Dead"]).toEqual({ value: 50 });
   at().Loud.onChoose(0);
   at().Lamp.row(1).Light.onChoose(80);
   expect(trial.at).toBe("Done");
   at().Back.onPress();
-  expect(numbers(at())).toEqual([0, 50, 80]);
+  expect(numbers(at())).toEqual([0, 50, 80, null]);
 });
 
 it("follows the arrow of a field as soon as somebody has given files to it, and keeps none of them", () => {

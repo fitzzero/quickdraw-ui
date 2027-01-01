@@ -1,7 +1,7 @@
 // How large the line and the knob of a slider are, and what they look like. Only the word `slider` brings this along.
 import type { Cell } from "#engine/page";
 import { lightOf } from "#skin/lab";
-import type { Color, Full, Look, Off, Seen, Skin } from "#skin/skin";
+import type { Color, Full, Look, Off, Seen, Skin, StateLook } from "#skin/skin";
 
 /** So high is its line, and so large the knob on it. */
 export const SLIDE = { line: 6, knob: 20 } as const;
@@ -38,22 +38,23 @@ export const partsOf = (
 /**
  * The knob of a switch can be as light as the page, because it lies on something dark there. But that of a slider lies on a thin line. So as
  * long as a skin says nothing about it, the knob and the bar up to it both have the color of what the one of a switch lies on while that is
- * on. Only where one could hardly see that, they have the other one.
+ * on. Only where one could hardly see that, they have the other one. And when a skin only says something about the bar, that is for both.
  */
 function asSlider(skin: Skin, seen: Seen, look: Full): Full {
-  if (hasOwnKnob(skin, seen)) {
-    return look;
-  }
   const { paper } = skin;
   const { on, states } = look;
   const lit = states ? on : switchOn(skin, look);
   const around = paper.depths[Math.min(seen.depth, paper.depths.length - 1)] ?? 0;
   const behind = around % 256 > 0 ? around : paper.ground;
   const strong = lit.fill % 256 > 0 && standsOut(lit.fill, behind) ? lit.fill : lit.edge;
-  const own = { fill: strong, edge: strong };
+  const said = ownOn(skin, seen);
+  const seenIn = <C>({ fill, edge }: { readonly fill: C; readonly edge: C }) => {
+    const bar = said.fill === undefined ? strong : fill;
+    return { fill: bar, edge: said.edge === undefined ? bar : edge };
+  };
   return {
-    ...{ ...look, on: { ...on, ...own } },
-    ...(states && { states: { ...states, on: { ...states.on, ...own } } }),
+    ...{ ...look, on: { ...on, ...seenIn(on) } },
+    ...(states && { states: { ...states, on: { ...states.on, ...seenIn(states.on) } } }),
   };
 }
 /** What the one of a switch lies on in flat colors while that is on, and that knob. Those of the slider itself say nothing about it. */
@@ -61,10 +62,13 @@ const switchOn = ({ kinds: { toggle = {} } }: Skin, look: Full): Omit<Off, "ink"
   ...{ fill: toggle.pressed ?? toggle.fill ?? look.fill, edge: toggle.edge ?? look.edge },
   ...toggle.on,
 });
-/** Whether a skin says what the knob looks like, for all sliders or just for this one. */
-const hasOwnKnob = ({ kinds, boxes }: Skin, { addresses }: Seen): boolean =>
-  [kinds.slider, ...addresses.map((address) => boxes?.[address])].some(
-    (own) => (own?.on ?? own?.more?.on) !== undefined,
+/** What a skin itself says about the bar and the knob, for all sliders or just for this one. */
+const ownOn = ({ kinds, boxes }: Skin, { addresses }: Seen): StateLook =>
+  Object.assign(
+    {},
+    ...[kinds.slider, ...addresses.map((address) => boxes?.[address])].map(
+      (own) => own?.on ?? own?.more?.on,
+    ),
   );
 /** Whether everybody can see something without words on that color. The numbers are those of WCAG. */
 function standsOut(one: Color, behind: Color): boolean {

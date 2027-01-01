@@ -373,7 +373,7 @@ export default drawing({
 });
 ```
 
-- **From where to where it goes, [your code](code.md#sliders) says,** and how far it is from one number to the next. On a board, in the lab and in "Try", it's from 0 to 100, and the knob begins in the middle.
+- **From where to where it goes, [your code](code.md#sliders) says,** and how far it is from one number to the next. On a board, in the lab and in "Try", it's from 0 to 100, and the knob begins in the middle. In a list, the lab and "Try" also show it at the first number, and without any number.
 - **It shows no words,** and the brackets behind it stay away. A text before it says what it's for, as for [a field](#fields), and there can be a hint and a mistake as well. Without such a label, whoever can't see it hears the name of its box, such as "Loud". Only one that is called `Slider` or `Slider 2` has to get a better name from code.
 - **A press on the line brings the knob there,** and one can go on pulling. With the keys, an arrow is one step, Page Up and Page Down are several, and Home and End are both ends. Escape takes back what one is just pulling.
 - **A finger that goes up or down scrolls the page,** also when it has begun on a slider. Only to the side, it pulls the knob.
