@@ -1,6 +1,6 @@
 // How large the line and the knob of a slider are, and what they look like. Only the word `slider` brings this along.
 import type { Cell } from "#engine/page";
-import { lightOf } from "#skin/lab";
+import { brightness } from "#skin/lab";
 import type { Color, Full, Look, Off, Seen, Skin, StateLook } from "#skin/skin";
 
 /** So high is its line, and so large the knob on it. */
@@ -72,9 +72,6 @@ const ownOn = ({ kinds, boxes }: Skin, { addresses }: Seen): StateLook =>
   );
 /** Whether everybody can see something without words on that color. The numbers are those of WCAG. */
 function standsOut(one: Color, behind: Color): boolean {
-  const [a, b] = [one, behind].map((color) => {
-    const [red, green, blue] = lightOf(color);
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05;
-  }) as [number, number];
+  const [a, b] = [brightness(one) + 0.05, brightness(behind) + 0.05];
   return Math.max(a, b) >= Math.min(a, b) * 3;
 }

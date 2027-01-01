@@ -55,7 +55,6 @@ const segmented = dress(Page, {
     },
   },
   dark: {
-    ...(base.dark as NonNullable<typeof base.dark>),
     boxes: {
       View: { fill: 0x252932ff },
       "Booking.View.Option": {

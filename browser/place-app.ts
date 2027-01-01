@@ -19,7 +19,7 @@ import {
 } from "@fitzzero/quickdraw-ui/draw";
 import type { Screen } from "@fitzzero/quickdraw-ui/engine";
 import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
-import { bones } from "@fitzzero/quickdraw-ui/skin";
+import { bones, inLight } from "@fitzzero/quickdraw-ui/skin";
 import { type ShowOptions, type PagePlace, play } from "@fitzzero/quickdraw-ui/web";
 
 export interface Chat {
@@ -108,7 +108,7 @@ const Shop = drawing({
   }),
   Narrow: screen({ Main: same("Chats.Main") }),
 });
-const { dark: _dark, ...plain } = asLook(bones);
+const plain = asLook(inLight(bones));
 const SKINS = {
   red: dress(Shop, { ...plain, behind: { fill: 0xff0000ff } }),
   blue: dress(Shop, { ...plain, behind: { fill: 0x0000ffff } }),

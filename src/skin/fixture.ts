@@ -1,5 +1,6 @@
 // For tests only: every box that a skin knows, in all the places that count.
 import { type Box, KINDS } from "#bones/tree";
+import { brightness } from "#skin/lab";
 import type { Color, Full, Seen } from "#skin/skin";
 
 export const seen = (box: Omit<Box, "name">, more: Partial<Seen> = {}): Seen => ({
@@ -42,11 +43,4 @@ export function sizesOf(look: Full): object {
 export function contrast(a: Color, b: Color): number {
   const both = [brightness(a), brightness(b)];
   return (Math.max(...both) + 0.05) / (Math.min(...both) + 0.05);
-}
-function brightness(color: Color): number {
-  const parts = [24, 16, 8].map((by) => ((color >>> by) & 0xff) / 255);
-  const [red = 0, green = 0, blue = 0] = parts.map((part) =>
-    part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4,
-  );
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }

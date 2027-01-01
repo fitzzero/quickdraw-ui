@@ -3,7 +3,8 @@
 import { findForLook, whole } from "#bones/address";
 import type { Drawing } from "#draw/check";
 import type { Flesh } from "#engine/flesh";
-import { dressBy, flesh, type Refused } from "#flesh/dress";
+import { dressBy, type Refused } from "#flesh/dress";
+import { flesh } from "#flesh/flesh";
 import type { Skin, Turned, WholeLook } from "#skin/skin";
 import { CSS } from "#solid/css";
 import { Carpenter } from "#solid/dresser";
