@@ -1,5 +1,6 @@
 // What somebody should know about a drawing, although nothing in it is wrong or left out.
-import { entryAt, partOf } from "#bones/address";
+import { entryAt } from "#bones/address";
+import { Parts } from "#bones/parts";
 import type { Written } from "#bones/resolve";
 import { type Saying, sayingIn, wrongIn } from "#bones/shown-as";
 import type { WrongLine } from "#bones/text";
@@ -64,7 +65,7 @@ const MANY = 100;
  * that knows more than `MANY`, it says so many, and all those that somebody has asked for.
  */
 function knowing(tree: Tree, asked: ReadonlySet<string>): (box: Box) => ReadonlySet<string> {
-  const known = new Map<Box, ReadonlySet<string>>();
+  const [found, known] = [new Parts(), new Map<Box, ReadonlySet<string>>()];
   const learn = ({ states, parts }: Saying): ReadonlySet<string> => {
     const all = new Set<string>();
     for (const some of [states, ...[...parts].map((one) => known.get(one) ?? [])]) {
@@ -77,7 +78,7 @@ function knowing(tree: Tree, asked: ReadonlySet<string>): (box: Box) => Readonly
     return all;
   };
   return (box) => {
-    const top = partOf(tree, box);
+    const top = found.partOf(tree, box);
     // Each part waits for those that it shows. Going into them from within it, one would get stuck in a long chain.
     const waiting: (readonly [part: Box, saying?: Saying])[] = [[top]];
     for (let next = waiting.pop(); next; next = waiting.pop()) {

@@ -289,20 +289,33 @@ describe("what nobody has drawn yet", () => {
   const MOMENT = 2000;
   const lines = (line: (k: number) => string): string =>
     Array.from({ length: 1000 }, (_, k) => `${line(k)}\n`).join("");
-  it.each([
-    ["knows the same states", "", (): string => "gone", 1000],
+  it.each<
+    [
+      what: string,
+      part: (next: string, k: number) => string,
+      state: (k: number) => string,
+      count: number,
+    ]
+  >([
+    ["knows the same states", (next) => `\n  Next: ${next}`, () => "gone", 1000],
     [
       "draws another one",
-      "\n  Own: text, only in s#",
-      (k: number): string => (k ? `s${k}` : "gone"),
+      (next, k) => `\n  Next: ${next}\n  Own: text, only in s${k}`,
+      (k) => (k ? `s${k}` : "gone"),
       1,
+    ],
+    [
+      "is the next one",
+      (next, k) => (k < 999 ? `: ${next}` : `\n  Next: ${next}`),
+      () => "gone",
+      1000,
     ],
   ])(
     "is found in a moment when parts show each other in a chain, and each %s",
-    (_what, own, state, count) => {
+    (_what, part, state, count) => {
       const parts = lines((k) => {
         const next = k < 999 ? `same as Part${k + 1}` : "text, only in end";
-        return `Part${k}\n  Next: ${next}${own.replace("#", String(k))}`;
+        return `Part${k}${part(next, k)}`;
       });
       const boxes = lines((k) => `  B${k}: same as Part${k}, as ${state(k)}`);
       const from = performance.now();

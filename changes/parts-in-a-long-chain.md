@@ -1,0 +1,1 @@
+- **Many changes at once are quick, also when parts show each other in a long chain.** With 600 parts of which each shows the next one, 600 lines such as `set Home.Row: same as Card` took ten seconds and more. Now they take as long as without such a chain, and so do the same changes as data.

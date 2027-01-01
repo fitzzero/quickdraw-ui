@@ -4,6 +4,7 @@ import { around, entriesIn, entryAt, isIn, join, nameIn, short, wrongLevel } fro
 import { follow, placeOf, pointingInto, put, type Where } from "#bones/edit";
 import { type Changed, keep, none, withFacts, withInside, within } from "#bones/anew";
 import { canBeFor, canTake, forNobody, withoutState } from "#bones/fields";
+import { Parts } from "#bones/parts";
 import {
   canBeExample,
   canBeOff,
@@ -30,6 +31,7 @@ import {
 import { sayNews, type Shorten } from "#bones/words";
 
 export type { Where } from "#bones/edit";
+export type { Parts } from "#bones/parts";
 
 /**
  * One small change as data, as a board sends it. Its addresses have to be whole: once a box is
@@ -104,12 +106,15 @@ export function attempt<T>(doIt: () => T): T | Refused {
   }
 }
 
-/** Does one change, or throws a `Refused`. Nothing comes back when `ifEmpty` leaves nothing to do. */
-export function act(tree: Tree, change: Change): Step | undefined {
+/**
+ * Does one change, or throws a `Refused`. Nothing comes back when `ifEmpty` leaves nothing to do. All changes of one stroke share what
+ * they find out about `parts`.
+ */
+export function act(tree: Tree, change: Change, parts = new Parts()): Step | undefined {
   if (!isKnown(change)) {
     throw new Refused(`unknown change "${verbOf(change)}"`);
   }
-  return DOES[change.do](tree, change as never);
+  return DOES[change.do](tree, change as never, parts);
 }
 /** An agent can write anything into a list of changes, also `null`. That's as unknown as a word that nobody knows. */
 const verbOf = (change: Pick<Change, "do"> | null | undefined): string =>
@@ -136,10 +141,10 @@ function add(tree: Tree, { into = "", box: given, place }: Of<"add">): Step {
   };
 }
 
-function set(tree: Tree, { box: path, facts, not = [] }: Of<"set">): Step {
+function set(tree: Tree, { box: path, facts, not = [] }: Of<"set">, parts: Parts): Step {
   const { box, parent } = must(tree, path);
   const said: Changed = { ...facts, ...none(not) };
-  const after = tidy(makeRoom(replace(tree, box, said), said, parent?.box));
+  const after = tidy(makeRoom(replace(tree, box, said, parts), said, parent?.box));
   const next = insert(tree, {
     from: path,
     into: around(path),
@@ -271,7 +276,9 @@ function insert(tree: Tree, { from, into, box, place }: Goes): Tree {
   if (mine) {
     throw new Refused(mine[1]);
   }
-  const others = [own.parent ?? [], entriesIn(next, to), pointingInto(next, to)].flat();
+  // The first one in there is the box itself, and nothing is wrong with that.
+  const inside = entriesIn(next, to).slice(1);
+  const others = [own.parent ?? [], inside, pointingInto(next, to)].flat();
   const [theirs] = wrongAmong(next, others);
   if (theirs) {
     throw new Refused(`it doesn't go with ${short(next, theirs[0].path)}: ${theirs[1]}`);
@@ -326,10 +333,10 @@ const OWN_KEYS: readonly (keyof Changed)[] = [
   "table",
 ];
 /** The box with other facts. An old one that can't stand beside a new one goes. */
-function replace(tree: Tree, box: Box, said: Changed): Box {
+function replace(tree: Tree, box: Box, said: Changed, parts: Parts): Box {
   const next = withFacts(box, said);
   if (said.same !== undefined) {
-    const as = said.same === box.same ? box.as : statesFor(tree, next);
+    const as = "as" in said || said.same === box.same ? box.as : statesFor(tree, next, parts);
     return withFacts(next, { ...OWN, as, ...said });
   }
   const isOwn = OWN_KEYS.some((key) => said[key] !== undefined);
@@ -353,9 +360,9 @@ function replace(tree: Tree, box: Box, said: Changed): Box {
   });
 }
 /** Another part knows other states. So one goes on seeing it in one of them only when that part knows it as well. */
-function statesFor(tree: Tree, box: Box): Facts["as"] {
+function statesFor(tree: Tree, box: Box, parts: Parts): Facts["as"] {
   const part = box.as === undefined ? undefined : entryAt(tree, box.same ?? "")?.box;
-  const known = part && statesWithin(tree, part);
+  const known = part && statesWithin(tree, part, parts);
   return packedStates(asOf(box).filter((state) => known?.has(state)));
 }
 const orderFacts = (next: Box, said: Changed): Changed => ({
@@ -421,7 +428,9 @@ function disconnect(tree: Tree, { arrow }: { readonly arrow: Arrow }): Step {
   };
 }
 /** What does each change. Which one gets which data is more than a type can say here. */
-type Doing = Readonly<Record<Change["do"], (tree: Tree, change: never) => Step | undefined>>;
+type Doing = Readonly<
+  Record<Change["do"], (tree: Tree, change: never, parts: Parts) => Step | undefined>
+>;
 const DOES: Doing = { add, set, move, rename, remove, connect, disconnect };
 
 /** The arrow that is there already between these two boxes, in this direction. */

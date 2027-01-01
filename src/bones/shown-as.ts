@@ -4,6 +4,7 @@ import { entryAt, find, insideOf, isIn, join, partAt, partOf, whole } from "#bon
 import type { Changed } from "#bones/anew";
 import { canHaveLabel, withoutState } from "#bones/fields";
 import { wrongState } from "#bones/names";
+import type { Parts } from "#bones/parts";
 import {
   asOf,
   type Box,
@@ -117,13 +118,18 @@ export function sayingIn(tree: Tree, part: Box): Saying {
 }
 /**
  * Every state in which somebody can show this box: all that something in there knows, however deep, also in the parts that it shows.
- * And with a field, something can be wrong. Whoever asks for thousands of boxes shares that work, as `src/bones/hints.ts` does.
+ * And with a field, something can be wrong. Whoever asks for many boxes shares that work: a stroke with its `Parts`, and a whole text as
+ * `src/bones/hints.ts` does.
  */
-export function statesWithin(tree: Tree, box: Box): ReadonlySet<string> {
-  const part = partOf(tree, box);
+export function statesWithin(
+  tree: Tree,
+  box: Box,
+  by: Pick<Parts, "partOf" | "sayingIn"> = { partOf, sayingIn },
+): ReadonlySet<string> {
+  const part = by.partOf(tree, box);
   const [known, parts] = [new Set<string>(wrongIn(part)), new Set([part])];
   for (const one of parts) {
-    const said = sayingIn(tree, one);
+    const said = by.sayingIn(tree, one);
     said.states.forEach((state) => known.add(state));
     said.parts.forEach((other) => parts.add(other));
   }
