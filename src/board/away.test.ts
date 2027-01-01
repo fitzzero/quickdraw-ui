@@ -222,6 +222,16 @@ it("passes on in which state one always sees a part", () => {
   expect(after(some, "Stub")[0]).toContain("  Main: same as Card, as signed out, rest\n");
 });
 
+it("keeps what is wrong with a field for when something is, in whatever page gets the form", () => {
+  const form = `    Mail: field
+    Mail mistake: text "No", for Mail, only in wrong
+    Late: text "Too late", for Mail, only in late, only in wrong
+`;
+  const pages = ["One", "Two"].map((name) => `${name}: screen, 390 x 844\n  Form: same as Form\n`);
+  const text = `${pages.join("")}Form\n${form.replaceAll("    ", "  ")}`;
+  expect(after(text, "Form")[0]).toContain(`  Form\n${form}`);
+});
+
 it("leaves what a page has borrowed on top of it, and a menu at its button", () => {
   const app = `Desk: screen, 1280 x 800
   Head: row, 60 high

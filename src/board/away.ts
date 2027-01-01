@@ -247,7 +247,12 @@ function tie(work: Work, { path, box }: Entry, part: string, home: string): void
     work.untie(now(path, moved));
   }
   work.set(now(path, moved), {
-    ...(box.for !== undefined && isIn(box.for, part) && { for: now(box.for, moved) }),
+    ...(box.for !== undefined &&
+      isIn(box.for, part) && {
+        for: now(box.for, moved),
+        // That something is wrong with the field went with it.
+        ...(box.onlyIn !== undefined && { onlyIn: box.onlyIn }),
+      }),
     ...(box.over !== undefined && { over }),
     ...(near.length > 0 && { near: near.map((one) => ({ ...one, to: now(one.to, moved) })) }),
   });
