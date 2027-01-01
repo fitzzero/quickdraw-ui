@@ -1,11 +1,11 @@
 // Random drawings and random changes, from fixed seeds. They find what nobody thinks of.
 import { expect, it, vi } from "vitest";
-import { entryAt, isIn, short } from "#bones/address";
+import { entryAt, fits, isIn, short } from "#bones/address";
 import { type Change, change, type Where } from "#bones/index";
 import { saidAs } from "#bones/names";
 import { resolve } from "#bones/resolve";
 import { TAKES } from "#bones/takes";
-import { readText, sayArrow, sayBox, writeText } from "#bones/text";
+import { readText, sayArrow, sayBox, type WrongLine, writeText } from "#bones/text";
 import {
   type Arrow,
   type Box,
@@ -36,6 +36,8 @@ const NAMES = [
 /** With so few, an address often fits several boxes. */
 const FEW = NAMES.slice(0, 4);
 const WORDS = ["Save", 'Say "hi"', "a, b: c", "x -> y", "a\nb", "\\", '"', "", "\t", "日本"];
+/** One can say that a part is in a state that nobody has drawn yet. */
+const STATES: readonly NonNullable<Facts["as"]>[] = ["busy", "signed out", ["busy", "as usual"]];
 const DOES = [
   ...["", "opens", "goes there: now", "a -> b", 'says "hi", then stops', '"quoted"'],
   ...["says “hi”, „ho“ → stops", "‘one’"],
@@ -102,6 +104,7 @@ function randomFacts(
     () => ({ over: dice.pick(paths) }),
     () => ({ near: near() ?? [] }),
     () => ({ same: dice.pick(paths) }),
+    () => ({ same: dice.pick(paths), as: dice.pick(STATES) }),
   ];
   const text = (): Facts => ({ kind: "text", for: dice.pick(fields) });
   const states = ["wrong", ["empty", "wrong"]];
@@ -203,10 +206,14 @@ const TREES = (() => {
   return dice.some(1000, () => [randomTree(dice, NAMES), randomTree(dice, FEW)]).flat();
 })();
 
+/** That nobody has drawn the state in which somebody wants to see a part is only a hint. It stays in the drawing. */
+const lostIn = (wrong: readonly WrongLine[]): readonly WrongLine[] =>
+  wrong.filter(({ isHint }) => !isHint);
+
 it("goes to text and back, 2,000 times", () => {
   const lost = TREES.filter((tree) => {
     const { tree: back, wrong } = readText(writeText(tree));
-    return wrong.length > 0 || !isSame(back.boxes, tree.boxes) || !equal(back, tree);
+    return lostIn(wrong).length > 0 || !isSame(back.boxes, tree.boxes) || !equal(back, tree);
   });
   expect(lost.map(writeText)).toEqual([]);
 });
@@ -348,13 +355,19 @@ it("takes 2,000 runs of changes back, one by one", () => {
 
 /** A change as somebody would write it, with short addresses. Not every one fits into a line. */
 function lineOf(tree: Tree, one: Change): string | undefined {
-  const say: Shorten = (address, withScreen) => saidAs(short(tree, address, withScreen));
+  const { tree: after } = change(tree, [one]);
+  const sayIn =
+    (drawn: Tree): Shorten =>
+    (address, withScreen, isField) => {
+      const brief = short(drawn, address, withScreen);
+      // A text is for the nearest field that is called so. When there are several, only the whole address says for sure which one.
+      const isUnsure = isField === true && [...fits(after, brief)].length > 1;
+      return saidAs(isUnsure ? address : brief);
+    };
+  const say = sayIn(tree);
   switch (one.do) {
     case "add": {
-      const { tree: after } = change(tree, [one]);
-      const below = sayInside(one.box.inside, (address, withScreen) =>
-        saidAs(short(after, address, withScreen)),
-      );
+      const below = sayInside(one.box.inside, sayIn(after));
       // A mark at the start of a row belongs to a list, and to no name.
       const isMarked = below.some((row) => /^ +(?:[-`]|\d+\) )/.test(row));
       return isMarked ? undefined : [`add ${sayNew(one, say)}`, ...below].join("\n");
@@ -403,7 +416,7 @@ it("does the same for a line as for its data", () => {
     }
     count[line.includes("\n") ? "blocks" : "lines"] += 1;
     const answer = change(tree, line);
-    return equal(answer.tree, goal) && answer.wrong.length === 0
+    return equal(answer.tree, goal) && lostIn(answer.wrong).length === 0
       ? []
       : [{ line, wrong: answer.wrong, tree: writeText(tree) }];
   });

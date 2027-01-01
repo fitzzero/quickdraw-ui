@@ -2,6 +2,7 @@
 import { short } from "#bones/address";
 import { FieldFinder } from "#bones/field-finder";
 import {
+  asOf,
   type Box,
   entries,
   isMistake,
@@ -65,6 +66,7 @@ function chainOf(box: Box, shorten: Shorten): Word[] {
   const field = box.for === undefined ? undefined : shorten(box.for, false, box);
   return [
     startWord(box, way, shorten),
+    ...asOf(box).map((one) => say("as", one)),
     ...flag(box.example, "example"),
     ...fact(field, "for"),
     ...fact(box.takes, "takes"),

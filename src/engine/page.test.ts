@@ -153,6 +153,83 @@ it("counts a button that is used again, for a dialog and for a row that one can 
   expect([cell(page, "Ask").isDialog, cell(page, "Said").isDialog]).toEqual([true, false]);
   expect(cell(page, "Chat").rows?.cells[0]?.holdsUsed).toBe(true);
 });
+it("only counts what one can see there when a page always shows a part in one state", () => {
+  const tree = drawing({
+    Phone: screen({
+      Ask: same("Sure").as("asking").over("Phone").at("middle"),
+      Said: same("Sure").as("done").over("Phone").at("middle"),
+      Row: same("Sure").as("done").many,
+      More: button("More"),
+      Menu: same("Sure").as("asking").over("Phone").below("More"),
+      Note: same("Sure").as("done").over("Phone").above("More"),
+    }),
+    Sure: column({
+      Yes: button("Yes").onlyIn("asking"),
+      Answer: column.onlyIn("done")({ Words: text("Yes.") }),
+    }),
+  });
+  const page = pageOf(tree, "Phone");
+  expect(["Ask", "Said"].map((name) => cell(page, name).isDialog)).toEqual([true, false]);
+  expect(cell(page, "Row").rows?.cells[0]?.holdsUsed).toBe(false);
+  expect(names(cell(page, "Row").rows as Cells)).toEqual(["Row", "Answer", "Words"]);
+  // A button opens what one can press something in, and a few words beside it are no menu.
+  expect(cell(page, "More").menus?.map(({ at }) => page.cells[at ?? -1]?.box.name)).toEqual([
+    "Menu",
+  ]);
+});
+it("leaves out what needs a box that one never sees, because a page always shows the part in another state", () => {
+  const tree = drawing({
+    Home: screen({ Side: same("Side") }),
+    Gate: screen({ Side: same("Side").as("shut") }),
+    Both: screen({ Two: same("Side").as("shut"), One: same("Side") }),
+    Side: column({
+      Me: button("Me").onlyIn("open"),
+      "Sign in": button("Sign in").onlyIn("shut"),
+      Card: same("Card"),
+      Menu: column.over("Side").below("Me")({ Out: button("Sign out") }),
+      More: column.over("Side").rightOf("Menu.Out")({ Why: text("Why?") }),
+      Hint: text("New").over("Side").above("Card.Face"),
+      Help: column.over("Side").below("Sign in")({ Ask: button("Ask") }),
+      "Mail label": text("Mail").for("Mail"),
+      Mail: field.onlyIn("open"),
+    }),
+    Card: row({ Face: picture.onlyIn("open"), Nobody: text("Nobody").onlyIn("shut") }),
+  });
+  const onTop = (page: string): readonly unknown[] => {
+    const { cells } = pageOf(tree, page);
+    const all = cells.filter((one) => one.box.over !== undefined && one.up >= 0);
+    return all.map((one) => [cells[one.within]?.box.name, one.box.name]);
+  };
+  // A menu at a button that isn't there, one at that menu, and a hint at a part in there.
+  const all = ["Menu", "More", "Hint", "Help"];
+  expect(onTop("Home")).toEqual(all.map((name) => ["Side", name]));
+  expect(onTop("Gate")).toEqual([["Side", "Help"]]);
+  // With the same part twice on a page, none of them goes over to the other one, and neither does a label.
+  expect(onTop("Both")).toEqual([["Two", "Help"], ...all.map((name) => ["One", name])]);
+  const { cells } = pageOf(tree, "Both");
+  const texts = cells.find((one) => one.box.name === "Mail")?.texts ?? [];
+  expect(texts.map((at) => cells[cells[at]?.within ?? -1]?.box.name)).toEqual(["One"]);
+});
+it("goes by the state around a list in each of its rows, and by its own on a page that is another one", () => {
+  const tree = drawing({
+    Home: screen({ List: same("List") }),
+    Gate: screen({ List: same("List").as("shut") }),
+    Night: same("List").as("shut"),
+    List: column({
+      Row: row.many({
+        Main: column({ Ask: button("Ask").onlyIn("open"), Why: text("It's late").onlyIn("shut") }),
+      }),
+      Note: text("Come again").onlyIn("shut"),
+    }),
+  });
+  const rowsOn = (page: string): Cells => cell(pageOf(tree, page), "Row").rows as Cells;
+  expect(names(rowsOn("Home"))).toEqual(["Row", "Main", "Ask", "Why"]);
+  expect(names(rowsOn("Gate"))).toEqual(["Row", "Main", "Why"]);
+  // So nothing in there keeps somebody from pressing all of it.
+  expect(["Home", "Gate"].map((page) => rowsOn(page).cells[0]?.holdsUsed)).toEqual([true, false]);
+  expect(cell(pageOf(tree, "Night"), "Note").box.onlyIn).toBeUndefined();
+  expect(names(rowsOn("Night"))).toEqual(names(rowsOn("Gate")));
+});
 
 const shop = drawing({
   Shop: screen({

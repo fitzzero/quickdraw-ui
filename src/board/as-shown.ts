@@ -2,8 +2,9 @@
 // the first page that shows it: a sidebar as high as its page, and a card as wide as its column.
 import { cellAt, type Laid, layPage, type Least, leastOf, type Means, rectOf } from "#board/lay";
 import { NO_STATES, seeing } from "#board/states";
-import { isIn, repeatedOn } from "#bones/address";
+import { isIn } from "#bones/address";
 import { pointingInto } from "#bones/edit";
+import { repeatedOn } from "#bones/shown-as";
 import { type Box, isForPages, type Tree } from "#bones/tree";
 import type { Part } from "#engine/given";
 import { isLifted } from "#engine/page";

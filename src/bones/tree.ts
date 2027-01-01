@@ -141,6 +141,8 @@ export interface Facts {
   readonly placed?: true;
   /** The address of the part it repeats. */
   readonly same?: string;
+  /** How one always sees that part here, such as "signed out": in this state, or in all of these. */
+  readonly as?: string | readonly string[];
   /**
    * It's there only in this state of the box around it, or when all of these hold. In a text that is for a field, "wrong" is the
    * state of that one.
@@ -165,6 +167,9 @@ export const saidStates = ({
 }: {
   readonly onlyIn?: Facts["onlyIn"] | undefined;
 }): readonly string[] => (typeof onlyIn === "string" ? [onlyIn] : onlyIn);
+/** The states in which a box always shows the part that it repeats. Several are the same list as in the box. */
+export const asOf = ({ as = [] }: { readonly as?: Facts["as"] | undefined }): readonly string[] =>
+  typeof as === "string" ? [as] : as;
 /** The state of a field in which something is wrong with what stands there. */
 export const WRONG = "wrong";
 /** Whether this text says what is wrong with the field that it's for. It's only there as long as something is. */
@@ -173,7 +178,7 @@ export const isMistake = (box: Pick<Facts, "for" | "onlyIn">): boolean =>
 /** The states of the box around it that have to hold for this box to be there. */
 export const statesOf = (box: Pick<Facts, "for" | "onlyIn">): readonly string[] =>
   isMistake(box) ? saidStates(box).filter((one) => one !== WRONG) : saidStates(box);
-/** As `onlyIn` keeps them: one state as its name, several as a list. */
+/** As `onlyIn` and `as` keep them: one state as its name, several as a list. */
 export function packedStates(all: readonly string[]): Facts["onlyIn"] {
   const states = [...new Set(all)];
   return states.length <= 1 ? states[0] : states.length === all.length ? all : states;

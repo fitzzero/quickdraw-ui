@@ -3,7 +3,7 @@
 import { freeName } from "#board/fit";
 import { now } from "#board/follow";
 import { lookOn, type Read } from "#board/paste-read";
-import type { Change } from "#bones/act";
+import { type Change, pick } from "#bones/act";
 import { entryAt, isIn, join, nameIn, whole } from "#bones/address";
 import { none, withFacts, withInside } from "#bones/anew";
 import { listIn, pointingInto } from "#bones/edit";
@@ -140,7 +140,9 @@ export function withoutLater(
   const rest: Change[] = [];
   const box = eachIn(own, path, (one, at) => {
     const late = pointsOf(one).filter(({ to }) => next.some((other) => isIn(to, other)));
-    const facts = Object.fromEntries(late.map(({ as }) => [as, one[as]]));
+    // In which state one sees a part goes with that part.
+    const names = late.flatMap(({ as }) => (as === "same" ? ([as, "as"] as const) : [as]));
+    const { facts } = pick(one, names);
     if (late.length === 0) {
       return one;
     }

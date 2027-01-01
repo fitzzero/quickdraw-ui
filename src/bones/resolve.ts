@@ -7,7 +7,9 @@ import { FieldFinder } from "#bones/field-finder";
 import { canBeFor, forNobody, wrongFields } from "#bones/fields";
 import { isOneLine, wrongName, wrongState } from "#bones/names";
 import { sitsAt } from "#bones/place";
+import { wrongAs } from "#bones/shown-as";
 import {
+  asOf,
   type Arrow,
   type Box,
   type Entry,
@@ -58,14 +60,22 @@ export type Fail = (lost: Lost) => void;
 export type Look = (tree: Tree, address: string, from: Entry, as: Point["as"]) => Entry | string;
 /** The same for the end of an arrow as well, which has no box that it's from. */
 export type Seek = (tree: Tree, address: string) => Entry | string;
+/** How somebody has written each box that is in order now, by its address. */
+export type Written = Map<string, Box>;
 
 /**
  * The same for somebody who has to know where each mistake was written, such as in which line. With a `look` of its
  * own, an address can also mean a box somewhere else. And with `isLate`, a text can still get the field that isn't here, so it goes on
  * waiting for what is wrong with that.
  */
-export function inOrder(raw: Tree, fail: Fail, look: Seek = seek, isLate = false): Tree {
-  const notes = { fail, written: new Map<string, Box>(), isLate };
+export function inOrder(
+  raw: Tree,
+  fail: Fail,
+  look: Seek = seek,
+  isLate = false,
+  written: Written = new Map(),
+): Tree {
+  const notes = { fail, written, isLate };
   const boxes = sound(raw.boxes, "", notes);
   // From here on no two boxes have the same address, so they can be looked up.
   const tree = { ...raw, boxes };
@@ -83,8 +93,9 @@ export function boxInOrder(
   raw: Box,
   look: Look,
   fail: Fail,
+  written: Written = new Map(),
 ): Box | undefined {
-  const notes = { fail, written: new Map<string, Box>() };
+  const notes = { fail, written };
   const [box] = sound([raw], into, notes, entryAt(tree, into)?.box);
   if (!box) {
     return undefined;
@@ -109,7 +120,7 @@ export const forFields =
 /** Knows how each box was written, and tells what is left out of it. */
 interface Notes {
   readonly fail: Fail;
-  readonly written: Map<string, Box>;
+  readonly written: Written;
   readonly isLate?: boolean;
 }
 /** The boxes that can stand, each without the facts that can't be. */
@@ -126,7 +137,8 @@ function sound(boxes: readonly Box[], into: string, notes: Notes, around?: Box):
     }
     names.set(box.name.toLowerCase(), box.name);
     notes.written.set(path, box);
-    let own = withFacts(box, { onlyIn: packedStates(saidStates(box)) });
+    const states = { onlyIn: packedStates(saidStates(box)), as: packedStates(asOf(box)) };
+    let own = withFacts(box, states);
     for (const [why, gone] of wrongFacts(own, around)) {
       notes.fail({ box: path, what: why, of: box, gone });
       own = withFacts(own, none(Object.keys(gone)));
@@ -270,6 +282,7 @@ function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   yield* wrongFields(box);
   yield* wrongRest(box, around);
   yield* wrongOnlyIn(box, around);
+  yield* wrongAs(box);
   // Without its words, nothing is an example any more.
   const said = { words, ...(moreWords && { moreWords }), ...(example && { example }) };
   if (kind === "screen" && around) {
@@ -279,7 +292,7 @@ function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   if (same !== undefined && hasOwn) {
     yield [
       `"${name}" is a part used again, so it can't hold anything of its own`,
-      { same, ...(kind === undefined && said) },
+      { same, as: box.as, ...(kind === undefined && said) },
     ];
   } else if (kind === undefined && words !== undefined) {
     yield [`"${name}" says something, so it needs a kind, such as text or button`, said];
@@ -391,9 +404,10 @@ function pointing(
     const facts: { [fact: string]: string | undefined } = {};
     for (const [{ as, to, near }, other] of found) {
       if (typeof other === "string") {
-        const gone = { [as]: near ? [near] : to };
+        // In which state one sees a part goes with that part.
+        const gone = as === "same" ? { same: to, as: box.as } : { [as]: near ? [near] : to };
         fail({ box: path, what: other, of: written.get(path) ?? box, gone });
-        facts[as] = undefined;
+        Object.assign(facts, none(Object.keys(gone)));
       } else if (near) {
         places.push(other.path === to ? near : { ...near, to: other.path });
       } else {

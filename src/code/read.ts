@@ -1,8 +1,10 @@
 // Reads a drawing file. TypeScript's own parser takes it apart, and only our own words run:
 // whatever else stands in the file never does.
 import type * as TypeScript from "typescript";
+import { seek } from "#bones/address";
+import { Hints } from "#bones/hints";
 import { IS_SMALL, isSmall } from "#bones/names";
-import { inOrder } from "#bones/resolve";
+import { inOrder, type Lost, type Written } from "#bones/resolve";
 import type { ReadLines, WrongLine } from "#bones/text";
 import { TAKES } from "#bones/takes";
 import { type Arrow, type Box, PLACES, type Tree } from "#bones/tree";
@@ -69,6 +71,7 @@ const VALUES: Readonly<Record<string, Spec>> = Object.assign(Object.create(null)
   takes: { min: 1, checks: [TYPED] },
   at: { min: 1, checks: [PLACE] },
   onlyIn: { min: 1, checks: [WORDS] },
+  as: { min: 1, checks: [WORDS] },
   turned: { min: 2, checks: [NUMBER, SIDE] },
   to: { min: 1, checks: [WORDS, WORDS] },
   ...Object.fromEntries(
@@ -423,12 +426,16 @@ export function readCode(ts: Ts, code: string): ReadLines {
   const inside = reader.whole();
   const lines = new Map<Box | Arrow, number>();
   const raw = treeWithLines(inside ? reader.boxes(inside) : {}, lines);
-  const tree = inOrder(raw, ({ what, of }) => {
+  const lineOf = (of: Box | Arrow): number => lines.get(of) ?? 1;
+  const tell = ({ what, of }: Lost): void => {
     if (what !== IS_SMALL) {
-      reader.wrong.push({ line: lines.get(of) ?? 1, what });
+      reader.wrong.push({ line: lineOf(of), what });
     }
-  });
-  return { tree, wrong: [...reader.wrong].sort((a, b) => a.line - b.line) };
+  };
+  const [hints, written]: [Hints, Written] = [new Hints(), new Map()];
+  const tree = inOrder(raw, tell, seek, false, written);
+  hints.from(written, lineOf);
+  return { tree, wrong: [...reader.wrong, ...hints.in(tree)].sort((a, b) => a.line - b.line) };
 }
 
 function treeWithLines(

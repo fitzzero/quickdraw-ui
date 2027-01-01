@@ -472,6 +472,44 @@ Home phone: screen
   expect(values(trial)).toMatchObject({ Drawer: { Side: { Menu: { Out: { says: "Out" } } } } });
 });
 
+it("offers no menu whose button one never sees on that page, and a press that leads there only says so", () => {
+  const { tree, wrong } = readText(`Welcome: screen
+  Side: same as Side, as signed out
+  Menu: over Welcome, below Side.Me
+    Out: button
+  Help: button
+Home: screen
+  Side: same as Side
+  Menu: over Home, below Side.Me
+    Out: button
+  Help: button
+Side
+  Me: button, only in signed in
+  Sign in: button, only in signed out
+Welcome.Help -> Welcome.Menu: opens it
+Home.Help -> Home.Menu: opens it`);
+  expect(wrong).toEqual([]);
+  const on = (page: string): unknown => {
+    const says: string[] = [];
+    const trial = new Trial({ tree, page, onChange: () => {}, onSay: (what) => says.push(what) });
+    const { Help: help } = trial.filled().values as { readonly Help: Values };
+    (help["onPress"] as () => void)();
+    const looks = trial.looks.map(({ name, all }) => [
+      name,
+      all.map((one) => [one.says, one.isOn]),
+    ]);
+    return { looks, says };
+  };
+  expect(on("Welcome")).toEqual({ looks: [], says: ["Help opens it"] });
+  const states = [
+    "Side",
+    [
+      ["signed in", true],
+      ["signed out", false],
+    ],
+  ];
+  expect(on("Home")).toEqual({ looks: [states, ["On top", [["Menu", true]]]], says: [] });
+});
 it("begins with words in its fields and a picture where one is, if somebody wants to see them so", () => {
   const { tree } = readText(`Home: screen
   Name: field "Ada"

@@ -46,12 +46,12 @@ Your bundler makes `lab.js` out of `lab.ts`, as it does with the app. With `npx 
 - **`home: "/"` puts a link above the list,** back to the app.
 - **The element needs a size,** and the lab uses all that stands behind the `#` of the address. So it can't share a page with something else that does.
 - **`openLab` gives back `{ close }`,** for an app that opens the lab in a page of its own framework.
-- **Leave it out of what people download.** The lab is about 123 KB, compressed, and 31 more for what draws it. On a page of its own, no other page loads any of it.
+- **Leave it out of what people download.** The lab is about 125 KB, compressed, and 31 more for what draws it. On a page of its own, no other page loads any of it.
 
 ## What one sees
 
 - **At the left are all parts and pages,** by the drawing that they come from, each with the number of its states. A part is whatever more than one page shows, and whatever lies beside the pages in a drawing. A page for a phone has no entry of its own, and neither has a part of it that the page for a desk has as well: "Width" shows both. The field at the top finds them by their names, and Enter goes to the first one.
-- **In the middle are all states of the one that you pick.** First the usual one, then one more for every other state in it, and one for everything that can lie on top. They never come in every combination: five lists with three states each would make 243 pictures, and nobody looks at so many. But what needs two states at once comes with both of them: the words "The server is slow" stand below "loading, slow". A part in there has its other states at its own place, and only goes along: on a page for somebody who is signed out, the sidebar is signed out as well.
+- **In the middle are all states of the one that you pick.** First the usual one, then one more for every other state in it, and one for everything that can lie on top. They never come in every combination: five lists with three states each would make 243 pictures, and nobody looks at so many. But what needs two states at once comes with both of them: the words "The server is slow" stand below "loading, slow". A part in there has its other states at its own place, and only goes along: on a page for somebody who is signed out, the sidebar is signed out as well. A page that always shows a part [in one state](drawing.md#lists-states-and-what-scrolls) has none of its others.
 - **A part is as large as on the first page that shows it.** It says on how many pages it is, and a press on that leads there.
 - **A press on one of them opens it alone, and it works there** as with ["Try"](by-hand.md#try-it) on a board: a button follows its arrow, a field can be typed in, and a list scrolls. Escape goes back to all of them.
 - **The switches above are for all of them at once.** Each choice is a link, so the back button takes it back.

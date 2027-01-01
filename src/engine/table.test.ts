@@ -10,6 +10,7 @@ import {
   each,
   field,
   row,
+  same,
   screen,
   table,
   text,
@@ -352,6 +353,47 @@ describe("what a table is", () => {
     const all = Array.from({ length: 60 }, () => ADA);
     const { part } = lay({ Line: row.rest({ Runs }) }, { values: runs(...all) });
     expect([part.h[atOf(part, "Runs")], heights(part, "Heads")]).toEqual([800, [0, 200]]);
+  });
+
+  it("goes by what one sees of it on a page that always shows it in one state", () => {
+    const Body = column({
+      Wide: row.many.onlyIn("many")(cells),
+      Heads: row.onlyIn("few")(heads),
+      Run: row.many.onlyIn("few")(cells),
+      Foot: row.onlyIn("many")({ More: text("More") }),
+    });
+    const Runs = table.rest.scrolls({ Body });
+    const all = { Few: { Run: (runs(ADA, GRACE) as { Run: unknown }).Run } };
+    const page = layPage(
+      drawing({ Home: screen({ Few: same("Runs").as("few") }), Runs }),
+      ...["Home", PHONE, { skin: BARE, values: all }],
+    );
+    const few = page.find("Few");
+    expect([few.table?.rows.map(({ isHead }) => isHead), few.scrolls]).toEqual([
+      ...[[true, false], true],
+    ]);
+    // So its head stays where it is, and only what is below that scrolls.
+    const below = page.part.list.cells.filter(({ isBelow }) => isBelow);
+    expect(below.map(({ up }) => page.part.list.cells[up]?.box.name)).toEqual(["Body"]);
+  });
+
+  it("is as if nobody had drawn any state where a page always shows all of them", () => {
+    const team = { Heads: row(heads), One: row(cells) };
+    const others = { Two: row(cells), Three: row(cells) };
+    const all = drawing({
+      Home: screen({ Runs: same("Runs").as("team").as("others") }),
+      Plain: screen({ Runs: table({ Team: column(team), Others: column(others) }) }),
+      Runs: table({
+        Team: column.onlyIn("team")(team),
+        Others: column.onlyIn("others")(others),
+      }),
+    });
+    // So none of the two is there instead of the other one, and the first one is the head.
+    const [home, plain] = ["Home", "Plain"].map((name) => {
+      const { cells: own } = layPage(all, name, PHONE, { skin: BARE }).part.list;
+      return own.slice(1).map(({ box: one, isBelow = false, up }) => [one.name, isBelow, up]);
+    });
+    expect(home).toEqual(plain);
   });
 
   it("lets a row stand in a column of any other box, which is no table then", () => {

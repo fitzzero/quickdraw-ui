@@ -11,6 +11,7 @@ import {
   partStill,
   STILLS,
   still,
+  twoStill,
   walkStill,
 } from "./pictures/stills";
 
@@ -25,6 +26,7 @@ const all = new Map([
   ["lab", () => labStill(browser, FOLDER)] as const,
   ["night", () => nightStill(browser, FOLDER)] as const,
   ["looks-of-a-part", () => partStill(browser, FOLDER)] as const,
+  ["in-two-states", () => twoStill(browser, FOLDER)] as const,
   ["walk", () => walkStill(browser, FOLDER)] as const,
   ...depthStills.map(([name, make]) => [name, () => make(browser, FOLDER)] as const),
   ["film", () => film(browser, FOLDER)] as const,

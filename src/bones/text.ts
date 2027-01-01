@@ -1,10 +1,11 @@
 // The short text of a drawing: one line is one box, and the arrows stand at the end. It's for
 // talking and for the board. A repository keeps a drawing as typed code.
-import { short, wrongLevel } from "#bones/address";
+import { seek, short, wrongLevel } from "#bones/address";
 import { withFacts } from "#bones/anew";
 import { FieldFinder } from "#bones/field-finder";
+import { Hints } from "#bones/hints";
 import { ARROW, HAS_A_MARK, nameSaid, saidAs, wrongName } from "#bones/names";
-import { inOrder, type Lost } from "#bones/resolve";
+import { inOrder, type Lost, type Written } from "#bones/resolve";
 import { type Arrow, type Box, entries, entriesOf, type Entry, type Tree } from "#bones/tree";
 import {
   bare,
@@ -62,6 +63,11 @@ export interface WrongLine {
   /** Its line, or its place in a list of changes. The first one is 1. */
   readonly line: number;
   readonly what: string;
+  /**
+   * Nothing is lost: it stands in the drawing as somebody has written it. But one sees nothing of it yet, such as a part in a state
+   * that nobody has drawn.
+   */
+  readonly isHint?: true;
 }
 /** A drawing that was read line by line, and what had to be left out of it. */
 export interface ReadLines {
@@ -76,9 +82,15 @@ export function readText(text: string): ReadLines {
     wrong.push({ line, what });
   };
   const { boxes, arrows, lineOf } = readRows(rowsIn(text), fail);
-  const tree = inOrder({ boxes, arrows }, (lost) => fail(lineOf(lost.of), sayLost(lost)));
-  return { tree, wrong: wrong.sort((a, b) => a.line - b.line) };
+  const [hints, written]: [Hints, Written] = [new Hints(), new Map()];
+  const tell = (lost: Lost): void => fail(lineOf(lost.of), sayLost(lost));
+  const tree = inOrder({ boxes, arrows }, tell, seek, false, written);
+  hints.from(written, lineOf);
+  return { tree, wrong: [...wrong, ...hints.in(tree)].sort((a, b) => a.line - b.line) };
 }
+// Whoever reads single lines wants to say the same.
+export { Hints } from "#bones/hints";
+
 /** Hears what is wrong in a line. */
 export type Fail = (line: number, what: string) => void;
 

@@ -107,6 +107,8 @@ describe("the number of what a version knows", () => {
     expect(free, "Is there a new one? Then src/board/limits.ts has to count it as well.").toEqual([
       ...["does", "from", "to"].map((name) => `drawing.arrows[].${name}: string`),
       ...[
+        "as",
+        "as[]",
         "for",
         "moreWords[]",
         "name",

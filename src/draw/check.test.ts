@@ -318,6 +318,24 @@ const mistakes: readonly Mistake[] = [
     2,
     `Property 'on' does not exist on type 'PlainSlider<never>'.`,
   ],
+  [
+    "a part in a state that it doesn't know",
+    `Home: screen({ Side: same("Side").as("signed of") }),\nSide: row({ In: link.onlyIn("signed out") }),`,
+    1,
+    `Property '"Home.Side: nothing in that part is only in signed of"' is missing in type`,
+  ],
+  [
+    "a part in a state that only a part in there knows, which is always in another one",
+    `Home: screen({ Side: same("Side").as("open") }),\nSide: row({ In: same("Bar").as("shut") }),\nBar: row({ A: link.onlyIn("open"), B: link.onlyIn("shut") }),`,
+    1,
+    `Property '"Home.Side: nothing in that part is only in open"' is missing in type`,
+  ],
+  [
+    "a box of its own that is always in one state",
+    `Home: screen({ Side: row.as("signed out") }),`,
+    1,
+    `Property 'as' does not exist on type 'Holder<"row", never>'.`,
+  ],
   // It starts with one of them. Fixing that one brings up the other.
   [
     "two arrows into nowhere",
@@ -417,6 +435,12 @@ it.each([
   expect(compile(`Home: screen({ ${boxes} Hint: text.to("Save") }),`)).toHaveLength(1);
 });
 
+it("takes a part in each state that something in there knows, and a field with something wrong", () => {
+  const all = `Home: screen({ Side: same("Side").as("open").as("shut"), Mail: same("Mail").as("wrong") }),
+Side: row({ In: same("Bar"), Out: link.onlyIn("shut"), Size: same("Size").as("wrong") }),
+Bar: row({ A: link.onlyIn("open") }), Mail: field, Size: choice("S", "M"),`;
+  expect(compile(all)).toEqual([]);
+});
 it("refuses each small letter at the beginning of a name, and nothing else there", () => {
   const letters = [..."abcdefghijklmnopqrstuvwxyz"];
   const small = compile(letters.map((letter) => `${letter}X: box`).join(",\n"));
@@ -489,7 +513,7 @@ it.each([
   ["column.", `${FACTS} states`],
   ["table.", `${FACTS} states`],
   ["screen.", `${FACTS} states row`],
-  ['same("Menu").', FACTS],
+  ['same("Menu").', `${FACTS} as`],
   // After its boxes there is nothing more to say.
   ["column({}).", ""],
   ["every.", Object.keys(every).join(" ")],
@@ -1068,6 +1092,43 @@ const EVERYTHING = `
     "Off field": field.disabled, Photo: field.takes("picture"), "Photo label": text("Photo").for("Photo"),
     "Photo mistake": text("No").for("Photo").onlyIn("wrong"), Lent: same("Kinds.Papers"), Shots: field("Shot").takes("files").many,
   }),
+  As: screen({
+    Off: same("States.List").as("empty"), Bad: same("States.List").as("failed"), All: same("States.List").as("filled").as("failed"),
+    Go: same("States.List").as("empty").to("Kinds"), Late: same("States.List").as("failed").onlyIn("late"),
+    Deep: same("Borrows.Small").as("ready"), Own: same("Borrows.Own").as("mine"), First: same("Bad"), Second: same("First").as("filled"),
+  }),
+  Always: screen({
+    Many: same("States.List").as("failed").many, Over: same("States.List").as("failed").over("Always"),
+    Lies: same("States.List").as("empty").over("Always"), Rows: row.many({ In: same("States.List").as("failed") }),
+    Wide: column.over("Always").onlyIn("late")({ In: same("States.List").as("failed") }),
+  }),
+  Deeper: screen({
+    Shut: same("Deeper.Door").as("shut"), Door: column({
+      Main: column({ In: button("In").onlyIn("open"), Out: button("Out").onlyIn("shut"), Why: text.onlyIn("shut"), Late: text.onlyIn("late") }),
+    }),
+  }),
+  Within: screen({
+    Kept: same("Within.Pair").as("empty"), Pair: column({ One: same("States.List"), Two: same("States.List").as("failed") }),
+    Top: same("Within.Tops").as("asked"), Tops: column({
+      Ask: column.over("Within").onlyIn("asked")({ Yes: button("Yes") }), Said: text("Saved").over("Within").onlyIn("asked"),
+      Icon: picture.onlyIn("asked"), Other: button("Go").onlyIn("done"), Lower: same("Within.Pair"),
+    }),
+  }),
+  Both: screen({
+    Slow: same("Both.List").as("slow"), Gray: same("Both.List").as("loading"), Calm: same("Both.List").as("filled").as("slow"),
+    Two: same("Both.List").as("loading").as("slow"), List: column({
+      Row: row.many.onlyIn("filled")({ Name: text }), Wait: text.onlyIn("loading"), Note: text.onlyIn("loading").onlyIn("slow"),
+      Stop: button("Stop").onlyIn("slow").onlyIn("filled"), Always: text,
+    }),
+  }),
+  Faults: screen({
+    All: same("Faults.Join").as("wrong"), Late: same("Faults.Join").as("late"), Each: same("Faults.Join").as("late").as("wrong"),
+    Site: same("Faults.Join.Web").as("wrong"), Join: column({
+      "Web label": text("Web").for("Web"), Web: field.takes("web address"), "Web mistake": text.for("Web").onlyIn("wrong"),
+      Fan: toggle, "Fan mistake": text("No").for("Fan").onlyIn("late").onlyIn("wrong"), Early: button("Go").onlyIn("early"),
+      "Web link": text("Why?").for("Web").onlyIn("wrong").to("Kinds"),
+    }),
+  }),
   Named: screen({
     Left: row({ Face: picture, Save: picture }), Right: row({ Face: picture, Save: button("Save") }),
     Face: button("Face"), End: picture, Last: row({ End: button("End") }),
@@ -1192,7 +1253,7 @@ const pictures = (isPressed: boolean): readonly (readonly [value: string, isRigh
   ];
 };
 
-it("asks for the same as running code, no more and no less", { timeout: 30_000 }, () => {
+it("asks for the same as running code, no more and no less", { timeout: 60_000 }, () => {
   const tree = runInNewContext(`drawing({${EVERYTHING}})`, { ...every }) as Tree;
   const right: string[] = [];
   const wrong: string[] = [];
@@ -1221,6 +1282,6 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
   );
   expect(right.filter((_, at) => said.has(at + 1))).toEqual([]);
   expect(wrong.filter((_, at) => !said.has(right.length + at + 1))).toEqual([]);
-  expect(right.length).toBeGreaterThanOrEqual(325);
-  expect(wrong.length).toBeGreaterThanOrEqual(1179);
+  expect(right.length).toBeGreaterThanOrEqual(473);
+  expect(wrong.length).toBeGreaterThanOrEqual(1738);
 });

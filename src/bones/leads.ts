@@ -1,7 +1,8 @@
 // Where an arrow leads, by the page that one is on. A part brings its arrows along to every page that shows it, and there
 // they mean that page. A press follows them, and a board compares them. This is the only place that knows.
-import { entryAt, isIn, isSeenOn, writtenAt, writtenIn } from "#bones/address";
+import { entryAt, isIn, writtenAt } from "#bones/address";
 import { isPair } from "#bones/names";
+import { isSeenOn, writtenIn } from "#bones/shown-as";
 import { type Arrow, type Box, isForPages, type Tree } from "#bones/tree";
 
 /** What an arrow leads to, and the page on which one finds it. */

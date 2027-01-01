@@ -26,11 +26,14 @@
 | Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose`. If it needs nothing, `true`                     |
 | A row, a text or a picture with an arrow               | `onPress`, as for a button                                                                                                              |
 | `same("Chats.List")`                                   | An object with all that this part needs                                                                                                 |
+| `same("Sidebar").as("signed out")`                     | The same, but no `is` for that state, and nothing for a box that is only there in another one                                           |
 | Anything with `.disabled`                              | Nothing                                                                                                                                 |
 
 **A sign says little to whoever can't see it.** So a button, a link or a switch that only shows one is called like its box: `"Open menu": button("☰")`. Where the same sign stands in each row of a list, code says whose it is: `More: { onPress: open, called: "Options for Passport" }`. [Which name one hears](accessibility.md#which-name-one-hears) has the rest.
 
 **All boxes of a page stand in one object, however deep they lie,** each by its name: `{ Title: ..., New: ... }`, and not `{ Head: { Title: ... } }`. Only the rows of a list, what lies on top, and a part used again have an object of their own. When two boxes have the same name, it's their address on the page: `"Head.New"`.
+
+**A menu can be asked for although its button is never there.** On a page that shows the sidebar `.as("signed out")`, nobody can open the menu at the name of whoever is signed in, so the menu isn't there either. But no type can say at which button a menu stands, so `fill` still asks for it, and `null` is enough. When the menu is in the sidebar as well, it can be `.onlyIn("signed in")` itself. Then nobody asks for it.
 
 ## A page with a state
 

@@ -34,6 +34,10 @@ export function* wrongFields(box: Box): Generator<readonly [why: string, gone: C
 export const forNobody = (box: Box): Box =>
   withFacts(box, { for: undefined, onlyIn: packedStates(statesOf(box)) });
 
+/** A box that is there in every state of the one around it. What is wrong with a field is no state of that one. */
+export const withoutState = (box: Box): Box =>
+  withFacts(box, { onlyIn: isMistake(box) ? WRONG : undefined });
+
 /**
  * What a field can look like, said as if it held boxes that know states: with a text that says what is wrong with it, it has that
  * state, and the field itself is always there. `texts` are those for it.

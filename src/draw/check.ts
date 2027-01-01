@@ -3,6 +3,7 @@
 import type { HAS_A_MARK, IS_A_NUMBER, IS_SMALL, Small } from "#bones/names";
 import type { IS_INSIDE } from "#bones/resolve";
 import type { Tree } from "#bones/tree";
+import type { KnownAt } from "#draw/needs";
 import type { Drawn } from "#draw/words";
 
 /** A name as text. The key `1` of an object is a number. */
@@ -75,7 +76,10 @@ type Wrong<N extends string> =
   | (N extends `${string}${"." | ":" | "," | "/" | "->" | '"'}${string}`
       ? `${N}: ${typeof HAS_A_MARK}`
       : never);
-/** A slash before the address says that the box stands beside the other one, and a colon that it's a text for a field. */
+/**
+ * A slash before the address says that the box stands beside the other one, and a colon that it's a text for a field. Behind a quote is
+ * no address, but the state in which one sees a part.
+ */
 type Own<N extends string, B> =
   B extends Drawn<unknown, infer F, unknown>
     ? F extends `near ${infer A}`
@@ -84,7 +88,9 @@ type Own<N extends string, B> =
         ? `${N} -> :${A}`
         : F extends `${"over" | "to" | "same as"} ${infer A}`
           ? `${N} -> ${A}`
-          : never
+          : F extends `as ${infer S}`
+            ? `${N} -> "${S}`
+            : never
     : never;
 
 /** An address with whatever it leaves out between its names. */
@@ -99,12 +105,16 @@ type Outer<M, All = M> = M extends string
     ? M
     : never
   : never;
-type Lost<P, Q, W> = Q extends `${infer From} -> ${infer A}`
+type Lost<P, Q, D> = Q extends `${infer From} -> ${infer A}`
   ? A extends `/${infer B}`
     ? Missed<P, From, B> | Beside<Outer<Fits<P, B>>, From, B>
     : A extends `:${infer B}`
-      ? NoField<Filled<W>, From, B>
-      : Missed<P, From, A>
+      ? NoField<Filled<Whole<D>>, From, B>
+      : A extends `"${infer S}`
+        ? S extends KnownAt<D, From>
+          ? never
+          : `${From}: nothing in that part is only in ${S}`
+        : Missed<P, From, A>
   : Q;
 type Missed<P, From extends string, A extends string> = [Fits<P, A>] extends [never]
   ? `${From} -> ${A}: there is no such box`
@@ -165,7 +175,7 @@ type Missing<L extends string> = { readonly [M in L]: true };
 
 type Whole<D> = Drawn<"whole", never, D>;
 /** The boxes as they are, or the sentence that says what is wrong with them. */
-export type Right<D, L = Lost<Paths<Whole<D>>, Points<Whole<D>>, Whole<D>>> = {
+export type Right<D, L = Lost<Paths<Whole<D>>, Points<Whole<D>>, D>> = {
   [N in keyof D]: [Mine<L, Text<N>>] extends [never] ? D[N] : Missing<Text<One<Mine<L, Text<N>>>>>;
 };
 /** The boxes at the top: screens, or the parts of a back end. */

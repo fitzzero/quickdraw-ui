@@ -40,7 +40,9 @@ const WORDS = `One line is one box.
              A menu opens at its button: Menu: over Home, below More, right. Then their right edges are in line.
              That can be a button in a part that Home shows, too: below Bar.More
              placed: only code knows where, such as the name of a line in a chart. Until then it isn't there
-13 same as   same as Home.Sidebar: the same part once more. A box at the top that is no screen is a part for all pages
+13 same as   same as Home.Sidebar: the same part once more. A box at the top that is no screen is a part for all pages.
+             same as Sidebar, as signed out: here it always shows that part in its state "signed out", with all that is in it.
+             In two states at once: as signed out, as empty. And as usual takes that back
 14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
 15 field     a text that says "for Email" belongs to the field Email. Before it, it's the field's label. After it,
              it's a hint, or what is wrong with it: Mistake: text "That's no address", for Email, only in wrong.

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { clipHere, clipOf } from "#board/clip";
-import { anyTree, oddTree } from "#board/drawings";
+import { anyTree, lostIn, oddTree, SIGNED } from "#board/drawings";
 import { lookOf } from "#board/looks";
 import { type Drawn, pasted, type Target } from "#board/paste";
 import { Dice } from "#board/robot";
@@ -26,6 +26,7 @@ const DEMOS: readonly (readonly [string, Tree])[] = [
   ["one chat", OneChat],
   ["the settings", Settings],
   ["an app", APP],
+  ["an app with a sidebar in two states", readText(SIGNED).tree],
 ];
 
 const sizeOf: Lies["sizeOf"] = (page, tree) => {
@@ -54,7 +55,7 @@ function after(tree: Tree, { changes }: Drawn, what = ""): Tree {
 /** Somebody can write it down and read it again. */
 function readsAgain(tree: Tree, what: string): void {
   const again = readText(writeText(tree));
-  expect(again.wrong, what).toEqual([]);
+  expect(lostIn(again.wrong), what).toEqual([]);
   expect(equal(again.tree, tree), what).toBe(true);
 }
 

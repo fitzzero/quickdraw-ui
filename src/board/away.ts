@@ -5,9 +5,9 @@ import type { Change } from "#bones/act";
 import { around, entriesIn, entryAt, isIn, join, nameIn, whole } from "#bones/address";
 import { change } from "#bones/change";
 import { listIn, pointingInto } from "#bones/edit";
-import { forNobody } from "#bones/fields";
 import {
   type Arrow,
+  asOf,
   type Box,
   entries,
   type Entry,
@@ -16,10 +16,12 @@ import {
   isMistake,
   isSame,
   type Tree,
+  WRONG,
 } from "#bones/tree";
 import { pagesWith } from "#board/as-shown";
 import { freeName } from "#board/fit";
 import { now } from "#board/follow";
+import { isAsUsual, isInStates, isSeenElse, keepOnly } from "#board/keep-only";
 import { Work } from "#board/work";
 
 /** What a box gets from the part that it repeats, unless it says something else itself. */
@@ -88,7 +90,7 @@ function shorten(work: Work, gone: string): void {
       if (same !== box.same) {
         // What those in between have said about themselves, this one says itself from now on.
         const facts = saidBetween(whole(work.tree, box), work.boxAt(same), box, path);
-        work.set(path, { same });
+        showFrom(work, path, same);
         say(work, path, facts, facts.rest);
       }
     }
@@ -96,7 +98,9 @@ function shorten(work: Work, gone: string): void {
   }
 }
 function saidBetween(all: Box, part: Box, { over, ...own }: Box, path: string): Facts {
-  const lent = LENT.filter((fact) => own[fact] === undefined && all[fact] !== part[fact]);
+  const lent = ([...LENT, "as"] as const).filter(
+    (fact) => own[fact] === undefined && all[fact] !== part[fact],
+  );
   const facts = Object.fromEntries(lent.map((fact) => [fact, all[fact]])) as Facts;
   const { onlyIn: _state, ...others } = facts;
   if (!path.includes(".")) {
@@ -110,6 +114,8 @@ function saidBetween(all: Box, part: Box, { over, ...own }: Box, path: string): 
 interface Need {
   readonly part: string;
   readonly users: readonly Entry[];
+  /** They, and whoever repeats something else in there and stays. */
+  readonly all: readonly Entry[];
 }
 /** The first part in there that somebody needs who stays, or who goes to somebody else together with such a part. */
 function needIn(tree: Tree, gone: string): Need | undefined {
@@ -125,16 +131,28 @@ function needIn(tree: Tree, gone: string): Need | undefined {
   if (!part) {
     return undefined;
   }
-  const users = all.filter((one) => one.box.same === part && stays(one));
+  const those = all.filter(stays);
+  const users = those.filter(({ box }) => box.same === part);
   // Best it goes to somebody who isn't in there themselves.
   const isOwn = ({ path }: Entry): boolean => isIn(path, gone);
-  return { part, users: [...users.filter((one) => !isOwn(one)), ...users.filter(isOwn)] };
+  return {
+    part,
+    users: [...users.filter((one) => !isOwn(one)), ...users.filter(isOwn)],
+    all: those,
+  };
 }
 /** Whoever repeats exactly this box. */
 const usersOf = (tree: Tree, part: string): readonly Entry[] =>
   pointingInto(tree, part).filter(({ box }) => box.same === part);
+/** A box shows its part from another address, and in the same states as before, also in one that nobody has drawn yet. */
+function showFrom(work: Work, path: string, same: string): void {
+  const { as } = work.boxAt(path);
+  work.set(path, { same, ...(as !== undefined && { as }) });
+}
 
-function handOver(work: Work, { part, users }: Need): void {
+function handOver(work: Work, need: Need): void {
+  const { part } = need;
+  const users = withoutState(work, need);
   const box = work.boxAt(part);
   // A screen can't stand in another box. So best a page gets it, or it's a box like any other from then on. And a page
   // can't lie on top.
@@ -142,7 +160,11 @@ function handOver(work: Work, { part, users }: Need): void {
     path.includes(".") ? box.kind !== "screen" : box.over === undefined;
   const isGood = (home: Entry): boolean =>
     fits(home) && users.every((other) => other === home || lentTo(other, box, home) !== undefined);
-  const home = users.find(isGood) ?? users[0];
+  // It's one who sees it as usual, if there is one, because a box with something in it can't say that it's always in one state. That
+  // counts more than a size.
+  const usual = users.filter((one) => isAsUsual(work.tree, part, asOf(one.box)));
+  const all = usual.length > 0 ? usual : users;
+  const home = all.find(isGood) ?? all[0];
   if (home) {
     for (const other of users.filter((one) => one !== home)) {
       // What they had from the part, they say themselves now.
@@ -152,6 +174,25 @@ function handOver(work: Work, { part, users }: Need): void {
     (hasPage ? pour : moveTo)(work, part, home);
     work.given.set(part, home.path);
   }
+}
+/**
+ * When all of these always see a part in the same state, nobody ever sees the rest of it. So that goes first, and then nobody has to say
+ * that state any more.
+ */
+function withoutState(work: Work, { part, users, all }: Need): readonly Entry[] {
+  const as = asOf(users[0]?.box ?? {});
+  const isOne = users.every(({ box }) => isInStates(box, as));
+  // Only whoever shows a part can say that something in it is always wrong.
+  if (as.length === 0 || !isOne || as.includes(WRONG) || isSeenElse(work.tree, part, as, all)) {
+    return users;
+  }
+  keepOnly(work, part, as, (path) => goOut(work, path));
+  for (const { path, box } of pointingInto(work.tree, part)) {
+    if (isIn(box.same ?? "", part) && isInStates(box, as)) {
+      work.set(path, {}, ["as"]);
+    }
+  }
+  return users.flatMap(({ path }) => entryAt(work.tree, path) ?? []);
 }
 /**
  * What a box has to say itself once the part says what its new home says. Nothing comes back when it can't:
@@ -203,7 +244,7 @@ function pour(work: Work, part: string, { path: home, box: user }: Entry): void 
   }
   settle(work, home, before, user);
   for (const { path } of usersOf(work.tree, part)) {
-    work.set(path, { same: home });
+    showFrom(work, path, home);
   }
   connect(work, arrows, new Map([[part, home]]));
 }
@@ -226,10 +267,15 @@ function tie(work: Work, { path, box }: Entry, part: string, home: string): void
   const near = (box.near ?? []).filter(({ to }) => isIn(to, part));
   const over = box.over !== undefined && isIn(box.over, part) ? now(box.over, moved) : pageOf(home);
   if (box.for !== undefined && !isIn(box.for, part)) {
-    untie(work, now(path, moved));
+    work.untie(now(path, moved));
   }
   work.set(now(path, moved), {
-    ...(box.for !== undefined && isIn(box.for, part) && { for: now(box.for, moved) }),
+    ...(box.for !== undefined &&
+      isIn(box.for, part) && {
+        for: now(box.for, moved),
+        // That something is wrong with the field went with it.
+        ...(box.onlyIn !== undefined && { onlyIn: box.onlyIn }),
+      }),
     ...(box.over !== undefined && { over }),
     ...(near.length > 0 && { near: near.map((one) => ({ ...one, to: now(one.to, moved) })) }),
   });
@@ -368,7 +414,7 @@ function pageUnder(tree: Tree, path: string, gone: string): string {
 function forget(work: Work, path: string, isGone: (to: string) => boolean, over = ""): boolean {
   const { near = [], over: under = "", for: field } = work.boxAt(path);
   if (field !== undefined && isGone(field)) {
-    untie(work, path);
+    work.untie(path);
   }
   const stays = near.filter(({ to }) => !isGone(to));
   const isOver = under !== "" && isGone(under);
@@ -382,13 +428,6 @@ function forget(work: Work, path: string, isGone: (to: string) => boolean, over 
   const isLess = stays.length > 0 && stays.length < near.length;
   work.set(path, { ...(isOver && over && { over }), ...(isLess && { near: stays }) }, not);
   return isOver;
-}
-/** From now on, this text is for no field. */
-function untie(work: Work, path: string): void {
-  const [box, { onlyIn }] = [work.boxAt(path), forNobody(work.boxAt(path))];
-  const isElse = onlyIn !== undefined && !isSame(onlyIn, box.onlyIn);
-  const isAlways = onlyIn === undefined && box.onlyIn !== undefined;
-  work.set(path, isElse ? { onlyIn } : {}, isAlways ? ["for", "onlyIn"] : ["for"]);
 }
 /** The arrows that begin or end at exactly this box. */
 const arrowsAt = ({ arrows }: Tree, path: string): readonly Arrow[] =>

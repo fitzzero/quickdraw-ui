@@ -105,6 +105,24 @@ it("has three rows in a list, each in another state, and none where it's empty",
   expect(items.map((item) => rowOf(item).is)).toEqual(["in stock", null, "in stock"]);
   expect(values("Shop", { "Side/is": ["empty"] })["Rows"]).toMatchObject({ items: [] });
 });
+it("goes by the state in which a page always shows a list, or each of its rows", () => {
+  const ward = drawing({
+    Usual: screen({ Beds: same("Beds") }),
+    Empty: screen({ Beds: same("Beds").as("empty") }),
+    Beds: column({ Bed: same("Bed").as("new").many, None: text("Nobody").onlyIn("empty") }),
+    Bed: row({ Name: text, Dot: text("New").onlyIn("new"), Old: text("Old").onlyIn("old") }),
+  });
+  interface Beds {
+    readonly Bed: { readonly items: readonly number[]; readonly row: (item: number) => object };
+  }
+  const bedsOn = (page: string): Beds["Bed"] => {
+    const { Beds: beds } = sample(ward, page) as { readonly Beds: Beds };
+    return beds.Bed;
+  };
+  expect(["Usual", "Empty"].map((page) => bedsOn(page).items.length)).toEqual([3, 0]);
+  // So nobody has to say which state a row is in.
+  expect(bedsOn("Usual").row(0)).not.toHaveProperty("is");
+});
 
 it("lets somebody type into a field, although no code is behind it", () => {
   interface Field {
@@ -197,6 +215,9 @@ it("has a number for each slider, and in the rows of a list also the first one a
     [0, 0],
     [null, null],
   ]);
+  // A number in the name of a part is none of a row.
+  const hall = drawing({ Hall: screen({ "Lamp 2": same("Lamp") }), Lamp: row({ Light: slider }) });
+  expect(sample(hall, "Hall")).toMatchObject({ "Lamp 2": { Light: { value: 50 } } });
   const full = sample(room, "Room", {}, { give: filledOf }) as Record<string, Partial<Pulled>>;
   expect(full["Loud"]?.value).toBe(50);
 });

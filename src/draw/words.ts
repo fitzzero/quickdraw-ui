@@ -284,6 +284,11 @@ export interface SaysLink extends SaysTurned<"link">, Among {}
 /** A part used again. */
 export interface Part<F extends string> extends Words<"part", F, false> {
   (nothing: typeof NOTHING_OWN): Part<F>;
+  /**
+   * How one always sees that part here: `same("Sidebar").as("signed out")`. Everything in it that knows this state is in it,
+   * whatever code says. Without it, code says so on each page.
+   */
+  as<const S extends string>(state: S): Part<F | `as ${S}`>;
 }
 /** A screen that has said something. What is inside goes from top to bottom, unless it says `row`. */
 export interface Page<F extends string = never>

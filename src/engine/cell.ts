@@ -1,13 +1,13 @@
 // The boxes of a page. Most of them stand in the drawing. But a list is one box as well, however many rows it has. And in a table,
 // all that stands behind the head is in one that can scroll alone.
-import { hasIn, partOf } from "#bones/address";
+import { partOf } from "#bones/address";
 import { isUndrawn } from "#bones/names";
 import { isSmall, type Sits, sitsAt } from "#bones/place";
-import { type Box, isUsed, picksOf, type Tree } from "#bones/tree";
+import { type Box, picksOf, type Tree } from "#bones/tree";
 import { type Around, inkFor, movesOf } from "#engine/around";
 import type { Draft } from "#engine/grow";
 import { lookAndSize, namedAt, NO_SIZE, NOTHING } from "#engine/looks";
-import { type Node, standsBeside } from "#engine/nodes";
+import { canBeUsed, type Node, standsBeside } from "#engine/nodes";
 import type { Book, Cell, Cells } from "#engine/page";
 import { tableKit } from "#engine/table-kit";
 
@@ -53,7 +53,7 @@ export function cellOf(
   option?: OptionCell,
 ): Draft {
   const { tree, skin } = book;
-  const [part, box] = [partOf(tree, node.box), node.whole];
+  const { whole: box } = node;
   const holds = node.inside.length + node.over.length > 0;
   const hasParent = parent !== undefined;
   const isPage = !hasParent && box.kind === "screen";
@@ -90,18 +90,19 @@ export function cellOf(
     inkFrom: inkFor(skin, seen, looks.look, around),
     carries: node.over.length > 0,
     isShared: around.isShared,
-    isDialog: isDialogOf(tree, part, box, sits, parent),
+    isDialog: isDialogOf(tree, node, sits, parent),
     ...movesOf(skin, node, { ...around, isHeld }, { up, sits }),
     named: skin.names && namedAt({ ...seen, isWide, isBeside }, isPage),
     sits,
     place: around.place,
+    ...{ always: node.always, isWrong: node.isWrong },
     needed: node.needed,
     scope: node.scope,
     ...(option && { isOption: true, group: option.group }),
   };
 }
-const isDialogOf = (tree: Tree, part: Box, box: Box, sits: Cell["sits"], parent?: Cell): boolean =>
-  parent?.box.kind === "screen" && takesOver(box, sits) && canBeUsed(tree, part);
+const isDialogOf = (tree: Tree, node: Node, sits: Cell["sits"], parent?: Cell): boolean =>
+  parent?.box.kind === "screen" && takesOver(node.whole, sits) && canBeUsed(tree, node);
 /**
  * Whether something on top stands in the middle, or all along a side as a drawer does. A toast at an edge, and a
  * menu in a corner or beside its button, leave the page as it is.
@@ -121,10 +122,8 @@ const atStart = (says: Sits): Sits => (says === "fill" ? "start" : says);
 /** What one presses isn't stretched to the height of a row. It stands in the middle of that. */
 const sitsDown = (box: Box, says: Sits, holds: boolean, { isInRow }: Around): Sits =>
   says === "fill" && isInRow && isSmall(box, holds) ? "middle" : says;
-/** Whether somebody can use a box, or something in it. A button can be a part from elsewhere. */
-const canBeUsed = (tree: Tree, box: Box): boolean => hasIn(tree, box, ({ kind }) => isUsed(kind));
 const holdsUsed = (tree: Tree, { needed, inside }: Node): boolean =>
-  needed !== undefined && inside.some(({ box }) => canBeUsed(tree, box));
+  needed !== undefined && inside.some((kid) => canBeUsed(tree, kid));
 
 /**
  * A list as one box. What the drawing says about a size counts for each of its rows. `isWide`: it's as wide as the page. And no row

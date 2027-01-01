@@ -4,6 +4,7 @@
 import { whole } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
 import { filesOf, type Takes } from "#bones/takes";
+import { lostOn } from "#engine/lost";
 import {
   type Box,
   examplesOf,
@@ -30,20 +31,28 @@ export interface Choice {
 /** What somebody picked: the states that a box is in, or `true` for what lies on top. */
 export type Picked = Readonly<Record<string, readonly string[] | true>>;
 
-/** What there is to pick on a page. The rows of a list aren't in here, because each shows another state. */
+/**
+ * What there is to pick on a page. The rows of a list aren't in here, because each shows another state. And neither is a menu that nobody
+ * can open there.
+ */
 export function choices(tree: Tree, screen: string): readonly Choice[] {
-  const page = needs(tree, screen);
+  const [page, lost] = [needs(tree, screen), lostOn(tree, screen)];
   return [
     ...stateOf(tree, page, page.entry.box.name, ""),
-    ...page.inside.flatMap((one) => choicesOf(tree, one, "")),
+    ...page.inside.flatMap((one) => choicesOf(tree, one, "", lost)),
   ];
 }
-function choicesOf(tree: Tree, one: Needed, before: string): readonly Choice[] {
-  if (one.group === "rows") {
+function choicesOf(
+  tree: Tree,
+  one: Needed,
+  before: string,
+  lost: ReadonlySet<Needed>,
+): readonly Choice[] {
+  if (one.group === "rows" || lost.has(one)) {
     return [];
   }
   const key = before + one.key;
-  const inside = one.inside.flatMap((kid) => choicesOf(tree, kid, `${key}/`));
+  const inside = one.inside.flatMap((kid) => choicesOf(tree, kid, `${key}/`, lost));
   const states = stateOf(tree, one, one.key, key);
   // What a state shows needs no choice of its own.
   return one.group === "on top" && !isInState(tree, one.entry.box)
@@ -121,7 +130,8 @@ function valueOf(sampling: Sampling, one: Needed, me: Around): unknown {
   const { box, parent } = one.entry;
   const { picked, states, give, shared } = sampling;
   if (one.group === "rows") {
-    const isEmpty = parent && states.get(parent.box)?.includes("empty");
+    const around = one.always ?? (parent && states.get(parent.box));
+    const isEmpty = around?.includes("empty");
     const row = (number: number): Values => rowOf(sampling, one, me, number);
     return { items: isEmpty ? [] : ROWS.slice(0, sampling.rows(one)), shared, row };
   }
@@ -136,7 +146,9 @@ function valueOf(sampling: Sampling, one: Needed, me: Around): unknown {
 const ROWS: readonly number[] = Array.from({ length: 20 }, (_, row) => row);
 /** Each row is in the next one of its states, or in two that it takes to see something in there, and one of them is in none. */
 function rowOf(sampling: Sampling, one: Needed, { key, at }: Around, row: number): Values {
-  const states = statesTogether(insideOf(sampling.tree, one)).map(packedStates);
+  // One that always shows a part in the same state has none of them.
+  const inside = one.states.length === 0 ? [] : insideOf(sampling.tree, one);
+  const states = statesTogether(inside).map(packedStates);
   const all = isAlwaysInOne(sampling.tree, one) ? states : [...states, null];
   const is = states.length > 0 && { is: all[row % all.length] };
   const me = { key, at: `${at}/${row}` };
@@ -170,7 +182,8 @@ const NUMBERS = [HALF, 0, null] as const;
  * that there is none yet. `at` says which row it's in.
  */
 export function numberAt(at: string): number | null {
-  const [row = "0"] = /\d+(?=\/[^/]*$)/.exec(at) ?? [];
+  // A part used again stands there as well, and can be called "Lamp 2".
+  const [, row = "0"] = /\/(\d+)\/[^/]*$/.exec(at) ?? [];
   return NUMBERS[Number(row) % NUMBERS.length] ?? null;
 }
 

@@ -2,6 +2,7 @@
 // and what writes stand here together, and a test sends every word there and back.
 import { saidAs } from "#bones/names";
 import {
+  asOf,
   type Facts,
   isSame,
   isSwitch,
@@ -43,6 +44,8 @@ const FLAGS = [
 ] as const;
 /** One of them can be there in another way as well. */
 export const FROM_THE_END = "scrolls from the end";
+/** In which state one always sees a part. It's so short that it would be near to many a slip: "a button" means a button. */
+const AS = "as @";
 /** Every word but the kinds, the places and what a field takes. # is a number, @ the name of a state or an address. */
 const WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["same as @", (same) => ({ same })],
@@ -59,6 +62,7 @@ const WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["turned # left", (turned) => ({ turned: Number(turned) })],
   ["turned # right", (turned) => ({ turned: -Number(turned) })],
   ["only in @", (onlyIn) => ({ onlyIn })],
+  [AS, (as) => ({ as })],
 ];
 /** Other ways chats write these. Read as the board's own words, and never suggested for typos. */
 const OTHER_WORDS: readonly (readonly [says: string, means: Means])[] = [
@@ -97,6 +101,7 @@ const WITHOUT = new Map<string, Said>([
   ["column", { row: undefined, table: undefined }],
   ["off", { on: undefined }],
   ["enabled", { disabled: undefined }],
+  ["as usual", { as: undefined }],
 ]);
 /** What somebody types into a field, said with a word before it as well: "takes an email". */
 const TAKING = /^takes (?:an? |the )?(.+)$/;
@@ -177,6 +182,10 @@ const saySize: Say = (box, short) =>
 /** Everything that a line can say about its box, always in this order. "" when it doesn't. */
 const SAYS: readonly Say[] = [
   ({ same }, short) => (same === undefined ? "" : `same as ${short(same, true)}`),
+  (box) =>
+    asOf(box)
+      .map((one) => `as ${saidAs(one)}`)
+      .join(", "),
   ({ kind, words, moreWords = [] }) => {
     const first = [kind ? nameOf(kind) : [], words === undefined ? [] : JSON.stringify(words)]
       .flat()
@@ -322,7 +331,7 @@ function readOwnFact(
 }
 /** All that is said once. Every side is a slot of its own, so a box can stand between two others. */
 const slotsOf = (
-  { near = [], onlyIn, ...facts }: Said,
+  { near = [], onlyIn, as, ...facts }: Said,
   isChoice = false,
 ): readonly (readonly [string, unknown])[] => [
   ...Object.entries(facts).filter(([key]) => !(isChoice && key === "moreWords")),
@@ -330,16 +339,19 @@ const slotsOf = (
     ? [["way", facts.row ? "row" : "column"] as const]
     : []),
   ...saidStates({ onlyIn }).map((one) => [`only in ${one}`, one] as const),
+  ...asOf({ as }).map((one) => [`as ${one}`, one] as const),
   ...near.map((one) => [one.side, one] as const),
 ];
 /** What several parts of a line say. */
 export function together(pieces: readonly Piece[]): Said {
   const near = new Map(pieces.flatMap(({ said }) => said.near ?? []).map((one) => [one.side, one]));
   const states = packedStates(pieces.flatMap(({ said }) => saidStates(said)));
+  const as = packedStates(pieces.flatMap(({ said }) => asOf(said)));
   const all = Object.fromEntries(pieces.flatMap(({ said }) => Object.entries(said))) as Said;
   return {
     ...all,
     ...(states !== undefined && { onlyIn: states }),
+    ...(as !== undefined && { as }),
     ...(near.size > 0 && { near: [...near.values()] }),
   };
 }
@@ -369,9 +381,9 @@ const nearTaking = (word: string): string | undefined => {
 function nearest(text: string): string | undefined {
   const [, plain = text, quoted = ""] = QUOTED.exec(text) ?? [];
   const name = plain.split(" ").at(-1) ?? "";
-  const says = WORDS.map(([one]) => {
+  const says = WORDS.flatMap(([one]) => {
     const numbers = plain.match(/\d+/g) ?? [];
-    return one.replace("@", name).replaceAll("#", () => numbers.shift() ?? "9");
+    return one === AS ? [] : one.replace("@", name).replaceAll("#", () => numbers.shift() ?? "9");
   });
   const takes = TAKES.map((one) => `takes ${one}`);
   const best = nearestOf(plain, [...KINDS.map(nameOf), ...PLACES, ...takes, ...says]);

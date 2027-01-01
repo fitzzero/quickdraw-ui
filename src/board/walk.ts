@@ -5,19 +5,10 @@ import { followNote, now, onlyThere } from "#board/follow";
 import { choose, isOnTop, NO_STATES, seeing, type States } from "#board/states";
 import type { Note, NoteStep } from "#board/wire";
 import type { Change } from "#bones/act";
-import {
-  around,
-  arrowAt,
-  arrowNow,
-  entryAt,
-  insideOf,
-  join,
-  partAt,
-  writtenAt,
-  writtenIn,
-} from "#bones/address";
+import { around, arrowAt, arrowNow, join, partAt, writtenAt } from "#bones/address";
 import { change } from "#bones/change";
-import { type Box, isSame, statesIn, type Tree } from "#bones/tree";
+import { type Inside, insideAs, type Shown, thereAt, writtenIn } from "#bones/shown-as";
+import { asOf, isSame, statesIn, type Tree, WRONG } from "#bones/tree";
 
 export interface Step extends NoteStep {
   /** The number of its remark. */
@@ -160,8 +151,14 @@ export function boxNamed(tree: Tree, name: string): Named | undefined {
   }
   const path = around(name);
   const is = name.slice(path.length + 1);
-  const box = entryAt(tree, writtenIn(tree, path) ?? "")?.box;
-  return box && statesIn(insideOf(tree, box)).includes(is) ? { path, is } : undefined;
+  // Where a page always shows a part in the same state, there is none to choose.
+  const states = statesIn(insideAt(tree, path).all.map((one) => one.whole));
+  return states.includes(is) ? { path, is } : undefined;
+}
+/** What one can see in the box at this path on a page, and in which states it always is there. */
+function insideAt(tree: Tree, path: string): Inside {
+  const there = thereAt(tree, path);
+  return there ? insideAs(tree, there.box, there.as) : { all: [], never: [], now: [] };
 }
 /** The box itself and all around it, from the inside out. */
 function outwards(path: string): readonly string[] {
@@ -237,12 +234,13 @@ function laterAt(
     const isFirst = (pages.get(page.name) ?? at + 1) > at;
     if (isFirst && (page.same !== undefined || named.has(page.name))) {
       const homes = [page.name, partAt(tree, page.name, page)];
-      const waits = ({ name }: Box): boolean => homes.some((home) => later.has(join(home, name)));
-      const inside = insideOf(tree, page);
-      const others = inside.filter((box) => !waits(box));
+      const waits = ({ box: { name } }: Shown): boolean =>
+        homes.some((home) => later.has(join(home, name)));
+      const inside = insideAs(tree, page, asOf(page)).all;
+      const others = inside.filter((one) => !waits(one));
       if (
         others.length < inside.length &&
-        !others.some(({ name }) => isSeen(join(page.name, name)))
+        !others.some(({ box: { name } }) => isSeen(join(page.name, name)))
       ) {
         later.add(page.name);
       }
@@ -262,8 +260,21 @@ const isOnTopOf = (tree: Tree, path: string): boolean =>
 const topAt = (tree: Tree, path: string): string | undefined =>
   outwards(path).find((one) => isOnTopOf(tree, one));
 /** The states in which one sees this on its page. The same ones come back when one sees it already. */
-const statesFor = (tree: Tree, states: States, path: string): States =>
-  outwards(path).reduce((all, one) => seeing(tree, all, writtenIn(tree, one) ?? one), states);
+function statesFor(tree: Tree, states: States, path: string): States {
+  const all = outwards(path);
+  // A page can always show a part in the same state. Then nobody has to look at that one in the part itself.
+  const set = new Set(
+    all.flatMap((one) => {
+      const { box, path: at = one, as = [] } = thereAt(tree, one) ?? {};
+      const home = insideAt(tree, one).now.length > 0 ? [writtenAt(tree, at)] : [];
+      return box?.for !== undefined && as.includes(WRONG) ? [...home, box.for] : home;
+    }),
+  );
+  return all.reduce(
+    (so, one) => seeing(tree, so, writtenIn(tree, one) ?? one, (home) => set.has(home)),
+    states,
+  );
+}
 /** The states and the thing on top for all of these. When two belong to the same box, the last one counts. */
 function lookingAt(tree: Tree, names: readonly string[]): Pick<Moment, "states" | "over"> {
   let [states, over]: [States, string | undefined] = [NO_STATES, undefined];
