@@ -76,7 +76,7 @@ it("keeps the order of what a press does, also when some of it is in the part no
     Note: text "Ada"
     Off: button
 `;
-  const tree = read(`${page("Home")}${page("Shop")}Cart: screen
+  const tree = read(`${page("Shop")}${page("Home")}Cart: screen
   Go: button
 
 Shop.Off -> Shop.Note: hides it
@@ -93,6 +93,7 @@ Go -> Note: marks it
 Go -> Shop
 `);
   expect([...pressesOn(next, "Shop")]).toEqual([...pressesOn(middle, "Shop")]);
+  expect(othersIn(middle, next).filter(({ was }) => was !== undefined)).toEqual([]);
 });
 
 it("lets every press lead where it led before, on each page of your chats and its copy", () => {
