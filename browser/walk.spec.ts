@@ -457,6 +457,37 @@ for (const [name, [wide, high]] of Object.entries(WINDOWS)) {
   });
 }
 
+test("on a phone on its side, the tools are free until a walk begins, and its words stand beside the buttons", async ({
+  page,
+}) => {
+  const [width, height] = WINDOWS["phone on its side"];
+  await page.setViewportSize({ width, height });
+  await open(page);
+  const bar = page.getByRole("region", { name: "Steps" });
+  const tool = (name: string): Locator => page.getByRole("button", { name, exact: true });
+  await expect(bar).toHaveCount(0);
+  // Nothing else that is hidden shows there either.
+  await expect(page.locator(".board [hidden]").filter({ visible: true })).toHaveCount(0);
+  // A click only gets to a tool that nothing covers.
+  await tool("Hand").click();
+  await expect(tool("Hand")).toHaveAttribute("aria-pressed", "true");
+  await start(page).click();
+  await expect(bar).toBeVisible();
+  const told = await page.locator(".walk .told").boundingBox();
+  const turns = await page.locator(".walk .turns").boundingBox();
+  if (!told || !turns) {
+    throw new Error("The bar has no words or no buttons.");
+  }
+  expect(told.width).toBeGreaterThan(0);
+  expect(told.x + told.width).toBeLessThanOrEqual(turns.x);
+  expect(Math.abs(told.y + told.height / 2 - turns.y - turns.height / 2)).toBeLessThan(1);
+  // After the walk, the tools are free again.
+  await press(page, "Close");
+  await expect(bar).toHaveCount(0);
+  await tool("Select").click();
+  await expect(tool("Select")).toHaveAttribute("aria-pressed", "true");
+});
+
 test("long words leave more than half of the window to the drawing", async ({ page }) => {
   const says = "This is where it all begins, and there is a lot to say about it. ".repeat(20);
   const notes = [

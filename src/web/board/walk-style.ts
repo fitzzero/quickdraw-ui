@@ -11,6 +11,7 @@ const APART = 64;
 export const WALK_STYLE = `
 .walks > .bar, .walks > .tip, .walks > .corner, .walks > .asked, .walks > .bubbles, .walks > .pins { display: none; }
 .walks > .threads { visibility: hidden; }
+.walk[hidden] { display: none; }
 .walk {
   position: absolute; left: 50%; bottom: calc(14px + ${LOW}); transform: translateX(-50%); box-sizing: border-box;
   width: min(720px, 100% - ${DIE * 2}px); padding: 12px 10px 8px; border-radius: 14px; background: var(--raised);
