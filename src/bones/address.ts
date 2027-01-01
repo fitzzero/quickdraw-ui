@@ -177,7 +177,8 @@ export function short(tree: Tree, path: string, withScreen = false): string {
   const last = names.pop() ?? path;
   const longer = names.map((name) => `${name}.${last}`);
   const tries = [...(withScreen ? longer.slice(0, 1) : []), last, ...longer.reverse()];
-  return tries.find((address) => isFor(tree, address, path)) ?? path;
+  // The name of a page has no shorter form. So nobody has to look through all the others for that.
+  return tries.find((address) => last === path || isFor(tree, address, path)) ?? path;
 }
 /** Whether an address that fits this box means no other one. */
 function isFor(tree: Tree, address: string, path: string): boolean {

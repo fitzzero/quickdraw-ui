@@ -1,6 +1,7 @@
 // Small changes to a drawing, as data. The answer says what each one did, and has what takes it back. Lines from
 // somebody who writes are in `lines.ts`: a board never gets any, so it doesn't bring along what reads them.
 import { act, attempt, type Change, type Did, Refused, type Step } from "#bones/act";
+import { Parts } from "#bones/parts";
 import type { WrongLine } from "#bones/text";
 import { remembered } from "#bones/remembered";
 import { Trail } from "#bones/trail";
@@ -29,12 +30,12 @@ export interface ChangedTree {
 export const change = (tree: Tree, changes: readonly Change[]): ChangedTree =>
   inTurn(
     tree,
-    changes.map((one, k) => [k + 1, (now) => attempt(() => act(now, one))]),
+    changes.map((one, k) => [k + 1, (now, parts) => attempt(() => act(now, one, parts))]),
   );
 /** One of several things to do, and the line in which somebody has asked for it. */
 type Turn = readonly [
   line: number,
-  doIt: (tree: Tree) => Step | readonly Step[] | Refused | undefined,
+  doIt: (tree: Tree, parts: Parts) => Step | readonly Step[] | Refused | undefined,
 ];
 /** The same for whatever comes down to such changes. Each of them can also write into `wrong` by itself. */
 export function inTurn(tree: Tree, turns: readonly Turn[], wrong: WrongLine[] = []): ChangedTree {
@@ -60,13 +61,14 @@ export class Run {
   tree: Tree;
   private readonly did: Did[] = [];
   private readonly trail = new Trail();
+  private readonly parts = new Parts();
   private readonly wrong: WrongLine[];
   constructor(tree: Tree, wrong: WrongLine[] = []) {
     [this.tree, this.wrong] = [tree, wrong];
   }
   /** Does the next one, and gives back what it did step by step: nothing when it can't be done. */
   go([line, doIt]: Turn): readonly Done[] {
-    const step = doIt(this.tree);
+    const step = doIt(this.tree, this.parts);
     if (step instanceof Refused) {
       this.wrong.push({ line, what: step.message });
       return [];

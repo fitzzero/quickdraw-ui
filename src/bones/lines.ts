@@ -6,6 +6,7 @@ import {
   type Change,
   type Did,
   inWhich,
+  type Parts,
   pick,
   Refused,
   type Step,
@@ -95,7 +96,11 @@ export function change(tree: Tree, changes: readonly Change[] | string): Changed
   };
   const hints = new Hints();
   const turns = asksIn(withKnownNames(tree, changes)).map(
-    (ask) => [ask.line, (now: Tree) => answerTo(now, ask, { failAt, hints })] as const,
+    (ask) =>
+      [
+        ask.line,
+        (now: Tree, known: Parts) => answerTo(now, ask, { failAt, hints, known }),
+      ] as const,
   );
   const answer = inTurn(tree, turns, wrong);
   const all = [...answer.wrong, ...hints.in(answer.tree, (path) => now(answer.moved, path))];
@@ -169,6 +174,8 @@ interface Hear {
   readonly failAt: Fail;
   /** In which states it shows a part. Only once all lines are done, one knows whether that part has them. */
   readonly hints: Hints;
+  /** What the lines before it have found out about parts. */
+  readonly known: Parts;
 }
 /** A line that asks for something, taken apart. */
 interface Line extends Hear {
@@ -321,7 +328,7 @@ const lookFrom =
     return outerOf(all) ?? outerOf(mine) ?? meant(tree, address);
   };
 
-function set({ tree, line, address, parts, fail, hints }: Line): Step | undefined {
+function set({ tree, line, address, parts, fail, hints, known }: Line): Step | undefined {
   const entry = look(tree, address);
   const { box, path } = entry;
   const facts = parts.filter((part) => {
@@ -350,7 +357,7 @@ function set({ tree, line, address, parts, fail, hints }: Line): Step | undefine
   const step = eachThatCan(pieces, fail, (some) =>
     some.length + off.length === 0
       ? undefined
-      : act(tree, { do: "set", box: path, ...changeOf(box, some, off) }),
+      : act(tree, { do: "set", box: path, ...changeOf(box, some, off) }, known),
   );
   hints.add({ line, path, as: pieces.flatMap(({ said }) => asOf(said)) });
   return step;

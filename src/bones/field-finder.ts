@@ -3,7 +3,7 @@
 import { entryAt, fits, isIn, outerOf, seek, short } from "#bones/address";
 import { canHaveLabel } from "#bones/fields";
 import { onPage } from "#bones/on-page";
-import type { Box, Entry, Tree } from "#bones/tree";
+import { type Box, type Entry, topOf, type Tree } from "#bones/tree";
 
 /** A box, and each part that it repeats. While somebody reads a drawing, that can still lead nowhere, or to itself. */
 function partsOf(tree: Tree, box: Box): readonly Box[] {
@@ -26,14 +26,6 @@ function rowOf(tree: Tree, entry: Entry): Entry | undefined {
     one = one.parent;
   }
   return one;
-}
-/** The page that a box stands on, or that it is. */
-function topOf(entry: Entry): Entry {
-  let top = entry;
-  while (top.parent) {
-    top = top.parent;
-  }
-  return top;
 }
 
 /** So many of them are named at most. */

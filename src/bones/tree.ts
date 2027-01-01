@@ -212,6 +212,19 @@ export interface Box extends Facts {
   readonly inside?: readonly Box[];
 }
 
+/** One way in which a box points to another one: it lies over it, stands beside it, repeats it, or is a text for it. */
+export interface Point {
+  readonly as: "over" | "near" | "same" | "for";
+  readonly to: string;
+  readonly near?: Near;
+}
+export const pointsOf = ({ over, near = [], same, for: field }: Box): readonly Point[] => [
+  ...(over === undefined ? [] : [{ as: "over", to: over } as const]),
+  ...near.map((one) => ({ as: "near", to: one.to, near: one }) as const),
+  ...(same === undefined ? [] : [{ as: "same", to: same } as const]),
+  ...(field === undefined ? [] : [{ as: "for", to: field } as const]),
+];
+
 export interface Arrow {
   readonly from: string;
   readonly to: string;
@@ -242,6 +255,15 @@ export interface Entry {
   readonly path: string;
   /** The box it's inside of. A box at the top has none. */
   readonly parent?: Entry;
+}
+
+/** The page that a box stands on, or that it is. */
+export function topOf(entry: Entry): Entry {
+  let top = entry;
+  while (top.parent) {
+    top = top.parent;
+  }
+  return top;
 }
 
 /**

@@ -1,10 +1,11 @@
 // Where a box stands among its neighbors, and what goes along when it's somewhere else.
 import { around, entryAt, isIn, join, nameIn } from "#bones/address";
 import { keep, withAddresses, withInside, within } from "#bones/anew";
-import { onPage } from "#bones/on-page";
-import { afterFew, renewed } from "#bones/remembered";
-import { pointsOf } from "#bones/resolve";
-import type { Box, Entry, Tree } from "#bones/tree";
+import { pointingInto } from "#bones/pointing";
+import { renewed } from "#bones/remembered";
+import type { Box, Tree } from "#bones/tree";
+
+export { pointingInto };
 
 type Boxes = readonly Box[];
 
@@ -49,19 +50,6 @@ export function placeOf(tree: Tree, path: string): "first" | { readonly after: s
   const list = listIn(tree, into);
   const before = list[list.findIndex(({ name }) => name === own) - 1];
   return before ? { after: join(into, before.name) } : "first";
-}
-
-const isPointing = ({ over, same, near, for: field }: Box): boolean =>
-  (over ?? same ?? near ?? field) !== undefined;
-/** The boxes of a page that lie over, stand beside or repeat others, or are for them. */
-const pointingOn = afterFew((page): readonly Entry[] => [...onPage(page).those(isPointing)]);
-/** The boxes that lie over, stand beside or repeat the one at this address, or one inside it, or are for it. */
-export function pointingInto(tree: Tree, path: string): readonly Entry[] {
-  const isIt = (box: Box): boolean =>
-    isPointing(box) && pointsOf(box).some(({ to }) => isIn(to, path));
-  return tree.boxes.flatMap(
-    (page) => pointingOn(page)?.filter(({ box }) => isIt(box)) ?? [...onPage(page).those(isIt)],
-  );
 }
 
 /** Once a box is somewhere else, everything that pointed to it or into it points there. */
