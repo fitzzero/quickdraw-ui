@@ -136,6 +136,7 @@ class Sliders {
   }
   private hold(held: Held): void {
     this.held.set(held.range, held);
+    this.done.delete(held.range);
     unheard.add(held.range);
   }
   /** One of this type has come down, and it's the only one. So all others are up by now, also when no browser has said so. */
@@ -290,6 +291,8 @@ class Sliders {
     if (!isRange(target) || !KEYS.test(key) || !isPlainKey(event)) {
       return;
     }
+    // Whatever the browser says from here on is about the key, also right after a hand.
+    this.done.delete(target);
     if (shareOf(this.givenTo(target)) === undefined) {
       this.keyed = target;
       setTimeout(() => {

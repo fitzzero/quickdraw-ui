@@ -99,7 +99,10 @@ export default drawing({
     "Loud mistake": text("The neighbors are asleep.").for("Loud").onlyIn("wrong"),
     "Lights label": text("How bright each lamp is"),
     Lamps: column({
-      Lamp: row.many({ Name: text("Kitchen").example.wide(110), Bright: slider.rest }),
+      Lamp: row.many({
+        Name: text("Kitchen").example.wide(110),
+        Bright: slider.rest,
+      }),
     }),
     "Warmth label": text("Warmth, once the stove is lit").for("Warmth"),
     Warmth: slider.disabled,

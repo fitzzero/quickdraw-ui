@@ -108,6 +108,45 @@ always("each key that moves the knob is a choice of its own", async (page) => {
   expect(await heard(page)).toEqual([]);
 });
 
+always("a key right after a hand counts, however busy the browser is", async (page) => {
+  // A browser that has much to do lets a key come before what somebody else wants to do a moment later. Here, both come in one go.
+  const loud = slider(page, LOUD);
+  const { x, y } = await placeOn(loud, 0.6);
+  await loud.evaluate(
+    (one: HTMLInputElement, at) => {
+      one.setPointerCapture = (): void => undefined;
+      const how = { pointerId: 1, isPrimary: true, bubbles: true, ...at };
+      one.dispatchEvent(new PointerEvent("pointerdown", how));
+      one.dispatchEvent(new PointerEvent("pointerup", how));
+      // Firefox still says something about the hand then.
+      one.value = "80";
+      one.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      one.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      one.value = "65";
+      one.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    },
+    { clientX: x, clientY: y },
+  );
+  expect(await heard(page)).toEqual(["moved 60", "loud 60", "loud 65"]);
+  await expectKnob(loud, "0.65", "65");
+  // And so does the next hand. What the browser says about that one, it still counts by whole pixels.
+  await loud.evaluate(
+    (one: HTMLInputElement, at) => {
+      const how = { pointerId: 1, isPrimary: true, bubbles: true, ...at };
+      for (const type of ["pointerdown", "pointerup", "pointerdown"]) {
+        one.dispatchEvent(new PointerEvent(type, how));
+      }
+      one.value = "80";
+      one.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    },
+    { clientX: x, clientY: y },
+  );
+  await expectKnob(loud, "0.6", "60");
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 })));
+  expect(await heard(page)).toEqual(["moved 60", "loud 60"]);
+  await expectKnob(loud, "0.6", "60");
+});
+
 always("a key that is for something else chooses nothing", async (page) => {
   // With Alt, an arrow leads back to the last page. No test can press that in each browser, and a browser does nothing for a key that only
   // a script has. So this is what one sees of it where it leaves the knob alone.
