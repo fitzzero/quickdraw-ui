@@ -445,7 +445,7 @@ it("names a slider when nobody has brought along what it needs", () => {
   try {
     expect(saidOfSlider({ value: 30, onChoose: go })).toEqual([
       expect.stringContaining(
-        "Sound.Loud: nobody can choose anything there, because nobody has brought along what a slider needs",
+        "Sound.Loud: nobody can choose anything there, because nobody has brought along what a slider needs. Write its drawing with `writeData` from `@fitzzero/quickdraw-ui/code`, or call `bringSliders()` from `@fitzzero/quickdraw-ui/draw/slider` first",
       ),
     ]);
   } finally {
@@ -514,7 +514,7 @@ it("names a table when nobody has brought along what it needs", () => {
     watcher((what) => said.push(what)).part(page);
     expect(said).toEqual([
       expect.stringContaining(
-        "Runs.Runs: its rows don't line up, because nobody has brought along",
+        "Runs.Runs: its rows don't line up, because nobody has brought along what a table needs. Write its drawing with `writeData` from `@fitzzero/quickdraw-ui/code`, or call `bringTables()` from `@fitzzero/quickdraw-ui/draw/table` first",
       ),
     ]);
   } finally {

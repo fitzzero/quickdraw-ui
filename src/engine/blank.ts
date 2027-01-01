@@ -4,23 +4,24 @@
 import type { Needed, Own } from "#bones/needs";
 import { type Box, isMistake, isOpenChoice, isUsed, type Picks } from "#bones/tree";
 import { handsOf, isMarked, isObject, type Part, placeIn } from "#engine/given";
-import { choiceKit, sliderKit, tableKit } from "#engine/kits";
+import { BRINGS, bringsIn, choiceKit, sliderKit, tableKit } from "#engine/kits";
 import { isLinked } from "#engine/linked";
 import type { OwnWords } from "#engine/marks";
 import { canSort, type Cell, isRowList } from "#engine/page";
 
-/** The words `table`, `choice` and `slider` bring along what they need, and a drawing that comes as a text has none. */
+/** The words `table`, `choice` and `slider` bring along what they need, and a drawing that comes as data or as a text has none. */
 function whyLoose({ box }: Cell): string | undefined {
-  const [so, what] =
-    box.table && !tableKit().boxes
-      ? ["its rows don't line up", "table"]
-      : (box.kind === "choice" && !choiceKit().options) ||
-          (box.kind === "slider" && !sliderKit().numbers)
-        ? [WITHOUT.onChoose, box.kind]
-        : [];
-  return so === undefined
-    ? undefined
-    : `${so}, because nobody has brought along what a ${what} needs. Take its drawing from \`drawing({ … })\`, or show it with \`tryPage\`. And an app may only have one copy of this package`;
+  const word = bringsIn(box);
+  const kits = {
+    table: tableKit().boxes,
+    choice: choiceKit().options,
+    slider: sliderKit().numbers,
+  };
+  if (!word || kits[word]) {
+    return undefined;
+  }
+  const so = word === "table" ? "its rows don't line up" : WITHOUT.onChoose;
+  return `${so}, because nobody has brought along what a ${word} needs. Write its drawing with \`writeData\` from \`@fitzzero/quickdraw-ui/code\`, or call \`${BRINGS[word]}()\` from \`@fitzzero/quickdraw-ui/draw/${word}\` first. And an app may only have one copy of this package`;
 }
 const UNSORTED =
   "nobody sees that the rows are sorted by it, because only a box in the head of a table can say that";

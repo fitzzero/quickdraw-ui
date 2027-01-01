@@ -94,6 +94,7 @@ What an app can import, and through which door. The door is what stands behind t
 /code       addressInCode   function
 /code       readCode        function
 /code       writeCode       function
+/code       writeData       function
 /draw       Address         type
 /draw       bold            function
 /draw       box             function
@@ -167,6 +168,9 @@ What an app can import, and through which door. The door is what stands behind t
 /draw       Worded          type
 /draw       words           function
 /draw       Words           type
+/draw/choice bringChoices    function
+/draw/slider bringSliders    function
+/draw/table bringTables     function
 /engine     open            function
 /engine     Opened          type
 /engine     Screen          type
