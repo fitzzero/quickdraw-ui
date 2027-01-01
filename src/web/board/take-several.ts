@@ -9,6 +9,7 @@ import { Frame } from "#web/board/frame";
 import type { Desk, Press } from "#web/board/press";
 import type { Surface } from "#web/board/surface";
 
+export { bring } from "#web/board/bring";
 export { arrowFrom, take } from "#web/board/take";
 
 /** What is below the hand, by the name that one selects it by. */

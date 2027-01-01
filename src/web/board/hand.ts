@@ -129,9 +129,10 @@ export class Hand {
     const { surface } = this;
     const isAside = surface.camera !== undefined;
     if (isAside !== this.wasAside) {
-      // The same spot is about something else now.
+      // The same spot is about something else now, and from there a pull does something else with it.
       this.wasAside = isAside;
       this.hover(this.mouse);
+      surface.ears.refresh();
     }
     const { next } = this;
     const { showing } = surface;
@@ -178,6 +179,7 @@ export class Hand {
     this.clicks.offer.forget();
     [surface.act, surface.plan, surface.hand] = [act, undefined, undefined];
     [surface.hovered, surface.turning, surface.sign] = [undefined, undefined, undefined];
+    surface.library?.hover(undefined);
     this.next = undefined;
     canvas.style.cursor = act?.cursor ?? "";
     surface.ears.refresh();

@@ -2,9 +2,10 @@
 // they follow a hand that is still down.
 import { expect, type Page, test } from "playwright/test";
 import { Board } from "./board";
+import { edit, field, layer, named } from "./editor";
 import { colorsAt, expectSame, photoOf } from "./pictures";
 import { DESK, PHONE, type Point } from "./several";
-import { quiet } from "./waits";
+import { quiet, wheel } from "./waits";
 
 const TEXT = `Home: screen, 390 x 844
   Side: same as Side
@@ -133,6 +134,69 @@ test("a page that always shows a part in one state isn't about what one looks at
   await expect.poll(() => isThere(board, "loading")).toBe(true);
   await board.press(await middleOf(board, "loading"));
   await expect.poll(seen).toEqual(["Home.Side.User.Wait", "Welcome.Side.User.In"]);
+  expect(board.errors).toEqual([]);
+});
+
+for (const hand of ["the mouse", "a finger"]) {
+  test(`a look that ${hand} pulls into a page is there from then on, and gone with one undo`, async ({
+    page,
+    browserName,
+  }) => {
+    const isFinger = hand === "a finger";
+    test.skip(isFinger && browserName !== "chromium", "Only Chrome lets a test move a finger");
+    const text = `Welcome: screen, 390 x 844\n  Hello: title\n${TEXT.slice(TEXT.indexOf("Side: 280"))}`;
+    const board = await Board.with(page, text, { Side: [0, 0], Welcome: [760, 0] }, isFinger);
+    await quiet(page);
+    await expect.poll(() => isThere(board, "signed out")).toBe(true);
+    const before = await board.kept();
+    const from = await middleOf(board, "signed out");
+    if (!isFinger) {
+      await page.mouse.move(...from);
+      await expect(board.part("tip")).toContainText("puts it into a page");
+    }
+    await board.down(from);
+    const to = await board.spot("Welcome", 0.5, 0.6);
+    await board.move(from, to);
+    // Until somebody lets go, nothing is drawn.
+    expect(await board.kept()).toEqual(before);
+    await board.up();
+    const { text: after } = await board.kept();
+    expect(after).toMatch(/^ {2}Side: same as Side, as signed out/m);
+    // The mouse is over the page now, and no longer over a look.
+    await expect(board.part("tip")).not.toContainText("puts it into a page");
+    await expect.poll(() => board.isShown("Welcome.Side.User.In")).toBe(true);
+    // It's selected, and the part itself still shows what one has looked at there.
+    await expect(board.button(/^Name: Side/)).toBeVisible();
+    expect(await shown(board)).toEqual(["Me"]);
+    // Another look that comes to the same box changes that one.
+    await quiet(page);
+    await board.pull(await middleOf(board, "loading"), await board.spot("Welcome.Side"));
+    expect((await board.kept()).text).toBe(after.replace("as signed out", "as loading"));
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Control+z");
+    expect(await board.kept()).toEqual(before);
+    expect(board.errors).toEqual([]);
+  });
+}
+
+test("from the side, a pull on a look turns the board, and nobody reads anything else", async ({
+  page,
+}) => {
+  const board = await open(page);
+  const tip = board.part("tip");
+  // In the middle of the window, it's still below the mouse once the board has turned.
+  const middle: Point = [DESK.width / 2, DESK.height / 2];
+  const [x, y] = await middleOf(board, "signed out");
+  await page.mouse.move(x, y);
+  await wheel(page, x - middle[0], y - middle[1]);
+  await page.mouse.move(...middle);
+  await expect(tip).toContainText("puts it into a page");
+  const before = await board.kept();
+  await page.keyboard.press("2");
+  await expect(tip).not.toContainText("puts it into a page");
+  await expect(tip).toContainText("shows it in the part");
+  await board.pull(middle, [middle[0] + 200, middle[1] - 300]);
+  expect(await board.kept()).toEqual(before);
   expect(board.errors).toEqual([]);
 });
 
@@ -275,5 +339,64 @@ test("the words of a part are as sharp with its looks beside it as without them"
   expect(together.beside.equals(alone.beside)).toBe(false);
   // One pixel around the same place, a blurred letter has all the colors of a sharp one. So here each pixel counts by itself.
   await expectSame(page, info, { html: alone.title, engine: together.title }, { reach: 0 });
+  expect(board.errors).toEqual([]);
+});
+
+test("a page shows a part always in the state that one chooses, whatever one looks at in the part", async ({
+  page,
+}) => {
+  const text = `Hoard: screen, 390 x 844
+  Bar: same as Bar
+Magic: screen, 390 x 844
+  Bar: same as Bar
+Bar: row, 72 high
+  Names: rest
+    "Ada": title, only in signed in
+    "Nobody": title, only in signed out
+  Chats
+    "3 chats": text, only in filled
+    "No chats": text, only in empty
+`;
+  const board = await edit(page, "Magic.Bar", text);
+  const states = layer(board).getByRole("group", { name: "Shows it" }).getByRole("button");
+  await expect(states).toHaveText(["As usual", "signed in", "signed out", "filled", "empty"]);
+  const areOn = async (...on: readonly string[]): Promise<void> => {
+    await expect(states.and(page.locator("[aria-pressed=true]"))).toHaveText(on);
+  };
+  await areOn("As usual");
+  // A mouse that only goes over one shows that, and nothing comes of it.
+  await page.mouse.move(1100, 700);
+  await quiet(page);
+  const { x, y, wide, high } = await board.where("Magic.Bar");
+  const clip = { x: x + 4, y: y + 4, width: wide - 8, height: high - 8 };
+  const drawn = (): Promise<Buffer> => photoOf(page, { clip });
+  const before = await drawn();
+  const isAsBefore = async (): Promise<boolean> => (await drawn()).equals(before);
+  await named(board, "signed out").hover();
+  await expect.poll(isAsBefore).toBe(false);
+  await page.mouse.move(1100, 700);
+  await expect.poll(isAsBefore).toBe(true);
+  expect((await board.kept()).text).not.toContain(", as ");
+  await named(board, "signed out").click();
+  await areOn("signed out");
+  expect((await board.kept()).text).toContain("  Bar: same as Bar, as signed out\n");
+  await expect.poll(() => board.isShown("Magic.Bar.Names.Nobody")).toBe(true);
+  expect(await board.isShown("Hoard.Bar.Names.Ada")).toBe(true);
+  // Another box in there has states of its own, so both hold.
+  await named(board, "empty").click();
+  await areOn("signed out", "empty");
+  await named(board, "signed in").click();
+  await areOn("signed in", "empty");
+  expect((await board.kept()).text).toContain("  Bar: same as Bar, as empty, as signed in\n");
+  await named(board, "As usual").click();
+  await areOn("As usual");
+  expect((await board.kept()).text).not.toContain(", as ");
+  // Each press is one step.
+  await page.keyboard.press("Control+z");
+  await areOn("signed in", "empty");
+  // Whatever shows no part has no such line.
+  await board.press(await board.spot("Magic"));
+  await expect(field(board, "Name")).toHaveValue("Magic");
+  await expect(layer(board).getByRole("group", { name: "Shows it" })).toBeHidden();
   expect(board.errors).toEqual([]);
 });

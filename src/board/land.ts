@@ -2,6 +2,7 @@
 // This doesn't guess what the hand meant. It tries every place that the box could take, lays the page
 // out each time, and compares. The best place has the box nearest to where it was drawn, and moves the
 // others least.
+import { change } from "#bones/change";
 import type { Box } from "#bones/tree";
 import { stirIn } from "#board/cost";
 import type { Drawn, Try } from "#board/drawn";
@@ -92,7 +93,10 @@ function* allPlaces(
   const landings: Landing[] = [];
   for (const one of triesIn(drawn, homesFor(laid, rect, from, slack))) {
     yield;
-    landings.push(landingOf(drawn, one));
+    // A plain box can go anywhere. But in a box that its own part shows, one that shows a part would be in itself without end.
+    if (box.same === undefined || change(laid.tree, one.changes).wrong.length === 0) {
+      landings.push(landingOf(drawn, one));
+    }
   }
   return landings.sort((one, two) => one.cost - two.cost);
 }

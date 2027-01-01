@@ -3,7 +3,7 @@ import { expect, type Locator } from "playwright/test";
 import type { Dice } from "#board/robot";
 import type { Change } from "#bones/act";
 import { readText } from "#bones/text";
-import { entries } from "#bones/tree";
+import { entries, isForPages } from "#bones/tree";
 import type { Board } from "./board";
 
 export type Point = readonly [x: number, y: number];
@@ -38,7 +38,7 @@ const KINDS = [
   ...(["type", "key", "back", "bar", "bar", "space", "zoom", "dot", "dot", "arrow"] as const),
   ...(["word", "word", "talk", "talk", "state", "state", "state"] as const),
   ...(["edit", "edit", "edit", "several", "several", "try", "try"] as const),
-  ...(["carry", "carry"] as const),
+  ...(["carry", "carry", "look", "look"] as const),
 ];
 type Kind = (typeof KINDS)[number];
 const WORDS = [
@@ -60,7 +60,7 @@ const TOOLS = [..."bbbbpputufiaacchvrgg"];
 const TALKS = ".talks, .pins button, .threads button:not([hidden], [hidden] *)";
 const WAYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 /** What one can press in the editor, and where one types. Some of its lines aren't there for every kind. */
-const EDITS = ".layer button:not([hidden], [hidden] *)";
+const EDITS = ".layer button:not([hidden], [hidden] *, :disabled)";
 const FIELDS = ".layer :is(input, textarea):not([hidden], [hidden] *)";
 /** Most of it is only words, but a number changes something in each of the fields. */
 const NUMBERS = ["0", "12", "120", "300", "9999", "empty", ""];
@@ -171,7 +171,7 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
 }
 /** What takes more than one step by itself. */
 const OTHERS = {
-  ...{ zoom, word: say, state: turn, edit, several, try: open, carry },
+  ...{ zoom, word: say, state: turn, edit, several, try: open, carry, look: pullLook },
   talk: (board: Board, dice: Dice) => pressAny(board.part("board").locator(TALKS), dice),
 } as const;
 /** Any tool, but as often as not it stays the one that it is. */
@@ -363,6 +363,28 @@ async function carry(board: Board, dice: Dice, _from: Point, to: Point): Promise
   const [box] = (await board.hold(path)) ?? [];
   if (box && isIn(board, box)) {
     await board.pull(box, to, 3);
+  }
+}
+/**
+ * Pulls any look of any part onto any page or part, once both are in the window. They stand in a line beside it. Where there is none,
+ * it's a pull as any other.
+ */
+async function pullLook(board: Board, dice: Dice): Promise<void> {
+  await select(board);
+  const { boxes } = readText((await board.kept()).text).tree;
+  const parts = boxes.filter(isForPages);
+  if (parts.length === 0) {
+    return;
+  }
+  await board.look("");
+  await board.quiet();
+  const part = await board.see(dice.pick(parts).name);
+  const onto = await board.see(dice.pick(boxes).name);
+  const away = 1.1 + dice.next() * 2.5;
+  const look = part && ([part.x + part.wide * away, part.y + part.high * 0.2] as const);
+  if (look && onto && isIn(board, look)) {
+    const to = [onto.x + onto.wide * dice.next(), onto.y + onto.high * dice.next()] as const;
+    await board.pull(look, to, 3);
   }
 }
 /** Whether a point is in the window, and not at its edge or below the bar. */

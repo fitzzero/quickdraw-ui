@@ -7,7 +7,7 @@ import { type Icon, iconOf } from "#web/board/icons";
 import { ActsPart } from "#web/board/layer-acts";
 import { type Asked, Lines, type Spots } from "#web/board/layer-lines";
 import { button, make } from "#web/board/layer-parts";
-import { type AboutSeveral, fillAll, optionsOf } from "#web/board/layer-several";
+import { type AboutSeveral, chipsFor, fillAll, optionsOf } from "#web/board/layer-several";
 import { type AboutField, fillField } from "#web/board/layer-typed";
 import { tell } from "#web/board/put";
 
@@ -197,14 +197,15 @@ export class Layer {
     }
   }
   show(all: AboutBox): void {
-    const { path, box, stands, isSpoken, orders, looks, states, flags, others, lines } = all.about;
+    const { path, box, stands, isSpoken, orders, looks, shows, states, flags, others, lines } =
+      all.about;
     const { canTake = false, lacks = [] } = all.field ?? {};
     this.lines.name.element.setAttribute("aria-label", "Name");
     this.head(box.kind ?? "box", box.name, path);
     this.fill(all);
     this.only({
       ...{ "": true, kind: true, size: true, remark: true, flags: flags.length > 0 },
-      ...{ part: all.part !== undefined, words: isSpoken },
+      ...{ part: all.part !== undefined, shows: shows !== undefined, words: isSpoken },
       ...{ order: orders.length > 0, looks: looks !== undefined, lines: lines !== undefined },
       ...{ screens: box.kind === "screen", places: stands !== undefined },
       ...{ state: states !== undefined, more: others.length > 0 },
@@ -242,6 +243,7 @@ export class Layer {
       states,
       others,
     } = about;
+    lines.shows.show(chipsFor(about.shows));
     lines.kind.show(optionsOf(kinds, ways));
     lines.words.show(words, wordsHint);
     lines.example.show(example ? [{ ...example, id: example.flag }] : []);

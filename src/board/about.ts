@@ -17,7 +17,7 @@ import {
 import { type Could, couldBe, type State, statesOf } from "#board/become";
 import { canHold, homeAt } from "#board/home";
 import { cellAt, type Laid, numberOf, statesAt } from "#board/lay";
-import type { Given } from "#board/states";
+import { type Given, type InState, inStates } from "#board/states";
 import { type Cell, isLifted, lacks } from "#engine/page";
 
 export { type By, canTakeRest, columnOf, type LinesNow, type Stood } from "#board/about-size";
@@ -69,8 +69,10 @@ export interface About {
   /** A page lies on the board, and stands in nothing. */
   readonly stands: Stands | undefined;
   readonly flags: readonly Flagged[];
-  /** The states that it has, and the one that it shows right now. Something in which nothing can be has none. */
+  /** The states that it has, and the one that it shows right now. Something in which nothing can be has none, and neither has a part. */
   readonly looks: Looks | undefined;
+  /** Those of the part that it shows, if there are any. */
+  readonly shows: readonly InState[] | undefined;
   /** Those of the box around it. This one can be there in only one of them. */
   readonly states: readonly string[] | undefined;
   /** What has no place of its own here, in words. */
@@ -114,8 +116,8 @@ export function aboutBox(laid: Laid, path: string): About | undefined {
     lines: linesIn(laid, there),
     stands: isPage ? undefined : standsNow(there, columnOf(laid, cell) !== undefined),
     flags: flagsOf(there, holds, columnOf(laid, cell)),
-    // Nothing can be in a field, but something can be wrong with it.
-    looks: statesAt(laid.part, cell.at) ?? (canHold(cell) ? NO_LOOKS : undefined),
+    looks: looksOf(laid, cell),
+    shows: inStates(laid.tree, box),
     states: isPage ? undefined : statesAround(laid, path),
     others: othersOf(box, cell),
   };
@@ -138,6 +140,11 @@ function ordersFor(box: Box, holds: boolean): readonly [Order | undefined, reado
   return [orderOf(box), ["row", "column", ...(canBeTable(box) ? (["table"] as const) : [])]];
 }
 const NO_LOOKS: Looks = { is: undefined, states: [] };
+/** Nothing can be in a field, but something can be wrong with it. And what one looks at in a part used again, one chooses in the part. */
+function looksOf({ part }: Laid, cell: Cell): Looks | undefined {
+  const own = statesAt(part, cell.at);
+  return own?.isAgain ? undefined : (own ?? (canHold(cell) ? NO_LOOKS : undefined));
+}
 /** All states of the box around this one. */
 export function statesAround({ page, part }: Laid, path: string): readonly string[] {
   const at = numberOf(page, path);

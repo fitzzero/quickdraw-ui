@@ -4,7 +4,16 @@ import { entryAt, find, insideOf, isIn, join, partAt, partOf, whole } from "#bon
 import type { Changed } from "#bones/anew";
 import { canHaveLabel, withoutState } from "#bones/fields";
 import { wrongState } from "#bones/names";
-import { asOf, type Box, type Entry, saidStates, statesOf, type Tree, WRONG } from "#bones/tree";
+import {
+  asOf,
+  type Box,
+  type Entry,
+  saidStates,
+  statesOf,
+  statesWith,
+  type Tree,
+  WRONG,
+} from "#bones/tree";
 
 const ONLY_AGAIN =
   "only a part used again can say how one sees it, like same as Sidebar, as signed out";
@@ -52,7 +61,13 @@ export function insideAs(tree: Tree, box: Box, as: readonly string[]): Inside {
     const own = whole(tree, one);
     return { box: one, whole: own, as: asIn(own, as), always: undefined };
   });
-  const now = as.length === 0 ? as : holding(all, as);
+  const now =
+    as.length === 0
+      ? as
+      : holding(
+          all.map((one) => one.whole),
+          as,
+        );
   if (now.length === 0) {
     return { all, never: [], now };
   }
@@ -68,8 +83,8 @@ export function insideAs(tree: Tree, box: Box, as: readonly string[]): Inside {
  * All that hold in a box as long as these count there. One that nothing needs alone brings along what it takes: words that are only
  * there while it's "loading" and "slow" are there with "slow" as well.
  */
-function holding(all: readonly Shown[], as: readonly string[]): readonly string[] {
-  const sets = all.map((one) => statesOf(one.whole));
+function holding(all: readonly Box[], as: readonly string[]): readonly string[] {
+  const sets = all.map(statesOf);
   const now = as.flatMap((state) => {
     const own = sets.filter((set) => set.includes(state));
     const isEnough = own.some((set) => set.every((one) => as.includes(one)));
@@ -115,6 +130,50 @@ export function statesWithin(tree: Tree, box: Box): ReadonlySet<string> {
   return known;
 }
 export const wrongIn = (part: Box): readonly string[] => (canHaveLabel(part) ? [WRONG] : []);
+
+/** What stands in each box of the part that this one shows, and in the parts in there that are shown in the same states. */
+function* listsIn(tree: Tree, box: Box): Generator<readonly Box[]> {
+  const homes = new Set([partOf(tree, box)]);
+  for (const { inside = [] } of homes) {
+    const kids = inside.map((kid) => whole(tree, kid));
+    yield kids;
+    // One that says itself how one sees it listens to nobody else.
+    kids.filter(({ as }) => as === undefined).forEach((kid) => homes.add(partOf(tree, kid)));
+  }
+}
+/** All that hold somewhere in a box as long as one sees it in these states. */
+export const heldIn = (tree: Tree, box: Box, as: readonly string[]): readonly string[] => [
+  ...new Set([...as, ...[...listsIn(tree, box)].flatMap((kids) => holding(kids, as))]),
+];
+/**
+ * What one sees in place of this state, such as "signed in" and not "signed out": a box in there knows both, and nothing in it needs
+ * both at once.
+ */
+export function insteadOf(tree: Tree, box: Box, state: string): readonly string[] {
+  const all = [...listsIn(tree, box)].flatMap((kids) => {
+    const sets = kids.map(statesOf);
+    const along = sets.filter((set) => set.includes(state)).flat();
+    return along.length === 0 ? [] : sets.flat().filter((one) => !along.includes(one));
+  });
+  return [...new Set(all)];
+}
+/**
+ * What a state needs beside it, where these hold already: "loading" for words that are only there while it's "loading" and "slow". When
+ * it could be one thing or another, it's what takes the least, as on a board.
+ */
+export function neededFor(
+  tree: Tree,
+  box: Box,
+  state: string,
+  as: readonly string[],
+): readonly string[] {
+  const all = [...listsIn(tree, box)].flatMap((kids) => {
+    const sets = kids.map(statesOf).filter((set) => set.includes(state));
+    const isEnough = sets.some((set) => set.every((one) => one === state || as.includes(one)));
+    return isEnough ? [] : statesWith(kids, state);
+  });
+  return [...new Set(all)].filter((one) => one !== state);
+}
 
 // --- what one sees in a box, and on a page
 

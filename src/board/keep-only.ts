@@ -13,25 +13,32 @@ import {
   type Tree,
   WRONG,
 } from "#bones/tree";
-import { NO_STATES, statesNow } from "#board/states";
+import { NO_STATES, type States, statesNow } from "#board/states";
 import type { Work } from "#board/work";
 
 /** Whether one always sees in these states what one sees of this box anyway, as long as nobody looks at another one. */
-export function isAsUsual(tree: Tree, path: string, as: readonly string[]): boolean {
-  if (as.length === 0 || as.includes(WRONG)) {
-    return as.length === 0;
-  }
+export const isAsUsual = (tree: Tree, path: string, as: readonly string[]): boolean =>
+  as.length === 0 || (!as.includes(WRONG) && isLikeLook(tree, path, as, NO_STATES));
+/** The same for somebody who looks at these states of it. Only whether something is wrong with a field, this doesn't say. */
+export function isLikeLook(
+  tree: Tree,
+  path: string,
+  as: readonly string[],
+  states: States,
+): boolean {
   const at = writtenAt(tree, path);
   const { box } = find(tree, at);
-  const now = statesNow(tree, NO_STATES, at);
-  const isThere = (one: Box): boolean => statesOf(one).every((state) => now.includes(state));
+  const isThere = (one: Box, now: readonly string[]): boolean =>
+    statesOf(one).every((state) => now.includes(state));
+  // Where none of them is known, one sees what is there as usual.
+  const [seen, usual] = [statesNow(tree, states, at), statesNow(tree, NO_STATES, at)];
   const always = insideAs(tree, box, as).all;
   return insideAs(tree, box, []).all.every(({ box: kid, whole }) => {
     const own = always.find((one) => one.box === kid);
-    const isSeen = isThere(whole);
+    const isSeen = isThere(whole, seen);
     return (
-      isSeen === (own !== undefined && isThere(own.whole)) &&
-      (!isSeen || whole.as !== undefined || isAsUsual(tree, join(at, kid.name), as))
+      isSeen === (own !== undefined && isThere(own.whole, usual)) &&
+      (!isSeen || whole.as !== undefined || isLikeLook(tree, join(at, kid.name), as, states))
     );
   });
 }

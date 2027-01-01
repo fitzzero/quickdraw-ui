@@ -5,7 +5,16 @@ import { change } from "#bones/change";
 import { resolve } from "#bones/resolve";
 import { TAKES } from "#bones/takes";
 import type { WrongLine } from "#bones/text";
-import { type Box, entries, type Facts, KINDS, PLACES, SIDES, type Tree } from "#bones/tree";
+import {
+  type Box,
+  entries,
+  type Facts,
+  KINDS,
+  packedStates,
+  PLACES,
+  SIDES,
+  type Tree,
+} from "#bones/tree";
 import type { Dice } from "#board/robot";
 
 /** One page shows a part as usual, and two others always as somebody sees it who is signed out. */
@@ -86,6 +95,35 @@ export const lostIn = (wrong: readonly WrongLine[]): readonly WrongLine[] =>
 /** Three pages with any boxes at all. What can't be is left out, as when somebody has written them. */
 export const oddTree = (dice: Dice): Tree =>
   resolve({ boxes: TOPS.map((name) => oddBox(dice, name, 3)), arrows: [] }).tree;
+
+const STATES = ["filled", "empty", "loading", "slow", "off"];
+/**
+ * A part with up to three levels of lists. Each of them has states of its own, such as "empty 2". Some of its boxes are only there in one
+ * of them, or while two hold at once.
+ */
+export function partWithStates(dice: Dice, name: string): Box {
+  let count = 0;
+  const inside = (left: number): readonly Box[] => {
+    const own = ` ${++count}`;
+    const known = dice.shuffle(STATES).slice(0, 1 + dice.below(4));
+    const some = (many: number): Facts["onlyIn"] =>
+      packedStates(
+        dice
+          .shuffle(known)
+          .slice(0, many)
+          .map((one) => `${one}${own}`),
+      );
+    return Array.from({ length: 1 + dice.below(4) }, (_, k): Box => {
+      const thrown = dice.next();
+      const onlyIn = thrown < 0.25 ? undefined : some(thrown < 0.75 ? 1 : 2);
+      return {
+        ...{ name: `Box ${k}`, ...(onlyIn !== undefined && { onlyIn }) },
+        ...(left > 0 && dice.next() < 0.5 ? { inside: inside(left - 1) } : { kind: "text" }),
+      };
+    });
+  };
+  return { name, inside: inside(2) };
+}
 
 /** A dozen more boxes and pages that repeat something in a drawing, and as many arrows between any two. */
 export function withSame(dice: Dice, tree: Tree): Tree {
