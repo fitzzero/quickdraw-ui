@@ -1,7 +1,7 @@
 // What a page shows while no code fills it. A box says the example that the drawing has for it, or
 // else its own name, and a list has three rows. Whoever shows a drawing can pick what else there is to
 // see: a state, or what lies on top.
-import { whole } from "#bones/address";
+import { whole, writtenAt } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
 import { filesOf, type Takes } from "#bones/takes";
 import { lostOn } from "#engine/lost";
@@ -23,6 +23,8 @@ export interface Choice {
   readonly name: string;
   /** The address of its box. */
   readonly path: string;
+  /** Where one says in which states it is. `keptAt` has the rule. */
+  readonly kept?: string;
   /** The states of a box. Without them, it's something that lies on top and can be there or not. */
   readonly states?: readonly string[];
   /** Everything in the box belongs to a state, so it's always in one, and only in one. */
@@ -61,7 +63,7 @@ function choicesOf(
 }
 function stateOf(tree: Tree, one: Needed, name: string, key: string): readonly Choice[] {
   const { states, entry, canBeWrong } = one;
-  const state = { key: `${key}/is`, name, path: entry.path, states };
+  const state = { key: `${key}/is`, name, path: entry.path, states, kept: keptAt(tree, one) };
   return [
     ...(states.length === 0 ? [] : [{ ...state, isAlwaysInOne: isAlwaysInOne(tree, one) }]),
     ...(canBeWrong ? [{ ...state, key: `${key}/wrong`, states: [WRONG] }] : []),
@@ -74,6 +76,12 @@ const isAlwaysInOne = (tree: Tree, { box }: Needed): boolean =>
 /** What is written in there, each with what it has from the part that it repeats. */
 export const insideOf = (tree: Tree, { box }: Pick<Needed, "box">): readonly Box[] =>
   (box.inside ?? []).map((one) => whole(tree, one));
+/**
+ * Where one says in which states a box is: in the part that it repeats, so all of its places show the same. But what is wrong with a
+ * field is said beside it, and not in the part that it can be. So a field that can be wrong has its own.
+ */
+export const keptAt = (tree: Tree, { entry: { path }, canBeWrong }: Needed): string =>
+  canBeWrong ? path : writtenAt(tree, path);
 
 /** What a box gets besides the state that it's in. By their names, those are what `fill` asks for. */
 export type Values = Record<string, unknown>;

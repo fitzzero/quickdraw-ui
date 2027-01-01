@@ -8,7 +8,7 @@ import { type Needed, needs } from "#bones/needs";
 import { asIn, insideAs } from "#bones/shown-as";
 import { isSame, statesTogether, type Tree, WRONG } from "#bones/tree";
 import { lostOn } from "#engine/lost";
-import { isInState } from "#twin/sample";
+import { isInState, keptAt } from "#twin/sample";
 
 export interface Look {
   /** What one calls it, such as "signed out". The usual one has no word for it. */
@@ -78,7 +78,8 @@ const foundIn = (within: In, { inside }: Needed, from: Look): readonly Found[] =
 function foundOf(within: In, one: Needed, from: Look): readonly Found[] {
   const { tree, isElsewhere, isSet } = within;
   const { path, box } = one.entry;
-  if (isElsewhere(writtenAt(tree, path))) {
+  // What is wrong with a field is said beside it. So that look belongs to whatever is around the field.
+  if (isElsewhere(one.canBeWrong ? around(path) : writtenAt(tree, path))) {
     return guestsOf(within, one, from);
   }
   // One sees something in a state only when the box around it is in that one.
@@ -113,9 +114,8 @@ function guestsOf(within: In, one: Needed, from: Look): readonly Found[] {
  * all that it takes to see something: "loading" for the gray lines, and "loading, slow" for them and these words.
  */
 function statesOf({ tree }: In, one: Needed, from: Look): readonly Found[] {
-  const { entry, box, states, canBeWrong } = one;
-  // What is wrong with a field is said beside it, and not in the part that it can be.
-  const at = canBeWrong ? entry.path : writtenAt(tree, entry.path);
+  const { box, states, canBeWrong } = one;
+  const at = keptAt(tree, one);
   const usual = statesNow(tree, from.states, at);
   // A page can always show a part in the same state. Then there's nothing else to see of it here.
   const inside = states.length === 0 ? [] : (box.inside ?? []).map((kid) => whole(tree, kid));

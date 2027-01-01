@@ -353,6 +353,52 @@ it("shows what is wrong with a field once somebody chooses that, and nothing is 
   expect(wrong()).toEqual([true, undefined, undefined]);
 });
 
+it("knows what is wrong with each field by itself, also when several of them are the same part", () => {
+  const { tree } = readText(`Join: screen
+  Post: same as Mail
+  Post mistake: text "No post gets there", for Post, only in wrong
+  Reply: same as Mail
+  Reply mistake: text "Nobody can answer that", for Reply, only in wrong
+  Next: button
+Other: screen
+  Post: same as Mail
+  Post mistake: text "Not there either", for Other.Post, only in wrong
+Mail: field, takes email
+Join.Next -> Other: goes there
+`);
+  const begin = { page: "Join", onChange: vi.fn(), onSay: vi.fn() };
+  const trial = new Trial({ ...begin, tree });
+  const wrong = (one: Trial, ...names: readonly string[]): unknown => {
+    const values = one.filled().values as Readonly<Record<string, Values>>;
+    return names.map((name) => values[name]?.["wrong"] === true);
+  };
+  const choose = (name: string): void =>
+    trial.looks.find((one) => one.name === name)?.all[0]?.choose();
+  expect(wrong(trial, "Post", "Reply")).toEqual([false, false]);
+  choose("Post");
+  expect(wrong(trial, "Post", "Reply")).toEqual([true, false]);
+  expect(trial.looks.map(({ all }) => all[0]?.isOn)).toEqual([true, false]);
+  choose("Reply");
+  expect(wrong(trial, "Post", "Reply")).toEqual([true, true]);
+  choose("Post");
+  expect(wrong(trial, "Post", "Reply")).toEqual([false, true]);
+  // Whoever begins it says it for one of them, by the address of that field.
+  const stateOf = (path: string): string | undefined =>
+    path === "Join.Post" ? "wrong" : undefined;
+  expect(wrong(new Trial({ ...begin, tree, stateOf }), "Post", "Reply")).toEqual([true, false]);
+  expect(wrong(new Trial({ ...begin, tree, stateOf, page: "Other" }), "Post")).toEqual([false]);
+  // It stays with its field when that gets another name.
+  const { tree: renamed, moved, wrong: refused = [] } = change(tree, "rename Join.Reply: Answer");
+  expect(refused).toEqual([]);
+  expect(trial.show(renamed, (path) => now(path, moved))).toBe(true);
+  expect(wrong(trial, "Post", "Answer")).toEqual([false, true]);
+  // And another page with the same part has nothing of it.
+  const { Next } = trial.filled().values as Readonly<Record<string, Values>>;
+  (Next?.["onPress"] as () => void)();
+  expect(trial.at).toBe("Other");
+  expect(wrong(trial, "Post")).toEqual([false]);
+});
+
 it("changes nothing in the drawing, whatever somebody does", () => {
   const { trial, at, press } = tryIt();
   const { drawing } = trial.filled();

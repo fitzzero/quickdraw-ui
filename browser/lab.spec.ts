@@ -263,6 +263,32 @@ test.describe("a part of each shape", () => {
   });
 });
 
+test("a field that is a part shows by itself what is wrong with it", async ({ page }) => {
+  await runApp(page, "lab-fields.ts", [1500, 900], true);
+  await expect(looks(page)).toHaveText(["as usual", "wrong"]);
+  const [post, reply] = ["No post gets there", "Nobody can answer that"] as const;
+  const usual = look(page, "as usual");
+  const wrong = look(page, "wrong");
+  for (const says of [post, reply]) {
+    await expect(wrong.getByText(says)).toBeVisible();
+    await expect(usual.getByText(says)).toBeHidden();
+  }
+  await expect(wrong.locator("[aria-invalid=true]")).toHaveCount(2);
+  await expect(usual.locator("[aria-invalid=true]")).toHaveCount(0);
+  // Alone, both of them begin like that, and one lets go of each by itself.
+  await link(page, "wrong").click();
+  await isAt(page, "#app/Join?state=wrong");
+  const alone = page.locator(".alone");
+  await expect(alone.locator("[aria-invalid=true]")).toHaveCount(2);
+  await alone.getByRole("button", { name: "What else there is to see" }).click();
+  const choice = alone.getByRole("group", { name: "Post" }).getByRole("button", { name: "wrong" });
+  await expect(choice).toHaveAttribute("aria-pressed", "true");
+  await choice.click();
+  await expect(alone.getByText(post)).toBeHidden();
+  await expect(alone.getByText(reply)).toBeVisible();
+  await expect(alone.locator("[aria-invalid=true]")).toHaveCount(1);
+});
+
 test("with keys alone, one gets to a look, works with it, and is back where one was", async ({
   page,
 }) => {
