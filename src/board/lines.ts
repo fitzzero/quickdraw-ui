@@ -106,7 +106,7 @@ function tellPlaces(
   if (tasks.length === 0 && ctx.fresh.size === 0 && !touched) {
     return { beside: goneNotesBeside(goneIds), did: [], wrong: [], others };
   }
-  const failedLines = new Set(pre?.wrong.map((w) => w.line));
+  const failedLines = new Set(pre?.wrong.flatMap((w) => (w.isHint ? [] : [w.line])));
   const [did, wrong]: [string[], WrongLine[]] = [[], []];
   for (const [line, said] of tasks) {
     const res = runLine(ctx, said);

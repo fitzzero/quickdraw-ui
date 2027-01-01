@@ -160,6 +160,30 @@ it("counts both states when onlyIn is said twice or inside states", () => {
   ]);
 });
 
+it("shows a part always in one state, or in several", () => {
+  const { boxes } = drawing({
+    Home: screen({
+      One: same("Side").wide(200).as("signed out"),
+      Two: same("Side").as("signed out").as("empty").as("empty"),
+    }),
+    Side: column({
+      List: column.states({ filled: { Bed: text }, empty: { Hint: text } }),
+      Go: button.onlyIn("signed out"),
+    }),
+  });
+  expect(boxes[0]?.inside).toEqual([
+    { name: "One", same: "Side", as: "signed out", wide: 200 },
+    { name: "Two", same: "Side", as: ["signed out", "empty"] },
+  ]);
+  // Somebody on a board can take away the last box of a state. That stops no app, and the compiler says where it is.
+  const { boxes: later } = drawing({
+    // @ts-expect-error: nothing in that part is only in signed of
+    Home: screen({ One: same("Side").as("signed of") }),
+    Side: row,
+  });
+  expect(later[0]?.inside).toEqual([{ name: "One", same: "Side", as: "signed of" }]);
+});
+
 /** What the running code says about one box in a drawing. */
 function saidOf(one: Drawn): string {
   try {
@@ -202,6 +226,15 @@ it("says which box it is when words don't go together", () => {
     // @ts-expect-error: what there is to choose from, only code knows
     choice({ Small: text }),
     holdsNothing,
+  );
+  refuse(
+    // @ts-expect-error: what a box shows of itself is up to its own boxes
+    row.as("signed out"),
+    "only a part used again can say how one sees it, like same as Sidebar, as signed out",
+  );
+  refuse(
+    same("Menu").as("usual"),
+    "`as usual` takes a state away again, so none can be called that here",
   );
   // @ts-expect-error: so nothing in there goes from left to right
   refuse(choice.row({ Small: text }), holdsNothing);

@@ -97,8 +97,8 @@ export function take(part: Part, values: unknown): readonly number[] {
   const { list, given, isThere, words, marks } = part;
   const { cells } = list;
   part.values = values;
-  for (const { at } of cells) {
-    given[at] = givenTo(list, values, at);
+  for (const cell of cells) {
+    given[cell.at] = alwaysWrong(cell, givenTo(list, values, cell.at));
   }
   const changed: number[] = [];
   for (const cell of cells) {
@@ -124,6 +124,17 @@ export const isObject = (value: unknown): value is Values =>
 const valueAt = (object: unknown, key: string): unknown =>
   isObject(object) ? object[key] : undefined;
 
+/**
+ * Where a page always shows a field with something wrong, that counts whatever code says. Only the words for it can still come from there.
+ * Of an object, all else stays as it is: what stands in a field can be looked up when somebody asks.
+ */
+function alwaysWrong({ isWrong: isAlways }: Cell, given: unknown): unknown {
+  if (!isAlways || isWrong(given)) {
+    return given;
+  }
+  const wrong = { value: true, enumerable: true };
+  return Object.create(isObject(given) ? given : handsOf(given), { wrong }) as unknown;
+}
 /** What code gives to one box, out of the values for its whole page or row. */
 export function givenTo({ cells, scopes }: Cells, values: unknown, at: number): unknown {
   const { scope = 0, needed } = cells[at] ?? {};

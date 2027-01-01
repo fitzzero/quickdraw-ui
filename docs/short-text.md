@@ -20,7 +20,7 @@ One drawing, two notations. [Typed code](drawing.md) is what a repository keeps,
 | 10 scrolls             | `scrolls`, `scrolls from the end`                                                         | `.scrolls`, `.scrollsFromTheEnd`                                                                |
 | 11 over                | `over Home`                                                                               | `.over("Home")`                                                                                 |
 | 12 place               | `top middle`, `400 behind Home`, `turned 30 left`, `below Me`, `placed`                   | `.at("top middle")`, `.behind("Home", 400)`, `.turned(30, "left")`, `.below("Me")`, `.placed`   |
-| 13 the same part again | `same as Home.Sidebar`                                                                    | `same("Home.Sidebar")`                                                                          |
+| 13 the same part again | `same as Home.Sidebar`, `same as Sidebar, as signed out`                                  | `same("Home.Sidebar")`, `same("Sidebar").as("signed out")`                                      |
 | 14 arrow               | at the end: `Save -> Confirm: opens`                                                      | at the box it starts from: `.to("Confirm", "opens")`                                            |
 | 15 field               | `for Email`, `takes email`, and `only in wrong` for a mistake                             | `.for("Email")`, `.takes("email")`, and `.onlyIn("wrong")` for a mistake                        |
 
@@ -68,7 +68,9 @@ One line is one box.
              A menu opens at its button: Menu: over Home, below More, right. Then their right edges are in line.
              That can be a button in a part that Home shows, too: below Bar.More
              placed: only code knows where, such as the name of a line in a chart. Until then it isn't there
-13 same as   same as Home.Sidebar: the same part once more. A box at the top that is no screen is a part for all pages
+13 same as   same as Home.Sidebar: the same part once more. A box at the top that is no screen is a part for all pages.
+             same as Sidebar, as signed out: here it always shows that part in its state "signed out", with all that is in it.
+             In two states at once: as signed out, as empty. And as usual takes that back
 14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
 15 field     a text that says "for Email" belongs to the field Email. Before it, it's the field's label. After it,
              it's a hint, or what is wrong with it: Mistake: text "That's no address", for Email, only in wrong.
@@ -145,7 +147,7 @@ writeFileSync("drawing.ts", writeCode(tree));
 ```
 
 - **`text` is the board as text,** such as `start().text` of [a `Room`](server.md#on-the-server-a-room). Ctrl+C on a board copies its pages as such a text, too.
-- **`wrong` says what couldn't be read,** and in which line. That isn't in the drawing then, so look at it first.
+- **`wrong` says what couldn't be read,** and in which line. That isn't in the drawing then, so look at it first. Only what has `isHint` is: a page shows a part `as signed out`, and nobody has drawn that state yet.
 - **A small name gets a capital letter:** `save` on the board is `Save` in the file, where small words are those of `fill`. Arrows, places and parts go along. For whatever else names a box, `addressInCode(tree, "Home.save")` from `/code` says how it's called there: for the steps of a walk, a note, or a look.
 - **For a package that isn't called ours,** such as a copy of it, there's `writeCode(tree, { from: "./draw" })`.
 - **Back again,** `readCode(ts, code)` reads such a file, with `import ts from "typescript"`. That has to be TypeScript 5 or 6, because 7 lets nobody else use its parser. It gives a `tree` and `wrong` as well, and never runs anything in the file. `writeText(tree)` is a board again.

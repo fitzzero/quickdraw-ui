@@ -26,6 +26,7 @@
 | Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose`. If it needs nothing, `true`                     |
 | A row, a text or a picture with an arrow               | `onPress`, as for a button                                                                                                              |
 | `same("Chats.List")`                                   | An object with all that this part needs                                                                                                 |
+| `same("Sidebar").as("signed out")`                     | The same, but no `is` for that state, and nothing for a box that is only there in another one                                           |
 | Anything with `.disabled`                              | Nothing                                                                                                                                 |
 
 **A sign says little to whoever can't see it.** So a button, a link or a switch that only shows one is called like its box: `"Open menu": button("☰")`. Where the same sign stands in each row of a list, code says whose it is: `More: { onPress: open, called: "Options for Passport" }`. [Which name one hears](accessibility.md#which-name-one-hears) has the rest.

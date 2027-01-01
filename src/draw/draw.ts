@@ -3,6 +3,7 @@
 import { IS_SMALL, isSmall } from "#bones/names";
 import { resolve, wrongSize, type Wrong } from "#bones/resolve";
 import {
+  asOf,
   type Arrow,
   type Box,
   type Facts,
@@ -114,6 +115,11 @@ const WORDS = Object.create(null, {
   }),
   placed: word((from) => add(from, { placed: true })),
   onlyIn: given((from, onlyIn: string) => withState(from, onlyIn)),
+  as: given((from, state: string) => {
+    const said = from[SAID];
+    const as = packedStates([...asOf(said.facts), state]);
+    return chain({ ...said, facts: { ...said.facts, ...(as !== undefined && { as }) } });
+  }),
   to: given((from, to: string, does?: string) => {
     const said = from[SAID];
     return chain({ ...said, to: [...said.to, { to, does: does ?? "" }] });

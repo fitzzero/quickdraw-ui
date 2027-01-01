@@ -231,17 +231,19 @@ type Shown<K, F, More = Nothing> = K extends "picture"
     : Flat<Pressed<F> & PictureOrSketch & More>
   : never;
 
-/** The states that the boxes inside know. It's a property, or a message would show the helper's name. */
-interface States<D, In> {
+// `As` is in what state one always sees a part: "signed out" for `same("Sidebar").as("signed out")`. It counts for all that is
+// in there, and it's `never` nearly everywhere.
+/** For which states each box inside waits. It's a property, or a message would show the helper's name. */
+interface Waiting<D, In> {
   readonly of: {
-    [N in keyof In]: Seen<D, In[N]> extends [unknown, infer F, unknown]
-      ? Exclude<
-          F extends `only in ${infer S}` ? S : never,
-          IsMistake<F> extends true ? "wrong" : never
-        >
-      : never;
-  }[keyof In];
+    [N in keyof In]: Seen<D, In[N]> extends [unknown, infer F, unknown, unknown] ? Waits<F> : never;
+  };
 }
+/** That something is wrong with a field is none of the box around it. */
+type Waits<F> = Exclude<OnlyIn<F>, IsMistake<F> extends true ? "wrong" : never>;
+type OnlyIn<F> = F extends `only in ${infer S}` ? S : never;
+/** The states that the boxes inside know. */
+type States<D, In> = Waiting<D, In>["of"][keyof In];
 /** It says what is wrong with the field that it's for. That one knows whether something is, and code gives it the words. */
 type IsMistake<F> = Has<F, `for ${string}`> extends true ? Has<F, "only in wrong"> : false;
 /** The names of all fields, choices, sliders and switches that have a text, such as their label. That says what they are for. */
@@ -337,15 +339,54 @@ type Search<In, A> = {
 /** The box an address means: the exact one first, as the tree finds it too. */
 type Find<In, A> = At<In, A> extends infer B ? ([B] extends [never] ? Search<In, A> : B) : never;
 
-/** A box as `[kind, facts, inside]`. A part used again is what it repeats. */
+/**
+ * The states in which one always sees the box around these, as `holding` in bones/shown-as.ts has them: one that nothing needs alone
+ * brings along what it takes.
+ */
+type Now<D, In, As> = [As] extends [never] ? never : Holding<Waiting<D, In>["of"], As>;
+type Holding<Sets, As, S = As> = S extends unknown
+  ? true extends {
+      [N in keyof Sets]: S extends Sets[N]
+        ? [Exclude<Sets[N], As>] extends [never]
+          ? true
+          : never
+        : never;
+    }[keyof Sets]
+    ? S
+    : { [N in keyof Sets]: S extends Sets[N] ? Sets[N] : never }[keyof Sets]
+  : never;
+/** Those that code has to choose from. Where the drawing says one already, there is nothing to choose. */
+type Open<D, In, As> = [Now<D, In, As>] extends [never] ? States<D, In> : never;
+/** A part in there that says itself how one sees it keeps that. */
+type Within<Mine, As> = [Mine] extends [never] ? As : Mine;
+
+/** Every state in which one can show the box at this address, as `statesWithin` in bones/shown-as.ts has them. */
+export type KnownAt<D, A> = Known<D, At<D, A>>;
+type Known<D, B> =
+  Seen<D, B> extends [infer K, unknown, infer In, unknown]
+    ? (K extends Exclude<keyof Used, "button" | "link"> ? "wrong" : never) | KnownIn<D, In>
+    : never;
+type KnownIn<D, In> = {
+  [N in keyof In]: Seen<D, In[N]> extends [unknown, infer F, infer Boxes, infer Mine]
+    ? OnlyIn<F> | ([Mine] extends [never] ? KnownIn<D, Boxes> : never)
+    : never;
+}[keyof In];
+
+/** A box as `[kind, facts, inside, as]`. A part used again is what it repeats. */
 type Seen<D, B> =
   B extends Drawn<infer K, infer F, infer In>
     ? Has<F, `same as ${string}`> extends true
-      ? Seen<D, Find<D, Repeated<F>>> extends [infer OfPart, infer FactsOfPart, infer InPart]
-        ? [OfPart, F | Lent<F, FactsOfPart>, InPart]
+      ? Seen<D, Find<D, Repeated<F>>> extends [
+          infer OfPart,
+          infer FactsOfPart,
+          infer InPart,
+          infer AsOfPart,
+        ]
+        ? [OfPart, F | Lent<F, FactsOfPart>, InPart, Within<AsOf<F>, AsOfPart>]
         : never
-      : [Sort<K, In>, F, In]
+      : [Sort<K, In>, F, In, never]
     : never;
+type AsOf<F> = F extends `as ${infer S}` ? S : never;
 /** A picture that holds others only puts them in order, as a plain box does. */
 type Sort<K, In> = K extends "picture" ? (keyof In extends never ? K : "box") : K;
 type Repeated<F> = F extends `same as ${infer A}` ? A : never;
@@ -356,26 +397,48 @@ type Lent<F, P> = Has<F, `only in ${string}`> extends true ? Exclude<P, `only in
  * `[address, value]` for each box inside. A third word says that code can leave it out, and it's another one for pictures:
  * those take no name away from the others. M is `undefined` when only a state shows them.
  */
-type Needs<D, In, Before extends string, M> = {
-  [N in keyof In]: Seen<D, In[N]> extends [infer K, infer F, infer Boxes]
-    ? Need<D, K, F | Spoken<D, K, F, N>, Boxes, `${Before}${Text<N>}`, Maybe<F, M>>
+type Needs<D, In, Before extends string, M, As> = {
+  [N in keyof In]: Seen<D, In[N]> extends [infer K, infer F, infer Boxes, infer Mine]
+    ? [As] extends [never]
+      ? Need<D, K, F | Spoken<D, K, F, N>, Boxes, `${Before}${Text<N>}`, Maybe<F, M>, Mine>
+      : NeedAs<
+          Now<D, In, As>,
+          F,
+          M,
+          [D, K, F | Spoken<D, K, F, N>, Boxes, `${Before}${Text<N>}`, Within<Mine, As>]
+        >
     : never;
 }[keyof In];
 type Maybe<F, M> = Has<F, `only in ${string}`> extends true ? undefined : M;
+/** `Always` are the states in which the box around it always is. So this one is always there, or never. */
+type NeedAs<Always, F, M, Rest> = Rest extends [
+  infer D,
+  infer K,
+  infer All,
+  infer In,
+  infer P extends string,
+  infer As,
+]
+  ? [Always] extends [never]
+    ? Need<D, K, All, In, P, Maybe<F, M>, As>
+    : [Exclude<Waits<F>, Always>] extends [never]
+      ? Need<D, K, All, In, P, IsMistake<F> extends true ? undefined : M, As>
+      : never
+  : never;
 /** Rows, what lies on top and a part used again get an object of their own. */
-type Need<D, K, F, In, P extends string, M> =
+type Need<D, K, F, In, P extends string, M, As> =
   Has<F, "many"> extends true
-    ? [P, Each<Row<D, K, F, In>> | M]
+    ? [P, Each<Row<D, K, F, In, As>> | M]
     : Has<F, `over ${string}`> extends true
-      ? OnTop<Asks<D, K, F, In>, Together<D, K, F, In, Closing>, F, P, M>
+      ? OnTop<Asks<D, K, F, In, As>, Together<D, K, F, In, Closing, As>, F, P, M>
       : K extends "picture"
-        ? Loose<Has<F, `to ${string}`>, [P, Together<D, K, F, In, Nothing> | M]>
+        ? Loose<Has<F, `to ${string}`>, [P, Together<D, K, F, In, Nothing, As> | M]>
         : Has<F, `same as ${string}`> extends true
-          ? Lasting<Loose<Asks<D, K, F, In>, Pair<P, Together<D, K, F, In, Nothing>, M>>, F>
-          : Lasting<Among<K, F, States<D, In>["of"], P, M>, F> | Needs<D, In, `${P}.`, M>;
+          ? Lasting<Loose<Asks<D, K, F, In, As>, Pair<P, Together<D, K, F, In, Nothing, As>, M>>, F>
+          : Lasting<Among<K, F, Open<D, In, As>, P, M>, F> | Needs<D, In, `${P}.`, M, As>;
 /** Whether code has to give it something, or something in it. For a picture, it never has to. */
-type Asks<D, K, F, In> = [Alone<K, F> | Asked<D, In>] extends [never] ? false : true;
-type Asked<D, In> = States<D, In>["of"] | WithoutPictures<Needs<D, In, "", never>>;
+type Asks<D, K, F, In, As> = [Alone<K, F> | Asked<D, In, As>] extends [never] ? false : true;
+type Asked<D, In, As> = Open<D, In, As> | WithoutPictures<Needs<D, In, "", never, As>>;
 type WithoutPictures<E> = Exclude<E, [unknown, unknown, "picture"]>;
 /** There are only pictures in it, or it's one. */
 type Loose<IsAsked, E> = IsAsked extends true
@@ -409,15 +472,15 @@ type OnTop<IsAsked, V, F, P, M> = IsAsked extends true
  * What a box needs together with everything inside it. More is what it can have besides. While only pictures are in it,
  * its single value can still stand alone.
  */
-type Together<D, K, F, In, More> =
-  Values<D, In> extends infer V
+type Together<D, K, F, In, More, As> =
+  Values<D, In, As> extends infer V
     ?
         | Shown<K, F, More>
         | (keyof V extends never
             ? AloneOr<Alone<K, F>, Own<K, F>, More>
             :
                 | Flat<Own<K, F> & V & More>
-                | ([Asked<D, In>] extends [never]
+                | ([Asked<D, In, As>] extends [never]
                     ? Extract<Alone<K, F>, string | Words | Press>
                     : never))
     : never;
@@ -435,16 +498,17 @@ interface Pressable {
   on?: boolean;
 }
 /** What one item needs. */
-type Row<D, K, F, In> = RowOf<
+type Row<D, K, F, In, As> = RowOf<
   D,
   K,
   F,
   In,
-  Has<F, `over ${string}`> extends true ? Closing : Nothing
+  Has<F, `over ${string}`> extends true ? Closing : Nothing,
+  As
 >;
-type RowOf<D, K, F, In, More> = [Alone<K, F>] extends [never]
-  ? Flat<Values<D, In> & Pressable & More> | Shown<K, F, { onPress?: Press } & More>
-  : Together<D, K, F, In, More>;
+type RowOf<D, K, F, In, More, As> = [Alone<K, F>] extends [never]
+  ? Flat<Values<D, In, As> & Pressable & More> | Shown<K, F, { onPress?: Press } & More>
+  : Together<D, K, F, In, More, As>;
 
 type Last<P> = P extends `${string}.${infer R}` ? Last<R> : Text<P>;
 type IsUnion<U, V = U> = U extends unknown ? ([V] extends [U] ? false : true) : never;
@@ -458,9 +522,9 @@ type ByName<E> = {
 type Key<P, Names> =
   Last<P> extends infer N extends keyof Names ? (true extends IsUnion<Names[N]> ? P : N) : never;
 /** What everything inside a box needs, by name. `is` says its state: one, several, or none. */
-type Values<D, In> =
-  Needs<D, In, "", never> extends infer E
-    ? [ByName<WithoutPictures<E>>, ByName<E>, States<D, In>["of"]] extends [
+type Values<D, In, As> =
+  Needs<D, In, "", never, As> extends infer E
+    ? [ByName<WithoutPictures<E>>, ByName<E>, Open<D, In, As>] extends [
         infer Names,
         infer All,
         infer S,
@@ -496,17 +560,20 @@ export type Fill<T, A extends string> =
         ? `two boxes are called ${A}`
         : B extends Drawn<"screen", infer F, infer In>
           ? OrEmpty<
-              Values<Whole<T>, In> & (Has<F, `over ${string}`> extends true ? Closing : Nothing)
+              Values<Whole<T>, In, never> &
+                (Has<F, `over ${string}`> extends true ? Closing : Nothing)
             >
-          : Seen<Whole<T>, B> extends [infer K, infer RawF, infer In]
+          : Seen<Whole<T>, B> extends [infer K, infer RawF, infer In, infer As]
             ? RawF | Spoken<Whole<T>, K, RawF, Last<A>> extends infer F
               ? Has<F, "many"> extends true
-                ? Row<Whole<T>, K, F, In>
+                ? Row<Whole<T>, K, F, In, As>
                 : Has<F, `over ${string}`> extends true
                   ?
-                      | Together<Whole<T>, K, F, In, Closing>
-                      | (Asks<Whole<T>, K, F, In> extends true ? never : true | { onClose: Press })
-                  : OrNothing<Together<Whole<T>, K, F, In, Nothing>, NoValues>
+                      | Together<Whole<T>, K, F, In, Closing, As>
+                      | (Asks<Whole<T>, K, F, In, As> extends true
+                          ? never
+                          : true | { onClose: Press })
+                  : OrNothing<Together<Whole<T>, K, F, In, Nothing, As>, NoValues>
               : never
             : never
     : never;

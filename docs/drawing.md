@@ -46,7 +46,7 @@ Every box has a name, and then one of these words. All others follow with a dot,
 | `model`                                                    | Something solid, in 3D. A page only shows its room so far.                                                                                  |
 | `service`, `database`, `files`, `queue`, `job`, `external` | The parts of a back end, for a board. No page shows them.                                                                                   |
 
-- **Each word goes once with a box.** Only `.onlyIn` and `.to` can come more often.
+- **Each word goes once with a box.** Only `.onlyIn`, `.as` and `.to` can come more often.
 - **Words in the brackets are what the page says.** Without any, code gives them: `Name: text`.
 - **What only the app knows is an example,** and that word stands behind the others: `text("Ada").example`, and in the same way `title("Your trips").example` or `link("Lisbon").example`. So you can judge a list on a board, and the compiler asks code for the real names. In a page that runs, nobody ever sees the example.
 - **A button, a link, a field, a choice, a toggle and a tick always say something,** because not everybody can see them. If the drawing leaves that open, the compiler asks code for it. Only a field, a choice, a toggle and a tick [with a label](#fields) need nothing more. A slider shows no words, so it's called like its label, or else like its box.
@@ -151,6 +151,14 @@ export default drawing({
   }),
 });
 ```
+
+**A page can show a part always in one state:** `same("Sidebar").as("signed out")`, for instance where one signs in. Everything in the part that knows this state is in it, however deep, also in the parts that it shows itself. So code says nothing about it any more.
+
+<img src="pictures/in-two-states.webp" width="824" alt="Two pages with the same sidebar. On the one with a list of plants, somebody is signed in, and their name stands at the lower end. On the other one, the sidebar always says &quot;Sign in&quot; there." />
+
+- **Said twice, both hold:** `.as("signed out").as("loading")`. And what needs two states at once, such as the words "The server is slow", brings along the other one.
+- **With `.as("wrong")`, a form shows its mistakes:** each [text for one](#fields) is there, and its field looks like that.
+- **When nothing in there knows such a state,** one sees the part as usual, and the compiler names the box.
 
 ## Fields
 

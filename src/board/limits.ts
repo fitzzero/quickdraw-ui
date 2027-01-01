@@ -3,7 +3,7 @@
 import { DEEPEST, entryAt } from "#bones/address";
 import type { ChangedTree } from "#bones/change";
 import type { WrongLine } from "#bones/text";
-import { type Arrow, type Box, saidStates, type Tree } from "#bones/tree";
+import { type Arrow, asOf, type Box, saidStates, type Tree } from "#bones/tree";
 import type { Note } from "#board/wire";
 
 export const MAX_PAGE_BOXES = 2_000;
@@ -32,7 +32,7 @@ const lettersOf = ({
   ...box
 }: Box): number => {
   const to = [over, same, box.for ?? "", ...near.map((one) => one.to)];
-  return lengthOf([name, words, ...moreWords, ...to, ...saidStates(box)]);
+  return lengthOf([name, words, ...moreWords, ...to, ...saidStates(box), ...asOf(box)]);
 };
 
 const byBox = new WeakMap<Box, BoxStats>();

@@ -5,9 +5,9 @@ import type { Change } from "#bones/act";
 import { around, entriesIn, entryAt, isIn, join, nameIn, whole } from "#bones/address";
 import { change } from "#bones/change";
 import { listIn, pointingInto } from "#bones/edit";
-import { forNobody } from "#bones/fields";
 import {
   type Arrow,
+  asOf,
   type Box,
   entries,
   type Entry,
@@ -20,6 +20,7 @@ import {
 import { pagesWith } from "#board/as-shown";
 import { freeName } from "#board/fit";
 import { now } from "#board/follow";
+import { keepOnly } from "#board/keep-only";
 import { Work } from "#board/work";
 
 /** What a box gets from the part that it repeats, unless it says something else itself. */
@@ -96,7 +97,9 @@ function shorten(work: Work, gone: string): void {
   }
 }
 function saidBetween(all: Box, part: Box, { over, ...own }: Box, path: string): Facts {
-  const lent = LENT.filter((fact) => own[fact] === undefined && all[fact] !== part[fact]);
+  const lent = ([...LENT, "as"] as const).filter(
+    (fact) => own[fact] === undefined && all[fact] !== part[fact],
+  );
   const facts = Object.fromEntries(lent.map((fact) => [fact, all[fact]])) as Facts;
   const { onlyIn: _state, ...others } = facts;
   if (!path.includes(".")) {
@@ -142,7 +145,10 @@ function handOver(work: Work, { part, users }: Need): void {
     path.includes(".") ? box.kind !== "screen" : box.over === undefined;
   const isGood = (home: Entry): boolean =>
     fits(home) && users.every((other) => other === home || lentTo(other, box, home) !== undefined);
-  const home = users.find(isGood) ?? users[0];
+  // Best it's one who sees it as usual, because a box with something in it can't say that it's always in one state.
+  const isUsual = ({ box: { as } }: Entry): boolean => as === undefined;
+  const all = [...users.filter(isUsual), ...users.filter((one) => !isUsual(one))];
+  const home = all.find(isGood) ?? all[0];
   if (home) {
     for (const other of users.filter((one) => one !== home)) {
       // What they had from the part, they say themselves now.
@@ -151,7 +157,19 @@ function handOver(work: Work, { part, users }: Need): void {
     const hasPage = [part, home.path].some((path) => !path.includes("."));
     (hasPage ? pour : moveTo)(work, part, home);
     work.given.set(part, home.path);
+    const statesIn = (one: Entry): readonly string[] => [...asOf(one.box)].sort();
+    if (!isUsual(home) && users.every((one) => isSame(statesIn(one), statesIn(home)))) {
+      // Nobody has seen it in another one, so all that is only there then goes as well.
+      keepOnly(work, home.path, asOf(home.box), (path) => goAlong(work, path));
+      users.filter((one) => one !== home).forEach(({ path }) => work.set(path, {}, ["as"]));
+    }
   }
+}
+/** A box goes as if somebody had deleted it. */
+function goAlong(work: Work, path: string): void {
+  const { changes, given } = away(work.tree, path);
+  changes.forEach((one) => work.do(one));
+  given.forEach((to, from) => work.given.set(from, to));
 }
 /**
  * What a box has to say itself once the part says what its new home says. Nothing comes back when it can't:
@@ -226,7 +244,7 @@ function tie(work: Work, { path, box }: Entry, part: string, home: string): void
   const near = (box.near ?? []).filter(({ to }) => isIn(to, part));
   const over = box.over !== undefined && isIn(box.over, part) ? now(box.over, moved) : pageOf(home);
   if (box.for !== undefined && !isIn(box.for, part)) {
-    untie(work, now(path, moved));
+    work.untie(now(path, moved));
   }
   work.set(now(path, moved), {
     ...(box.for !== undefined && isIn(box.for, part) && { for: now(box.for, moved) }),
@@ -368,7 +386,7 @@ function pageUnder(tree: Tree, path: string, gone: string): string {
 function forget(work: Work, path: string, isGone: (to: string) => boolean, over = ""): boolean {
   const { near = [], over: under = "", for: field } = work.boxAt(path);
   if (field !== undefined && isGone(field)) {
-    untie(work, path);
+    work.untie(path);
   }
   const stays = near.filter(({ to }) => !isGone(to));
   const isOver = under !== "" && isGone(under);
@@ -382,13 +400,6 @@ function forget(work: Work, path: string, isGone: (to: string) => boolean, over 
   const isLess = stays.length > 0 && stays.length < near.length;
   work.set(path, { ...(isOver && over && { over }), ...(isLess && { near: stays }) }, not);
   return isOver;
-}
-/** From now on, this text is for no field. */
-function untie(work: Work, path: string): void {
-  const [box, { onlyIn }] = [work.boxAt(path), forNobody(work.boxAt(path))];
-  const isElse = onlyIn !== undefined && !isSame(onlyIn, box.onlyIn);
-  const isAlways = onlyIn === undefined && box.onlyIn !== undefined;
-  work.set(path, isElse ? { onlyIn } : {}, isAlways ? ["for", "onlyIn"] : ["for"]);
 }
 /** The arrows that begin or end at exactly this box. */
 const arrowsAt = ({ arrows }: Tree, path: string): readonly Arrow[] =>

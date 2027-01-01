@@ -1,7 +1,7 @@
 // What a table is made of: its rows, which of their boxes stand in one column, and what scrolls below its head. All of that
 // follows from the drawing, so it's worked out once for a page. How wide a column gets, columns.ts says.
-import { insideOf, whole } from "#bones/address";
 import { isPicture } from "#bones/place";
+import { insideAs, type Shown } from "#bones/shown-as";
 import { type Box, type Facts, hasOwnSize, statesOf, type Tree } from "#bones/tree";
 import type { Around } from "#engine/around";
 import type { Draft } from "#engine/grow";
@@ -67,9 +67,9 @@ const isTable = ({ whole: { table, kind }, inside }: Node): boolean =>
   table === true && kind === undefined && inside.length > 0;
 type Role = "row" | "between" | undefined;
 /** What a box is that stands in a table, or in such a box between that and its rows. */
-export function roleIn(tree: Tree, { box }: Node, { isAmong }: Pick<Around, "isAmong">): Role {
+export function roleIn(tree: Tree, node: Node, { isAmong }: Pick<Around, "isAmong">): Role {
   if (isAmong === "rows") {
-    return isRow(tree, box) ? "row" : isBetween(tree, box) ? "between" : undefined;
+    return isRow(tree, node) ? "row" : isBetween(tree, node) ? "between" : undefined;
   }
   return undefined;
 }
@@ -103,29 +103,30 @@ const hasLines = ({ kind }: Box): boolean =>
   kind !== undefined && kind !== "button" && !isPicture(kind);
 
 /** A row only puts others beside each other. When it says something, it's a thing of its own, and so is one that scrolls. */
-function isRow(tree: Tree, box: Box): boolean {
-  const { kind, row, scrolls, over } = whole(tree, box);
+function isRow(tree: Tree, one: Shown): boolean {
+  const { kind, row, scrolls, over } = one.whole;
   const isPlain = kind === undefined && scrolls === undefined && over === undefined;
-  return isPlain && row === true && kidsIn(tree, box).length > 0;
+  return isPlain && row === true && kidsIn(tree, one).length > 0;
 }
 /** Rows can stand in a column that puts them in order, or is only there in a state, however deep. */
-function isBetween(tree: Tree, box: Box): boolean {
-  const { kind, row, over, table, placed } = whole(tree, box);
+function isBetween(tree: Tree, one: Shown): boolean {
+  const { kind, row, over, table, placed } = one.whole;
   const isPlain = kind === undefined && over === undefined && !placed;
-  return isPlain && !row && !table && kidsIn(tree, box).some((kid) => hasRows(tree, kid));
+  return isPlain && !row && !table && kidsIn(tree, one).some((kid) => hasRows(tree, kid));
 }
-const hasRows = (tree: Tree, box: Box): boolean => isRow(tree, box) || isBetween(tree, box);
+const hasRows = (tree: Tree, one: Shown): boolean => isRow(tree, one) || isBetween(tree, one);
 /** Whether one of these rows is one of many. */
-const hasMany = (tree: Tree, box: Box): boolean =>
-  whole(tree, box).many === true ||
-  (!isRow(tree, box) && kidsIn(tree, box).some((kid) => hasRows(tree, kid) && hasMany(tree, kid)));
+const hasMany = (tree: Tree, one: Shown): boolean =>
+  one.whole.many === true ||
+  (!isRow(tree, one) && kidsIn(tree, one).some((kid) => hasRows(tree, kid) && hasMany(tree, kid)));
 /** Whether the first of these rows is a head. */
-function hasHead(tree: Tree, box: Box): boolean {
-  const first = isRow(tree, box) ? undefined : kidsIn(tree, box).find((kid) => hasRows(tree, kid));
-  return whole(tree, box).many !== true && (first === undefined || hasHead(tree, first));
+function hasHead(tree: Tree, one: Shown): boolean {
+  const first = isRow(tree, one) ? undefined : kidsIn(tree, one).find((kid) => hasRows(tree, kid));
+  return one.whole.many !== true && (first === undefined || hasHead(tree, first));
 }
-const kidsIn = (tree: Tree, box: Box): readonly Box[] =>
-  insideOf(tree, box).filter((kid) => whole(tree, kid).over === undefined);
+/** What stands in one of these, and not on top of it. Whatever one never sees there is none of them. */
+const kidsIn = (tree: Tree, { box, as }: Shown): readonly Shown[] =>
+  insideAs(tree, box, as).all.filter((kid) => kid.whole.over === undefined);
 /**
  * Whether one box is there instead of another: each in a state that the other one isn't for. Code can still say that both
  * states hold. Then both are there.
@@ -153,19 +154,19 @@ export interface Below {
  */
 export function divide(tree: Tree, node: Node, how: Below): void {
   const { inside } = node;
-  const at = inside.findIndex(({ box }) => hasRows(tree, box));
+  const at = inside.findIndex((one) => hasRows(tree, one));
   const first = inside[at];
-  if (first && !isList(first) && !isRow(tree, first.box)) {
-    const others = inside.slice(at + 1).filter(({ box }) => hasRows(tree, box));
-    const isAlone = others.every(({ box }) => isInstead(box, first.box));
-    if (hasHead(tree, first.box) && (isAlone || hasMany(tree, first.box))) {
-      for (const one of [first, ...others].filter((kid) => !isList(kid) && !isRow(tree, kid.box))) {
+  if (first && !isList(first) && !isRow(tree, first)) {
+    const others = inside.slice(at + 1).filter((one) => hasRows(tree, one));
+    const isAlone = others.every((one) => isInstead(one.whole, first.whole));
+    if (hasHead(tree, first) && (isAlone || hasMany(tree, first))) {
+      for (const one of [first, ...others].filter((kid) => !isList(kid) && !isRow(tree, kid))) {
         divideIn(tree, one, how);
       }
       return;
     }
   }
-  const isHead = first !== undefined && !hasMany(tree, first.box);
+  const isHead = first !== undefined && !hasMany(tree, first);
   const below = inside.splice(isHead ? at + 1 : 0);
   if (below.length > 0) {
     // When the drawing gives all the room that is left to what the head stands in, nothing of it is for the rows.
@@ -177,6 +178,7 @@ export function divide(tree: Tree, node: Node, how: Below): void {
     inside.push({
       ...{ box, whole: box, needed: undefined, scope: node.scope, within: node, inside: below },
       ...{ over: [], beside: [], at: -1, below: how },
+      ...{ as: [], always: undefined, isWrong: false },
     });
   }
 }

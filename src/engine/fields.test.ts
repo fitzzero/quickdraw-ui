@@ -17,7 +17,7 @@ import {
 import { type ListAt, mistakesIn } from "#engine/aloud";
 import { colorsOf } from "#engine/colors";
 import { watcher } from "#engine/checks";
-import { isWrong, newPart, type Part, rowsOf, take } from "#engine/given";
+import { handsOf, isOff, isWrong, newPart, type Part, rowsOf, take, typedIn } from "#engine/given";
 import { hasLabel, heardName, textsFor } from "#engine/heard";
 import { List } from "#engine/list";
 import { type Cell, prepare } from "#engine/page";
@@ -286,5 +286,81 @@ describe("whoever develops a page hears", () => {
       saidOf(fill(Lone, "Home", { "Name label": label, Name: typed(), Send: go }));
     expect(lone("Your name")).toEqual([]);
     expect(lone("")).toEqual([expect.stringContaining("Home.Name")]);
+  });
+});
+
+describe("a page that always shows a form with its mistakes", () => {
+  const Forms = drawing({
+    Usual: screen({ Form: same("Form") }),
+    Wrong: screen({
+      Form: same("Form").as("wrong"),
+      Post: same("Mail").as("wrong"),
+    }),
+    Form: column({
+      "Email label": text("E-mail").for("Email"),
+      Email: field,
+      "Email mistake": text("That's no address").for("Email").onlyIn("wrong"),
+      "Late mistake": text("Too late").for("Email").onlyIn("late").onlyIn("wrong"),
+      Name: field("Your name"),
+    }),
+    Mail: field("E-mail"),
+  });
+  const shown = (email: object = {}): Part =>
+    partOf(
+      fill(Forms, "Wrong", {
+        Form: { is: null, Email: typed(email), Name: typed() },
+        Post: typed(),
+      }),
+    );
+  const isBad = (part: Part, name: string): boolean => isWrong(part.given[cellIn(part, name).at]);
+
+  it("has all that one sees of them, and asks code for none of it", () => {
+    const part = shown();
+    expect(wrongNow(part)).toEqual({ "Email mistake": "That's no address" });
+    // One that has no text for that is only wrong when the page says so of the field itself.
+    expect(["Email", "Name", "Post"].map((name) => isBad(part, name))).toEqual([true, false, true]);
+    const usual = partOf(
+      fill(Forms, "Usual", { Form: { is: null, Email: typed({ wrong: true }), Name: typed() } }),
+    );
+    expect(wrongNow(usual)).toEqual(wrongNow(part));
+  });
+  it("takes the words for it from code, but not that nothing is wrong", () => {
+    expect(wrongNow(shown({ wrong: "There's a dot too many" }))).toEqual({
+      "Email mistake": "There's a dot too many",
+    });
+    for (const wrong of [false, "", " ", undefined]) {
+      expect(wrongNow(shown({ wrong })), JSON.stringify(wrong)).toEqual({
+        "Email mistake": "That's no address",
+      });
+    }
+  });
+  it("leaves alone all else that code gives, also what it only looks up when somebody asks", () => {
+    let asked = 0;
+    const own = {
+      get value() {
+        asked += 1;
+        return `asked ${asked}`;
+      },
+      onType: go,
+    };
+    const part = partOf(
+      fill(Forms, "Wrong", { Form: { is: null, Email: own, Name: typed() }, Post: typed() }),
+    );
+    expect(asked).toBe(0);
+    const email = cellIn(part, "Email");
+    expect(typedIn(email, part.given[email.at])).toBe("asked 1");
+    expect(typedIn(email, part.given[email.at])).toBe("asked 2");
+    expect(handsOf(part.given[email.at]).onType).toBe(go);
+    // Nobody can use it then, and it's wrong all the same.
+    const dead = partOf(
+      fill(Forms, "Wrong", {
+        Form: { is: "late", Email: { value: "", onType: null }, Name: typed() },
+        Post: typed(),
+      }),
+    );
+    expect(isOff(cellIn(dead, "Email"), dead.given[cellIn(dead, "Email").at])).toBe(true);
+    expect(wrongNow(dead)).toEqual({
+      ...{ "Email mistake": "That's no address", "Late mistake": "Too late" },
+    });
   });
 });

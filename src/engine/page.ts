@@ -1,7 +1,7 @@
 // A screen in a skin, made ready to run: one flat list of its boxes, with everything about each
 // that never changes. It's worked out once. The twin, the layout and the painter walk this list
 // and read nothing else.
-import { entryAt, find, hasIn, partOf } from "#bones/address";
+import { entryAt, find, partOf } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
 import { isPicture, type Sits, type Way } from "#bones/place";
 import {
@@ -13,7 +13,6 @@ import {
   isOpenChoice,
   isPart,
   isSwitch,
-  isUsed,
   looksLikeField,
   type Picks,
   type Side,
@@ -22,7 +21,15 @@ import {
 import { type Around, aroundIn, holdsIn, isKeeping, OUTSIDE } from "#engine/around";
 import { cellOf, fillsAcross, wholeList } from "#engine/cell";
 import { type Draft, keepRoom, letGrow } from "#engine/grow";
-import { isIn, isList, type Node, nodeAt, read, wayTo } from "#engine/nodes";
+import {
+  hasSomethingToDo,
+  isIn,
+  isList,
+  type Node,
+  nodeAt,
+  read,
+  wayTo,
+} from "#engine/nodes";
 import { type Column, type Lined, type Table, tableKit } from "#engine/table-kit";
 import type { Full, Sign, Skin } from "#skin/skin";
 
@@ -105,6 +112,13 @@ export interface Cell {
   readonly field?: number;
   /** And for that one: the numbers of all texts for it, in their order. */
   readonly texts?: readonly number[];
+  /**
+   * The drawing has it only in these states. But this page always shows the box around it in all of them, as in `same as Sidebar,
+   * as signed out`. So its own box says none, and nobody says in which state that one is.
+   */
+  readonly always?: readonly string[] | undefined;
+  /** For a field: this page always shows it with something wrong. Code can still say what. */
+  readonly isWrong?: boolean;
   /** What code gives to it, and in which object of `fill` that stands. */
   readonly needed?: Needed | undefined;
   readonly scope: number;
@@ -238,9 +252,18 @@ export interface Book {
   readonly hasCode: boolean;
 }
 
-/** The boxes of a screen, or of one row: as they're written, then what lies over what, then in line. */
-function listOf(book: Book, first: Box, code: Needed | undefined, around: Around): Cells {
-  const { nodes, objects, standing } = read(book.tree, first, code);
+/**
+ * The boxes of a screen, or of one row: as they're written, then what lies over what, then in line. `as` are the states that count
+ * around the first one.
+ */
+function listOf(
+  book: Book,
+  first: Box,
+  code: Needed | undefined,
+  around: Around,
+  as?: readonly string[],
+): Cells {
+  const { nodes, objects, standing } = read(book.tree, first, code, as);
   const cells: Draft[] = [];
   lineUp(book, cells, nodes[0], { ...around, place: 0 });
   const placed = book.hasCode ? numberPlaced(cells) : [];
@@ -330,8 +353,7 @@ function tellButtons(
   isRow: boolean,
 ): void {
   const { tree } = book;
-  const box = partOf(tree, menu.box);
-  const all = [box, menu.box];
+  const all = [partOf(tree, menu.box), menu.box];
   // A board can have hundreds of arrows, and their names say enough about most of them.
   const opens = tree.arrows.filter(
     ({ to, does }) =>
@@ -342,7 +364,7 @@ function tellButtons(
   const starts = opens
     .flatMap(({ from }) => nodeAt(tree, nodes, menu, from) ?? [])
     .filter(({ node }) => !isIn(node, menu));
-  const usual = hasSomethingToDo(tree, box) ? menu.beside.slice(0, 1).map(({ to }) => to) : [];
+  const usual = hasSomethingToDo(tree, menu) ? menu.beside.slice(0, 1).map(({ to }) => to) : [];
   for (const { node, names } of starts.length > 0 ? starts : usual) {
     let button = cells[node.at] as Draft;
     for (const at of button.rows ? numbersIn(button.rows, names) : []) {
@@ -357,9 +379,6 @@ function tellButtons(
 }
 /** What an arrow does that takes something away. */
 const CLOSES = /clos|hid/;
-/** Such as pressing a button. And code can let somebody press each row of a list. */
-const hasSomethingToDo = (tree: Tree, box: Box): boolean =>
-  hasIn(tree, box, ({ kind, many }) => isUsed(kind) || (many === true && kind === undefined));
 
 /** Puts a box into the list, then what is inside of it, and last what lies over it. */
 function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?: Cell): void {
@@ -374,7 +393,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   if (parent && isList(node)) {
     // A row counts its own boxes, so no number from out here means anything in there.
     const inRow = { ...around, isShared: false, isKept: false, isWide, inkFrom: undefined };
-    const rows = listOf(book, node.box, node.needed, inRow);
+    const rows = listOf(book, node.box, node.needed, inRow, node.as);
     const least = isHollow(cell) ? 0 : cell.look.padY * 2;
     const list = wholeList(cell, rows, parent, { isWide: around.isWide, least });
     cells.push(list);
@@ -477,6 +496,7 @@ function optionRowsOf(book: Book, node: Node, cell: Draft, inner: Around): Cells
     whole: optionBox,
     needed,
     scope: 0,
+    ...{ as: [], always: undefined, isWrong: false },
     inside: [],
     over: [],
     beside: [],

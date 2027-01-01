@@ -417,4 +417,26 @@ export const USED: readonly Drawn[] = [
       { do: "set", box: "Join.Born", facts: { kind: "slider", disabled: true }, not: ["words"] },
     ],
   },
+  {
+    // A part that other pages always show in one of its states, or in two at once. Nobody has drawn one of these yet, and one page goes
+    // back to the usual one.
+    ...{ since: "9", id: "a12", by: ada },
+    changes: [
+      put(
+        "",
+        box(
+          "Account",
+          { wide: 200, row: true },
+          box("Me", { kind: "button", words: "Ada", example: true, onlyIn: "signed in" }),
+          box("Go", { kind: "link", words: "Sign in", onlyIn: "signed out" }),
+          box("Wait", { kind: "text", words: "One moment", onlyIn: "busy" }),
+        ),
+      ),
+      put("Phone", box("You", { same: "Account", as: "signed out" })),
+      put("Join", box("You", { same: "Account", as: ["signed in", "busy"] })),
+      put("Room", box("You", { same: "Account", as: "signed in" })),
+      put("Checkout → Paid", box("You", { same: "Account", as: "“away”" })),
+      { do: "set", box: "Room.You", facts: {}, not: ["as"] },
+    ],
+  },
 ];

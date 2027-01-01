@@ -121,7 +121,8 @@ function valueOf(sampling: Sampling, one: Needed, me: Around): unknown {
   const { box, parent } = one.entry;
   const { picked, states, give, shared } = sampling;
   if (one.group === "rows") {
-    const isEmpty = parent && states.get(parent.box)?.includes("empty");
+    const around = one.always ?? (parent && states.get(parent.box));
+    const isEmpty = around?.includes("empty");
     const row = (number: number): Values => rowOf(sampling, one, me, number);
     return { items: isEmpty ? [] : ROWS.slice(0, sampling.rows(one)), shared, row };
   }
@@ -136,7 +137,9 @@ function valueOf(sampling: Sampling, one: Needed, me: Around): unknown {
 const ROWS: readonly number[] = Array.from({ length: 20 }, (_, row) => row);
 /** Each row is in the next one of its states, or in two that it takes to see something in there, and one of them is in none. */
 function rowOf(sampling: Sampling, one: Needed, { key, at }: Around, row: number): Values {
-  const states = statesTogether(insideOf(sampling.tree, one)).map(packedStates);
+  // One that always shows a part in the same state has none of them.
+  const inside = one.states.length === 0 ? [] : insideOf(sampling.tree, one);
+  const states = statesTogether(inside).map(packedStates);
   const all = isAlwaysInOne(sampling.tree, one) ? states : [...states, null];
   const is = states.length > 0 && { is: all[row % all.length] };
   const me = { key, at: `${at}/${row}` };

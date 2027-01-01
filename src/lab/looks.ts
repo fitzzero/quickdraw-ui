@@ -85,11 +85,13 @@ function guestsOf(within: In, one: Needed, from: Look): readonly Found[] {
  * Something can be there only while two of them hold, such as the words "The server is slow". So a look isn't one state, but
  * all that it takes to see something: "loading" for the gray lines, and "loading, slow" for them and these words.
  */
-function statesOf({ tree }: In, { entry, box, canBeWrong }: Needed, from: Look): readonly Found[] {
+function statesOf({ tree }: In, one: Needed, from: Look): readonly Found[] {
+  const { entry, box, states, canBeWrong } = one;
   // What is wrong with a field is said beside it, and not in the part that it can be.
   const at = canBeWrong ? entry.path : writtenAt(tree, entry.path);
   const usual = statesNow(tree, from.states, at);
-  const inside = (box.inside ?? []).map((kid) => whole(tree, kid));
+  // A page can always show a part in the same state. Then there's nothing else to see of it here.
+  const inside = states.length === 0 ? [] : (box.inside ?? []).map((kid) => whole(tree, kid));
   return [...statesTogether(inside), ...(canBeWrong ? [[WRONG]] : [])]
     .filter((all) => !isSame(all, usual))
     .map((all) => ({

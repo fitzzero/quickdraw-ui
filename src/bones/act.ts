@@ -3,7 +3,7 @@
 import { around, entriesIn, entryAt, isIn, join, nameIn, short, wrongLevel } from "#bones/address";
 import { follow, placeOf, pointingInto, put, type Where } from "#bones/edit";
 import { type Changed, keep, none, withFacts, withInside, within } from "#bones/anew";
-import { canBeFor, canTake, forNobody } from "#bones/fields";
+import { canBeFor, canTake, forNobody, withoutState } from "#bones/fields";
 import {
   canBeExample,
   canBeOff,
@@ -15,16 +15,17 @@ import {
   wrongBeside,
   wrongDoes,
 } from "#bones/resolve";
+import { statesWithin } from "#bones/shown-as";
 import { sayArrow, sayBox } from "#bones/text";
 import {
   type Arrow,
+  asOf,
   type Box,
   type Entry,
   type Facts,
-  isMistake,
   isSame,
+  packedStates,
   type Tree,
-  WRONG,
 } from "#bones/tree";
 import { sayNews, type Shorten } from "#bones/words";
 
@@ -138,7 +139,7 @@ function add(tree: Tree, { into = "", box: given, place }: Of<"add">): Step {
 function set(tree: Tree, { box: path, facts, not = [] }: Of<"set">): Step {
   const { box, parent } = must(tree, path);
   const said: Changed = { ...facts, ...none(not) };
-  const after = tidy(makeRoom(replace(box, said), said, parent?.box));
+  const after = tidy(makeRoom(replace(tree, box, said), said, parent?.box));
   const next = insert(tree, {
     from: path,
     into: around(path),
@@ -148,8 +149,11 @@ function set(tree: Tree, { box: path, facts, not = [] }: Of<"set">): Step {
   // Everything that is different now, also what had to go. So both ways are exact.
   const names = Object.keys({ ...box, ...after }) as (keyof Box)[];
   const isOther = (name: keyof Box): boolean => !isSame(box[name], after[name]);
-  // Without its field, a text also loses the state of that. So whoever says one of the two says both.
-  const touched = names.filter((name) => isOther(name) || (name === "onlyIn" && isOther("for")));
+  // Without its field, a text also loses the state of that. And another part knows other states. So whoever says one of two such
+  // facts says both.
+  const isAlong = (name: keyof Box): boolean =>
+    (name === "onlyIn" && isOther("for")) || (name === "as" && isOther("same"));
+  const touched = names.filter((name) => isOther(name) || isAlong(name));
   const news = sayNews(box, after, shortIn(next));
   return {
     tree: next,
@@ -182,7 +186,7 @@ function move(tree: Tree, { box: path, into = around(path), place }: Of<"move">)
   // At the top it isn't in any box. So there is no state that it could be there for, but that of its field.
   const after =
     into === ""
-      ? withFacts(box, { onlyIn: isMistake(box) ? WRONG : undefined })
+      ? withoutState(box)
       : makeRoom(box, {}, must(tree, into).box);
   const lost = (["rest", "onlyIn"] as const).filter((fact) => box[fact] !== after[fact]);
   const next = insert(tree, { from: path, into, box: after, place });
@@ -325,10 +329,11 @@ const OWN_KEYS: readonly (keyof Changed)[] = [
   "table",
 ];
 /** The box with other facts. An old one that can't stand beside a new one goes. */
-function replace(box: Box, said: Changed): Box {
+function replace(tree: Tree, box: Box, said: Changed): Box {
   const next = withFacts(box, said);
   if (said.same !== undefined) {
-    return withFacts(next, { ...OWN, ...said });
+    const as = said.same === box.same ? box.as : statesFor(tree, next);
+    return withFacts(next, { ...OWN, as, ...said });
   }
   const isOwn = OWN_KEYS.some((key) => said[key] !== undefined);
   // Without its kind, a box can't say anything any more, and neither can a slider. Without words, there is no example.
@@ -343,11 +348,18 @@ function replace(box: Box, said: Changed): Box {
     ...own,
     ...orderFacts(next, said),
     same,
+    as: same === undefined ? said.as : next.as,
     words,
     moreWords,
     example,
     onlyIn,
   });
+}
+/** Another part knows other states. So one goes on seeing it in one of them only when that part knows it as well. */
+function statesFor(tree: Tree, box: Box): Facts["as"] {
+  const part = box.as === undefined ? undefined : entryAt(tree, box.same ?? "")?.box;
+  const known = part && statesWithin(tree, part);
+  return packedStates(asOf(box).filter((state) => known?.has(state)));
 }
 const orderFacts = (next: Box, said: Changed): Changed => ({
   // It's one of the two. The one that was said now counts. And nothing stands in a slider, so it's never a row.

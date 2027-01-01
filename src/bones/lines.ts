@@ -28,9 +28,10 @@ import {
   type Verb,
   verbIn,
 } from "#bones/line-verbs";
-import { boxInOrder, forFields, type Look } from "#bones/resolve";
+import { boxInOrder, forFields, type Look, type Lost, type Written } from "#bones/resolve";
 import {
   type Fail,
+  Hints,
   named,
   readArrow,
   readRows,
@@ -41,6 +42,7 @@ import {
 } from "#bones/text";
 import {
   type Arrow,
+  asOf,
   type Box,
   entries,
   type Entry,
@@ -91,11 +93,17 @@ export function change(tree: Tree, changes: readonly Change[] | string): Changed
   const failAt: Fail = (line, what) => {
     wrong.push({ line, what });
   };
+  const hints = new Hints();
   const turns = asksIn(withKnownNames(tree, changes)).map(
-    (ask) => [ask.line, (now: Tree) => answerTo(now, ask, failAt)] as const,
+    (ask) => [ask.line, (now: Tree) => answerTo(now, ask, { failAt, hints })] as const,
   );
   const answer = inTurn(tree, turns, wrong);
-  return { ...answer, did: answer.did.map((one) => ({ ...one, ...sayHole(answer, one) })) };
+  const all = [...answer.wrong, ...hints.in(answer.tree, (path) => now(answer.moved, path))];
+  return {
+    ...answer,
+    did: answer.did.map((one) => ({ ...one, ...sayHole(answer, one) })),
+    wrong: all.sort((a, b) => a.line - b.line),
+  };
 }
 /**
  * Whoever takes a box out of its page makes a part, and mostly the page shall go on showing it. Without another line, there
@@ -155,8 +163,15 @@ export function asksIn(text: string): readonly Ask[] {
   return asks;
 }
 
+/** Who hears about a line. */
+interface Hear {
+  /** What is left out of the rows below it. */
+  readonly failAt: Fail;
+  /** In which states it shows a part. Only once all lines are done, one knows whether that part has them. */
+  readonly hints: Hints;
+}
 /** A line that asks for something, taken apart. */
-interface Line {
+interface Line extends Hear {
   readonly tree: Tree;
   readonly line: number;
   /** The box that it names. */
@@ -166,8 +181,6 @@ interface Line {
   readonly below: readonly Row[];
   /** Hears about every piece of this line that is left out. */
   readonly fail: (what: string) => void;
-  /** The same for the rows below it. */
-  readonly failAt: Fail;
 }
 type Doing = Readonly<Record<Verb, (line: Line) => Step | undefined>>;
 const ON_BOX: Doing = { add, set, move, rename, remove };
@@ -176,9 +189,9 @@ const ON_BOX: Doing = { add, set, move, rename, remove };
 export function answerTo(
   tree: Tree,
   ask: Ask,
-  failAt: Fail,
+  hear: Hear,
 ): Step | readonly Step[] | Refused | undefined {
-  const step = attempt(() => actOnLines(tree, ask, failAt));
+  const step = attempt(() => actOnLines(tree, ask, hear));
   const count = ask.below.length;
   if (count === 0 || !(step instanceof Refused)) {
     return step;
@@ -188,7 +201,7 @@ export function answerTo(
   const lines = count === 1 ? "line below it isn't" : `${count} lines below it aren't`;
   return new Refused(`${message}${message.endsWith("?") ? "" : "."} So the ${lines} done either`);
 }
-function actOnLines(tree: Tree, ask: Ask, failAt: Fail): Step | readonly Step[] | undefined {
+function actOnLines(tree: Tree, ask: Ask, hear: Hear): Step | readonly Step[] | undefined {
   const { line, below } = ask;
   const isKnown = (name: string): boolean =>
     typeof seek(tree, bare(name)) === "object" || typeof seek(tree, dotted(name)) === "object";
@@ -211,8 +224,8 @@ function actOnLines(tree: Tree, ask: Ask, failAt: Fail): Step | readonly Step[] 
   if (address === "" || (parts.length === 0 && verb !== "add" && verb !== "remove")) {
     throw tooLittle(verb);
   }
-  const fail = (what: string): void => failAt(line, what);
-  return ON_BOX[verb]({ tree, line, address, parts, below, fail, failAt });
+  const fail = (what: string): void => hear.failAt(line, what);
+  return ON_BOX[verb]({ tree, line, address, parts, below, fail, ...hear });
 }
 function refuseVerb(tree: Tree, first: string, said: string): never {
   const [subject, about] = head(said);
@@ -253,7 +266,7 @@ function onArrow(tree: Tree, verb: Verb, arrow: Arrow): Change {
 
 /** Adds a box, with all that stands below it. It's one change, and one takes it back. */
 function add(line: Line): Step | undefined {
-  const { tree, address, below, fail, failAt } = line;
+  const { tree, address, below, fail, failAt, hints } = line;
   const { into, name } = newIn(tree, address);
   const { spot, others } = readSpot(line, { into });
   const off = others.filter(isOff);
@@ -272,9 +285,11 @@ function add(line: Line): Step | undefined {
   const isAnywhere = spot.into === undefined && spot.place === undefined;
   const at = (isAnywhere ? besideField(tree, own) : undefined) ?? spot;
   const target = at.into ?? "";
-  const box = boxInOrder(tree, target, raw, lookFrom(join(target, raw.name)), (lost) => {
-    failAt(lost.of === raw ? line.line : lineOf(lost.of), sayLost(lost));
-  });
+  const lineIn = (of: Box | Arrow): number => (of === raw ? line.line : lineOf(of));
+  const tell = (lost: Lost): void => failAt(lineIn(lost.of), sayLost(lost));
+  const written: Written = new Map();
+  const box = boxInOrder(tree, target, raw, lookFrom(join(target, raw.name)), tell, written);
+  hints.from(written, lineIn);
   return box && act(tree, { do: "add", ...at, box });
 }
 /** The box that a new one goes into, and the name of the new one as it was written. */
@@ -304,7 +319,7 @@ const lookFrom =
     return outerOf(all) ?? outerOf(mine) ?? meant(tree, address);
   };
 
-function set({ tree, address, parts, fail }: Line): Step | undefined {
+function set({ tree, line, address, parts, fail, hints }: Line): Step | undefined {
   const entry = look(tree, address);
   const { box, path } = entry;
   const facts = parts.filter((part) => {
@@ -330,11 +345,13 @@ function set({ tree, address, parts, fail }: Line): Step | undefined {
     return said && !isOther ? [said] : [];
   });
   const pieces = read(others.filter((part) => !isOff(part)));
-  return eachThatCan(pieces, fail, (some) =>
+  const step = eachThatCan(pieces, fail, (some) =>
     some.length + off.length === 0
       ? undefined
       : act(tree, { do: "set", box: path, ...changeOf(box, some, off) }),
   );
+  hints.add({ line, path, as: pieces.flatMap(({ said }) => asOf(said)) });
+  return step;
 }
 /** Takes a fact away: "not many". */
 const OFF = /^not? /;

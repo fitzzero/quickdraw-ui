@@ -2,8 +2,9 @@
 // somebody deletes boxes, or copies several at once, that stays so. A page that has borrowed both of them doesn't say it, and then
 // this does, if it has to.
 import type { Change } from "#bones/act";
-import { entryAt, isIn, writtenIn } from "#bones/address";
+import { entryAt, isIn } from "#bones/address";
 import { change } from "#bones/change";
+import { writtenIn } from "#bones/shown-as";
 import {
   type Box,
   entries,

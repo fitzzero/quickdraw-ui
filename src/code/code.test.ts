@@ -14,10 +14,13 @@ import { join, resolve as resolvePath } from "node:path";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { expect, it } from "vitest";
+import { entryAt } from "#bones/address";
 import { resolve } from "#bones/resolve";
+import { statesWithin } from "#bones/shown-as";
 import { TAKES } from "#bones/takes";
 import {
   type Arrow,
+  asOf,
   type Box,
   entries,
   equal,
@@ -143,6 +146,18 @@ const DOES = [
   "two  spaces",
 ] as const;
 
+/** The drawing without the states that a part doesn't know. A compiler would refuse those. */
+function known(tree: Tree): Tree {
+  const go = (list: readonly Box[]): readonly Box[] =>
+    list.map((box) => {
+      const { as: _as, ...others } = box;
+      const part = entryAt(tree, box.same ?? "")?.box;
+      const states = part && statesWithin(tree, part);
+      const own = asOf(box).every((state) => states?.has(state)) ? box : others;
+      return own.inside ? { ...own, inside: go(own.inside) } : own;
+    });
+  return { ...tree, boxes: go(tree.boxes) };
+}
 function makeGenerator(seed: number): () => Tree {
   const next = mulberry(seed);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
@@ -222,6 +237,12 @@ function makeGenerator(seed: number): () => Tree {
       list.map((box) => {
         const path = before + box.name;
         const others = paths.filter((one) => one !== path && !one.startsWith(`${path}.`));
+        const again = (): Pick<Box, "same" | "as"> => {
+          const same = pick(others);
+          const states = [...statesWithin(raw, entryAt(raw, same)?.box ?? { name: same })];
+          const as = states.length > 0 && chance(0.7) && [...new Set([pick(states), pick(states)])];
+          return { same, ...(as && { as }) };
+        };
         const near = (): NonNullable<Box["near"]> =>
           Array.from({ length: upTo(2) }, () => ({
             side: pick(SIDES),
@@ -234,7 +255,7 @@ function makeGenerator(seed: number): () => Tree {
             : {
                 ...(chance(0.1) ? { over: pick(others) } : {}),
                 ...(chance(0.1) ? { near: near() } : {}),
-                ...(!box.kind && !box.inside && chance(0.35) ? { same: pick(others) } : {}),
+                ...(!box.kind && !box.inside && chance(0.35) ? again() : {}),
               };
         const isFor = box.kind === "text" && fields.length > 0 && chance(0.7);
         const text = isFor
@@ -256,7 +277,7 @@ function makeGenerator(seed: number): () => Tree {
   return (): Tree => {
     while (true) {
       const candidate = addPointers({ boxes: randomBoxes(0, upTo(3)), arrows: [] });
-      const { tree } = resolve(resolve(candidate).tree);
+      const { tree } = resolve(known(resolve(resolve(candidate).tree).tree));
       if (tree.boxes.length > 0) {
         return tree;
       }
@@ -382,7 +403,11 @@ it("writes files that compile and need no more than the formatter", { timeout: 3
     // As in an app, which gets to the package by its name, and to nothing in there that hasn't got one.
     mkdirSync(join(dir, "node_modules/@fitzzero"), { recursive: true });
     symlinkSync(resolvePath("."), join(dir, "node_modules/@fitzzero/quickdraw-ui"), "dir");
-    const trees = Array.from({ length: 40 }, () => nextTree());
+    const all = Array.from({ length: 400 }, () => nextTree());
+    // Few of them show a part always in one state.
+    const always = all.filter((tree) => entries(tree).some(({ box }) => box.as !== undefined));
+    const trees = [...all.slice(0, 40), ...always.slice(0, 12)];
+    expect(trees).toHaveLength(52);
     const paths = trees.map((tree, index) => {
       const path = join(dir, `d${index}.ts`);
       writeFileSync(path, writeCode(tree));

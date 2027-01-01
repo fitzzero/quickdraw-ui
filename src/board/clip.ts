@@ -5,17 +5,9 @@ import { mapBox, now } from "#board/follow";
 import { entriesIn, entryAt, isIn, whole } from "#bones/address";
 import { withFacts, withInside } from "#bones/anew";
 import { change } from "#bones/change";
-import { forNobody } from "#bones/fields";
+import { forNobody, withoutState } from "#bones/fields";
 import { writeText, writeWith } from "#bones/text";
-import {
-  type Box,
-  entriesOf,
-  type Entry,
-  isForPages,
-  isMistake,
-  type Tree,
-  WRONG,
-} from "#bones/tree";
+import { type Box, entriesOf, type Entry, isForPages, type Tree } from "#bones/tree";
 
 /** The text of a box and all that's in it. Whatever is `same as` something outside of it is spelled out. */
 export const clipOf = (tree: Tree, path: string): string =>
@@ -75,10 +67,9 @@ export function alone(tree: Tree, paths: readonly string[]): Tree {
     .map((arrow) => ({ ...arrow, from: at(arrow.from), to: at(arrow.to) }));
   // Nothing is around it here, so there is no state that it could be there for, but that of a field that comes along.
   // And what is outside of it can only be seen by the old addresses: a page can have a box with its own name.
-  const boxes = own.map(({ box, path }, k) => {
-    const one = { ...mapBox(onItsOwn(box, path, isOwn), at), name: first[k] ?? box.name };
-    return withFacts(one, { onlyIn: isMistake(one) ? WRONG : undefined });
-  });
+  const boxes = own.map(({ box, path }, k) =>
+    withoutState({ ...mapBox(onItsOwn(box, path, isOwn), at), name: first[k] ?? box.name }),
+  );
   // On a page that comes along, everything means what is there, also the box that somebody copies. A menu can't stand at the
   // copy, which lies beside that page. And something can stand at a box of a part that nobody shows here, as long as that is one
   // for any page.

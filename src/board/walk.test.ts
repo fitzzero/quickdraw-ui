@@ -331,4 +331,34 @@ Bar: 390 wide
     expect(step(1).states.size).toBe(1);
     expect(step(2).over).toBe("Shop.Top.List");
   });
+  it("is as its page always shows it, and every other page stays as it is", () => {
+    const own = read(`Home: screen, 390 x 844
+  Top: same as Bar
+Gate: screen, 390 x 844
+  Top: same as Bar, as shut
+Bar
+  Name: title "Name", only in open
+  Closed: column, only in shut
+    Why: text "It's late", only in late
+    Ask: text "Come again", only in asked
+  Key: text "No key", over Bar, bottom, only in shut`);
+    // There is nothing to choose, and what one never sees there isn't there for a step either.
+    const names = ["Gate.Top.shut", "Gate.Top.Name", "Gate.Top.Closed", "Gate.Top.Closed.asked"];
+    expect(names.map((name) => boxNamed(own, name))).toEqual([
+      ...[undefined, undefined, { path: "Gate.Top.Closed" }],
+      { path: "Gate.Top.Closed", is: "asked" },
+    ]);
+    const step = walkOn(own, [
+      { says: "Two pages.", looks: [""] },
+      { says: "Closed.", shows: ["Gate.Top.Closed"] },
+      { says: "Come again.", looks: ["Gate.Top.Closed.Ask"] },
+      { says: "No key.", looks: ["Gate.Top.Key"] },
+      { says: "At home.", looks: ["Home.Top.Closed"] },
+    ]);
+    expect([step(2).news, step(2).states.size]).toEqual([["Gate.Top.Closed"], 0]);
+    expect(isLater(step(1).later, "Gate.Top.Closed")).toBe(true);
+    expect([...step(3).states]).toEqual([["Bar.Closed", { is: "asked" }]]);
+    expect([step(4).states.size, step(4).over]).toEqual([0, "Gate.Top.Key"]);
+    expect([...step(5).states]).toEqual([["Bar", { is: "shut" }]]);
+  });
 });

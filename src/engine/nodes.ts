@@ -1,9 +1,21 @@
 // The boxes of a screen, or of one row, before they stand in line: which of them is in which one, what lies over what, and
 // what stands at another box. page.ts makes its list of them.
-import { find, insideOf, join, partOf, whole } from "#bones/address";
+import { find, join, partOf, whole } from "#bones/address";
 import type { Needed } from "#bones/needs";
 import type { Way } from "#bones/place";
-import type { Box, Entry, Near, Side, Tree } from "#bones/tree";
+import { asIn, hasIn, type Inner, insideAs } from "#bones/shown-as";
+import {
+  asOf,
+  type Box,
+  type Entry,
+  isFilled,
+  isMistake,
+  isUsed,
+  type Near,
+  type Side,
+  type Tree,
+  WRONG,
+} from "#bones/tree";
 import type { Below } from "#engine/table";
 
 /** A box while the list is made. */
@@ -11,6 +23,12 @@ export interface Node {
   readonly box: Box;
   /** The same with all that it has from the part that it repeats. */
   whole: Box;
+  /** The states that count in there, whatever code says. */
+  readonly as: readonly string[];
+  /** The drawing has it only in these states, and here all of them always hold. */
+  readonly always: readonly string[] | undefined;
+  /** It's a field, and something is always wrong with it here. */
+  isWrong: boolean;
   readonly needed: Needed | undefined;
   readonly scope: number;
   /** The one it's written in. */
@@ -42,8 +60,14 @@ export interface Read {
   /** Whatever stands at another box. A menu at a box in another menu comes after that one. */
   readonly standing: readonly Node[];
 }
-export function read(tree: Tree, first: Box, code: Needed | undefined): Read {
-  const { nodes, objects } = written(tree, first, code);
+/** `as` says which states count around the first box: it can be a row in a part that one always sees in one of them. */
+export function read(
+  tree: Tree,
+  first: Box,
+  code: Needed | undefined,
+  as: readonly string[] = [],
+): Read {
+  const { nodes, objects } = written(tree, first, code, as);
   const [root, ...others] = nodes;
   const tops = others.filter((node) => node.whole.over !== undefined);
   for (const node of tops) {
@@ -76,7 +100,10 @@ function aim(tree: Tree, nodes: readonly Node[], node: Node): void {
   const { for: address } = node.whole;
   const found = address === undefined ? undefined : nodeAt(tree, nodes, node, address);
   if (found?.names.length === 0 && !isList(found.node)) {
-    node.field = found.node;
+    const { node: field } = found;
+    node.field = field;
+    // Where a page always shows a form like that, it's wrong as soon as a text in there can say what.
+    field.isWrong ||= isMistake(node.whole) && field.as.includes(WRONG);
   }
 }
 /**
@@ -85,19 +112,26 @@ function aim(tree: Tree, nodes: readonly Node[], node: Node): void {
  */
 const MOST = 20_000;
 /** The boxes in the order in which they're written, and which of them have an object of their own. */
-function written(tree: Tree, first: Box, code: Needed | undefined): Omit<Read, "standing"> {
-  const root: Node = { ...fresh(tree, first), needed: code, scope: 0 };
+function written(
+  tree: Tree,
+  first: Box,
+  code: Needed | undefined,
+  around: readonly string[],
+): Omit<Read, "standing"> {
+  const all = whole(tree, first);
+  const start = { box: first, whole: all, as: asIn(all, around), always: undefined };
+  const root: Node = { ...fresh(start), needed: code, scope: 0 };
   const nodes: [Node, ...Node[]] = [root];
   const objects = [{ up: -1, key: "", node: root }];
   const walk = (node: Node, known: readonly Needed[]): void => {
-    for (const box of insideOf(tree, node.box)) {
+    for (const one of insideAs(tree, node.box, node.as).all) {
       if (nodes.length >= MOST) {
         return;
       }
-      const needed = known.find(({ entry }) => entry.box === box);
+      const needed = known.find(({ entry }) => entry.box === one.box);
       const isOwn = needed?.group === "part" || needed?.group === "on top";
       const scope = isOwn ? objects.length : node.scope;
-      const kid: Node = { ...fresh(tree, box), needed, scope, within: node };
+      const kid: Node = { ...fresh(one), needed, scope, within: node };
       nodes.push(kid);
       if (isOwn) {
         objects.push({ up: node.scope, key: needed.key, node: kid });
@@ -115,16 +149,23 @@ function written(tree: Tree, first: Box, code: Needed | undefined): Omit<Read, "
 }
 /** Whether code gives it rows. */
 export const isList = ({ needed }: Node): boolean => needed?.group === "rows";
-const fresh = (
-  tree: Tree,
-  box: Box,
-): Pick<Node, "box" | "whole" | "inside" | "over" | "beside" | "at"> => ({
-  ...{ box, whole: whole(tree, box) },
+const fresh = (one: Inner): Omit<Node, "needed" | "scope"> => ({
+  ...one,
+  isWrong: isFilled(one.whole.kind) && asOf(one.whole).includes(WRONG),
   inside: [],
   over: [],
   beside: [],
   at: -1,
 });
+
+// --- what somebody can do in there
+
+/** Whether somebody can use a box, or something that one sees in it. A button can be a part from elsewhere. */
+export const canBeUsed = (tree: Tree, node: Node): boolean =>
+  hasIn(tree, node, ({ kind }) => isUsed(kind));
+/** Such as pressing a button. And code can let somebody press each row of a list. */
+export const hasSomethingToDo = (tree: Tree, menu: Node): boolean =>
+  hasIn(tree, menu, ({ kind, many }) => isUsed(kind) || (many === true && kind === undefined));
 
 // --- which box an address means here
 

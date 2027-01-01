@@ -3,6 +3,7 @@ import { now } from "#board/follow";
 import type { Change } from "#bones/act";
 import { entryAt, nameIn } from "#bones/address";
 import { change } from "#bones/change";
+import { forNobody, withoutState } from "#bones/fields";
 import { type Box, type Facts, isSame, type Tree } from "#bones/tree";
 
 export class Work {
@@ -32,6 +33,25 @@ export class Work {
     if (Object.keys(facts).length + not.length > 0) {
       this.do({ do: "set", box, facts, ...(not.length > 0 && { not }) });
     }
+  }
+  /** From now on, this text is for no field. */
+  untie(path: string): void {
+    this.state(path, forNobody(this.boxAt(path)).onlyIn, ["for"]);
+  }
+  /** From now on, a box is there in every state of the one around it. */
+  always(path: string): void {
+    this.state(path, withoutState(this.boxAt(path)).onlyIn);
+  }
+  /** A box says only this about its states, and nothing of these facts any more. */
+  private state(
+    path: string,
+    onlyIn: Facts["onlyIn"],
+    not: readonly (keyof Facts)[] = [],
+  ): void {
+    const { onlyIn: before } = this.boxAt(path);
+    const isElse = onlyIn !== undefined && !isSame(onlyIn, before);
+    const isGone = onlyIn === undefined && before !== undefined;
+    this.set(path, isElse ? { onlyIn } : {}, isGone ? [...not, "onlyIn"] : not);
   }
   /** Does it if it can be done and all is right after that. Otherwise, nothing has happened. */
   tryIf(one: Change, isRight: () => boolean): boolean {

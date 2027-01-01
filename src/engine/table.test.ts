@@ -10,6 +10,7 @@ import {
   each,
   field,
   row,
+  same,
   screen,
   table,
   text,
@@ -352,6 +353,28 @@ describe("what a table is", () => {
     const all = Array.from({ length: 60 }, () => ADA);
     const { part } = lay({ Line: row.rest({ Runs }) }, { values: runs(...all) });
     expect([part.h[atOf(part, "Runs")], heights(part, "Heads")]).toEqual([800, [0, 200]]);
+  });
+
+  it("goes by what one sees of it on a page that always shows it in one state", () => {
+    const Body = column({
+      Wide: row.many.onlyIn("many")(cells),
+      Heads: row.onlyIn("few")(heads),
+      Run: row.many.onlyIn("few")(cells),
+      Foot: row.onlyIn("many")({ More: text("More") }),
+    });
+    const Runs = table.rest.scrolls({ Body });
+    const all = { Few: { Run: (runs(ADA, GRACE) as { Run: unknown }).Run } };
+    const page = layPage(
+      drawing({ Home: screen({ Few: same("Runs").as("few") }), Runs }),
+      ...["Home", PHONE, { skin: BARE, values: all }],
+    );
+    const few = page.find("Few");
+    expect([few.table?.rows.map(({ isHead }) => isHead), few.scrolls]).toEqual([
+      ...[[true, false], true],
+    ]);
+    // So its head stays where it is, and only what is below that scrolls.
+    const below = page.part.list.cells.filter(({ isBelow }) => isBelow);
+    expect(below.map(({ up }) => page.part.list.cells[up]?.box.name)).toEqual(["Body"]);
   });
 
   it("lets a row stand in a column of any other box, which is no table then", () => {

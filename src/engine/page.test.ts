@@ -153,6 +153,30 @@ it("counts a button that is used again, for a dialog and for a row that one can 
   expect([cell(page, "Ask").isDialog, cell(page, "Said").isDialog]).toEqual([true, false]);
   expect(cell(page, "Chat").rows?.cells[0]?.holdsUsed).toBe(true);
 });
+it("only counts what one can see there when a page always shows a part in one state", () => {
+  const tree = drawing({
+    Phone: screen({
+      Ask: same("Sure").as("asking").over("Phone").at("middle"),
+      Said: same("Sure").as("done").over("Phone").at("middle"),
+      Row: same("Sure").as("done").many,
+      More: button("More"),
+      Menu: same("Sure").as("asking").over("Phone").below("More"),
+      Note: same("Sure").as("done").over("Phone").above("More"),
+    }),
+    Sure: column({
+      Yes: button("Yes").onlyIn("asking"),
+      Answer: column.onlyIn("done")({ Words: text("Yes.") }),
+    }),
+  });
+  const page = pageOf(tree, "Phone");
+  expect(["Ask", "Said"].map((name) => cell(page, name).isDialog)).toEqual([true, false]);
+  expect(cell(page, "Row").rows?.cells[0]?.holdsUsed).toBe(false);
+  expect(names(cell(page, "Row").rows as Cells)).toEqual(["Row", "Answer", "Words"]);
+  // A button opens what one can press something in, and a few words beside it are no menu.
+  expect(cell(page, "More").menus?.map(({ at }) => page.cells[at ?? -1]?.box.name)).toEqual([
+    "Menu",
+  ]);
+});
 
 const shop = drawing({
   Shop: screen({

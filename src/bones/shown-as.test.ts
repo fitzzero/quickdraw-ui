@@ -1,0 +1,222 @@
+// A part that one always sees in the same state: what one writes for that, and what is there then.
+import { describe, expect, it } from "vitest";
+import { find } from "#bones/address";
+import { change } from "#bones/lines";
+import { needs } from "#bones/needs";
+import { resolve } from "#bones/resolve";
+import { insideAs, isSeenOn, statesWithin, writtenIn } from "#bones/shown-as";
+import { readText, writeText } from "#bones/text";
+import type { Tree } from "#bones/tree";
+
+const TEXT = `Home: screen, 1280 x 800, row
+  Side: same as Side
+  Main: rest
+    "Hello": title
+
+Welcome: screen, 1280 x 800, row
+  Side: same as Side, as signed out, 280 wide
+  Main: rest
+    Start: button "Begin"
+Side: 280 x 700
+  Menu: rest
+    List: only in filled
+      Bed: link, many
+    Hint: text "No beds yet.", only in empty
+  You: row
+    Me: button, only in signed in
+    Sign in: link, only in signed out
+    Card: same as Card
+Card: row
+  Name: text, only in signed in
+  Who: text "Nobody", only in signed out
+`;
+const { tree: TREE, wrong } = readText(TEXT);
+const keysOf = (tree: Tree, page: string): readonly string[] => {
+  const all: string[] = [];
+  const walk = (one: ReturnType<typeof needs>, before: string): void => {
+    for (const kid of one.inside) {
+      all.push(`${before}${kid.key}${kid.states.length > 0 ? ` (${kid.states.join(", ")})` : ""}`);
+      walk(kid, `${before}${kid.key}/`);
+    }
+  };
+  walk(needs(tree, page), "");
+  return all;
+};
+
+describe("a part that one always sees in one state", () => {
+  it("is written and read the same way", () => {
+    expect(wrong).toEqual([]);
+    expect(writeText(TREE)).toBe(TEXT);
+    const two = TEXT.replace("as signed out", "as signed out, as empty");
+    expect(readText(two).tree.boxes[1]?.inside?.[0]?.as).toEqual(["signed out", "empty"]);
+    expect(writeText(readText(two).tree)).toBe(two);
+    // The usual look needs no word.
+    const usual = TEXT.replace("as signed out", "as usual");
+    expect(readText(usual).tree.boxes[1]?.inside?.[0]).toEqual({
+      ...{ name: "Side", same: "Side", wide: 280 },
+    });
+  });
+  it("knows all states in there, also those of the parts that it shows", () => {
+    expect([...statesWithin(TREE, TREE.boxes[2] as never)]).toEqual([
+      ...["filled", "empty", "signed in", "signed out"],
+    ]);
+  });
+  it("needs nothing from code that isn't there then, and no word for the state", () => {
+    expect(keysOf(TREE, "Home")).toEqual([
+      ...["Side", "Side/Menu (filled, empty)", "Side/Bed", "Side/You (signed in, signed out)"],
+      ...["Side/Me", "Side/Sign in", "Side/Card (signed in, signed out)", "Side/Card/Name"],
+    ]);
+    expect(keysOf(TREE, "Welcome")).toEqual([
+      ...["Side", "Side/Menu (filled, empty)", "Side/Bed", "Side/Sign in", "Start"],
+    ]);
+  });
+  it("says what is wrong with it", () => {
+    const say = (line: string): readonly string[] =>
+      readText(TEXT.replace("Side: same as Side, as signed out, 280 wide", line)).wrong.map(
+        ({ line: at, what }) => `${at}: ${what}`,
+      );
+    expect(say("Side: same as Side, as signed ou")).toEqual([
+      '7: nothing in "Side" is only in "signed ou". Did you mean "signed out"?',
+    ]);
+    expect(say("Side: 280 wide, as signed out")).toEqual([
+      "7: `as signed out` is left out: only a part used again can say how one sees it, like same as Sidebar, as signed out",
+    ]);
+  });
+  it("changes with one line, and says what nobody has drawn yet", () => {
+    const after = (line: string): readonly [string | undefined, readonly string[]] => {
+      const { tree, wrong: said } = change(TREE, line);
+      return [
+        writeText(tree).split("\n")[line.includes("Home") ? 1 : 6]?.trim(),
+        said.map(({ what }) => what),
+      ];
+    };
+    expect(after("set Home.Side: as signed out")).toEqual([
+      ...["Side: same as Side, as signed out", []],
+    ]);
+    expect(after("set Welcome.Side: as empty, as signed in")).toEqual([
+      ...["Side: same as Side, as empty, as signed in, 280 wide", []],
+    ]);
+    for (const line of ["not as signed out", "not as", "as usual"]) {
+      expect(after(`set Welcome.Side: ${line}`)).toEqual(["Side: same as Side, 280 wide", []]);
+    }
+    expect(after("set Welcome.Side: as signed ou, 300 wide")).toEqual([
+      "Side: same as Side, as signed ou, 300 wide",
+      ['nothing in "Side" is only in "signed ou". Did you mean "signed out"?'],
+    ]);
+    // Another part can know that state as well, or not.
+    expect(after("set Welcome.Side: same as Card")[0]).toBe(
+      "Side: same as Card, as signed out, 280 wide",
+    );
+    expect(after("set Welcome.Side: same as Menu")[0]).toBe("Side: same as Side.Menu, 280 wide");
+    expect(after("set Welcome.Side: button")[0]).toBe("Side: button, 280 wide");
+  });
+});
+
+describe("a part in two states at once", () => {
+  const { tree } = readText(`Page: screen
+  List: same as List
+List
+  Gray: text, only in loading
+  Slow: text "The server is slow", only in loading, only in slow
+  Row: link, many, only in filled
+  Stop: button, only in filled, only in slow
+  Heading: title`);
+  const seen = (...as: readonly string[]): readonly string[] =>
+    insideAs(tree, find(tree, "List").box, as).all.map(({ box }) => box.name);
+  it("only has what needs no other one, as long as that is enough", () => {
+    expect(seen("loading")).toEqual(["Gray", "Heading"]);
+    expect(seen("loading", "slow")).toEqual(["Gray", "Slow", "Heading"]);
+    expect(seen("slow", "filled")).toEqual(["Row", "Stop", "Heading"]);
+  });
+  it("brings along what a state takes that nothing needs alone", () => {
+    // So all that knows it is there, as the words for a state on a board do.
+    expect(seen("slow")).toEqual(["Gray", "Slow", "Row", "Stop", "Heading"]);
+  });
+  it("is as usual when nobody has drawn any of them", () => {
+    expect(seen("failed")).toEqual(["Gray", "Slow", "Row", "Stop", "Heading"]);
+    expect(insideAs(tree, find(tree, "List").box, ["failed"]).now).toEqual([]);
+    // One that somebody has drawn counts all the same.
+    expect(seen("failed", "loading")).toEqual(["Gray", "Heading"]);
+  });
+});
+
+describe("a box in such a part", () => {
+  it("is found where one sees it on that page, and isn't there where one never does", () => {
+    expect(writtenIn(TREE, "Home.Side.You.Me")).toBe("Side.You.Me");
+    expect(writtenIn(TREE, "Welcome.Side.You.Me")).toBeUndefined();
+    expect(writtenIn(TREE, "Welcome.Side.You.Card.Who")).toBe("Card.Who");
+    expect(writtenIn(TREE, "Welcome.Side.You.Card.Name")).toBeUndefined();
+    const on = (page: string, path: string): boolean => isSeenOn(TREE, find(TREE, page).box, path);
+    expect([on("Home", "Side.You.Me"), on("Welcome", "Side.You.Me")]).toEqual([true, false]);
+    expect([on("Home", "Card.Who"), on("Welcome", "Card.Who")]).toEqual([true, true]);
+  });
+});
+
+describe("what nobody has drawn yet", () => {
+  const hints = (text: string): readonly unknown[] =>
+    readText(text).wrong.map(({ line, isHint }) => [line, isHint]);
+  it("is only a hint, so it stays in the drawing and counts as soon as somebody draws it", () => {
+    const text = TEXT.replace("as signed out", "as gone");
+    expect(hints(text)).toEqual([[7, true]]);
+    const { tree } = readText(text);
+    expect(writeText(tree)).toBe(text);
+    expect(keysOf(tree, "Welcome")).toContain("Side/You (signed in, signed out)");
+    const { tree: drawn, wrong: none } = change(tree, "add Side.You.Bye: text, only in gone");
+    expect(none).toEqual([]);
+    expect(keysOf(drawn, "Welcome")).not.toContain("Side/You (signed in, signed out)");
+    expect(readText(writeText(drawn)).wrong).toEqual([]);
+  });
+  it("is said once all lines are done, by the line that has said it last", () => {
+    const say = (...lines: readonly string[]): readonly string[] =>
+      change(TREE, lines.join("\n")).wrong.map(({ line, what }) => `${line}: ${what}`);
+    const set = "set Home.Side: as gone";
+    expect(say(set)).toEqual(['1: nothing in "Side" is only in "gone"']);
+    expect(say(set, "add Side.You.Bye: text, only in gone")).toEqual([]);
+    expect(say(set, "set Home.Side: as usual")).toEqual([]);
+    expect(say("rename Side: Bar", set)).toEqual(['2: nothing in "Bar" is only in "gone"']);
+    expect(say(set, "rename Home: Start")).toEqual(['1: nothing in "Side" is only in "gone"']);
+    expect(
+      say("add Home.Row: row", "  Left: same as Side, as gone", "  Right: same as Card"),
+    ).toEqual(['2: nothing in "Side" is only in "gone"']);
+  });
+  it("goes along with a part that isn't there at all, and so does any other state", () => {
+    const { tree, wrong: said } = readText("Home: screen\n  Side: same as Nope, as signed out");
+    expect(said).toEqual([
+      { line: 2, what: '`same as Nope, as signed out` is left out: no box is called "Nope"' },
+    ]);
+    expect(tree.boxes[0]?.inside).toEqual([{ name: "Side" }]);
+  });
+  it("is never something that could be wrong with a field", () => {
+    const form = `Home: screen
+  Form: same as Form, as wrong
+  Mail: same as Mail, as wrong
+  Side: same as Side, as wrong
+Form
+  Name: field
+  Mistake: text "Too short", for Name, only in wrong
+Mail: field
+Side
+  Go: button`;
+    expect(readText(form).wrong.map(({ what }) => what)).toEqual([
+      'nothing in "Side" is only in "wrong"',
+    ]);
+  });
+});
+
+it("can't be called usual, because that takes a state away", () => {
+  const home = { name: "Home", inside: [{ name: "Side", same: "Side", as: "usual" }] };
+  const { tree, wrong: said } = resolve({ boxes: [home, { name: "Side" }], arrows: [] });
+  expect(said).toEqual([
+    {
+      box: "Home.Side",
+      what: "`as usual` takes a state away again, so none can be called that here",
+    },
+  ]);
+  expect(tree.boxes[0]?.inside).toEqual([{ name: "Side", same: "Side" }]);
+});
+it("is never what somebody meant with another slip", () => {
+  const guessFor = (said: string): string | undefined =>
+    /Did you mean `(.+)`/.exec(readText(`Home: ${said}`).wrong[0]?.what ?? "")?.[1];
+  expect(["a button", "a field", "a slider"].map(guessFor)).toEqual(["button", "field", "slider"]);
+  expect(["was open", "is text", "at button"].map(guessFor)).toEqual(Array(3).fill(undefined));
+});

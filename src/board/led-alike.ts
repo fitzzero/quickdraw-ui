@@ -1,6 +1,7 @@
 // Whether a press in one box leads to the same as in another one, so that both of them can show the same part.
-import { isIn, repeatedOn, whole } from "#bones/address";
+import { isIn, whole } from "#bones/address";
 import { isClosing, type IsOn, type Lead, leadOn } from "#bones/leads";
+import { seenOn } from "#bones/shown-as";
 import { entries, type Tree } from "#bones/tree";
 import { standsBeside, wayTo } from "#engine/nodes";
 
@@ -48,14 +49,11 @@ const isSameLed = (now: Led, then: Led | undefined): boolean =>
 
 /** What one sees on which page of a drawing. */
 class Pages {
-  private readonly all: readonly { readonly page: string; readonly shows: readonly string[] }[];
+  private readonly all: readonly (readonly [page: string, shows: (path: string) => boolean])[];
   /** Everything that stands at a button, such as its menu. */
   private readonly menus: readonly (readonly [button: string, menu: string])[];
   constructor(tree: Tree) {
-    this.all = tree.boxes.map((page) => ({
-      page: page.name,
-      shows: [page.name, ...repeatedOn(tree, page).map(({ path }) => path)],
-    }));
+    this.all = tree.boxes.map((page) => [page.name, seenOn(tree, page)]);
     this.menus = entries(tree).flatMap(({ path, box }) => {
       const menu = whole(tree, box);
       const near = standsBeside(menu) && menu.onlyIn === undefined ? (menu.near ?? []) : [];
@@ -64,9 +62,7 @@ class Pages {
   }
   /** The names of those that show the box at this address. */
   with(path: string): readonly string[] {
-    return this.all.flatMap(({ page, shows }) =>
-      shows.some((one) => isIn(path, one)) ? [page] : [],
-    );
+    return this.all.flatMap(([page, shows]) => (shows(path) ? [page] : []));
   }
   menuAt(button: string, page: string): string | undefined {
     const all = this.menus.flatMap(([at, menu]) =>

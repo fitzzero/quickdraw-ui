@@ -20,6 +20,7 @@ const ALL = `All: screen, 390 x 700
   Where: field "Where to?"
   More: link "More about it"
   Ask: button "Ask"
+  You: same as You, as signed out
   Plan: picture, 30 high
   List: rest, scrolls
     Row: row, 60 high, many
@@ -29,6 +30,10 @@ const ALL = `All: screen, 390 x 700
     Really: title "Really?"
     Sign: field "Your name"
     Yes: button "Yes"
+
+You: row, 36 high
+  Name: text "Ben", only in signed in
+  In: link "Sign in", only in signed out
 
 Ask -> Sure: opens
 Yes -> Sure: closes
@@ -97,6 +102,9 @@ async function walk(page: Page): Promise<Looks> {
   const root = page.locator(".qd", { has: page.getByRole("main") });
   // Until the engine draws, a page has colors of its own.
   await expect(root.locator("> canvas")).toBeVisible();
+  // One of its parts is always in the same state, and nobody has to say so here.
+  await expect(root.getByText("Sign in")).toBeVisible();
+  await expect(root.getByText("Ben")).toHaveCount(0);
   const looks: Record<string, readonly Look[]> = {};
   for (const [step, take] of Object.entries(STEPS)) {
     await take(page, root);
