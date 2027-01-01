@@ -299,7 +299,7 @@ interface Sound {
 const Loud = ({ loud }: Sound, set: Setter<Sound>) => ({
   value: loud,
   ...{ least: 0, most: 100, step: 5 },
-  onChoose: (next: number) => set(() => ({ loud: next, pulled: null })),
+  onChoose: (next: number) => set(() => ({ loud: next })),
   onMove: (next: number | null) => set(() => ({ pulled: next })),
 });
 const HowLoud = ({ loud, pulled }: Sound): string => `${pulled ?? loud} %`;
@@ -307,7 +307,8 @@ const HowLoud = ({ loud, pulled }: Sound): string => `${pulled ?? loud} %`;
 
 - **`onChoose` gets the number once somebody lets go of the knob,** and never one of those on the way there. So your server hears of a single one. It also gets the one of a press on the line, and of each key. With the arrow keys, that can be several right after each other, so an app that asks a server each time waits a moment first.
 - **`onMove` can stay away.** It gets each number that the knob comes across while somebody pulls it, for a text beside it, or for a song that gets louder at once. None of them is chosen yet.
-- **When nothing comes of a pull, `onMove` gets `null`,** also when there was no number before. Somebody has taken it back with Escape, has brought the knob back to where it was, or only wanted to scroll the page with their finger. Or your code has turned the slider off meanwhile. So each pull that `onMove` has told you about ends with a number for `onChoose` or with this `null`, and never with both. Forget in both of them where the knob was, as above, or the text beside it goes on saying an old number.
+- **Once a pull is over, `onMove` gets `null`,** whatever has come of it. After a choice, `onChoose` comes first. So your code has the number by then, and the text beside the slider never goes back to the old one in between. When nobody has chosen anything, only the `null` comes, also when there was no number before: somebody has taken it back with Escape, has brought the knob back to where it was, or only wanted to scroll the page with their finger. Or your code has turned the slider off meanwhile. So `onMove` alone keeps where the knob is, as above, and `onChoose` has nothing to forget.
+- **`value` and `onChoose` can also come from somewhere else,** such as from `editsOf` of [quickdraw-core](https://github.com/fitzzero/quickdraw). Then you only add `onMove`: `{ ...its.choice("loud"), onMove: (next) => set(() => ({ pulled: next })) }`.
 - **Without `least`, `most` and `step`, it goes from 0 to 100, one by one.** Steps count from `least`. So from 0 to 10 in steps of 3, the last number is 9. On [schema.org](https://schema.org/PropertyValueSpecification), the three are called `minValue`, `maxValue` and `stepValue`.
 - **While somebody holds the knob, it stays in their hand,** whatever code gives meanwhile. After that, one sees what code says.
 - **`called` and `says` are both a name** for whoever can't see it, because nobody sees any words on a slider. With a label, it needs none.

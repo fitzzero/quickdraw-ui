@@ -3,7 +3,7 @@
 // they know whether the finger only scrolls the page, and none says anything about a press on the middle of a slider without a number.
 //
 // While somebody pulls the knob, it belongs to them, and code only hears where it goes. Once they let go, code gets the number, and from
-// then on, one sees what code says. And when nothing comes of it, code hears that as well.
+// then on, one sees what code says. Last of all, code hears that the pull is over, also when nothing has come of it.
 import type { Dresser } from "#engine/flesh";
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
@@ -81,7 +81,7 @@ interface Held {
   tap?: number | undefined;
   /** Where the knob is by now, if it has gone anywhere. */
   now?: number;
-  /** Who has heard last where it went. They also have to hear it when nothing comes of that. */
+  /** Who has heard last where it went. They also have to hear once that is over. */
   told?: Given["onMove"];
 }
 /** With these, a browser moves the knob. */
@@ -222,17 +222,21 @@ class Sliders {
     this.done.add(range);
     unheard.delete(range);
     this.forget();
-    // Whoever comes back to where they have begun has chosen nothing, unless code says something else by now.
-    if (isPulled && now !== undefined && (now !== from || now !== this.givenTo(range)?.value)) {
-      this.tell(range, now);
-    } else {
-      this.settle(range);
+    try {
+      // Whoever comes back to where they have begun has chosen nothing, unless code says something else by now.
+      if (isPulled && now !== undefined && (now !== from || now !== this.givenTo(range)?.value)) {
+        this.tell(range, now);
+      } else {
+        this.settle(range);
+      }
+    } finally {
+      // Also when code has failed at its choice, or it would go on saying where the knob was.
       this.end(held);
     }
   }
   /**
-   * Nobody pulls it any more, and nothing has come of it. Code that has heard where the knob went hears that as well, or it would go on
-   * saying a number that nobody has chosen. So each pull that it has heard of ends with a choice or with this, and never with both.
+   * Nobody pulls it any more. Code that has heard where the knob went hears that as well, or it would go on saying that number. So each
+   * pull that it has heard of ends with this. After a choice, code has that by now, so it never says the number from before in between.
    */
   private end(held: Held | undefined): void {
     if (held?.told && !this.isPulled(held)) {

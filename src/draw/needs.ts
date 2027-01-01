@@ -121,8 +121,8 @@ export interface Slider extends Called, Faulty {
    */
   readonly onChoose: ((value: number) => void) | null;
   /**
-   * Where the knob is while somebody pulls it, such as for words that say it. None of these numbers is chosen yet. Once somebody has chosen
-   * one, `onChoose` gets that. And when nothing comes of it, this gets `null`, such as after Escape.
+   * Where the knob is while somebody pulls it, such as for words that say it. None of these numbers is chosen yet. Once the pull is over,
+   * this gets `null`, whatever has come of it. When somebody has chosen a number, `onChoose` gets that first.
    */
   readonly onMove?: ((value: number | null) => void) | undefined;
   /** The number at the left end. Without it, that's 0. */

@@ -30,7 +30,7 @@ always("while somebody pulls the knob, code only hears where it is", async (page
   await page.mouse.move(399, 590, { steps: 3 });
   expect((await heard(page)).at(-1)).toBe("moved 100");
   await page.mouse.up();
-  expect(await heard(page)).toEqual(["loud 100"]);
+  expect(await heard(page)).toEqual(["loud 100", "over at 100"]);
   await expectKnob(loud, "1", "100");
   await says(page, "100 %");
   expect(await said(page)).toEqual([]);
@@ -43,7 +43,7 @@ always("a press on the line is enough, and one on the knob changes nothing", asy
   expect(await heard(page)).toEqual([]);
   await pull(page, loud, 0.71);
   await page.mouse.up();
-  expect(await heard(page)).toEqual(["moved 70", "loud 70"]);
+  expect(await heard(page)).toEqual(["moved 70", "loud 70", "over at 70"]);
   await expectKnob(loud, "0.7", "70");
   // Whoever comes back to where they have begun has chosen nothing.
   await pull(page, loud, 0.7, 0.8, 0.7);
@@ -65,7 +65,7 @@ always("without a number there's no knob, until a press or a key brings it", asy
   // For a browser, that's where its own knob stands already. So it would say nothing.
   await pull(page, speed, 0.5);
   await page.mouse.up();
-  expect(await heard(page)).toEqual(["speed at 50", "speed 50"]);
+  expect(await heard(page)).toEqual(["speed at 50", "speed 50", "speed over at 50"]);
   await expectKnob(speed, "0.5", "50");
   for (const [key, number] of [
     ["ArrowRight", 51],
@@ -138,7 +138,7 @@ always("a key right after a hand counts, however busy the browser is", async (pa
     },
     { clientX: x, clientY: y },
   );
-  expect(await heard(page)).toEqual(["moved 60", "loud 60", "loud 65"]);
+  expect(await heard(page)).toEqual(["moved 60", "loud 60", "over at 60", "loud 65"]);
   await expectKnob(loud, "0.65", "65");
   // And so does the next hand. What the browser says about that one, it still counts by whole pixels.
   await loud.evaluate(
@@ -154,7 +154,7 @@ always("a key right after a hand counts, however busy the browser is", async (pa
   );
   await expectKnob(loud, "0.6", "60");
   await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 })));
-  expect(await heard(page)).toEqual(["moved 60", "loud 60"]);
+  expect(await heard(page)).toEqual(["moved 60", "loud 60", "over at 60"]);
   await expectKnob(loud, "0.6", "60");
 });
 
@@ -215,7 +215,7 @@ always("whoever doesn't take it over goes on showing what code says", async (pag
   await pull(page, loud, 0.3, 0.6);
   await expectKnob(loud, "0.6", "60");
   await page.mouse.up();
-  expect((await heard(page)).at(-1)).toBe("loud 60");
+  expect((await heard(page)).slice(-2)).toEqual(["loud 60", "over at 30"]);
   await expectKnob(loud, "0.3", "30");
   await says(page, "30 %");
   await focus(loud);
@@ -227,7 +227,9 @@ always("whoever doesn't take it over goes on showing what code says", async (pag
   await page.mouse.up();
   await focus(speed);
   await page.keyboard.press("ArrowRight");
-  await expect.poll(() => heard(page)).toEqual(["speed at 50", "speed 50", "speed 51"]);
+  await expect
+    .poll(() => heard(page))
+    .toEqual(["speed at 50", "speed 50", "speed over at null", "speed 51"]);
   await nothingFor(page, 100);
   expect(await heard(page)).toEqual([]);
   await expect.poll(() => knobOf(speed)).toBe("none");
@@ -245,7 +247,7 @@ always("what somebody pulls stays in their hand, whatever comes in", async (page
   await moveTo(page, loud, 0.7, 2);
   await expectKnob(loud, "0.7", "70");
   await page.mouse.up();
-  expect((await heard(page)).at(-1)).toBe("loud 70");
+  expect((await heard(page)).slice(-2)).toEqual(["loud 70", "over at 70"]);
   await expectKnob(loud, "0.7", "70");
   // By now, this isn't where code has it any more. So it's a choice, although the knob has never moved.
   await pull(page, loud, 0.7);
@@ -374,6 +376,49 @@ always("code hears when nothing comes of a pull, whatever the reason", async (pa
   expect(await heard(page)).toEqual([]);
 });
 
+always(
+  "code hears after a choice as well that the pull is over, also when that takes the slider away",
+  async (page) => {
+    const loud = slider(page, LOUD);
+    await pull(page, loud, 0.3, 0.6);
+    await page.mouse.up();
+    expect((await heard(page)).slice(-3)).toEqual(["moved 60", "loud 60", "over at 60"]);
+    // It has forgotten where the knob was, so it says whatever comes in later.
+    await set(page, { loud: 20 });
+    await says(page, "20 %");
+    // Nobody can choose any more, right from the choice on.
+    await set(page, { does: "wait" });
+    await pull(page, loud, 0.2, 0.4);
+    await page.mouse.up();
+    expect((await heard(page)).slice(-3)).toEqual(["moved 40", "loud 40", "over at 40"]);
+    await expect(loud).toBeDisabled();
+    // And here, the slider goes away with the choice.
+    await set(page, { does: "close" });
+    await button(page, "Ask").click();
+    const treble = slider(page, "Treble");
+    await pull(page, treble, 0.5, 0.7);
+    await page.mouse.up();
+    await expect(treble).toBeHidden();
+    expect((await heard(page)).slice(-3)).toEqual(["treble at 70", "treble 70", "treble over"]);
+  },
+);
+
+test("a choice that code fails at ends the pull as well, and one sees again what code says", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", ({ message }) => errors.push(message));
+  await runApp(page, "slider-app.ts", [400, 600], false);
+  await set(page, { does: "fail" });
+  const loud = slider(page, LOUD);
+  await pull(page, loud, 0.3, 0.6);
+  await page.mouse.up();
+  expect((await heard(page)).slice(-2)).toEqual(["loud 60", "over at 30"]);
+  await expectKnob(loud, "0.3", "30");
+  await says(page, "30 %");
+  await expect.poll(() => errors).toEqual(["Nobody can store that"]);
+});
+
 always("Escape takes back what somebody pulls, and closes nothing for that", async (page) => {
   await button(page, "Ask").click();
   const treble = slider(page, "Treble");
@@ -392,7 +437,7 @@ always("Escape takes back what somebody pulls, and closes nothing for that", asy
   await page.mouse.move(395, 5, { steps: 3 });
   await page.mouse.up();
   await expect(treble).toBeVisible();
-  expect((await heard(page)).slice(-2)).toEqual(["treble at 100", "treble 100"]);
+  expect((await heard(page)).slice(-3)).toEqual(["treble at 100", "treble 100", "treble over"]);
   await page.keyboard.press("Escape");
   await expect(treble).toBeHidden();
   expect(await heard(page)).toEqual(["closed"]);
@@ -483,7 +528,7 @@ test("one step of the knob is one picture, and between two of them, nothing is",
     await costs(page, () => page.mouse.move(next.x + 3, next.y), { pictures: 0, frames: 0 });
   }
   await costs(page, () => page.mouse.up(), { pictures: 1 });
-  expect((await heard(page)).at(-1)).toBe("loud 55");
+  expect((await heard(page)).slice(-2)).toEqual(["loud 55", "over at 55"]);
 });
 
 test("one never sees what a browser draws of it itself", async ({ page }) => {
