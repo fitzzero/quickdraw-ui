@@ -67,6 +67,8 @@
   },
   "exports": {
     "./draw": "./src/draw/index.ts",
+    "./draw/fill": "./src/draw/fill.ts",
+    "./draw/text": "./src/draw/text.ts",
     "./draw/table": "./src/draw/table.ts",
     "./draw/choice": "./src/draw/choice.ts",
     "./draw/slider": "./src/draw/slider.ts",

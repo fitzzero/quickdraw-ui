@@ -24,7 +24,7 @@ const withoutLater: Plugin = {
 };
 /** Only a server takes this part, so nobody downloads it. */
 const SERVERS = "./node";
-/** What a single word brings along. `draw` has all of these already, and docs/speed.md says what each of them adds to a page. */
+/** Each part of `draw` with a door of its own. `draw` has all of these already, and docs/speed.md says what a single word adds to a page. */
 const WORDS = "./draw/";
 const SMALL = "demo/dinner";
 /** What a page of quickdraw-starter takes, with a look whose things one can press. */

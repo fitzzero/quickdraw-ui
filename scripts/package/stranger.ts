@@ -47,10 +47,20 @@ export async function tryPackage(folder: string): Promise<Tried> {
     const all = (resolveDir: string): BuildOptions => ({
       stdin: { contents: every(parts.filter(isForPages)), loader: "ts", resolveDir },
     });
+    // A page that only fills its drawing at first, and draws with words later.
+    const filled = (resolveDir: string): BuildOptions => ({
+      stdin: {
+        contents: `
+          export { each, fill } from "${name}/draw/fill";
+          export const later = () => import("./drawing");`,
+        ...{ loader: "ts", resolveDir },
+      },
+    });
     const small = (at: string): BuildOptions => ({ entryPoints: [join(at, "main.ts")] });
     const [app] = await Promise.all([
       compare("the README's app", small(home), small("demo/dinner")),
       compare("an app with every part", all(home), all(".")),
+      compare("a page that only fills its drawing", filled(home), filled("demo/dinner")),
       readAll(home),
       tryProgram(home, name),
     ]);

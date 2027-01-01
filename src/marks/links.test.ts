@@ -16,6 +16,7 @@ import {
   title,
   words,
 } from "#draw/index";
+import { link as linkInText } from "#draw/text";
 import type { Linked } from "#engine/linked";
 import { newPart, take } from "#engine/given";
 import type { OwnWords, Words } from "#engine/marks";
@@ -49,6 +50,17 @@ it("is a link with an address, and all of its words are one", () => {
   expect(htmlOf(words(link(bold("all"), "/")))).toBe('<a href="/"><b>all</b></a>');
   expect(own(words("Nothing leads ", bold("anywhere"))).hasLinks).toBe(false);
 });
+
+it.each([["/plans/7"], ["javascript:alert(1)"], [nothing], [null]])(
+  "is the same link from `/draw/text`, which has no words of a drawing: %s",
+  (to) => {
+    const [one, other] = [link, linkInText].map((from) => {
+      const { html, stretches } = own(words("See ", from("it", to)));
+      return { html, stretches, presses: pressesIn(stretches) };
+    });
+    expect(other).toEqual(one);
+  },
+);
 
 it("calls a function in the place of an address, and says that one can press it", () => {
   const [undo, tell] = [vi.fn(nothing), vi.fn(nothing)];

@@ -22,6 +22,7 @@ import {
   words,
 } from "#draw/index";
 import { watcher } from "#engine/checks";
+import { bringChoices, choiceKit } from "#engine/choice-kit";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
 import { List } from "#engine/list";
 import { prepare } from "#engine/page";
@@ -450,6 +451,20 @@ it("names a slider when nobody has brought along what it needs", () => {
     ]);
   } finally {
     bringSliders({ numbers });
+  }
+});
+
+it("names a choice when nobody has brought along what it needs", () => {
+  const { options } = choiceKit();
+  bringChoices({ options: undefined });
+  try {
+    expect(saidOf(RIGHT)).toEqual([
+      expect.stringContaining(
+        "Dinner.Size: nobody can choose anything there, because nobody has brought along what a choice needs. Write its drawing with `writeData` from `@fitzzero/quickdraw-ui/code`, or call `bringChoices()` from `@fitzzero/quickdraw-ui/draw/choice` first",
+      ),
+    ]);
+  } finally {
+    bringChoices({ options });
   }
 });
 
