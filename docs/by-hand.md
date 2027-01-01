@@ -34,7 +34,7 @@ With Shift you take several pages, sentences or boxes one after another, or you 
 
 "Make a part", in the menu of a right click and at the left, takes a box out of its page. From then on it lies on the board itself, under "Parts" below all pages, and its page shows it from there. Nothing looks any different, and what you change in the part, every page shows.
 
-- **When other pages have the same box, the board says so.** One more press lets them show the part, too. The same means the same content, and a press in there leads to the same. Each page keeps its own name, size and place for it.
+- **When other pages have the same box, the board says so.** One more press lets them show the part, too. The same means the same content, and a press in there leads to the same. A box stays as it is when any press, on any page, would lead elsewhere after that. Each page keeps its own name, size and place for it.
 - **A small sign at its corner says that a box shows a part.** A press on that leads there. At the left, the part says on how many pages it is, and each press shows the next one.
 - **A part is as large as on the first page that shows it,** until you pull its edge. Then all pages have that size, unless they say another one.
 
