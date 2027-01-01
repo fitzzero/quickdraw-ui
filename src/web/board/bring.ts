@@ -13,29 +13,51 @@ import type { Surface } from "#web/board/surface";
 /** So many milliseconds of a picture may go by with looking for a place. */
 const LONG = 3.5;
 
-class Bring extends Hanging {
+/** What is known about the page below the hand. */
+interface Known {
+  readonly laid: Laid;
+  readonly bringing: Bringing;
+  /** Where it landed there. One goes on seeing that as long as the board looks for another place. */
+  last?: Reading | undefined;
+}
+export class Bring extends Hanging {
   /** It's a new one, so nobody has to wait for anything meanwhile. */
   protected readonly box = undefined;
   private taken: Taken;
-  /** What is known about the page below the hand. */
-  private known: { readonly laid: Laid; readonly bringing: Bringing } | undefined;
+  private known: Known | undefined;
   isBusy = false;
   private isEnding = false;
 
   constructor(surface: Surface, picture: Picture, from: Point, reach: Reach) {
-    const { laid, name, look } = picture;
-    const taken = takenFrom(laid.tree, name, look);
+    // Right after a change, the picture can still show its part as it was, maybe by another name.
+    const taken = takenFrom(picture.of.laid.tree, picture.name, picture.look);
     super(surface, inFront(picture, taken, from), from, reach);
     this.taken = taken;
   }
+  move(at: Point): void {
+    // Beside all pages, nobody looks for a place.
+    this.isBusy = false;
+    super.move(at);
+  }
   protected land(laid: Laid, hung: Hung): Reading | undefined {
-    if (this.known?.laid !== laid) {
-      this.known = { laid, bringing: new Bringing(laid, this.taken) };
-    }
+    const known = this.knownOf(laid);
     const until = this.isEnding ? Number.POSITIVE_INFINITY : performance.now() + LONG;
-    const reading = this.known.bringing.at(hung, () => performance.now() > until);
+    const reading = known.bringing.at(hung, () => performance.now() > until);
     this.isBusy = reading === "later";
-    return reading === "later" ? undefined : reading;
+    if (reading !== "later") {
+      known.last = reading;
+    }
+    return known.last;
+  }
+  /** Each change on that page begins all of it anew. */
+  private knownOf(laid: Laid): Known {
+    const { known, taken } = this;
+    if (known?.laid === laid) {
+      return known;
+    }
+    const isSame = known?.laid.page.screen === laid.page.screen;
+    const last = isSame ? known?.last : undefined;
+    return (this.known = { laid, bringing: new Bringing(laid, taken), last });
   }
   protected beside(): readonly Ghost[] {
     return [];
@@ -62,11 +84,11 @@ class Bring extends Hanging {
  * look, such as a menu, is closed there, because no page shows that.
  */
 function inFront(
-  { laid, at, size, picture: { scale } }: Picture,
+  { of, laid, at, size, picture: { scale } }: Picture,
   taken: Taken,
   [x, y]: Point,
 ): From {
-  const { tree, path } = handWith(laid.tree, taken);
+  const { tree, path } = handWith(of.laid.tree, taken);
   const means = { ...laid.means, over: undefined };
   const [left, top] = [(x - at[0]) / scale, (y - at[1]) / scale];
   return {

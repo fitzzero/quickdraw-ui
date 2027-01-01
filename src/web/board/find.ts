@@ -39,14 +39,21 @@ export function find(
     ? { ...press, target: oneMore(surface, press.target) }
     : { ...press, look: lookAt(surface, press) };
 }
-/** One look of a part: the picture that is there, below everything else, or the next one, by the words above the part. */
-function lookAt(surface: Surface, { at, tool, target, noted, led, look }: Press): Press["look"] {
+/**
+ * One look of a part: the picture that is there, below everything else, or the next one, by the words above the part. The dot and the
+ * edges of what is selected can lie over such a picture, and then it's about those.
+ */
+function lookAt(surface: Surface, press: Press): Press["look"] {
+  const { at, tool, target, noted, led, look, isDot, edges } = press;
   const { library, camera } = surface;
   if (tool.does !== "select" || (noted ?? led) !== undefined) {
     return undefined;
   }
   if (target) {
     return target.isLooks ? library?.next(target.sheet) : undefined;
+  }
+  if (isDot || edges.length > 0) {
+    return undefined;
   }
   return camera ? look : library?.at(surface.pointAt(at));
 }
