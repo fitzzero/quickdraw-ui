@@ -1,4 +1,5 @@
 // Whether a press in one box leads to the same as in another one, so that both of them can show the same part.
+import { aloneIn, lostBeside, shownBy } from "#board/led-beside";
 import { isIn, whole } from "#bones/address";
 import { isClosing, type IsOn, type Lead, leadOn } from "#bones/leads";
 import { seenOn } from "#bones/shown-as";
@@ -48,14 +49,21 @@ const isSameLed = (now: Led, then: Led | undefined): boolean =>
   (now.does === undefined ? !isClosing(then.does ?? "") : now.does === then.does);
 
 /** What one sees on which page of a drawing. */
-class Pages {
+export class Pages {
   private readonly all: readonly (readonly [page: string, shows: (path: string) => boolean])[];
   /** Everything that stands at a button, such as its menu. */
   private readonly menus: readonly (readonly [button: string, menu: string])[];
+  /** Everything that lies on top of something, and what that shows. */
+  readonly tops: ReadonlySet<string>;
   constructor(tree: Tree) {
     this.all = tree.boxes.map((page) => [page.name, seenOn(tree, page)]);
+    const tops = new Set<string>();
+    this.tops = tops;
     this.menus = entries(tree).flatMap(({ path, box }) => {
       const menu = whole(tree, box);
+      if (menu.over !== undefined) {
+        [path, ...shownBy(tree, path)].forEach((one) => tops.add(one));
+      }
       const near = standsBeside(menu) && menu.onlyIn === undefined ? (menu.near ?? []) : [];
       return near.flatMap(({ side, to }) => (wayTo(side) ? [[to, path] as const] : []));
     });
@@ -63,6 +71,10 @@ class Pages {
   /** The names of those that show the box at this address. */
   with(path: string): readonly string[] {
     return this.all.flatMap(([page, shows]) => (shows(path) ? [page] : []));
+  }
+  /** Whether something stands at a box like that, on any page. */
+  hasMenuAt(isIt: (button: string) => boolean): boolean {
+    return this.menus.some(([button]) => isIt(button));
   }
   menuAt(button: string, page: string): string | undefined {
     const all = this.menus.flatMap(([at, menu]) =>
@@ -73,8 +85,8 @@ class Pages {
   }
 }
 /**
- * Those of these boxes in which each press leads to the same as before, once all of them show the one at `path`. When only
- * one of them has an arrow somewhere, it counts for all.
+ * Those of these boxes that can show the one at `path` while every press on every page leads to the same as before. When only one of them
+ * has an arrow somewhere, it counts for all.
  */
 export function ledAlike<One extends { readonly path: string }>(
   tree: Tree,
@@ -101,6 +113,7 @@ export function ledAlike<One extends { readonly path: string }>(
       }),
     );
   };
+  const isAlone = aloneIn(tree);
   const will = new Map(arrowsFrom(tree, path));
   for (const one of all) {
     for (const [from, arrows] of arrowsFrom(tree, one.path)) {
@@ -112,8 +125,14 @@ export function ledAlike<One extends { readonly path: string }>(
   }
   const left = all.filter(
     ({ path: at }) =>
-      [...arrowsFrom(tree, at).keys()].every((from) => will.has(from)) && isKept(at, will),
+      [...arrowsFrom(tree, at).keys()].every((from) => will.has(from)) &&
+      [...will.keys()].every((from) => isAlone(at + from) && isAlone(path + from)) &&
+      isKept(at, will),
   );
+  // Once those agree with each other, all that is beside them has to as well.
+  const isAgreed = left.length === all.length;
+  const lost = isAgreed ? lostBeside({ tree, pages, isAlone, then }, path, all) : undefined;
+  const kept = lost ? all.filter((one) => !lost.has(one.path)) : left;
   // On a page for a phone, it matters whether the page for a desk shows it as well. So this asks again without the others.
-  return left.length === all.length ? all : ledAlike(tree, path, left);
+  return kept.length === all.length ? all : ledAlike(tree, path, kept);
 }
