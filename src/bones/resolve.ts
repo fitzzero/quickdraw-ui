@@ -292,7 +292,7 @@ function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   if (same !== undefined && hasOwn) {
     yield [
       `"${name}" is a part used again, so it can't hold anything of its own`,
-      { same, ...(kind === undefined && said) },
+      { same, as: box.as, ...(kind === undefined && said) },
     ];
   } else if (kind === undefined && words !== undefined) {
     yield [`"${name}" says something, so it needs a kind, such as text or button`, said];

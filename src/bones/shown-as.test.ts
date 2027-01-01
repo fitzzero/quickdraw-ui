@@ -267,6 +267,20 @@ describe("what nobody has drawn yet", () => {
     ]);
     expect(tree.boxes[0]?.inside).toEqual([{ name: "Side" }]);
   });
+  it("goes along with a part that can't be, because the box holds something of its own", () => {
+    const why = (name: string): string =>
+      `\`same as Side, as signed out\` is left out: "${name}" is a part used again, so it can't hold anything of its own`;
+    const own =
+      "Home: screen\n  Side: same as Side, as signed out\n    Go: button\nSide: 280 wide\n";
+    const { tree, wrong: said } = readText(own);
+    expect(said).toEqual([{ line: 2, what: why("Side") }]);
+    expect(writeText(tree)).toBe(own.replace(": same as Side, as signed out", ""));
+    const added = change(TREE, "add Home.New: same as Side, as signed out\n  Go: button");
+    expect(added.wrong).toEqual([{ line: 1, what: why("New") }]);
+    expect(find(added.tree, "Home.New").box).toEqual({
+      ...{ name: "New", inside: [{ name: "Go", kind: "button" }] },
+    });
+  });
   it("is never something that could be wrong with a field", () => {
     const form = `Home: screen
   Form: same as Form, as wrong

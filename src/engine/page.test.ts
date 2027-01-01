@@ -177,6 +177,39 @@ it("only counts what one can see there when a page always shows a part in one st
     "Menu",
   ]);
 });
+it("leaves out what needs a box that one never sees, because a page always shows the part in another state", () => {
+  const tree = drawing({
+    Home: screen({ Side: same("Side") }),
+    Gate: screen({ Side: same("Side").as("shut") }),
+    Both: screen({ Two: same("Side").as("shut"), One: same("Side") }),
+    Side: column({
+      Me: button("Me").onlyIn("open"),
+      "Sign in": button("Sign in").onlyIn("shut"),
+      Card: same("Card"),
+      Menu: column.over("Side").below("Me")({ Out: button("Sign out") }),
+      More: column.over("Side").rightOf("Menu.Out")({ Why: text("Why?") }),
+      Hint: text("New").over("Side").above("Card.Face"),
+      Help: column.over("Side").below("Sign in")({ Ask: button("Ask") }),
+      "Mail label": text("Mail").for("Mail"),
+      Mail: field.onlyIn("open"),
+    }),
+    Card: row({ Face: picture.onlyIn("open"), Nobody: text("Nobody").onlyIn("shut") }),
+  });
+  const onTop = (page: string): readonly unknown[] => {
+    const { cells } = pageOf(tree, page);
+    const all = cells.filter(({ box, up }) => box.over !== undefined && up >= 0);
+    return all.map(({ box, within }) => [cells[within]?.box.name, box.name]);
+  };
+  // A menu at a button that isn't there, one at that menu, and a hint at a part in there.
+  const all = ["Menu", "More", "Hint", "Help"];
+  expect(onTop("Home")).toEqual(all.map((name) => ["Side", name]));
+  expect(onTop("Gate")).toEqual([["Side", "Help"]]);
+  // With the same part twice on a page, none of them goes over to the other one, and neither does a label.
+  expect(onTop("Both")).toEqual([["Two", "Help"], ...all.map((name) => ["One", name])]);
+  const { cells } = pageOf(tree, "Both");
+  const texts = cells.find(({ box }) => box.name === "Mail")?.texts ?? [];
+  expect(texts.map((at) => cells[cells[at]?.within ?? -1]?.box.name)).toEqual(["One"]);
+});
 it("goes by the state around a list in each of its rows, and by its own on a page that is another one", () => {
   const tree = drawing({
     Home: screen({ List: same("List") }),

@@ -132,8 +132,9 @@ function alwaysWrong({ isWrong: isAlways }: Cell, given: unknown): unknown {
   if (!isAlways || isWrong(given)) {
     return given;
   }
-  const wrong = { value: true, enumerable: true };
-  return Object.create(handsOf(given), { wrong }) as unknown;
+  // Alone, a text is the words of a field that nobody can use.
+  const own = typeof given === "string" ? { says: given } : handsOf(given);
+  return Object.create(own, { wrong: { value: true, enumerable: true } }) as unknown;
 }
 /** What code gives to one box, out of the values for its whole page or row. */
 export function givenTo({ cells, scopes }: Cells, values: unknown, at: number): unknown {

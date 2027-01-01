@@ -213,6 +213,26 @@ it("has no other look for it on that page, neither in the lab nor beside a part 
   const { tree } = change(APP, "add Card: 300 wide\n  Side: same as Side, as signed out");
   expect(looksOn(tree, "Card").map(({ says }) => says)).toEqual([""]);
 });
+it("goes along with its page in all else, also where that is only there in its own state", () => {
+  const { tree } = readText(`Gate: screen
+  Side: same as Side, as signed out
+  Main
+    Row: link, only in filled
+    Gray: 30 high, only in loading
+Other: screen
+  Side: same as Side
+Side
+  Me: text, only in signed in
+  Out: only in signed out
+    List
+      Row: link, only in filled
+      Gray: 30 high, only in loading`);
+  const looks = looksOf(tree, "Gate", (path) => path === "Side" || path.startsWith("Side."));
+  expect(looks.map(({ says, states }) => [says, [...states.keys()]])).toEqual([
+    ["", []],
+    ["loading", ["Side.Out.List", "Gate.Main"]],
+  ]);
+});
 it("says so in the text of each look", () => {
   const texts = statesAsText({ app: APP }, "Welcome").map(({ text }) => text.split("\n")[1]);
   expect(texts).toEqual(Array(2).fill("  Side: same as Side, as signed out, 240 wide"));

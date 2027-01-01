@@ -361,6 +361,22 @@ Bar
     expect([step(4).states.size, step(4).over]).toEqual([0, "Gate.Top.Key"]);
     expect([...step(5).states]).toEqual([["Bar", { is: "shut" }]]);
   });
+  it("leaves a form on other pages as it is when a step is about a mistake that one always sees here", () => {
+    const own = read(`Home: screen, 390 x 844
+  Form: same as Form
+Gate: screen, 390 x 844
+  Form: same as Form, as wrong
+Form
+  Mail: field
+  Mistake: text "No", for Mail, only in wrong`);
+    const step = walkOn(own, [
+      { says: "Here.", looks: ["Gate.Form.Mistake"] },
+      { says: "There.", looks: ["Home.Form.Mistake"] },
+    ]);
+    expect([1, 2].map((at) => [...step(at).states])).toEqual([
+      ...[[], [["Form.Mail", { is: "wrong" }]]],
+    ]);
+  });
   it("comes with the first thing that one sees on it, and not before", () => {
     const own = read(`Home: screen, 390 x 844
   Open: title "Come in", only in open

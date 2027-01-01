@@ -16,11 +16,12 @@ import {
   isMistake,
   isSame,
   type Tree,
+  WRONG,
 } from "#bones/tree";
 import { pagesWith } from "#board/as-shown";
 import { freeName } from "#board/fit";
 import { now } from "#board/follow";
-import { keepOnly } from "#board/keep-only";
+import { isAsUsual, isInStates, isSeenElse, keepOnly } from "#board/keep-only";
 import { Work } from "#board/work";
 
 /** What a box gets from the part that it repeats, unless it says something else itself. */
@@ -53,7 +54,7 @@ export function away(tree: Tree, path: string): Away {
     return { changes: [{ do: "remove", box: path }], given: new Map() };
   }
   // One that went into another part in there has gone along with that one.
-  const given = [...work.given].filter(([, to]) => !isIn(to, path));
+  const given = [...work.given].filter(([, to]) => !isIn(to, path) && entryAt(work.tree, to));
   return { changes: work.changes, given: new Map(given) };
 }
 
@@ -89,7 +90,7 @@ function shorten(work: Work, gone: string): void {
       if (same !== box.same) {
         // What those in between have said about themselves, this one says itself from now on.
         const facts = saidBetween(whole(work.tree, box), work.boxAt(same), box, path);
-        work.set(path, { same });
+        showFrom(work, path, same);
         say(work, path, facts, facts.rest);
       }
     }
@@ -136,8 +137,14 @@ function needIn(tree: Tree, gone: string): Need | undefined {
 /** Whoever repeats exactly this box. */
 const usersOf = (tree: Tree, part: string): readonly Entry[] =>
   pointingInto(tree, part).filter(({ box }) => box.same === part);
+/** A box shows its part from another address, and in the same states as before, also in one that nobody has drawn yet. */
+function showFrom(work: Work, path: string, same: string): void {
+  const { as } = work.boxAt(path);
+  work.set(path, { same, ...(as !== undefined && { as }) });
+}
 
-function handOver(work: Work, { part, users }: Need): void {
+function handOver(work: Work, { part, users: before }: Need): void {
+  const users = withoutState(work, part, before);
   const box = work.boxAt(part);
   // A screen can't stand in another box. So best a page gets it, or it's a box like any other from then on. And a page
   // can't lie on top.
@@ -145,9 +152,10 @@ function handOver(work: Work, { part, users }: Need): void {
     path.includes(".") ? box.kind !== "screen" : box.over === undefined;
   const isGood = (home: Entry): boolean =>
     fits(home) && users.every((other) => other === home || lentTo(other, box, home) !== undefined);
-  // Best it's one who sees it as usual, because a box with something in it can't say that it's always in one state.
-  const isUsual = ({ box: { as } }: Entry): boolean => as === undefined;
-  const all = [...users.filter(isUsual), ...users.filter((one) => !isUsual(one))];
+  // It's one who sees it as usual, if there is one, because a box with something in it can't say that it's always in one state. That
+  // counts more than a size.
+  const usual = users.filter((one) => isAsUsual(work.tree, part, asOf(one.box)));
+  const all = usual.length > 0 ? usual : users;
   const home = all.find(isGood) ?? all[0];
   if (home) {
     for (const other of users.filter((one) => one !== home)) {
@@ -157,19 +165,26 @@ function handOver(work: Work, { part, users }: Need): void {
     const hasPage = [part, home.path].some((path) => !path.includes("."));
     (hasPage ? pour : moveTo)(work, part, home);
     work.given.set(part, home.path);
-    const statesIn = (one: Entry): readonly string[] => [...asOf(one.box)].sort();
-    if (!isUsual(home) && users.every((one) => isSame(statesIn(one), statesIn(home)))) {
-      // Nobody has seen it in another one, so all that is only there then goes as well.
-      keepOnly(work, home.path, asOf(home.box), (path) => goAlong(work, path));
-      users.filter((one) => one !== home).forEach(({ path }) => work.set(path, {}, ["as"]));
-    }
   }
 }
-/** A box goes as if somebody had deleted it. */
-function goAlong(work: Work, path: string): void {
-  const { changes, given } = away(work.tree, path);
-  changes.forEach((one) => work.do(one));
-  given.forEach((to, from) => work.given.set(from, to));
+/**
+ * When all of these always see a part in the same state, nobody ever sees the rest of it. So that goes first, and then nobody has to say
+ * that state any more.
+ */
+function withoutState(work: Work, part: string, users: readonly Entry[]): readonly Entry[] {
+  const as = asOf(users[0]?.box ?? {});
+  const isOne = users.every(({ box }) => isInStates(box, as));
+  // Only whoever shows a part can say that something in it is always wrong.
+  if (as.length === 0 || !isOne || as.includes(WRONG) || isSeenElse(work.tree, part, as)) {
+    return users;
+  }
+  keepOnly(work, part, as, (path) => goOut(work, path));
+  for (const { path, box } of pointingInto(work.tree, part)) {
+    if (isIn(box.same ?? "", part) && isInStates(box, as)) {
+      work.set(path, {}, ["as"]);
+    }
+  }
+  return users.flatMap(({ path }) => entryAt(work.tree, path) ?? []);
 }
 /**
  * What a box has to say itself once the part says what its new home says. Nothing comes back when it can't:
@@ -221,7 +236,7 @@ function pour(work: Work, part: string, { path: home, box: user }: Entry): void 
   }
   settle(work, home, before, user);
   for (const { path } of usersOf(work.tree, part)) {
-    work.set(path, { same: home });
+    showFrom(work, path, home);
   }
   connect(work, arrows, new Map([[part, home]]));
 }

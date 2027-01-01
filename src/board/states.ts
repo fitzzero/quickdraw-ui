@@ -222,7 +222,8 @@ function keep(
 }
 /**
  * What one has to look at to see this box: the state that it belongs to, and those of all boxes around it and below it.
- * When one sees it already, the same comes back. `isSet` says which of them are always as the page shows them, whatever one looks at.
+ * When one sees it already, the same comes back. `isSet` says which of them are always as the page shows them, whatever one looks at, also
+ * of a field that is always wrong there.
  */
 export function seeing(
   tree: Tree,
@@ -240,7 +241,7 @@ export function seeing(
     if (home === "") {
       continue;
     }
-    if (isMistake(box) && !isSeenWrong(tree, next, field)) {
+    if (isMistake(box) && !isSet(field) && !isSeenWrong(tree, next, field)) {
       next = choose(tree, next, field, WRONG);
     }
     const holding = needed.length === 0 || isSet(home) ? needed : statesNow(tree, next, home);

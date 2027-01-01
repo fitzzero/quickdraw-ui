@@ -1126,6 +1126,7 @@ const EVERYTHING = `
     Site: same("Faults.Join.Web").as("wrong"), Join: column({
       "Web label": text("Web").for("Web"), Web: field.takes("web address"), "Web mistake": text.for("Web").onlyIn("wrong"),
       Fan: toggle, "Fan mistake": text("No").for("Fan").onlyIn("late").onlyIn("wrong"), Early: button("Go").onlyIn("early"),
+      "Web link": text("Why?").for("Web").onlyIn("wrong").to("Kinds"),
     }),
   }),
   Named: screen({

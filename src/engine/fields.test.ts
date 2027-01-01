@@ -339,6 +339,21 @@ describe("a page that always shows a form with its mistakes", () => {
       });
     }
   });
+  it("keeps the words that code gives alone to a field that nobody can use", () => {
+    const Fixed = drawing({
+      Home: screen({ Mail: same("Mail").as("wrong"), Fan: same("Fan").as("wrong") }),
+      ...{ Mail: field.disabled, Fan: toggle.disabled },
+    });
+    const part = partOf(fill(Fixed, "Home", { Mail: "Your address", Fan: "Storms" }));
+    const all = ["Mail", "Fan"].map((name) => [
+      part.words[cellIn(part, name).at],
+      isBad(part, name),
+    ]);
+    expect(all).toEqual([
+      ["Your address", true],
+      ["Storms", true],
+    ]);
+  });
   it("leaves alone all else that code gives, also what it only looks up when somebody asks", () => {
     let asked = 0;
     const own = {

@@ -1,10 +1,11 @@
 // What a part or a page can look like: as usual, and once more for every other state of something in it, and for whatever
 // can lie on top. Never every combination, or nobody would look at all of them.
 import { chooseAll, NO_STATES, seeing, type States, statesNow } from "#board/states";
-import { around, entryAt, nameIn, short, whole, writtenAt } from "#bones/address";
+import { around, entryAt, find, join, nameIn, short, whole, writtenAt } from "#bones/address";
 import { USUAL } from "#lab/address";
 import { isUndrawn } from "#bones/names";
 import { type Needed, needs } from "#bones/needs";
+import { asIn, insideAs } from "#bones/shown-as";
 import { isSame, statesTogether, type Tree, WRONG } from "#bones/tree";
 import { isInState } from "#twin/sample";
 
@@ -22,6 +23,8 @@ interface In {
   readonly tree: Tree;
   /** Whether the box at this address has all of its looks somewhere else. */
   readonly isElsewhere: (path: string) => boolean;
+  /** Whether the page always shows that box in the same state. So nobody has to look at it like that. */
+  readonly isSet: (path: string) => boolean;
 }
 /** A state of one box or of several, or something on top. */
 interface Found extends Look {
@@ -38,24 +41,43 @@ export function looksOf(
 ): readonly Look[] {
   const usual: Look = { says: "", open: [], states: NO_STATES };
   const start = needs(tree, page);
-  const within = { tree, isElsewhere };
+  const set = setOn(tree, page);
+  const within: In = { tree, isElsewhere, isSet: (path) => set.has(path) };
   const found = [...statesOf(within, start, usual), ...foundIn(within, start, usual)];
   const all = found
-    .reduce<readonly Found[]>((so, one) => merged(tree, so, one), [])
+    .reduce<readonly Found[]>((so, one) => merged(within, so, one), [])
     .filter(({ isGuest }) => !isGuest);
   return [usual, ...all.map((one) => named(tree, one, all))];
+}
+/** Where on a page some states always hold, by where each of those boxes is written. */
+function setOn(tree: Tree, page: string): ReadonlySet<string> {
+  const [set, seen] = [new Set<string>(), new Set<string>()];
+  const go = (path: string, outer: readonly string[]): void => {
+    const [at, as] = [writtenAt(tree, path), asIn(whole(tree, find(tree, path).box), outer)];
+    const key = [at, ...as].join("\n");
+    if (!seen.has(key)) {
+      seen.add(key);
+      const { all, now } = insideAs(tree, find(tree, at).box, as);
+      if (now.length > 0) {
+        set.add(at);
+      }
+      all.forEach(({ box }) => go(join(at, box.name), as));
+    }
+  };
+  go(page, []);
+  return set;
 }
 const foundIn = (within: In, { inside }: Needed, from: Look): readonly Found[] =>
   inside.flatMap((one) => foundOf(within, one, from));
 
 function foundOf(within: In, one: Needed, from: Look): readonly Found[] {
-  const { tree, isElsewhere } = within;
+  const { tree, isElsewhere, isSet } = within;
   const { path, box } = one.entry;
   if (isElsewhere(writtenAt(tree, path))) {
     return guestsOf(within, one, from);
   }
   // One sees something in a state only when the box around it is in that one.
-  const here: Look = { ...from, states: both(from.states, seeing(tree, NO_STATES, path)) };
+  const here: Look = { ...from, states: both(from.states, seeing(tree, NO_STATES, path, isSet)) };
   if (one.group !== "on top") {
     // Each row of a list shows another state already.
     const states = one.group === "rows" ? [] : statesOf(within, one, here);
@@ -73,8 +95,8 @@ function foundOf(within: In, one: Needed, from: Look): readonly Found[] {
  * same one. So on a page for somebody who is signed out, the sidebar says so, too.
  */
 function guestsOf(within: In, one: Needed, from: Look): readonly Found[] {
-  const { group, entry, inside } = one;
-  const isSeen = seeing(within.tree, from.states, entry.path) === from.states;
+  const [{ group, entry, inside }, { tree, isSet }] = [one, within];
+  const isSeen = seeing(tree, from.states, entry.path, isSet) === from.states;
   if (!isSeen || group === "rows" || group === "on top") {
     return [];
   }
@@ -102,7 +124,7 @@ function statesOf({ tree }: In, one: Needed, from: Look): readonly Found[] {
 const both = (one: States, other: States): States =>
   other.size === 0 ? one : new Map([...one, ...other]);
 /** Two boxes with the same state are in it together, such as two lists that are loading, unless one hides the other. */
-function merged(tree: Tree, all: readonly Found[], next: Found): readonly Found[] {
+function merged({ tree, isSet }: In, all: readonly Found[], next: Found): readonly Found[] {
   const isLike = ({ says, open }: Found): boolean =>
     says === next.says && open.at(-1) === next.open.at(-1);
   for (const one of all.filter(isLike)) {
@@ -113,7 +135,7 @@ function merged(tree: Tree, all: readonly Found[], next: Found): readonly Found[
       isSame(one.states.get(path) ?? shown, shown),
     );
     // When one sees a box already, that takes no other state.
-    if (isAlike && of.every((path) => seeing(tree, states, path) === states)) {
+    if (isAlike && of.every((path) => seeing(tree, states, path, isSet) === states)) {
       const together = { ...first, of, states, isGuest: second.isGuest && first.isGuest };
       // It stands where that one is.
       return first === one

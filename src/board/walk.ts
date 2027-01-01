@@ -8,7 +8,7 @@ import type { Change } from "#bones/act";
 import { around, arrowAt, arrowNow, join, partAt, writtenAt } from "#bones/address";
 import { change } from "#bones/change";
 import { type Inside, insideAs, type Shown, thereAt, writtenIn } from "#bones/shown-as";
-import { asOf, isSame, statesIn, type Tree } from "#bones/tree";
+import { asOf, isSame, statesIn, type Tree, WRONG } from "#bones/tree";
 
 export interface Step extends NoteStep {
   /** The number of its remark. */
@@ -264,9 +264,11 @@ function statesFor(tree: Tree, states: States, path: string): States {
   const all = outwards(path);
   // A page can always show a part in the same state. Then nobody has to look at that one in the part itself.
   const set = new Set(
-    all.flatMap((one) =>
-      insideAt(tree, one).now.length > 0 ? writtenAt(tree, writtenIn(tree, one) ?? one) : [],
-    ),
+    all.flatMap((one) => {
+      const { box, path: at = one, as = [] } = thereAt(tree, one) ?? {};
+      const home = insideAt(tree, one).now.length > 0 ? [writtenAt(tree, at)] : [];
+      return box?.for !== undefined && as.includes(WRONG) ? [...home, box.for] : home;
+    }),
   );
   return all.reduce(
     (so, one) => seeing(tree, so, writtenIn(tree, one) ?? one, (home) => set.has(home)),
