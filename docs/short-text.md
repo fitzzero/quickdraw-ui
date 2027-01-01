@@ -133,6 +133,47 @@ console.log(lost.map(({ path }) => short(tree, path)));
 - **`find(tree, "Home.Save")`** is the box that this address means. It throws when there is none, and when it could be two.
 - **`short(tree, path)`** is the shortest address that still means that box, for whoever reads it. It never throws. When there is no such box, it's one that means no other either.
 
+### In a finished app
+
+`drawing({ ... })` puts a drawing in order and looks for mistakes in it, each time a page begins. A build can do that once, and give the page the data that comes out. `writeData` from `/code` writes it as a file of JavaScript. This is a plugin for esbuild:
+
+```ts
+import { pathToFileURL } from "node:url";
+import type { Tree } from "@fitzzero/quickdraw-ui/bones";
+import { writeData } from "@fitzzero/quickdraw-ui/code";
+import type { Plugin } from "esbuild";
+
+/** In finished files, `src/drawing.ts` is the data that it makes. */
+export const asData: Plugin = {
+  name: "drawing as data",
+  setup: ({ onLoad }) =>
+    onLoad({ filter: /\/src\/drawing\.ts$/ }, async ({ path }) => {
+      const { default: tree } = (await import(pathToFileURL(path).href)) as { default: Tree };
+      return { contents: writeData(tree) };
+    }),
+};
+```
+
+- **What a table, a choice or a slider needs comes along,** and only for what this drawing has. In typed code, those three words bring it. Data has no words, so the file begins with a line for each.
+- **The compiler goes on reading `drawing.ts`.** Leave the plugin out while you develop, so a mistake in the drawing still shows in the console.
+- **Node runs `drawing.ts` for this.** That needs Node 22.18 or newer, and the package from npm.
+- **Vite and Rollup take the same text from `load`,** and webpack takes it from a loader.
+- **For a package with another name,** there is `writeData(tree, { from: "./draw" })`. Each line then begins there, such as `./draw/table`.
+
+**When a drawing comes another way,** such as from a JSON file, bring that along yourself before you show it. Each has a door of its own, so take only what your drawing has:
+
+```ts
+import { bringChoices } from "@fitzzero/quickdraw-ui/draw/choice";
+import { bringSliders } from "@fitzzero/quickdraw-ui/draw/slider";
+import { bringTables } from "@fitzzero/quickdraw-ui/draw/table";
+
+bringTables();
+bringChoices();
+bringSliders();
+```
+
+`write`, `tryPage` and `quickdraw-ui build` need none of this.
+
 ## From a board into a file
 
 Whatever people and agents have drawn becomes the `drawing.ts` of an app, and the app runs just that:

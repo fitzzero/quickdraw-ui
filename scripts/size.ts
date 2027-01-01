@@ -24,6 +24,8 @@ const withoutLater: Plugin = {
 };
 /** Only a server takes this part, so nobody downloads it. */
 const SERVERS = "./node";
+/** What a single word brings along. `draw` has all of these already, and docs/speed.md says what each of them adds to a page. */
+const WORDS = "./draw/";
 const SMALL = "demo/dinner";
 /** What a page of quickdraw-starter takes, with a look whose things one can press. */
 const STARTER = `
@@ -40,7 +42,7 @@ const read = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
 async function sizesIn(folder: string): Promise<Sizes> {
   const { exports } = read(join(folder, "package.json")) as { exports: Record<string, string> };
   const parts = Object.entries(exports).filter(
-    ([name, file]) => file.endsWith(".ts") && name !== SERVERS,
+    ([name, file]) => file.endsWith(".ts") && name !== SERVERS && !name.startsWith(WORDS),
   );
   const core = parts.filter(([name]) => !TOOLS.has(name));
   const all = core.map(([, file], at) => `export * as e${at} from "${file}";`);

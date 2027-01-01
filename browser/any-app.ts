@@ -2,7 +2,6 @@
 // drawing, and asks what is there.
 import { readText } from "#bones/text";
 import type { Tree } from "#bones/tree";
-import { bringThem } from "#web/kits";
 import { choices, type Picked, sample } from "#twin/sample";
 import type { Drawing, Filled } from "@fitzzero/quickdraw-ui/draw";
 import { bones, larger, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
@@ -10,6 +9,7 @@ import { write } from "@fitzzero/quickdraw-ui/twin";
 import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 import { findRoom, namesOn } from "../demo/garden/room";
 import { Comparison } from "../demo/same/compare";
+import { bringAll } from "./bring-all";
 
 /** A page of the drawing, in a state that somebody can pick there. */
 export interface Asked {
@@ -48,8 +48,8 @@ export interface App {
   readonly compare: (asked: Asked, size: Sized, by: number) => readonly [number, ...string[]];
 }
 
-/** What a test hands over is a text. So no word in it has brought along what a table or a choice needs. */
-bringThem();
+/** What a test hands over is a text. So no word in it has brought along what a table, a choice or a slider needs. */
+bringAll();
 
 const root = document.getElementById("app") as HTMLElement;
 const place = document.createElement("div");
