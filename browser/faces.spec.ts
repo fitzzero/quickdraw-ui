@@ -428,18 +428,42 @@ test("one that comes costs one picture of the page, and none for a row out of si
   await looksTheSame(page, false);
 });
 
-test("a hundred at the same moment cost only a few", async ({ page }) => {
+test("a hundred at the same moment cost one picture", async ({ page }) => {
   const now = await counting(page);
   const all = people(gallery, 100);
   await open(page, { page: "Many", people: letters(all) }, { isShipped: true });
-  await settled(page);
+  // In how many frames of the screen they come, the browser and the machine say: in Firefox on a busy one, it was six. So here all
+  // of them are unpacked first, and then they come when the test says so.
+  const unpacked = await page.evaluateHandle(() => {
+    const waiting: (() => void)[] = [];
+    const { prototype } = HTMLImageElement;
+    const { decode } = prototype;
+    prototype.decode = async function later(this: HTMLImageElement) {
+      await decode.call(this);
+      await new Promise<void>((then) => {
+        waiting.push(then);
+      });
+    };
+    return waiting;
+  });
+  await quiet(page);
   const { pictures } = await now();
   const svg = (id: number): string =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><circle cx="24" cy="24" r="${id / 5}"/></svg>`;
   const src = (id: number): string => `data:image/svg+xml,${encodeURIComponent(svg(id))}`;
   await set(page, { people: all.map((one) => ({ ...one, face: { src: src(one.id), says: "" } })) });
+  await expect.poll(() => unpacked.evaluate((some) => some.length)).toBe(100);
+  await quiet(page);
+  // This one shows the new addresses, and nothing has come yet.
+  expect((await now()).pictures).toBe(pictures + 1);
+  // Each comes in a turn of its own, as from a browser, and all of them before the next picture of the screen. In one and the same
+  // turn, nobody would notice a page that draws once for every turn.
+  await unpacked.evaluate((some) => {
+    for (const come of some) {
+      requestAnimationFrame(come);
+    }
+  });
   await there(page, 100);
   await quiet(page);
-  // One shows the new addresses, and the others whatever has come by then.
-  expect((await now()).pictures - pictures).toBeLessThan(6);
+  expect((await now()).pictures).toBe(pictures + 2);
 });
