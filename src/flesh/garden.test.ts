@@ -16,10 +16,11 @@ it("shows the boxes as they're drawn", () => {
   expect(PAGE).toContain(`\`\`\`\n${boxes}\n\`\`\``);
 });
 
-it("shows a whole look that the compiler takes", () => {
-  const [, code = ""] = /```ts\n(.*?)```/s.exec(PAGE) ?? [];
-  expect(code).toContain("export default dress(YourChats, {");
-  expect(new Compiler("garden/only-in-this-test.ts").check(code)).toEqual([]);
+it("shows a whole look that the compiler takes, and what it's made of", () => {
+  const all = [...PAGE.matchAll(/```ts\n(.*?)```/gs)].map(([, code = ""]) => code);
+  expect(all[0]).toContain("export default dress(YourChats, {");
+  const compiler = new Compiler("garden/only-in-this-test.ts");
+  expect(all.flatMap((code) => compiler.check(code))).toEqual([]);
 });
 
 /** Whoever adds a word also writes it on the page. */

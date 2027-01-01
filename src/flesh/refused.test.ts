@@ -8,12 +8,32 @@ const compiler = new Compiler("garden/only-in-this-test.ts");
 /** Real looks, to which each mistake adds one line: a flat one, and one in which things have a thickness. */
 const OFFICE = readFileSync("garden/office.ts", "utf8");
 const QUICKDRAW = readFileSync("garden/quickdraw.ts", "utf8");
+/** The night of those is in their palettes. This one says something about it beside that. */
+const LATE = `import { dress, palette } from "@fitzzero/quickdraw-ui/flesh";
+import YourChats from "../drawings/your-chats";
+
+const colors = palette({ page: [0xfaf9f6ff, 0x1c1d21ff], brand: [0x2155c4ff, 0x3a6fe0ff] });
+const { page, brand } = colors;
+
+export default dress(YourChats, {
+  name: "Late",
+  words: { font: "sans-serif", size: 15, weight: 400, line: 22 },
+  behind: { fill: page },
+  paper: { ink: brand, hint: brand, ring: brand, mark: brand.at(25), shadow: 0x000000ff },
+  kinds: { button: { fill: page.mix(brand, 10), edge: { from: brand, to: page } } },
+  dark: {
+    boxes: {
+      Create: { fill: 0x5b8bf4ff },
+    },
+  },
+});
+`;
 /** What the compiler says when this line stands behind that one, and whether it says it about this line. */
 function say(
   line: string,
   behind: string,
   above = "",
-  look = OFFICE,
+  look = behind === NIGHT ? LATE : OFFICE,
 ): readonly [says: string, isThere: boolean] {
   const at = look.indexOf(behind) + behind.length;
   expect(look.split(behind)).toHaveLength(2);
@@ -25,12 +45,13 @@ const BOXES = "\n  boxes: {";
 const [NIGHT, TOP] = ["\n    boxes: {", '\n  name: "Office",'];
 
 it("takes a real look as it is", () => {
-  expect(compiler.check(OFFICE)).toEqual([]);
-  expect(compiler.check(QUICKDRAW)).toEqual([]);
+  for (const look of [OFFICE, QUICKDRAW, LATE]) {
+    expect(compiler.check(look)).toEqual([]);
+  }
 });
 
 const unknown = (word: string): string =>
-  `Object literal may only specify known properties, and '${word}' does not exist in type 'OwnLook'`;
+  `Object literal may only specify known properties, and '${word}' does not exist in type 'OwnLook<Paint>'`;
 const structure: readonly [what: string, line: string, says: string][] = [
   // What is there.
   ["hides a box", "Question: { hidden: true },", unknown("hidden")],
@@ -106,7 +127,7 @@ it("takes how long the rows of all lists are on their way, or those of one", () 
   const [dark] = say("Heading: { ink: 255, moves: 260 },", NIGHT);
   expect(dark).toContain(`Property '"moves: only colors can be others here`);
   const [hover] = say("Question: { hover: { moves: 260 } },", BOXES);
-  expect(hover).toContain("'moves' does not exist in type 'TouchLook'");
+  expect(hover).toContain("'moves' does not exist in type 'TouchLook<Paint>'");
 });
 
 it("moves nothing in the dark, and nothing below the mouse", () => {
@@ -116,7 +137,7 @@ it("moves nothing in the dark, and nothing below the mouse", () => {
   );
   expect(isThere).toBe(true);
   const [hover] = say("Question: { hover: { pad: 4 } },", BOXES);
-  expect(hover).toContain("'pad' does not exist in type 'TouchLook'");
+  expect(hover).toContain("'pad' does not exist in type 'TouchLook<Paint>'");
 });
 
 const FLAT = "a flat look has no such word. Take dress from @fitzzero/quickdraw-ui/solid";
@@ -136,7 +157,7 @@ it("lets what nobody can use lie lower, and never lean", () => {
   const solid = (line: string, above = ""): string => say(line, BOXES, above, QUICKDRAW)[0];
   expect(solid('"Your chats.Head": { off: { rises: -3, ink: 255 } },')).toBe("nothing");
   expect(solid("Head: { off: { leans: 3 } },")).toContain(
-    "'leans' does not exist in type 'OffLook'",
+    "'leans' does not exist in type 'OffLook<Paint>'",
   );
   const both = solid("Head: { off: loose },", "const loose = { rises: -3, leans: 3 };\n");
   expect(both).toContain(`Property '"leans: nothing leans while nobody can use it"'`);
@@ -145,11 +166,10 @@ it("holds a look with a thickness against the drawing as any other, and leaves t
   const solid = (line: string, behind = BOXES): string => say(line, behind, "", QUICKDRAW)[0];
   expect(solid('"Your chats.Head": { thick: 4, press: { rises: -2, leans: 1 } },')).toBe("nothing");
   expect(solid("Basket: { thick: 8 },")).toContain(`Property '"Basket: there is no such box"'`);
-  expect(solid("Head: { rises: 8 },")).toContain("'rises' does not exist in type 'OwnLook'");
+  expect(solid("Head: { rises: 8 },")).toContain("'rises' does not exist in type 'OwnLook<Paint>'");
   expect(solid("Head: { hover: { thick: 8 } },")).toContain("'thick' does not exist in type");
   const ONLY = "only colors can be others here, or something would move";
-  const night = (look: string): string =>
-    `dark: { paper: { ink: 1, hint: 1, ring: 1, mark: 1, shade: 1, shadow: 1, names: 1, depths: [0] }, behind: { fill: 1 }, kinds: { button: ${look} } },`;
+  const night = (look: string): string => `dark: { kinds: { button: ${look} } },`;
   const [top] = ['\n  name: "Quickdraw",'];
   expect(solid(night("{ thick: 4, ink: 1 }"), top)).toContain(`Property '"thick: ${ONLY}"'`);
   expect(solid(night("{ hover: { rises: 4, ink: 1 } }"), top)).toContain(
@@ -210,4 +230,57 @@ it("takes what words look like that stand out, and in the dark only their colors
   expect(loose[0]).toContain(`Property '"size: ${ONLY}"'`);
   const [under] = say("Heading: { marks: { link: { ink: 255, under: false } } },", NIGHT);
   expect(under).toContain(`Property '"under: ${ONLY}"'`);
+});
+
+/** What it says about this line, which stands behind the palette of a look. */
+const sayOf = (line: string): string => say(line, "\nconst { page, brand } = colors;", "", LATE)[0];
+it("knows the names of a palette, and that a color is a number by day and one at night", () => {
+  expect(sayOf("export const { bramd } = colors;")).toBe(
+    "Property 'bramd' does not exist on type '{ readonly page: Tone; readonly brand: Tone; }'.",
+  );
+  expect(sayOf('export const wrong = palette({ brand: "#2155c4" });')).toBe(
+    "Type 'string' is not assignable to type 'number | Pair'.",
+  );
+  expect(sayOf("export const more = palette({ brand: [1, 2, 3] });")).toContain(
+    "is not assignable",
+  );
+  expect(sayOf("export const less = palette({ brand: [1] });")).toContain("'number | Pair'");
+  expect(sayOf("export const one: number = brand;")).toBe(
+    "Type 'Tone' is not assignable to type 'number'.",
+  );
+});
+it("takes no color where a look wants a size or a shadow", () => {
+  const ROOM = "number | readonly [updown: number, sides: number]";
+  const [pad, isThere] = say("Question: { pad: brand },", BOXES);
+  expect(pad).toContain(`Type 'Tone' is not assignable to type '${ROOM}'.`);
+  expect(isThere).toBe(true);
+  const [shadow] = say("Question: { shadow: brand },", BOXES);
+  expect(shadow).toMatch(/^Type 'Tone' is not assignable to type '.*\bHalo\b/);
+});
+it("says that a share of a color is in hundredths", () => {
+  const HUNDREDTHS = "these are hundredths, so a quarter is 25 and not 0.25";
+  for (const [does, much] of [
+    ["brand.at(0.25)", "0.25"],
+    ["page.mix(brand, 0.04)", "0.04"],
+    ["brand.darker(0.5)", "0.5"],
+    ["brand.lighter(.5)", "0.5"],
+  ] as const) {
+    expect(sayOf(`export const part = ${does};`)).toBe(
+      `Argument of type '${much}' is not assignable to parameter of type '"${HUNDREDTHS}"'.`,
+    );
+  }
+  // One that somebody has calculated can be any number, and so can a part of one hundredth.
+  const fine =
+    "const much: number = 1 / 4;\nexport const all = [brand.at(much), brand.at(12.5), brand.on];";
+  expect(sayOf(fine)).toBe("nothing");
+});
+it("says as little about the night as it likes, and only colors", () => {
+  expect(say("Heading: { ink: brand, hover: { fill: brand.at(10) } },", NIGHT)[0]).toBe("nothing");
+  const paper = say("paper: { ring: brand }, behind: { dots: 0 },", "\n  dark: {", "", LATE);
+  expect(paper[0]).toBe("nothing");
+  const [pad, isThere] = say("Heading: { ink: brand, pad: 4 },", NIGHT);
+  expect(pad).toContain(
+    `Property '"pad: only colors can be others here, or something would move"'`,
+  );
+  expect(isThere).toBe(true);
 });

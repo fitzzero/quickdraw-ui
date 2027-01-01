@@ -15,6 +15,11 @@ const forScreen = (much: number): number =>
 
 export const lightOf = (color: Color): Light =>
   BYTES.map((by) => evenly(((color >>> by) & 255) / 255)) as unknown as Light;
+/** How bright a color is for the eye, from 0 to 1, as WCAG counts it. */
+export function brightness(color: Color): number {
+  const [red, green, blue] = lightOf(color);
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
 
 export function labOf([red, green, blue]: Light): Lab {
   const l = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);

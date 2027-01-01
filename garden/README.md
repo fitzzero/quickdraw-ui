@@ -10,102 +10,102 @@ Four are here: [bones](https://github.com/fitzzero/quickdraw-ui/blob/main/garden
 2. `bun run look <name>` says what is still wrong with it, and puts pictures of it into `test-results/looks`.
 3. `bun run dev` shows it at http://localhost:3061/garden/?look=<name>. The switch at the lower edge and the keys 1 to 5 change the look, and yours is number 5. `&text=1.5` is for larger words, and `&count=1000` for more chats.
 
-This is a whole look, and nothing is wrong with it:
+This is a whole look, by day and at night, and nothing is wrong with it:
 
 ```ts
-import { dress } from "@fitzzero/quickdraw-ui/flesh";
+import { dress, palette } from "@fitzzero/quickdraw-ui/flesh";
 import YourChats from "../drawings/your-chats";
 
+const { above, below, side, pane, ink, soft, line, rim, mint, shadow } = palette({
+  //       by day      at night
+  above: [0xf6fcf9ff, 0x17231eff],
+  below: [0xe2f2eaff, 0x0f1814ff],
+  side: [0xd3e9deff, 0x1b2b24ff],
+  pane: [0xffffffff, 0x23352dff],
+  ink: [0x14281fff, 0xe4f1ebff],
+  soft: [0x4b6358ff, 0xa9c0b5ff],
+  line: [0xb6d7c8ff, 0x3a5549ff],
+  rim: [0x5b8573ff, 0x6f9a87ff],
+  mint: [0x0b6b4bff, 0x5fd3a6ff],
+  shadow: [0x14281fff, 0x000000ff],
+});
 /** What the screen is there for. */
 const first = {
-  fill: 0x0b6b4bff,
-  edge: 0x0b6b4bff,
-  ink: 0xffffffff,
-  hover: { fill: 0x0a5a40ff, edge: 0x0a5a40ff },
-  press: { fill: 0x084833ff, edge: 0x084833ff, shadow: "none" },
+  ...{ fill: mint, edge: mint, ink: mint.on },
+  hover: { fill: mint.darker(12), edge: mint.darker(12) },
+  press: { fill: mint.darker(26), edge: mint.darker(26), shadow: "none" },
 } as const;
 
 export default dress(YourChats, {
   name: "Mint",
   words: { font: "system-ui, sans-serif", size: 15, weight: 400, line: 22 },
-  behind: { fill: { from: 0xf6fcf9ff, to: 0xe2f2eaff } },
-  paper: {
-    ink: 0x14281fff,
-    hint: 0x51695eff,
-    ring: 0x0b6b4bff,
-    mark: 0x0b6b4b40,
-    shade: 0x14281f66,
-    shadow: 0x14281fff,
-    names: 0x51695eff,
-    depths: [0],
-  },
+  behind: { fill: { from: above, to: below } },
+  paper: { ink, hint: soft, ring: mint, mark: mint.at(25), shadow },
   kinds: {
     screen: { pad: 0, gap: 0 },
     row: { gap: 12 },
     column: { gap: 4 },
     title: { words: { size: 20, weight: 700, line: 28 } },
-    picture: { fill: { from: 0x16805bff, to: 0x0b6b4bff }, ink: 0xffffffff, round: 10 },
+    picture: { fill: { from: mint.lighter(12), to: mint }, ink: mint.on, round: 10 },
     button: {
-      pad: [8, 16],
-      wide: 44,
-      high: 44,
-      round: 10,
-      line: 1,
-      middle: true,
-      words: { weight: 600 },
-      fill: 0xffffffff,
-      edge: 0xa9cfbfff,
+      ...{ pad: [8, 16], wide: 44, high: 44, round: 10, line: 1, middle: true },
+      ...{ fill: pane, edge: line, words: { weight: 600 } },
       shadow: { far: 1, soft: 3, strong: 0.15 },
-      hover: { edge: 0x0b6b4bff },
-      press: { fill: 0xe2f2eaff, shadow: "none" },
-      off: { fill: 0xeef5f1ff, edge: 0xcfe0d8ff, ink: 0x5b7167ff, shadow: "none" },
+      hover: { edge: mint },
+      press: { fill: pane.mix(mint, 12), shadow: "none" },
+      off: { fill: pane.mix(below, 60), edge: line.mix(pane, 40), ink: soft, shadow: "none" },
     },
     link: {
-      pad: [8, 12],
-      high: 44,
-      round: 10,
-      hover: { fill: 0x0b6b4b14 },
-      press: { fill: 0x0b6b4b29 },
-      on: { fill: 0x0b6b4b21, ink: 0x084833ff },
+      ...{ pad: [8, 12], high: 44, round: 10 },
+      hover: { fill: mint.at(8) },
+      press: { fill: mint.at(16) },
+      on: { fill: mint.at(13), ink: mint.mix(ink, 40) },
     },
-    field: { pad: [0, 14], high: 48, round: 10, line: 1, fill: 0xffffffff, edge: 0x5b8573ff },
+    field: { pad: [0, 14], high: 48, round: 10, line: 1, fill: pane, edge: rim },
   },
   many: { pad: [8, 12] },
   over: {
-    pad: 20,
-    gap: 14,
-    round: 16,
-    fill: 0xffffffff,
+    ...{ pad: 20, gap: 14, round: 16, fill: pane },
     shadow: { far: 10, soft: 36, strong: 0.25 },
   },
   boxes: {
-    "Your chats.Sidebar": { pad: [16, 12], gap: 12, fill: 0xd3e9deff },
+    "Your chats.Sidebar": { pad: [16, 12], gap: 12, fill: side },
     "Your chats.Bar": { pad: [0, 16] },
     "Your chats phone.Bar": { pad: [0, 12] },
     "Your chats.Main": { pad: [24, 16], gap: 16 },
-    Recent: { pad: [8, 12], ink: 0x3f574cff, words: { size: 13, line: 18 } },
+    Recent: { pad: [8, 12], ink: soft, words: { size: 13, line: 18 } },
     User: { pad: [6, 8], round: 10 },
     "User menu": { pad: 6, gap: 2 },
     "New Chat": first,
     Create: first,
     List: { gap: 8 },
     Chat: {
-      pad: [14, 16],
-      gap: 0,
-      round: 12,
-      line: 1,
-      fill: 0xffffffff,
-      edge: 0xc4dfd3ff,
-      hover: { edge: 0x0b6b4bff },
-      press: { fill: 0xe2f2eaff },
+      ...{ pad: [14, 16], gap: 0, round: 12, line: 1, fill: pane, edge: line },
+      hover: { edge: mint },
+      press: { fill: pane.mix(mint, 12) },
     },
     "Chat title": { words: { weight: 600 } },
-    About: { ink: 0x51695eff, words: { size: 13 } },
+    About: { ink: soft, words: { size: 13 } },
   },
 });
 ```
 
-**All words of a look stand in [Looks](../docs/looks.md#where-a-look-says-something),** which is the page for whoever writes one for an app: what `kinds`, `boxes` and all others are for, what one can say about a box, and how a look gets a side for the night. Two things are special about this page:
+**A look is made of colors, of room and of time,** and each of them can have a name. So it stands there once, and the editor knows it. Colors have [`palette`](../docs/looks.md#each-color-once) for that. All else is a plain object:
+
+```ts
+import { palette, type BoxLook } from "@fitzzero/quickdraw-ui/flesh";
+
+const { pane, mint } = palette({ pane: [0xffffffff, 0x23352dff], mint: [0x0b6b4bff, 0x5fd3a6ff] });
+const round = { small: 10, large: 16 } as const;
+const ms = { quick: 90, calm: 240 } as const;
+
+const card: BoxLook = {
+  ...{ fill: pane, round: round.large, moves: ms.calm },
+  hover: { fill: pane.mix(mint, 6), ms: ms.quick },
+};
+```
+
+**All words of a look stand in [Looks](../docs/looks.md#where-a-look-says-something),** which is the page for whoever writes one for an app: what `kinds`, `boxes` and all others are for, what one can say about a box, and how a look says what is special at night. Two things are special about this page:
 
 - **`many`** is each chat in the list, and also each recent chat in the sidebar. **`over`** is the dialog, the menu, the drawer of the phone, and the note.
 - **`User` is a button that holds others.** So it takes the colors of `button`, but its room, its corners and how thick its edge is come from `row`, or from its own line in `boxes`.

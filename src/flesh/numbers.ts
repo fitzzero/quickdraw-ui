@@ -56,12 +56,12 @@ const WAYS = {
   "up right": [0.5, -0.5],
 } as const;
 type Three = readonly [from: Color, via: Color, to: Color];
-const stopsOf = (paint: Color | Run): Three =>
+const stopsOf = (paint: Color | Run<Color>): Three =>
   typeof paint === "number" ? [paint, paint, paint] : [paint.from, flatOf(paint), paint.to];
-const wayOf = (paint: Color | Run): readonly [x: number, y: number] =>
+const wayOf = (paint: Color | Run<Color>): readonly [x: number, y: number] =>
   WAYS[(typeof paint === "number" ? undefined : paint.goes) ?? "down"];
 /** One color for a run, where nobody can draw more: the one in its middle. */
-export const flatOf = (paint: Color | Run): Color =>
+export const flatOf = (paint: Color | Run<Color>): Color =>
   typeof paint === "number" ? paint : (paint.via ?? mixColor(paint.from, paint.to, 0.5));
 
 export const numbersOf = (
@@ -74,7 +74,7 @@ export const numbersOf = (
   ...[line ?? look.line, look.round, look.thick ?? 0],
 ];
 /** The ground has no edge. So the two lights far behind it have the places of its colors, and it has lights when it has a line. */
-export function groundOf({ fill, dots, far }: Behind): Numbers {
+export function groundOf({ fill, dots, far }: Behind<Color>): Numbers {
   const { ink = 0, every = 1, size = 0 } = dots ?? {};
   const lights = far ? [far.from, 0, far.to] : [0, 0, 0];
   const line = far ? 1 : 0;

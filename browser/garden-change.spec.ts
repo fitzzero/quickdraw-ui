@@ -6,11 +6,14 @@ import {
   type Drawn,
   drawnNow,
   expectBelow,
+  expectBoth,
   expectPainted,
   expectSoon,
   goAside,
   goTo,
+  type Hatched,
   LOOSE,
+  openLook,
   QUICK,
   setPlain,
   SIZES,
@@ -256,6 +259,37 @@ for (const how of ["at once", "as a wave"] as const) {
     }
   });
 }
+
+test("an open page follows the device into the night and back, with its dialog, whatever it wears", async ({
+  page,
+}, info) => {
+  const moment = { name: "a name", on: "desk", state: { name: "Snake league" } } as const;
+  // From each of these to the next one, only the light changes, or only the look.
+  const steps = [
+    { look: "office", light: "dark" },
+    { look: "night", light: "dark" },
+    { look: "night", light: "light" },
+    { look: "office", light: "light" },
+  ] as const;
+  /** What one sees when the look only comes at that time of the day. */
+  const seen: Buffer[] = [];
+  for (const step of steps) {
+    await openLook(page, { ...step, moment }, false);
+    await expectPainted(page);
+    seen.push(await photoOf(page));
+  }
+  expect(seen.filter((one, at) => seen.findIndex((other) => other.equals(one)) !== at)).toEqual([]);
+  let worn = "office";
+  for (const [at, { look, light }] of steps.entries()) {
+    await page.emulateMedia({ colorScheme: light });
+    if (look !== worn) {
+      await page.evaluate((file) => (window as unknown as Hatched).dress(file), look);
+    }
+    worn = look;
+    await expectSoon(page, info, { html: seen[at] as Buffer, sides: [] });
+    await expectBoth(page, info);
+  }
+});
 
 test("whoever wants less motion gets another look at once", async ({ page }) => {
   await countPictures(page);

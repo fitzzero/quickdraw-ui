@@ -1,4 +1,5 @@
 export { asLook, dress, withFar } from "#flesh/dress";
+export { palette } from "#flesh/palette";
 export type {
   Behind,
   BoxLook,
@@ -10,8 +11,10 @@ export type {
   Halo,
   LookPaper,
   OffLook,
+  Paint,
   Run,
   StateLook,
+  Tone,
   TouchLook,
   WholeLook,
 } from "#skin/skin";
