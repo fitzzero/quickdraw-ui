@@ -134,24 +134,23 @@ interface Seen {
 /** The parts that one sees on a page, also in each other. The same one is among them once for all states that count there. */
 function partsSeenOn(tree: Tree, page: Box): readonly Seen[] {
   const found = new Map<string, Seen>();
-  const look = (box: Box, as: readonly string[]): void => {
-    // A part can show another one itself. One sees what is in the last of them, and the first word about its state counts.
-    let [last, isNew] = [box, true];
-    while (last.same !== undefined) {
-      const part = find(tree, last.same);
-      const key = [part.path, ...as].join("\n");
-      isNew = !found.has(key);
-      found.set(key, found.get(key) ?? { part, as });
-      last = part.box;
+  // A part can show another one itself. Then the first word about its state counts, and one sees what is in the last of them.
+  const look = (box: Box, around: readonly string[], said = box.as): void => {
+    const as = said === undefined ? around : asOf({ as: said });
+    if (box.same === undefined) {
+      // Nearly always without a state. So that is quick, because after each change somebody asks it for every page.
+      const kids = as.length === 0 ? box.inside : insideAs(tree, box, as).all.map((kid) => kid.box);
+      kids?.forEach((kid) => look(kid, as));
+      return;
     }
-    if (isNew && as.length > 0) {
-      insideAs(tree, last, as).all.forEach((kid) => look(kid.box, kid.as));
-    } else if (isNew) {
-      // Nearly always. So this is quick, because after each change somebody asks it for every page.
-      last.inside?.forEach((kid) => look(kid, asIn(whole(tree, kid), as)));
+    const part = find(tree, box.same);
+    const key = [part.path, ...as].join("\n");
+    if (!found.has(key)) {
+      found.set(key, { part, as });
+      look(part.box, around, said);
     }
   };
-  look(page, asOf(whole(tree, page)));
+  look(page, []);
   return [...found.values()];
 }
 /** The parts that a page repeats, and those that they repeat themselves. */

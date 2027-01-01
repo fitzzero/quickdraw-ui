@@ -134,7 +134,11 @@ function sanitizePlace<T extends { readonly place?: PlaceField }>(mapped: T): T 
 }
 
 function sanitizeFacts(mapped: Extract<Change, { readonly do: "set" }>): Change {
-  const { name: _name, inside: _inside, ...facts } = cleanBoxPointers({ ...mapped.facts, name: "_" });
+  const {
+    name: _name,
+    inside: _inside,
+    ...facts
+  } = cleanBoxPointers({ ...mapped.facts, name: "_" });
   // A box that can't show that part goes on showing the one from before, and in the same state.
   const { same } = mapped.facts;
   const not = mapped.not?.filter((fact) => fact !== "as" || !isGone(same));

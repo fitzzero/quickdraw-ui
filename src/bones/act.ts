@@ -184,10 +184,7 @@ function move(tree: Tree, { box: path, into = around(path), place }: Of<"move">)
   checkLevels(box, levelIn(into));
   const to = join(into, box.name);
   // At the top it isn't in any box. So there is no state that it could be there for, but that of its field.
-  const after =
-    into === ""
-      ? withoutState(box)
-      : makeRoom(box, {}, must(tree, into).box);
+  const after = into === "" ? withoutState(box) : makeRoom(box, {}, must(tree, into).box);
   const lost = (["rest", "onlyIn"] as const).filter((fact) => box[fact] !== after[fact]);
   const next = insert(tree, { from: path, into, box: after, place });
   const news = after === box ? "" : `, ${sayNews(box, after, shortIn(tree))}`;

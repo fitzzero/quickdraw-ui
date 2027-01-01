@@ -46,7 +46,7 @@ Your bundler makes `lab.js` out of `lab.ts`, as it does with the app. With `npx 
 - **`home: "/"` puts a link above the list,** back to the app.
 - **The element needs a size,** and the lab uses all that stands behind the `#` of the address. So it can't share a page with something else that does.
 - **`openLab` gives back `{ close }`,** for an app that opens the lab in a page of its own framework.
-- **Leave it out of what people download.** The lab is about 118 KB, compressed, and 31 more for what draws it. On a page of its own, no other page loads any of it.
+- **Leave it out of what people download.** The lab is about 124 KB, compressed, and 31 more for what draws it. On a page of its own, no other page loads any of it.
 
 ## What one sees
 

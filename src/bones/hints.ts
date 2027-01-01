@@ -46,7 +46,11 @@ export class Hints {
       // Some of them couldn't stay. And a later line can have said something else, or have drawn that state.
       return as
         .filter((one) => asOf(box).includes(one) && !states.has(one))
-        .map((one) => ({ line, what: sayUnknown(box.same ?? "", one, states), isHint: true as const }));
+        .map((one) => ({
+          line,
+          what: sayUnknown(box.same ?? "", one, states),
+          isHint: true as const,
+        }));
     });
   }
 }

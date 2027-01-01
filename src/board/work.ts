@@ -43,11 +43,7 @@ export class Work {
     this.state(path, withoutState(this.boxAt(path)).onlyIn);
   }
   /** A box says only this about its states, and nothing of these facts any more. */
-  private state(
-    path: string,
-    onlyIn: Facts["onlyIn"],
-    not: readonly (keyof Facts)[] = [],
-  ): void {
+  private state(path: string, onlyIn: Facts["onlyIn"], not: readonly (keyof Facts)[] = []): void {
     const { onlyIn: before } = this.boxAt(path);
     const isElse = onlyIn !== undefined && !isSame(onlyIn, before);
     const isGone = onlyIn === undefined && before !== undefined;

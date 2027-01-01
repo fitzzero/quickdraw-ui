@@ -21,15 +21,7 @@ import {
 import { type Around, aroundIn, holdsIn, isKeeping, OUTSIDE } from "#engine/around";
 import { cellOf, fillsAcross, wholeList } from "#engine/cell";
 import { type Draft, keepRoom, letGrow } from "#engine/grow";
-import {
-  hasSomethingToDo,
-  isIn,
-  isList,
-  type Node,
-  nodeAt,
-  read,
-  wayTo,
-} from "#engine/nodes";
+import { hasSomethingToDo, isIn, isList, type Node, nodeAt, read, wayTo } from "#engine/nodes";
 import { type Column, type Lined, type Table, tableKit } from "#engine/table-kit";
 import type { Full, Sign, Skin } from "#skin/skin";
 
