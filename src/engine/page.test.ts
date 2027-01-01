@@ -197,8 +197,8 @@ it("leaves out what needs a box that one never sees, because a page always shows
   });
   const onTop = (page: string): readonly unknown[] => {
     const { cells } = pageOf(tree, page);
-    const all = cells.filter(({ box, up }) => box.over !== undefined && up >= 0);
-    return all.map(({ box, within }) => [cells[within]?.box.name, box.name]);
+    const all = cells.filter((one) => one.box.over !== undefined && one.up >= 0);
+    return all.map((one) => [cells[one.within]?.box.name, one.box.name]);
   };
   // A menu at a button that isn't there, one at that menu, and a hint at a part in there.
   const all = ["Menu", "More", "Hint", "Help"];
@@ -207,7 +207,7 @@ it("leaves out what needs a box that one never sees, because a page always shows
   // With the same part twice on a page, none of them goes over to the other one, and neither does a label.
   expect(onTop("Both")).toEqual([["Two", "Help"], ...all.map((name) => ["One", name])]);
   const { cells } = pageOf(tree, "Both");
-  const texts = cells.find(({ box }) => box.name === "Mail")?.texts ?? [];
+  const texts = cells.find((one) => one.box.name === "Mail")?.texts ?? [];
   expect(texts.map((at) => cells[cells[at]?.within ?? -1]?.box.name)).toEqual(["One"]);
 });
 it("goes by the state around a list in each of its rows, and by its own on a page that is another one", () => {
