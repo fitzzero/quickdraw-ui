@@ -1,0 +1,1 @@
+- **On a phone on its side, one can press the tools of a board again.** When a board was less than 480 pixels high, an empty bar with two arrows and a cross lay over them, although nobody walked through the drawing. Now that bar is only there during a walk.
