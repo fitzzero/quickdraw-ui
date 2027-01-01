@@ -191,10 +191,14 @@ type UsedOf<K extends keyof Used, F> = K extends "choice"
     ? ChoiceSeveral
     : Choice
   : K extends "field"
-    ? Has<F, "takes files" | "takes picture"> extends true
-      ? Files
-      : Field
+    ? FieldOf<Extract<F, `takes ${string}`>>
     : Used[K];
+/** When only running code knows what a field takes, such as with `takes(kind)`, it can be each of those that `kind` can be. */
+type FieldOf<Taken> = [Taken] extends [never]
+  ? Field
+  : Taken extends "takes files" | "takes picture"
+    ? Files
+    : Field;
 /**
  * The words, when the drawing leaves them to the code. In what one only reads, some of them can stand out. That stands there as
  * `string | Words` and has no name of its own, because the compiler would say that one instead of what somebody can give.
