@@ -3,6 +3,7 @@
 // both read it, so no distance is written down twice.
 import { type Box, isOpenChoice, type Kind, type Picks } from "#bones/tree";
 import type { Flesh } from "#engine/flesh";
+import { sliderKit } from "#engine/slider-kit";
 
 /** 0xRRGGBBAA */
 export type Color = number;
@@ -58,11 +59,14 @@ export interface Colors {
   readonly edge?: Color;
   /** Its words. */
   readonly ink?: Color;
-  /** Its fill while somebody holds it down. For a toggle, the fill of its switch while it's on. */
+  /** Its fill while somebody holds it down. For a toggle, the fill of its switch while it's on, and for a slider, that of its line. */
   readonly pressed?: Color;
   /** Nobody can use it right now. */
   readonly off?: Off;
-  /** It's the button or the link that somebody has chosen, such as the tab one is on. */
+  /**
+   * It's the button or the link that somebody has chosen, such as the tab one is on. For a slider, the edge is the color of its knob, and
+   * the fill that of the line up to there.
+   */
   readonly on?: Off;
   /**
    * Something is wrong with what somebody has typed there. Its edge is always thicker then, so nobody has to tell colors apart for
@@ -465,9 +469,8 @@ const optionLook = (skin: Skin, seen: Seen): Look | undefined =>
     : seen.box.kind === "tick"
       ? (skin.kinds.tick ?? skin.kinds.toggle)
       : skin.kinds.toggle;
-/** What a kind says. A button that holds others has the room of a row or a column, and its own colors. */
-function looksOfKind(skin: Skin, seen: Seen): readonly (Look | undefined)[] {
-  const { kinds } = skin;
+/** Some look like no other kind: an option of an open choice, that choice itself, and a slider. */
+function looksApart(skin: Skin, seen: Seen): readonly (Look | undefined)[] | undefined {
   const { box, holds, isOption } = seen;
   if (isOption) {
     return [optionLook(skin, seen)];
@@ -475,6 +478,10 @@ function looksOfKind(skin: Skin, seen: Seen): readonly (Look | undefined)[] {
   if (isOpenChoice(box) && !holds) {
     return [{ fill: 0, gap: box.row ? 10 : 4 }];
   }
+  return box.kind === "slider" ? sliderKit().looks?.looksIn(skin) : undefined;
+}
+/** What a kind says. A button that holds others has the room of a row or a column, and its own colors. */
+function looksOfKind({ kinds }: Skin, { box, holds }: Seen): readonly (Look | undefined)[] {
   // As long as a skin says nothing about a choice, that looks like its fields. And a tick looks like a switch.
   const own = box.kind && (kinds[box.kind] ?? fallbackOf(kinds, box.kind));
   if (own && (!holds || box.kind === "screen")) {
@@ -497,7 +504,7 @@ function looksOf(skin: Skin, seen: Seen): readonly Look[] {
   // Whatever can be pressed keeps its own colors, wherever it is.
   const isPressed = box.kind === "button" || box.kind === "link";
   return [
-    ...looksOfKind(skin, seen),
+    ...(looksApart(skin, seen) ?? looksOfKind(skin, seen)),
     !seen.isOption && box.many && skin.many,
     box.placed && !holds && skin.placed,
     isInLow && holds && skin.low,

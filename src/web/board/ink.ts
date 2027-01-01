@@ -1,11 +1,20 @@
 // The pen of a board. Lines end where the board's own ruler ends them, because there is no HTML. From afar,
 // the board painter turns small lines into gray bars, and then nothing.
-import { canWrap, labelOf, type Lettering, linesOn, ROOM, slabFor } from "#board/labels";
-import type { BoardRuler, Line } from "#board/letters";
+import {
+  type BoardRuler,
+  canWrap,
+  labelOf,
+  type Lettering,
+  type Line,
+  linesOn,
+  ROOM,
+  slabFor,
+} from "#board/labels";
 import type { Part } from "#engine/given";
 import { type Cell, isEntry } from "#engine/page";
 import { type Pen, putSwatch, signAt } from "#engine/part";
 import type { Rect, Shapes } from "#engine/shape";
+import { putSlide, slideIn } from "#engine/slider";
 import { type Color, signFor, type Skin } from "#skin/skin";
 import { hasSides, type Light, putLight, putLitSign, putSides } from "#web/board/sides";
 import { inContext } from "#web/context";
@@ -82,17 +91,17 @@ export class Ink implements Pen {
     return this.goal?.list === part.list ? this.goal : part;
   }
   write(part: Part, cell: Cell, ink: Color, shapes: Shapes): void {
+    if (cell.slide) {
+      // A drawing says no number. So its knob stands in the middle.
+      putSlide(part, cell, slideIn(part, cell, 0.5), shapes);
+      return;
+    }
     const { at, look, box, place, rolls = place } = cell;
     const { kind } = box;
     const words = part.words[at] ?? "";
-    // As on a page that runs: at the end, one sees that a press opens something.
     const hasSign = look.tail > 0;
-    if (cell.picks === "color") {
-      putSwatch(part, cell, { ink, chosen: 0 }, shapes);
-    } else if (hasSign) {
-      const says = signFor(cell.picks);
-      const spot = signAt(part, cell, this.store.wideOf(says, look.words));
-      this.store.put({ words: says, letters: look.words, ink }, spot, shapes);
+    if (hasSign) {
+      this.end(part, cell, ink, shapes);
     }
     if (words === "" || kind === "picture" || kind === "model") {
       return;
@@ -109,6 +118,17 @@ export class Ink implements Pen {
       const spot = { x, y, place: rolls, ...(hasSign && { room: whole.wide }) };
       this.store.put({ words: said, letters, ink: color }, spot, shapes);
     }
+  }
+  /** As on a page that runs: at the end, one sees that a press opens something. */
+  private end(part: Part, cell: Cell, ink: Color, shapes: Shapes): void {
+    if (cell.picks === "color") {
+      putSwatch(part, cell, { ink, chosen: 0 }, shapes);
+      return;
+    }
+    const { look, picks } = cell;
+    const says = signFor(picks);
+    const spot = signAt(part, cell, this.store.wideOf(says, look.words));
+    this.store.put({ words: says, letters: look.words, ink }, spot, shapes);
   }
   slab(part: Part, cell: Cell): Rect {
     return slabFor(part, cell, this.ruler, this.goalFor(part));

@@ -24,9 +24,12 @@ const LENT = '[style*="outline"],[tabindex="-1"]:not(.v,.w,dialog,[data-press])'
 const BRINGS = ["Edit", "Rename", "Add", "Add one", "Write"];
 const SPOTS = ["North", "South", "West"];
 const STOPS = 'button:enabled,a[href],input:enabled,textarea,select:enabled,[tabindex="0"]';
-/** Where the device opens something, and the box of that. While nobody can choose there, the focus can wait on it. */
+/** Where the device opens something, or one pulls a knob, and the box of that. While nobody can choose there, the focus can wait on it. */
 const PICKED = ["[type=date]", "[type=color]", "[type=file]"];
-const PICKS = `div:has(${PICKED.map((one) => `>${one}`).join()})`;
+const CHOSEN = [...PICKED, "[type=range]"];
+const PICKS = `div:has(${CHOSEN.map((one) => `>${one}`).join()})`;
+/** No browser knows a hand that only a script has, so none can belong to a slider. */
+HTMLElement.prototype.setPointerCapture = (): void => undefined;
 /** A link in the words of a text. One that is a box has a class. */
 const IN_TEXT = "a:not([class])";
 /** What somebody presses with. In Safari, the mouse gives no button the focus. A screen reader only says that it's a press. */
@@ -57,7 +60,7 @@ const soon = (): Promise<unknown> =>
 const picture = (): Promise<unknown> => new Promise(requestAnimationFrame).then(soon);
 
 const isField = (one: unknown): one is Field =>
-  one instanceof HTMLInputElement || one instanceof HTMLTextAreaElement;
+  (one instanceof HTMLInputElement && one.type !== "range") || one instanceof HTMLTextAreaElement;
 /** Where nobody types on the glass of a phone. */
 const isPicked = (one: Element): boolean => one.matches(PICKED.join());
 /** Whether it's a field, and one begins there as one should: with all words marked, or behind many lines. */
@@ -125,7 +128,7 @@ class Walk {
     app.set({
       ...{ is: "shown", draft: "", why: "", people: this.people, menu: null, sure: null },
       ...{ news: false, thanks: false, step: isForm ? 2 : 0, isWriting: false, canStop: false },
-      ...{ find: "", say: "", isSending: false, day: "", ink: "" },
+      ...{ find: "", say: "", isSending: false, day: "", ink: "", loud: null },
       things: isForm ? [] : ["Tea"].slice(this.below(2)),
       ...{ lines: 9, isAsking: false, spots: SPOTS, sizes: {}, sizing: null },
       ...{ closesLast: this.below(2) === 0, listens: this.below(2) === 0, isOff: false },
@@ -271,7 +274,7 @@ class Walk {
     one.dispatchEvent(new MouseEvent("click", { ...INIT, detail }));
   }
   private press(): void {
-    // Only a few pages have a list, a day, a color or a photo, so there, these get their turn often.
+    // Only a few pages have a list, a day, a color, a photo or a slider, so there, these get their turn often.
     const often = <T extends Element>(what: string, one: number): T | undefined =>
       this.pick(
         [...document.querySelectorAll<T>(what)].filter(isThere).filter(() => this.below(one) === 0),
@@ -281,9 +284,9 @@ class Walk {
       this.choose(list);
       return;
     }
-    const picked = often<Field>(PICKED.map((one) => `${one}:enabled`).join(), 2);
-    if (picked) {
-      this.goInto(picked);
+    const chosen = often<HTMLInputElement>(CHOSEN.map((one) => `${one}:enabled`).join(), 2);
+    if (chosen) {
+      this[chosen.type === "range" ? "slide" : "goInto"](chosen);
       return;
     }
     const all = [...document.querySelectorAll<HTMLButtonElement>(`button,${IN_TEXT}`)];
@@ -365,9 +368,39 @@ class Walk {
     }
     this.hasLetGo = isSafari;
   }
+  /** Somebody pulls the knob of a slider, or moves it with a key. In Safari, the mouse gives that no focus either. */
+  private slide(range: HTMLInputElement): void {
+    const [hand, most] = [this.pick(HANDS), this.below(4) * 40];
+    this.story.push(`slide ${nameOf(range)} by ${most} with a ${hand}`);
+    range.scrollIntoView({ block: "nearest" });
+    const { left, top } = range.getBoundingClientRect();
+    const at = { ...INIT, clientX: left + 5, clientY: top + 5, isPrimary: true };
+    const more = { ...at, pointerType: hand === "finger" ? "touch" : "mouse" };
+    [this.pressed, this.from, this.kept] = [range, undefined, active()];
+    if (hand === "reader") {
+      range.focus();
+      range.value = `${most}`;
+      range.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      return;
+    }
+    range.dispatchEvent(new PointerEvent("pointerdown", more));
+    range.dispatchEvent(new MouseEvent("mousedown", at));
+    if (hand === "mouse") {
+      range.focus({ preventScroll: true });
+    } else {
+      (active() as HTMLElement).blur();
+      this.hasLetGo = true;
+    }
+    for (const by of [most / 2, most]) {
+      range.dispatchEvent(new PointerEvent("pointermove", { ...more, clientX: at.clientX + by }));
+    }
+    range.dispatchEvent(new PointerEvent("pointerup", more));
+  }
   /** Somebody presses into a field, and mostly types there. */
   private goInto(which?: Field): void {
-    const all = [...document.querySelectorAll<Field>("input:enabled,textarea")].filter(isThere);
+    const all = [...document.querySelectorAll<Field>("input:enabled,textarea")]
+      .filter(isField)
+      .filter(isThere);
     const one = which ?? this.pick(all);
     if (one) {
       this.story.push(`go into ${nameOf(one)}`);

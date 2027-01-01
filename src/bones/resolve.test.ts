@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { find } from "#bones/address";
-import { resolve } from "#bones/resolve";
+import { resolve, SHOWS_NO_WORDS } from "#bones/resolve";
 import { type Box, entries, type Tree } from "#bones/tree";
 
 /** Two screens. The boxes stand in the first one. */
@@ -396,6 +396,26 @@ it("knows when a box can take the rest", () => {
   ]);
 });
 
+it("keeps what somebody has put in a slider, but then it's a plain box", () => {
+  const slider: Box = { name: "Loud", kind: "slider", disabled: true, row: true, inside: [save] };
+  const { tree, wrong } = resolve({ boxes: [slider], arrows: [] });
+  expect(wrong).toEqual([{ box: "Loud", what: '"Loud" is a slider, so nothing can stand in it' }]);
+  expect(tree.boxes).toEqual([{ name: "Loud", row: true, inside: [save] }]);
+  // And without anything in it, only its words go.
+  const said: Box = { name: "Loud", kind: "slider", words: "Loudness", example: true, wide: 200 };
+  expect(resolve({ boxes: [said], arrows: [] })).toEqual({
+    tree: { boxes: [{ name: "Loud", kind: "slider", wide: 200 }], arrows: [] },
+    wrong: [{ box: "Loud", what: SHOWS_NO_WORDS }],
+  });
+  // As a row or a column, it would hold something as well.
+  for (const way of [{ row: true }, { column: true }] as const) {
+    expect(resolve({ boxes: [{ name: "Loud", kind: "slider", ...way }], arrows: [] })).toEqual({
+      tree: { boxes: [{ name: "Loud", kind: "slider" }], arrows: [] },
+      wrong: [{ box: "Loud", what: SHOWS_NO_WORDS }],
+    });
+  }
+});
+
 it("refuses pointers to a choice's Option and lets a real Option box stand beside choices", () => {
   const { tree, wrong } = resolve({
     boxes: [
@@ -420,7 +440,7 @@ it("refuses pointers to a choice's Option and lets a real Option box stand besid
   });
   expect(wrong.map(({ box, what }) => `${box}: ${what}`)).toEqual([
     'Home.Again: no box is called "Size.Option"',
-    'Home.Label: no box is called "Size.Option". The fields, choices and switches on this page: Size',
+    'Home.Label: no box is called "Size.Option". The fields, choices, sliders and switches on this page: Size',
     'Home.Below: no box is called "Size.Option"',
     'Home.Cover: no box is called "Size.Option"',
     'Home.Save: no box is called "Size.Option"',

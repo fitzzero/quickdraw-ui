@@ -13,6 +13,7 @@ import {
   row,
   same,
   screen,
+  slider,
   text,
   tick,
   title,
@@ -187,6 +188,37 @@ it("asks what there is to choose from, what is chosen, and whom to tell", () => 
   const keys = found.inside.flatMap(({ key, canBeWrong }) => (canBeWrong ? [key] : []));
   expect(keys).toEqual(["Size"]);
   expect(needs(order, "Phone").inside.map(say)).toEqual(["Size(part value options onChoose)"]);
+});
+
+it("asks which number a slider has, and whom to tell, and only for words when nothing says what it's for", () => {
+  const sound = drawing({
+    Sound: screen({
+      "Loud label": text("Loudness").for("Loud"),
+      Loud: slider,
+      "Loud mistake": text("That's too loud").for("Loud").onlyIn("wrong"),
+      // Its name says it as well.
+      Brightness: slider.wide(200),
+      Slider: slider,
+      "Slider 2": slider,
+      "Warmth label": text.for("Slider 2"),
+      Dead: slider.disabled,
+      Lamp: row.many({ Name: text, Light: slider.rest }),
+    }),
+    Phone: screen({ Loud: same("Sound.Loud") }),
+  });
+  const found = needs(sound, "Sound");
+  expect(found.inside.map(say)).toEqual([
+    "Loud(value onChoose)",
+    "Brightness(value onChoose)",
+    "Slider(value onChoose says)",
+    "Slider 2(value onChoose)",
+    "Warmth label(says)",
+    "Dead(optional)",
+    "Lamp(rows, Name(says), Light(value onChoose))",
+  ]);
+  const keys = found.inside.flatMap(({ key, canBeWrong }) => (canBeWrong ? [key] : []));
+  expect(keys).toEqual(["Loud"]);
+  expect(needs(sound, "Phone").inside.map(say)).toEqual(["Loud(part value onChoose)"]);
 });
 
 it("asks who gets the files that somebody gives, and never what stands in such a field", () => {

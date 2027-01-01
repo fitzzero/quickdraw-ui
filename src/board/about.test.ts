@@ -81,6 +81,9 @@ it("says how large each box is, and what makes it so large", () => {
   expect(says(laid, "Page")).toEqual(["390", "844"]);
   const part = pageOf("Orders: service\n  Key: 60 high");
   expect(says(part, "Orders")).toEqual(["200 as its content", "88 as its content"]);
+  // A slider shows no words, and nothing stands in it either.
+  const sound = pageOf("Sound: screen, 390 x 844\n  Row: row\n    Loud: slider");
+  expect(says(sound, "Sound.Row.Loud")).toEqual(["120 as its look", "44 as its look"]);
   expect(tryAll(part, "Orders")).toBeGreaterThan(3);
   // What isn't there for a kind has no place in the editor.
   expect(about(laid, "Page.Photo")).toMatchObject({ isSpoken: false, order: undefined });

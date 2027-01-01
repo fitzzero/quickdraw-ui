@@ -609,6 +609,29 @@ it("keeps typescript out of the runtime code of src/code", () => {
   }
 });
 
+it("reads and writes a slider, and leaves out words that nobody would see on it", () => {
+  const tree = drawWords.drawing({
+    Sound: drawWords.screen({
+      "Loud label": drawWords.text("Loudness").for("Loud"),
+      Loud: drawWords.slider.wide(200),
+      Dead: drawWords.slider.disabled,
+    }),
+  });
+  const code = writeCode(tree);
+  expect(code).toMatch(/import \{[^}]*\bslider\b/);
+  expect(code).toContain("Loud: slider.wide(200)");
+  expect(code).toContain("Dead: slider.disabled");
+  const read = readCode(ts, code);
+  expect(read.wrong).toEqual([]);
+  expect(equal(read.tree, tree)).toBe(true);
+  const [first, ...others] = readCode(
+    ts,
+    code.replace("slider.wide(200)", 'slider("Loudness").wide(200)'),
+  ).wrong;
+  expect(first?.what).toContain("a slider shows no words");
+  expect(others).toEqual([]);
+});
+
 it("reads and writes open choices with example options and ticks byte for byte", () => {
   const tree = drawWords.drawing({
     Booking: drawWords.screen({

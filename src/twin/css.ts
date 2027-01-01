@@ -6,9 +6,9 @@
 // it's as big as what is inside. In a row, a button and its like stand in the middle instead, which
 // `sits` says already. A size, `rest` or a place says otherwise. The browser follows it
 // here, and the engine follows the same rule by itself.
-import { isOpenChoice, looksLikeField } from "#bones/tree";
+import { isInput, isOpenChoice } from "#bones/tree";
 import { letteringOf } from "#engine/face";
-import { choiceKit, tableKit } from "#engine/kits";
+import { choiceKit, sliderKit, tableKit } from "#engine/kits";
 import { highWith } from "#engine/lines";
 import {
   type Cell,
@@ -22,6 +22,7 @@ import {
   isRolling,
   isRowList,
   isScroller,
+  isSlider,
   type Page,
   scrollWay,
 } from "#engine/page";
@@ -65,6 +66,9 @@ export const hasPicked = (page: Page): boolean => [...cellsOf(page)].some(([{ pi
 /** What only a choice needs in a style sheet, for a page that has one. */
 export const choicesOf = (page: Page): ReturnType<typeof choiceKit>["twin"] =>
   [...cellsOf(page)].some(([cell]) => isChoice(cell)) ? choiceKit().twin : undefined;
+/** And what only a slider does. */
+export const slidersOf = (page: Page): ReturnType<typeof sliderKit>["twin"] =>
+  [...cellsOf(page)].some(([cell]) => isSlider(cell)) ? sliderKit().twin : undefined;
 
 export const sheetOf = (all: readonly (string | undefined)[]): string =>
   all.filter(Boolean).join("\n");
@@ -76,6 +80,7 @@ export const sizes = (page: Page): string =>
     ...namesOf(page.skin),
     ...(hasFaces(page) ? FACES : []),
     ...(choicesOf(page)?.RULES ?? []),
+    ...(slidersOf(page)?.RULES ?? []),
     ...(hasPicked(page) ? PICKED : []),
     ...[...cellsOf(page)].map(
       ([cell, around, list]) =>
@@ -294,7 +299,7 @@ function hollowRules(
   outside: readonly string[],
   inside: readonly string[],
 ): string {
-  const isField = looksLikeField(cell.box.kind);
+  const isField = isInput(cell.box.kind);
   const own = [
     // Safari doesn't hear of a list that it has no width at all, and would make it as wide as its widest option.
     ...(isField ? [isChoice(cell) ? "width:1px" : "width:0"] : []),
@@ -308,6 +313,7 @@ function hollowRules(
     rule(me, [...outside, "display:flex"]),
     rule(where, [flex, "min-width:0", ...own, ...inside]),
     isChoice(cell) ? choiceKit().twin?.ownRules(me, cell) : "",
+    isSlider(cell) ? sliderKit().twin?.ownRules(me, cell) : "",
     cell.picks ? ownRules(me, cell, fontOf(cell.look.words)) : "",
     growRules(where, cell),
     paperRules(me, cell),

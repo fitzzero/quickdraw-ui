@@ -19,8 +19,8 @@ interface Closing {
 interface Faulty {
   /**
    * What is wrong with it right now, such as "That's no address". As long as it has words, the text says them that is `for` this one and
-   * `only in wrong`, the field, the choice or the switch looks like it, and whoever listens hears them. With `true`, that text says what
-   * the drawing says.
+   * `only in wrong`, the field, the choice, the slider or the switch looks like it, and whoever listens hears them. With `true`, that
+   * text says what the drawing says.
    */
   readonly wrong?: string | boolean | undefined;
 }
@@ -111,6 +111,29 @@ export interface Toggle extends Called, Faulty {
   readonly onToggle: ((on: boolean) => void) | null;
   readonly says?: string;
 }
+/** A number between two others, chosen with a knob on a line. */
+export interface Slider extends Called, Faulty {
+  /** Where the knob stands. With `null` there is none yet, and the first press or key brings it. */
+  readonly value: number | null;
+  /**
+   * Gets the chosen number: when somebody lets go of the knob, presses the line somewhere else, or presses a key. `null` says that
+   * nobody can choose now.
+   */
+  readonly onChoose: ((value: number) => void) | null;
+  /**
+   * Where the knob is while somebody pulls it, such as for words that say it. None of these numbers is chosen yet. Once somebody has chosen
+   * one, `onChoose` gets that. And when nothing comes of it, this gets `null`, such as after Escape.
+   */
+  readonly onMove?: ((value: number | null) => void) | undefined;
+  /** The number at the left end. Without it, that's 0. */
+  readonly least?: number | undefined;
+  /** And the one at the right end. Without it, that's 100. */
+  readonly most?: number | undefined;
+  /** How far it is from one number to the next, counted from `least`. Without it, that's 1. */
+  readonly step?: number | undefined;
+  /** What it's for. Nobody sees it, so somebody only hears that. */
+  readonly says?: string;
+}
 interface Shows {
   /**
    * Its address. While it has none or it's on its way, and when it can't be loaded, one sees a letter in its place. A
@@ -153,7 +176,7 @@ type Inside<B> = B extends Drawn<unknown, unknown, infer In> ? In : never;
 /** Several objects as one, so that a message shows what is in it. */
 type Flat<T> = T extends infer U ? { -readonly [N in keyof U]: U[N] } : never;
 
-/** What somebody can use. It always has words, because not everybody can see it. */
+/** What somebody can use. It's always called something, because not everybody can see it. */
 interface Used {
   button: Button;
   link: Link;
@@ -161,6 +184,7 @@ interface Used {
   choice: Choice;
   toggle: Toggle;
   tick: Toggle;
+  slider: Slider;
 }
 type UsedOf<K extends keyof Used, F> = K extends "choice"
   ? Has<F, "several"> extends true
@@ -220,7 +244,7 @@ interface States<D, In> {
 }
 /** It says what is wrong with the field that it's for. That one knows whether something is, and code gives it the words. */
 type IsMistake<F> = Has<F, `for ${string}`> extends true ? Has<F, "only in wrong"> : false;
-/** The names of all fields, choices and switches that have a text, such as their label. That says what they are for. */
+/** The names of all fields, choices, sliders and switches that have a text, such as their label. That says what they are for. */
 type Labelled<In> = {
   [N in keyof In]: In[N] extends Drawn<unknown, infer F, infer Boxes>
     ?
@@ -246,6 +270,7 @@ type PlainWord =
   | "toggle"
   | "switch"
   | "tick"
+  | "slider"
   | "model";
 type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
 type Digits<S extends string> = S extends `${Digit}${infer R}`
@@ -268,16 +293,21 @@ type IsPlainName<N extends string> = N extends ""
   : true extends IsPlainTail<AfterPlain<Lowercase<N>>>
     ? true
     : false;
-type IsOpenChoice<K, F> = K extends "choice" ? Has<F, "row" | "column" | "several"> : false;
-/** Who needs no words from code: a mistake, whatever has a label, and an open choice whose name says what it is. */
+/** An open choice and a slider show no words that say what they are for. */
+type IsCalledByName<K, F> = K extends "choice"
+  ? Has<F, "row" | "column" | "several">
+  : K extends "slider"
+    ? true
+    : false;
+/** Who needs no words from code: a mistake, whatever has a label, and an open choice or a slider whose name says what it is. */
 type Spoken<D, K, F, N> = K extends "text"
   ? IsMistake<F> extends true
     ? "says"
     : never
-  : K extends "field" | "choice" | "toggle" | "tick"
+  : K extends "field" | "choice" | "toggle" | "tick" | "slider"
     ? N extends Labelled<D>
       ? "says"
-      : IsOpenChoice<K, F> extends true
+      : IsCalledByName<K, F> extends true
         ? IsPlainName<Text<N>> extends true
           ? never
           : "says"

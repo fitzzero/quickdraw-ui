@@ -1,7 +1,13 @@
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
-import { NEEDS_WORDS, ONLY_FIELD, ONLY_SPOKEN, resolve as checkTree } from "#bones/resolve";
+import {
+  NEEDS_WORDS,
+  ONLY_FIELD,
+  ONLY_SPOKEN,
+  resolve as checkTree,
+  SHOWS_NO_WORDS,
+} from "#bones/resolve";
 import { readText, writeText } from "#bones/text";
 import { type Box, entries, equal, type Facts, type Tree } from "#bones/tree";
 
@@ -61,6 +67,7 @@ it.each<[line: string, facts: Facts]>([
   ['Hint: button "Go", 90 wide, on', { kind: "button", words: "Go", wide: 90, on: true }],
   ["Hint: field, rest, disabled", { kind: "field", rest: true, disabled: true }],
   ["Hint: choice, rest, disabled", { kind: "choice", rest: true, disabled: true }],
+  ["Hint: slider, 200 wide, disabled", { kind: "slider", wide: 200, disabled: true }],
   ["Hint: field, 6 lines", { kind: "field", lines: 6 }],
   ["Hint: field, up to 5 lines", { kind: "field", lines: { upTo: 5 } }],
   [
@@ -118,13 +125,18 @@ it.each<[line: string, left: string, wrong?: string]>([
   [
     "Hint: text, disabled",
     "Hint: text",
-    "`disabled` is left out: only a button, a link, a field, a choice or a switch can be disabled",
+    "`disabled` is left out: only a button, a link, a field, a choice, a slider or a switch can be disabled",
   ],
   [
     "Name: field, on",
     "Name: field",
     "`on` is left out: only a button, a link or a switch can be on",
   ],
+  // Whoever writes words there means what it's for, and the sentence says how that goes.
+  ['Loud: slider "Loudness"', "Loud: slider", `\`"Loudness"\` is left out: ${SHOWS_NO_WORDS}`],
+  ['"Loud": slider', "Loud: slider", `\`"Loud"\` is left out: ${SHOWS_NO_WORDS}`],
+  ["Loud: slider, row", "Loud: slider", `\`row\` is left out: ${SHOWS_NO_WORDS}`],
+  ["Loud: slider, column", "Loud: slider", `\`column\` is left out: ${SHOWS_NO_WORDS}`],
 ])("reads how something is that one can use: %s", (line, left, wrong) => {
   expect(again(line)).toEqual({ text: `${left}\n`, wrong: wrong ? [`line 1: ${wrong}`] : [] });
 });

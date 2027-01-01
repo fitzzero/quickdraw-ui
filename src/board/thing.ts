@@ -9,7 +9,7 @@ import type { Change } from "#bones/act";
 import { around, entryAt, join, nameIn } from "#bones/address";
 import { change } from "#bones/change";
 import { type Sits, sitsAt } from "#bones/place";
-import { type Box, isPart, type Kind, speaks, type Tree } from "#bones/tree";
+import { type Box, hasOwnSize, isPart, type Kind, type Tree } from "#bones/tree";
 
 /** What a tool makes. Without a kind, it's a plain box. */
 export type Thing = Kind | undefined;
@@ -30,6 +30,7 @@ const SIZES: Partial<Record<Kind, Size>> = {
   choice: { wide: 160, high: 44, isWhole: true },
   toggle: { wide: 120, high: 44, isWhole: true },
   tick: { wide: 120, high: 44, isWhole: true },
+  slider: { wide: 160, high: 44, isWhole: true },
   picture: { wide: 120, high: 120 },
   model: { wide: 160, high: 160 },
 };
@@ -43,9 +44,9 @@ export const sizeOf = (thing: Thing): Size =>
  * and a plain box doesn't, because one often draws several of them in a row.
  */
 export const asks = (thing: Thing): boolean => thing !== undefined;
-/** So high are words at least, however flat somebody pulls them. Everything else is as high as the hand says. */
+/** So high are words at least, however flat somebody pulls them, and so is a slider. Everything else is as high as the hand says. */
 export const leastHighOf = (thing: Thing): number | undefined =>
-  speaks(thing) ? sizeOf(thing).high : undefined;
+  hasOwnSize(thing) ? sizeOf(thing).high : undefined;
 
 /** The same place, but for what the tool makes. Whoever has only pressed, at this point, hasn't said how large that is. */
 export function asThing(laid: Laid, landing: Landing, thing: Thing, pressed?: Point): Landing {
@@ -75,7 +76,7 @@ function sideOf({ rect }: Landing, [x]: Point): Sits {
 /** Whatever says something is as large as its words. Then it's no longer as wide as its room, so it goes to a side. */
 function asLargeAsItself(tree: Tree, path: string, side: Sits): readonly Change[] {
   const box = entryAt(tree, path)?.box;
-  if (!box || !speaks(box.kind)) {
+  if (!box || !hasOwnSize(box.kind)) {
     return [];
   }
   const not = (["wide", "high"] as const).filter((fact) => box[fact] !== undefined);

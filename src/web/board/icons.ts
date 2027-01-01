@@ -16,6 +16,7 @@ const DRAWN = {
     '<rect x="2.5" y="6" width="17" height="10" rx="2"/><path d="M11.500 10l2.300 2.300 2.300-2.300"/>',
   toggle: '<rect x="2.5" y="6" width="17" height="10" rx="5"/><circle cx="14" cy="11" r="2"/>',
   tick: '<rect x="3.5" y="3.5" width="15" height="15" rx="3"/><path d="M7.5 11.2l2.4 2.5 4.6-5"/>',
+  slider: '<path d="M2.5 11h6.700M14.800 11h4.700"/><circle cx="12" cy="11" r="2.800"/>',
   model: '<path d="M11 3l7 4v8l-7 4-7-4V7zM4 7l7 4 7-4M11 11v8"/>',
   service: '<path d="M3 4h16v6H3zM3 12h16v6H3zM7 7h1M7 15h1"/>',
   database: '<path d="M4 6v10c0 4 14 4 14 0V6c0-4-14-4-14 0s14 4 14 0M4 11c0 4 14 4 14 0"/>',

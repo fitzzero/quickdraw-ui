@@ -13,8 +13,8 @@ import {
   type Side,
   type Tree,
 } from "#bones/tree";
-import type { Takes } from "#bones/takes";
 import { bringThem as bringChoices } from "#choice-kit";
+import { bringThem as bringSliders } from "#slider-kit";
 import { bringThem as bringTables } from "#table-kit";
 import type { Drawing, Right, Tops } from "#draw/check";
 import { HOLDS_NOTHING, NO_BOX, SAY_WHICH, TWIN, WORDS_FIRST } from "#draw/sentences";
@@ -23,6 +23,7 @@ import type {
   Holder,
   Part,
   Plain,
+  PlainSlider,
   Says,
   SaysChoice,
   SaysField,
@@ -84,7 +85,7 @@ const WORDS = Object.create(null, {
   disabled: word((from) => add(from, { disabled: true })),
   several: word((from) => add(from, { several: true })),
   for: given((from, field: string) => add(from, { for: field })),
-  takes: given((from, takes: Takes) => add(from, { takes })),
+  takes: given((from, takes: NonNullable<Facts["takes"]>) => add(from, { takes })),
   row: word((from) =>
     from[SAID].facts.kind === "choice" ? openWay(from, { row: true }) : hold(from, { row: true }),
   ),
@@ -165,14 +166,14 @@ function withState(from: Chain, state: string, isOuter = false): Chain {
   const onlyIn = packedStates(isOuter ? [state, ...before] : [...before, state]);
   return chain({ ...said, facts: { ...said.facts, ...(onlyIn !== undefined && { onlyIn }) } });
 }
-/** Why these words or boxes can't stand in the brackets, if they can't. A part used again, a choice and a plain box say so later. */
+/** Why these words or boxes can't stand in the brackets, if they can't. A part used again, a choice, a slider and a plain box say so later. */
 function whyNot({ facts, holds }: Said, isWords: boolean, isStart: boolean): string | undefined {
   const { kind, same } = facts;
   if (isWords) {
     return isStart || kind === undefined ? undefined : WORDS_FIRST;
   }
-  // In a choice, no way of saying it would help.
-  const isLater = holds || same !== undefined || kind === "choice";
+  // In a choice and in a slider, no way of saying it would help.
+  const isLater = holds || same !== undefined || kind === "choice" || kind === "slider";
   return isLater ? undefined : kind === undefined ? HOLDS_NOTHING : SAY_WHICH;
 }
 function chain(said: Said, isStart = false): Chain {
@@ -247,6 +248,9 @@ export const choice: SaysChoice = /* @__PURE__ */ withKit(bringChoices, { kind: 
 export const toggle: SaysTurned<"toggle"> = start({ kind: "toggle" });
 /** A switch that looks like a tick, to turn something on and off: `tick("I've read the terms")`. */
 export const tick: SaysTurned<"tick"> = start({ kind: "tick" });
+/** A knob on a line, for a number that nobody types, such as how loud: `Loud: slider`. A text says what it's for, or else its name does. */
+// eslint-disable-next-line no-inline-comments -- As for a table.
+export const slider: PlainSlider = /* @__PURE__ */ withKit(bringSliders, { kind: "slider" });
 /** A 3D model. */
 export const model = kind("model");
 

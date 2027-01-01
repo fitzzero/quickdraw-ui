@@ -65,6 +65,7 @@ function sideOf({ own = {}, ...shades }: Shades): Side {
     field: { ...open, wrong: { fill: ground, edge: ink, ink } },
     toggle: { ...open, pressed: press.pressed },
     tick: { ...open, pressed: press.pressed },
+    slider: open,
   };
   const paper = { ground, board, shade, ink, hint: names, ring: hand, mark: pale(hand) };
   return {

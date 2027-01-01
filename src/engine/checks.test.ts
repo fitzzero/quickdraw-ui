@@ -15,6 +15,7 @@ import {
   picture,
   row,
   screen,
+  slider,
   text,
   toggle,
   words as mixed,
@@ -274,6 +275,37 @@ it("names a button of which nobody hears what it's for", () => {
     }),
   ]);
   expect(closedSaid).toEqual([`Closed.Choice 2: ${why("Choice 2")}`]);
+});
+
+it("names a slider of which nobody hears what it's for, because it never shows any words", () => {
+  const Sound = drawing({
+    Sound: screen({
+      Loudness: slider,
+      "Slider 2": slider,
+      "Third label": text("Bass").for("Slider 3"),
+      "Slider 3": slider,
+      "Slider 4": slider,
+    }),
+  });
+  const given = { value: 30, onChoose: nothing };
+  const all = {
+    ...{ Loudness: given, "Slider 2": given, "Slider 3": given },
+    "Slider 4": { ...given, says: "Treble" },
+  };
+  // A compiler asks for `says` there, and not everybody has one.
+  const said = watchedIn(prepare(Sound, "Sound", bones), [fill(Sound, "Sound", all as never)]);
+  expect(said).toEqual([
+    `Sound.Slider 2: whoever can't see it only hears "Slider 2". Call the box by what it does, such as "Open menu"`,
+  ]);
+});
+
+it("asks no number of a slider that is drawn off, also when its name comes from code", () => {
+  const Sound = drawing({
+    Sound: screen({ Loudness: slider.disabled, "Slider 2": slider.disabled, "Slider 3": slider }),
+  });
+  const given = { "Slider 2": { says: "Bass" }, "Slider 3": { says: "Treble" } };
+  const said = watchedIn(prepare(Sound, "Sound", bones), [fill(Sound, "Sound", given as never)]);
+  expect(said.map((one) => one.split(": ", 1)[0])).toEqual(["Sound.Slider 3"]);
 });
 
 it("names a dialog that nobody can close", () => {

@@ -12,7 +12,7 @@ import {
   type Page,
 } from "#engine/page";
 import type { Color, Full, Run } from "#skin/skin";
-import { cellsOf } from "#twin/css";
+import { cellsOf, slidersOf } from "#twin/css";
 import { EMPTY, HINT, offOf, WRONG, wrongOf } from "#twin/off";
 
 const isInk = (color: Color | Run): boolean => typeof color === "object" || color % 256 > 0;
@@ -86,6 +86,7 @@ export function contrast(page: Page): string {
     // A browser gives the hint of a field this color by itself.
     entries.some(isChoice) ? `.qd ${EMPTY}{color:GrayText!important}` : "",
     entries.some(({ picks }) => picks) ? `.qd ${HINT}{color:GrayText!important}` : "",
+    ...(slidersOf(page)?.CONTRAST ?? []),
     // Whoever has chosen a color wants to see that one.
     ...entries
       .filter(({ picks }) => picks === "color")

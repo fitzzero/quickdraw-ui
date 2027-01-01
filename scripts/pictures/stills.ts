@@ -86,6 +86,22 @@ for (const now of [{ value: null }, { value: "Medium", wrong: true }]) {
   const Size = { options: ["Small", "Medium", "Large"], onChoose: nothing, ...now };
   show(fill(Drawing, "Order", { Size, Send: nothing }), bones, wide, high);
 }`;
+/** Nobody has set the lamp in the hall yet, and then it's too loud. */
+const SLIDERS = `${SHOW}
+import { each, fill } from "@fitzzero/quickdraw-ui/draw";
+import { bones } from "@fitzzero/quickdraw-ui/skin";
+import Drawing from "below:docs/drawing.md#sliders";
+const nothing = (): void => undefined;
+const [{ wide, high }] = Drawing.boxes;
+const lamps = [{ id: "Kitchen", bright: 85 }, { id: "Hall", bright: null }];
+for (const loud of [35, 80]) {
+  const page = fill(Drawing, "Evening", {
+    Loud: { value: loud, onChoose: nothing, wrong: loud > 50 },
+    Lamp: each(lamps, ({ id, bright }) => ({ Name: id, Bright: { value: bright, onChoose: nothing } })),
+    Save: nothing,
+  });
+  show(page, bones, wide, high);
+}`;
 /** Nothing is chosen yet, and then somebody comes back before they leave. */
 const DAYS = `${SHOW}
 import { fill } from "@fitzzero/quickdraw-ui/draw";
@@ -166,6 +182,7 @@ export const STILLS: readonly Still[] = [
   { name: "states", code: drawn("states", [{ "List/is": ["filled"] }, { "List/is": ["empty"] }]) },
   { name: "fields", code: drawn("fields", [{}, { "Email/wrong": ["wrong"] }]) },
   { name: "choices", code: CHOICES },
+  { name: "sliders", code: SLIDERS },
   { name: "days", code: DAYS },
   { name: "files", code: FILES },
   { name: "on-top", code: drawn("on-top", [{ Menu: true }, { Sure: true }]) },

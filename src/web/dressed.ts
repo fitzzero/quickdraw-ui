@@ -40,6 +40,10 @@ export function dressed(
     twin.faces?.sketched?.isIn(part, cell) === true;
   const own = newPen(twin, ruler, pictures, skin);
   const write: Pen["write"] = (part, cell, ink, shapes) => {
+    if (cell.slide) {
+      twin.fields.sliders?.draw(twin.fields, [part, cell], shapes, dresser);
+      return;
+    }
     pictures.fine = finenessOf(twin, part, cell.at);
     own.write(part, cell, ink, shapes);
   };

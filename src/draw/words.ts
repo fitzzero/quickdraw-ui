@@ -9,6 +9,7 @@ import type {
   NOTHING_OWN,
   SAY_WHICH,
   SAYS_NOTHING,
+  SHOWS_NOTHING,
   TWIN,
   WORDS_FIRST,
 } from "#draw/sentences";
@@ -98,7 +99,7 @@ interface Words<K extends Start, F extends string, H extends boolean>
   /** An arrow to a box of this drawing: `.to("Ask", "opens")`. Where a link leads, code says. */
   to<const A extends string>(box: A, does?: string): Next<K, F | `to ${A}`, H>;
 }
-/** What can also follow a button, a link, a field, a choice or a toggle. */
+/** What can also follow a button, a link, a field, a choice, a slider or a toggle. */
 interface Usable<K extends Start, F extends string, H extends boolean> {
   /** It's there, but nobody can use it. So code has nothing to give for it. */
   readonly disabled: Next<K, F | "disabled", H>;
@@ -114,8 +115,9 @@ interface Turned<K extends Start, F extends string, H extends boolean> {
 /** What can also follow a text. */
 interface Meant<F extends string, H extends boolean> {
   /**
-   * It's for this field, this choice or this switch: `text("E-mail address").for("Email")`. Before that, it's its label, and whoever
-   * presses it is in the field. After it, it's a hint. And with `.onlyIn("wrong")`, it says what is wrong with what somebody has typed.
+   * It's for this field, this choice, this slider or this switch: `text("E-mail address").for("Email")`. Before that, it's its label,
+   * and whoever presses it is in the field. After it, it's a hint. And with `.onlyIn("wrong")`, it says what is wrong with what somebody
+   * has typed.
    */
   for<const A extends string>(field: A): Next<"text", F | `for ${A}`, H>;
 }
@@ -151,23 +153,25 @@ type Chained<K extends Start, F extends string, H extends boolean> = K extends "
   ? Page<F>
   : K extends "choice"
     ? ChoiceChain<F>
-    : H extends true
-      ? K extends "field"
-        ? FieldWith<F>
-        : K extends "text"
-          ? TextWith<F>
-          : K extends Turning
-            ? ControlWith<K, F>
-            : Holder<K, F>
-      : K extends "part"
-        ? Part<F>
-        : K extends "field"
-          ? PlainField<F>
+    : K extends "slider"
+      ? PlainSlider<F>
+      : H extends true
+        ? K extends "field"
+          ? FieldWith<F>
           : K extends "text"
-            ? PlainText<F>
+            ? TextWith<F>
             : K extends Turning
-              ? Control<K, F>
-              : Plain<K, F>;
+              ? ControlWith<K, F>
+              : Holder<K, F>
+        : K extends "part"
+          ? Part<F>
+          : K extends "field"
+            ? PlainField<F>
+            : K extends "text"
+              ? PlainText<F>
+              : K extends Turning
+                ? Control<K, F>
+                : Plain<K, F>;
 type ChoiceChain<F extends string> = [Extract<F, "row" | "column">] extends [never]
   ? [Extract<F, "several">] extends [never]
     ? PlainChoice<F>
@@ -239,6 +243,11 @@ export interface SeveralChoice<F extends string> extends OpenSeveralChoice<F> {
 }
 /** A choice before `row`, `column` or `several` has opened it on the page. */
 export interface PlainChoice<F extends string> extends OpenChoice<F>, SeveralChoice<F> {}
+/** A knob on a line. It shows no words and holds no boxes, and between which numbers it goes comes from code. */
+export interface PlainSlider<F extends string = never>
+  extends Words<"slider", F, false>, Usable<"slider", F, false> {
+  (nothing: typeof SHOWS_NOTHING): PlainSlider<F>;
+}
 /** And for a text, which can be for one of them. */
 export interface PlainText<F extends string> extends Plain<"text", F>, Meant<F, false> {}
 export interface TextWith<F extends string> extends Holder<"text", F>, Meant<F, true> {}

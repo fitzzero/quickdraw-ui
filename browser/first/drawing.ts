@@ -92,6 +92,10 @@ export default drawing({
     Color: field("Its color").takes("color"),
     Chosen: text("Warm").example,
   }),
-  "A cook": screen({ Bar: same("Bar"), Hungry: title("We are hungry").example }),
+  "A cook": screen({
+    Bar: same("Bar"),
+    Hungry: title("We are hungry").example,
+    Taste: link("Season it"),
+  }),
   "Not found": screen({ Bar: same("Bar"), Sorry: title("There is nothing here") }),
 });

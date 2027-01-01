@@ -1,8 +1,7 @@
 // Somebody is quicker than the script of a page: they scroll, type, choose and press on its first picture, which stands in the HTML. All of
 // that counts as soon as the script is there, and each press once. How that picture looks stands in first-picture.spec.ts.
 import { expect, type Locator, type Page } from "playwright/test";
-import { inTwo, PHONE, type Slow, test } from "./first";
-import { setLetters, USUAL } from "./letter-size";
+import { atEachSize, inTwo, PHONE, test } from "./first";
 import { enter, focus, nothingFor, stops, wheel } from "./waits";
 
 test.use({ viewport: PHONE, hasTouch: true });
@@ -24,23 +23,6 @@ const PRESSES = {
   "a finger": (what: Locator) => what.tap(),
   "a key": enter,
 } as const;
-
-/** Opens a page, does something there, and then its script comes. */
-type Before = (slow: Slow, path: string, does: () => Promise<void>) => Promise<void>;
-/** With larger letters, all that scrolls on a page is another box. So the page is written anew right after its script has come. */
-function atEachSize(tests: (before: Before) => void): void {
-  for (const letters of [USUAL, USUAL * 2]) {
-    test.describe(`with letters ${letters / USUAL} times as large`, () => {
-      tests(async (slow, path, does) => {
-        await slow.open(path);
-        await setLetters(slow.page, letters);
-        await does();
-        await slow.run();
-        expect(slow.reader.mistakes).toEqual([]);
-      });
-    });
-  }
-}
 
 atEachSize((before) => {
   test("all that they have typed is still there, and code has heard of it", async ({

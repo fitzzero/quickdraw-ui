@@ -84,9 +84,11 @@ function* sayAll(element: HTMLElement): Generator<string> {
       )
       .map(({ name, value }) => {
         const isOpen = name === "data-picture";
-        // In which order its style has come together, nobody sees.
+        // In which order its style has come together, nobody sees, and neither whether a build or a script has written it.
         const said =
-          name === "style" ? value.split(/;\s*/).filter(Boolean).sort().join(";") : value;
+          name === "style"
+            ? element.style.cssText.split(/;\s*/).filter(Boolean).sort().join(";")
+            : value;
         return `${name}="${isOpen ? "" : said}"`;
       }),
   ];

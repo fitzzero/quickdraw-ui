@@ -11,6 +11,7 @@ import {
   isList,
   isMarked,
   isPlainKey,
+  isRange,
   outwards,
   PRESSED,
   strange,
@@ -54,6 +55,7 @@ export interface Stage {
 }
 /** What code gave for a list in which somebody has chosen something. */
 type Chosen = ReturnType<NonNullable<Twin["fields"]["choices"]>["hear"]>;
+type Sliders = ReturnType<NonNullable<Twin["fields"]["sliders"]>["begin"]>;
 /** The keys that press something, or close it. */
 const PRESSES: ReadonlySet<string> = new Set(["Enter", " ", "Escape"]);
 /** What can look otherwise when the mouse is on it. */
@@ -78,7 +80,7 @@ const far = ([x, y]: Point, [left, top]: Point): number => Math.hypot(x - left, 
 /** What a press on this element holds down. In a field, that's nothing. */
 function heldBy(element: Element | undefined): Element | undefined {
   const used = usedAt(element);
-  return used && (used.matches(PRESSED) || isCheck(used)) ? used : undefined;
+  return used && (used.matches(PRESSED) || isCheck(used) || isRange(used)) ? used : undefined;
 }
 /** What somebody presses by its label, with a press on this element. The browser itself presses that right after. */
 function labelledBy(element: Element): Element | undefined {
@@ -91,6 +93,8 @@ export class Hands {
   readonly own: Own;
   readonly onward: Onward;
   readonly typing: Typing;
+  /** Only in an app that has one somewhere. */
+  private readonly sliders: Sliders | undefined;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
   private readonly turning: Turning;
@@ -133,6 +137,8 @@ export class Hands {
       this.use(element, tell);
     };
     this.giving = new Giving(root, { rest, use }, signal);
+    const choose: typeof use = (range, tell) => this.choose(range, tell);
+    this.sliders = stage.twin.fields.sliders?.begin(root, stage, choose, signal);
     const on = <K extends keyof HTMLElementEventMap>(
       name: K,
       then: (event: HTMLElementEventMap[K]) => void,
@@ -435,6 +441,7 @@ export class Hands {
     const lists = (twin.isTaken && fields.choices?.early()) || [];
     const chosen = new Map(lists.map((list) => [list as Element, fields.choices?.hear(list)]));
     const used = takeEarly(root)?.used ?? new Map<Element, boolean | undefined>();
+    this.sliders?.early(used);
     // A browser says nothing about a field that it fills in by itself.
     const others = [...typed, ...lists, ...checks].filter((one) => !used.has(one));
     const isStill = root.classList.contains("still");
@@ -481,6 +488,8 @@ export class Hands {
       } else {
         this.about(element, (spot) => stage.twin.fields.syncCheck(spot, element));
       }
+    } else if (isRange(element)) {
+      this.sliders?.catchUp(element, isSame);
     }
     if (isSame && isByKey !== undefined && !isCheck(element)) {
       tops.isByKey = isByKey;

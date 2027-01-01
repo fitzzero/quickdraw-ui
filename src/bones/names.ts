@@ -133,7 +133,7 @@ export const isUndrawn = ({ name, kind, many, over, same }: Box): boolean =>
 /** Whether a name only says what a box is, and not what it's for. A board gives such a name to each new box. */
 export const isPlainName = (name: string): boolean =>
   name === "" ||
-  /^(box|row|column|table|screen|button|link|text|title|picture|image|icon|field|choice|toggle|switch|tick|model)( ?\d+)?$/i.test(
+  /^(box|row|column|table|screen|button|link|text|title|picture|image|icon|field|choice|toggle|switch|tick|slider|model)( ?\d+)?$/i.test(
     name,
   );
 /** Whether two pages are the same one for two devices, such as "Sign in" and "Sign in phone": one more word says which. */

@@ -19,6 +19,7 @@ export const app = pages(
     "/days": () => import("./days"),
     "/cook/[name]": () => import("./cook"),
     "/about": () => import("./about"),
+    "/taste": () => import("./taste"),
   },
   {
     nowhere: () => import("./nowhere"),

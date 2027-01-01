@@ -14,9 +14,9 @@ export function whyNameless(part: Part, cell: Cell): string | undefined {
   if (!isAsked || part.isThere[at] !== true) {
     return undefined;
   }
-  // A label says it as well, also for whoever sees the page. An open choice shows its options instead of a hint.
+  // A label says it as well, also for whoever sees the page.
   const lacks =
-    hasLabel(part, cell) || hasOptions(box) ? undefined : wrongWords(box, part.words[at]);
+    hasLabel(part, cell) || needsNoWords(box) ? undefined : wrongWords(box, part.words[at]);
   if (lacks !== undefined) {
     return lacks;
   }
@@ -25,12 +25,17 @@ export function whyNameless(part: Part, cell: Cell): string | undefined {
       ? undefined
       : `whoever can't see it only hears "${heardName(part, cell)}". Call the box by what it does, such as "Open menu"`;
   }
-  const words = part.words[at] ?? "";
+  const words = readOn(part, cell);
   return isSpoken(words) && !plain(called).includes(plain(words))
     ? `one sees "${words}", but it's called "${called}". Whoever speaks to their computer says what they see, so that has to be in there`
     : undefined;
 }
-const hasOptions = (box: Cell["box"]): boolean => isOpenChoice(box) || box.moreWords !== undefined;
+/** An open choice shows its options instead of a hint, and a slider shows no words at all. */
+const needsNoWords = (box: Cell["box"]): boolean =>
+  isOpenChoice(box) || box.moreWords !== undefined || box.kind === "slider";
+/** What one reads on it. Nobody sees what a slider is called. */
+const readOn = ({ words }: Part, { at, box }: Cell): string =>
+  (box.kind === "slider" ? undefined : words[at]) ?? "";
 /** Whether something else says what it's for: a label, its own words, or those that stand in it. */
 const isTold = (part: Part, cell: Cell): boolean =>
   hasLabel(part, cell) || isSpoken(part.words[cell.at]) || (cell.holds && isToldInside(part, cell));

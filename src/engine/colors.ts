@@ -1,7 +1,7 @@
 // Which colors a box has right now, and whether one sees more of it than its words. The HTML of a page asks that as well, and
 // nothing in here draws. So it doesn't stand with what does (`src/engine/part.ts`), because that only comes behind the page.
 import { isOff, isOn, isWrong, type Part } from "#engine/given";
-import { type Cell, hasCheck, isEntry } from "#engine/page";
+import { type Cell, hasCheck, isEntry, isSlider } from "#engine/page";
 import type { Paint } from "#engine/shape";
 
 /** When nobody can use it, or when it's on, it has other colors. And when something is wrong with it, a thicker edge as well. */
@@ -27,7 +27,7 @@ export const hasBox = (part: Part, cell: Cell): boolean =>
   canSee({ ...colorsOf(part, cell), place: 0 });
 /**
  * Whether it keeps a hand from what lies behind the page. A word that code has placed belongs to what is drawn there, also when it has
- * a fill.
+ * a fill. And one pulls a slider in all of its box, although one only sees a line.
  */
 export const isInTheWay = (part: Part, cell: Cell): boolean =>
-  hasBox(part, cell) && !(cell.box.placed && cell.box.kind === "text");
+  isSlider(cell) || (hasBox(part, cell) && !(cell.box.placed && cell.box.kind === "text"));

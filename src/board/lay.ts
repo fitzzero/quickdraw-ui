@@ -2,7 +2,7 @@
 // says, or else its own name.
 import { entryAt } from "#bones/address";
 import { leastOf, type Sits, sitsAt } from "#bones/place";
-import { type Box, isPart, speaks, type Tree } from "#bones/tree";
+import { type Box, hasOwnSize, isPart, type Tree } from "#bones/tree";
 import type { BoardRuler } from "#board/letters";
 import type { Rect } from "#board/rect";
 import { cellAt, insideOf, type Looking, pathOf, rectOf, shownOn } from "#board/shown";
@@ -104,7 +104,7 @@ export function kidsOf({ tree, page, part }: Laid, at: number): readonly Kid[] {
 
 /** Whether it has a size by itself. An empty box and a picture have none. */
 export const hasContent = ({ box: { kind }, holds }: Cell): boolean =>
-  holds || speaks(kind) || isPart(kind);
+  holds || hasOwnSize(kind) || isPart(kind);
 /** Where a box sits by its own words. A small one in a row says nothing about standing in its middle. */
 export const saidBy = ({ box, sits }: Cell): Cell["sits"] =>
   sits[1] === "middle" && sitsAt(box.at, 1) === "fill" ? [sits[0], "fill"] : sits;

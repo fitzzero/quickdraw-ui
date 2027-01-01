@@ -250,13 +250,14 @@ export function readPieces(
   fail: (what: string) => void,
   was: Facts = {},
 ): readonly Piece[] {
-  const isChoice = kindIn(parts, was) === "choice";
+  const ofKind = kindIn(parts, was);
+  const isChoice = ofKind === "choice";
   const before = new Map<string, unknown>();
   const isOther = ([slot, value]: readonly [string, unknown]): boolean =>
     before.has(slot) && !isSame(before.get(slot), value);
   let isState = false;
   const pieces = parts.flatMap((text) => {
-    const said = readChoiceFact(text, isChoice, before) ?? readFact(text);
+    const said = readOwnFact(text, ofKind, before) ?? readFact(text);
     isState = said ? said.onlyIn !== undefined : isState;
     const slots = slotsOf(said ?? {}, isChoice);
     if (!said || slots.some(isOther)) {
@@ -290,17 +291,20 @@ function kindIn(parts: readonly string[], was: Facts): Kind | undefined {
   }
   return was.kind;
 }
-/** On a choice, `column` opens its options downwards, and further quoted words are its other example options. */
-function readChoiceFact(
+/**
+ * On a choice, `column` opens its options downwards, and further quoted words are its other example options. Elsewhere, a column is what each
+ * box is anyway. But nothing stands in a slider, so there it's a mistake (`wrongSlider` in src/bones/resolve.ts).
+ */
+function readOwnFact(
   text: string,
-  isChoice: boolean,
+  kind: Kind | undefined,
   before: ReadonlyMap<string, unknown>,
 ): Said | undefined {
-  if (!isChoice) {
-    return undefined;
-  }
-  if (text === "column") {
+  if (text === "column" && (kind === "choice" || kind === "slider")) {
     return { column: true };
+  }
+  if (kind !== "choice") {
+    return undefined;
   }
   const [, word = text, quoted] = QUOTED.exec(text) ?? [];
   if (quoted === undefined) {

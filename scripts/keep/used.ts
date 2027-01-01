@@ -398,4 +398,23 @@ export const USED: readonly Drawn[] = [
       { do: "set", box: "Join.The code", facts: { words: "Add your papers", takes: "files" } },
     ],
   },
+  {
+    // A number that nobody types, with a label, and what can be wrong with it. A field can become one later as well.
+    ...{ since: "8", id: "e5", by: eve },
+    changes: [
+      put("Join", box("Loud", { kind: "slider", wide: 200 })),
+      {
+        ...put("Join", box("Loud label", { kind: "text", words: "Loudness", for: "Join.Loud" })),
+        place: { before: "Join.Loud" },
+      },
+      put(
+        "Join",
+        box("Loud mistake", {
+          ...{ kind: "text", words: "That's too loud", for: "Join.Loud", onlyIn: "wrong" },
+        }),
+      ),
+      { do: "set", box: "Join.At", facts: { kind: "slider" }, not: ["words", "takes"] },
+      { do: "set", box: "Join.Born", facts: { kind: "slider", disabled: true }, not: ["words"] },
+    ],
+  },
 ];

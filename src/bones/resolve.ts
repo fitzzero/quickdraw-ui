@@ -13,8 +13,8 @@ import {
   type Entry,
   entries,
   isForPages,
+  isInput,
   isUsed,
-  looksLikeField,
   mostOf,
   type Near,
   packedStates,
@@ -166,12 +166,12 @@ export function* wrongAmong(
 }
 const exactly: Look = (tree, address) => entryAt(tree, address) ?? `no box is called "${address}"`;
 
-export const ONLY_USED = "only a button, a link, a field, a choice or a switch can be disabled";
+export const ONLY_USED =
+  "only a button, a link, a field, a choice, a slider or a switch can be disabled";
 export const ONLY_TURNED = "only a button, a link or a switch can be on";
 /** Whether a box can be disabled, and whether it can be on. That goes with its kind. */
 export const canBeOff = ({ kind }: Pick<Box, "kind">): boolean => isUsed(kind);
-export const canBeOn = ({ kind }: Pick<Box, "kind">): boolean =>
-  isUsed(kind) && !looksLikeField(kind);
+export const canBeOn = ({ kind }: Pick<Box, "kind">): boolean => isUsed(kind) && !isInput(kind);
 
 export const ONLY_SPOKEN =
   "only a title, a text, a button, a link, a field, a choice or a switch can be an example";
@@ -180,6 +180,8 @@ export const NEEDS_WORDS = 'an example needs words, like text "Ada", example';
 export const canBeExample = ({ kind, words }: Pick<Changed, "kind" | "words">): boolean =>
   speaks(kind) && words !== undefined;
 
+export const SHOWS_NO_WORDS =
+  'a slider shows no words and holds nothing. A text says what it\'s for, like text "Loudness", for Loud';
 export const ONLY_PLAIN = "only a box that says nothing itself can be a table";
 /** Whether a box can be a table. Something with a kind is that, and nothing else. */
 export const canBeTable = ({ kind }: Pick<Box, "kind">): boolean => kind === undefined;
@@ -194,13 +196,14 @@ function* wrongTable({ name, kind, row, table }: Box): Generator<Mistake> {
 
 /**
  * What there is to choose from, only code knows. So no boxes stand in a choice; instead `row`, `column` and `several` lay its
- * options open on the page. When somebody has put boxes in there all the same, those stay, and it's a plain box around them.
+ * options open on the page. A slider is a knob on a line, and nothing stands in that either. When somebody has put boxes in one of them
+ * all the same, those stay, and it's a plain box around them.
  */
 function* wrongChoice(box: Box): Generator<Mistake> {
   const { name, kind, words, moreWords, example, disabled, row, column, several, inside } = box;
-  if (kind === "choice" && inside?.[0] !== undefined) {
+  if ((kind === "choice" || kind === "slider") && inside?.[0] !== undefined) {
     const own = { kind, words, moreWords, column, several, example, disabled };
-    yield [`"${name}" is a choice, so nothing can stand in it`, own];
+    yield [`"${name}" is a ${kind}, so nothing can stand in it`, own];
     return;
   }
   if (kind === "choice") {
@@ -212,7 +215,9 @@ function* wrongChoice(box: Box): Generator<Mistake> {
     }
     return;
   }
-  if (column) {
+  if (kind === "slider") {
+    yield* wrongSlider(box);
+  } else if (column) {
     yield ["only a choice can say column", { column }];
   }
   if (several) {
@@ -223,12 +228,19 @@ function* wrongChoice(box: Box): Generator<Mistake> {
   }
 }
 
+/** With boxes in it, it's a plain one, and then it can be a row or a column. */
+function* wrongSlider({ row, column, words, example }: Box): Generator<Mistake> {
+  if (row || column || words !== undefined) {
+    yield [SHOWS_NO_WORDS, { row, column, words, example }];
+  }
+}
+
 /** Only what somebody can use can be disabled, only some of that can be on, and only words can be an example. */
 function* wrongFlags(box: Box): Generator<Mistake> {
   const { kind, words, on, disabled, example } = box;
   if (example && words === undefined) {
     yield [NEEDS_WORDS, { example }];
-  } else if (example && kind !== undefined && !speaks(kind)) {
+  } else if (example && kind !== undefined && kind !== "slider" && !speaks(kind)) {
     yield [ONLY_SPOKEN, { example }];
   }
   if (on && !canBeOn(box)) {
@@ -278,7 +290,7 @@ function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   }
 }
 const emptyWordsIn = (box: Box): string | undefined =>
-  wrongWords(box, box.words) ??
+  (speaks(box.kind) ? wrongWords(box, box.words) : undefined) ??
   (box.kind === "choice"
     ? box.moreWords?.map((one) => wrongWords(box, one)).find(Boolean)
     : undefined);

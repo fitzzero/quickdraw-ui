@@ -118,7 +118,7 @@ type Filled<B> =
         [N in keyof In]: Broken<In[N]> extends true
           ? never
           :
-              | (In[N] extends Drawn<"field" | "choice" | "toggle" | "tick" | "part">
+              | (In[N] extends Drawn<"field" | "choice" | "toggle" | "tick" | "slider" | "part">
                   ? Text<N>
                   : never)
               | `${Text<N>}.${Filled<In[N]>}`;
@@ -137,7 +137,7 @@ type Nearest<P, Home, A extends string> = Home extends ""
 type NoField<P, From extends string, A extends string> = A extends P
   ? never
   : [Fits<P, A>] extends [never]
-    ? `${From} -> ${A}: there is no such field, choice or switch${Known<P>}`
+    ? `${From} -> ${A}: there is no such field, choice, slider or switch${Known<P>}`
     : [Outer<Nearest<P, Around<From>, A>>] extends [never]
       ? `${From} -> ${A}: two of them are called that`
       : never;

@@ -93,7 +93,9 @@ export const GROUPS: readonly (readonly Tool[])[] = [
 ];
 /** What always stands behind "More": the rest of what can be on a screen, and the parts of a back end. */
 export const MORE: readonly Tool[] = [
-  ...(["choice", "link", "toggle", "tick", "title"] as const).map((kind) => makes(kind, "")),
+  ...(["choice", "link", "toggle", "tick", "slider", "title"] as const).map((kind) =>
+    makes(kind, ""),
+  ),
   makes("model", ""),
   ...BACK_END.map((kind) => makes(kind, "")),
 ];

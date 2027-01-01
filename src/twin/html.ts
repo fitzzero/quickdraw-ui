@@ -1,21 +1,22 @@
 // A page as HTML, laid out by the browser: the twin. Every box of the drawing has its element,
 // always. One that isn't there right now is hidden. This file only writes text and knows no
 // browser, so a build or a server can use it too.
-import { type Kind, looksLikeField } from "#bones/tree";
+import { isInput, type Kind } from "#bones/tree";
 import { hasBox } from "#engine/colors";
 import { isLabel, isPlainName, isSpoken } from "#engine/heard";
 import { isOn, type Part, typedIn } from "#engine/given";
-import { choiceKit, tableKit } from "#engine/kits";
+import { choiceKit, sliderKit, tableKit } from "#engine/kits";
 import {
   canSort,
   type Cell,
   type Cells,
   hasCheck,
-  isEntry,
+  hasInput,
   isHollow,
   isLifted,
   isRolling,
   isScroller,
+  isSlider,
   type Page,
 } from "#engine/page";
 import { idIn, readHtml, typingOf, valueOf } from "#twin/field";
@@ -244,28 +245,34 @@ function checkHtml(part: Part, cell: Cell): string {
   };
   return `<span class="in">${words}</span><input class="e"${written(own)}>`;
 }
-/** What stands in a box that holds no others. */
-function wordsIn({ part, ahead }: Writing, cell: Cell): string {
-  const { kind } = cell.box;
-  if (hasCheck(cell)) {
-    return checkHtml(part, cell);
-  }
+/** What somebody types in, in one line or in many. */
+function fieldHtml({ part, ahead }: Writing, cell: Cell): string {
+  const says = { ...typingOf(part.list, cell), ...saidOf(part, cell) };
   if (isRolling(cell)) {
     const text = typedIn(cell, part.given[cell.at]);
     // A browser leaves out a first line that is empty, unless there is one more.
     const start = text.startsWith("\n") ? "\n" : "";
-    const own = { ...typingOf(part.list, cell), ...saidOf(part, cell) };
-    return `<textarea class="in" rows="1"${written(own)}>${start}${clean(text)}</textarea>`;
+    return `<textarea class="in" rows="1"${written(says)}>${start}${clean(text)}</textarea>`;
+  }
+  const own = { ...says, ...valueOf(part, cell, ahead !== undefined) };
+  const read = cell.picks ? readHtml(part, cell, clean(hintIn(part, cell))) : "";
+  return `<input class="in" size="1"${written(own)}>${read}`;
+}
+/** What stands in a box that holds no others. */
+function wordsIn(writing: Writing, cell: Cell): string {
+  const [{ part, ahead }, { kind }] = [writing, cell.box];
+  if (hasCheck(cell)) {
+    return checkHtml(part, cell);
   }
   if (kind === "field") {
-    const value = valueOf(part, cell, ahead !== undefined);
-    const own = { ...typingOf(part.list, cell), ...saidOf(part, cell), ...value };
-    const read = cell.picks ? readHtml(part, cell, clean(hintIn(part, cell))) : "";
-    return `<input class="in" size="1"${written(own)}>${read}`;
+    return fieldHtml(writing, cell);
   }
   if (kind === "choice") {
     const says = written(saidOf(part, cell));
     return choiceKit().twin?.choiceHtml(part, cell, says, ahead !== undefined) ?? "";
+  }
+  if (isSlider(cell)) {
+    return sliderKit().twin?.sliderHtml(part, cell, written(saidOf(part, cell))) ?? "";
   }
   if (kind === "picture" || kind === "model") {
     return imageHtml(part, cell) + toldIn(part, cell);
@@ -288,7 +295,7 @@ function wrap(cell: Cell, inside: string, more: Attributes = {}): string {
     const own = written({ class: "in", ...(cell.table && more) });
     return `<div${written(about)}><div${own}>${inside}</div></div>`;
   }
-  if (!canSort(cell) && (!cell.isShared || isEntry(cell) || hasCheck(cell))) {
+  if (!canSort(cell) && (!cell.isShared || hasInput(cell))) {
     return inside;
   }
   const tag = cell.holds ? "div" : "span";
@@ -358,8 +365,9 @@ export function labelOf({ list, words }: Part, dialog: Cell): string {
 
 function attributesOf(tag: string, part: Part, cell: Cell): Attributes {
   const { id, at, box, rows } = cell;
-  // Where a field shares the rest, the input in it says all of that. And in a choice or a tick, that's the element in which one chooses.
-  const isAround = (looksLikeField(box.kind) && tag !== "input") || hasCheck(cell);
+  // Where a field shares the rest, the input in it says all of that. And in a choice, a slider or a tick, that's the element in which one
+  // chooses.
+  const isAround = (isInput(box.kind) && tag !== "input") || hasCheck(cell);
   return {
     class: `b${id}`,
     // By this, a button names its menu.

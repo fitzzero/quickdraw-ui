@@ -32,6 +32,8 @@ const MADE = [
   ["Choice", '  "Ask": choice, middle', '  "Ask": choice, N wide, middle', true],
   ["Link", '  "Ask": link, middle', '  "Ask": link, N wide, middle', true],
   ["Switch", '  "Ask": switch, middle', '  "Ask": switch, N wide, middle', true],
+  // Nobody sees any words on it, so what one types there is its name.
+  ["Slider", "  Ask: slider, middle", "  Ask: slider, N wide, middle", true],
   ["Title", '  "Ask": title, middle', '  "Ask": title, N wide, middle', true],
   ["3D model", "  Ask: 3D model, N x N, middle", "  Ask: 3D model, N x N, middle", true],
 ] as const;

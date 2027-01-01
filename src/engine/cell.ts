@@ -155,7 +155,7 @@ export function wholeList(
     look: { ...cell.look, ...NOTHING, gap: look.gap },
     along,
     ...{ holds: false, carries: false, scrolls: false, shrinks: false },
-    ...{ rolls: undefined, upTo: undefined, picks: undefined },
+    ...{ rolls: undefined, upTo: undefined, picks: undefined, slide: undefined },
     ...{ lined: undefined, isBetween: undefined },
     named: undefined,
     size: NO_SIZE,

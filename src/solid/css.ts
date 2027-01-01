@@ -7,7 +7,7 @@ import { canBePressed, type Cell, hasCheck, isFace, isScroller } from "#engine/p
 import { cssWith, flatKnob, type Knob, type More, saysOf, type Way } from "#flesh/css";
 import { flatOf } from "#flesh/numbers";
 import { seenOf } from "#skin/mix";
-import { type Color, type Settled, SWITCH } from "#skin/skin";
+import type { Color, Settled } from "#skin/skin";
 import { ABOVE, knobOf, LINE } from "#solid/knob";
 import { turnedRule } from "#solid/turned";
 import { css } from "#twin/color";
@@ -84,8 +84,8 @@ const sideIn: More = (way, state) => {
   ];
 };
 
-/** The knob of a switch stands on its track, and goes in while somebody presses. One that nobody can use lies in it. */
-const knobIn: Knob = ({ thick = 0, states }) => {
+/** The knob of a switch or a slider stands on its track, and goes in while somebody presses. One that nobody can use lies in it. */
+const knobIn: Knob = ({ thick = 0, states }, round) => {
   if (!states) {
     return flatKnob;
   }
@@ -96,7 +96,7 @@ const knobIn: Knob = ({ thick = 0, states }) => {
     rises: state === on ? 0 : (state.rises ?? 0),
   });
   const own = { ...states, rest: asKnob(rest), press: press && asKnob(press) };
-  const look = { line: LINE, round: SWITCH.high / 2 - 3, thick, states: own };
+  const look = { line: LINE, round, thick, states: own };
   const way = { look, isRunning: true, isApart: false, hasWords: false, more: sideIn };
   return (state) =>
     state === off

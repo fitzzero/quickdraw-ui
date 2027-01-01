@@ -18,6 +18,7 @@ import {
   same,
   screen,
   service,
+  slider,
   table,
   text,
   tick,
@@ -252,12 +253,22 @@ it("says which box it is when words don't go together", () => {
     box.disabled.on.lines(3),
     "only a field can say how many lines it has",
     "only a button, a link or a switch can be on",
-    "only a button, a link, a field, a choice or a switch can be disabled",
+    "only a button, a link, a field, a choice, a slider or a switch can be disabled",
   );
   refuse(
     // @ts-expect-error: two boxes have one name
     column.states({ empty: { Hint: text }, failed: { Hint: text } }),
     '"Hint" is in another state too, give one of them another name',
+  );
+  refuse(
+    // @ts-expect-error: a slider shows no words
+    slider("Loudness"),
+    'a slider shows no words and holds nothing. A text says what it\'s for, like text "Loudness", for Loud',
+  );
+  refuse(
+    // @ts-expect-error: and nothing stands in it
+    slider({ Hint: text("Loud") }),
+    '"Save" is a slider, so nothing can stand in it',
   );
   // Several at once, and nothing about the boxes in it, which are there all the same.
   const both = row.high(10).high(20).wide(5).wide(6)({ Hint: text("Hi") });

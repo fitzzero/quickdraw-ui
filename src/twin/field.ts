@@ -74,7 +74,7 @@ export const wrongIn = (given: unknown): Attributes => ({
   "aria-invalid": isWrong(given) ? "true" : undefined,
 });
 
-/** Which texts say what a field, a choice or a switch is for, and what else there is to say about it. */
+/** Which texts say what a field, a choice, a slider or a switch is for, and what else there is to say about it. */
 export function toldBy(part: Part, cell: Cell): Attributes {
   const { id, at, box, texts } = cell;
   if (!texts) {

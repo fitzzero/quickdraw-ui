@@ -40,6 +40,7 @@ Every box has a name, and then one of these words. All others follow with a dot,
 | `field("Your name")`                                       | [Something to type into](#fields), one line high, or [as many as you say](#fields-with-many-lines). Its words stand there while it's empty. |
 | `choice("Choose a size")`                                  | [One or several out of a list](#choosing), which code gives: closed, or open on the page with `.row`, `.column` and `.several`.             |
 | `toggle("Mute")`, `tick("Packed")`                         | A switch, or a small box to check. `toggle("Mute").on` and `tick("Packed").on` are on.                                                      |
+| `slider`                                                   | [A knob on a line](#sliders) that one pulls, for a number such as how loud. It shows no words.                                              |
 | `picture`                                                  | A photo, a face, an icon. Code says which one, and until then it's a cross.                                                                 |
 | `same("Letters.Head")`                                     | The same part once more, by its address. Whoever changes the part changes it everywhere.                                                    |
 | `model`                                                    | Something solid, in 3D. A page only shows its room so far.                                                                                  |
@@ -48,7 +49,7 @@ Every box has a name, and then one of these words. All others follow with a dot,
 - **Each word goes once with a box.** Only `.onlyIn` and `.to` can come more often.
 - **Words in the brackets are what the page says.** Without any, code gives them: `Name: text`.
 - **What only the app knows is an example,** and that word stands behind the others: `text("Ada").example`, and in the same way `title("Your trips").example` or `link("Lisbon").example`. So you can judge a list on a board, and the compiler asks code for the real names. In a page that runs, nobody ever sees the example.
-- **A button, a link, a field, a choice, a toggle and a tick always say something,** because not everybody can see them. If the drawing leaves that open, the compiler asks code for it. Only a field, a choice, a toggle and a tick [with a label](#fields) need nothing more.
+- **A button, a link, a field, a choice, a toggle and a tick always say something,** because not everybody can see them. If the drawing leaves that open, the compiler asks code for it. Only a field, a choice, a toggle and a tick [with a label](#fields) need nothing more. A slider shows no words, so it's called like its label, or else like its box.
 - **`button("Mine").on`** is the button or the link that somebody has chosen, such as the tab they are on. **`button("Send").disabled`** is there, but nobody can use it.
 - **A button can hold others:** `button.row({ Face: picture, Name: text })`.
 - **For depth,** there are `.thick(12)`, `.inFrontOf("Letters")` and `.behind("Letters", 400)`. The number says how far, and without one it's just clear of the other one. One sees that [from the side of a board](by-hand.md#look-around): on the same page, the box in front stands above everything that is in the other one, and a whole page floats above the board or lies below it. From the front, and in an app, nothing looks different.
@@ -62,7 +63,7 @@ Three sentences are the whole rule:
 2. **`.wide(280)` and `.high(64)`** say it in pixels. In a column, no box gets wider than the column. In a row, it keeps its width, also where there is no room for it.
 3. **`.rest`** takes all the room that the others leave. Several of them share it.
 
-**In a row, whatever one reads or uses stands in the middle by itself:** words, a button, a link, a field, a choice, a toggle, a tick, and a picture with a height. A box that holds others gets as high as the row, and what is in it begins at the top. One more column puts that into the middle, too: `Column: column.rest({ "Column 2": column.at("left middle")({ ... }) })`.
+**In a row, whatever one reads or uses stands in the middle by itself:** words, a button, a link, a field, a choice, a toggle, a tick, a slider, and a picture with a height. A box that holds others gets as high as the row, and what is in it begins at the top. One more column puts that into the middle, too: `Column: column.rest({ "Column 2": column.at("left middle")({ ... }) })`.
 
 <img src="pictures/sizes.webp" width="414" alt="Three rows and a column: one as large as its content, one with a size, one in which the words take the rest, and a column that takes what is left below." />
 
@@ -350,6 +351,35 @@ What somebody chooses often has a name in a standard already. Then take that as 
 | A day of the week     | `"Friday"` | schema.org            | `dayOfWeek`      |
 
 A list of your own, such as the sizes of a shirt, is an [`Enumeration`](https://schema.org/Enumeration) there.
+
+## Sliders
+
+How loud, how bright, how much: nobody types that as a number. With a `slider`, one pulls a knob along a line, or presses the line where the knob should be.
+
+<img src="pictures/sliders.webp" width="824" alt="The same page twice: under the word Loudness a line with a knob on it, and below that two lamps, each with a line of its own. At first, the knob for the loudness stands at a third of its line, the one of the kitchen near the end, and the line of the hall has none. Then the loudness is much further to the right, its line has a thick edge, and below it stands: The neighbors are asleep." />
+
+```ts
+import { button, drawing, row, screen, slider, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Evening: screen.wide(390).high(360)({
+    Heading: title("A quiet evening"),
+    "Loud label": text("Loudness").for("Loud"),
+    Loud: slider,
+    "Loud mistake": text("The neighbors are asleep.").for("Loud").onlyIn("wrong"),
+    Lamp: row.many({ Name: text("Kitchen").example.wide(90), Bright: slider.rest }),
+    Save: button("Save"),
+  }),
+});
+```
+
+- **From where to where it goes, [your code](code.md#sliders) says,** and how far it is from one number to the next. On a board, in the lab and in "Try", it's from 0 to 100, and the knob begins in the middle. In a list, the lab and "Try" also show it at the first number, and without any number.
+- **It shows no words,** and the brackets behind it stay away. A text before it says what it's for, as for [a field](#fields), and there can be a hint and a mistake as well. Without such a label, whoever can't see it hears the name of its box, such as "Loud". Only one that is called `Slider` or `Slider 2` has to get a better name from code.
+- **A press on the line brings the knob there,** and one can go on pulling. With the keys, an arrow is one step, Page Up and Page Down are several, and Home and End are both ends. Escape takes back what one is just pulling.
+- **A finger that goes up or down scrolls the page,** also when it has begun on a slider. Only to the side, it pulls the knob.
+- **Nobody sees the number.** Where it matters, a text beside the slider says it, and code can write it there [while somebody pulls](code.md#sliders). And where somebody wants to say exactly 37, take a field that `.takes("number")`.
+- **In a row, it's 120 pixels wide,** unless you say `.wide(200)` or `.rest`. In a column, it's as wide as that.
+- **It looks like the switches of [your look](looks.md#a-slider),** until that says something about a `slider`.
 
 ## Tables
 

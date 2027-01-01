@@ -2,7 +2,7 @@
 import type { Sits, Way } from "#bones/place";
 import { looksLikeField } from "#bones/tree";
 import { cutsOff } from "#engine/list";
-import { type Cell, isHollow, isLifted, leastOf } from "#engine/page";
+import { type Cell, isHollow, isLifted, isSlider, leastOf } from "#engine/page";
 import { tableKit } from "#engine/table-kit";
 
 const px = (size: number): string => `${size}px`;
@@ -84,8 +84,9 @@ function restRules(cell: Cell, way: Way, isInLines: boolean): string[] {
   const width = isLoose(cell, way) && !isHollow(cell) ? ["width:0"] : [];
   const own = (isWanted ? wants : 0) + beyond(cell, way);
   const least = own > 0 ? (way === 0 ? `min(100%,${px(own)})` : px(own)) : "0";
-  // Where a column scrolls, nobody knows how high all of it is. A part of that would be as high as what is in the box.
-  const from = isWanted && way === 1 && holds ? "0px" : "0%";
+  // Where a column scrolls, nobody knows how high all of it is. A part of that would be as high as what is in the box. For a slider, that
+  // would be its padding.
+  const from = isWanted && way === 1 && (holds || isSlider(cell)) ? "0px" : "0%";
   return [`flex:${REST} 1 ${from}`, ...(way === 1 && grows ? [] : [`${min}:${least}`]), ...width];
 }
 /** Neither a line nor a box that grows knows how high it may get. What lies on top does. */

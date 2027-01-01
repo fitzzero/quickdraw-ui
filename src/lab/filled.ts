@@ -15,7 +15,7 @@ export function filledFor(
 ): Filled {
   const tops = choices(tree, name).filter((one) => !one.states && open.includes(one.path));
   const values = sample(tree, name, Object.fromEntries(tops.map(({ key }) => [key, true])), {
-    ...(fields === "filled" && { give: (one) => ({ ...ownOf(one), ...filledOf(one) }) }),
+    ...(fields === "filled" && { give: (one, at) => ({ ...ownOf(one, at), ...filledOf(one) }) }),
     inState: ({ entry }) => statesNow(tree, states, writtenAt(tree, entry.path)),
   });
   return { drawing: tree as Drawing, screen: name, values };

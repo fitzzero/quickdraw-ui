@@ -14,6 +14,7 @@ const PAGES = [
   ["/", "Dishes", TONIGHT],
   ["/dish/7", "Dish 7", "Dish 7"],
   ["/about", "About us", "We are hungry"],
+  ["/taste", "Season it", "How do you like it?"],
   ["/nope", "Not found", NOBODY],
 ] as const;
 

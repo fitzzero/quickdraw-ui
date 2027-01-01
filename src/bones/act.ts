@@ -331,8 +331,8 @@ function replace(box: Box, said: Changed): Box {
     return withFacts(next, { ...OWN, ...said });
   }
   const isOwn = OWN_KEYS.some((key) => said[key] !== undefined);
-  // Without its kind, a box can't say anything any more, and without words there is no example.
-  const words = next.kind === undefined ? said.words : next.words;
+  // Without its kind, a box can't say anything any more, and neither can a slider. Without words, there is no example.
+  const words = next.kind === undefined || next.kind === "slider" ? said.words : next.words;
   const moreWords = next.kind === "choice" && words !== undefined ? next.moreWords : said.moreWords;
   const example = canBeExample({ ...next, words }) ? next.example : said.example;
   const own = ofKind(next, said);
@@ -350,8 +350,8 @@ function replace(box: Box, said: Changed): Box {
   });
 }
 const orderFacts = (next: Box, said: Changed): Changed => ({
-  // It's one of the two. The one that was said now counts.
-  row: said.table || said.column ? said.row : next.row,
+  // It's one of the two. The one that was said now counts. And nothing stands in a slider, so it's never a row.
+  row: said.table || said.column || next.kind === "slider" ? said.row : next.row,
   column: next.kind === "choice" && !said.row ? next.column : said.column,
   table: canBeTable(next) && !said.row ? next.table : said.table,
 });

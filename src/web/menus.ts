@@ -1,7 +1,7 @@
 // An open menu, with the keyboard. It says nothing of `role="menu"`, because that promises more than a list of buttons and
 // links can do. The arrows go through it, and whoever leaves it with Tab goes on behind its button.
 import { TYPED } from "#twin/picked";
-import { focusedIn, focusFirst, isList, takesWords } from "#web/focus";
+import { focusedIn, focusFirst, isList, isRange, takesWords } from "#web/focus";
 import { goFrom } from "#web/rows";
 import type { Twin } from "#web/twin";
 
@@ -67,10 +67,11 @@ function arrive(twin: Twin, from: Element, { isBack }: Way): void {
 const isRow = (one: Element | null): one is HTMLElement => one?.matches("[data-press]") === true;
 /**
  * In a field, Home and End are for its words, and so is the way up, unless the field is in the menu. With many lines, both
- * ways are, until there are no more words on them. And in a day or a time, all of these keys change a part of that.
+ * ways are, until there are no more words on them. And in a day or a time, all of these keys change a part of that, and on a slider they
+ * move the knob.
  */
 function isForWords(menu: Element, from: Element, { isBack, isEnd }: Way): boolean {
-  if (from.matches(TYPED)) {
+  if (from.matches(TYPED) || isRange(from)) {
     return true;
   }
   const [isTyped, isInside] = [takesWords(from), menu.contains(from)];

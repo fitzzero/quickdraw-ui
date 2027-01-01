@@ -9,6 +9,7 @@ import {
   entries,
   type Entry,
   isMistake,
+  isInput,
   isOpenChoice,
   isPart,
   isSwitch,
@@ -39,6 +40,8 @@ export interface Cell {
   /** What is known about it. A part used again has the facts of that part, with its own on top. */
   readonly box: Box;
   readonly look: Full;
+  /** Only for a slider: what its line, the bar on that and its knob look like. Its box shows nothing itself. */
+  readonly slide?: Full | undefined;
   /** The way in which the boxes inside of it follow each other. */
   readonly along: Way;
   readonly holds: boolean;
@@ -540,11 +543,11 @@ export function scrollerOf({ cells, scrollers, placed }: Cells, place: number): 
 /** Whether it's a field for many lines. When there are more of them than fit, they roll in it. */
 export const isRolling = ({ rolls }: Cell): boolean => rolls !== undefined;
 /**
- * Whether one sees words in it that stand on the page. In a field, somebody types them, or chooses them. And a picture's are only
- * heard.
+ * Whether one sees words in it that stand on the page. In a field, somebody types them, or chooses them. And those of a picture or a
+ * slider are only heard.
  */
 export const showsWords = ({ box, holds, rows }: Cell): boolean =>
-  !rows && !holds && !looksLikeField(box.kind) && !isPicture(box.kind);
+  !rows && !holds && !isInput(box.kind) && !isPicture(box.kind);
 /** Whether somebody types or chooses something there. With other boxes in it, or over it, there's no room for that. */
 export const isEntry = ({ box, holds, rows }: Cell): boolean =>
   !holds && !rows && looksLikeField(box.kind);
@@ -554,6 +557,10 @@ export const isChoice = ({ box, holds, rows }: Cell): boolean =>
 /** Whether it's a toggle with a track and a knob, and not an option of an open choice. */
 export const isToggle = ({ box, holds, isOption }: Cell): boolean =>
   box.kind === "toggle" && !holds && !isOption;
+/** Whether somebody pulls a knob there. */
+export const isSlider = ({ slide }: Cell): boolean => slide !== undefined;
+/** Whether what somebody uses is an element of its own, and not that of the box: it can stand one step further in. */
+export const hasInput = (cell: Cell): boolean => isEntry(cell) || isSlider(cell) || hasCheck(cell);
 /** Whether its element is a `<label>` with a native radio or checkbox `<input class="e">` inside it. */
 export const hasCheck = ({ box, holds, isOption }: Cell): boolean =>
   !holds && (box.kind === "tick" || isOption === true);
@@ -564,10 +571,10 @@ export const isRowList = ({ rows, box }: Pick<Cell, "rows" | "box">): boolean =>
 const hasPlace = (cell: Cell): boolean => isScroller(cell) || isRolling(cell);
 /**
  * Whether its padding stands one step further in. No other box gets smaller than its padding. In a choice, a sign stands there, too, and so
- * does what one reads in a field for which the device opens something.
+ * does what one reads in a field for which the device opens something, or what one sees of a slider.
  */
 export const isHollow = (cell: Cell): boolean =>
-  cell.isShared || hasPlace(cell) || isChoice(cell) || cell.picks !== undefined;
+  cell.isShared || hasPlace(cell) || isChoice(cell) || cell.picks !== undefined || isSlider(cell);
 /**
  * Whether its words have another color when nobody can use it. Where a skin has none for that, the hint of a field stays
  * as light as it is. In the color of all other words, it would look like something that somebody has written there.
