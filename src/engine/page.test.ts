@@ -177,6 +177,26 @@ it("only counts what one can see there when a page always shows a part in one st
     "Menu",
   ]);
 });
+it("goes by the state around a list in each of its rows, and by its own on a page that is another one", () => {
+  const tree = drawing({
+    Home: screen({ List: same("List") }),
+    Gate: screen({ List: same("List").as("shut") }),
+    Night: same("List").as("shut"),
+    List: column({
+      Row: row.many({
+        Main: column({ Ask: button("Ask").onlyIn("open"), Why: text("It's late").onlyIn("shut") }),
+      }),
+      Note: text("Come again").onlyIn("shut"),
+    }),
+  });
+  const rowsOn = (page: string): Cells => cell(pageOf(tree, page), "Row").rows as Cells;
+  expect(names(rowsOn("Home"))).toEqual(["Row", "Main", "Ask", "Why"]);
+  expect(names(rowsOn("Gate"))).toEqual(["Row", "Main", "Why"]);
+  // So nothing in there keeps somebody from pressing all of it.
+  expect(["Home", "Gate"].map((page) => rowsOn(page).cells[0]?.holdsUsed)).toEqual([true, false]);
+  expect(cell(pageOf(tree, "Night"), "Note").box.onlyIn).toBeUndefined();
+  expect(names(rowsOn("Night"))).toEqual(names(rowsOn("Gate")));
+});
 
 const shop = drawing({
   Shop: screen({

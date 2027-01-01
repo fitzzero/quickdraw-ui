@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { readText } from "#bones/text";
-import { heldOf, joined, NO_STATES, seenAtOnce, together, toggled } from "#board/at-once";
+import { heldOf, joined, NO_STATES, seenAtOnce, showing, together, toggled } from "#board/at-once";
 
 it("keeps pages and sentences together, and the boxes of one page", () => {
   expect(together(["Home", '"a', "Shop", "Home"])).toEqual(["Home", '"a', "Shop"]);
@@ -52,6 +52,21 @@ const { tree: TREE } = readText(`Home: screen
 const seen = (...names: readonly string[]): ReturnType<typeof seenAtOnce> =>
   seenAtOnce(TREE, NO_STATES, names);
 
+it("goes on with a page as long as one sees the part on it", () => {
+  const { tree } = readText(`Home: screen
+  Side: same as Side
+Gate: screen
+  Side: same as Side, as shut
+Side
+  Me: same as Me, only in open
+  Why: text, only in shut
+Me: 40 x 40`);
+  const on = (path: string | undefined, part: string): readonly string[] =>
+    showing(tree, path, part);
+  expect([on("Gate.Side", "Side"), on("Gate", "Side")]).toEqual([["Gate.Side"], ["Gate"]]);
+  expect([on("Home.Side", "Me"), on("Gate.Side", "Me")]).toEqual([["Home.Side"], []]);
+  expect([on(undefined, "Me"), on("Nope", "Me")]).toEqual([[], []]);
+});
 it("shows the state in which all of them are there, and leaves out what isn't there with the first one", () => {
   const { names, states } = seen("Home.List.Hint", "Home.List.Red", "Home.List.Gray", "Home");
   expect(names).toEqual(["Home.List.Hint", "Home.List.Red", "Home"]);

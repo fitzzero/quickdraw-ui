@@ -133,7 +133,7 @@ function alwaysWrong({ isWrong: isAlways }: Cell, given: unknown): unknown {
     return given;
   }
   const wrong = { value: true, enumerable: true };
-  return Object.create(isObject(given) ? given : handsOf(given), { wrong }) as unknown;
+  return Object.create(handsOf(given), { wrong }) as unknown;
 }
 /** What code gives to one box, out of the values for its whole page or row. */
 export function givenTo({ cells, scopes }: Cells, values: unknown, at: number): unknown {

@@ -377,6 +377,25 @@ describe("what a table is", () => {
     expect(below.map(({ up }) => page.part.list.cells[up]?.box.name)).toEqual(["Body"]);
   });
 
+  it("is as if nobody had drawn any state where a page always shows all of them", () => {
+    const team = { Heads: row(heads), One: row(cells) };
+    const others = { Two: row(cells), Three: row(cells) };
+    const all = drawing({
+      Home: screen({ Runs: same("Runs").as("team").as("others") }),
+      Plain: screen({ Runs: table({ Team: column(team), Others: column(others) }) }),
+      Runs: table({
+        Team: column.onlyIn("team")(team),
+        Others: column.onlyIn("others")(others),
+      }),
+    });
+    // So none of the two is there instead of the other one, and the first one is the head.
+    const [home, plain] = ["Home", "Plain"].map((name) => {
+      const { cells: own } = layPage(all, name, PHONE, { skin: BARE }).part.list;
+      return own.slice(1).map(({ box: one, isBelow = false, up }) => [one.name, isBelow, up]);
+    });
+    expect(home).toEqual(plain);
+  });
+
   it("lets a row stand in a column of any other box, which is no table then", () => {
     const page = listIn({ Others: column({ Run: row.many(cells) }) });
     expect(page.find("Run").rows?.cells[0]?.lined).toBeUndefined();

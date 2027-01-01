@@ -295,13 +295,16 @@ describe("a page that always shows a form with its mistakes", () => {
     Wrong: screen({
       Form: same("Form").as("wrong"),
       Post: same("Mail").as("wrong"),
+      "Post label": text("Post").for("Post"),
     }),
     Form: column({
       "Email label": text("E-mail").for("Email"),
       Email: field,
       "Email mistake": text("That's no address").for("Email").onlyIn("wrong"),
       "Late mistake": text("Too late").for("Email").onlyIn("late").onlyIn("wrong"),
-      Name: field("Your name"),
+      "Email hint": text("Only for news").for("Email"),
+      "Name label": text("Your name").for("Name"),
+      Name: field,
     }),
     Mail: field("E-mail"),
   });
@@ -317,8 +320,10 @@ describe("a page that always shows a form with its mistakes", () => {
   it("has all that one sees of them, and asks code for none of it", () => {
     const part = shown();
     expect(wrongNow(part)).toEqual({ "Email mistake": "That's no address" });
-    // One that has no text for that is only wrong when the page says so of the field itself.
-    expect(["Email", "Name", "Post"].map((name) => isBad(part, name))).toEqual([true, false, true]);
+    // One that has no text for that is only wrong when the page says so of the field itself. A box is never wrong, and a label says
+    // nothing about that.
+    const all = ["Form", "Email", "Name", "Post"].map((name) => isBad(part, name));
+    expect(all).toEqual([false, true, false, true]);
     const usual = partOf(
       fill(Forms, "Usual", { Form: { is: null, Email: typed({ wrong: true }), Name: typed() } }),
     );

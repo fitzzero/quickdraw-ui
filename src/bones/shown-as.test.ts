@@ -4,7 +4,7 @@ import { find } from "#bones/address";
 import { change } from "#bones/lines";
 import { needs } from "#bones/needs";
 import { resolve } from "#bones/resolve";
-import { insideAs, isSeenOn, statesWithin, writtenIn } from "#bones/shown-as";
+import { hasIn, insideAs, isSeenOn, type Shown, statesWithin, writtenIn } from "#bones/shown-as";
 import { readText, writeText } from "#bones/text";
 import type { Tree } from "#bones/tree";
 
@@ -50,6 +50,10 @@ describe("a part that one always sees in one state", () => {
     const two = TEXT.replace("as signed out", "as signed out, as empty");
     expect(readText(two).tree.boxes[1]?.inside?.[0]?.as).toEqual(["signed out", "empty"]);
     expect(writeText(readText(two).tree)).toBe(two);
+    // What the phone of somebody has written in the name of a state stays in there.
+    const odd = TEXT.replaceAll("signed out", '"“away”"""');
+    expect(readText(odd).tree.boxes[1]?.inside?.[0]?.as).toBe("“away”");
+    expect(writeText(readText(odd).tree)).toBe(odd);
     // The usual look needs no word.
     const usual = TEXT.replace("as signed out", "as usual");
     expect(readText(usual).tree.boxes[1]?.inside?.[0]).toEqual({
@@ -108,7 +112,58 @@ describe("a part that one always sees in one state", () => {
       "Side: same as Card, as signed out, 280 wide",
     );
     expect(after("set Welcome.Side: same as Menu")[0]).toBe("Side: same as Side.Menu, 280 wide");
+    // The same one again is no other part, so what nobody has drawn yet stays as well.
+    const twice = "set Welcome.Side: as gone\nset Welcome.Side: same as Side, 300 wide";
+    expect(after(twice)[0]).toBe("Side: same as Side, as gone, 300 wide");
     expect(after("set Welcome.Side: button")[0]).toBe("Side: button, 280 wide");
+  });
+});
+
+describe("a part that says itself how one sees another one in there", () => {
+  const { tree } = readText(`Home: screen
+  Side: same as Side, as open
+  Foot: same as Foot, as open
+Side
+  Bar: same as Bar, as shut
+  List: same as Bar
+Foot
+  Bar: same as Bar, as shut
+Late: same as Bar, as shut
+Again: screen
+  Bar: same as Late, as open
+Bar
+  In: text, only in open
+  Out: text, only in shut
+  Go: button, only in shut`);
+  it("keeps that, also where a page says another one", () => {
+    expect(keysOf(tree, "Home").filter((key) => /\/.*\//.test(key))).toEqual([
+      ...["Side/Bar/Out", "Side/Bar/Go", "Side/List/In", "Foot/Bar/Out", "Foot/Bar/Go"],
+    ]);
+    expect(keysOf(tree, "Late")).toEqual(["Out", "Go"]);
+  });
+  it("doesn't know the states of that one, because nobody can choose them any more", () => {
+    const known = (name: string): readonly string[] => [
+      ...statesWithin(tree, find(tree, name).box),
+    ];
+    expect([known("Side"), known("Foot")]).toEqual([["open", "shut"], []]);
+    expect(readText(writeText(tree)).wrong).toEqual([
+      { line: 3, what: 'nothing in "Foot" is only in "open"', isHint: true },
+    ]);
+  });
+  it("counts less than whoever shows that part", () => {
+    const on = (page: string): readonly string[] =>
+      ["In", "Out"].filter((name) => isSeenOn(tree, find(tree, page).box, `Bar.${name}`));
+    expect([on("Late"), on("Again")]).toEqual([["Out"], ["In"]]);
+  });
+  it("can show the same one twice, each time in another state", () => {
+    const side = find(tree, "Side").box;
+    const as = (...states: readonly string[]): Shown => ({ box: side, whole: side, as: states });
+    const isGo = ({ kind }: { readonly kind?: string }): boolean => kind === "button";
+    expect([hasIn(tree, as("open"), isGo), hasIn(tree, as(), isGo)]).toEqual([true, true]);
+    const turned = change(tree, "move Side.List: first").tree;
+    expect(hasIn(turned, { ...as("open"), box: find(turned, "Side").box }, isGo)).toBe(true);
+    const all = ["Bar.In", "Bar.Out"].map((path) => isSeenOn(tree, find(tree, "Home").box, path));
+    expect(all).toEqual([true, true]);
   });
 });
 
@@ -178,6 +233,32 @@ describe("what nobody has drawn yet", () => {
     expect(
       say("add Home.Row: row", "  Left: same as Side, as gone", "  Right: same as Card"),
     ).toEqual(['2: nothing in "Side" is only in "gone"']);
+  });
+  it("stands between the other lines in which something is wrong", () => {
+    const { wrong: said } = change(
+      TREE,
+      "set Home.Side: 3x wide\nset Home.Side: as gone\nset Nope",
+    );
+    expect(said.map(({ line, isHint = false }) => [line, isHint])).toEqual([
+      ...[1, 2, 3].map((line) => [line, line === 2]),
+    ]);
+  });
+  it("comes with a guess, but not among hundreds of states", () => {
+    const say = (count: number): string | undefined => {
+      const all = Array.from({ length: count }, (_, k) => `\n  S${k}: text, only in state ${k}`);
+      return readText(`Home: same as Side, as stat 5\nSide${all.join("")}`).wrong[0]?.what;
+    };
+    expect([say(100), say(101)]).toEqual([
+      'nothing in "Side" is only in "stat 5". Did you mean "state 5"?',
+      'nothing in "Side" is only in "stat 5"',
+    ]);
+  });
+  it("isn't said by a line that is refused", () => {
+    const { tree } = change(TREE, "set Home.Side: as gone");
+    const { wrong: said } = change(tree, "add Home.Side: same as Side, as gone");
+    expect(said).toEqual([
+      { line: 1, what: '"Side" is already there, give one of them another name' },
+    ]);
   });
   it("goes along with a part that isn't there at all, and so does any other state", () => {
     const { tree, wrong: said } = readText("Home: screen\n  Side: same as Nope, as signed out");

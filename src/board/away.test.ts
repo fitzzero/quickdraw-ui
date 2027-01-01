@@ -177,6 +177,45 @@ Card: 200 x 90
 Sign in -> Home: opens
 `);
 });
+it("prefers whoever sees a part as usual, also when somebody else comes first", () => {
+  const [home = "", welcome = "", ...others] = SIGNED.split(/(?=^(?:Welcome|Late): )/m);
+  const text = after([welcome, home, ...others].join(""), "Side")[0];
+  expect(text).toContain("  Side: same as Home.Side, as signed out\n");
+  expect(text).toMatch(/^Home: screen, .*\n {2}Side: 280 wide\n {4}List: rest$/m);
+});
+it("keeps all of a part that pages always show in different states, and the first one shows it as usual", () => {
+  const app = SIGNED.replace("Side: same as Side\n", "Side: same as Side, as signed in\n");
+  // Nobody can give each of them a part of its own, or its arrows would be there twice as well.
+  const [text = ""] = after(app, "Side", true);
+  expect(text).toMatch(/^Home: screen, .*\n {2}Side: 280 wide\n/);
+  expect(text).toContain("    Me: button, 40 high, only in signed in\n");
+  expect(text.match(/Side: same as Home\.Side, as signed out/g)).toHaveLength(2);
+});
+it("leaves each part in there as one has seen it, when only that stays", () => {
+  const app = `Gate: screen
+  Side: same as Side, as shut, as empty
+Side
+  Own: same as Card, as open
+  Card: same as Card
+  Foot: same as Foot
+  Head: same as Head
+Card
+  In: text "Come in", only in open
+  Out: text "It's late", only in shut
+Foot
+  Row: link, many, only in filled
+  None: text "Nobody", only in empty
+Head
+  Logo: picture`;
+  expect(after(app, "Side")[0]).toContain(`Gate: screen
+  Side
+    Own: same as Card, as open
+    Card: same as Card, as shut
+    Foot: same as Foot, as empty
+    Head: same as Head
+Card
+`);
+});
 it("passes on in which state one always sees a part", () => {
   const app = SIGNED.replace("Card: 200 x 90", "Stub: same as Card, as signed out\nCard: 200 x 90");
   const some = app.replace("  Main: rest\nWelcome", "  Main: same as Stub, rest\nWelcome");

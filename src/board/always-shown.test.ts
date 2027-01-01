@@ -11,8 +11,9 @@ import { tellBoard } from "#board/lines";
 import { pasted } from "#board/paste";
 import { Room } from "#board/room";
 import type { Lies } from "#board/rows";
-import { choose, hiddenBy, NO_STATES, seeing, type States } from "#board/states";
+import { choose, hiddenBy, NO_STATES, seeing, type States, statesNow, tidied } from "#board/states";
 import type { Change } from "#bones/act";
+import { change } from "#bones/lines";
 import { readText, writeText } from "#bones/text";
 import type { Tree } from "#bones/tree";
 import { isWrong } from "#engine/given";
@@ -34,6 +35,11 @@ Card: 200 wide
   Go: button
 `;
 const TREE = read(TEXT);
+
+it("has no state to choose for a box that always shows its part in one", () => {
+  const now = ["Home.Side", "Welcome.Side"].map((path) => statesNow(TREE, NO_STATES, path));
+  expect(now).toEqual([["signed in"], []]);
+});
 
 describe("a form that always shows its mistakes", () => {
   const FORM = read(`Page: screen
@@ -76,16 +82,23 @@ Mail: field`);
       ...{ path: "Form.Email", to: "wrong" },
     });
   });
+  it("forgets that somebody has looked at it like that before the page said so", () => {
+    const { tree: usual } = change(FORM, "set Page.Post: as usual");
+    const states = choose(usual, NO_STATES, "Page.Post", "wrong");
+    expect(tidied(usual, states, { picked: "Mail" }).size).toBe(1);
+    expect(tidied(FORM, states, { picked: "Mail" }).size).toBe(0);
+  });
 });
 
 describe("two people at once", () => {
-  /** Both send what they have before they hear of each other, and the first one comes first. */
-  function meet(first: readonly Change[], second: readonly Change[]): string {
+  /** The first one comes first. The other one has sent theirs by then, or only hears of it before that. */
+  function meet(first: readonly Change[], second: readonly Change[], isLate = false): string {
     const room = new Room({ n: 0, text: TEXT, beside: {} }, () => 0);
     const copies = ["one", "other"].map((id) => new Copy(id, room.start()));
     [first, second].forEach((changes, k) => copies[k]?.make(changes));
-    for (const copy of copies) {
-      const sent = copy.next();
+    const early = isLate ? [] : copies.map((copy) => copy.next());
+    for (const [k, copy] of copies.entries()) {
+      const sent = isLate ? copy.next() : early[k];
       const { stroke, wrong = [] } = (sent && room.take(sent, { id: "x", name: "X" })) ?? {};
       if (stroke) {
         copies.forEach((one) => one.hear(stroke));
@@ -101,7 +114,24 @@ describe("two people at once", () => {
 
   it("leave a page as it was when the part that it was to show goes in the same moment", () => {
     const gone = away(TREE, "Card").changes;
-    expect(meet(gone, [isCard])).toBe(TEXT.replace(/Card: 200 wide\n {2}Go: button\n/, ""));
+    const without = TEXT.replace(/Card: 200 wide\n {2}Go: button\n/, "");
+    expect([meet(gone, [isCard]), meet(gone, [isCard], true)]).toEqual([without, without]);
+  });
+  it("leave it like that as well when that part was only to come, on a page that goes", () => {
+    const gone = away(TREE, "Home").changes;
+    const into = { name: "Bar", inside: [{ name: "In", onlyIn: "open" }] };
+    const draw: Change = { do: "add", into: "Home", box: into };
+    const shows = { do: "set", box: "Welcome.Side", facts: { same: "Home.Bar" } } as const;
+    for (const isLate of [false, true]) {
+      // It was to be seen in another state, or as usual.
+      for (const show of [
+        { ...shows, facts: { ...shows.facts, as: "open" } },
+        { ...shows, not: ["as"] as const },
+      ]) {
+        expect(meet([], [draw, show], isLate)).toMatch(/Side: same as Home\.Bar(, as open)?\nSide/);
+        expect(meet(gone, [draw, show], isLate)).toBe(TEXT.slice(TEXT.indexOf("Welcome")));
+      }
+    }
   });
   it("only keep a state that the other part knows as well", () => {
     expect(meet([], [isCard])).toContain("Side: same as Card\n");

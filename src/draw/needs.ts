@@ -422,7 +422,7 @@ type NeedAs<Always, F, M, Rest> = Rest extends [
   ? [Always] extends [never]
     ? Need<D, K, All, In, P, Maybe<F, M>, As>
     : [Exclude<Waits<F>, Always>] extends [never]
-      ? Need<D, K, All, In, P, IsMistake<F> extends true ? undefined : M, As>
+      ? Need<D, K, All, In, P, M, As>
       : never
   : never;
 /** Rows, what lies on top and a part used again get an object of their own. */

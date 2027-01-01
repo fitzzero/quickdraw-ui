@@ -517,8 +517,8 @@ const badCases: readonly BadCase[] = [
   ],
   [
     "wrong values in brackets",
-    `export default drawing({\n  A: row.high("56"),\n  B: box.wide(),\n  C: box.turned(30),\n  D: box.at("midle"),\n});`,
-    [2, 3, 4, 5],
+    `export default drawing({\n  A: row.high("56"),\n  B: box.wide(),\n  C: box.turned(30),\n  D: box.at("midle"),\n  E: same("A").as(5),\n});`,
+    [2, 3, 4, 5, 6],
     /can't take/,
   ],
   [
@@ -552,6 +552,20 @@ it.each(badCases)("reports %s with its exact line", (_, code, expectedLines, mat
   expect(wrong.map(({ line }) => line)).toEqual(expectedLines);
   expect(wrong.some(({ what }) => match.test(what))).toBe(true);
   expect(resolve(tree).wrong).toEqual([]);
+});
+
+it("keeps a state that nobody has drawn yet, and says so with its line", () => {
+  const { tree, wrong } = readCode(
+    ts,
+    `export default drawing({\n  Home: screen({\n    Side: same("Side").as("signed of"),\n  }),\n  Side: row({ Go: button.onlyIn("signed out") }),\n});`,
+  );
+  expect(wrong).toEqual([
+    {
+      ...{ line: 3, isHint: true },
+      what: 'nothing in "Side" is only in "signed of". Did you mean "signed out"?',
+    },
+  ]);
+  expect(tree.boxes[0]?.inside).toEqual([{ name: "Side", same: "Side", as: "signed of" }]);
 });
 
 it("keeps reading valid siblings when another box in the file is broken", () => {

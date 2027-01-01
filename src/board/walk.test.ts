@@ -361,4 +361,15 @@ Bar
     expect([step(4).states.size, step(4).over]).toEqual([0, "Gate.Top.Key"]);
     expect([...step(5).states]).toEqual([["Bar", { is: "shut" }]]);
   });
+  it("comes with the first thing that one sees on it, and not before", () => {
+    const own = read(`Home: screen, 390 x 844
+  Open: title "Come in", only in open
+  Shut: title "It's late", only in shut
+Gate: same as Home, as shut`);
+    const step = walkOn(own, [
+      { says: "At home.", looks: ["Home"] },
+      { says: "At night.", shows: ["Gate.Shut"] },
+    ]);
+    expect([1, 2].map((at) => isLater(step(at).later, "Gate"))).toEqual([true, false]);
+  });
 });

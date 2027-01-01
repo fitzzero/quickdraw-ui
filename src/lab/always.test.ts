@@ -229,6 +229,40 @@ it("says so in the text of each look", () => {
     Me: text
 `);
 });
+it("says it in that text of each other part that knows the state, and of whatever is around one", () => {
+  const { tree } = readText(`Page: screen
+  One: same as Page.Two, as shut
+  Two
+    User
+      Me: text, only in open
+      Go: text, only in shut
+    Logo: same as Logo
+    Why: same as Why
+    Note: text "Bye", over Page, bottom, only in shut
+    Ask: text "Sure?", over Page, middle
+Other: screen
+  Logo: same as Logo
+  Why: same as Why
+Logo
+  Face: picture
+Why
+  In: text, only in open
+  Out: text, only in shut`);
+  // What lies on top is there without anybody opening it when it's only there in that state.
+  expect(statesAsText({ app: tree }, "Page")[0]?.text).toBe(`Page: screen
+  One
+    User
+      Go: text
+    Logo: same as Logo
+    Why: same as Why, as shut
+    Note: text "Bye", over Page, bottom
+  Two
+    User
+      Me: text
+    Logo: same as Logo
+    Why: same as Why
+`);
+});
 it("knows on which pages one sees a part, and where", () => {
   const app = appOf({ app: APP });
   const pagesOf = (name: string): readonly string[] =>
@@ -238,6 +272,18 @@ it("knows on which pages one sees a part, and where", () => {
   expect(pagesOf("Avatar")).toEqual(["Home"]);
   const places = [...placesOf({ tree: APP, name: "Avatar", path: "Avatar" }, "desk")];
   expect(places.map(({ at }) => at)).toEqual(["Home.Side.Me", "Page.Avatar"]);
+  // Also when another box is around it.
+  const { tree } = readText(`Home: screen
+  Side: same as Side
+Gate: screen
+  Side: same as Side, as shut
+Side
+  Foot
+    Me: same as Me, only in open
+    Why: text, only in shut
+Me: 40 x 40`);
+  const deeper = [...placesOf({ tree, name: "Me", path: "Me" }, "desk")];
+  expect(deeper.map(({ at }) => at)).toEqual(["Home.Side.Foot.Me", "Page.Me"]);
 });
 it("knows of any box on which pages one sees it, in any drawing", () => {
   let [seen, never] = [0, 0];

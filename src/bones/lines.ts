@@ -289,8 +289,10 @@ function add(line: Line): Step | undefined {
   const tell = (lost: Lost): void => failAt(lineIn(lost.of), sayLost(lost));
   const written: Written = new Map();
   const box = boxInOrder(tree, target, raw, lookFrom(join(target, raw.name)), tell, written);
+  const step = box && act(tree, { do: "add", ...at, box });
+  // Only now it's sure that it comes in.
   hints.from(written, lineIn);
-  return box && act(tree, { do: "add", ...at, box });
+  return step;
 }
 /** The box that a new one goes into, and the name of the new one as it was written. */
 function newIn(tree: Tree, address: string): { into: string | undefined; name: string } {

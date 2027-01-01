@@ -325,6 +325,12 @@ const mistakes: readonly Mistake[] = [
     `Property '"Home.Side: nothing in that part is only in signed of"' is missing in type`,
   ],
   [
+    "a part in a state that only a part in there knows, which is always in another one",
+    `Home: screen({ Side: same("Side").as("open") }),\nSide: row({ In: same("Bar").as("shut") }),\nBar: row({ A: link.onlyIn("open"), B: link.onlyIn("shut") }),`,
+    1,
+    `Property '"Home.Side: nothing in that part is only in open"' is missing in type`,
+  ],
+  [
     "a box of its own that is always in one state",
     `Home: screen({ Side: row.as("signed out") }),`,
     1,
@@ -429,6 +435,12 @@ it.each([
   expect(compile(`Home: screen({ ${boxes} Hint: text.to("Save") }),`)).toHaveLength(1);
 });
 
+it("takes a part in each state that something in there knows, and a field with something wrong", () => {
+  const all = `Home: screen({ Side: same("Side").as("open").as("shut"), Mail: same("Mail").as("wrong") }),
+Side: row({ In: same("Bar"), Out: link.onlyIn("shut"), Size: same("Size").as("wrong") }),
+Bar: row({ A: link.onlyIn("open") }), Mail: field, Size: choice("S", "M"),`;
+  expect(compile(all)).toEqual([]);
+});
 it("refuses each small letter at the beginning of a name, and nothing else there", () => {
   const letters = [..."abcdefghijklmnopqrstuvwxyz"];
   const small = compile(letters.map((letter) => `${letter}X: box`).join(",\n"));
@@ -1090,6 +1102,11 @@ const EVERYTHING = `
     Lies: same("States.List").as("empty").over("Always"), Rows: row.many({ In: same("States.List").as("failed") }),
     Wide: column.over("Always").onlyIn("late")({ In: same("States.List").as("failed") }),
   }),
+  Deeper: screen({
+    Shut: same("Deeper.Door").as("shut"), Door: column({
+      Main: column({ In: button("In").onlyIn("open"), Out: button("Out").onlyIn("shut"), Why: text.onlyIn("shut"), Late: text.onlyIn("late") }),
+    }),
+  }),
   Within: screen({
     Kept: same("Within.Pair").as("empty"), Pair: column({ One: same("States.List"), Two: same("States.List").as("failed") }),
     Top: same("Within.Tops").as("asked"), Tops: column({
@@ -1264,6 +1281,6 @@ it("asks for the same as running code, no more and no less", { timeout: 60_000 }
   );
   expect(right.filter((_, at) => said.has(at + 1))).toEqual([]);
   expect(wrong.filter((_, at) => !said.has(right.length + at + 1))).toEqual([]);
-  expect(right.length).toBeGreaterThanOrEqual(461);
-  expect(wrong.length).toBeGreaterThanOrEqual(1715);
+  expect(right.length).toBeGreaterThanOrEqual(473);
+  expect(wrong.length).toBeGreaterThanOrEqual(1738);
 });
