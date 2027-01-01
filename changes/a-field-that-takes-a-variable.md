@@ -1,0 +1,1 @@
+- **A field can take what a variable says.** With `field("Answer").takes(kind)`, where `kind` can be `"email"` as well as `"picture"`, the compiler only let code give `onFiles`. Now it also takes `value` and `onType`.

@@ -926,6 +926,68 @@ it.each<[box: string, value: string, says: string]>([
   expect(others).toEqual([]);
 });
 
+/** Fields that take what a variable says, so the compiler only knows what it can be. */
+const LOOSE = `import type { Takes } from "#bones/takes";
+declare const anyKind: Takes;
+declare const someKind: "email" | "picture";
+declare const fileKind: "files" | "picture";
+declare const typedKind: "email" | "date";
+const Loose = drawing({
+  Loose: screen({
+    Any: field("Any").takes(anyKind), Bare: field.takes(anyKind), Off: field("Off").disabled.takes(anyKind), Dim: field.takes(anyKind).disabled,
+    Some: field("Some").takes(someKind), Files: field("Files").takes(fileKind), Typed: field("Typed").takes(typedKind),
+    Row: row.many({ One: field("One").takes(anyKind) }),
+  }),
+});
+const go = (): void => undefined;
+`;
+it("gives a field that takes one of several what each of them needs", () => {
+  const all = [
+    ...["Any", "Some", "Off"].flatMap((box) => [
+      [box, `{ value: "", onType: go }`],
+      [box, "{ onFiles: go, several: true }"],
+    ]),
+    ...["Bare", "Dim"].flatMap((box) => [
+      [box, `{ says: "It", value: "", onType: go }`],
+      [box, `{ says: "It", onFiles: go }`],
+    ]),
+    ["Dim", `"It"`],
+    ["Row", `{ One: { value: "", onType: go } }`],
+    ["Row", "{ One: { onFiles: go } }"],
+    ["Files", "{ onFiles: go }"],
+    ["Typed", `{ value: "", onType: go }`],
+  ];
+  const lines = all.map(
+    ([box, value], at) => `export const one${at}: Fill<typeof Loose, "${box}"> = ${value};`,
+  );
+  expect(check(LOOSE + lines.join("\n"))).toEqual([]);
+});
+it.each<[box: string, value: string, says: string]>([
+  [
+    "Files",
+    `{ value: "", onType: go }`,
+    "Object literal may only specify known properties, and 'value' does not exist in type 'Files'.",
+  ],
+  [
+    "Typed",
+    "{ onFiles: go }",
+    "Object literal may only specify known properties, and 'onFiles' does not exist in type 'Field'.",
+  ],
+  [
+    "Any",
+    "{ several: true }",
+    "Type '{ several: true; }' is not assignable to type 'Field | Files'.",
+  ],
+  ["Any", `{ value: "" }`, "Type '{ value: string; }' is not assignable to type 'Field | Files'."],
+  ["Bare", "{ onFiles: go }", "Type '{ onFiles: () => void; }' is not assignable to type"],
+])("refuses this for %s, which takes one of several: %s", (box, value, says) => {
+  const [first, ...others] = check(
+    `${LOOSE}export const one: Fill<typeof Loose, "${box}"> = ${value};`,
+  );
+  expect(first?.says.slice(0, says.length)).toBe(says);
+  expect(others).toEqual([]);
+});
+
 const SOUND = `const Sound = drawing({
   Sound: screen({
     "Loud label": text("Loudness").for("Loud"), Loud: slider, Bright: slider, Slider: slider,
