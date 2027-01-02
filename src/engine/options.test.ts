@@ -5,6 +5,7 @@ import { whyBlank } from "#engine/blank";
 import { optionsRoom } from "#engine/choice-cells";
 import { isOff, newPart, take } from "#engine/given";
 import {
+  activeRowChoiceOf,
   boardOptionsOf,
   chosenAt,
   chosenChipsOf,
@@ -309,4 +310,9 @@ it("synthesizes page-level <Choice>.Options for search choices inside many rows 
   const second = popupStateOf(rowPart, assigneeCell, rowPart.given[assigneeCell.at]);
   expect(second).toBe(first);
   expect(first.items.map(({ id }) => id)).toEqual(["cleo"]);
+
+  rowPart.number = -1;
+  expect(activeRowChoiceOf(pagePart, popup.at)).toBeUndefined();
+  take(pagePart, filled.values);
+  expect([pagePart.isThere[popup.at], pagePart.isThere[popup.at + 1]]).toEqual([false, false]);
 });

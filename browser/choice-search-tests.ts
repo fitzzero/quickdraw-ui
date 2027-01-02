@@ -212,10 +212,33 @@ function registerManyRowsAndStayTests(always: Always): void {
       await page.getByRole("heading", { name: "Invite" }).click();
       await expect(boats).toHaveAttribute("aria-expanded", "false");
 
-      // Redraw via drawing change on a screen with multiple search choices preserves DOM node, focus, and uncommitted typing.
+      // Removing the active many row via follow() closes its popup immediately instead of re-anchoring to row 0.
+      await lanterns.click();
+      await lanterns.fill("Cleo");
+      await expect(listbox).toBeVisible();
+      await set(page, { inviteTasks: ["Boats"] });
+      await expect(page.getByRole("listbox")).toBeHidden();
+      await expect(boats).toHaveAttribute("aria-expanded", "false");
+      await boats.click();
+      const boatsListbox = page.getByRole("listbox", { name: "Boats assignee" });
+      await expect(boatsListbox).toBeVisible();
+      await boatsListbox.getByRole("option", { name: "Ada Lovelace" }).click();
+      expect(await heard(page)).toEqual(['assignee ["Boats","ada"]']);
+      await expect(boats).toHaveValue("Ada Lovelace");
+
+      // Removing all many rows while row 0's popup is open also hides the popup cleanly.
+      await boats.click();
+      await expect(boatsListbox).toBeVisible();
+      await set(page, { inviteTasks: [] });
+      await expect(page.getByRole("listbox")).toBeHidden();
+
+      // Redraw via drawing change on a screen with multiple search choices preserves DOM node, focus, open popup, and marked option.
       const who = page.getByRole("combobox", { name: "Who comes along?", exact: true });
       await who.click();
       await who.fill("Elod");
+      await page.keyboard.press("ArrowDown");
+      const whoListbox = page.getByRole("listbox", { name: "Who comes along?" });
+      await expect(whoListbox).toBeVisible();
       await page.evaluate(() => {
         (window as unknown as Shown).__whoInput = document.activeElement;
       });
@@ -227,6 +250,26 @@ function registerManyRowsAndStayTests(always: Always): void {
       expect(keptSameNode).toBe(true);
       await expect(who).toBeFocused();
       await expect(who).toHaveValue("Elod");
+      await expect(who).toHaveAttribute("aria-expanded", "true");
+      await expect(whoListbox).toBeVisible();
+      const activeId = await who.getAttribute("aria-activedescendant");
+      expect(activeId).toBeTruthy();
+      await expect(page.locator(`#${activeId}`)).toHaveText("Élodie Laurent");
+      expect(await wrongOn(page)).toEqual([]);
+
+      // Multi-match non-zero markedIndex also survives a live drawing change.
+      await who.fill("la");
+      await page.keyboard.press("ArrowDown");
+      const beforeSecondId = await who.getAttribute("aria-activedescendant");
+      expect(beforeSecondId).toBeTruthy();
+      await expect(page.locator(`#${beforeSecondId}`)).toHaveText("Élodie Laurent");
+      await set(page, { isInviteChanged: false });
+      await quiet(page);
+      await expect(who).toHaveAttribute("aria-expanded", "true");
+      await expect(whoListbox).toBeVisible();
+      const afterSecondId = await who.getAttribute("aria-activedescendant");
+      expect(afterSecondId).toBeTruthy();
+      await expect(page.locator(`#${afterSecondId}`)).toHaveText("Élodie Laurent");
       expect(await said(page)).toEqual([]);
     },
   );

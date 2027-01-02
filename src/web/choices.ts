@@ -43,6 +43,10 @@ export class Choices {
     return isSearchChoice(cell.box) && cell.box.several === true;
   }
 
+  afterFollow(): void {
+    this.list.afterFollow();
+  }
+
   closeShielded(stage: Stage): void {
     this.list.closeShielded(stage);
   }

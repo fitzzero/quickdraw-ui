@@ -33,7 +33,7 @@ export function stay(twin: Twin, page: Page, values: unknown, to: Follow): (now:
       namesOf(page, (path) => path),
     ),
   ];
-  match(before, after, () => goOnIn(focused, before, after));
+  match(before, after, focused, () => goOnIn(focused, before, after));
   return (now) => {
     sight.hold();
     if (focused && focusedIn(root) !== focused && root.contains(focused)) {
@@ -60,14 +60,17 @@ function goOnIn(focused: Element | null, before: Keys, after: Keys): void {
 }
 
 /** The boxes of a page by the class of their elements, each with its address there. */
-function namesOf(page: Page, to: Follow): ReadonlyMap<string, string> {
+export function namesOf(page: Page, to: Follow): ReadonlyMap<string, string> {
   const names = new Map<string, string>();
-  const walk = ({ cells }: Cells, home: string): void => {
+  const walk = ({ cells }: Cells, home: string, isMapped = false): void => {
     const rawPathOf = (at: number): string => {
       const { within = -1, box } = cells[at] ?? {};
       return within < 0 || !box ? home : `${rawPathOf(within)}.${box.name}`;
     };
     const mappedPathOf = (at: number): string => {
+      if (isMapped) {
+        return rawPathOf(at);
+      }
       const cell = cells[at];
       if (!cell) {
         return to(home);
@@ -80,12 +83,14 @@ function namesOf(page: Page, to: Follow): ReadonlyMap<string, string> {
         ? `${mappedPathOf(within)}.${box.name}`
         : to(rawPathOf(at));
     };
-    for (const { id, at, rows } of cells) {
+    for (const cell of cells) {
+      const { id, at, rows } = cell;
       const mapped = mappedPathOf(at);
       // A list has the address of the box that it has many of.
       names.set(`b${id}`, rows ? `${mapped} many` : mapped);
       if (rows) {
-        walk(rows, rawPathOf(at));
+        const inOptions = isMapped || (cell.within >= 0 && cells[cell.within]?.isOptions === true);
+        walk(rows, inOptions ? mapped : rawPathOf(at), inOptions);
       }
     }
   };
@@ -148,7 +153,7 @@ function keysOf(main: Element, names: ReadonlyMap<string, string>): Keys {
  * Makes the first page the second one, out of as many of its own elements as possible. `onSwap` comes while those that go
  * are still there, beside the new ones.
  */
-function match(before: Keys, after: Keys, onSwap: () => void): void {
+function match(before: Keys, after: Keys, focused: Element | null, onSwap: () => void): void {
   const known = new Map([...before].map(([element, key]) => [key, element]));
   const ownOf = (made: Element): Element => {
     const own = known.get(after.get(made) ?? "");
@@ -162,7 +167,7 @@ function match(before: Keys, after: Keys, onSwap: () => void): void {
     if (own !== made) {
       const { innerHTML } = made;
       if (!isInHand(own)) {
-        dress(own, made);
+        dress(own, made, focused);
       }
       words.push(() => say(own, kids.length === 0 ? innerHTML : null));
     }
@@ -205,11 +210,23 @@ const TITLE = "h1,h2";
 /** What one sees of a slider lies right behind its element. As long as somebody pulls that one, the knob stays where their hand has it. */
 const isInHand = (one: Element): boolean =>
   one.matches(".t") && unheard.has(one.previousElementSibling as Element);
+function isFocusedOpenCombobox(own: Element, made: Element, focused: Element | null): boolean {
+  return (
+    own === focused &&
+    own.getAttribute("role") === "combobox" &&
+    own.getAttribute("aria-expanded") === "true" &&
+    made.getAttribute("role") === "combobox" &&
+    !made.hasAttribute("disabled") &&
+    made.getAttribute("aria-disabled") !== "true"
+  );
+}
 /**
  * Gives an element all that the other one says about itself. The number of a slider stays in its element, whatever the attributes say, and
  * in a row nobody writes it again after this.
  */
-function dress(own: Element, made: Element): void {
+function dress(own: Element, made: Element, focused: Element | null): void {
+  const keepOpen = isFocusedOpenCombobox(own, made, focused);
+  const prevActive = keepOpen ? own.getAttribute("aria-activedescendant") : null;
   for (const { name } of [...own.attributes]) {
     if (!made.hasAttribute(name)) {
       own.removeAttribute(name);
@@ -218,6 +235,12 @@ function dress(own: Element, made: Element): void {
   for (const { name, value } of made.attributes) {
     if (own.getAttribute(name) !== value) {
       own.setAttribute(name, value);
+    }
+  }
+  if (keepOpen) {
+    own.setAttribute("aria-expanded", "true");
+    if (prevActive && !made.hasAttribute("aria-activedescendant")) {
+      own.setAttribute("aria-activedescendant", prevActive);
     }
   }
   if (isRange(own) && !unheard.has(own)) {

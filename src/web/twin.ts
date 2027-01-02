@@ -378,6 +378,7 @@ export class Twin {
     [this.step, this.sight, this.activeChange] = [this.step + 1, sight, change];
     try {
       this.followPart(this.part, values, change);
+      this.fields.choices?.afterFollow();
     } finally {
       this.activeChange = prev;
     }

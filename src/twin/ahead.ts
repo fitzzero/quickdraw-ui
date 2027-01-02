@@ -2,6 +2,7 @@
 // its sheet says all that follows from them once more, counted in letters. `larger` (src/skin/skin.ts) does the same sum for
 // the page that runs, and so hardly anything moves when that takes over. Only rows go on in new lines then.
 import type { Way } from "#bones/place";
+import { isSearchChoice } from "#bones/tree";
 import { widthBy } from "#engine/columns";
 import {
   type Cell,
@@ -66,6 +67,9 @@ function cellLetterRules(
     if (isChoice(cell) || cell.picks) {
       add(`${me}>.${cell.picks ? "p" : "e"}`, fontIn(cell));
     }
+    if (isChoice(cell) && isSearchChoice(cell.box) && cell.box.several) {
+      severalChoiceRules(add, me, cell, big);
+    }
   }
   for (const says of isRolling(cell) ? linesIn(cell, big) : []) {
     add(insideOf(me, cell), says);
@@ -92,6 +96,30 @@ function canWidenInRow(big: Cell, around: Cell | undefined, cells: readonly Cell
   );
 }
 const hasLetters = ({ holds, rows }: Cell): boolean => !holds && !rows;
+function severalChoiceRules(
+  add: (where: string, says: string) => void,
+  me: string,
+  cell: Cell,
+  big: Cell,
+): void {
+  add(`${me} .cx`, `font-size:${whole(8, 10)}`);
+  add(`${me} .ci`, "height:calc(1lh + 6px)");
+  const padOf = ({ padY, high, words }: Cell["look"]): number =>
+    Math.max(padY, Math.max(4, Math.floor((high - (words.line + 6)) / 2)));
+  if (padOf(cell.look) !== padOf(big.look)) {
+    add(
+      `${me}>span.in`,
+      `padding-block:max(${Math.max(cell.look.padY, 4)}px,round(down,(${cell.look.high - 6}px - 1lh)/2,1px))`,
+    );
+  }
+  const roundOf = ({ round, words }: Cell["look"]): number =>
+    Math.max(4, Math.min(round, Math.round((words.line + 6) / 2)));
+  if (roundOf(cell.look) !== roundOf(big.look)) {
+    const radius = `clamp(4px,round((1lh + 6px)/2,1px),${cell.look.round}px)`;
+    add(`${me} span.c`, `border-radius:${radius}`);
+    add(`${me} .cx`, `border-radius:max(3px,${radius} - 2px)`);
+  }
+}
 function fontIn({ look: { words } }: Cell): string {
   const { size, line, track = 0 } = words;
   const space = track === 0 ? "" : `;letter-spacing:${em(track, size)}`;
