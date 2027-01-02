@@ -199,6 +199,61 @@ it("cuts a thing off where the window does, and the lines of a field also where 
   expect(cutsAt(30)).toEqual([LIST, NOWHERE, LIST, [-100_000, -100_000, 390, 90 + y]]);
 });
 
+it("cuts a leaning button inside a rounded column at the outer scrolling strip's edge", () => {
+  const Nested = drawing({
+    Home: screen({
+      Strip: row.scrolls({
+        One: column.wide(300).scrolls({ A: button("A").high(600) }),
+        Two: column.wide(300).scrolls({ Go: button("Go").high(600) }),
+      }),
+    }),
+  });
+  const nestedSkin = dress(Nested, {
+    ...LOOK,
+    kinds: { ...LOOK.kinds, screen: { pad: 12 }, column: { round: 8 } },
+  });
+  const page = layPage(
+    Nested,
+    "Home",
+    { wide: 390, high: 260 },
+    { skin: nestedSkin, values: { A: nothing, Go: nothing } },
+  );
+  const dresser = new Tailor(nestedSkin.paper);
+  dresser.begin(0, false);
+  const parts: Shot["parts"][number][] = [];
+  const composer: Composer = new Composer({
+    drawnOf: (one) => {
+      const drawn = newDrawn();
+      drawPart(one, nestedSkin.paper, { ...pen, dresser }, drawn, -1);
+      parts.push({ part: one, first: composer.places.count, home: undefined });
+      return drawn;
+    },
+    rowsOf: page.rowsAt,
+    scrolledTo: () => 0,
+  });
+  const clip = { left: 0, top: 0, right: 390, bottom: 260, round: 0 };
+  composer.add(page.part, { x: 0, y: 0, scale: 1, clip });
+  const shot: Shot = { shapes: composer.shapes, places: composer.places, parts };
+  const go = page.find("Go").at;
+  const before = placesIn(shot);
+  const goShape = before.findIndex(([tag]) => tag === go);
+  const twoRow = rowIn(shot, before[goShape]?.[1] ?? 0);
+  // Two keeps its full unclipped rounded bounds in [4..7] and points slot 10 to Strip (right = 378).
+  expect(twoRow[6]).toBeGreaterThan(378);
+  expect(twoRow[10]).toBe(1);
+  expect(rowIn(shot, 1).slice(4, 8)).toEqual([12, 12, 378, 248]);
+
+  lift(shot, [[page.part, { [go]: [5, 0] }]]);
+  const raisedPlace = rowIn(shot, placesIn(shot)[goShape]?.[1] ?? 0);
+  const poseRow = raisedPlace[9] ?? 0;
+  const cut = rowIn(shot, poseRow + 1).slice(0, 4);
+  const NOWHERE = [-100_000, -100_000, 100_000, 100_000];
+  // The flat window cut is Strip ∩ Two (right = 378), and flat outer places clear to NOWHERE.
+  expect(cut).toEqual([twoRow[4], 12, 378, 248]);
+  expect(raisedPlace.slice(4, 8)).toEqual(NOWHERE);
+  expect(rowIn(shot, raisedPlace[10] ?? 0).slice(4, 8)).toEqual(NOWHERE);
+});
+
 it("lets a button go along with its row, and come further by itself", () => {
   const page = newPage();
   const { part, find, rowsAt } = page;

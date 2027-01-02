@@ -8,6 +8,7 @@ import { readText } from "#bones/text";
 import { Composer } from "#engine/frame";
 import { STEP } from "#engine/heights";
 import { drawPart, newDrawn } from "#engine/part";
+import { PLACE } from "#engine/places";
 import { SHAPE, type Shapes } from "#engine/shape";
 import { bones } from "#skin/bones";
 import { withoutNames } from "#skin/skin";
@@ -89,4 +90,82 @@ it("stands as high as the first one from the side, and a pile lies at the foot o
   // Without any room, there are two more edges, right below the box.
   const pile = draw(", many", "rest").shapes;
   expect(heightsIn(pile, 0).slice(0, 5)).toEqual([8, STEP + 8, STEP * 2, STEP * 2, row]);
+});
+
+it("keeps full rounded bounds and slot 10 outer clips on ghost copies of a scrolling column in a strip", () => {
+  const { tree } = readText(`Page: screen, 390 x 260
+  Strip: row, scrolls
+    Col: column, 160 wide, scrolls, many
+      Go: button "Go"
+`);
+  const skin = { ...SKIN, kinds: { ...SKIN.kinds, column: { ...SKIN.kinds?.column, round: 8 } } };
+  const ruler = newRuler(widths);
+  const laid = layPage(tree, "Page", { skin, ruler });
+  const glide = new Glide(laid);
+  const composer = new Composer({ drawnOf: newDrawn, rowsOf: () => [], scrolledTo: () => 0 });
+  const clip = { left: 0, top: 0, right: 390, bottom: 260, round: 0 };
+  const views = composer.place(glide.part, { x: 0, y: 0, scale: 1, clip });
+  placeCopies(composer, glide, views);
+  const rowOf = (k: number): readonly number[] => [
+    ...composer.places.data.subarray(k * PLACE, (k + 1) * PLACE),
+  ];
+  // Page (0), Strip (1), Col (2), copy 1 (3, 4), copy 2 (5, 6).
+  expect(composer.places.count).toBe(7);
+  const [strip, orig, copy1Col, copy2Col] = [1, 2, 4, 6].map(rowOf) as [
+    readonly number[],
+    readonly number[],
+    readonly number[],
+    readonly number[],
+  ];
+  const stripRight = strip[6] ?? 0;
+  expect(stripRight).toBeLessThan(390);
+  // Copy 2 extends past Strip's right edge, keeps its full shifted rounded bounds, and points slot 10 to Strip.
+  expect(copy1Col[2]).toBe(8);
+  expect(copy1Col[10]).toBe(1);
+  expect(copy2Col[2]).toBe(8);
+  expect(copy2Col[6]).toBeGreaterThan(stripRight);
+  expect((copy2Col[6] ?? 0) - (copy2Col[4] ?? 0)).toBe((orig[6] ?? 0) - (orig[4] ?? 0));
+  expect(copy2Col[10]).toBe(1);
+});
+
+it("keeps ghost copy offsets and shifts saved 3-deep auxiliary rows", () => {
+  const { tree } = readText(`Page: screen, 390 x 260
+  Outer: row, scrolls
+    Pad: button "Pad", 200 wide
+    Strip: row, 500 wide, scrolls
+      Col: column, 200 wide, scrolls, many
+        Go: button "Go"
+`);
+  const skin = {
+    ...SKIN,
+    kinds: {
+      ...SKIN.kinds,
+      row: { ...SKIN.kinds?.row, round: 6 },
+      column: { ...SKIN.kinds?.column, round: 8 },
+    },
+  };
+  const ruler = newRuler(widths);
+  const laid = layPage(tree, "Page", { skin, ruler });
+  const glide = new Glide(laid);
+  const composer = new Composer({ drawnOf: newDrawn, rowsOf: () => [], scrolledTo: () => 0 });
+  const clip = { left: 0, top: 0, right: 390, bottom: 260, round: 0 };
+  const views = composer.place(glide.part, { x: 0, y: 0, scale: 1, clip });
+  // Composer.place added a 3-deep auxiliary cut row for Outer ∩ Strip at index 4.
+  expect(composer.places.count).toBe(5);
+  expect(composer.places.data[3 * PLACE + 10]).toBe(4);
+  placeCopies(composer, glide, views);
+  const rowOf = (k: number): readonly number[] => [
+    ...composer.places.data.subarray(k * PLACE, (k + 1) * PLACE),
+  ];
+  // Primary views stay 0..3; ghost copy rows start at 4 (= 1 + scrollers.length); saved aux shifted behind ghosts.
+  const colSlot10 = rowOf(3)[10] ?? 0;
+  expect(colSlot10).toBeGreaterThanOrEqual(4 + 2);
+  expect(rowOf(colSlot10)[2]).toBe(0);
+  expect(rowOf(colSlot10)[6]).toBe(rowOf(1)[6]);
+  // Copy 1's Col row is at 5 (offset 1 of copy starting at 4), pointing to an Outer ∩ Strip cut row.
+  const copy1Col = rowOf(5);
+  expect(copy1Col[2]).toBe(8);
+  const copy1Around = copy1Col[10] ?? 0;
+  expect(copy1Around).toBeGreaterThanOrEqual(4 + 2);
+  expect(rowOf(copy1Around)[6]).toBe(rowOf(1)[6]);
 });

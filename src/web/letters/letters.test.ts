@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { Places } from "#engine/places";
+import { PLACE, Places } from "#engine/places";
 import { AWAY, CLIP, COVERED, CROSS, FILLED, FRAGMENT } from "#engine/shader";
 import { SHAPE, Shapes } from "#engine/shape";
 import type { Letters as FontLetters } from "#skin/skin";
 import { rungOf } from "#web/letters/atlas";
 import type { Chunk } from "#web/letters/compile";
-import { inspectPlaces } from "#web/letters/gl";
+import { DEEP_FRAGMENT, DEEP_VERTEX } from "#web/letters/deep-shader";
+import { clipOfRow, findVisibleChunks, inspectPlaces, isLineVisible } from "#web/letters/gl";
 import { LETTERS_TAG } from "#web/letters/letters";
-import { BOARD_FRAGMENT } from "#web/letters/shader";
+import { BOARD_FRAGMENT, BOARD_VERTEX } from "#web/letters/shader";
 import { isDarkInk, isRtlText, Measurer } from "#web/letters/units";
 
 const FONT: FontLetters = { font: "sans-serif", size: 14, weight: 400, line: 20 };
@@ -198,5 +199,62 @@ describe("units and font probes", () => {
     baseCtx.textRendering = "geometricPrecision";
     expect(measurer.widthOf(style, "Due today")).toBe(63);
     expect(baseCtx.textRendering).toBe("auto");
+  });
+
+  it("culls chunks and lines against slot 10 outer clips and keeps deep board shaders valid", () => {
+    const places = new Places();
+    places.add(0, 0, 1, { left: 0, top: 0, right: 800, bottom: 600, round: 0 });
+    // Outer strip ends at x = 378.
+    const strip = places.add(0, 0, 1, { left: 12, top: 12, right: 378, bottom: 248, round: 6 });
+    // Inner rounded column goes to x = 612 in [4..7], with slot 10 pointing to strip.
+    const inner = places.add(
+      312,
+      12,
+      1,
+      { left: 312, top: 12, right: 612, bottom: 248, round: 8 },
+      false,
+      1,
+      strip,
+    );
+    expect(clipOfRow(places.data, inner, 800, 600)).toEqual([312, 12, 378, 248]);
+
+    const insideLine = { start: 0, count: 4, x: 10, y: 10, wide: 40, high: 20, size: 14, seen: 0 };
+    const outsideLine = {
+      start: 4,
+      count: 4,
+      x: 100,
+      y: 10,
+      wide: 40,
+      high: 20,
+      size: 14,
+      seen: 0,
+    };
+    expect(isLineVisible(insideLine, places.data, inner * PLACE, 800, 600)).toBe(true);
+    expect(isLineVisible(outsideLine, places.data, inner * PLACE, 800, 600)).toBe(false);
+
+    const visibleChunk: Chunk = {
+      ...{ place: 0, start: 0, count: 4, x0: 10, y0: 10, x1: 50, y1: 30, size: 14 },
+      ...{ lines: [insideLine], glyphs: new Uint32Array(0) },
+    };
+    const culledChunk: Chunk = {
+      ...{ place: 0, start: 4, count: 4, x0: 100, y0: 10, x1: 140, y1: 30, size: 14 },
+      ...{ lines: [outsideLine], glyphs: new Uint32Array(0) },
+    };
+    expect(
+      findVisibleChunks(
+        [
+          { chunk: visibleChunk, row: inner },
+          { chunk: culledChunk, row: inner },
+        ],
+        places,
+        800,
+        600,
+      ).map(({ chunk }) => chunk.start),
+    ).toEqual([0]);
+
+    expect(BOARD_VERTEX).toContain("texelFetch(uPlaces, ivec2(1, row), 0)");
+    expect(BOARD_FRAGMENT).toContain("uniform sampler2D uPlaces;");
+    expect(DEEP_VERTEX).toContain("vMeta = ivec4(0, 0, 1, int(last.z));");
+    expect(DEEP_FRAGMENT).toContain("if (vMeta.w > 0)");
   });
 });

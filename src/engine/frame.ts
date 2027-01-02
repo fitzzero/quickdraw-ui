@@ -57,7 +57,14 @@ export interface View {
   readonly more?: number;
   /** How much one sees of it, from 0 to 1. */
   readonly much?: number;
+  /** The row in the table of places that cuts `clip.drawn` off from outside. */
+  readonly around?: number | undefined;
+  /** The enclosing view when `clip.drawn` omits an outer cut or outer round corner. */
+  readonly parent?: View | undefined;
+  /** The row in the table of places assigned to this view. */
+  readonly row?: number | undefined;
 }
+type PlacedView = { -readonly [K in keyof View]: View[K] };
 
 export class Composer {
   readonly shapes = new Shapes(256);
@@ -81,9 +88,10 @@ export class Composer {
     this.dye(part);
     const drawn = scene.drawnOf(part, view);
     const first = places.count;
-    const inside = part.isCut ? { ...view, clip: windowOf(part, 0, view)[2] } : view;
-    const views = this.place(part, inside);
+    const inside = part.isCut ? clipped(view, windowOf(part, 0, view)[2]) : view;
+    const views = this.place(part, inside, false);
     const sketches = this.sketched(part, drawn, views, first, isComing);
+    this.link(views, part, drawn.cuts, first);
     let from = this.behind(part, drawn, view, isComing);
     const lists = drawn.cuts.flatMap(({ at, isSketch }) =>
       isSketch ? [] : [[list.cells[at] as Cell, scene.rowsOf(part, at)] as const],
@@ -124,8 +132,8 @@ export class Composer {
   private behind({ isCut }: Part, drawn: Drawn, view: View, isComing: boolean): number {
     const count = isCut ? drawn.own : isComing ? groundOf(drawn) : 0;
     if (count > 0) {
-      const { x, y, scale, clip, isMoving, much } = view;
-      const place = this.places.add(x, y, scale, clip, isMoving, isCut ? much : 1);
+      const { x, y, scale, clip, isMoving, much, around } = view;
+      const place = this.places.add(x, y, scale, clip, isMoving, isCut ? much : 1, around);
       this.shapes.copy(drawn.shapes, 0, count, place);
     }
     return count;
@@ -191,11 +199,12 @@ export class Composer {
    * Only the places of a page, for whoever keeps its shapes: the page itself has one, and so has everything inside
    * of a box that scrolls.
    */
-  place(part: Part, view: View): readonly View[] {
+  place(part: Part, view: View, isLinked = true): readonly View[] {
     const { list, isThere } = part;
-    const views = viewsIn(part, { window: view.clip, ...view }, this.scene);
-    for (const { x, y, scale, clip, isMoving, much } of views) {
-      this.places.add(x, y, scale, clip, isMoving, much);
+    const views = viewsIn(part, { window: view.clip, ...view }, this.scene) as PlacedView[];
+    for (const one of views) {
+      const { x, y, scale, clip, isMoving, much, around } = one;
+      one.row = this.places.add(x, y, scale, clip, isMoving, much, around);
     }
     for (const [k, { at, around }] of list.placed.entries()) {
       const [rest, now] = [views[around], views[1 + list.scrollers.length + k]] as [View, View];
@@ -206,7 +215,39 @@ export class Composer {
         this.scene.sits?.(part, at, now.much !== 0 && isReached ? apart(rest, now) : undefined);
       }
     }
+    if (isLinked) {
+      this.link(views, part);
+    }
     return views;
+  }
+  /** Links slot 10 (`around`) for cut rounded views and sketches, lazily adding shared 3+-deep intersection rows. */
+  private link(views: readonly PlacedView[], part: Part, cuts?: Drawn["cuts"], first = 0): void {
+    const cache = new Map<View, number>();
+    const cutOf = (v: View): number => {
+      const row =
+        cache.get(v) ??
+        (!isCutWithin(v.window, v.clip) && v.row !== undefined
+          ? v.row
+          : this.places.cut(v.clip, v.scale, v.isMoving));
+      cache.set(v, row);
+      return row;
+    };
+    for (const one of views) {
+      if (one.parent && one.around === undefined) {
+        one.around = cutOf(one.parent);
+        this.places.around(one.row as number, one.around);
+      }
+    }
+    let own = first + views.length;
+    for (const { at, isSketch } of cuts ?? []) {
+      if (isSketch) {
+        const parent = views[(part.list.cells[at] as Cell).place] as View;
+        if (isCutWithin(parent.window, parent.clip)) {
+          this.places.around(own, cutOf(parent));
+        }
+        own++;
+      }
+    }
   }
 }
 const NOTHING = new Shapes(1);
@@ -257,7 +298,7 @@ export function viewsIn(
     const rest = (views[place] = viewAt(around));
     const seat = scene.seatOf?.(part, own);
     if (seat === undefined) {
-      return rest;
+      return (views[place] = { ...rest });
     }
     const home = seat && viewAt((cells[seat.by] as Cell).place);
     return (views[place] = home ? moved(part, own, rest, [seat, home]) : { ...rest, much: 0 });
@@ -300,16 +341,20 @@ const apart = (rest: View, now: View): Point => [
   (now.x - rest.x) / rest.scale,
   (now.y - rest.y) / rest.scale,
 ];
+const clipped = (view: View, clip: Clip): View => ({
+  ...view,
+  clip,
+  around: undefined,
+  parent: needsAround(clip.drawn ?? clip, view) ? view : undefined,
+});
 /** What is inside of a box that scrolls: where it lies now, and what can be seen of it. */
 function scrolled(part: Part, at: number, around: View, scene: Pick<Scene, "scrolledTo">): View {
   const way = scrollWay(part.list.cells[at] as Cell);
   const by = part.isThere[at] ? whole(scene.scrolledTo(part, at) * around.scale, around) : 0;
-  const [, , clip] = windowOf(part, at, around);
   return {
-    ...around,
+    ...clipped(around, windowOf(part, at, around)[2]),
     x: around.x - (way === 0 ? by : 0),
     y: around.y - (way === 1 ? by : 0),
-    clip,
   };
 }
 /** Where a box has its corner on the screen, and what one sees through it. */
@@ -319,10 +364,19 @@ function windowOf(
   { scale, clip, window, ...around }: View,
 ): readonly [left: number, top: number, clip: Clip] {
   const [left, top] = [around.x + (x[at] ?? 0) * scale, around.y + (y[at] ?? 0) * scale];
-  const [right, bottom] = [left + (w[at] ?? 0) * scale, top + (h[at] ?? 0) * scale];
-  const box = { left, top, right, bottom, round: (list.cells[at] as Cell).look.round * scale };
+  const box = {
+    left,
+    top,
+    right: left + (w[at] ?? 0) * scale,
+    bottom: top + (h[at] ?? 0) * scale,
+    round: (list.cells[at] as Cell).look.round * scale,
+  };
   const own = cutBy(clip, box);
-  return [left, top, window ? { ...own, drawn: cutBy(within(window, clip), box) } : own];
+  return [
+    left,
+    top,
+    window ? { ...own, drawn: box.round > 0 ? box : cutBy(within(window, clip), box) } : own,
+  ];
 }
 const cutBy = (clip: Clip, box: Clip): Clip => ({
   left: Math.max(clip.left, box.left),
@@ -339,6 +393,36 @@ const within = (window: Clip, { left, top, right, bottom, round }: Clip): Clip =
   bottom: bottom < window.bottom ? bottom : Number.POSITIVE_INFINITY,
   round,
 });
+/** Whether `clip` is narrower than `drawn` on any edge inside `window`. */
+export function isCutWithin(
+  window: Clip | undefined,
+  clip: Clip,
+  drawn = clip.drawn ?? clip,
+): boolean {
+  if (!window) {
+    return false;
+  }
+  const outer = within(window, clip);
+  return (
+    outer.left > drawn.left ||
+    outer.top > drawn.top ||
+    outer.right < drawn.right ||
+    outer.bottom < drawn.bottom
+  );
+}
+/** Whether `drawn` needs its enclosing view in slot 10, for a straight outer cut or an outer round corner. */
+function needsAround(drawn: Clip, { clip, window }: View): boolean {
+  if (!window) {
+    return false;
+  }
+  const { left, top, right, bottom, round } = clip.drawn ?? clip;
+  return (
+    isCutWithin(window, clip, drawn) ||
+    (round > 0 &&
+      (drawn.left < left + round || drawn.right > right - round) &&
+      (drawn.top < top + round || drawn.bottom > bottom - round))
+  );
+}
 const asItIs = (size: number): number => size;
 /**
  * Rows below each other, and all that is in a box that scrolls, begin on a whole pixel. So they move as

@@ -64,7 +64,11 @@ export function raise({ shapes, places, parts }: Shot, hand: Doing): readonly Po
       for (const [at, [own, turn]] of come) {
         const { end, place } = cells[at] as Cell;
         const from = places.data.subarray((first + place) * PLACE);
-        const [up, pose] = stand({ part, at, from, around: things[at], turn }, own, hand);
+        const [up, pose] = stand(
+          { part, at, from, data: places.data, around: things[at], turn },
+          own,
+          hand,
+        );
         things.fill(up, at, end);
         raised.push({ part, at, come: own, pose });
       }
@@ -111,19 +115,35 @@ interface Thing {
   readonly at: number;
   /** The row of the table that says where its part is. */
   readonly from: Float32Array;
+  /** The whole table of places, to follow slot 10 (`around`) when flat. */
+  readonly data: Float32Array;
   /** What it stands on, when that isn't the page. */
   readonly around: Ground | undefined;
   /** By how much it stands turned itself. */
   readonly turn: Turn | undefined;
 }
+/** What cuts off a flat place in the window, intersected with any enclosing place in slot 10. */
+function clipOf(from: Float32Array, data: Float32Array): readonly number[] {
+  const own = [...from.subarray(4, 8)];
+  const outer = from[10] ?? 0;
+  return outer > 0
+    ? own.map((side, k) => (k < 2 ? Math.max : Math.min)(side, data[outer * PLACE + 4 + k] ?? 0))
+    : own;
+}
 /** Where one sees a thing now, in the window and beside its own middle. */
 function stand(
-  { part, at, from, around, turn }: Thing,
+  { part, at, from, data, around, turn }: Thing,
   [rises, leans]: Come,
   { mouse }: Doing,
 ): readonly [Up, Pose] {
-  const [left, top, , size, ...clip] = from.subarray(0, 8) as unknown as Row;
-  const on = around ?? { pose: undefined, light: 0, turned: 0, back: undefined, clip };
+  const [left, top, , size] = from.subarray(0, 4) as unknown as Row;
+  const on = around ?? {
+    pose: undefined,
+    light: 0,
+    turned: 0,
+    back: undefined,
+    clip: clipOf(from, data),
+  };
   const [{ wide, high, ...own }, scale] = [rectOf(part, at), Math.abs(size)];
   const [x, y] = [left + (own.x + wide / 2) * scale, top + (own.y + high / 2) * scale];
   const { thick = 0 } = (part.list.cells[at] as Cell).look;
@@ -186,7 +206,7 @@ function placeOn(up: Up, place: number, places: Places): number {
   data.copyWithin(at, place * PLACE, (place + 1) * PLACE);
   for (const [k, side] of up.clip.entries()) {
     // Only what cuts something off on the thing itself goes along with that.
-    if (data[at + 4 + k] === side) {
+    if (k < 2 ? (data[at + 4 + k] ?? 0) <= side : (data[at + 4 + k] ?? 0) >= side) {
       data[at + 4 + k] = k < 2 ? -FAR : FAR;
     }
   }

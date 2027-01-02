@@ -2,7 +2,7 @@
 // exact phases at rest, unhinted size steps while moving, and small base pictures during idle time).
 import { PLACE, type Places, TIE } from "#engine/places";
 import type { CompiledLine } from "#web/letters/compile";
-import { isLineVisible, type SeenChunk } from "#web/letters/gl";
+import { clipOfRow, isLineVisible, type SeenChunk } from "#web/letters/gl";
 import type { Letters } from "#web/letters/letters";
 import { type Glyph, type GlyphStore, RUNGS, rungOf, SIZES, type Want } from "#web/letters/store";
 import type { Table } from "#web/letters/table";
@@ -147,8 +147,7 @@ export class GlyphPlanner {
     const base = row * PLACE;
     const scale = Math.abs(data[base + 3] ?? 1);
     const panX = Math.floor((data[base] ?? 0) + HALF);
-    const clipLeft = Math.max(0, data[base + 4] ?? 0);
-    const clipRight = Math.min(wide, data[base + 6] ?? wide);
+    const [clipLeft, , clipRight] = clipOfRow(data, row, wide, high);
     for (const line of chunk.lines) {
       if (isLineVisible(line, data, base, wide, high)) {
         this.queueExactLine(line, panX, scale, clipLeft, clipRight, barThreshold);
@@ -167,8 +166,7 @@ export class GlyphPlanner {
     const base = row * PLACE;
     const scale = Math.abs(data[base + 3] ?? 1);
     const panX = data[base] ?? 0;
-    const clipLeft = Math.max(0, data[base + 4] ?? 0);
-    const clipRight = Math.min(wide, data[base + 6] ?? wide);
+    const [clipLeft, , clipRight] = clipOfRow(data, row, wide, high);
     for (const line of chunk.lines) {
       if (isLineVisible(line, data, base, wide, high)) {
         this.queueMovingLine(line, panX, scale, clipLeft, clipRight, dir, barThreshold);

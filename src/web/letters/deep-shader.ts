@@ -77,6 +77,10 @@ vec2 softAt(vec2 pt) {
   after(
     "    vec4 area = pan.xyxy + vec4(pos, pos + geom.xy) * scale;",
     `    if (isOrdered && (one.x >> 31) == 1u) {
+      if (area.z <= clip.x || area.x >= clip.z || area.w <= clip.y || area.y >= clip.w) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+      }
       float nearer = float(paint.w) * scale * uRise / (uEye.z - height);
       vec2 way = mix(vec2(1.0), vec2(-1.0), lessThan(area.xy + area.zw, uEye.xy * 2.0));
       vec2 near = mix(area.zw, area.xy, way * 0.5 + 0.5);
@@ -91,12 +95,12 @@ vec2 softAt(vec2 pt) {
         : at + vec2(part == 2 ? soft.x : round.x, part == 0 ? soft.y : round.y);
       vT = vec2(0.0);
       box = area;
-      seen = clip;
+      seen = own;
       inside = uSide;
       rim = vec4(0.0);
       sizes = vec4(geom.z * scale, 0.0, place.z, ${SIDES}.0);
       vClamp = vec4(uEye.xy, nearer, 0.0);
-      vMeta = ivec4(0, 0, 1, 0);
+      vMeta = ivec4(0, 0, 1, int(last.z));
       gl_Position = project(point);
       return;
     }`,

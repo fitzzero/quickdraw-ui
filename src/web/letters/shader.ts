@@ -27,6 +27,10 @@ ${CROSS}
 ${FILLED}
     }`;
 
+/**
+ * Board vertex program. `uFrom` holds the first entry and first place row; `uLinePx` keeps thin
+ * borders visible when zoomed out; for dots, `vClamp` holds pan, step, and whether they are a light.
+ */
 export const BOARD_VERTEX = `#version 300 es
 precision highp float;
 precision highp int;
@@ -40,12 +44,10 @@ uniform usampler2D uE;
 uniform usampler2D uStyles;
 uniform usampler2D uBoxes;
 uniform sampler2D uPlaces;
-// The first entry, and the first row of its places.
 uniform ivec2 uFrom;
 uniform uint uTok;
 uniform vec2 uScreen;
 uniform float uBarPx;
-// From afar, an edge would fade away. So it never gets thinner than this.
 uniform float uLinePx;
 
 const float HALF = ${HALF};
@@ -77,13 +79,21 @@ void main() {
   int itemKind = int(L.w >> 30);
 
   vec4 place = texelFetch(uPlaces, ivec2(0, placeId), 0);
-  vec4 clip = texelFetch(uPlaces, ivec2(1, placeId), 0);
-  much = texelFetch(uPlaces, ivec2(2, placeId), 0).x;
+  vec4 own = texelFetch(uPlaces, ivec2(1, placeId), 0);
+  vec4 last = texelFetch(uPlaces, ivec2(2, placeId), 0);
+  much = last.x;
   float scale = abs(place.w);
   float still = step(0.0, place.w);
   vec2 pan = still > 0.5 ? floor(place.xy + HALF) : place.xy;
-  if (still > 0.5) {
-    clip = floor(clip + HALF);
+  if (still > 0.5) own = floor(own + HALF);
+  vec4 clip = own;
+  int outer = 0;
+  if (last.z > 0.0) {
+    int row = int(last.z);
+    vec4 a = texelFetch(uPlaces, ivec2(1, row), 0);
+    if (still > 0.5) a = floor(a + HALF);
+    clip = vec4(max(own.xy, a.xy), min(own.zw, a.zw));
+    outer = texelFetch(uPlaces, ivec2(0, row), 0).z > 0.0 ? row : 0;
   }
   vec2 side = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   vec2 pos = uintBitsToFloat(L.xy);
@@ -106,14 +116,13 @@ void main() {
     point = pt;
     vT = vec2(0.0);
     box = area;
-    seen = clip;
+    seen = own;
     inside = unpackPremul(paint.x);
     rim = unpackPremul(paint.y);
     float line = geom.w > 0.0 ? max(geom.w * scale, uLinePx) : 0.0;
     sizes = vec4(geom.z * scale, line, place.z, float(paint.z));
-    // For dots: where one of them stands, how far it is to the next one, and whether they are a light.
     vClamp = vec4(pan, geom.w * scale, float(paint.y));
-    vMeta = ivec4(0, 0, paint.z == ${DOTS}u ? 2 : 1, 0);
+    vMeta = ivec4(0, 0, paint.z == ${DOTS}u ? 2 : 1, outer);
     gl_Position = project(pt);
     return;
   }
@@ -157,12 +166,12 @@ void main() {
     point = pt;
     vT = vec2(0.0);
     box = area;
-    seen = clip;
+    seen = own;
     inside = unpackPremul(st.x) * 0.4;
     rim = vec4(0.0);
     sizes = vec4(barHigh * 0.5, 0.0, place.z, 0.0);
     vClamp = vec4(0.0);
-    vMeta = ivec4(0, 0, 1, 0);
+    vMeta = ivec4(0, 0, 1, outer);
     gl_Position = project(pt);
     return;
   }
@@ -217,19 +226,21 @@ void main() {
   vT = (uv + (pt - q0) / stretch) / atlasSize;
   vClamp = vec4((uv + 0.5) / atlasSize, (uv + wh - 0.5) / atlasSize);
   box = vec4(0.0);
-  seen = clip;
+  seen = own;
   inside = unpackPremul(st.x);
   rim = vec4(0.0);
   sizes = vec4(0.0, 0.0, place.z, 1.0);
-  vMeta = ivec4(layer, slotKind, 0, 0);
+  vMeta = ivec4(layer, slotKind, 0, outer);
   gl_Position = project(pt);
 }`;
 
 export const BOARD_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
+precision highp sampler2D;
 precision highp sampler2DArray;
 
+uniform sampler2D uPlaces;
 uniform sampler2DArray uMask;
 uniform sampler2DArray uColor;
 
@@ -257,7 +268,6 @@ void main() {
       color = inside * (vMeta.y == 2 ? 1.0 - raw : raw);
     }
   } else if (vMeta.z == 2) {
-    // From here to the nearest dot.
     vec2 off = (fract((point - vClamp.xy) / vClamp.z + 0.5) - 0.5) * vClamp.z;
     float far = distance(point, (box.xy + box.zw) * 0.5) / (box.z - box.x) * 2.0;
     float light = vClamp.w > 0.0 ? max(1.0 - far, 0.0) : 1.0;
@@ -266,6 +276,11 @@ void main() {
     vec2 size = box.zw - box.xy;
     vec2 here = point - box.xy;
 ${BOX}
+  }
+  if (vMeta.w > 0) {
+    vec4 its = texelFetch(uPlaces, ivec2(0, vMeta.w), 0);
+    vec4 a = texelFetch(uPlaces, ivec2(1, vMeta.w), 0);
+    color *= clamp(0.5 - away(its.w > 0.0 ? floor(a + ${HALF}) : a, its.z), 0.0, 1.0);
   }
 ${CLIP}
 }`;
