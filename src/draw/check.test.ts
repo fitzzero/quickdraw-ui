@@ -1250,16 +1250,18 @@ function writeValue(needed: Needed, place: string, change: Change): string {
     ...own.map((name) => [name, ownIn(name, box)] as const),
     ...states.slice(0, 1).map((state) => ["is", JSON.stringify(state)] as const),
   ];
-  const isClosing = change(`${place} / onClose`, "", needed) !== "";
+  const hasClose = change(`${place} / onClose`, "", needed) !== "";
+  const hasRead = change(`${place} / onRead`, "", needed) !== "";
+  const isClosing = hasClose || hasRead;
   if (all.length + inside.length === 0 && group === "on top" && !isClosing) {
     return "true";
   }
   if (isPicture(needed) && inside.length === 0) {
-    const [closes, nobody] = ["onClose", "Nobody"].map((name) => {
+    const [closes, reads, nobody] = ["onClose", "onRead", "Nobody"].map((name) => {
       const value = change(`${place} / ${name}`, "", needed);
       return value === "" ? "" : `, ${name}: ${value}`;
     });
-    return `{ ${PICTURE}${closes}${nobody} }`;
+    return `{ ${PICTURE}${closes}${reads}${nobody} }`;
   }
   // What stands alone needs no object: a single value, or the state of a box among others. Only a field for files has no short way.
   const [single] = all.length + inside.length === 1 && (own.length > 0 || !group) ? all : [];
@@ -1282,6 +1284,7 @@ function writeObject(
       return [one.key, change(at, one.isOptional && value === "true" ? "" : right, one)] as const;
     }),
     ["onClose", change(`${place} / onClose`, "", needed)] as const,
+    ["onRead", change(`${place} / onRead`, "", needed)] as const,
     ["Nobody", change(`${place} / Nobody`, "", needed)] as const,
   ];
   const given = parts.filter(([, value]) => value !== "");
@@ -1304,6 +1307,14 @@ function elseAt(
   }
   if (name === "onClose") {
     return [["go", allThatIsSaid(tree, needed.entry.box).over !== undefined]];
+  }
+  if (name === "onRead") {
+    return [
+      [
+        "go",
+        allThatIsSaid(tree, needed.entry.box).over !== undefined || needed.box.kind === "button",
+      ],
+    ];
   }
   if (name === "says") {
     return [["", false], ...STANDS_OUT.map((one) => [one, !isUsed(needed.box.kind)] as const)];
@@ -1338,7 +1349,7 @@ const pictures = (isPressed: boolean): readonly (readonly [value: string, isRigh
   ];
 };
 
-it("asks for the same as running code, no more and no less", { timeout: 60_000 }, () => {
+it("asks for the same as running code, no more and no less", { timeout: 120_000 }, () => {
   const tree = runInNewContext(`drawing({${EVERYTHING}})`, { ...every }) as Tree;
   const right: string[] = [];
   const wrong: string[] = [];
@@ -1444,4 +1455,36 @@ export const tags: Fill<typeof Bad, "Tags"> = { value: [], options: [], onChoose
     `const Bad = drawing({ Home: screen({ Who: choice("A").takes("search").row }) });`,
   );
   expect(badRow[0]?.says ?? "").toContain("Property 'row' does not exist");
+});
+
+it("accepts onRead on overlays, lifted list rows, and buttons, and rejects it on links and empty fixed overlays", () => {
+  const valid = `const Notes = drawing({
+  Home: screen({
+    Copy: button("Copy"),
+    Go: link("Go"),
+    Saved: text("Saved").over("Home"),
+    Note: row.many.over("Home")({ Says: text, Undo: button("Undo").onlyIn("undo") }),
+  }),
+});
+const go = (): void => undefined;
+export const page = fill(Notes, "Home", {
+  Copy: { onPress: go, says: "Copied", onRead: go },
+  Go: "/go",
+  Saved: { onRead: go },
+  Note: each([1], () => ({ is: null, Says: "Saved", Undo: undefined, onRead: go })),
+});
+export const both: Fill<typeof Notes, "Saved"> = { onClose: go, onRead: go };
+export const unset: Fill<typeof Notes, "Copy"> = { onPress: go, onRead: undefined };`;
+  expect(check(valid)).toEqual([]);
+  const emptyFixed = check(
+    `const Notes = drawing({ Home: screen({ Saved: text("Saved").over("Home") }) });
+export const bad = fill(Notes, "Home", { Saved: {} });`,
+  );
+  expect(emptyFixed.length).toBeGreaterThan(0);
+  const badLink = check(
+    `const Notes = drawing({ Home: screen({ Go: link("Go") }) });
+const go = (): void => undefined;
+export const bad = fill(Notes, "Home", { Go: { to: "/go", onRead: go } });`,
+  );
+  expect(badLink[0]?.says ?? "").toContain("'onRead' does not exist");
 });

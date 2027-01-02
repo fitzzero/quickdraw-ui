@@ -8,14 +8,11 @@ import { type Acts, addressFor, askedBy, codeFor, listFor, type Now } from "./ar
 import look from "./around-look";
 import { playPart } from "./stage";
 
-/** So long one reads "Copied". */
-const READ = 2000;
 const homes = ["app", "list", "code"].map((id) => document.getElementById(id) as HTMLElement);
 const [app, list, code] = homes as [HTMLElement, HTMLElement, HTMLElement];
 const narrow = matchMedia("(max-width: 50em)");
 let now: Now = { ...askedBy(location.search), copied: undefined };
 
-let later = 0;
 const acts: Acts = {
   to: (part) => addressFor({ ...now, part }, location.search),
   go: (next) => {
@@ -26,13 +23,14 @@ const acts: Acts = {
   copy: ({ id, words }) => {
     // Without `https`, there's no clipboard, and somebody can refuse it. Then one marks the lines by hand.
     void navigator.clipboard?.writeText(words).then(
-      () => {
-        show({ copied: id });
-        clearTimeout(later);
-        later = window.setTimeout(() => show({ copied: undefined }), READ);
-      },
+      () => show({ copied: id }),
       () => undefined,
     );
+  },
+  read: ({ id }) => {
+    if (now.copied === id) {
+      show({ copied: undefined });
+    }
   },
 };
 /** One document has room for one page, and so has each shadow root. */

@@ -68,6 +68,8 @@ export interface Part {
   lined?: Columns | undefined;
   /** What code gave to a box in which some of the words stand out. `words` has all of them without that. */
   readonly marks: (OwnWords | undefined)[];
+  /** Whether any visible box in this part has an `onRead` function right now. */
+  hasRead?: boolean;
 }
 /** A box, by the part that it's in and its number there. */
 export interface Spot {
@@ -82,6 +84,7 @@ export const newPart = (list: Cells): Part => ({
   ...{ changes: 0, moves: 0, left: 0, top: 0, number: 0, key: "" },
   ...{ isCut: false, glide: undefined },
   ...{ away: new Set(), rowsFor: new Map(), open: new Set() },
+  hasRead: false,
 });
 
 /** Where a box stands in its part, once that is laid out. */
@@ -101,10 +104,13 @@ export function take(part: Part, values: unknown): readonly number[] {
     given[cell.at] = alwaysWrong(cell, givenTo(list, values, cell.at));
   }
   const changed: number[] = [];
+  let hasRead = false;
   for (const cell of cells) {
     const { at } = cell;
     const isNow = isShown(part, cell);
-    const own = isMistake(cell.box) ? mistakeIn(cell, given) : ownOf(part, cell, given[at]);
+    const value = given[at];
+    hasRead ||= isNow && isObject(value) && typeof value["onRead"] === "function";
+    const own = isMistake(cell.box) ? mistakeIn(cell, given) : ownOf(part, cell, value);
     const says = typeof own === "string" ? own : saysOf(cell, own);
     // Nearly all words are plain ones, and there are thousands of them. So whatever is only for the others waits behind this.
     const isOther = (isMarked(own) || marks[at] !== undefined) && mark(part, cell, own);
@@ -114,6 +120,7 @@ export function take(part: Part, values: unknown): readonly number[] {
       words[at] = says;
     }
   }
+  part.hasRead = hasRead;
   part.changes += Math.min(1, changed.length);
   return changed;
 }
@@ -307,6 +314,7 @@ export interface Hands {
   readonly several?: Files["several"];
   readonly onToggle?: Toggle["onToggle"];
   readonly onClose?: Press;
+  readonly onRead?: Press | undefined;
 }
 /** What code gave to a box, always as an object. Alone, a function is a press, and a text where a link leads. */
 export function handsOf(given: unknown): Hands {

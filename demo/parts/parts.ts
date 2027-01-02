@@ -135,6 +135,18 @@ export const PARTS: readonly Part[] = [
       },
     ],
   },
+  {
+    ...{ name: "note", title: "A note", takes: ["Lists.Note"] },
+    moments: [
+      { sees: "Groceries" },
+      { sees: "Saved", presses: ["Save"] },
+      { sees: "“Groceries” removed", presses: ["Save", "Remove Groceries"] },
+    ],
+  },
+  {
+    ...{ name: "copy", title: "Copy", takes: ["Invite.Share.Copy"] },
+    moments: [{ sees: "Copy the link" }, { sees: "Copied", presses: ["Copy the link"] }],
+  },
 ];
 
 export interface Files {

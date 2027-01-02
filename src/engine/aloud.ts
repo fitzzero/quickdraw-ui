@@ -2,10 +2,10 @@
 // what others write in a chat, and what is wrong with a field. Every player asks here what that is, and says it in its own way.
 import { isFilled, isMistake, isUsed } from "#bones/tree";
 import type { Item } from "#draw/needs";
-import { handsOf, type Part } from "#engine/given";
-import { isMute, isSpoken } from "#engine/heard";
+import { handsOf, isOff, type Part } from "#engine/given";
+import { heardName, isMute, isSpoken } from "#engine/heard";
 import { idOf, type List } from "#engine/list";
-import { type Cell, isInHanging, isLifted, isRowList } from "#engine/page";
+import { canLift, type Cell, type Cells, isInHanging, isLifted, isRowList } from "#engine/page";
 
 /** Whoever runs a page has its lists. */
 export type ListAt = (part: Part, at: number) => List | undefined;
@@ -84,21 +84,273 @@ export function addedTo(before: string, now: string, hasGrown = false): string {
   return now === before || /^[\s.…]*$/.test(added) ? "" : added;
 }
 
-/** The notes on a page right now, each with all its words. Where a whole list lies on top, each of its rows is one. */
-export function* notesIn(part: Part, listAt: ListAt): Generator<readonly Words[]> {
-  for (const cell of part.list.cells) {
-    const { at, rows } = cell;
-    if (!isLifted(cell) || cell.isDialog || cell.isMenu || part.isThere[at] !== true) {
+/** A note or a transient button whose words are read out once to a screen reader. */
+export interface SpokenNote {
+  readonly part: Part;
+  readonly at: number;
+  readonly words: readonly Words[];
+}
+/** A visible overlay, lifted row, or button with an `onRead` callback and its reading duration. */
+export interface ReadSpot {
+  readonly part: Part;
+  readonly at: number;
+  readonly words: string;
+  readonly letters: number;
+  readonly hasPress: boolean;
+  readonly time: number;
+  readonly isNote: boolean;
+}
+
+/** How long somebody needs to read these words, in milliseconds. With something to press inside, at least twenty seconds. */
+export const readTime = (letters: number, hasPress: boolean): number => {
+  const time = 3000 + letters * 60;
+  return hasPress ? Math.max(20_000, time) : time;
+};
+
+const hasOnRead = (part: Part, at: number): boolean =>
+  typeof handsOf(part.given[at]).onRead === "function";
+const isOverlay = (cell: Cell): boolean =>
+  isLifted(cell) && !cell.isDialog && !cell.isMenu && !cell.isOptions;
+const isNoteCell = (cell: Cell): boolean =>
+  isOverlay(cell) && !(cell.box.kind === "button" && !cell.holds);
+const canHoldRead = ({ cells }: Cells): boolean =>
+  cells.some(
+    (cell) =>
+      cell.box.kind === "button" ||
+      isLifted(cell) ||
+      (cell.rows !== undefined && canHoldRead(cell.rows)),
+  );
+
+/** Whether any visible box on the page or in its lists has an `onRead` function right now. */
+export const hasReadIn = (part: Part, listAt: ListAt): boolean =>
+  part.hasRead === true ||
+  part.list.cells.some(
+    (cell) =>
+      cell.rows !== undefined &&
+      part.isThere[cell.at] === true &&
+      (isLifted(cell) || canHoldRead(cell.rows)) &&
+      rowsAt(part, listAt, cell).some((row) => hasReadIn(row, listAt)),
+  );
+
+/** Every visible note root on the page: single lifted notes and rows of lifted lists. */
+export function* noteRootsIn(
+  part: Part,
+  listAt: ListAt,
+): Generator<readonly [part: Part, at: number]> {
+  const { cells } = part.list;
+  for (let at = 0; at < cells.length; ) {
+    const cell = cells[at] as Cell;
+    if (part.isThere[at] !== true) {
+      at = cell.end;
       continue;
     }
-    const all = rows
-      ? rowsAt(part, listAt, cell).flatMap((row) => (isChoice(row) ? [] : [[row, 0] as const]))
-      : ([[part, at]] as const);
-    for (const [one, start] of all) {
-      if (saysWord(one, listAt, start) && !isBusy(one, listAt, start)) {
-        yield [...wordsIn(one, listAt, start, true)];
+    const { rows } = cell;
+    if (isNoteCell(cell)) {
+      yield* rows ? rowsAt(part, listAt, cell).map((row) => [row, 0] as const) : [[part, at]];
+    }
+    if (rows && canLift(rows)) {
+      for (const row of rowsAt(part, listAt, cell)) {
+        yield* noteRootsIn(row, listAt);
       }
     }
+    at += 1;
+  }
+}
+
+function buttonWords(part: Part, listAt: ListAt, cell: Cell): readonly Words[] {
+  const { at, holds } = cell;
+  if (holds) {
+    const inside = [...wordsIn(part, listAt, at, true)];
+    if (inside.length > 0) {
+      return inside;
+    }
+  }
+  const { called } = handsOf(part.given[at]);
+  const own = part.words[at] ?? "";
+  const spoken =
+    !holds && isSpoken(called)
+      ? (called as string)
+      : !holds && isSpoken(own)
+        ? own
+        : heardName(part, cell);
+  return spoken.trim() === "" ? [] : [[`${at}`, spoken, part, at]];
+}
+
+function* spokenInRows(
+  part: Part,
+  listAt: ListAt,
+  cell: Cell,
+  lifted: boolean,
+): Generator<SpokenNote> {
+  const { rows } = cell;
+  if (!rows) {
+    return;
+  }
+  const mayLift = canLift(rows);
+  if (!lifted && !mayLift && !canHoldRead(rows)) {
+    return;
+  }
+  for (const row of rowsAt(part, listAt, cell)) {
+    if (lifted && !isChoice(row) && saysWord(row, listAt, 0) && !isBusy(row, listAt, 0)) {
+      yield { part: row, at: 0, words: [...wordsIn(row, listAt, 0, true)] };
+    } else if (mayLift || hasReadIn(row, listAt)) {
+      yield* spokenNotesIn(row, listAt);
+    }
+  }
+}
+
+/** The notes on a page right now, and transient buttons with `onRead` outside those notes. */
+export function* spokenNotesIn(part: Part, listAt: ListAt): Generator<SpokenNote> {
+  const { cells } = part.list;
+  for (let at = 0; at < cells.length; ) {
+    const cell = cells[at] as Cell;
+    if (part.isThere[at] !== true) {
+      at = cell.end;
+      continue;
+    }
+    const plain = isOverlay(cell);
+    if (cell.rows) {
+      yield* spokenInRows(part, listAt, cell, plain);
+    } else if (plain && saysWord(part, listAt, at) && !isBusy(part, listAt, at)) {
+      yield { part, at, words: [...wordsIn(part, listAt, at, true)] };
+      at = cell.end;
+      continue;
+    } else if (part.hasRead === true && cell.box.kind === "button" && hasOnRead(part, at)) {
+      const words = buttonWords(part, listAt, cell);
+      if (words.length > 0) {
+        yield { part, at, words };
+      }
+    }
+    at += 1;
+  }
+}
+
+/** The notes on a page right now, each with all its words. Where a whole list lies on top, each of its rows is one. */
+export function* notesIn(part: Part, listAt: ListAt): Generator<readonly Words[]> {
+  for (const { words } of spokenNotesIn(part, listAt)) {
+    yield words;
+  }
+}
+
+function isPressableCell(part: Part, kid: Cell, isChild: boolean, countRoot: boolean): boolean {
+  const given = part.given[kid.at];
+  if (part.marks[kid.at]?.hasLinks === true) {
+    return true;
+  }
+  if (isOff(kid, given)) {
+    return false;
+  }
+  const allows = isChild || (countRoot && (kid.holds || kid.box.kind !== "button"));
+  return (
+    ((isChild || countRoot) && isUsed(kid.box.kind)) ||
+    (allows && typeof handsOf(given).onPress === "function")
+  );
+}
+
+function hasPressable(part: Part, listAt: ListAt, start: number, countRoot: boolean): boolean {
+  const { cells } = part.list;
+  const end = cells[start]?.end ?? 0;
+  for (let at = start; at < end; ) {
+    const kid = cells[at] as Cell;
+    if (part.isThere[at] !== true || (at > start && isLifted(kid))) {
+      at = kid.end;
+      continue;
+    }
+    if (
+      isPressableCell(part, kid, at > start, countRoot) ||
+      (kid.rows && rowsAt(part, listAt, kid).some((r) => hasPressable(r, listAt, 0, true)))
+    ) {
+      return true;
+    }
+    at += 1;
+  }
+  return false;
+}
+
+function readSpotOf(
+  part: Part,
+  listAt: ListAt,
+  cell: Cell,
+  isNote: boolean,
+  see?: (one: Words) => string,
+): ReadSpot {
+  const isButton = cell.box.kind === "button";
+  const raw = isButton
+    ? buttonWords(part, listAt, cell)
+    : [...wordsIn(part, listAt, cell.at, true)];
+  const spoken = raw.map((one) => (see ? see(one) : one[1]).trim()).filter(Boolean);
+  const letters = spoken.reduce((sum, one) => sum + one.length, 0);
+  const hasPress = isButton && !cell.holds ? false : hasPressable(part, listAt, cell.at, isNote);
+  return {
+    part,
+    at: cell.at,
+    words: sentenceOf(spoken),
+    letters,
+    hasPress,
+    time: readTime(letters, hasPress),
+    isNote,
+  };
+}
+
+function* readsInRows(
+  part: Part,
+  listAt: ListAt,
+  cell: Cell,
+  see?: (one: Words) => string,
+): Generator<ReadSpot> {
+  const lifted = isLifted(cell);
+  if (!cell.rows || (!lifted && !canHoldRead(cell.rows))) {
+    return;
+  }
+  const note = isNoteCell(cell);
+  for (const row of rowsAt(part, listAt, cell)) {
+    if (!hasReadIn(row, listAt)) {
+      continue;
+    }
+    const root = row.list.cells[0];
+    if (lifted && root && hasOnRead(row, 0)) {
+      yield readSpotOf(row, listAt, root, note, see);
+      yield* walkReads(row, listAt, see, 1);
+    } else {
+      yield* walkReads(row, listAt, see, 0);
+    }
+  }
+}
+
+function* walkReads(
+  part: Part,
+  listAt: ListAt,
+  see: ((one: Words) => string) | undefined,
+  from: number,
+): Generator<ReadSpot> {
+  const { cells } = part.list;
+  for (let at = from; at < cells.length; ) {
+    const cell = cells[at] as Cell;
+    if (part.isThere[at] !== true) {
+      at = cell.end;
+      continue;
+    }
+    if (cell.rows) {
+      yield* readsInRows(part, listAt, cell, see);
+    } else if (
+      part.hasRead === true &&
+      hasOnRead(part, at) &&
+      (isLifted(cell) || cell.box.kind === "button")
+    ) {
+      yield readSpotOf(part, listAt, cell, isNoteCell(cell), see);
+    }
+    at += 1;
+  }
+}
+
+/** Every visible overlay, lifted row, and button with an `onRead` function right now, along with its reading time. */
+export function* readsIn(
+  part: Part,
+  listAt: ListAt,
+  see?: (one: Words) => string,
+): Generator<ReadSpot> {
+  if (hasReadIn(part, listAt)) {
+    yield* walkReads(part, listAt, see, 0);
   }
 }
 const cellsIn = ({ list: { cells }, isThere }: Part, start: number): readonly Cell[] =>

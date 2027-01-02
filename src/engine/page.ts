@@ -392,7 +392,7 @@ export function canLift(start: Cells): boolean {
 }
 /** Rows below each other, each as high as it wants. */
 export const isBlock = (cell: Cell): boolean =>
-  isRowList(cell) && cell.along === 1 && cell.box.rest !== true;
+  isRowList(cell) && cell.along === 1 && cell.box.rest !== true && !isLifted(cell);
 /**
  * Whether a browser draws it after the other boxes. One only sees that where there's too little room,
  * and boxes come to lie over each other.

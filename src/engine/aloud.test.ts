@@ -20,11 +20,16 @@ import {
 } from "#draw/index";
 import {
   addedTo,
+  hasReadIn,
   type Held,
   type ListAt,
   newsIn,
+  noteRootsIn,
   notesIn,
+  readsIn,
+  readTime,
   sentenceOf,
+  spokenNotesIn,
   type Words,
   wordsIn,
 } from "#engine/aloud";
@@ -37,6 +42,8 @@ const nothing = (): void => undefined;
 const said = (all: Iterable<Words>): string => sentenceOf([...all].map(([, words]) => words));
 /** A page that runs, but only as far as anybody hears it. `show` changes it and gives back all that is new in its chats. */
 function run(drawn: unknown): {
+  readonly whole: Part;
+  readonly listAt: ListAt;
   readonly show: (values: object) => readonly string[];
   readonly notes: () => readonly string[];
 } {
@@ -59,6 +66,8 @@ function run(drawn: unknown): {
     }
   };
   return {
+    whole,
+    listAt,
     show: (values) => {
       fill(whole, values);
       return newsIn(whole, listAt, held).map(({ list, number }) => {
@@ -409,4 +418,135 @@ it("never takes an open choice in a chat for a list of messages", () => {
   expect(show(poll(["All", "Mine"], ["Yes", "No"], ["first", "Ready?"], ["Mine", "Here"]))).toEqual(
     ["Here"],
   );
+});
+
+it("computes reading durations for plain notes, buttons, pressable notes, and long messages", () => {
+  expect(readTime(5, false)).toBe(3300);
+  expect(readTime(80, false)).toBe(7800);
+  expect(readTime(6, false)).toBe(3360);
+  expect(readTime(5, true)).toBe(20_000);
+  expect(readTime(284, true)).toBe(20_040);
+  expect(readTime(300, true)).toBe(21_000);
+});
+
+it("finds onRead targets, note roots, reading times, and transient button speech", () => {
+  const Page = drawing({
+    Home: screen({
+      Copy: button("Copy"),
+      IconCopy: button("✓"),
+      IconRowCopy: button.row({ Mark: text("✓") }),
+      FancyCopy: button.row({ Mark: text("✓"), Label: text("Copy").example }),
+      File: row.many({
+        Name: text,
+        RowCopy: button("Copy"),
+      }),
+      Fab: button("+").over("Home").at("bottom right"),
+      Saved: text("Saved").over("Home").at("top"),
+      Offline: text("Reconnecting…").over("Home").at("top right").onlyIn("offline"),
+      Note: row.many.over("Home").at("bottom right")({
+        Icon: text("✓"),
+        Says: text,
+        Undo: button("Undo").onlyIn("undo"),
+      }),
+      Dialog: column.over("Home").at("middle")({
+        Ask: title("Sure?"),
+        InDialog: button("Copy"),
+      }),
+    }),
+  });
+  const { whole, listAt, show, notes } = run(Page);
+  const base = {
+    is: null,
+    Copy: nothing,
+    IconCopy: nothing,
+    IconRowCopy: nothing,
+    FancyCopy: nothing,
+    Label: "Copy",
+    File: each(["a.ts"], (Name) => ({ Name, RowCopy: nothing })),
+    Fab: nothing,
+    Saved: null,
+    Note: each([], () => ({ is: null, Says: "" })),
+    Dialog: null,
+  };
+  show(base);
+  expect(hasReadIn(whole, listAt)).toBe(false);
+  expect([...readsIn(whole, listAt)]).toEqual([]);
+  expect([...noteRootsIn(whole, listAt)]).toEqual([]);
+  expect(notes()).toEqual([]);
+
+  const sentence80 = "a".repeat(80);
+  const long300 = "b".repeat(300);
+  show({
+    ...base,
+    is: "offline",
+    Copy: { onPress: nothing, says: "Copied", onRead: nothing },
+    IconCopy: { onPress: nothing, says: "✓", called: "Copied", onRead: nothing },
+    IconRowCopy: { onPress: nothing, called: "Copied", onRead: nothing },
+    FancyCopy: { onPress: nothing, onRead: nothing },
+    Label: "Copied",
+    File: each(["a.ts", "b.ts"], (Name) => ({
+      Name,
+      RowCopy:
+        Name === "b.ts"
+          ? { onPress: nothing, says: "Copied", called: "Copied", onRead: nothing }
+          : nothing,
+    })),
+    Saved: { onRead: nothing },
+    Note: each(
+      [
+        { id: 1, says: "Saved", undo: "none" },
+        { id: 2, says: sentence80, undo: "none" },
+        { id: 3, says: "“Groceries” removed", undo: "on" },
+        { id: 4, says: "“Books” removed", undo: "off" },
+        { id: 5, says: long300, undo: "on" },
+        { id: 6, says: mixed("Archived. ", link("Undo", nothing)), undo: "none" },
+      ],
+      ({ says, undo }) => ({
+        is: undo === "none" ? null : "undo",
+        Says: says,
+        Undo: undo === "on" ? nothing : undo === "off" ? null : undefined,
+        onRead: nothing,
+      }),
+    ),
+    Dialog: { InDialog: { onPress: nothing, says: "Copied", onRead: nothing } },
+  });
+
+  expect(hasReadIn(whole, listAt)).toBe(true);
+  // Note roots include Saved, Offline (no onRead), and all 6 Note rows, excluding Fab and Dialog.
+  expect([...noteRootsIn(whole, listAt)]).toHaveLength(8);
+
+  const reads = [...readsIn(whole, listAt)].map(({ words, letters, hasPress, time, isNote }) => ({
+    words,
+    letters,
+    hasPress,
+    time,
+    isNote,
+  }));
+  expect(reads).toEqual([
+    { words: "Copied", letters: 6, hasPress: false, time: 3360, isNote: false },
+    { words: "Copied", letters: 6, hasPress: false, time: 3360, isNote: false },
+    { words: "Copied", letters: 6, hasPress: false, time: 3360, isNote: false },
+    { words: "Copied", letters: 6, hasPress: false, time: 3360, isNote: false },
+    { words: "Copied", letters: 6, hasPress: false, time: 3360, isNote: false },
+    { words: "Saved", letters: 5, hasPress: false, time: 3300, isNote: true },
+    { words: "Saved", letters: 5, hasPress: false, time: 3300, isNote: true },
+    { words: sentence80, letters: 80, hasPress: false, time: 7800, isNote: true },
+    { words: "“Groceries” removed, Undo", letters: 23, hasPress: true, time: 20_000, isNote: true },
+    { words: "“Books” removed, Undo", letters: 19, hasPress: false, time: 4140, isNote: true },
+    { words: `${long300}, Undo`, letters: 304, hasPress: true, time: 21_240, isNote: true },
+    { words: "Archived. Undo", letters: 14, hasPress: true, time: 20_000, isNote: true },
+    { words: "Copied", letters: 6, hasPress: false, time: 3360, isNote: false },
+  ]);
+
+  // Spoken notes announce transient buttons once alongside lifted notes, and never announce plain buttons without onRead.
+  const spoken = [...spokenNotesIn(whole, listAt)].map(({ words }) => said(words));
+  expect(spoken.filter((line) => line === "Copied")).toHaveLength(6);
+  expect(spoken).toContain("Saved");
+  expect(spoken).toContain("Reconnecting…");
+  expect(spoken).toContain("“Groceries” removed, Undo");
+
+  // Once onRead drops from the copy button, "Copy" is never announced.
+  show({ ...base, Copy: { onPress: nothing, says: "Copy" } });
+  expect(hasReadIn(whole, listAt)).toBe(false);
+  expect(notes()).toEqual([]);
 });

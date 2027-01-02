@@ -5,19 +5,24 @@ import {
   addedTo,
   besideOf,
   type Come,
+  hasReadIn,
   type Held,
   type ListAt,
   mistakesIn,
   newsIn,
-  notesIn,
+  noteRootsIn,
+  readsIn,
   sentenceOf,
+  type SpokenNote,
+  spokenNotesIn,
   type Words,
   wordsIn,
 } from "#engine/aloud";
-import type { Part } from "#engine/given";
+import { handsOf, type Part } from "#engine/given";
 import { heardName } from "#engine/heard";
 import { type Id, idOf, type List } from "#engine/list";
 import type { FieldElement } from "#web/focus";
+import type * as Read from "#web/read";
 import type { Spot, Twin } from "#web/twin";
 
 /** So long it's quiet before anybody hears something, in milliseconds. A note can go at once, or a message goes on. */
@@ -38,6 +43,104 @@ interface Message {
   readonly said: Map<string, readonly [words: string, typed: string]>;
 }
 type Note = readonly Words[];
+/** What Aloud needs of the player stage. */
+interface Stage {
+  readonly twin: Twin;
+  readonly update: () => void;
+}
+
+type KnownSpots = WeakMap<Part, Map<number, string>>;
+const isKnownSpot = (known: KnownSpots, { part, at, words }: SpokenNote): boolean =>
+  known.get(part)?.get(at) === plain(words);
+function markKnownSpot(known: KnownSpots, { part, at, words }: SpokenNote): void {
+  const spots = known.get(part) ?? new Map<number, string>();
+  spots.set(at, plain(words));
+  known.set(part, spots);
+}
+function syncKnown(
+  known: KnownSpots,
+  prev: readonly SpokenNote[],
+  next: readonly SpokenNote[],
+  carried: ReadonlySet<string> | undefined,
+): void {
+  if (carried) {
+    next.forEach((note) => carried.has(plain(note.words)) && markKnownSpot(known, note));
+    return;
+  }
+  const active = new Map<Part, Set<number>>();
+  for (const { part, at } of next) {
+    const spots = active.get(part) ?? new Set<number>();
+    spots.add(at);
+    active.set(part, spots);
+  }
+  for (const { part, at } of prev) {
+    if (!active.get(part)?.has(at)) {
+      known.get(part)?.delete(at);
+    }
+  }
+}
+
+/** Lazy-loaded `onRead` clock module, shared across pages once fetched. */
+let readMod: typeof Read | undefined;
+let readComing: Promise<typeof Read | undefined> | undefined;
+/** Loads `#web/read` once at a time (so Safari never fetches twice) and handles Vite's silent preload failure. */
+async function fetchRead(): Promise<typeof Read | undefined> {
+  readComing ??= import("#web/read");
+  try {
+    const loaded = await readComing;
+    readMod = loaded?.createReadClock ? loaded : undefined;
+  } catch {
+    readMod = undefined;
+  } finally {
+    readComing = undefined;
+  }
+  return readMod;
+}
+
+type ReadSince = ReadonlyMap<HTMLElement, readonly [words: string, at: number]>;
+
+function makeReadState(
+  stage: Stage,
+  listAt: ListAt,
+  seen: (one: Words) => string,
+  hasAny: boolean,
+  since: ReadSince | undefined,
+): Read.ReadState {
+  const { twin } = stage;
+  const targets: Read.ReadTarget[] = [];
+  if (hasAny) {
+    for (const spot of readsIn(twin.part, listAt, seen)) {
+      const element = twin.elementAt(spot.part, spot.at);
+      if (!element) {
+        continue;
+      }
+      const { part, at } = spot;
+      const prior = since?.get(element);
+      targets.push({
+        element,
+        words: spot.words,
+        time: spot.time,
+        isNote: spot.isNote,
+        since: prior?.[0] === spot.words ? prior[1] : undefined,
+        fire: () => {
+          if (stage.twin !== twin || part.number < 0 || part.isThere[at] !== true) {
+            return;
+          }
+          handsOf(stage.twin.givenTo({ part, at })).onRead?.();
+          stage.update();
+        },
+      });
+    }
+  }
+  const noteElements =
+    targets.length > 0
+      ? [...noteRootsIn(twin.part, listAt)]
+          .map(([part, at]) => twin.elementAt(part, at))
+          .filter(Boolean)
+      : [];
+  const frontDialog = twin.dialogs.filter((dialog) => dialog.open && dialog.isConnected).at(-1);
+  return { targets, noteElements, frontDialog };
+}
 /** Something that is wrong by now, and that nobody has heard yet. */
 interface Fault {
   readonly says: Words;
@@ -62,11 +165,13 @@ interface Draft {
 export class Aloud {
   /** What comes in here, one hears as soon as nothing else is said. */
   private readonly place = document.createElement("div");
-  private readonly stage: { readonly twin: Twin };
+  private readonly root: HTMLElement;
+  private readonly stage: Stage;
+  private readonly signal: AbortSignal;
   private twin: Twin;
-  /** The notes on the page right now, and those that one has heard already, or that were there from the beginning. */
-  private notes: readonly Note[];
-  private readonly known: Set<string>;
+  /** The notes and transient buttons on the page right now, and what each spot has already said. */
+  private notes: readonly SpokenNote[];
+  private known = new WeakMap<Part, Map<number, string>>();
   private readonly held: Held = new WeakMap();
   private messages: readonly Message[] = [];
   /** All that is wrong right now, by the page or the row that it's in. */
@@ -79,11 +184,14 @@ export class Aloud {
   private soon = 0;
   private lastAnnounced = "";
   private announceSoon = 0;
-  constructor(root: HTMLElement, stage: { readonly twin: Twin }, signal: AbortSignal) {
+  private clock: Read.ReadClock | undefined;
+  private readSince: Map<HTMLElement, readonly [string, number]> | undefined;
+  private readFlags = 0;
+  constructor(root: HTMLElement, stage: Stage, signal: AbortSignal) {
     const [{ place }, home] = [this, document.createElement("div")];
-    [this.stage, this.twin] = [stage, stage.twin];
-    this.notes = [...notesIn(this.twin.part, this.listAt)];
-    this.known = new Set(this.notes.map(plain));
+    [this.root, this.stage, this.signal, this.twin] = [root, stage, signal, stage.twin];
+    this.notes = [...spokenNotesIn(this.twin.part, this.listAt)];
+    this.notes.forEach((note) => markKnownSpot(this.known, note));
     newsIn(this.twin.part, this.listAt, this.held);
     this.wrong = this.wrongNow();
     place.setAttribute("role", "log");
@@ -97,8 +205,10 @@ export class Aloud {
     signal.addEventListener("abort", () => {
       clearTimeout(this.soon);
       clearTimeout(this.announceSoon);
+      this.readSince = undefined;
       home.remove();
     });
+    this.syncReads();
   }
   /** Announces transient combobox status or chip removal in the page's single live region. */
   announce(words: string): void {
@@ -133,7 +243,7 @@ export class Aloud {
   /** The page has changed. `isOwn` says that all of it belongs to a press. */
   look(isOwn: boolean): void {
     const { twin } = this.stage;
-    const { draft, held, known, listAt } = this;
+    const { draft, held, listAt } = this;
     const now = performance.now();
     this.sent = this.sent.filter(({ until }) => now < until);
     if (draft?.field.value === "") {
@@ -141,11 +251,19 @@ export class Aloud {
       this.draft = undefined;
     }
     const news = newsIn(twin.part, listAt, held);
-    if (twin === this.twin) {
-      this.hear(news.filter((come) => !this.isMine(come) && !isOwn).map(messageOf));
-    } else {
+    const isNewTwin = twin !== this.twin;
+    const carried = isNewTwin
+      ? new Set(
+          this.notes
+            .filter((note) => isKnownSpot(this.known, note))
+            .map((note) => plain(note.words)),
+        )
+      : undefined;
+    if (isNewTwin) {
       // On another page, nobody has written anything yet.
-      [this.twin, this.messages] = [twin, []];
+      [this.twin, this.messages, this.known] = [twin, [], new WeakMap()];
+    } else {
+      this.hear(news.filter((come) => !this.isMine(come) && !isOwn).map(messageOf));
     }
     const own = this.sent.at(-1);
     if (own && draft?.same && !this.draft) {
@@ -154,14 +272,64 @@ export class Aloud {
       own.id ??= draft.same.id;
     }
     this.fault();
-    this.notes = [...notesIn(twin.part, listAt)];
-    const there = new Set(this.notes.map(plain));
-    for (const note of known) {
-      if (!there.has(note)) {
-        known.delete(note);
-      }
-    }
+    const prev = this.notes;
+    this.notes = [...spokenNotesIn(this.twin.part, this.listAt)];
+    syncKnown(this.known, prev, this.notes, carried);
     this.wait();
+    this.syncReads();
+  }
+  private recordReadSince(): void {
+    const { twin } = this.stage;
+    const next = new Map<HTMLElement, readonly [string, number]>();
+    const now = performance.now();
+    for (const spot of readsIn(twin.part, this.listAt, (one) => this.seen(one))) {
+      const element = twin.elementAt(spot.part, spot.at);
+      if (!element) {
+        continue;
+      }
+      const prior = this.readSince?.get(element);
+      next.set(element, prior?.[0] === spot.words ? prior : [spot.words, now]);
+    }
+    this.readSince = next;
+  }
+  private syncReads(): void {
+    if (this.signal.aborted) {
+      return;
+    }
+    const hasAny = hasReadIn(this.stage.twin.part, this.listAt);
+    if (!hasAny && !this.clock) {
+      this.readSince = undefined;
+      return;
+    }
+    if (!readMod) {
+      this.recordReadSince();
+      if ((this.readFlags & 1) === 0) {
+        this.readFlags |= 1;
+        void fetchRead().then((loaded) => {
+          this.readFlags &= ~1;
+          if (this.signal.aborted) {
+            return;
+          }
+          if (loaded) {
+            this.syncReads();
+          } else if ((this.readFlags & 2) === 0) {
+            this.readFlags |= 2;
+            const retry = (): void => {
+              if (!readMod && !document.hidden) {
+                this.syncReads();
+              }
+            };
+            window.addEventListener("online", retry, { signal: this.signal });
+            document.addEventListener("visibilitychange", retry, { signal: this.signal });
+          }
+        });
+      }
+      return;
+    }
+    this.clock ??= readMod.createReadClock(this.root, this.signal, () => this.stage.update());
+    const since = this.readSince;
+    this.readSince = undefined;
+    this.clock.sync(makeReadState(this.stage, this.listAt, (one) => this.seen(one), hasAny, since));
   }
   private wrongNow(): ReadonlyMap<Part, readonly Words[]> {
     const { part } = this.twin;
@@ -233,24 +401,24 @@ export class Aloud {
     }
   }
   private say(): void {
-    const { known, messages, notes, place } = this;
+    const { messages, notes, place } = this;
     for (const words of this.left()) {
       const line = document.createElement("div");
       line.textContent = words;
       place.append(line);
       setTimeout(() => line.remove(), STAYS);
     }
-    notes.forEach((note) => known.add(plain(note)));
+    notes.forEach((note) => markKnownSpot(this.known, note));
     for (const message of messages) {
       this.nowIn(message).forEach((one) => message.said.set(one[0], [one[1], typedOf(one)]));
     }
     [this.waiting, this.faults] = ["", []];
   }
   private left(): readonly string[] {
-    const notes = this.notes.filter((note) => !this.known.has(plain(note)));
+    const notes = this.notes.filter((note) => !isKnownSpot(this.known, note));
     const all = [
       ...this.faults.map((one) => this.aboutFault(one)),
-      ...notes.map((note) => note.map((one) => this.seen(one))),
+      ...notes.map(({ words }) => words.map((one) => this.seen(one))),
       ...this.messages.map((one) => this.restOf(one)),
     ];
     return all.map(sentenceOf).filter((words) => words !== "");
