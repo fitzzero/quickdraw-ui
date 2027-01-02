@@ -27,7 +27,7 @@ function randomTree(dice: Dice): Tree {
         const box: Box = {
           name,
           ...(kind && { kind }),
-          ...(isPart && { same: dice.pick(["Parts.Mail", "Parts.Phone", "Parts.Row"]) }),
+          ...(isPart && { same: dice.pick(["Mail", "Parts.Mail", "Parts.Phone", "Parts.Row"]) }),
           ...(inside.length > 0 && { inside }),
         };
         return left > 0 ? [box] : [];
@@ -41,7 +41,12 @@ function randomTree(dice: Dice): Tree {
     ],
   };
   return {
-    boxes: [{ name: "One", inside: boxes(1) }, { name: "Two", inside: boxes(1) }, parts],
+    boxes: [
+      { name: "One", inside: boxes(1) },
+      { name: "Two", inside: boxes(1) },
+      { name: "Mail", kind: "field" },
+      parts,
+    ],
     arrows: [],
   };
 }
@@ -63,7 +68,8 @@ function slowly({ boxes }: Tree, address: string, from: string): string | undefi
       ? kind === "field" || kind === "toggle"
       : all.some(({ box, path }) => path === same && canBe(box));
   const some = all.filter(({ box }) => canBe(box)).map(({ path }) => path);
-  if (some.includes(address)) {
+  const isSameTop = !from.includes(".") || address.split(".")[0] === from.split(".")[0];
+  if (some.includes(address) && isSameTop) {
     return address;
   }
   const between = "(?:.*\\.)?";
@@ -72,7 +78,7 @@ function slowly({ boxes }: Tree, address: string, from: string): string | undefi
   const names = from.split(".").slice(0, -1);
   const homes = names.map((_, k) => names.slice(0, k + 1).join(".")).reverse();
   const near = homes.map((home) => called.filter((path) => isIn(path, home)));
-  const those = near.find((one) => one.length > 0) ?? called;
+  const those = near.find((one) => one.length > 0) ?? (some.includes(address) ? [address] : called);
   return those.length === 0
     ? undefined
     : (those.find((path) => those.every((one) => isIn(one, path))) ?? "two");
@@ -104,7 +110,15 @@ it("is found again by its shortest address", () => {
     const [all, finder] = [entries(tree), new FieldFinder(tree)];
     for (const { path } of all.filter((one) => slowly(tree, one.path, "") === one.path)) {
       const from = dice.pick(all);
+      if (slowly(tree, path, from.path) !== path) {
+        continue;
+      }
       const address = finder.short(path, from);
+      const found = finder.find(address, from);
+      expect(
+        typeof found === "object" ? found.path : found,
+        `${address} from ${from.path} on ${seed}`,
+      ).toBe(path);
       expect(slowly(tree, address, from.path), `${address} from ${from.path} on ${seed}`).toBe(
         path,
       );

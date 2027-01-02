@@ -81,13 +81,19 @@ function goUp(
   return { changes: work.changes, part, lost: [...lost, ...alone, ...(isLoose ? TIES : [])] };
 }
 /**
- * On its page, a press still opens the menu there. So whatever leads to the box from outside leads to its old place. When
- * several arrows begin at the same box, their order counts, so all of them are drawn again from there on.
+ * On its page, a press still opens the menu there, and a text for the field still means that place. So whatever leads to
+ * the box from outside leads to its old place. When several arrows begin at the same box, their order counts, so all of
+ * them are drawn again from there on.
  */
-function leadBack(work: Work, { arrows }: Tree, path: string, part: string): void {
+function leadBack(work: Work, tree: Tree, path: string, part: string): void {
+  for (const { path: at, box } of pointingInto(tree, path)) {
+    if (box.for === path && !isIn(at, path)) {
+      work.set(at, { for: path });
+    }
+  }
   const isLed = ({ from, to }: Arrow): boolean => to === path && !isIn(from, path);
   const seen = new Set<string>();
-  for (const arrow of arrows) {
+  for (const arrow of tree.arrows) {
     if (isLed(arrow) || seen.has(arrow.from)) {
       const to = isIn(arrow.to, path) ? part + arrow.to.slice(path.length) : arrow.to;
       work.do({ do: "disconnect", arrow: { ...arrow, to } });

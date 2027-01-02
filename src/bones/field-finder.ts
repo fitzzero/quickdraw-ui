@@ -49,19 +49,23 @@ export class FieldFinder {
   }
 
   /**
-   * The field, the choice, the slider or the switch that a text is for by this address. A whole one means the box there. Any other one
-   * means the nearest that is called so, because on two pages there can be a field with the same name. Nothing else can be meant, so
+   * The field, the choice, the slider or the switch that a text is for by this address. A whole address on the same page
+   * or from the top means the box there. Otherwise the nearest box that is called so wins, falling back to an exact path
+   * elsewhere, because on two pages or on the board there can be a field with the same name. Nothing else can be meant, so
    * nobody has to say which of them it is. Nothing comes back when there is none, and a sentence when two are equally near.
    */
   find(address: string, from: Entry): Entry | string | undefined {
-    const exact = entryAt(this.tree, address);
-    if (exact && canBeMeant(this.tree, exact.box)) {
+    const exact = this.exactAt(address);
+    if (exact && (!from.parent || topOf(exact) === topOf(from))) {
       return exact;
     }
     const homes = this.homesOf(address);
     let home = from.parent;
     while (home && !homes.has(home)) {
       home = home.parent;
+    }
+    if (!home && exact) {
+      return exact;
     }
     const near = homes.get(home);
     if (!near) {
@@ -72,6 +76,10 @@ export class FieldFinder {
       this.meant.get(near) ?? outerOf(near) ?? `"${address}" fits ${near.length} boxes: ${paths()}`;
     this.meant.set(near, found);
     return found;
+  }
+  private exactAt(address: string): Entry | undefined {
+    const exact = entryAt(this.tree, address);
+    return exact && canBeMeant(this.tree, exact.box) ? exact : undefined;
   }
   private homesOf(address: string): ReadonlyMap<Entry | undefined, readonly Entry[]> {
     const before = this.homes.get(address);

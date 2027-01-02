@@ -225,6 +225,21 @@ Say: field "Write a message", up to 5 lines
 `,
   ],
   [
+    "keeps a field's label and mistake pointing to its box on the page",
+    "Home.Mail",
+    `Home: screen
+  Mail label: text "E-mail", for Mail
+  Mail: field "you@example.com", takes email
+  Mail mistake: text "That's no address", for Mail, only in wrong
+`,
+    `Home: screen
+  Mail label: text "E-mail", for Mail
+  Mail: same as Mail
+  Mail mistake: text "That's no address", for Mail, only in wrong
+Mail: field "you@example.com", takes email
+`,
+  ],
+  [
     "is still a row of many, and the part is one of them",
     "Home.List.Row",
     `Home: screen
