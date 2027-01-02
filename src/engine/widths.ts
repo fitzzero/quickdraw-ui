@@ -166,7 +166,7 @@ export class Widths {
       if (part.isThere[at]) {
         const one = this.read(part, kid, cell, side);
         const isHiddenEmpty =
-          (cell.box.wraps || kid.wraps) &&
+          (cell.box.wraps === true || kid.box.wraps === true) &&
           isRowList(kid) &&
           one.kids.length === 0 &&
           one.total === undefined;

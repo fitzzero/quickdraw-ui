@@ -114,9 +114,7 @@ function gridTrackIn(cell: Cell, big: Cell, list: Cells, bigList: Cells): readon
     return [];
   }
   const [drawn, other] = [grid.teller.size[0], bigGrid.teller.size[0]];
-  return drawn < 0 || drawn === other
-    ? []
-    : [`${wideOf(grid.teller.id)}:${largest(grid.wide, ownLetters(grid.teller))}`];
+  return drawn < 0 || drawn === other ? [] : [`${wideOf(grid.teller.id)}:${largest(grid.wide)}`];
 }
 const wideIn = (cell: Cell, big: Cell, inGrid: boolean): readonly string[] => {
   if (cell.box.rest) {

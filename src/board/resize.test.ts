@@ -162,6 +162,20 @@ it("pulls, snaps, wraps ghost copies, and scopes logic bars per line in a wrappi
     Two: 160 wide, rest, 60 high
 `);
   expect(pulled(restCards, "Page.Deck.One", { wide: 212 })).toBe("One: 212 x 60, rest");
+  // In a fixed-height single-line wrapping row, pulling a card's bottom edge to the end snaps height to fill while keeping `wide, rest`.
+  const fixedDeck = pageOf(`Page: screen, 390 x 844
+  Deck: row, wraps, 120 high
+    One: 160 wide, rest, 60 high
+    Two: 160 wide, rest, 108 high
+`);
+  expect(pulled(fixedDeck, "Page.Deck.One", { high: 106 })).toBe("One: 160 wide, rest");
+  // When the fixed-height wrapping row scrolls vertically, pulling height sets an explicit number instead of snapping to fill.
+  const scrollingDeck = pageOf(`Page: screen, 390 x 844
+  Deck: row, wraps, 120 high, scrolls
+    One: 160 wide, rest, 60 high
+    Two: 160 wide, rest, 108 high
+`);
+  expect(pulled(scrollingDeck, "Page.Deck.One", { high: 106 })).toBe("One: 160 x 108, rest");
 
   // Snap goals include halves and thirds even when the wrapping row scrolls vertically.
   const goals = sizesFor(wrapped, "Page.Deck.Three", 0);

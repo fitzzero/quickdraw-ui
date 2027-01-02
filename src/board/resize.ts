@@ -1,7 +1,7 @@
 // What pulling an edge of a box says. A size is a number, except at the end of the room: there the box takes
 // the rest, or fills the box around it. In a row of a table, a hand pulls the edge of its column, whatever row that is.
 import { isPicture, type Way } from "#bones/place";
-import { type Cell, scrollWay } from "#engine/page";
+import { type Cell, scrollsDown } from "#engine/page";
 import { again, isSmallCell, standsStill } from "#board/again";
 import { columnOf, edgesOf, tellWidth } from "#board/columns";
 import { Draft } from "#board/draft";
@@ -58,15 +58,30 @@ function pullBox(draft: Draft, laid: Laid, own: Cell, path: string, pulled: Stre
       // Without a word, it would stand in the middle. So its size says that it's as high as the row.
       draft.set(path, wholeAcross(home.inner, way));
     } else if (kid && isFull) {
-      const still = standsStill(kid, slotIn(home), slack);
-      const stand = isAlong ? still : ({ ...still, across: "fill", isFull: true } as const);
-      draft.settle(path, kid.box, again(kid, home.along, stand, isAlong || kid.box.rest === true));
+      settleFull(draft, path, home, kid, isAlong, slack);
     } else {
       const keepsRest = Boolean(home.cell.box.wraps);
       const not = isAlong && own.box.rest && !keepsRest ? (["rest"] as const) : [];
       draft.set(path, { [SIZES[way]]: sizeOf(pulled, way, inSteps) }, not);
     }
   }
+}
+function settleFull(
+  draft: Draft,
+  path: string,
+  home: Home,
+  kid: Kid,
+  isAlong: boolean,
+  slack: number,
+): void {
+  const still = standsStill(kid, slotIn(home), slack);
+  const stand = isAlong ? still : ({ ...still, across: "fill", isFull: true } as const);
+  const keepsSize = !isAlong && Boolean(home.cell.box.wraps);
+  draft.settle(
+    path,
+    kid.box,
+    again(kid, home.along, stand, isAlong || kid.box.rest === true, keepsSize),
+  );
 }
 const edgesIn = ({ after, box }: Reading): Rect => edgesOf(after, numberOf(after.page, box));
 function sizeOf({ rect, exact }: Stretch, way: Way, round: (pixels: number) => number): number {
@@ -120,7 +135,7 @@ export function roomFor(home: Home, kid: Kid, way: Way): number | undefined {
     if (way === 0) {
       return home.isEndless ? undefined : room;
     }
-    if (home.canGrow || scrollWay(home.cell) === 1 || linesOfKids(home.kids).length > 1) {
+    if (home.canGrow || scrollsDown(home.cell) || linesOfKids(home.kids).length > 1) {
       return undefined;
     }
     return room;

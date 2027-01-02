@@ -146,13 +146,16 @@ export function wholeList(
 ): Draft {
   const { along, look } = parent;
   const { over, placed } = cell.box;
-  const wraps = parent.wraps === true && !parent.lined && !cell.column && over === undefined;
-  const { wraps: _wraps, ...base } = cell;
+  const wraps = parent.box.wraps === true && !parent.lined && !cell.column && over === undefined;
+  const pitch = isWide && !placed ? pitchOf(cell, parent, least, wraps && isAlone) : undefined;
+  const sits = listSitsOf(cell, along);
+  const { wraps: _wraps, isWide: _isWide, ...base } = cell;
   return {
     ...base,
-    box: listBoxOf(cell.box, Boolean(parent.box.wraps && wraps)),
+    box: listBoxOf(cell.box, wraps),
+    ...(isWideList(cell, along, sits, wraps, pitch, isWide) && { isWide: true }),
     // Where code puts them, nobody counts how high they are, and all of them are there.
-    pitch: isWide && !placed ? pitchOf(cell, parent, least, wraps && isAlone) : undefined,
+    pitch,
     look: { ...cell.look, ...NOTHING, gap: look.gap },
     along,
     ...(wraps && { wraps: true }),
@@ -161,10 +164,22 @@ export function wholeList(
     ...{ lined: undefined, isBetween: undefined },
     named: undefined,
     size: NO_SIZE,
-    sits: listSitsOf(cell, along),
+    sits,
     rows,
   };
 }
+const isWideList = (
+  { box }: Cell,
+  along: 0 | 1,
+  sits: Cell["sits"],
+  wraps: boolean,
+  pitch: number | undefined,
+  isWide: boolean,
+): boolean =>
+  isWide &&
+  (along === 0 && box.over === undefined
+    ? Boolean(box.rest || (wraps && pitch !== undefined))
+    : sits[0] === "fill");
 function listBoxOf({ name, onlyIn, rest, over, placed }: Box, wraps: boolean): Box {
   return {
     name,
@@ -189,12 +204,12 @@ function listSitsOf(cell: Cell, along: 0 | 1): Cell["sits"] {
 /** Nobody knows it before all rows are there when they are as high as what is in them, or the list is as wide. */
 function pitchOf(
   row: Cell,
-  { along, wraps, look }: Cell,
+  { along, box: parentBox, look }: Cell,
   least: number,
   isAlone: boolean,
 ): number | undefined {
   const { box, size, sits } = row;
-  if (wraps) {
+  if (parentBox.wraps) {
     return box.over === undefined && size[0] >= 0 && size[1] >= 0 && (box.rest === true || isAlone)
       ? Math.max(size[1], least) + look.gap
       : undefined;

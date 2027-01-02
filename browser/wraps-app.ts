@@ -30,6 +30,11 @@ const Harbor = drawing({
       Materials: choice("Oak planking", "Canvas sail", "Ash oars", "Bronze cleats").row.wraps
         .several,
     }),
+    Actions: row.wraps.onlyIn("actions")({
+      FirstAct: button("Launch").wide(240).rest,
+      SecondAct: button("Moor").wide(240).rest,
+      ThirdAct: button("Haul").wide(240).rest,
+    }),
     Cards: row.wraps({
       Card: column.wide(220).rest.many({
         Heading: title,
@@ -48,6 +53,7 @@ const Harbor = drawing({
 export interface HarborState {
   readonly tags: readonly string[];
   readonly filtered: boolean;
+  readonly actions: boolean;
   readonly materials: readonly (string | number)[];
   readonly cardCount: number;
   readonly catalogCount: number;
@@ -60,6 +66,7 @@ const MATERIAL_OPTIONS = ["Oak planking", "Canvas sail", "Ash oars", "Bronze cle
 const DEFAULT_STATE: HarborState = {
   tags: ["Sloops", "Wooden ketches\nwith two masts", "Dinghies", "Schooners", "Yawls"],
   filtered: true,
+  actions: false,
   materials: ["Oak planking"],
   cardCount: 5,
   catalogCount: 12,
@@ -88,8 +95,12 @@ function filledOf(now: HarborState): Filled {
     Kind: `Pier ${(id % 4) + 1}`,
   });
   return fill(Harbor, "Home", {
+    is: now.actions ? "actions" : null,
     Filter: now.filtered ? "filtered" : null,
     All: noop,
+    FirstAct: noop,
+    SecondAct: noop,
+    ThirdAct: noop,
     Tag: each(
       now.tags.map((label, id) => ({ id, label })),
       ({ label }) => ({ says: label, onPress: noop }),

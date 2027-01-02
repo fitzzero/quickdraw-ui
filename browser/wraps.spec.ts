@@ -138,7 +138,7 @@ test("matches ahead-of-time write() HTML before JS loads, flattens tags with no 
 }, info) => {
   await openHarbor(page, [420, 720]);
 
-  // Ahead-of-time `write()` places before `play()` match live `play()` places.
+  // Ahead-of-time `write()` places before `play()` match live `play()` places, including non-hollow button grids at 790px.
   const [written, hydrated] = await page.evaluate(() => {
     const { wrapsApp } = window as unknown as Host;
     wrapsApp.resizeRoot(420, 720);
@@ -148,6 +148,20 @@ test("matches ahead-of-time write() HTML before JS loads, flattens tags with no 
     return [before, wrapsApp.places()] as const;
   });
   expect(nearPlaces(written, hydrated)).toEqual(hydrated);
+
+  await page.setViewportSize({ width: 790, height: 720 });
+  const [writtenButtons, hydratedButtons] = await page.evaluate(() => {
+    const { wrapsApp } = window as unknown as Host;
+    wrapsApp.resizeRoot(790, 720);
+    wrapsApp.writeOnly({ actions: true, cardCount: 4, catalogCount: 4 });
+    const before = wrapsApp.places();
+    wrapsApp.hydrate(false);
+    return [before, wrapsApp.places()] as const;
+  });
+  expect(nearPlaces(writtenButtons, hydratedButtons)).toEqual(hydratedButtons);
+
+  await page.setViewportSize({ width: 420, height: 720 });
+  await page.evaluate(() => (window as unknown as Host).wrapsApp.resizeRoot(420, 720));
 
   // Empty Tag list leaves no phantom gap between All and Clear.
   await page.evaluate(() =>
@@ -199,11 +213,21 @@ test("virtualizes 10,000 wrapped cards under 200 DOM rows, keeps held focus from
   const catalogList = scroller.locator("[role=list]");
   await expect(catalogList).toHaveAttribute("data-cols", "3");
 
-  // Mounts at most MOST (200) .r elements for 10,000 items, with aria-setsize="10000".
+  // Mounts at most MOST (200) .r elements for 10,000 items, filling all 3 columns across the entire viewport on frame 1 before any scroll.
   const mountedRows = catalogList.locator(":scope > .r");
-  expect(await mountedRows.count()).toBeLessThanOrEqual(200);
+  const initialCount = await mountedRows.count();
+  expect(initialCount).toBeGreaterThanOrEqual(15);
+  expect(initialCount).toBeLessThanOrEqual(200);
   await expect(mountedRows.first()).toHaveAttribute("aria-setsize", "10000");
   await expect(mountedRows.first()).toHaveAttribute("aria-posinset", "1");
+  await expect(catalogList.getByRole("button", { name: /^Berth 15\b/ })).toBeVisible();
+
+  // Transitioning from 0 items (hidden :empty) to 10,000 items also measures full width and fills all 3 columns on frame 1.
+  await page.evaluate(() => (window as unknown as Host).wrapsApp.update({ catalogCount: 0 }));
+  await expect(catalogList).toBeHidden();
+  await page.evaluate(() => (window as unknown as Host).wrapsApp.update({ catalogCount: 10_000 }));
+  await expect(catalogList).toHaveAttribute("data-cols", "3");
+  await expect(catalogList.getByRole("button", { name: /^Berth 15\b/ })).toBeVisible();
 
   // 2D keyboard navigation across 3 columns: Berth 1 -> Right -> Berth 2 -> Down -> Berth 5 -> Up -> Berth 2 -> End -> Berth 10000 -> Up -> Berth 9997 -> Home -> Berth 1.
   const berth1 = catalogList.getByRole("button", { name: /^Berth 1\b/ });

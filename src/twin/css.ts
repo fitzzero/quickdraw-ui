@@ -458,7 +458,7 @@ function listRules(
             `gap:${px(look.gap)}`,
             ...(isOpenChoice(cell.box) ? roomOf(cell) : []),
           ];
-    const hidesEmpty = isRowList(cell) && cell.wraps === true;
+    const hidesEmpty = isRowList(cell) && cell.box.wraps === true;
     return (
       rule(hidesEmpty ? `${me}:not(:empty)` : me, [...outside, ...flow]) +
       (hidesEmpty ? rule(`${me}:empty`, ["display:none"]) : "") +
@@ -505,8 +505,8 @@ function gridListRules(
         rule(`${me}>.r[aria-posinset]>*`, longRow(cell)) +
         `@media print{${rule(`${me}[data-cols]`, ["display:grid!important", "height:auto!important"])}${rule(`${me}[data-cols]>.r`, ["display:contents!important"])}}`;
   return (
-    rule(`${me}:not(:empty)`, [...outside, ...grid]) +
-    rule(`${me}:empty`, ["display:none"]) +
+    rule(`${me}:not(:empty),${me}[data-cols]`, [...outside, ...grid]) +
+    rule(`${me}:empty:not([data-cols])`, ["display:none"]) +
     rule(`${me}:not([data-cols])>.r`, ["display:contents"]) +
     rule(`${me}>.r>*`, ["isolation:isolate"]) +
     virtual

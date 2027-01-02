@@ -83,7 +83,7 @@ export const aroundIn = (
   isInOver: isInOver || cell.box.over !== undefined,
   isInLow: (isInLow || isLow(cell)) && !cell.box.scrolls,
   isShared: false,
-  isWide: isWide || cell.size[0] >= 0,
+  isWide,
   isInRow: cell.along === 0,
   // A row of a table gets as wide as its columns need, and takes nothing from any box.
   isTaking:
@@ -120,7 +120,10 @@ export const isKeeping = (
   { along, box, scrolls, table }: Cell,
   { isKept }: Around,
 ): boolean =>
-  isLarge(skin) && along === 1 && box.scrolls === undefined && ((scrolls && !table) || isKept);
+  isLarge(skin) &&
+  (along === 1 || box.wraps === true) &&
+  box.scrolls === undefined &&
+  ((scrolls && !table) || isKept);
 
 /**
  * Whether a box scrolls, and whether it gets lower when there's too little room. Without a box in it that scrolls, an overlay
@@ -170,5 +173,5 @@ const keepsAll = ({ whole, inside }: Node, isLoose: boolean): boolean => {
           : hasRoom
         : keepsAll(kid, !hasRoom);
   };
-  return scrolling.length === 0 || (!whole.row && scrolling.every(keeps));
+  return scrolling.length === 0 || (goesDown(whole) && scrolling.every(keeps));
 };

@@ -31,7 +31,7 @@ export function fitLists(
   for (const [list, { part, at }] of longs) {
     const cell = part.list.cells[at];
     const box = twin.elementAt(part, at);
-    if (cell?.wraps && box.isConnected) {
+    if (cell?.box.wraps && box.isConnected) {
       makeRoom(box, cell, list, outsideOf, twin.zoom);
     }
   }
@@ -271,7 +271,7 @@ export function makeRoom(
   outsideOf: (row: Part) => HTMLElement | undefined,
   zoom = 1,
 ): void {
-  if (cell.wraps) {
+  if (cell.box.wraps) {
     makeWrappedRoom(box, cell, list, outsideOf, zoom);
     return;
   }
@@ -301,6 +301,7 @@ function makeWrappedRoom(
     clearWrappedRoom(box, list, outsideOf);
     return;
   }
+  box.dataset["cols"] ||= "1";
   const grid = gridOf(cell);
   const [wide, isRest, { gap }] = [grid?.wide ?? 0, grid?.isRest === true, cell.look];
   const { rows, count, pitch } = list;

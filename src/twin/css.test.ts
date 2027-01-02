@@ -291,6 +291,24 @@ it("emits CSS Grid for uniform W wide, rest cards and lists, contents for flat t
         First: button("First").wide(240).rest,
         Second: button("Second").wide(240).rest,
       }),
+      Titles: row.wraps({
+        Heading: title.wide(240).rest.many,
+      }),
+      InRow: row({
+        InnerDeck: row.wraps({
+          C: column.wide(150).rest({ T: text("One") }),
+          D: column.wide(150).rest({ U: text("Two") }),
+        }),
+        Side: button("Save"),
+      }),
+      AtLeft: row.wraps.at("left")({
+        LeftA: column.wide(150).rest({ LA: text("One") }),
+        LeftB: column.wide(150).rest({ LB: text("Two") }),
+      }),
+      SizedLeft: row.wraps.wide(400).at("left")({
+        SizedA: column.wide(150).rest({ SA: text("One") }),
+        SizedB: column.wide(150).rest({ SB: text("Two") }),
+      }),
       Long: row.wraps.rest.scrolls({
         Card: column
           .wide(300)
@@ -318,13 +336,36 @@ it("emits CSS Grid for uniform W wide, rest cards and lists, contents for flat t
     `display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--qd-w${idOf("One")},300px)),1fr));grid-auto-rows:max-content;align-content:start;`,
   );
   expect(ruleFor(normal, "One")).toContain("width:100%;min-width:0;");
+  // Intrinsically-sized wrapping rows stay on Flexbox so natural width matches the engine; explicit-width ones use CSS Grid.
+  expect(ruleFor(normal, "InnerDeck")).toContain(
+    "display:flex;flex-direction:row;flex-wrap:wrap;align-content:flex-start;",
+  );
+  expect(ruleFor(normal, "AtLeft")).toContain(
+    "display:flex;flex-direction:row;flex-wrap:wrap;align-content:flex-start;",
+  );
+  expect(ruleFor(normal, "SizedLeft")).toContain(
+    "display:grid;grid-template-columns:repeat(auto-fit,",
+  );
+
   expect(sheet).toContain(`.b${idOf("Long")}>.v{`);
   expect(sheet).toContain("overflow:hidden auto;");
   expect(sheet).toContain("scrollbar-gutter:stable");
+  expect(sheet).toContain(
+    `.b${idOf("Card")}:not(:empty),.b${idOf("Card")}[data-cols]{flex:1000000 1 0%;`,
+  );
+  expect(sheet).toContain(`.b${idOf("Card")}:empty:not([data-cols]){display:none}`);
   expect(sheet).toContain(`.b${idOf("Card")}[data-cols]{display:block;position:relative}`);
   expect(sheet).toContain(`.b${idOf("Card")}[data-cols]>.r{position:absolute;display:grid;`);
 
   const ahead = inLetters(normal, big);
-  expect(ahead).toContain(`.b${idOf("Buttons")}{--qd-w${idOf("First")}:max(240px,`);
+  const headingTeller = normal.cells.find(({ box: { name } }) => name === "Heading")?.rows
+    ?.cells[0];
+  // Container 1em is USUAL (16px), so 240px = 15em for both button (15px words) and title (18px words) grids.
+  expect(ahead).toContain(
+    `.b${idOf("Buttons")}{--qd-w${idOf("First")}:max(240px,round(15em,1px))}`,
+  );
+  expect(ahead).toContain(
+    `.b${idOf("Heading")}{--qd-w${headingTeller?.id}:max(240px,round(15em,1px))}`,
+  );
   expect(ahead).toContain(`--qd-w${idOf("Search")}:max(180px,`);
 });

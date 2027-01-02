@@ -16,11 +16,13 @@ export const givenSize = (cell: Cell, way: Way): number =>
 /** How wide a box that takes the rest of a line in a wrapping row wants to be at least. */
 export function leastRest(cell: Cell): number {
   const own = (isRowList(cell) ? cell.rows?.cells[0] : undefined) ?? cell;
-  return Math.max(own.size[0] >= 0 ? givenSize(own, 0) : 0, own.wants ?? cell.wants ?? 0);
+  return Math.max(own.size[0] >= 0 ? givenSize(own, 0) : 0, cell.wants ?? 0);
 }
 /** Whether a box or a list in a row fills the width of its line. */
 export const fillsLine = (cell: Cell): boolean =>
-  Boolean(cell.box.rest || (isRowList(cell) && cell.wraps === true && cell.pitch !== undefined));
+  Boolean(
+    cell.box.rest || (isRowList(cell) && cell.box.wraps === true && cell.pitch !== undefined),
+  );
 
 /** How many cards of at least `wide` pixels fit beside each other in `room`, capped at `limit`. */
 export function colsIn(
@@ -44,8 +46,9 @@ export interface Grid {
 export function gridOf(cell: Cell, list?: Cells): Grid | undefined {
   return isRowList(cell) ? listGridOf(cell) : boxGridOf(cell, list);
 }
+const canGrid = ({ isWide, lined, column }: Cell): boolean => Boolean(isWide && !lined && !column);
 function listGridOf(cell: Cell): Grid | undefined {
-  const teller = cell.wraps === true && !cell.column ? cell.rows?.cells[0] : undefined;
+  const teller = canGrid(cell) && cell.box.wraps === true ? cell.rows?.cells[0] : undefined;
   if (!teller) {
     return undefined;
   }
@@ -57,7 +60,7 @@ function listGridOf(cell: Cell): Grid | undefined {
   return wide > 0 ? { wide, teller, isRest: false } : undefined;
 }
 function boxGridOf(cell: Cell, list?: Cells): Grid | undefined {
-  if (!cell.holds || cell.box.wraps !== true || cell.lined || !list) {
+  if (!canGrid(cell) || !cell.holds || cell.box.wraps !== true || !list) {
     return undefined;
   }
   const kids: Cell[] = [];

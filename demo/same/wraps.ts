@@ -94,6 +94,12 @@ function randomCardTree(seed: number, next: () => number, hasLists: boolean): Tr
   };
   const cards =
     hasLists && next() < 0.55 ? listCards(cardWide, next, one) : fixedCards(cardWide, next, one);
+  const intrinsic =
+    seed % 6 === 0
+      ? [intrinsicWrapsInRow(one), intrinsicWrapsAtLeft(one)]
+      : seed % 9 === 0
+        ? [buttonCardGrid(cardWide, one)]
+        : [];
   const deck: Box = {
     name: "Cards",
     row: true,
@@ -102,8 +108,70 @@ function randomCardTree(seed: number, next: () => number, hasLists: boolean): Tr
     ...scrolls,
     inside: cards,
   };
-  const page: Box = { name: "Page", kind: "screen", inside: [tags, deck] };
+  const page: Box = { name: "Page", kind: "screen", inside: [tags, ...intrinsic, deck] };
   return resolve({ boxes: [page], arrows: [] }).tree;
+}
+function intrinsicWrapsInRow(one: <T>(list: readonly T[]) => T): Box {
+  return {
+    name: "Outer",
+    row: true,
+    inside: [
+      {
+        name: "InnerDeck",
+        row: true,
+        wraps: true,
+        inside: [
+          {
+            name: "InnerA",
+            wide: 150,
+            rest: true,
+            inside: [{ name: "TextA", kind: "text", words: one(CARD_WORDS) }],
+          },
+          {
+            name: "InnerB",
+            wide: 150,
+            rest: true,
+            inside: [{ name: "TextB", kind: "text", words: one(CARD_WORDS) }],
+          },
+        ],
+      },
+      { name: "Side", kind: "button", words: "Save" },
+    ],
+  };
+}
+function intrinsicWrapsAtLeft(one: <T>(list: readonly T[]) => T): Box {
+  return {
+    name: "LeftDeck",
+    row: true,
+    wraps: true,
+    at: "left",
+    inside: [
+      {
+        name: "LeftA",
+        wide: 150,
+        rest: true,
+        inside: [{ name: "LeftTextA", kind: "text", words: one(CARD_WORDS) }],
+      },
+      {
+        name: "LeftB",
+        wide: 150,
+        rest: true,
+        inside: [{ name: "LeftTextB", kind: "text", words: one(CARD_WORDS) }],
+      },
+    ],
+  };
+}
+function buttonCardGrid(wide: number, one: <T>(list: readonly T[]) => T): Box {
+  return {
+    name: "Actions",
+    row: true,
+    wraps: true,
+    inside: [
+      { name: "Act1", kind: "button", words: one(CARD_WORDS), wide, rest: true },
+      { name: "Act2", kind: "button", words: one(CARD_WORDS), wide, rest: true },
+      { name: "Act3", kind: "button", words: one(CARD_WORDS), wide, rest: true },
+    ],
+  };
 }
 function listCards(
   wide: number,
