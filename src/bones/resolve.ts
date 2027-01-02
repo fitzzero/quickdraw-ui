@@ -4,10 +4,17 @@ import { entriesIn, entryAt, fits, isIn, join, seek } from "#bones/address";
 import { type Changed, keep, none, withFacts, withInside, within } from "#bones/anew";
 import { circlesOf, type Itself, throughParts } from "#bones/circles";
 import { FieldFinder } from "#bones/field-finder";
-import { canBeFor, forNobody, isPlainSlider, wrongChoice, wrongFields } from "#bones/fields";
+import {
+  canBeFor,
+  forNobody,
+  isPlainSlider,
+  textsForRepeated,
+  wrongChoice,
+  wrongFields,
+} from "#bones/fields";
 import { isOneLine, wrongName, wrongState } from "#bones/names";
 import { sitsAt } from "#bones/place";
-import { fromInside } from "#bones/pointing";
+import { fromInside, pointers } from "#bones/pointing";
 import { wrongAs } from "#bones/shown-as";
 import {
   asOf,
@@ -189,6 +196,10 @@ export function* wrongAmong(
   }
 }
 const exactly: Look = (tree, address) => entryAt(tree, address) ?? `no box is called "${address}"`;
+
+/** Texts whose field repeats `to` (or a box inside `to`), directly or through a chain of parts. */
+export const forRepeated = (tree: Tree, to: string, direct: readonly Entry[]): readonly Entry[] =>
+  textsForRepeated(to, direct, (isIt) => pointers(tree, isIt));
 
 export const ONLY_USED =
   "only a button, a link, a field, a choice, a slider or a switch can be disabled";
@@ -373,8 +384,9 @@ function pointing(
   tree: Tree,
   all: readonly Entry[],
   look: Look,
-  { fail, written, isLate, itself }: Notes,
+  notes: Notes,
 ): ReadonlyMap<string, Box> {
+  const { fail, written, isLate, itself } = notes;
   const [next, fields] = [new Map<string, Box>(), new FieldFinder(tree)];
   const find = forFields(look, tree, fields);
   for (const [{ box, path }, found] of lookAt(tree, all, find, fields, itself)) {
@@ -395,6 +407,31 @@ function pointing(
     const near = places.length === 0 ? undefined : keep(places, box.near ?? []);
     const isForNobody = "for" in facts && facts["for"] === undefined && !isLate;
     next.set(path, withFacts(isForNobody ? forNobody(box) : box, { ...facts, near }));
+  }
+  return dropLostFor(tree, all, next, notes);
+}
+/** A box that lost `same` can no longer be the field a text is for. */
+function dropLostFor(
+  tree: Tree,
+  all: readonly Entry[],
+  next: Map<string, Box>,
+  { fail, written, isLate }: Notes,
+): ReadonlyMap<string, Box> {
+  if (!all.some(({ box, path }) => box.same !== undefined && !next.get(path)?.same)) {
+    return next;
+  }
+  const after = { ...tree, boxes: swap(tree.boxes, "", next) };
+  const fields = new FieldFinder(after);
+  for (const { box, path } of all) {
+    const now = next.get(path);
+    const target = now?.for === undefined ? undefined : entryAt(after, now.for);
+    const from = target && entryAt(after, path);
+    const why = from ? fields.whyNot(from, target) : undefined;
+    if (now && why !== undefined) {
+      const of = written.get(path) ?? box;
+      fail({ box: path, what: why, of, gone: { for: of.for } });
+      next.set(path, isLate ? withFacts(now, { for: undefined }) : forNobody(now));
+    }
   }
   return next;
 }

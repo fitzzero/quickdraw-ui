@@ -11,6 +11,7 @@ import {
   canBeOn,
   canBeTable,
   canHaveLines,
+  forRepeated,
   whyNoRest,
   wrongAmong,
   wrongBeside,
@@ -278,8 +279,11 @@ function insert(tree: Tree, { from, into, box, place }: Goes): Tree {
   }
   // The first one in there is the box itself, and nothing is wrong with that.
   const inside = entriesIn(next, to).slice(1);
-  const others = [own.parent ?? [], inside, pointingInto(next, to)].flat();
-  const [theirs] = wrongAmong(next, others);
+  const direct = pointingInto(next, to);
+  const base = [own.parent ?? [], inside, direct].flat();
+  const known = new Set([own, ...base]);
+  const extra = forRepeated(next, to, direct).filter((one) => !known.has(one));
+  const [theirs] = wrongAmong(next, [...base, ...extra]);
   if (theirs) {
     throw new Refused(`it doesn't go with ${short(next, theirs[0].path)}: ${theirs[1]}`);
   }

@@ -2,13 +2,14 @@
 // can't be, and which fields there are.
 import { describe, expect, it } from "vitest";
 import { find } from "#bones/address";
-import { act } from "#bones/act";
+import { act, type Change } from "#bones/act";
 import { statesBeside } from "#bones/beside-field";
 import { forNobody, ONLY_SEARCH_CHOICE, ONLY_TEXT, ONLY_TYPED } from "#bones/fields";
 import { change } from "#bones/lines";
 import { resolve } from "#bones/resolve";
 import { readText, writeText } from "#bones/text";
-import { isMistake, statesIn, statesOf, type Tree } from "#bones/tree";
+import { isMistake, isSame, statesIn, statesOf, type Tree } from "#bones/tree";
+import { Dice } from "#board/robot";
 
 const FORM = `Join: screen, 390 x 844
   Email label: text "E-mail address", for Email
@@ -182,6 +183,47 @@ Note: text "No"
     const own = { name: "Own", onlyIn: "wrong" } as const;
     expect(forNobody(own)).toBe(own);
   });
+  it("drops for and its wrong state when a same cycle strips the repeated field", () => {
+    const cycle = readText(`Box: field
+  Label: text "Name", for Name, only in wrong
+  Name: same as Box
+`);
+    expect(cycle.wrong.map(({ line, what }) => `${line}: ${what}`)).toEqual([
+      '2: `for Name` is left out: "Name" is no field, no choice, no slider and no switch. The fields, choices, sliders and switches on this page: Box',
+      '3: `same as Box` is left out: "Name" can\'t be a part of itself',
+    ]);
+    expect(find(cycle.tree, "Box.Label").box).toEqual({
+      name: "Label",
+      kind: "text",
+      words: "Name",
+    });
+    expect(resolve(cycle.tree).tree).toBe(cycle.tree);
+
+    const outer = readText(`Home: screen
+  Label: text "Name", for Name
+  Name: same as Box.Inner
+Box: field
+  Inner: same as Box
+`);
+    expect(outer.wrong.map(({ line, what }) => `${line}: ${what}`)).toEqual([
+      '2: `for Name` is left out: "Name" is no field, no choice, no slider and no switch. There\'s no field, no choice, no slider and no switch on this page',
+      '5: `same as Box` is left out: "Inner" can\'t be a part of itself',
+    ]);
+    expect(find(outer.tree, "Home.Label").box.for).toBeUndefined();
+    expect(resolve(outer.tree).tree).toBe(outer.tree);
+
+    const added = change(
+      read("Home: screen\n"),
+      'add Box: field\n  Label: text "Name", for Name\n  Name: same as Box',
+    );
+    expect(added.did).toHaveLength(1);
+    expect(added.wrong.map(({ line, what }) => `${line}: ${what}`)).toEqual([
+      '2: `for Name` is left out: "Name" is no field, no choice, no slider and no switch. The fields, choices, sliders and switches on this page: Box',
+      '3: `same as Box` is left out: "Name" can\'t be a part of itself',
+    ]);
+    expect(find(added.tree, "Box.Label").box.for).toBeUndefined();
+    expect(resolve(added.tree).tree).toBe(added.tree);
+  });
 });
 
 describe("what a field takes", () => {
@@ -339,5 +381,224 @@ describe("a change", () => {
   it("lets a text go to the board itself, and it still says what is wrong with its field", () => {
     const { tree } = change(read(FORM), "move Email mistake: to the top level");
     expect(find(tree, "Email mistake").box).toMatchObject({ for: "Join.Email", onlyIn: "wrong" });
+  });
+  it("refuses turning a repeated field part away from a field, just like a direct field", () => {
+    const direct = read('Home: screen\n  Label: text "Name", for Name\n  Name: field\n');
+    const repeated = read(
+      'Home: screen\n  Label: text "Name", for Name\n  Name: same as Box\nBox: field\n',
+    );
+    const cases: readonly (readonly [string | readonly Change[], string | readonly Change[]])[] = [
+      ['set Home.Name: button "Go"', 'set Box: button "Go"'],
+      ['set Home.Name: button "Go", 200 wide', 'set Box: button "Go", 200 wide'],
+      ["set Home.Name: not field", "set Box: not field"],
+      [
+        [{ do: "set", box: "Home.Name", facts: { kind: "button", words: "Go" } }],
+        [{ do: "set", box: "Box", facts: { kind: "button", words: "Go" } }],
+      ],
+    ];
+    for (const [onDirect, onRepeated] of cases) {
+      const a = change(direct, onDirect);
+      const b = change(repeated, onRepeated);
+      expect(b.wrong).toEqual(a.wrong);
+      expect(b.wrong.length).toBeGreaterThan(0);
+      expect(b.did.length).toBe(a.did.length);
+      expect(resolve(b.tree).tree).toBe(b.tree);
+      if (a.did.length === 0) {
+        expect(b.tree).toBe(repeated);
+      } else {
+        expect(find(b.tree, "Box").box).toEqual({ name: "Box", kind: "field", wide: 200 });
+      }
+    }
+    const cleared = change(repeated, 'set Label: not for\nset Box: button "Go"');
+    expect(cleared.wrong).toEqual([]);
+    expect(find(cleared.tree, "Box").box).toEqual({ name: "Box", kind: "button", words: "Go" });
+    expect(find(cleared.tree, "Home.Label").box.for).toBeUndefined();
+    const again = readText(writeText(cleared.tree));
+    expect(again.wrong).toEqual([]);
+    expect(isSame(again.tree, cleared.tree)).toBe(true);
+  });
+  it("follows chains, mistakes, pages, filled kinds and list rows on repeated parts", () => {
+    const chained = read(`Home: screen
+  Label: text "Name", for Name
+  Name: same as Mid
+Mid: same as Box
+Box: field
+Other: switch
+Plain: button "No"
+`);
+    for (const line of [
+      'set Box: button "Go"',
+      "set Box: not field",
+      "set Box: same as Plain",
+      'set Mid: button "Go"',
+      "set Mid: same as Plain",
+    ]) {
+      const out = change(chained, line);
+      expect(out.tree, line).toBe(chained);
+      expect(
+        out.wrong.map(({ what }) => what),
+        line,
+      ).toEqual([expect.stringContaining('it doesn\'t go with Label: "Name" is no field')]);
+      expect(resolve(out.tree).tree).toBe(out.tree);
+    }
+    for (const line of [
+      'set Box: choice "Pick"',
+      "set Box: slider",
+      "set Box: switch",
+      'set Box: tick "Yes"',
+      "set Box: same as Other",
+    ]) {
+      const out = change(chained, line);
+      expect(out.wrong, line).toEqual([]);
+      expect(find(out.tree, "Home.Label").box.for).toBe("Home.Name");
+      expect(resolve(out.tree).tree).toBe(out.tree);
+    }
+    const listRow = change(chained, "set Box: many");
+    expect(listRow.tree).toBe(chained);
+    expect(listRow.wrong.map(({ what }) => what)).toEqual([
+      '`many` is left out: it doesn\'t go with Label: "Label" can\'t be for "Name". Both have to stand in the same row of a list, or in none',
+    ]);
+
+    const topMistake = read(`Home: screen
+  Name: same as Box
+Note: text "No", for Home.Name, only in wrong
+Box: field
+`);
+    const topOut = change(topMistake, 'set Box: button "Go"');
+    expect(topOut.tree).toBe(topMistake);
+    expect(topOut.wrong.map(({ what }) => what)).toEqual([
+      expect.stringContaining('it doesn\'t go with Note: "Name" is no field'),
+    ]);
+
+    const oneLabeled = read(`Home: screen
+  Name: same as Box
+Shop: screen
+  Label: text "Name", for Name
+  Name: same as Box
+Box: field
+`);
+    expect(change(oneLabeled, 'set Box: button "Go"').wrong.map(({ what }) => what)).toEqual([
+      expect.stringContaining('it doesn\'t go with Label: "Name" is no field'),
+    ]);
+
+    const twoLabeled = read(`Home: screen
+  Label: text "Name", for Name
+  Name: same as Box
+Shop: screen
+  Label: text "Name", for Name
+  Name: same as Box
+Box: field
+`);
+    expect(change(twoLabeled, 'set Box: button "Go"').wrong.map(({ what }) => what)).toEqual([
+      expect.stringContaining('it doesn\'t go with Home.Label: "Name" is no field'),
+    ]);
+  });
+  it("keeps repeated-field labels in order through random part changes", () => {
+    const filled = ["field", 'choice "Pick"', "slider", "switch", 'tick "Yes"'] as const;
+    const nonFilled = ['button "Go"', 'text "Hi"', ""] as const;
+    const makeTree = (dice: Dice, partCount: number, screens: readonly string[]): Tree => {
+      const parts = Array.from({ length: partCount }, (_, k) => {
+        const name = `P${k}`;
+        if (k > 0 && dice.next() < 0.45) {
+          return `${name}: same as P${dice.below(k)}`;
+        }
+        const spec = dice.next() < 0.65 ? dice.pick(filled) : dice.pick(nonFilled);
+        return spec === "" ? name : `${name}: ${spec}`;
+      });
+      const screenLines = screens.flatMap((screen) => {
+        const lines = [
+          `${screen}: screen`,
+          `  F0: same as P${dice.below(partCount)}`,
+          `  F1: same as P${dice.below(partCount)}`,
+        ];
+        if (dice.next() < 0.85) {
+          lines.push('  L0: text "One", for F0');
+        }
+        if (dice.next() < 0.5) {
+          lines.push('  M0: text "Bad", for F0, only in wrong');
+        }
+        if (dice.next() < 0.5) {
+          lines.push('  L1: text "Two", for F1');
+        }
+        return lines;
+      });
+      const extra = dice.next() < 0.4 ? ['Top: text "Err", for Home.F0, only in wrong'] : [];
+      return readText([...screenLines, ...parts, ...extra].join("\n")).tree;
+    };
+    const nextChange = (
+      dice: Dice,
+      partCount: number,
+      screens: readonly string[],
+    ): readonly [boolean, string | readonly Change[]] => {
+      const part = `P${dice.below(partCount)}`;
+      const other = `P${dice.below(partCount)}`;
+      const screen = dice.pick(screens);
+      const asLine = dice.next() < 0.5;
+      if (dice.next() >= 0.82) {
+        return [
+          false,
+          asLine
+            ? `set ${screen}.L0: not for`
+            : [{ do: "set", box: `${screen}.L0`, facts: {}, not: ["for"] }],
+        ];
+      }
+      const options: readonly (readonly [string, readonly Change[]])[] = [
+        [
+          `set ${part}: button "Go"`,
+          [{ do: "set", box: part, facts: { kind: "button", words: "Go" } }],
+        ],
+        [
+          `set ${part}: not field, not choice, not slider, not switch, not tick`,
+          [{ do: "set", box: part, facts: {}, not: ["kind"] }],
+        ],
+        [`set ${part}: same as ${other}`, [{ do: "set", box: part, facts: { same: other } }]],
+        [
+          `set ${part}: ${dice.pick(filled)}`,
+          [
+            {
+              do: "set",
+              box: part,
+              facts: { kind: dice.pick(["field", "slider", "toggle", "tick"]) },
+            },
+          ],
+        ],
+        [
+          `set ${part}: ${dice.next() < 0.5 ? "many" : "not many"}`,
+          [{ do: "set", box: part, facts: { many: true } }],
+        ],
+      ];
+      const [line, data] = dice.pick(options);
+      return [true, asLine ? line : data];
+    };
+    const count = { refusedPart: 0, acceptedPart: 0 };
+    for (let seed = 1; seed <= 200; seed++) {
+      const dice = new Dice(seed);
+      const partCount = 4 + dice.below(2);
+      const screens = dice.next() < 0.5 ? ["Home"] : ["Home", "Shop"];
+      let tree = makeTree(dice, partCount, screens);
+      expect(resolve(tree).tree, `${seed}`).toBe(tree);
+      for (let step = 0; step < 20; step++) {
+        const [isPartChange, asked] = nextChange(dice, partCount, screens);
+        const out = change(tree, asked);
+        expect(resolve(out.tree).tree, `${seed}:${step}`).toBe(out.tree);
+        const again = readText(writeText(out.tree));
+        expect(
+          again.wrong.filter((w) => !w.isHint),
+          `${seed}:${step}`,
+        ).toEqual([]);
+        expect(isSame(again.tree, out.tree), `${seed}:${step}`).toBe(true);
+        const back = [...out.did].reverse().flatMap((one) => one.back);
+        const undone = back.reduce((now, one) => act(now, one)?.tree ?? now, out.tree);
+        expect(isSame(undone, tree), `${seed}:${step}`).toBe(true);
+        if (isPartChange && out.wrong.some((w) => w.what.includes("it doesn't go with"))) {
+          count.refusedPart += 1;
+        } else if (isPartChange && out.tree !== tree) {
+          count.acceptedPart += 1;
+        }
+        tree = out.tree;
+      }
+    }
+    expect(count.refusedPart, JSON.stringify(count)).toBeGreaterThan(100);
+    expect(count.acceptedPart, JSON.stringify(count)).toBeGreaterThan(100);
   });
 });
