@@ -2,7 +2,7 @@
 
 Every input that a form needs comes with the bones: plain and complete without any look, used the way each device does it best, and saved with one line when paired with `quickdraw-core`. All of them—together with the ten recipes below—run live on the [Every input](https://fitzzero.github.io/quickdraw-ui/#every-input/Every+input) page of the lab ([`drawings/every-input.ts`](https://github.com/fitzzero/quickdraw-ui/blob/main/drawings/every-input.ts)).
 
-<img src="pictures/forms.webp" width="824" alt="The same form twice: first ready to fill with a name field, an email field, a shirt size choice, a storm alerts switch, a rules tick, a loudness slider, an arrival day, and a files field; then with mistakes shown below the fields that failed." />
+<img src="pictures/forms.webp" width="824" alt="The same form twice: first ready to fill with an e-mail address field, a shirt size choice, an arrival day, a papers files field, a storm alerts switch, a harbour rules tick, and a quiet hours loudness slider; then filled in, with mistakes shown below the inputs that failed." />
 
 ```ts
 import {

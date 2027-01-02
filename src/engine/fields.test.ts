@@ -290,6 +290,8 @@ describe("whoever develops a page hears", () => {
         Level: slider,
         Empty: field("Empty"),
         "Empty mistake": text.for("Empty").onlyIn("wrong"),
+        Example: field("Example"),
+        "Example mistake": text("Sample mistake").example.for("Example").onlyIn("wrong"),
         Late: field("Late"),
         "Late mistake": text("Too late").for("Late").onlyIn("late").onlyIn("wrong"),
         "Hidden fit": choice("A", "B").row.onlyIn("other"),
@@ -309,6 +311,7 @@ describe("whoever develops a page hears", () => {
           Agree: { on: false, onToggle: go, wrong: true },
           Level: { value: 50, onChoose: go, wrong: "Too loud" },
           Empty: { value: "", onType: go, wrong: true },
+          Example: { value: "", onType: go, wrong: true },
           Late: { value: "", onType: go, wrong: "Still wrong" },
           "Hidden fit": { value: null, options: ["A", "B"], onChoose: go, wrong: true },
           Post: { value: "", onType: go },
@@ -339,6 +342,9 @@ describe("whoever develops a page hears", () => {
         "Form.Empty: nobody gets to know what is wrong with it, because its mistake text in the drawing has no words",
       ),
       expect.stringContaining(
+        "Form.Example: nobody gets to know what is wrong with it, because its mistake text in the drawing has no words",
+      ),
+      expect.stringContaining(
         "Form.Late: nobody gets to know what is wrong with it, because its mistake text isn't shown in this state",
       ),
     ]);
@@ -357,6 +363,7 @@ describe("whoever develops a page hears", () => {
         Agree: { on: false, onToggle: go },
         Level: { value: 50, onChoose: go },
         Empty: { value: "", onType: go, wrong: "Fill this in" },
+        Example: { value: "", onType: go, wrong: "Real sentence" },
         Late: { value: "", onType: go, wrong: true },
       }),
     ).toEqual([]);
