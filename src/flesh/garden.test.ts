@@ -27,7 +27,16 @@ it("shows a whole look that the compiler takes, and what it's made of", () => {
 type Word = keyof OwnLook | keyof LookPaper | keyof TouchLook | keyof WholeLook;
 const WORDS: Readonly<Record<Word, true>> = {
   ...{ name: true, words: true, fonts: true, names: true, behind: true, paper: true, dark: true },
-  ...{ kinds: true, many: true, placed: true, low: true, inOver: true, over: true, boxes: true },
+  ...{
+    kinds: true,
+    many: true,
+    placed: true,
+    low: true,
+    inOver: true,
+    over: true,
+    options: true,
+    boxes: true,
+  },
   ...{ ink: true, hint: true, ring: true, mark: true, shade: true, shadow: true, depths: true },
   ...{ pad: true, gap: true, apart: true, wide: true, high: true, marks: true },
   ...{ round: true, line: true, middle: true, moves: true },

@@ -4,6 +4,8 @@ import { mapBox } from "#board/follow";
 import type { Asked } from "#lab/address";
 import { type Look, looksOf } from "#lab/looks";
 import type { App, Piece } from "#lab/pieces";
+
+export type { Look } from "#lab/looks";
 import { around, entryAt, join, nameIn, whole } from "#bones/address";
 import type { Box, Facts, Tree } from "#bones/tree";
 

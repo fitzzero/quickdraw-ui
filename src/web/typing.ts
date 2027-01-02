@@ -44,7 +44,11 @@ export class Typing {
 
   /** `isDone` says that nothing more comes, although it could. */
   type(target: EventTarget | null, isDone = false): void {
-    if (!isField(target) || (!isDone && this.isHalf(target))) {
+    if (
+      !isField(target) ||
+      target.getAttribute("role") === "combobox" ||
+      (!isDone && this.isHalf(target))
+    ) {
       return;
     }
     const { stage } = this;

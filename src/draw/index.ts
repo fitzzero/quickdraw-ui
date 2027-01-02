@@ -55,6 +55,8 @@ export type {
   SaysText,
   SaysTurned,
   SaysUsed,
+  SearchChoice,
+  SearchSeveralChoice,
   SeveralChoice,
   EmptyScreen,
   TextWith,

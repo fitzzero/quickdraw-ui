@@ -12,7 +12,7 @@ export function looksOn(tree: Tree, part: string): readonly Look[] {
     const [first = ""] = path.split(".", 1);
     return first !== part && parts.has(first);
   };
-  return looksOf(tree, part, isElsewhere);
+  return looksOf(tree, part, isElsewhere, true);
 }
 /**
  * One of them, laid out like the part itself, which can be one that a hand only thinks about. Another part in there is in the

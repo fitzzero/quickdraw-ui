@@ -3,10 +3,13 @@
 // that word loads nothing of it, and whoever asks here gets nothing.
 //
 // A drawing that comes as a text has no such word. So whoever shows one brings along what it needs.
+import type * as cells from "#engine/choice-cells";
 import type * as options from "#engine/options";
 import type * as twin from "#twin/choice";
 
 export interface ChoiceKit {
+  /** Synthesized `<Choice>.Options` popup cells and room bounds. */
+  readonly cells: typeof cells;
   /** What there is to choose from right now, and which one is chosen. */
   readonly options: typeof options;
   /** What it is as HTML, and its rules in a style sheet. */

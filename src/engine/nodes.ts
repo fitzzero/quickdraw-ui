@@ -4,6 +4,7 @@ import { find, join, partOf, whole } from "#bones/address";
 import type { Needed } from "#bones/needs";
 import type { Way } from "#bones/place";
 import { asIn, hasIn, hasNamed, type Inner, insideAs } from "#bones/shown-as";
+export { asIn, insideAs } from "#bones/shown-as";
 import {
   asOf,
   type Box,
@@ -48,6 +49,13 @@ export interface Node {
   isThere: boolean;
   /** It's what scrolls below the head of a table. No drawing has this box. */
   readonly below?: Below;
+  /** It's the implicit `<Choice>.Options` popup, its `<Choice>.Option` row list, or its status text. */
+  readonly isOptions?: true | undefined;
+  readonly isListOption?: true | undefined;
+  readonly isOptionsStatus?: true | undefined;
+  readonly choiceFor?: Node | undefined;
+  readonly rowChoiceFor?: { readonly list: Node; readonly names: readonly string[] } | undefined;
+  readonly addresses?: readonly string[] | undefined;
 }
 /** A box on this page. One in the rows of a list is known by that list, and by the names on the way to it in a row. */
 export interface Found {
@@ -70,12 +78,42 @@ export function read(
   first: Box,
   code: Needed | undefined,
   as: readonly string[] = [],
+  addExtra?: (root: Node, nodes: Node[]) => void,
 ): Read {
   const { nodes: all, never, objects } = written(tree, first, code, as);
-  const { nodes, lost } = withoutLost(tree, all, never);
-  const [root, ...others] = nodes;
-  const tops = others.filter((node) => node.whole.over !== undefined);
+  const { nodes: kept, lost } = withoutLost(tree, all, never);
+  const nodes: [Node, ...Node[]] = [...kept];
+  const byKnownPart = grouped.get(kept);
+  if (byKnownPart) {
+    grouped.set(nodes, byKnownPart);
+  }
+  const [root] = nodes;
+  addExtra?.(root, nodes);
+  const others = nodes.slice(1);
+  const standing = connectTops(tree, nodes, root, others);
+  others.forEach((node) => aim(tree, nodes, node));
+  for (const { over } of standing.length > 0 ? nodes : []) {
+    over.splice(0, over.length, ...inTurn(over));
+  }
+  return { nodes, objects, standing: inTurn(standing), lost };
+}
+function connectTops(
+  tree: Tree,
+  nodes: readonly Node[],
+  root: Node,
+  others: readonly Node[],
+): readonly Node[] {
+  const rawTops = others.filter((node) => node.whole.over !== undefined);
+  const tops = [
+    ...rawTops.filter((node) => node.isOptions),
+    ...rawTops.filter((node) => !node.isOptions),
+  ];
   for (const node of tops) {
+    if (node.isOptions) {
+      node.carrier = root;
+      root.over.push(node);
+      continue;
+    }
     const { node: under } = nodeAt(tree, nodes, node, node.whole.over ?? "") ?? {};
     // What it lies over can be on another page only. Or, with parts used again, in itself. Then the page carries it.
     node.carrier = under && canCarry(under) && !isIn(under, node) ? under : root;
@@ -84,6 +122,10 @@ export function read(
   /** The ones from which others get their place by now. */
   const used = new Set(others.flatMap(({ within, carrier }) => [within, carrier]));
   for (const node of tops) {
+    if (node.isOptions) {
+      node.beside.forEach(({ to }) => used.add(to.node));
+      continue;
+    }
     for (const one of besideOf(tree, nodes, node)) {
       const { node: to } = one.to;
       // When two of them would each get their place from the other, only the first one does.
@@ -93,12 +135,7 @@ export function read(
       }
     }
   }
-  others.forEach((node) => aim(tree, nodes, node));
-  const standing = tops.filter(({ beside }) => beside.length > 0);
-  for (const { over } of standing.length > 0 ? nodes : []) {
-    over.splice(0, over.length, ...inTurn(over));
-  }
-  return { nodes, objects, standing: inTurn(standing), lost };
+  return tops.filter(({ beside }) => beside.length > 0);
 }
 /** Finds the field that a text is for. In the rows of a list, or on another page, nobody would know which one that is. */
 function aim(tree: Tree, nodes: readonly Node[], node: Node): void {
@@ -164,7 +201,7 @@ function written(
 }
 /** Whether code gives it rows. */
 export const isList = ({ needed }: Node): boolean => needed?.group === "rows";
-const fresh = (one: Inner): Omit<Node, "needed" | "scope"> => ({
+export const fresh = (one: Inner): Omit<Node, "needed" | "scope"> => ({
   ...one,
   isWrong: isFilled(one.whole.kind) && asOf(one.whole).includes(WRONG),
   inside: [],

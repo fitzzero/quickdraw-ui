@@ -16,7 +16,15 @@ import {
 import { type Cell, prepare } from "#engine/page";
 import { asLook, dress, withFar } from "#flesh/dress";
 import { bones } from "#skin/bones";
-import { type Full, inDark, inLight, type Off, type Skin, type WholeLook } from "#skin/skin";
+import {
+  type Full,
+  inDark,
+  inLight,
+  type Off,
+  type Skin,
+  skinWantsOptions,
+  type WholeLook,
+} from "#skin/skin";
 import Settings from "../../drawings/settings";
 import Office from "../../garden/office";
 
@@ -195,4 +203,26 @@ it("lets Option alone dress a single choice, while a real Option box wins", () =
   });
   expect(prepare(Both, "Home", bothSkin).cells[1]?.rows?.cells[0]?.look.round).toBe(11);
   expect(prepare(Both, "Other", bothSkin).cells[1]?.look.round).toBe(4);
+});
+
+it("passes options and <Choice>.Options through dress by day and at night without enabling it on plain looks", () => {
+  const Invite = drawing({
+    Invite: screen({ Who: choice("A name").takes("search"), Plain: choice("Pick") }),
+  });
+  expect(skinWantsOptions(Office, ["Invite.Plain"])).toBe(false);
+  const withOptions = dress(Invite, {
+    ...PLAIN,
+    kinds: {},
+    options: { pad: 8, round: 12, fill: 0xfefefecc },
+    boxes: { "Who.Options": { gap: 4 }, "Plain.Option": { high: 40 } },
+    dark: {
+      paper: { ...PLAIN.paper, shadow: 0x000000ff },
+      options: { fill: 0x222222cc },
+    },
+  });
+  expect(skinWantsOptions(withOptions, ["Invite.Plain"])).toBe(true);
+  expect(withOptions.options?.fill).toBe(0xfefefecc);
+  expect(inDark(withOptions).options?.fill).toBe(0x222222cc);
+  expect(withOptions.boxes?.["Invite.Who.Options"]?.gap).toBe(4);
+  expect(withOptions.boxes?.["Invite.Plain.Option"]?.high).toBe(40);
 });

@@ -4,9 +4,29 @@
 import { type Box, isOpenChoice, type Kind, type Picks } from "#bones/tree";
 import type { Flesh } from "#engine/flesh";
 import { sliderKit } from "#engine/slider-kit";
-import type { Behind, Far, Paint, Run } from "#skin/paint";
+import {
+  type Behind,
+  type Far,
+  optionsLooksOf,
+  type Paint,
+  partOfLook,
+  type Run,
+} from "#skin/paint";
 
-export type { Behind, Far, Paint, Run, Tone } from "#skin/paint";
+export {
+  type Behind,
+  dyed,
+  type Far,
+  inDark,
+  inLight,
+  larger,
+  type Paint,
+  type Run,
+  type Side,
+  skinWantsOptions,
+  type Tone,
+  withoutNames,
+} from "#skin/paint";
 
 /** 0xRRGGBBAA */
 export type Color = number;
@@ -123,6 +143,8 @@ export interface Looks<L> {
   readonly inOver?: L;
   /** What lies over something. */
   readonly over?: L;
+  /** The list of options that opens at a choice. */
+  readonly options?: L;
   /** A single box, by its whole address. */
   readonly boxes?: Readonly<Record<string, L>>;
 }
@@ -405,6 +427,10 @@ export interface Seen {
   readonly isInOver: boolean;
   /** It's one of the options of a choice that lies open on the page. */
   readonly isOption?: boolean | undefined;
+  /** It's the list of options that opens at a choice. */
+  readonly isOptions?: boolean | undefined;
+  /** It's one row in that list of options. */
+  readonly isListOption?: boolean | undefined;
   /** What the device opens for this field. */
   readonly picks?: Picks | undefined;
 }
@@ -476,18 +502,14 @@ function looksOfKind({ kinds }: Skin, { box, holds }: Seen): readonly (Look | un
     return [own];
   }
   const plain = kinds[holds ? (box.row ? "row" : "column") : "box"];
-  return [plain, own && partOf(own, true)];
+  return [plain, own && partOfLook(own, true)];
 }
-const COLORS: Record<keyof Colors | "more", 1> = {
-  ...{ fill: 1, edge: 1, ink: 1, pressed: 1, off: 1, on: 1, wrong: 1 },
-  more: 1,
-};
-/** Only the colors of a look, or everything but them. */
-const partOf = (look: Look, isColor: boolean): Look =>
-  Object.fromEntries(Object.entries(look).filter(([name]) => name in COLORS === isColor));
-
 /** What fits a box, the strongest last. */
 function looksOf(skin: Skin, seen: Seen): readonly Look[] {
+  const custom = optionsLooksOf(skin, seen);
+  if (custom) {
+    return custom;
+  }
   const { box, addresses, holds, isBare, isInLow, isInOver } = seen;
   // Whatever can be pressed keeps its own colors, wherever it is.
   const isPressed = box.kind === "button" || box.kind === "link";
@@ -525,10 +547,9 @@ export function lookOf(skin: Skin, seen: Seen): Full {
   return (looks[sortOf(skin, seen)] ??= newLook(skin, seen));
 }
 /** Everything that a look depends on beside the kind, as one number. */
-function sortOf(
-  { paper }: Skin,
-  { box, holds, isBare, depth, isInLow, isInOver, isOption, picks }: Seen,
-): number {
+function sortOf({ paper }: Skin, seen: Seen): number {
+  const { box, holds, isBare, depth, isInLow, isInOver, isOption, isOptions, isListOption, picks } =
+    seen;
   const marks =
     bit(holds, 1) +
     bit(box.row, 2) +
@@ -541,8 +562,10 @@ function sortOf(
     bit(isOpenChoice(box), 256) +
     bit(isOption, 512) +
     bit(picks !== undefined, 1024) +
-    bit(picks === "color", 2048);
-  return marks + 4096 * Math.min(depth, paper.depths.length);
+    bit(picks === "color", 2048) +
+    bit(isOptions, 4096) +
+    bit(isListOption, 8192);
+  return marks + 16384 * Math.min(depth, paper.depths.length);
 }
 const bit = (is: boolean | undefined, value: number): number => (is ? value : 0);
 /** So thick the edge of a field is at least while something is wrong, and always thicker than at rest. */
@@ -558,30 +581,32 @@ const wrongOf = (
 function besideWords(skin: Skin, seen: Seen): Pick<Full, "lead" | "tail"> {
   const { box, holds, isOption } = seen;
   const sign = signOf(skin, seen);
-  return {
-    lead:
-      sign === "radio"
-        ? RADIO.size + RADIO.gap
-        : sign === "tick"
-          ? TICK.size + TICK.gap
-          : box.kind === "toggle" && !holds && !isOption
-            ? SWITCH.wide + SWITCH.gap
-            : 0,
-    tail: tailOf(seen),
-  };
+  const lead =
+    sign === "radio"
+      ? RADIO.size + RADIO.gap
+      : sign === "tick"
+        ? TICK.size + TICK.gap
+        : box.kind === "toggle" && !holds && !isOption
+          ? SWITCH.wide + SWITCH.gap
+          : 0;
+  return { lead, tail: tailOf(seen) };
 }
 function tailOf({ box, holds, picks }: Seen): number {
-  if (picks === "color") {
-    return SWATCH.size + SWATCH.gap;
-  }
   const isClosed = box.kind === "choice" && !isOpenChoice(box) && !holds;
-  return picks || isClosed ? SIGN.wide + SIGN.gap : 0;
+  return picks === "color"
+    ? SWATCH.size + SWATCH.gap
+    : picks || isClosed
+      ? SIGN.wide + SIGN.gap
+      : 0;
 }
 function newLook(skin: Skin, seen: Seen): Full {
   const { box, depth } = seen;
   const { ink, depths, mark } = skin.paper;
   // Somebody can choose one of these, and one has to see that. When a skin says nothing about it, it has the color of marked words.
-  const isRow = (box.many === true && box.kind === undefined) || isBarOption(skin, seen);
+  const isRow =
+    (box.many === true && box.kind === undefined) ||
+    seen.isListOption === true ||
+    isBarOption(skin, seen);
   const looks = looksOf(skin, seen);
   const start = { ...PLAIN, ink, fill: depths[Math.min(depth, depths.length - 1)] ?? 0 };
   const { pad, more: _more, marks: _marks, ...look } = Object.assign(start, ...looks) as Said;
@@ -606,81 +631,4 @@ function newLook(skin: Skin, seen: Seen): Full {
     wrong: wrongOf(look, skin.paper),
   };
   return skin.flesh?.settle(full, looks, skin.paper, isRow) ?? full;
-}
-
-type Named<T> = Readonly<Record<string, T | undefined>>;
-/** Each look with these colors. With `isAnew`, whatever they speak about has no other ones. */
-function dye(
-  looks: Named<Look> = {},
-  colors: Named<Colors> = {},
-  isAnew = false,
-): Readonly<Record<string, Look>> {
-  const names = new Set([...Object.keys(looks), ...Object.keys(colors)]);
-  return Object.fromEntries(
-    [...names].map((name) => {
-      const [look = {}, own] = [looks[name], colors[name]];
-      return [name, { ...(isAnew && own ? partOf(look, false) : look), ...own }];
-    }),
-  );
-}
-/** All colors of a skin, for the day or for the night. */
-export type Side = NonNullable<Skin["dark"]>;
-/** A skin with these colors. All of its sizes stay, and all colors that these say nothing about. */
-export function dyed(skin: Omit<Skin, "paper" | "dark">, side: Side, isAnew = false): Skin {
-  const {
-    kinds,
-    boxes,
-    many = {},
-    placed = {},
-    low = {},
-    inOver = {},
-    over = {},
-    ...others
-  } = skin;
-  const { paper, marks, kinds: ownKinds, boxes: ownBoxes, ...layers } = side;
-  return {
-    ...others,
-    ...(marks && { marks }),
-    paper,
-    ...dye({ many, placed, low, inOver, over }, { ...layers }, isAnew),
-    kinds: dye(kinds, ownKinds, isAnew),
-    // Whoever lays out a page looks for the addresses of all boxes when there are any of these.
-    ...((boxes ?? ownBoxes) && { boxes: dye(boxes, ownBoxes) }),
-  };
-}
-/** The skin as it is in the dark, whatever the device says. */
-export function inDark(skin: Skin): Skin {
-  const { dark, ...light } = skin;
-  return dark ? dyed(light, dark) : skin;
-}
-/** The skin as it is in the light, whatever the device says. */
-export const inLight = ({ dark: _dark, ...light }: Skin): Skin => light;
-/** The skin without the names of boxes. */
-export const withoutNames = ({ names: _names, ...skin }: Skin): Skin => skin;
-/**
- * The skin with larger words, for whoever has told their device that they want them. A box that holds words grows
- * with them, also where the drawing says how high it is.
- */
-export function larger(skin: Skin, by: number): Skin {
-  const grow = <L extends Partial<Letters>>(letters: L): L => {
-    const { size, line, track } = letters;
-    return {
-      ...letters,
-      ...(size !== undefined && { size: size * by }),
-      ...(line !== undefined && { line: Math.round(line * by) }),
-      ...(track !== undefined && { track: track * by }),
-    };
-  };
-  const all = (looks: Named<Look> = {}): Readonly<Record<string, Look>> =>
-    Object.fromEntries(
-      Object.entries(looks).flatMap(([name, look]) => (look ? [[name, own(look)]] : [])),
-    );
-  const own = (look: Look): Look => (look.words ? { ...look, words: grow(look.words) } : look);
-  const { words, names, kinds, boxes, ...others } = skin;
-  const { many = {}, placed = {}, low = {}, inOver = {}, over = {} } = others;
-  return {
-    ...{ ...skin, words: grow(words), larger: (skin.larger ?? 1) * by },
-    ...(names && { names: grow({ ...words, ...names }) }),
-    ...{ kinds: all(kinds), boxes: all(boxes), ...all({ many, placed, low, inOver, over }) },
-  };
 }

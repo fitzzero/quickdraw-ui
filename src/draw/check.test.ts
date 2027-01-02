@@ -492,13 +492,17 @@ it.each([
   ['field("Name").linesUpTo(5).', `${FACTS} row column disabled lines linesUpTo takes example`],
   ["field.row.", `${FACTS} states wraps disabled lines linesUpTo takes`],
   // A choice holds no boxes, and row, column and several lay its options open on the page.
-  ["choice.", `${FACTS} row column several disabled`],
-  ['choice("Choose a size").wide(90).', `${FACTS} row column several disabled example`],
+  ["choice.", `${FACTS} row column several takes disabled`],
+  ['choice("Choose a size").wide(90).', `${FACTS} row column several takes disabled example`],
   ["choice.row.", `${FACTS} wraps several disabled`],
   ["choice.row.wraps.", `${FACTS} several disabled`],
   ["choice.column.", `${FACTS} several disabled`],
-  ["choice.several.", `${FACTS} row column disabled`],
+  ["choice.several.", `${FACTS} row column takes disabled`],
   ["choice.column.several.", `${FACTS} disabled`],
+  ['choice.takes("search").', `${FACTS} several disabled`],
+  ['choice("A name").takes("search").', `${FACTS} several disabled example`],
+  ['choice.takes("search").several.', `${FACTS} disabled`],
+  ['choice.several.takes("search").', `${FACTS} disabled`],
   ['tick("Terms").', `${FACTS} row column on disabled example`],
   // A slider shows no words, and nothing stands in it.
   ["slider.", `${FACTS} disabled`],
@@ -1057,7 +1061,10 @@ const EVERYTHING = `
     Save: button("Save"), Icon: button, Home: link("Home"), Back: link,
     Search: field("Search"), Name: field, Dark: toggle("Dark"), Loud: toggle, Terms: tick("Terms"), Packed: tick,
     Size: choice("Size"), Day: choice, Open: choice("S", "M").row, Ways: choice.column, Many: choice("A", "B").several,
-    "Choice 2": choice.row, "Choice 3": choice.several, Bright: slider, Slider: slider.wide(90), "Slider 2": slider,
+    "Choice 2": choice.row, "Choice 3": choice.several,
+    Who: choice("A name").takes("search"), Guests: choice("Names").takes("search").several,
+    "Choice 4": choice.takes("search"), "Choice 5": choice.takes("search").several,
+    Bright: slider, Slider: slider.wide(90), "Slider 2": slider,
     Papers: field("Papers").takes("files"), Shot: field.takes("picture").high(120), Mail: field("Mail").takes("email"),
   }),
   Dead: screen({
@@ -1370,4 +1377,56 @@ it("accepts rest and wide + rest in row.wraps.scrolls and refuses wraps on non-r
   expect(badCol[0]?.says ?? "").toContain("Property 'wraps' does not exist");
   const badChoice = check(`const Bad = drawing({ Home: screen({ Pick: choice("A").wraps }) });`);
   expect(badChoice[0]?.says ?? "").toContain("Property 'wraps' does not exist");
+});
+
+it("checks search choices, their wire fields, and their look addresses", () => {
+  const valid = `const Invite = drawing({
+  Invite: screen({
+    "Who label": text("Who comes along?").for("Who"),
+    Who: choice("A name").takes("search"),
+    Guests: choice("Names", "Ada", "Ben").takes("search").several,
+    Tags: choice.several.takes("search"),
+  }),
+});
+const go = (): void => undefined;
+export const who: Fill<typeof Invite, "Who"> = {
+  value: null,
+  options: undefined,
+  onChoose: go,
+  onSearch: (query, signal) => { if (!signal.aborted) query.trim(); },
+  empty: "Nobody by that name",
+  waiting: "Looking…",
+};
+export const guests: Fill<typeof Invite, "Guests"> = {
+  value: ["ada"],
+  options: [{ id: "ada", says: "Ada" }],
+  onChoose: (ids: readonly string[]) => ids.length,
+  onSearch: (query) => { query.trim(); },
+  says: "Guests",
+  empty: "No matches",
+  waiting: "Loading…",
+};
+export const tags: Fill<typeof Invite, "Tags"> = {
+  value: [],
+  options: [],
+  onChoose: go,
+  says: "Tags",
+};`;
+  expect(check(valid)).toEqual([]);
+  const missingSays = check(
+    `const Bad = drawing({ Home: screen({ Tags: choice.takes("search").several }) });
+const go = (): void => undefined;
+export const tags: Fill<typeof Bad, "Tags"> = { value: [], options: [], onChoose: go };`,
+  );
+  expect(missingSays[0]?.says ?? "").toContain("Property 'says' is missing");
+  const badTakes = check(
+    `const Bad = drawing({ Home: screen({ Who: choice("A").takes("email") }) });`,
+  );
+  expect(badTakes[0]?.says ?? "").toContain(
+    `Argument of type '"email"' is not assignable to parameter of type '"search"'`,
+  );
+  const badRow = check(
+    `const Bad = drawing({ Home: screen({ Who: choice("A").takes("search").row }) });`,
+  );
+  expect(badRow[0]?.says ?? "").toContain("Property 'row' does not exist");
 });

@@ -23,7 +23,6 @@ import {
   canChange,
   indexOf,
   labelOf,
-  levelsOf,
   listNameOf,
   namesOf,
   pageHtml,
@@ -36,7 +35,7 @@ import { Fields } from "#web/fields";
 import { focusedIn, focusFirst, GONE, isMarked, moveBefore } from "#web/focus";
 import { fitLists, makeRoom, nthOf, setAll, setStop, setStops, sightOf } from "#web/rows";
 import { holdIn, Sight } from "#web/still";
-import { newIn, writeWords } from "#web/words";
+import { heardOf, newIn, rankTitles, tellRowMenus, writeWords } from "#web/words";
 
 /** So many rows of a long list stand on paper at most. */
 const PRINT_MOST = 2000;
@@ -115,7 +114,7 @@ export class Twin {
       root.insertAdjacentHTML("beforeend", pageHtml(page, this.part, this.rowsHtml));
       this.join(this.part, this.main);
     }
-    this.rank();
+    rankTitles(this.part, (at) => this.elementAt(this.part, at));
     // A build has let the rows that it knew share their columns. So all of those count, and nothing moves.
     this.fields.tables?.fit(true);
     this.dialogs = page.cells
@@ -210,7 +209,7 @@ export class Twin {
       return part.values;
     }
     const cell = home.part.list.cells[home.at];
-    const rows = cell && rowsIn(cell, this.givenTo(home));
+    const rows = cell && rowsIn(cell, this.givenTo(home), home.part);
     return this.held.get(home.part)?.lists.get(home.at)?.valuesOf(part, rows);
   }
   private fill(part: Part, values: unknown, home?: Spot): void {
@@ -222,7 +221,7 @@ export class Twin {
     for (const cell of part.list.cells) {
       if (cell.rows) {
         lists.set(cell.at, new List(cell.rows, cell.pitch));
-        this.give(part, cell, NOTHING);
+        this.give(part, cell, emptyChange());
       }
       if (cell.table) {
         this.fields.tables?.begin(part, cell);
@@ -319,7 +318,7 @@ export class Twin {
     const from = isInHanging(part.list, cell) ? Math.max(0, list.count - children.length) : 0;
     const found = new Map([...children].map((el, at) => [nthOf(el, from + at), el]));
     if (list.isLong) {
-      this.run(home, list, list.come(...found.keys()), NOTHING);
+      this.run(home, list, list.come(...found.keys()), emptyChange());
     }
     let isWhole = true;
     for (const [number, outside] of found) {
@@ -368,16 +367,21 @@ export class Twin {
 
   // --- keeping them right
 
+  private activeChange: Change | undefined;
+
   /**
    * Shows other values. After that, `settle` makes the page right. What has to be drawn comes back. `sight` is what one
    * sees right now, if somebody has looked already.
    */
   follow(values: unknown, sight = new Sight(this)): Change {
-    const change: Change = { parts: new Set(), isMoved: false };
-    this.step += 1;
-    this.sight = sight;
-    this.followPart(this.part, values, change);
-    this.rank();
+    const [change, prev] = [emptyChange(), this.activeChange];
+    [this.step, this.sight, this.activeChange] = [this.step + 1, sight, change];
+    try {
+      this.followPart(this.part, values, change);
+    } finally {
+      this.activeChange = prev;
+    }
+    rankTitles(this.part, (at) => this.elementAt(this.part, at));
     // Code can write into a field that grows.
     change.isMoved = this.fields.hasGrown() || change.isMoved;
     return change;
@@ -417,15 +421,13 @@ export class Twin {
         this.bring(home, list, () => list.see(from, to, more, this.isHeld));
         isWaiting ||= list.isWaiting;
       } else {
-        // The row that it stood in is gone.
         this.longs.delete(list);
       }
     }
     this.fields.look(this.longs);
-    this.isUsedAnew ||= this.fields.tables?.hasTurned() === true;
+    this.isUsedAnew = this.fields.tables?.hasTurned() === true || this.isUsedAnew;
     if (this.isUsedAnew) {
-      this.isUsedAnew = false;
-      setStops(this);
+      [this.isUsedAnew] = [false, setStops(this)];
     }
     return isWaiting;
   }
@@ -471,20 +473,13 @@ export class Twin {
     }
     this.fields.tables?.count(part);
   }
-  /** The first title that is there is the main one. It can lose that without a change of its own, so this looks at all. */
-  private rank(): void {
-    const { part } = this;
-    for (const [at, level] of levelsOf(part, (one) => this.elementAt(part, one).localName)) {
-      setAll(this.elementAt(part, at), { "aria-level": level });
-    }
-  }
   /** Whether a box is there, and its words. */
   private tell(part: Part, cell: Cell): void {
-    this.turn(this.coverOf(part, cell), part.isThere[cell.at] === true);
+    const { at } = cell;
+    this.turn(this.coverOf(part, cell), part.isThere[at] === true);
     if (showsWords(cell)) {
-      const { at } = cell;
-      const isOther = writeWords(this.elementAt(part, at), part.words[at], part.marks[at]);
-      this.isUsedAnew ||= isOther;
+      this.isUsedAnew =
+        writeWords(this.elementAt(part, at), part.words[at], part.marks[at]) || this.isUsedAnew;
     }
   }
   /** Lets a box come or go. */
@@ -502,12 +497,7 @@ export class Twin {
   }
   /** The buttons in a row say again whether the menu that they open is open for this row. */
   tellMenus(row: Part): void {
-    for (const cell of row.list.cells) {
-      if (cell.menus) {
-        const { "aria-expanded": isOpen, "aria-controls": menu } = saidOf(row, cell);
-        setAll(this.elementAt(row, cell.at), { "aria-expanded": isOpen, "aria-controls": menu });
-      }
-    }
+    tellRowMenus(row, (at) => this.elementAt(row, at));
   }
   /** What else an element says, such as whether a button can be pressed. Says whether it looks different. */
   private say(part: Part, cell: Cell, before?: Attributes): boolean {
@@ -535,18 +525,31 @@ export class Twin {
         this.went.add(this.outsideOf(row) as Element);
       }
       this.arrange({ part, at }, list, rows, [...this.make({ part, at }, old), ...list.went]);
-      // Where all rows are there, none of them says which one it is. In a row of a table, each of them has a column.
-      for (const row of isLong || list.isLong || cell.column ? list.rows : []) {
-        setAll(this.outsideOf(row) as Element, placeOf(row, cell, list.count));
-      }
     }
+    const needsPlace =
+      cell.isListOption || (list.rows !== rows && (isLong || list.isLong || cell.column));
+    for (const row of needsPlace ? list.rows : []) {
+      setAll(this.outsideOf(row) as Element, placeOf(row, cell, list.count));
+    }
+  }
+  /** Synchronously updates a choice's `<Choice>.Options` popup, option rows, status text, and combobox ARIA attributes. */
+  syncChoice(spot?: Spot): Change {
+    const change = this.activeChange ?? emptyChange();
+    if (spot && spot.part !== this.part && spot.part.number >= 0) {
+      this.followPart(spot.part, spot.part.values, change);
+    }
+    this.followPart(this.part, this.part.values, change);
+    if (this.isUsedAnew) {
+      [this.isUsedAnew] = [false, setStops(this)];
+    }
+    return change;
   }
   /** Lets some rows come into a long list. As many others may go. */
   private bring(home: Spot, list: List, come: () => readonly Part[]): void {
     const { rows } = list;
     const fresh = come();
     if (list.rows !== rows) {
-      this.run(home, list, fresh, NOTHING);
+      this.run(home, list, fresh, emptyChange());
       this.make(home, fresh);
       this.arrange(home, list, rows, fresh);
     }
@@ -557,7 +560,10 @@ export class Twin {
    */
   private readonly isHeld = (row: Part): boolean => {
     const outside = this.outsideOf(row) as Element;
-    const isUsed = row.open.size > 0 || row.glide !== undefined;
+    const isUsed =
+      row.open.size > 0 ||
+      row.glide !== undefined ||
+      outside.getAttribute("aria-selected") === "true";
     return isUsed || outside.contains(focusedIn(this.root)) || isMarked(outside);
   };
   private readonly outsideOf = (row: Part): HTMLElement | undefined => this.held.get(row)?.outside;
@@ -590,11 +596,7 @@ export class Twin {
     const { rows, seen } = list;
     const box = this.elementAt(part, at);
     const focused = focusedIn(this.root);
-    for (const row of before) {
-      if (row.number < 0) {
-        this.outsideOf(row)?.remove();
-      }
-    }
+    before.filter((row) => row.number < 0).forEach((row) => this.outsideOf(row)?.remove());
     const moves = new Set(others);
     // From the last one up. So the one behind it always stands there already.
     for (let k = rows.length - 1; k >= 0 && moves.size > 0; k--) {
@@ -612,8 +614,4 @@ export class Twin {
     setStop(box, stops);
   }
 }
-const NOTHING: Change = { parts: new Set(), isMoved: false };
-
-/** All that an element says beside its words. */
-const heardOf = (part: Part, cell: Cell): Attributes =>
-  cell.rows ? listNameOf(part, cell) : canChange(cell) ? saidOf(part, cell) : {};
+const emptyChange = (): Change => ({ parts: new Set(), isMoved: false });

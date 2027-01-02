@@ -120,12 +120,23 @@ it("finds the implicit Option box of a choice only for a look, and never hides a
   const withRealOption: Tree = {
     boxes: [
       { name: "Booking", kind: "screen", inside: [{ name: "Size", kind: "choice", row: true }] },
-      { name: "Other", kind: "screen", inside: [{ name: "Option", kind: "button" }] },
+      {
+        name: "Other",
+        kind: "screen",
+        inside: [
+          { name: "Option", kind: "button" },
+          { name: "Options", kind: "button" },
+        ],
+      },
     ],
     arrows: [],
   };
   expect(find(withRealOption, "Option").path).toBe("Other.Option");
+  expect(find(withRealOption, "Options").path).toBe("Other.Options");
   expect(short(withRealOption, "Other.Option")).toBe("Option");
+  expect(short(withRealOption, "Other.Options")).toBe("Options");
   expect(findForLook(withRealOption, "Option").path).toBe("Other.Option");
+  expect(findForLook(withRealOption, "Options").path).toBe("Other.Options");
   expect(findForLook(withRealOption, "Size.Option").path).toBe("Booking.Size.Option");
+  expect(findForLook(withRealOption, "Size.Options").path).toBe("Booking.Size.Options");
 });

@@ -8,6 +8,10 @@ import type { Sketch } from "#engine/sketch";
 declare global {
   /** What somebody gives to a field is the browser's own. On iOS there is none, and nobody else asks what's in it. */
   interface File {}
+  /** Cancels an earlier search when somebody types on. */
+  interface AbortSignal {
+    readonly aborted: boolean;
+  }
 }
 
 /** What happens on a press. `null` says that nothing can be pressed now. */
@@ -93,9 +97,15 @@ export interface Choice extends Called, Faulty {
   readonly options: readonly Option[] | undefined;
   /** Gets the `id` of the one that somebody has chosen. `null` says that nobody can choose now. */
   readonly onChoose: ((value: never) => void) | null;
+  /** Hears what somebody types in a choice that `takes("search")`, with a signal that aborts when they type on. */
+  readonly onSearch?: ((text: string, signal: AbortSignal) => void) | undefined;
+  /** What one reads in a searchable list when nothing fits. Without it, that's `"Nothing fits"`. */
+  readonly empty?: string | undefined;
+  /** What one reads in a searchable list while `options` are `undefined`. Without it, that's `"One moment…"`. */
+  readonly waiting?: string | undefined;
   readonly says?: string;
 }
-/** Any number out of a list, all open on the page. */
+/** Any number out of a list, open on the page or chosen as chips in a searchable field. */
 export interface ChoiceSeveral extends Called, Faulty {
   /** The chosen ones, by their `id`s. With `[]` nothing is chosen. */
   readonly value: readonly (string | number)[];
@@ -103,6 +113,12 @@ export interface ChoiceSeveral extends Called, Faulty {
   readonly options: readonly Option[] | undefined;
   /** Gets the `id`s of the ones that are chosen now. `null` says that nobody can choose now. */
   readonly onChoose: ((values: never) => void) | null;
+  /** Hears what somebody types in a choice that `takes("search")`, with a signal that aborts when they type on. */
+  readonly onSearch?: ((text: string, signal: AbortSignal) => void) | undefined;
+  /** What one reads in a searchable list when nothing fits. Without it, that's `"Nothing fits"`. */
+  readonly empty?: string | undefined;
+  /** What one reads in a searchable list while `options` are `undefined`. Without it, that's `"One moment…"`. */
+  readonly waiting?: string | undefined;
   readonly says?: string;
 }
 export interface Toggle extends Called, Faulty {
@@ -301,7 +317,9 @@ type IsPlainName<N extends string> = N extends ""
     : false;
 /** An open choice and a slider show no words that say what they are for. */
 type IsCalledByName<K, F> = K extends "choice"
-  ? Has<F, "row" | "column" | "several">
+  ? Has<F, `takes ${string}`> extends true
+    ? false
+    : Has<F, "row" | "column" | "several">
   : K extends "slider"
     ? true
     : false;

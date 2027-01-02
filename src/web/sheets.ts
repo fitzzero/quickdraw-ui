@@ -1,9 +1,10 @@
 // The style sheets of a page. They stand in the same document as the page, or in the same shadow root,
 // so there can be one page in each. A build may have put them there already.
+import { isSearchChoice } from "#bones/tree";
 import type { Filled } from "#draw/fill";
 import type { MarksKit } from "#engine/marks";
-import { type Page, prepare } from "#engine/page";
-import { inDark, inLight, larger, type Skin } from "#skin/skin";
+import { type Cell, isChoice, type Page, prepare } from "#engine/page";
+import { inDark, inLight, larger, type Skin, skinWantsOptions } from "#skin/skin";
 import { MADE, madeBy } from "#twin/made";
 import { nightOf, sheetHtml, sheetsOf } from "#twin/sheets";
 import { LetterSize } from "#web/letter-size";
@@ -37,8 +38,13 @@ export class Sheets {
    * Whether this page only needs other colors and sizes for another skin. With letters of another size, others of its boxes
    * scroll, and what is in those stands one step further in. And a build has written it for the usual ones.
    */
-  keeps({ skin: now }: Page, skin: Skin): boolean {
-    return this.isInSize && (now.larger ?? 1) === (skin.larger ?? 1) * this.by;
+  keeps(page: Page, skin: Skin): boolean {
+    const { skin: now, cells } = page;
+    if (!this.isInSize || (now.larger ?? 1) !== (skin.larger ?? 1) * this.by) {
+      return false;
+    }
+    const next = this.night.matches ? inDark(skin) : inLight(skin);
+    return choicesKeep(cells, next);
   }
   /** These are for nobody any more. So the page is written anew with the next state that it shows. */
   drop(): void {
@@ -157,3 +163,15 @@ export class Sheets {
   }
 }
 const sized = (skin: Skin, by: number): Skin => (by === 1 ? skin : larger(skin, by));
+const choicesKeep = (cells: readonly Cell[], next: Skin): boolean =>
+  cells.every((cell) => {
+    if (cell.rows) {
+      return choicesKeep(cell.rows.cells, next);
+    }
+    return (
+      !isChoice(cell) ||
+      isSearchChoice(cell.box) ||
+      (cell.optionsAt !== undefined || cell.pageOptionsAt !== undefined) ===
+        skinWantsOptions(next, cell.addresses ?? [cell.box.name])
+    );
+  });

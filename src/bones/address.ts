@@ -36,18 +36,19 @@ function pageOf({ boxes }: Tree, path: string): Box | undefined {
   const [first] = path.split(".", 1);
   return boxes.find(({ name }) => name === first);
 }
-/** The implicit Option entry of a choice, remembered on its page so every lookup gets the same object. */
-const options = remembered((): Map<Entry, Entry> => new Map());
-function optionIn(page: Box, parent: Entry): Entry {
+/** The implicit Option and Options entries of a choice, remembered on its page so every lookup gets the same object. */
+const options = remembered((): Map<string, Entry> => new Map());
+function optionIn(page: Box, parent: Entry, name: "Option" | "Options"): Entry {
   const own = options(page);
-  let found = own.get(parent);
+  const path = `${parent.path}.${name}`;
+  let found = own.get(path);
   if (!found) {
-    found = {
-      box: { name: "Option", kind: parent.box.several ? "tick" : "toggle", many: true },
-      path: `${parent.path}.Option`,
-      parent,
-    };
-    own.set(parent, found);
+    const box: Box =
+      name === "Options"
+        ? { name, over: page.name, scrolls: true }
+        : { name, kind: parent.box.several ? "tick" : "toggle", many: true };
+    found = { box, path, parent };
+    own.set(path, found);
   }
   return found;
 }
@@ -128,23 +129,27 @@ export function find(tree: Tree, address: string): Entry {
   }
   return found;
 }
+const isOptionName = (name: string | undefined): name is "Option" | "Options" =>
+  name === "Option" || name === "Options";
 function optionAt(tree: Tree, path: string): Entry | undefined {
-  if (!path.endsWith(".Option")) {
+  const last = nameIn(path);
+  if (!isOptionName(last) || !path.includes(".")) {
     return undefined;
   }
   const page = pageOf(tree, path);
   const parent = page && onPage(page).at(around(path));
-  return page && parent?.box.kind === "choice" ? optionIn(page, parent) : undefined;
+  return page && parent?.box.kind === "choice" ? optionIn(page, parent, last) : undefined;
 }
 function* optionFits(tree: Tree, address: string): Generator<Entry> {
   const outer = address.split(".");
-  if (outer.pop() !== "Option") {
+  const last = outer.pop();
+  if (!isOptionName(last)) {
     return;
   }
   for (const page of tree.boxes) {
     for (const parent of onPage(page).those(({ kind }) => kind === "choice")) {
       if (isUnder(parent, outer)) {
-        yield optionIn(page, parent);
+        yield optionIn(page, parent, last);
       }
     }
   }

@@ -99,8 +99,12 @@ function holdBack(cells: readonly Draft[], from: number, around: Cell, most: num
 const isLined = ({ lined, rows, column, box }: Cell): boolean =>
   lined !== undefined || (rows !== undefined && !isOpenChoice(box) && column !== undefined);
 /** What scrolls stays as high as it is, and so does whatever has no words. A table only scrolls to the side. */
-const isStill = ({ scrolls, table, rolls, box, holds, slide }: Cell): boolean =>
-  (scrolls && !table) || rolls !== undefined || !!slide || (isPicture(box.kind) && !holds);
+const isStill = ({ scrolls, table, rolls, box, holds, slide, isListOption }: Cell): boolean =>
+  (scrolls && !table) ||
+  rolls !== undefined ||
+  !!slide ||
+  !!isListOption ||
+  (isPicture(box.kind) && !holds);
 const hasWords = ({ box, rows }: Cell): boolean =>
   speaks(box.kind) || box.words !== undefined || rows?.cells.some(hasWords) === true;
 

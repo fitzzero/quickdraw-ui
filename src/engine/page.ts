@@ -19,11 +19,22 @@ import {
   type Tree,
 } from "#bones/tree";
 import { type Around, aroundIn, holdsIn, isKeeping, OUTSIDE } from "#engine/around";
-import { cellOf, fillsAcross, wholeList } from "#engine/cell";
+import { cellOf, choiceKit, fillsAcross, optionRowsOf, wholeList } from "#engine/cell";
 import { type Draft, keepRoom, letGrow } from "#engine/grow";
-import { hasSomethingToDo, isIn, isList, type Node, nodeAt, read, wayTo } from "#engine/nodes";
+import {
+  asIn,
+  fresh,
+  hasSomethingToDo,
+  insideAs,
+  isIn,
+  isList,
+  type Node,
+  nodeAt,
+  read,
+  wayTo,
+} from "#engine/nodes";
 import { type Column, type Lined, type Table, tableKit } from "#engine/table-kit";
-import type { Full, Sign, Skin } from "#skin/skin";
+import { type Full, type Sign, type Skin, skinWantsOptions } from "#skin/skin";
 
 /** One box in the list. */
 export interface Cell {
@@ -150,6 +161,22 @@ export interface Cell {
   /** It's the repeated `Option` box of an open choice, and belongs to that group. */
   readonly isOption?: boolean | undefined;
   readonly group?: { readonly id: number; readonly cell: Cell } | undefined;
+  /** The addresses by which a look can name this choice. */
+  readonly addresses?: readonly string[] | undefined;
+  /** For a choice whose list we draw ourselves: the number of its `<Choice>.Options` popup box. */
+  readonly optionsAt?: number | undefined;
+  /** For a choice inside a `many` row: the number and listbox id of its `<Choice>.Options` popup on the page. */
+  readonly pageOptionsAt?: number | undefined;
+  readonly pageListboxId?: number | undefined;
+  /** For `<Choice>.Options` and what stands inside it: the number of its choice box on the page, or its path into a `many` row. */
+  readonly choiceAt?: number | undefined;
+  readonly rowChoice?: readonly [number, ...number[]] | undefined;
+  /** It's the `<Choice>.Options` popup list of a choice. */
+  readonly isOptions?: true | undefined;
+  /** It's the `<Choice>.Option` row list (or row) inside `<Choice>.Options`. */
+  readonly isListOption?: true | undefined;
+  /** It's the empty/waiting status text inside `<Choice>.Options`. */
+  readonly isOptionsStatus?: true | undefined;
 }
 /** A box that something on top stands at. In the direction for which there is none, it's in line with the other one. */
 export interface Stand {
@@ -228,7 +255,7 @@ export function prepareFor(
   let count = 0;
   const hasCode = code !== null;
   const book = { tree, skin, paths: pathsOf(tree, skin), next: () => count++, hasCode };
-  return { screen: path, skin, ...listOf(book, box, code ?? undefined, OUTSIDE) };
+  return { screen: path, skin, ...listOf(book, box, code ?? undefined, OUTSIDE, undefined, true) };
 }
 /** Only a skin that names single boxes has to know where they are. */
 const pathsOf = (tree: Tree, { boxes }: Skin): ReadonlyMap<Box, string> =>
@@ -256,26 +283,24 @@ function listOf(
   code: Needed | undefined,
   around: Around,
   as?: readonly string[],
+  isPage = false,
 ): Cells {
-  const { nodes, objects, standing } = read(book.tree, first, code, as);
+  const { nodes, objects, standing } = read(book.tree, first, code, as, (root, all) =>
+    choiceKit().cells?.addAllOptions(book, isPage, root, all, {
+      fresh,
+      skinWantsOptions,
+      asIn,
+      insideAs,
+    }),
+  );
   const cells: Draft[] = [];
   lineUp(book, cells, nodes[0], { ...around, place: 0 });
   const placed = book.hasCode ? numberPlaced(cells) : [];
-  for (const { at, within } of nodes) {
-    const cell = cells[at];
-    if (cell) {
-      cell.within = within?.at ?? -1;
-    }
-  }
+  linkCells(nodes, cells);
   for (const node of standing) {
     stand(cells, node);
-    tellButtons(book, nodes, cells, node, around.depth > 0);
-  }
-  for (const { at, field } of nodes) {
-    const [text, own] = [cells[at], field && cells[field.at]];
-    if (text && own) {
-      text.field = own.at;
-      own.texts = [...(own.texts ?? []), at];
+    if (!node.isOptions) {
+      tellButtons(book, nodes, cells, node, around.depth > 0);
     }
   }
   return {
@@ -288,6 +313,20 @@ function listOf(
     reach: Math.max(...cells.map(({ look, rows }) => Math.max(look.reach ?? 0, rows?.reach ?? 0))),
     hasMistakes: cells.some(({ box, rows }) => rows?.hasMistakes ?? isMistake(box)),
   };
+}
+function linkCells(nodes: readonly Node[], cells: readonly Draft[]): void {
+  for (const node of nodes) {
+    const cell = cells[node.at];
+    if (cell) {
+      cell.within = node.within?.at ?? -1;
+      choiceKit().cells?.linkChoiceCell(node, cell, cells, numbersIn);
+    }
+    const [text, own] = [cell, node.field && cells[node.field.at]];
+    if (text && own) {
+      text.field = own.at;
+      own.texts = [...(own.texts ?? []), node.at];
+    }
+  }
 }
 /**
  * Whatever code gives a place has a number for that. So has all that is on it, but for what scrolls in there. Those numbers
@@ -461,6 +500,21 @@ function lineUpList(
 ): void {
   // A row counts its own boxes, so no number from out here means anything in there.
   const inRow = { ...around, isShared: false, isKept: false, isWide, inkFrom: undefined };
+  if (node.isListOption) {
+    const rows = choiceKit().cells?.listOptionRowsOf(book, node, inRow, cellOf);
+    if (!rows) {
+      return;
+    }
+    const option = rows.cells[0] as Cell;
+    const list = wholeList({ ...cell, size: option.size }, rows, parent, {
+      isWide: true,
+      least: 0,
+      isAlone: false,
+    });
+    list.isListOption = true;
+    cells.push(list);
+    return;
+  }
   const rows = listOf(book, node.box, node.needed, inRow, node.as);
   const least = isHollow(cell) ? 0 : cell.look.padY * 2;
   const list = wholeList(cell, rows, parent, { isWide: around.isWide, least, isAlone });
@@ -496,65 +550,6 @@ function settle(
     tableKit().boxes?.numberColumns(kids.map((one) => cells[one] as Draft));
   }
   letGrow(skin, cell, cells, kids, isTaking);
-}
-/** The repeated `Option` box inside a choice that lies open on the page. */
-function optionRowsOf(book: Book, node: Node, cell: Draft, inner: Around): Cells {
-  const { tree, paths, skin, hasCode } = book;
-  const optionBox: Box = {
-    name: "Option",
-    kind: node.whole.several ? "tick" : "toggle",
-    many: true,
-  };
-  const addresses = [partOf(tree, node.box), node.box].map(
-    (one) => `${paths.get(one) ?? one.name}.Option`,
-  );
-  const path = `${node.needed?.entry.path ?? node.box.name}.Option`;
-  const needed: Needed | undefined = hasCode
-    ? {
-        entry: { box: optionBox, path },
-        box: optionBox,
-        key: "",
-        isOptional: false,
-        isMaybe: false,
-        own: ["says", "on", "onToggle"],
-        states: [],
-        inside: [],
-      }
-    : undefined;
-  const optionNode: Node = {
-    box: optionBox,
-    whole: optionBox,
-    needed,
-    scope: 0,
-    ...{ as: [], always: undefined, isWrong: false, isThere: true },
-    inside: [],
-    over: [],
-    beside: [],
-    at: 0,
-  };
-  const inOption: Around = {
-    ...inner,
-    place: 0,
-    isShared: false,
-    isKept: false,
-    inkFrom: undefined,
-    isAmong: inner.isAmong === "words" ? "words" : undefined,
-  };
-  const option = cellOf(book, optionNode, 0, inOption, undefined, {
-    addresses,
-    group: { id: cell.id, cell },
-  });
-  letGrow(skin, option, [option], [], inOption.isTaking);
-  return {
-    cells: [option],
-    scopes: [{ up: -1, key: "", cell: 0 }],
-    scrollers: [],
-    placed: [],
-    standing: [],
-    hasStanding: false,
-    reach: option.look.reach ?? 0,
-    hasMistakes: false,
-  };
 }
 /** Whether something in a box gets smaller with it: what scrolls, or a box around that. Its own height comes from what is in it. */
 const holdsShrinking = (cell: Draft, { inside }: Node, cells: readonly Draft[]): boolean =>

@@ -227,7 +227,8 @@ export const dinner = dress(Dinner, { ...evening, boxes: { Dish: { round: 16 } }
 - **`low`** is for what holds others inside of a low row, where there's little room.
 - **`inOver`** is for what is inside of something that lies on top.
 - **`over`** is for what lies on top: a dialog, a menu, a note.
-- **`boxes`** is for a single box, by its name. When two boxes have the same one, say a bit more: `"Dinner.Dish"`. For an [open choice](drawing.md#choosing) such as `Size`, `"Size"` dresses the group or track around the answers, and `"Size.Option"` dresses each answer—as a bar of buttons when it gives them a box (`fill`, `pad`, `round`, `line`, `middle` or `on`), or else with its circle or tick.
+- **`options`** is for the list of options that opens at a [choice that takes search](drawing.md#choosing). When a look says `options` (or `"Size.Options"` or `"Size.Option"` in `boxes`), a plain closed `choice` on a computer opens that list as well, in place of the browser's own; on a phone, the browser's own stays.
+- **`boxes`** is for a single box, by its name. When two boxes have the same one, say a bit more: `"Dinner.Dish"`. For an [open choice](drawing.md#choosing) such as `Size`, `"Size"` dresses the group or track around the answers, and `"Size.Option"` dresses each answer—as a bar of buttons when it gives them a box (`fill`, `pad`, `round`, `line`, `middle` or `on`), or else with its circle or tick. For a choice whose list opens on a press, `"Who.Options"` dresses that list and `"Who.Option"` each row in it.
 - **`dark`** is [what is special at night](#by-day-and-by-night).
 
 Where several of them fit a box, the one further down in this list counts, word by word. Three things are easy to miss:

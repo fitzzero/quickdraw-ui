@@ -1,7 +1,7 @@
 // The colors of a page as CSS, in two style sheets: what a browser always draws by itself, such as a cursor, and all others. While the
 // engine draws, the second one is off. Sizes and places are in css.ts, so nothing moves when it comes or goes.
 import { aboutTaking } from "#bones/takes";
-import { type Box, isUsed, looksLikeField } from "#bones/tree";
+import { type Box, isSearchChoice, isUsed, looksLikeField } from "#bones/tree";
 import { hasInk } from "#engine/around";
 import {
   canBePressed,
@@ -72,6 +72,16 @@ function handsOf(cell: Cell, hint: Color): string {
   const bar = [`scrollbar-color:${css(look.edge)} transparent`];
   if (box.scrolls && holds) {
     return rule(`.b${id}>.v`, bar);
+  }
+  if (isSearchChoice(box) && !holds) {
+    const me = `.b${id}`;
+    const off = `${me}${offOf(cell)}`;
+    return (
+      rule(`${me} input:focus`, [`color:${css(look.ink)}`, "text-shadow:none"]) +
+      (hasOffInk(cell)
+        ? rule(`${off} input:focus,${off} input:focus::placeholder`, [`color:${css(look.off.ink)}`])
+        : "")
+    );
   }
   if (box.kind !== "field" || holds) {
     return "";

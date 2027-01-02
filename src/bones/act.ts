@@ -368,11 +368,14 @@ function statesFor(tree: Tree, box: Box, parts: Parts): Facts["as"] {
 }
 const orderFacts = (next: Box, said: Changed): Changed => {
   // It's one of the two. The one that was said now counts. And nothing stands in a slider, so it's never a row.
-  const row = said.table || said.column || next.kind === "slider" ? said.row : next.row;
+  const isSearch =
+    next.kind === "choice" &&
+    (said.takes === "search" || (next.takes === "search" && !said.row && !said.column));
+  const row = said.table || said.column || next.kind === "slider" || isSearch ? said.row : next.row;
   return {
     row,
     wraps: row ? next.wraps : said.wraps,
-    column: next.kind === "choice" && !said.row ? next.column : said.column,
+    column: next.kind === "choice" && !said.row && !isSearch ? next.column : said.column,
     table: canBeTable(next) && !said.row ? next.table : said.table,
   };
 };
@@ -381,7 +384,11 @@ const ofKind = (next: Box, said: Changed): Changed => ({
   on: canBeOn(next) ? next.on : said.on,
   disabled: canBeOff(next) ? next.disabled : said.disabled,
   lines: canHaveLines(next) ? next.lines : said.lines,
-  takes: canTake(next) ? next.takes : said.takes,
+  takes:
+    canTake(next) ||
+    (next.kind === "choice" && next.takes === "search" && !said.row && !said.column)
+      ? next.takes
+      : said.takes,
   for: canBeFor(next) ? next.for : said.for,
   several: next.kind === "choice" ? next.several : said.several,
 });

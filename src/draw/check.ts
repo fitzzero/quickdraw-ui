@@ -20,14 +20,14 @@ type Paths<B> =
           | (Broken<In[N]> extends true ? never : `${Text<N>}.${Paths<In[N]>}`);
       }[keyof In]
     : never;
-/** The implicit `.Option` addresses of choices in a box, for looks. */
+/** The implicit `.Option` and `.Options` addresses of choices in a box, for looks. */
 type OptionPaths<B> =
   B extends Drawn<unknown, unknown, infer In>
     ? {
         [N in keyof In]: Broken<In[N]> extends true
           ? never
           : In[N] extends Drawn<"choice">
-            ? `${Text<N>}.Option`
+            ? `${Text<N>}.Option` | `${Text<N>}.Options`
             : `${Text<N>}.${OptionPaths<In[N]>}`;
       }[keyof In]
     : never;

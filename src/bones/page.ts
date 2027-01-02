@@ -14,6 +14,7 @@ const WORDS = `One line is one box.
              on: a switch or tick that is on, or the button or link of the page one is on, such as a tab.
              disabled: a button, link, field, choice, switch, tick or slider that is there but can't be used
              choice: one out of a list, which the app gives. Size: choice "Choose a size".
+             With takes search, one types to filter a long list: Who: choice "A name", takes search (and with several, chips: Guests: choice "Names", takes search, several).
              With row or column, all of them lie open on the page: Size: choice "S", "M", "L", row.
              With several, one can take any number of them: Extras: choice "Bag", "Tag", several
              tick: a small box to check, such as Packed: tick "Packed", on

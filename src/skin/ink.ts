@@ -75,6 +75,7 @@ function sideOf({ own = {}, ...shades }: Shades): Side {
     placed: { fill: NONE, ...own.placed },
     inOver: { ...drawn, ...own.inOver },
     over: top,
+    ...(own.options !== undefined && { options: own.options }),
   };
 }
 /** The bones in this ink, or another skin. All sizes stay, and whatever a skin says about single boxes and about words that stand out. */
