@@ -96,11 +96,12 @@ function inFront(
     size: { x: 0, y: 0, ...size },
   };
 }
-/** Whether a pull can take this one. One without room beside its part is only words, and from the side a pull turns the board. */
+/** Whether a pull can take this one. One without room beside its part is only words, one that lies on top isn't put into a page, and from the side a pull turns the board. */
 export const canBring = (
   { canDraw, camera }: Surface,
   look: Picture | undefined,
-): look is Picture & { readonly rect: Rect } => look?.rect !== undefined && canDraw && !camera;
+): look is Picture & { readonly rect: Rect } =>
+  look?.rect !== undefined && look.box.over === undefined && canDraw && !camera;
 /** Nothing comes back when the hand isn't on one. */
 export function bring({ look, target, at, reach }: Press, surface: Surface): Act | undefined {
   if (target || !canBring(surface, look)) {

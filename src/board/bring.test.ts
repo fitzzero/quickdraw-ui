@@ -370,6 +370,9 @@ Form: 300 wide
   Label: text, for Email
   Email: field
   Bad: text, for Email, only in wrong
+Popup: 240 x 500, over Rail.Go
+  Open: button, only in signed in
+  Sign in: button, only in signed out
 `).boxes;
 /** Lets go of it there, and looks at all that has to be so after that, whatever page it is. */
 function bringThere(tree: Tree, laid: Laid, taken: Taken, hand: Point): Reading | undefined {
@@ -392,9 +395,25 @@ function bringThere(tree: Tree, laid: Laid, taken: Taken, hand: Point): Reading 
   }
   return reading;
 }
+it("never lands a part that lies on top, also at the side of a page", () => {
+  const tree = read(`${ROW}Popup: 240 x 500, over Page.Main.Hello
+  Open: button, only in signed in
+  Sign in: button, only in signed out
+`);
+  const laid = layPage(tree, "Page", MEANS);
+  const taken = { part: "Popup", as: "signed out" } as const;
+  for (const [at, x, y] of [
+    [[20, 200], -100, 40],
+    [[6, 30], 6, 30],
+    [[400, 200], 280, 50],
+  ] as const) {
+    const rect = { x, y, wide: 240, high: 500 };
+    expect(bringTo(laid, taken, { at, rect, slack: 9 })).toBeUndefined();
+  }
+});
 it("goes anywhere on any page, and there one sees what hung on the hand", () => {
-  let count = 0;
-  for (let seed = 1; seed <= 150; seed++) {
+  let [count, overCount] = [0, 0];
+  for (let seed = 1; seed <= 200; seed++) {
     const dice = new Dice(seed);
     const any = seed % 3 === 0 ? randomTable(seed) : anyTree(dice, seed);
     const tree = { ...any, boxes: [...any.boxes, ...MORE] };
@@ -403,9 +422,15 @@ it("goes anywhere on any page, and there one sees what hung on the hand", () => 
     const laid = layPage(tree, dice.pick(tree.boxes).name, MEANS);
     const { wide, high } = rectOf(laid.part, 0);
     const hand: Point = [dice.below(Math.max(1, wide)), dice.below(Math.max(1, high))];
-    count += bringThere(tree, laid, taken, hand) ? 1 : 0;
+    const reading = bringThere(tree, laid, taken, hand);
+    if (part === "Popup") {
+      expect(reading).toBeUndefined();
+      overCount += 1;
+    } else if (reading) {
+      count += 1;
+    }
   }
-  expect(count).toBeGreaterThan(60);
+  expect([count > 60, overCount > 15]).toEqual([true, true]);
 });
 /** Whatever shows a part of the board on one of its pages, and is to be seen there. */
 function* usesOn(tree: Tree): Generator<readonly [path: string, part: string, laid: Laid]> {

@@ -7,11 +7,13 @@ import { holds, type Point, type Rect, spanOf } from "#board/rect";
 import { shelvesFor } from "#board/shelf";
 import { lookAt, type Pane, rectOnPane } from "#board/view";
 import { isForPages } from "#bones/tree";
-import { lyingOn } from "#web/board/lying";
+import { canBring } from "#web/board/bring";
+import { lyingOn, rectOn } from "#web/board/lying";
 import { markLibrary } from "#web/board/mark-library";
 import { Picture } from "#web/board/picture";
-import { rectOn, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
+
+type Sheet = Picture["of"];
 
 /** A part with its looks. With only one, there is nothing to see that the part doesn't show itself. */
 interface Shelf {
@@ -41,6 +43,14 @@ export class Library {
   private was: readonly unknown[] = [];
   /** So many were laid out so far. */
   private count = 0;
+  /** What `at()` just found and where in the window that was, until `hover()` sees it. */
+  private from: { readonly picture: Picture; readonly at: Point } | undefined;
+  /** Where in the window the resting mouse was when `hovered` came from a look beside its part. */
+  private mouse: Point | undefined;
+  /** Whether `hovered` came from the words beside a crowded part's name. */
+  private wasWords = false;
+  /** Whether `hovered` could be pulled into a page the last time hints refreshed. */
+  private couldBring = false;
 
   constructor(surface: Surface) {
     this.surface = surface;
@@ -55,7 +65,9 @@ export class Library {
     const isNew = this.find();
     const near = [...this.shelves.values()].filter((shelf) => this.isNear(shelf));
     const isLeft = this.lay(near, isNew, performance.now() + BUDGET);
-    return this.bring(near, passed) || isLeft;
+    const isComing = this.bring(near, passed);
+    this.rehover(isLeft);
+    return isComing || isLeft;
   }
   /** The same for a board on paper: all of them are there at once. */
   goTo(paper: Surface): void {
@@ -190,20 +202,55 @@ export class Library {
     const [alone, together] = [lookAt(pane, own).zoom, lookAt(pane, all).zoom];
     return together < Math.min(alone, NEAR) ? own : all;
   }
-  /** The one at this point of the board. */
-  at(point: Point): Picture | undefined {
+  private findAt(point: Point): Picture | undefined {
     return this.all.find(({ rect }) => rect && holds(rect, point));
   }
+  /** The one at this point of the board. */
+  at(point: Point): Picture | undefined {
+    const found = this.findAt(point);
+    this.from = found && { picture: found, at: this.surface.seen(point) };
+    return found;
+  }
   hover(picture: Picture | undefined): void {
-    const { hovered, surface } = this;
+    this.mouse = picture && this.from?.picture === picture ? this.from.at : undefined;
+    this.from = undefined;
+    this.wasWords = picture !== undefined && picture.rect === undefined;
+    this.setHovered(picture);
+  }
+  private setHovered(picture: Picture | undefined): void {
+    const { hovered, surface, couldBring } = this;
+    const canPull = canBring(surface, picture);
     if (picture !== hovered) {
       this.hovered = picture;
       surface.ears.wake();
     }
-    if (!picture !== !hovered) {
+    if (!picture !== !hovered || canPull !== couldBring) {
+      this.couldBring = canPull;
       // The line below the tools says what one can do with it.
       surface.ears.refresh();
     }
+  }
+  /** Re-checks what lies under a resting mouse after a drawing or view change. */
+  private rehover(isLeft: boolean): void {
+    const { hovered, surface } = this;
+    if (!hovered) {
+      return;
+    }
+    if (isLeft && this.shelves.get(hovered.name)?.all.some(({ isLaid }) => !isLaid)) {
+      return;
+    }
+    const isSelecting = !surface.act && !surface.isAdding && surface.tools.now.does === "select";
+    const next = isSelecting
+      ? this.wasWords
+        ? this.next(hovered)
+        : this.mouse && !surface.camera
+          ? this.findAt(surface.pointAt(this.mouse))
+          : this.all.find((one) => one === hovered)
+      : undefined;
+    if (!next) {
+      [this.mouse, this.wasWords] = [undefined, false];
+    }
+    this.setHovered(next);
   }
   /**
    * Shows this one in the large one, where one can draw in it. That's one's own view, so nobody else sees it. What lies on

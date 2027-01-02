@@ -50,11 +50,13 @@ function see(surface: Surface): void {
     // One more picture.
   }
 }
-const lookOf = (surface: Surface, says: string): Picture =>
-  surface.library?.all.find(({ look }) => look.says === says) as Picture;
+const lookOf = (surface: Surface, says: string, name?: string): Picture =>
+  surface.library?.all.find(
+    (one) => one.look.says === says && (name === undefined || one.name === name),
+  ) as Picture;
 /** Goes down in the middle of this look. */
-function take(surface: Surface, says: string, reach = MOUSE): Act | undefined {
-  const look = lookOf(surface, says);
+function take(surface: Surface, says: string, reach = MOUSE, name?: string): Act | undefined {
+  const look = lookOf(surface, says, name);
   const { x, y, wide, high } = look.rect ?? { x: 0, y: 0, wide: 0, high: 0 };
   const at = surface.seen([x + wide / 2, y + high / 2]);
   return bring({ at, reach, tool: surface.tools.now, target: undefined, look, edges: [] }, surface);
@@ -138,6 +140,23 @@ it("says what a press and a pull do with a look, and no more than that", () => {
   // Without room beside the part, one presses the words above it, and a pull there takes the part itself.
   look.put(undefined, 1);
   expect(says()).toBe("Click shows it in the part");
+});
+it("offers no pull for a part that lies on top, and lets no hand take it", () => {
+  const popup = `Popup: 240 x 500, over Welcome.Main.Hello
+  Open: button, only in signed in
+  Sign in: button, only in signed out
+`;
+  const [ada] = together(popup);
+  const says = (): string => hintsOf(ada).flat().join(" ");
+  const refresh = vi.spyOn(ada.ears, "refresh");
+  ada.library?.hover(lookOf(ada, "signed out", "Side"));
+  expect(says()).toBe("Click shows it in the part Pull puts it into a page");
+  refresh.mockClear();
+  // Moving straight onto a look of an over-part updates the hint even though a look stays hovered.
+  ada.library?.hover(lookOf(ada, "signed out", "Popup"));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(says()).toBe("Click shows it in the part");
+  expect(take(ada, "signed out", MOUSE, "Popup")).toBeUndefined();
 });
 it("lands where somebody lets go, also before the board has tried all places there", () => {
   const [ada] = together();
