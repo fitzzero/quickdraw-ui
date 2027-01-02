@@ -94,10 +94,45 @@ Other: screen
   expect(looksIn(tree, "Home.Mail")).toEqual({ "": "" });
 });
 
+it("keeps switches with states of their own out of wrong in the usual look", () => {
+  const tree = read(`Page: screen
+  Direct: switch "Direct"
+    Direct label: text "Direct label"
+    Direct wait: text "Direct saving", only in loading
+    Direct slow: text "Direct slow", only in loading, only in slow
+  Direct mistake: text "Direct is wrong", for Direct, only in wrong
+  Shared: same as Toggle
+  Shared mistake: text "Shared is wrong", for Shared, only in wrong
+Toggle: switch "Toggle"
+  Toggle label: text "Toggle label"
+  Toggle wait: text "Toggle saving", only in loading
+  Toggle slow: text "Toggle slow", only in loading, only in slow
+`);
+  const looks = looksIn(tree, "Page");
+  expect(looks[""]).not.toContain("Direct is wrong");
+  expect(looks[""]).not.toContain("Shared is wrong");
+  expect(looks.loading).toContain("Direct saving");
+  expect(looks.loading).toContain("Toggle saving");
+  expect(looks["loading, slow"]).toContain("Direct slow");
+  expect(looks["loading, slow"]).toContain("Toggle slow");
+  expect(looks.wrong).toContain("Direct is wrong");
+  expect(looks.wrong).toContain("Shared is wrong");
+  const usual = statesAsText({ app: tree }, "Page").find(({ says }) => says === "as usual")?.text;
+  expect(usual).not.toContain("Direct is wrong");
+  expect(usual).not.toContain("Shared is wrong");
+});
+
 const PARTS = `Mail: field, takes email
 Size: choice "S", "M", row
 Loud: slider
 Agree: switch
+Busy: switch
+  Label: text "Busy"
+  Wait: text "Saving", only in loading
+  Slow: text "Still saving", only in loading, only in slow
+Waiter: switch
+  Wait: text "Saving", only in loading
+  Slow: text "Still saving", only in loading, only in slow
 `;
 /** Any drawing with six more fields, each with what is wrong with it. They repeat a part, or they are the same field themselves. */
 function twinsOf(seed: number): readonly [parts: Tree, fields: Tree] {
@@ -110,7 +145,7 @@ function twinsOf(seed: number): readonly [parts: Tree, fields: Tree] {
   const places = entries(bare).filter(({ path, box, parent }) => {
     const top = entryAt(bare, path.split(".", 1)[0] ?? "")?.box;
     const isAgain = box.same !== undefined || parent?.box.same !== undefined;
-    return !isAgain && !isPart(top?.kind) && !own.has(path);
+    return !isAgain && !isPart(top?.kind) && !own.has(top?.name ?? "");
   });
   const added = Array.from({ length: 6 }, (_, k) => {
     return { name: `Twin ${k}`, into: dice.pick(places).path, part: dice.pick(parts) };
@@ -172,6 +207,9 @@ it("shows the same for a field that is a part as for the same field without one,
         });
         const [first, second] = shown.map(({ inLab, trial }) => [inLab, wrongOn(trial.filled())]);
         expect(first, where).toEqual(second);
+        if (at === 0) {
+          expect(first?.[0], where).toEqual([]);
+        }
         count.looks += 1;
         count.wrong += Math.min(1, first?.[0]?.length ?? 0);
         count.presses += pressAll(
@@ -187,14 +225,25 @@ it("shows the same for a field that is a part as for the same field without one,
   expect(count.wrong).toBeGreaterThan(80);
   expect(count.presses).toBeGreaterThan(400);
 });
-/** Chooses "wrong" wherever one can, in each of them, and says how often. */
+/** Chooses "wrong" and any own states of the same field wherever one can, and says how often. */
 function pressAll(trials: readonly Trial[], where: string): number {
   const looksNow = (trial: Trial): readonly unknown[] =>
     trial.looks.map(({ name, all }) => [name, ...all.map(({ says, isOn }) => [says, isOn])]);
   const [first, second] = trials as readonly [Trial, Trial];
-  const all = first.looks.flatMap(({ all: some }, k) =>
-    some.flatMap(({ says }, n) => (says === "wrong" ? [[k, n] as const] : [])),
+  const wrongNames = new Set(
+    first.looks.flatMap(({ name, all }) =>
+      all.some(({ says }) => says === "wrong") ? [name] : [],
+    ),
   );
+  const wrong = first.looks.flatMap(({ all }, k) =>
+    all.flatMap(({ says }, n) => (says === "wrong" ? [[k, n] as const] : [])),
+  );
+  const own = first.looks.flatMap(({ name, all }, k) =>
+    wrongNames.has(name)
+      ? all.flatMap(({ says }, n) => (says === "wrong" ? [] : [[k, n] as const]))
+      : [],
+  );
+  const all = [...wrong, ...own];
   for (const [k, n] of all) {
     for (const trial of trials) {
       trial.looks[k]?.all[n]?.choose();

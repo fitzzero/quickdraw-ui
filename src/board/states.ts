@@ -94,6 +94,8 @@ export const isSeenWrong = (
 ): boolean =>
   asIn(boxAt(tree, path), as).includes(WRONG) || statesNow(tree, states, path).includes(WRONG);
 
+/** What is really drawn in there, without the empty boxes that stand for a field's mistake. */
+const drawnIn = (all: readonly Box[]): readonly Box[] => all.filter(({ name }) => name !== "");
 /** What takes room in there, and doesn't lie on top. */
 const solidIn = (all: readonly Box[]): readonly Box[] =>
   all.filter(({ over }) => over === undefined);
@@ -119,7 +121,7 @@ const isMessage = ({ kind, inside }: Box): boolean =>
  * 5. A single one is an addition, such as "That name is taken" in a form. That waits until somebody presses its word.
  */
 function usualIn(all: readonly Box[]): string | undefined {
-  const solid = solidIn(all);
+  const solid = solidIn(drawnIn(all));
   const [rows, states] = [solid.filter(isRow), statesIn(solid)];
   if (states.includes(FIRST)) {
     return FIRST;
