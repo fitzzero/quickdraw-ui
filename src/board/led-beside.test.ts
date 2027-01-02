@@ -112,6 +112,18 @@ it.each<[what: string, text: string, path: string, show: readonly string[]]>([
     "Home.Card",
     [],
   ],
+  [
+    "a phone page repeats the part and would lead to another phone page once its desk page shows it",
+    `${page("Shop")}${page("Home")}${page("Home phone", "  Card: same as Shop.Card\n")}${page("Pay")}${page("Cart", "")}${page("Cart phone", "")}\nShop.More -> Cart\n`,
+    "Shop.Card",
+    ["Pay.Card"],
+  ],
+  [
+    "a lent box brings an arrow that lands inside a card on top by name alone",
+    `${page("Chats", `  Top: over Chats, right\n${CARD.replace(/^/gm, "  ").trimEnd()}\n`)}${page("Pay", `  Top: over Pay, right\n${CARD.replace(/^/gm, "  ").trimEnd()}\n  Lent: same as Shop.Top.Card\n`)}${page("Shop", `  Top: over Shop, right\n${CARD.replace(/^/gm, "  ").trimEnd()}\n`)}\nShop.Top.Card.Who -> Shop.Top.Card.More: marks\nShop.Top.Card.Who -> Pay.Lent: opens\n`,
+    "Chats.Top.Card",
+    [],
+  ],
 ])("leaves a box as it is when %s", (_, text, path, show) => {
   const { all, others } = shown(read(text), path);
   expect(others).toEqual([]);
@@ -197,6 +209,30 @@ Part
 Home 2.Hint.Head -> Part.Column: does 1
 `,
     "Home.Hint.Box",
+  ],
+  [
+    2597,
+    `Chats: screen
+  Top: over Chats, right
+    Card: row
+      Who: text "Ada"
+      More: button
+Pay: screen
+  Top: over Pay, right
+    Card: row
+      Who: text "Ada"
+      More: button
+  Lent: same as Shop.Top.Card
+Shop: screen
+  Top: over Shop, right
+    Card: row
+      Who: text "Ada"
+      More: button
+
+Shop.Top.Card.Who -> Shop.Top.Card.More: marks
+Shop.Top.Card.Who -> Pay.Lent: opens
+`,
+    "Chats.Top.Card",
   ],
 ])("lets every press lead where it led before, in what is left of drawing %i", (_, text, path) => {
   expect(shown(read(text), path).others).toEqual([]);

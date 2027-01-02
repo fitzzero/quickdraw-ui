@@ -1,9 +1,10 @@
 // Several boxes are about to show one part. Whether every press beside them still leads to the same then, and every one that leads from one
 // of them to another. Once a page shows the part, it means its own one, and everybody else goes to the first page that shows it.
 import type { Pages } from "#board/led-alike";
-import { around, entryAt, find, isIn } from "#bones/address";
+import { around, entryAt, find, isIn, writtenAt } from "#bones/address";
 import { type Lead, leadOn } from "#bones/leads";
-import { type Arrow, isForPages, isPart, type Tree } from "#bones/tree";
+import { isPair } from "#bones/names";
+import { type Arrow, type Box, isForPages, isPart, type Tree } from "#bones/tree";
 
 /** What a box shows, one through the other. A press on it follows the arrows of all of them. */
 export function shownBy(tree: Tree, path: string): readonly string[] {
@@ -74,10 +75,11 @@ class Copies {
     // An arrow from a whole page is no press.
     for (const arrow of tree.arrows.filter(({ from }) => !this.isScreen(from))) {
       const goal = this.of(arrow.to);
-      if (goal !== undefined) {
-        this.look(arrow, goal);
-      } else if (this.at(arrow.from) === part) {
+      if (goal === undefined) {
         this.lookLater(arrow);
+        this.lookByName(arrow);
+      } else {
+        this.look(arrow, goal);
       }
     }
     this.tellApart();
@@ -147,15 +149,44 @@ class Copies {
     const all = [[goal], [this.at(from) ?? this.part], this.among([page]), this.among(before)];
     return all.find((some) => some.some((one) => one !== this.part)) ?? [];
   }
-  /** The part leads to something else on a page that shows it only then. From then on, each page means its own one of that name. */
+  /** The part leads to something else on a page that shows it only then, or beside a phone page that shows it already. */
   private lookLater(arrow: Arrow): void {
+    if (this.at(arrow.from) !== this.part) {
+      return;
+    }
     const { tree, then } = this.known;
     const [goal = ""] = arrow.to.split(".");
-    if (arrow.to !== goal && then.has(goal) && !this.isOn(goal, this.part)) {
-      const isOther = (page: string): boolean =>
-        leadOn(tree, page, arrow).page !==
-        leadOn(tree, page, arrow, ({ name }) => then.has(name)).page;
-      this.leave(this.screensWith(this.part).some(isOther) ? this.among([goal]) : []);
+    for (const page of this.screensWith(this.part)) {
+      const was = isIn(arrow.from, page)
+        ? ({ name }: Box): boolean => this.isOn(name, this.part)
+        : undefined;
+      const now = leadOn(tree, page, arrow, was);
+      const next = leadOn(tree, page, arrow, ({ name }) => then.has(name));
+      if (now.page !== next.page || writtenAt(tree, now.path) !== writtenAt(tree, next.path)) {
+        const isOwn = next.page === page && arrow.to !== goal && !this.isOn(goal, this.part);
+        const desks = this.places.filter((one) => isPair(one, page) && !this.isOn(one, this.part));
+        this.leave(this.among(isOwn ? [goal] : desks));
+      }
+    }
+  }
+  /** An arrow brought onto a page can land inside one of them by name alone, where the box is held in a top or a part. */
+  private lookByName(arrow: Arrow): void {
+    if (!arrow.to.includes(".")) {
+      return;
+    }
+    const { tree, then } = this.known;
+    const fromPart = this.at(arrow.from) !== undefined;
+    const isNext = fromPart ? ({ name }: Box): boolean => then.has(name) : undefined;
+    const screens = fromPart
+      ? this.places.filter((page) => then.has(page) && this.isScreen(page))
+      : this.screensWith(arrow.from).filter((page) => !isIn(arrow.from, page));
+    for (const page of screens) {
+      const lead = leadOn(tree, page, arrow, isNext);
+      const there = this.of(lead.path);
+      this.isMeant ||= there !== undefined;
+      if (there !== undefined && lead.path !== there && this.isHeld(there)) {
+        this.leave([there]);
+      }
     }
   }
   /**
