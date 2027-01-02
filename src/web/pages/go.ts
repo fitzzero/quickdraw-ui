@@ -37,90 +37,89 @@ const listener =
   };
 /** Whoever waits longer than this for the next page wonders. */
 const LATE = 1000;
-interface Arrivals {
-  /** Shows the page of this address as soon as its code is there. Only the last address counts. */
-  readonly arrive: (href: string, coming?: Coming) => Promise<void>;
-  /** They stay on the page that is there. */
-  readonly stay: () => void;
-  /** Loads for real wherever somebody is, or goes from now on. */
-  readonly reload: () => void;
-  /** Whether somebody has gone anywhere yet. */
-  readonly hasBegun: () => boolean;
-  readonly end: () => void;
-}
+type Arrivals = readonly [
+  arrive: (href: string, coming?: Coming) => Promise<void>,
+  stay: () => void,
+  reload: () => void,
+  hasBegun: () => boolean,
+  end: () => void,
+];
 const isThenable = (value: unknown): value is Promise<unknown> =>
   typeof value === "object" && value !== null && "then" in value;
 function arrivals(find: Find, lost: Way<Entry>, turns: Turns): Arrivals {
-  const { around, hasBegun, prepare, open } = turns;
+  const { around, entries, hasBegun, prepare, open } = turns;
   let turn = 0;
   let onWay: readonly [href: string, coming?: Coming] | undefined;
   let isOld = false;
-  const wishFor = (href: string, coming: Coming = "is there"): Wish => {
+  const wishFor = (address: URL, coming: Coming = "is there"): Wish => {
     const own = ++turn;
-    onWay = [href, coming];
+    onWay = [address.href, coming];
     around.wait();
-    const { pathname, search } = new URL(href);
     const isWanted = (): boolean => own === turn;
     const waits = (is: boolean): void => {
       if (isWanted()) {
         onWay = is ? onWay : undefined;
-        around.wait(is ? inSite(pathname) + search : undefined);
+        around.wait(is ? inSite(address.pathname) + address.search : undefined);
       }
     };
-    return { href, coming, isWanted, waits };
+    return { href: address.href, coming, isWanted, waits };
   };
-  const arrive: Arrivals["arrive"] = async (href, coming) => {
-    const wish = wishFor(href, coming);
+  const arrive: Arrivals[0] = async (href, coming) => {
+    const address = new URL(href);
+    const wish = wishFor(address, coming);
     const late = setTimeout(wish.waits, LATE, true);
     try {
-      const address = new URL(href);
+      if (isOld) {
+        await load(wish);
+        return;
+      }
       const next = find(address) ?? lost;
       const isFirst = !hasBegun();
-      const code = isOld ? load(wish) : codeOf(next.entry);
+      const code = codeOf(next.entry);
       // Without a promise in between, the next page is there before a press is over.
       const page: Loose | undefined = "then" in code ? await codeFor(wish, code, isFirst) : code;
       if (page && wish.isWanted()) {
         const skin = prepare(next, page, address);
-        if (isThenable(skin)) {
-          const ready = await codeFor(
-            wish,
-            skin.then(() => page),
-            isFirst,
-          );
-          if (!ready) {
-            return;
-          }
+        const ready = isThenable(skin)
+          ? await codeFor(
+              wish,
+              skin.then(() => page),
+              isFirst,
+            )
+          : page;
+        if (ready && wish.isWanted()) {
+          onWay = undefined;
+          open(next, ready, address, wish.coming);
         }
-      }
-      if (page && wish.isWanted()) {
-        onWay = undefined;
-        open(next, page, address, wish.coming);
       }
     } catch (error) {
       wish.waits(false);
+      if (wish.isWanted() && hasBegun()) {
+        entries.restore();
+      }
       throw error;
     } finally {
       clearTimeout(late);
     }
   };
   const anew = (): void => void arrive(...(onWay ?? [location.href]));
-  return {
+  return [
     arrive,
-    stay: () => {
-      wishFor(location.href).waits(false);
+    () => {
+      wishFor(new URL(location.href)).waits(false);
       if (isOld) {
         anew();
       }
     },
-    reload: () => {
+    () => {
       isOld = true;
       anew();
     },
-    hasBegun: () => turn > 0,
-    end: () => {
+    () => turn > 0,
+    () => {
       turn += 1;
     },
-  };
+  ];
 }
 
 export interface Device {
@@ -132,26 +131,16 @@ function listenStorage(on: On, keeps: KeepsMap | undefined, device: Device, arou
   if (!keeps) {
     return;
   }
-  const keys = new Set(
-    Object.entries(keeps)
-      .filter(([, allowed]) => allowed !== undefined)
-      .map(([name]) => keyFor(device.scope, name)),
-  );
+  const names = Object.entries(keeps).flatMap(([name, allowed]) => (allowed ? [name] : []));
+  const keys = new Set(names.map((name) => keyFor(device.scope, name)));
   on(window, "storage", (raw) => {
-    const event = raw as StorageEvent;
-    if (event.storageArea && event.storageArea !== storageNow()) {
+    const { key, storageArea } = raw as StorageEvent;
+    if ((storageArea && storageArea !== storageNow()) || (key !== null && !keys.has(key))) {
       return;
     }
-    if (event.key !== null && !keys.has(event.key)) {
-      return;
-    }
-    const kept = keptFromStorage(keeps, device.scope);
-    const now = around.now();
+    const [kept, now] = [keptFromStorage(keeps, device.scope), around.now()];
     const diff: Record<string, unknown> = {};
-    for (const [name, allowed] of Object.entries(keeps)) {
-      if (!allowed) {
-        continue;
-      }
+    for (const name of names) {
       const next = name in kept ? kept[name] : device.initial[name];
       if (!Object.is(now[name], next)) {
         diff[name] = next;
@@ -176,8 +165,7 @@ export function goIn(
   const find: Find = (address) => ways.find((way) => wordsIn(way, address));
   const turns = turnsIn(root, options, shared, device.initial, how, on);
   const { around, entries, stage } = turns;
-  const arriving = arrivals(find, wayOf("", options.nowhere), turns);
-  const { arrive } = arriving;
+  const [arrive, stay, reload, hasBegun, end] = arrivals(find, wayOf("", options.nowhere), turns);
   let stop: ReturnType<NonNullable<Options["follow"]>>;
   const share: Setter<Values> = (change) => {
     around.share(change);
@@ -195,7 +183,8 @@ export function goIn(
   listenStorage(on, options.keeps, device, around);
   on(window, "popstate", () => {
     if (entries.isBack()) {
-      arriving.stay();
+      stay();
+      entries.changed();
     } else if (entries.isOurs() || find(location)) {
       void arrive(location.href);
     } else {
@@ -215,18 +204,16 @@ export function goIn(
         pressesIn(root, on, find, (link) => go(link.href, "goes", link), entries.write),
       );
       stop = safely(() => options.follow?.(share));
-      return arriving.hasBegun()
-        ? first
-        : Promise.race([first, arrive(location.href).then(() => first)]);
+      return hasBegun() ? first : Promise.race([first, arrive(location.href).then(() => first)]);
     },
     share,
     go,
     wear: stage.wear,
     back: entries.back,
-    reload: arriving.reload,
+    reload,
     close: () => {
       over.abort();
-      arriving.end();
+      end();
       safely(() => stop?.());
       turns.close();
     },

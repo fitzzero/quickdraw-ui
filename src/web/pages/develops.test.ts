@@ -4,6 +4,7 @@ import { drawing, fill, screen, text } from "@fitzzero/quickdraw-ui/draw";
 import type { Setter } from "#engine/screen";
 import type { Values } from "#web/pages/address";
 import type { Develops, Entry } from "#web/pages/develops";
+import { PATIENCE } from "#web/pages/code-of";
 import type { Loose, Visit } from "#web/pages/visit";
 
 const Drawing = drawing({ Page: screen({ Says: text("Hello").example }) });
@@ -327,4 +328,48 @@ it("re-imports a lazy look when a file is saved, rolls back a broken look, and m
   await expect(takeIn()).rejects.toThrow("no `export default`");
   expect(lookCodeOf(loadLook)).toBe(night);
   expect(codeOf(home)).toBeDefined();
+});
+it("times out hung page and look imports in dev mode and allows a fresh retry", async () => {
+  vi.useFakeTimers();
+  const unheard = vi.fn();
+  process.on("unhandledRejection", unheard);
+  try {
+    const { codeOf } = await load({});
+    const { lookCodeOf } = await import("#web/pages/develops");
+    let hangPage = true;
+    let pageCalls = 0;
+    const pageEntry: Entry = () => {
+      pageCalls += 1;
+      return hangPage
+        ? new Promise(() => {})
+        : Promise.resolve({ default: { tab: "Late", show: () => says("Late") } });
+    };
+    const pendingPage = codeOf(pageEntry);
+    const pageError = Promise.resolve(pendingPage).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(PATIENCE);
+    expect(String(await pageError)).toContain("Importing a module script timed out.");
+    hangPage = false;
+    const loadedPage = await codeOf(pageEntry);
+    expect(loadedPage.tab).toBe("Late");
+    expect(pageCalls).toBe(2);
+
+    let hangLook = true;
+    let lookCalls = 0;
+    const fakeLook = { kind: "look" };
+    const lookEntry = () => {
+      lookCalls += 1;
+      return hangLook ? new Promise(() => {}) : Promise.resolve({ default: fakeLook });
+    };
+    const pendingLook = lookCodeOf(lookEntry) as Promise<unknown>;
+    const lookError = pendingLook.catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(PATIENCE);
+    expect(String(await lookError)).toContain("Importing a module script timed out.");
+    hangLook = false;
+    expect(await lookCodeOf(lookEntry)).toBe(fakeLook);
+    expect(lookCalls).toBe(2);
+    expect(unheard).not.toHaveBeenCalled();
+  } finally {
+    process.off("unhandledRejection", unheard);
+    vi.useRealTimers();
+  }
 });

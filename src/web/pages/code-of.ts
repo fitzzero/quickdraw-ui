@@ -24,11 +24,11 @@ export const literalLookKey = (entry: () => unknown): string | undefined =>
 
 const NO_DEFAULT = (kind: string): Error =>
   new Error(`The file of a ${kind} has no \`export default\``);
-const NO_IMPORT = (kind: string): TypeError => new TypeError(`Importing a ${kind} gave nothing`);
+const NO_IMPORT = (says: string): TypeError => new TypeError(`Importing a ${says}`);
 
 export function unwrapLook(file: unknown): unknown {
   if (!file || (typeof file !== "object" && typeof file !== "function")) {
-    throw NO_IMPORT("look");
+    throw NO_IMPORT("look gave nothing");
   }
   const value = typeof file === "object" && "default" in file ? file.default : file;
   if (
@@ -40,6 +40,19 @@ export function unwrapLook(file: unknown): unknown {
   return value;
 }
 
+/** How long to wait for a script, look or server request before treating it as lost. */
+export const PATIENCE = 8000;
+/** Rejects if a dynamic import never settles, clearing its timer as soon as it does. */
+export function inPatience<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    work,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(NO_IMPORT("module script timed out.")), PATIENCE);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 const cached = new WeakMap<() => Promise<unknown>, unknown>();
 const cachedByLiteral = new Map<string, unknown>();
 function once<T>(
@@ -47,28 +60,30 @@ function once<T>(
   unwrap: (raw: unknown) => T,
   begun?: Promise<unknown>,
 ): T | Promise<T> {
-  if (cached.has(entry)) {
-    return cached.get(entry) as T | Promise<T>;
-  }
   const lit = literalLookKey(entry);
-  if (lit !== undefined && cachedByLiteral.has(lit)) {
-    return cachedByLiteral.get(lit) as T | Promise<T>;
+  const hit = cached.get(entry) ?? (lit ? cachedByLiteral.get(lit) : undefined);
+  if (hit !== undefined) {
+    return hit as T | Promise<T>;
   }
-  const coming = (begun ?? entry()).then((raw) => {
-    const value = unwrap(raw);
+  const put = (value: unknown): void => {
     cached.set(entry, value);
-    if (lit !== undefined) {
+    if (lit) {
       cachedByLiteral.set(lit, value);
     }
+  };
+  const ready = (begun ?? entry()).then((file) => {
+    const value = unwrap(file);
+    put(value);
     return value;
   });
-  cached.set(entry, coming);
-  if (lit !== undefined) {
-    cachedByLiteral.set(lit, coming);
-  }
+  ready.catch(() => undefined);
+  const coming = inPatience(ready);
+  put(coming);
   coming.catch(() => {
-    cached.delete(entry);
-    if (lit !== undefined) {
+    if (cached.get(entry) === coming) {
+      cached.delete(entry);
+    }
+    if (lit && cachedByLiteral.get(lit) === coming) {
       cachedByLiteral.delete(lit);
     }
   });
@@ -79,7 +94,7 @@ export const codeOf = (entry: Entry): Loose | Promise<Loose> =>
   typeof entry === "function"
     ? once(entry, (file) => {
         if (!file) {
-          throw NO_IMPORT("page");
+          throw NO_IMPORT("page gave nothing");
         }
         const { default: page } = file as { readonly default?: Loose };
         if (!page) {
