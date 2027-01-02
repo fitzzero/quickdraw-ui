@@ -61,13 +61,13 @@ function once<T>(
   begun?: Promise<unknown>,
 ): T | Promise<T> {
   const lit = literalLookKey(entry);
-  const hit = cached.get(entry) ?? (lit === undefined ? undefined : cachedByLiteral.get(lit));
+  const hit = cached.get(entry) ?? (lit ? cachedByLiteral.get(lit) : undefined);
   if (hit !== undefined) {
     return hit as T | Promise<T>;
   }
   const put = (value: unknown): void => {
     cached.set(entry, value);
-    if (lit !== undefined) {
+    if (lit) {
       cachedByLiteral.set(lit, value);
     }
   };
@@ -83,7 +83,7 @@ function once<T>(
     if (cached.get(entry) === coming) {
       cached.delete(entry);
     }
-    if (lit !== undefined && cachedByLiteral.get(lit) === coming) {
+    if (lit && cachedByLiteral.get(lit) === coming) {
       cachedByLiteral.delete(lit);
     }
   });

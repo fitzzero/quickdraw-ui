@@ -102,8 +102,8 @@ class Rig {
 const scaleTimers = async (page: Page): Promise<void> => {
   await page.addInitScript(() => {
     const wait = window.setTimeout.bind(window);
-    window.setTimeout = ((then: () => void, time = 0) =>
-      wait(then, time < 2000 ? time : time / 40)) as typeof window.setTimeout;
+    window.setTimeout = ((then: (...a: unknown[]) => void, time = 0, ...args: unknown[]) =>
+      wait(then, time < 2000 ? time : time / 40, ...args)) as typeof window.setTimeout;
   });
 };
 
@@ -280,9 +280,9 @@ test("cancels hung page script recovery if the user navigates elsewhere before P
         run();
       }
     };
-    window.setTimeout = ((then: () => void, time = 0, ...args: unknown[]) => {
+    window.setTimeout = ((then: (...a: unknown[]) => void, time = 0, ...args: unknown[]) => {
       if (time === 8000) {
-        pending.push(() => then());
+        pending.push(() => then(...args));
         return 0;
       }
       return wait(then, time, ...args);
@@ -327,6 +327,42 @@ test("stops after five retries when the initial page script hangs forever", asyn
     await nothingFor(page, 600);
     expect([rig.loads, rig.mistakes.length]).toEqual([6, 1]);
     await expect(page.getByText("One moment")).toBeVisible();
+  } finally {
+    rig.close();
+  }
+});
+
+test("app.reload() waits past PATIENCE while the server is down without starting duplicate reloads", async ({
+  page,
+}) => {
+  const rig = new Rig(page);
+  await scaleTimers(page);
+  await rig.serve();
+  try {
+    await page.goto(`${APP}/`);
+    await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+    rig.loads = 0;
+
+    // Keep the server returning 503 well past scaled PATIENCE (8000 / 40 = 200ms).
+    rig.onPath = (path) => (path === "/" ? "broken" : undefined);
+    const probesBefore = rig.asked.filter((p) => p === "/").length;
+    await page.evaluate(() => {
+      (window as unknown as FollowupsWindow).app.reload();
+    });
+    // Wait until at least 5 retries have polled `/` (well past scaled PATIENCE).
+    await expect
+      .poll(() => rig.asked.filter((p) => p === "/").length - probesBefore)
+      .toBeGreaterThanOrEqual(5);
+    expect(rig.loads).toBe(0);
+
+    // Server recovers: exactly one full document reload should occur.
+    const reloaded = page.waitForEvent("load");
+    rig.onPath = () => undefined;
+    await reloaded;
+    await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+    await nothingFor(page, 400);
+    expect(rig.loads).toBe(1);
+    expect(rig.mistakes).toEqual([]);
   } finally {
     rig.close();
   }

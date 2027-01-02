@@ -246,3 +246,45 @@ it("falls back to replaceState only when no step delta can be determined, and do
   expect(t.writes.at(-1)).toBe("replace:/week");
   expect(keptNow()).toBeDefined();
 });
+
+it("omits unknown spot after Back to a state-cleared entry so a later failed Forward does not step forward", () => {
+  const t = tab("/", false);
+  t.enter("/", "is there");
+  t.enter("/week", "goes");
+  expect(keptNow()?.spot).toBe(1);
+
+  // External code clears index 0's history.state, then the user goes Back to `/`.
+  t.setState(0, null);
+  t.moveTo(0);
+  expect(t.entries.isBack()).toBe(false);
+  t.enter("/", "is there", false);
+  expect(keptNow()?.spot).toBeUndefined();
+
+  // Forward to `/week` (which still has `spot: 1`) fails: must not call `history.go(+1)`.
+  t.moveTo(1);
+  expect(t.entries.isBack()).toBe(false);
+  t.entries.restore();
+  expect(t.goes).toEqual([]);
+  expect(t.here()).toBe("/");
+  expect(t.writes.at(-1)).toBe("replace:/");
+});
+
+it("does not let same-path hash matching override a non-zero Navigation API delta in isBack", () => {
+  const t = tab("/", true);
+  t.enter("/", "is there");
+  t.pushHash("#a");
+  t.enter("/#a", "is there", true);
+  t.pushHash("#b");
+  t.enter("/#b", "is there", true);
+
+  // Clear `#a`'s state, fail Back onto `/`, then land on `#a` (index 1) instead of `#b` (index 2).
+  t.setState(1, null);
+  t.moveTo(0);
+  expect(t.entries.isBack()).toBe(false);
+  t.entries.restore();
+  expect(t.goes.at(-1)).toBe(2);
+
+  // Simulate landing at index 1 (`/#a`, cleared state) while `isReturning` is true.
+  t.moveTo(1);
+  expect(t.entries.isBack()).toBe(false);
+});

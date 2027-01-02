@@ -68,14 +68,25 @@ const answers = (href: string): Promise<boolean> =>
  * data isn't among them.
  */
 function askForFiles(): Promise<unknown> {
-  const wanted = performance
-    .getEntriesByType("resource")
-    .filter((one) => /^(?:script|link)$/.test((one as PerformanceResourceTiming).initiatorType));
+  const { origin } = location;
   const all = [
     ...Array.from(document.scripts, ({ src }) => src),
-    ...wanted.map(({ name }) => name),
-  ].filter((href) => Boolean(href) && new URL(href, location.origin).origin === location.origin);
-  return Promise.allSettled(Array.from(new Set(all), ask));
+    ...performance
+      .getEntriesByType("resource")
+      .flatMap((one) =>
+        /^(?:script|link)$/.test((one as PerformanceResourceTiming).initiatorType)
+          ? [one.name]
+          : [],
+      ),
+  ].filter((href) => {
+    try {
+      const url = new URL(href, origin);
+      return Boolean(href) && url.origin === origin && origin.startsWith(url.protocol);
+    } catch {
+      return false;
+    }
+  });
+  return Promise.allSettled([...new Set(all)].map(ask));
 }
 /** Loads this address for real. Whoever is there already gets the one where they are by now. */
 export function loadNow({ href, coming }: Pick<Wish, "href" | "coming">): void {

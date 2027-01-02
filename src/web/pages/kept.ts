@@ -27,23 +27,18 @@ export function relativeOf(href: string): string {
   return pathname + search + hash;
 }
 
-const stateNow = (): Readonly<Record<string, unknown>> => {
-  const state: unknown = history.state;
-  return typeof state === "object" && state !== null ? { ...state } : {};
-};
 const oursNow = (): { readonly [Name in keyof Kept | "tries"]?: unknown } =>
-  Object(stateNow()[OURS]);
+  Object((history.state as Readonly<Record<string, unknown>> | null | undefined)?.[OURS]);
 
 /** What we have kept there. Another version of the app may have written that, so whatever isn't sound counts as nothing of ours. */
 export function keptNow(): Kept | undefined {
   const { id, from, out, at, spot } = oursNow();
-  const isInt = Number.isInteger;
   const isSound =
     typeof id === "string" &&
     (from === undefined || typeof from === "string") &&
-    isInt(out) &&
+    Number.isInteger(out) &&
     (out as number) > 0 &&
-    (spot === undefined || isInt(spot));
+    (spot === undefined || Number.isInteger(spot));
   return isSound ? ({ id, from, out, at, ...(spot !== undefined && { spot }) } as Kept) : undefined;
 }
 /** So often the page has loaded itself again, because its code hasn't come. Once it's there, nobody keeps that any more. */
@@ -63,7 +58,8 @@ export function keepAt(
   coming: Coming = "is there",
 ): boolean {
   // What others keep there is about the page that is there. On another one, a board would think that it still lies over all of it.
-  const others = coming === "is there" ? stateNow() : {};
+  const raw: unknown = coming === "is there" ? history.state : null;
+  const others = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
   const target = relativeOf(href);
   try {
     history[coming === "goes" ? "pushState" : "replaceState"](

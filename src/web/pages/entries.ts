@@ -47,163 +47,191 @@ export interface Entries {
  */
 const [REST, LATEST] = [500, 2000];
 
-/** The entry of the page that is there. The browser can be at another one, when somebody has gone back and that page hasn't come yet. */
-interface Own {
-  readonly kept: () => Kept;
-  /** Whether the browser is there. When somebody else has written that entry anew, nothing of ours is in it, and it's still this one. */
-  readonly isAt: () => boolean;
-  /** The browser has led to an entry, and this says whether it's this one. */
-  readonly isBack: () => boolean;
-  /** Whether the address says the same as there, but for the #. */
-  readonly isSame: () => boolean;
-  /** So many entries the browser has made by itself since then: one for another #. With the same one once more, it has only emptied this one. */
-  readonly steps: () => number;
-  /** This is its entry from now on, and the browser is there. Nothing is ahead of a new one. */
-  readonly take: (next: Kept, isNew?: boolean) => true;
-  /** Writes it into the entry where the browser is, or into one right after that. Says whether the browser has taken it. */
-  readonly put: (next: Kept, href: string, coming?: Coming, isNew?: boolean) => boolean;
-  /** Moves to the page before this one, calling `before` first, and says whether there is one. */
-  readonly back: (before: () => void) => boolean;
-  /** Clears an in-flight back step once the browser stays on this entry. */
-  readonly rest: () => void;
-  /** Moves the browser back to this entry when a popstate arrival fails. Returns true if an async `history.go` is on its way. */
-  readonly restore: () => boolean;
-}
 /** Newer browsers say at which of its entries a tab is. */
 const indexNow = (): number =>
   (window as { navigation?: { readonly currentEntry: { readonly index: number } | null } })
     .navigation?.currentEntry?.index ?? Number.POSITIVE_INFINITY;
 const hereNow = (): string => relativeOf(location.href);
-const spotOf = ({ spot = 0 }: Kept): number => spot;
 
-function newOwn(): Own {
-  let kept = newKept();
-  let address = "";
-  let isLed = false;
-  let navSpot = indexNow();
-  let isReturning = false;
-  let isGoing = false;
-  /** The furthest that somebody has been from the page before. All of that can still be ahead. */
-  let most = 0;
-  const isSame = (): boolean => withoutHash(hereNow()) === withoutHash(address);
-  const navDelta = (): number => navSpot - indexNow();
-  const take = (next: Kept, isNew = false): true => {
-    most = Math.max(isNew ? 0 : most, next.out);
-    kept = next;
-    address = hereNow();
-    navSpot = indexNow();
-    isLed = isReturning = isGoing = false;
-    return true;
-  };
-  return {
-    kept: () => kept,
-    isAt: () => (keptNow() ?? (isLed ? undefined : kept))?.id === kept.id,
-    isBack: () => {
-      const now = keptNow();
-      const isOwn =
-        now?.id === kept.id || (now === undefined && isReturning && (navDelta() === 0 || isSame()));
-      isLed = !isOwn;
-      isReturning = false;
-      isGoing &&= !isOwn;
-      return isOwn;
+/** Calls this once somebody rests, or after a while. */
+function resting(then: () => void): readonly [begin: () => void, stop: () => void] {
+  let rest = 0;
+  let latest = 0;
+  return [
+    () => {
+      clearTimeout(rest);
+      rest = window.setTimeout(then, REST);
+      latest ||= window.setTimeout(then, LATEST);
     },
-    isSame,
-    steps: () => Number(address !== "" && hereNow() !== address),
-    take,
-    put: (next, href, coming, isNew = coming === "goes") =>
-      keepAt(href, next, coming) && take(next, isNew),
-    // A browser only keeps the last fifty or a hundred entries, and going further back does nothing. So after as many steps, that page is
-    // gone, however far somebody has come back since. Whoever has loaded this one anew meanwhile only has the number of the browser, and
-    // the one of Firefox is too large until then.
-    back: (before) => {
-      const hasFrom = kept.from !== undefined && most < history.length && kept.out <= indexNow();
-      if (hasFrom && !isGoing) {
-        before();
-        isGoing = true;
-        history.go(-kept.out);
-      }
-      return hasFrom;
+    () => {
+      clearTimeout(rest);
+      clearTimeout(latest);
+      latest = 0;
     },
-    rest: () => {
-      isGoing = false;
-    },
-    restore: () => {
-      const wasGoing = isGoing;
-      isGoing = false;
-      if (!isLed && hereNow() === address) {
-        return false;
-      }
-      const nav = navDelta();
-      const now = keptNow();
-      const delta = Number.isInteger(nav)
-        ? nav
-        : now?.spot === undefined
-          ? wasGoing
-            ? kept.out
-            : 0
-          : spotOf(kept) - now.spot;
-      if (delta !== 0) {
-        isReturning = true;
-        history.go(delta);
-        return true;
-      }
-      keepAt(address, kept);
-      isLed = isReturning = false;
-      return false;
-    },
-  };
+  ];
 }
 
-/** `places` are where somebody was at each entry when they left it. */
-const comesTo =
-  (own: Own, places: (id: string) => PagePlace | undefined): Entries["come"] =>
-  (href, asked, isSame) => {
-    // Whoever presses the link of the page that they are on makes no entry of its own.
+function stampSpot(
+  one: Kept,
+  base: number | undefined,
+  isFirst: boolean,
+  stepCount: number,
+  coming: Coming,
+  same: boolean,
+): Kept {
+  const nav = indexNow();
+  const add = Number(coming === "goes");
+  const spot = Number.isInteger(nav)
+    ? nav + add
+    : coming === "is there" && !same
+      ? isFirst
+        ? 0
+        : undefined
+      : base === undefined
+        ? undefined
+        : base + stepCount + add;
+  return spot === undefined ? one : { ...one, spot };
+}
+
+function restoreEntry(
+  kept: Kept,
+  address: string,
+  navSpot: number,
+  isLed: boolean,
+  wasGoing: boolean,
+): boolean {
+  if (!isLed && hereNow() === address) {
+    return false;
+  }
+  const nav = navSpot - indexNow();
+  const now = keptNow();
+  const delta = Number.isInteger(nav)
+    ? nav
+    : kept.spot === undefined || now?.spot === undefined
+      ? wasGoing
+        ? kept.out
+        : 0
+      : kept.spot - now.spot;
+  if (delta !== 0) {
+    history.go(delta);
+    return true;
+  }
+  keepAt(address, kept);
+  return false;
+}
+
+function comeWith(
+  keptRef: () => Kept,
+  steps: () => number,
+  stamp: (one: Kept, coming: Coming, same?: boolean) => Kept,
+  take: (entry: Kept, isNew?: boolean) => true,
+  put: (entry: Kept, href: string, coming?: Coming, isNew?: boolean) => boolean,
+  places: (id: string) => PagePlace | undefined,
+): Entries["come"] {
+  return (href, asked, same) => {
+    const kept = keptRef();
     const coming = asked === "goes" && relativeOf(href) === hereNow() ? "is there" : asked;
     const known = coming === "is there" ? keptNow() : undefined;
-    const next = known ?? {
-      ...(coming === "is there"
-        ? isSame
-          ? newKept(own.kept(), own.steps())
-          : newKept()
-        : newKept(
-            coming === "goes"
-              ? { from: inSite(location.pathname) + location.search, out: 1 }
-              : (keptNow() ?? own.kept()),
-          )),
-      spot: spotOf(own.kept()) + own.steps() + Number(coming === "goes"),
-    };
+    const base = newKept(
+      coming === "is there"
+        ? same
+          ? kept
+          : undefined
+        : coming === "goes"
+          ? { from: inSite(location.pathname) + location.search, out: 1 }
+          : (keptNow() ?? kept),
+      coming === "is there" && same ? steps() : 0,
+    );
+    const entry = known ?? stamp(base, coming, same);
     return {
-      from: next.from,
+      from: entry.from,
       enter: (then) => {
-        // For another #, the browser has made one by itself.
-        const isNew = coming === "goes" || own.steps() > 0;
-        const isIn = known ? own.take(known) : own.put(next, href, coming, isNew);
-        // Whoever is there already needs nothing more of the browser. It hears of that later.
-        if (isIn || (coming === "is there" && own.take(next, isNew))) {
-          then(asked === "is there" ? (places(next.id) ?? next.at) : "start");
+        const isNew = coming === "goes" || steps() > 0;
+        const isIn = known ? take(known) : put(entry, href, coming, isNew);
+        if (isIn || (coming === "is there" && take(entry, isNew))) {
+          then(asked === "is there" ? (places(entry.id) ?? entry.at) : "start");
         } else {
           loadNow({ href, coming });
         }
       },
     };
   };
+}
 
-/** Calls this once somebody rests, or after a while. */
-function resting(then: () => void): Readonly<Record<"begin" | "stop", () => void>> {
-  let [rest, latest] = [0, 0];
-  return {
-    begin: () => {
-      clearTimeout(rest);
-      rest = window.setTimeout(then, REST);
-      latest ||= window.setTimeout(then, LATEST);
+function navWith(
+  write: () => void,
+  soon: () => void,
+  places: (id: string, value?: PagePlace) => PagePlace | undefined,
+) {
+  let kept = newKept();
+  let [address, most, navSpot] = ["", 0, indexNow()];
+  let [isGoing, isLed, isReturning] = [false, false, false];
+  const isSame = (): boolean => withoutHash(hereNow()) === withoutHash(address);
+  const steps = (): number => Number(address !== "" && hereNow() !== address);
+  const isAt = (): boolean => (keptNow() ?? (isLed ? undefined : kept))?.id === kept.id;
+  const take = (entry: Kept, isNew = false): true => {
+    most = Math.max(isNew ? 0 : most, entry.out);
+    kept = entry;
+    address = hereNow();
+    navSpot = indexNow();
+    isLed = isReturning = isGoing = false;
+    return true;
+  };
+  const put = (entry: Kept, href: string, coming?: Coming, isNew = coming === "goes"): boolean =>
+    keepAt(href, entry, coming) && take(entry, isNew);
+  const save = (at: PagePlace | undefined, search: string): void => {
+    const here = isAt();
+    isGoing &&= !here;
+    places(kept.id, at);
+    if (at && here && !put({ ...kept, at }, location.pathname + search + location.hash)) {
+      soon();
+    }
+  };
+  const stamp = (one: Kept, coming: Coming, same = false): Kept =>
+    stampSpot(one, kept.spot, address === "", steps(), coming, same);
+  const nav: Pick<Entries, "isBack" | "isOurs" | "come" | "step" | "back" | "restore"> = {
+    isBack: () => {
+      const now = keptNow();
+      const navDelta = navSpot - indexNow();
+      const isOwn =
+        now?.id === kept.id ||
+        (now === undefined &&
+          isReturning &&
+          (Number.isInteger(navDelta) ? navDelta === 0 : isSame()));
+      isLed = !isOwn;
+      isReturning = false;
+      isGoing &&= !isOwn;
+      return isOwn;
     },
-    stop: () => {
-      clearTimeout(rest);
-      clearTimeout(latest);
-      latest = 0;
+    isOurs: () => keptNow() !== undefined || isSame(),
+    come: comeWith(() => kept, steps, stamp, take, put, places),
+    step: (search) => {
+      write();
+      if (isAt() && search !== location.search) {
+        put(stamp(newKept(kept, 1), "goes"), location.pathname + search, "goes");
+        soon();
+      }
+    },
+    back: () => {
+      const hasFrom = kept.from !== undefined && most < history.length && kept.out <= indexNow();
+      if (hasFrom && !isGoing) {
+        write();
+        isGoing = true;
+        soon();
+        history.go(-kept.out);
+      }
+      return hasFrom;
+    },
+    restore: () => {
+      isReturning = restoreEntry(kept, address, navSpot, isLed, isGoing);
+      isGoing = false;
+      if (!isReturning) {
+        isLed = false;
+        soon();
+      }
     },
   };
+  return [save, nav] as const;
 }
 
 /** `placeNow` and `searchNow` ask the page that is there. */
@@ -211,79 +239,30 @@ export function entriesWith(
   placeNow: () => PagePlace | undefined,
   searchNow: () => string,
 ): Entries {
-  const own = newOwn();
-  const { kept, isAt, isBack, put } = own;
-  /** What the address is about to say behind the `?`. */
   let next: string | undefined;
-  /** Whoever has gone back leaves an entry that no script reaches any more. */
   const places = newNewest<PagePlace>();
   const { scrollRestoration } = history;
-  // Each page scrolls by itself, and gets back to its place by itself.
   history.scrollRestoration = "manual";
-
   const keep = (search: string): void => {
-    later.stop();
+    stop();
     next = undefined;
-    const here = isAt();
-    if (here) {
-      own.rest();
-    }
-    const [at, { pathname, hash }] = [placeNow(), location];
-    places(kept().id, at);
-    if (at && here && !put({ ...kept(), at }, pathname + search + hash)) {
-      // So the address says all of it a bit later.
-      later.begin();
-    }
+    save(placeNow(), search);
   };
   const write = (): void => keep(searchNow());
-  const later = resting(write);
+  const [soon, stop] = resting(write);
+  const [save, nav] = navWith(write, soon, places);
   return {
-    isBack,
-    isOurs: () => keptNow() !== undefined || own.isSame(),
+    ...nav,
     write,
-    soon: later.begin,
+    soon,
     changed: () => {
       const search = searchNow();
-      // Live data can come all the time, and mustn't put off what somebody has typed. And an entry that somebody else has written anew
-      // gets back what we keep there.
       if (search !== (next ?? (keptNow() && location.search))) {
         next = search;
-        later.begin();
+        soon();
       }
     },
-    leave: () => {
-      keep(location.search);
-      later.begin();
-    },
-    come: comesTo(own, places),
-    step: (search) => {
-      write();
-      if (isAt() && search !== location.search) {
-        // When the browser doesn't take it, one sees it all the same, and the address says so later. Only Back doesn't take it back.
-        put(
-          { ...newKept(kept(), 1), spot: spotOf(kept()) + own.steps() + 1 },
-          location.pathname + search,
-          "goes",
-        );
-        // Where somebody is on the page then also belongs to this one.
-        later.begin();
-      }
-    },
-    back: () =>
-      own.back(() => {
-        // Once the browser has gone, nobody can write into this entry any more.
-        write();
-        later.begin();
-      }),
-    restore: () => {
-      if (!own.restore()) {
-        later.begin();
-      }
-    },
-    close: () => {
-      write();
-      later.stop();
-      history.scrollRestoration = scrollRestoration;
-    },
+    leave: () => (keep(location.search), soon()),
+    close: () => (write(), stop(), void (history.scrollRestoration = scrollRestoration)),
   };
 }

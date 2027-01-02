@@ -262,11 +262,16 @@ it("uses relative paths for fetch and location navigation when URLs carry creden
   });
   vi.stubGlobal("history", { state: null, replaceState: vi.fn() });
   vi.stubGlobal("document", {
-    scripts: [{ src: "http://ada:secret@app.test/v1/main.js" }],
+    scripts: [
+      { src: "http://ada:secret@app.test/v1/main.js" },
+      { src: "blob:http://app.test/1234-5678" },
+      { src: "http://[invalid" },
+    ],
   });
   vi.stubGlobal("performance", {
     getEntriesByType: () => [
       { initiatorType: "script", name: "http://ada:secret@app.test/v1/late.js" },
+      { initiatorType: "script", name: "blob:http://app.test/9999" },
       { initiatorType: "script", name: "http://other.test/a.js" },
     ],
   });
