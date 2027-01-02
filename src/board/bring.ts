@@ -9,7 +9,7 @@ import { type Laid, pathOf, rectOf } from "#board/lay";
 import { bestFor, type Rail, railOn, searchFor } from "#board/rail";
 import { type Carry, plainly, type Reading } from "#board/reading";
 import { center, holds, type Point } from "#board/rect";
-import { showsAs } from "#board/states";
+import { isOnTop, showsAs } from "#board/states";
 import { canShow, forAll, handWith, type Taken } from "#board/taken";
 
 /** Where it goes on one page, as that page is now. */
@@ -18,11 +18,13 @@ export class Bringing {
   private readonly taken: Taken;
   /** For each side of the page, what is known about a sidebar or a bar there. */
   private readonly sides = new Map<string, { search?: Search; found?: Reading | undefined }>();
+  private readonly isTop: boolean;
   private readonly canGo: boolean;
 
   constructor(laid: Laid, taken: Taken) {
     [this.laid, this.taken] = [laid, taken];
-    this.canGo = canShow(laid.tree, laid.page.screen, taken);
+    this.isTop = isOnTop(laid.tree, taken.part);
+    this.canGo = !this.isTop && canShow(laid.tree, laid.page.screen, taken);
   }
   /**
    * What it means to let go of it here, and the changes for that. A sidebar can take longer than a hand wants to wait. So it says
@@ -30,7 +32,7 @@ export class Bringing {
    */
   at(carry: Omit<Carry, "box">, isLate = (): boolean => false): Reading | "later" | undefined {
     const { laid, taken } = this;
-    const rail = railOn(laid, carry.rect);
+    const rail = this.isTop ? undefined : railOn(laid, carry.rect);
     // A sidebar covers its side, wherever in it the hand is.
     const there =
       showing(laid, taken.part, carry.at) ??
