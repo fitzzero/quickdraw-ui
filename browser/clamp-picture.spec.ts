@@ -9,7 +9,7 @@ import { quiet } from "./waits";
 type Host = Window & { clampApp: ClampApp };
 
 test.use({
-  viewport: { width: 420, height: 740 },
+  viewport: { width: 420, height: 820 },
   contextOptions: { reducedMotion: "reduce" },
 });
 test.beforeEach(({ page }) => {
@@ -27,12 +27,12 @@ async function expectMatches(page: Page, info: TestInfo): Promise<void> {
 }
 
 test("clamped text cuts at the same letter across densities", async ({ page }, info) => {
-  await runApp(page, "clamp-app.ts", [420, 740], false);
+  await runApp(page, "clamp-app.ts", [420, 820], false);
   await expectMatches(page, info);
 });
 
 test("clamped text cuts at the same letter with larger letters", async ({ page }, info) => {
-  await runApp(page, "clamp-app.ts", [420, 740], false);
+  await runApp(page, "clamp-app.ts", [420, 820], false);
   await page.evaluate(() => (window as unknown as Host).clampApp.setLarger(1.25));
   await expect(page.locator("canvas")).toBeVisible();
   await expectMatches(page, info);

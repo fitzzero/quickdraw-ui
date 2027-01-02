@@ -17,7 +17,7 @@ import {
   tellersIn,
 } from "#engine/columns";
 import { handsOf, type Part } from "#engine/given";
-import { hasBar } from "#engine/laying";
+import { hasBar, padsOf } from "#engine/laying";
 import {
   canSort,
   type Cell,
@@ -205,7 +205,8 @@ export function sharedStyle(part: Part, table: Cell, { counts, isThere, clamped 
   const { gap } = table.table ?? NO_ROWS;
   const tracks = tracksOf(isThere, hasRestIn(says, isThere), gap, (nth) => {
     const said = says[nth];
-    const least = clamped?.[nth] ? "0" : "min-content";
+    const floor = clamped?.[nth];
+    const least = floor === undefined ? "min-content" : px(floor);
     return typeof said === "number"
       ? `var(${wideOf(tellers[nth]?.id ?? 0)},${px(said)})`
       : `minmax(${least},${said === "rest" ? "1fr" : "max-content"})`;
@@ -249,8 +250,31 @@ export const kidsOf = ({ cells }: Cells, row: Cell): readonly Cell[] =>
 /** How many columns each list has, and in which of all columns there is something. */
 export interface Filled extends Pick<Measured, "counts"> {
   readonly isThere: readonly boolean[];
-  readonly clamped?: readonly boolean[] | undefined;
+  /** Minimum track width (px) for columns where every cell is clamped, or `undefined` to use `min-content`. */
+  readonly clamped?: readonly (number | undefined)[] | undefined;
 }
+const clampFloor = (
+  row: Cell,
+  cell: Cell,
+  cells: readonly Cell[],
+  low: boolean,
+): number | undefined =>
+  cell.clamp !== undefined && (!low || fitsClampIn(row, cell, cells))
+    ? Math.max(cell.size[0], cell.look.wide, padsOf(cell, 0))
+    : undefined;
+const mergeFloor = (
+  prev: number | undefined,
+  next: number | undefined,
+  seen: boolean,
+): number | undefined =>
+  next === undefined
+    ? undefined
+    : seen
+      ? prev === undefined
+        ? undefined
+        : Math.max(prev, next)
+      : next;
+
 /** `known` says how many columns the lists have in the whole table. */
 export function filledBy(
   rows: readonly Lined[],
@@ -259,25 +283,33 @@ export function filledBy(
 ): Filled {
   const counts = known ?? countsIn(rows, rowsAt);
   const isThere: boolean[] = [];
-  const clamped: boolean[] = [];
+  const clamped: (number | undefined)[] = [];
   for (const [part, row] of rows) {
     const low = isLow(row);
     for (const kid of kidsOf(part.list, row).filter(({ at }) => part.isThere[at])) {
       const start = startOf(kid, counts);
-      const isList = isRowList(kid);
-      const own = isList ? rowsAt(part, kid).length : spanOf(kid, counts);
-      const kidClamped =
-        !isList && kid.clamp !== undefined && (!low || fitsClampIn(row, kid, part.list.cells));
-      for (let nth = start; nth < start + own; nth++) {
-        isThere[nth] = true;
-        clamped[nth] = (clamped[nth] ?? true) && kidClamped;
+      if (isRowList(kid)) {
+        for (const [offset, item] of rowsAt(part, kid).entries()) {
+          const nth = start + offset;
+          const root = item.list.cells[0];
+          const floor = root ? clampFloor(row, root, item.list.cells, low) : undefined;
+          clamped[nth] = mergeFloor(clamped[nth], floor, isThere[nth] === true);
+          isThere[nth] = true;
+        }
+      } else {
+        const own = spanOf(kid, counts);
+        const floor = clampFloor(row, kid, part.list.cells, low);
+        for (let nth = start; nth < start + own; nth++) {
+          clamped[nth] = mergeFloor(clamped[nth], floor, isThere[nth] === true);
+          isThere[nth] = true;
+        }
       }
     }
   }
   return {
     counts,
     isThere: Array.from(isThere, (is) => is === true),
-    clamped: Array.from(isThere, (is, nth) => is === true && clamped[nth] === true),
+    clamped: Array.from(isThere, (is, nth) => (is === true ? clamped[nth] : undefined)),
   };
 }
 function countsIn(rows: readonly Lined[], rowsAt: RowsAt): Measured["counts"] {
@@ -455,18 +487,41 @@ export function flowInRow({ look: { padY }, lined }: Cell): readonly string[] {
   ];
 }
 const SUBGRID = "grid-template-columns:subgrid";
+function lowRowClamps(me: string, row: Cell, cells: readonly Cell[]): string {
+  const selectors: string[] = [];
+  const walk = (list: readonly Cell[], from: number, to: number): void => {
+    for (let at = from; at < to; at++) {
+      const kid = list[at];
+      if (!kid) continue;
+      if (kid.rows) {
+        walk(kid.rows.cells, 0, kid.rows.cells.length);
+      } else if (kid.clamp !== undefined && kid.clamp > 1 && fitsClampIn(row, kid, list)) {
+        selectors.push(`${me} .b${kid.id}>.in`);
+      }
+    }
+  };
+  walk(cells, row.at + 1, row.end);
+  return selectors.length === 0 ? "" : rule(selectors.join(","), "white-space:pre-wrap");
+}
 /**
  * One of its boxes while all rows share one grid. `place` says between which lines of the box around it. And with `isAtBar`, its
  * scroll bar stands in the track for that.
  */
-function placeRules(shares: string, { cell, of }: Stood, place: string, isAtBar: boolean): string {
+function placeRules(
+  shares: string,
+  { cell, cells, of }: Stood,
+  place: string,
+  isAtBar: boolean,
+): string {
   const me = `${shares} .b${cell.id}`;
   const list = of ? listRules(`${shares} .b${of.id}`, of) : "";
   const { padY } = cell.look;
   const { foot = 0 } = cell;
   if (cell.lined) {
     // A part of a back end has its words right in its box, and takes that from the row.
-    const words = isLow(cell) ? rule(`${me},${me} ${WORDS}`, "white-space:pre") : "";
+    const words = isLow(cell)
+      ? rule(`${me},${me} ${WORDS}`, "white-space:pre") + lowRowClamps(me, cell, cells)
+      : "";
     return list + rule(me, place, SUBGRID, "contain:none") + words;
   }
   if (!cell.isBetween) {

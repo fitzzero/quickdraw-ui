@@ -74,6 +74,28 @@ function wordsIn(element: Element): number | undefined {
   return another ? undefined : line?.width;
 }
 
+function containClamped(
+  twin: Twin,
+  part: Part,
+  from: number,
+  to: number,
+  saved: [HTMLElement, string][],
+): void {
+  for (let at = from; at < to; at++) {
+    const cell = part.list.cells[at];
+    if (!cell || !part.isThere[at]) continue;
+    if (cell.rows) {
+      for (const item of twin.rowsAt(part, at)) {
+        containClamped(twin, item, 0, item.list.cells.length, saved);
+      }
+    } else if (cell.clamp !== undefined) {
+      const home = homeOf(twin.elementAt(part, at)) as HTMLElement;
+      saved.push([home, home.style.contain]);
+      home.style.contain = "inline-size";
+    }
+  }
+}
+
 /** How wide the things in these rows want to be, or how narrow they can get. First all of it is written, and then asked. */
 export function sizesOf(
   twin: Twin,
@@ -85,14 +107,7 @@ export function sizesOf(
     for (const {
       row: [part, row],
     } of rows) {
-      for (let at = row.at + 1; at < row.end; at++) {
-        const cell = part.list.cells[at];
-        if (cell?.clamp !== undefined && part.isThere[at]) {
-          const home = homeOf(twin.elementAt(part, at)) as HTMLElement;
-          clamped.push([home, home.style.contain]);
-          home.style.contain = "inline-size";
-        }
-      }
+      containClamped(twin, part, row.at + 1, row.end, clamped);
     }
   }
   const asked = rows.map(({ row: [part, { at, lined }], isThere }) => {

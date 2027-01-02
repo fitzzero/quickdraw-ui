@@ -63,7 +63,7 @@ export function read(
   const collected = collectRows(nodes, words, home, zoom, room, readOne);
   const kept = clamp === undefined ? collected.rows : collected.rows.slice(0, clamp.lines);
   const lastRow = kept.at(-1);
-  const isClipped = isRowClipped(collected.rows, lastRow, room, clamp);
+  const isClipped = isRowClipped(home, collected.rows, lastRow, room, clamp);
   const isBroken = collected.isBroken || isClipped;
   addPatches(kept, home, nodes, room);
   const isMixed = RIGHT_TO_LEFT.test(words);
@@ -135,6 +135,7 @@ function collectRows(
   return { rows, isBroken };
 }
 const isRowClipped = (
+  home: HTMLElement,
   rows: readonly Row[],
   lastRow: Row | undefined,
   room: Room,
@@ -142,6 +143,7 @@ const isRowClipped = (
 ): boolean =>
   clamp !== undefined &&
   (rows.length > clamp.lines ||
+    home.scrollWidth > home.clientWidth + 0.5 ||
     (lastRow !== undefined && lastRow.right - lastRow.left > room.wide + 0.25));
 
 interface Painted {
@@ -214,7 +216,7 @@ function extendSpaces(own: Own, middle: number, room: Room): number {
   while (
     end < node.length &&
     node.data[end] === " " &&
-    spanOnLine(node, end, end + 1, middle, room.zoom, room.left)
+    spanOnLine(node, end, end + 1, middle, room)
   ) {
     end++;
   }
@@ -233,16 +235,9 @@ function cutStopIn(
   while (low < high) {
     const mid = (low + high + 1) >> 1;
     const fits = isTruncated
-      ? spanOnLine(
-          node,
-          stops[mid - 1] ?? from,
-          stops[mid] ?? from,
-          middle,
-          room.zoom,
-          room.left,
-        ) !== undefined
+      ? spanOnLine(node, stops[mid - 1] ?? from, stops[mid] ?? from, middle, room) !== undefined
       : (() => {
-          const part = spanOnLine(node, from, stops[mid] ?? from, middle, room.zoom, room.left);
+          const part = spanOnLine(node, from, stops[mid] ?? from, middle, room);
           return (part ? edgeOf(part, room) : 0) <= limit;
         })();
     if (fits) low = mid;
@@ -250,15 +245,24 @@ function cutStopIn(
   }
   return low;
 }
-function trimPatches(patches: Patch[], cutEdge: number, isRtl: boolean): void {
+function trimPatches(patches: Patch[], maxWide: number): void {
   for (let i = patches.length - 1; i >= 0; i--) {
     const p = patches[i] as Patch;
-    if (isRtl ? p.x + p.wide <= cutEdge + 0.1 : p.x >= cutEdge - 0.1) patches.splice(i, 1);
-    else if (isRtl && p.x < cutEdge)
-      patches[i] = { ...p, x: cutEdge, wide: Math.max(0, p.x + p.wide - cutEdge) };
-    else if (!isRtl && p.x + p.wide > cutEdge)
-      patches[i] = { ...p, wide: Math.max(0, cutEdge - p.x) };
+    const x = Math.max(0, p.x);
+    const right = Math.min(maxWide, p.x + p.wide);
+    if (right <= x + 0.1) patches.splice(i, 1);
+    else patches[i] = { ...p, x, wide: right - x };
   }
+}
+function patchEdgeOf(patches: readonly Patch[], nth: number, room: Room): number | undefined {
+  let far: number | undefined;
+  for (const p of patches) {
+    if (p.nth === nth) {
+      const edge = room.isRtl ? room.wide - p.x : p.x + p.wide;
+      far = far === undefined ? edge : Math.max(far, edge);
+    }
+  }
+  return far;
 }
 function trimOwn(
   own: Own,
@@ -267,26 +271,32 @@ function trimOwn(
   ellW: number,
   clamp: ClampMeasure,
   isEmpty: boolean,
+  patchFar: number | undefined,
 ): readonly [fit: boolean, to: number, span: Span | undefined, hasEllipsis: boolean] {
   const { node, line } = own;
   const end = extendSpaces(own, middle, room);
-  const span = spanOnLine(node, line.from, end, middle, room.zoom, room.left);
-  if (!span) return [true, end, undefined, true];
+  const span = spanOnLine(node, line.from, end, middle, room);
+  if (!span) {
+    // Hidden behind WebKit's ellipsis: stop before this stretch rather than scanning past it.
+    return end > line.from ? [false, line.from, undefined, true] : [true, end, undefined, true];
+  }
   const stops = clamp.stops(node.data, line.from, end);
   const isTruncated =
-    stops.length > 2 &&
-    !spanOnLine(node, stops[stops.length - 2] ?? line.from, end, middle, room.zoom, room.left);
-  const limit = room.wide - ellW + 0.1;
-  if (!isTruncated && edgeOf(span, room) <= limit) return [true, end, span, true];
+    stops.length > 1 && !spanOnLine(node, stops[stops.length - 2] ?? line.from, end, middle, room);
+  const limit = room.wide - ellW + 0.01;
+  const fullEdge = Math.max(edgeOf(span, room), patchFar ?? 0);
+  if (!isTruncated && fullEdge <= limit) return [true, end, span, true];
   const low = cutStopIn(node, line.from, stops, middle, room, limit, isTruncated);
   const fellBack = low === 0 && isEmpty && stops.length > 1;
   const cutTo = fellBack ? (stops[1] ?? end) : (stops[low] ?? line.from);
-  const part =
-    cutTo > line.from
-      ? spanOnLine(node, line.from, cutTo, middle, room.zoom, room.left)
-      : undefined;
+  const part = cutTo > line.from ? spanOnLine(node, line.from, cutTo, middle, room) : undefined;
   return [false, cutTo, part, isTruncated || !fellBack];
 }
+/** On WebKit, partial ranges round edges to whole CSS pixels; keep full-node `line` edges when they agree. */
+const exactSpan = (span: Span, line: Line, isRtl: boolean): readonly [x: number, right: number] => [
+  !isRtl && Math.abs(span.left - line.x) < 1 ? line.x : span.left,
+  isRtl && Math.abs(span.right - (line.x + line.wide)) < 1 ? line.x + line.wide : span.right,
+];
 function trimLastRow(
   row: Row,
   strips: (readonly Strip[])[],
@@ -300,18 +310,23 @@ function trimLastRow(
   const kept: Strip[] = [];
   let [cutEdge, hasEllipsis] = [isRtl ? maxWide : 0, true];
   for (const own of row.all) {
-    const [fit, to, span, ell] = trimOwn(own, row.middle, room, ellW, clamp, kept.length === 0);
+    const patchFar = patchEdgeOf(row.patches, own.nth, room);
+    const [fit, to, span, ell] = trimOwn(
+      own,
+      row.middle,
+      room,
+      ellW,
+      clamp,
+      kept.length === 0,
+      patchFar,
+    );
     if (span) {
       const { nth, before, line } = own;
-      kept.push({
-        ...line,
-        from: before + line.from,
-        to: before + to,
-        x: span.left,
-        wide: span.right - span.left,
-        nth,
-      });
-      cutEdge = isRtl ? Math.min(cutEdge, span.left) : Math.max(cutEdge, span.right);
+      const [x, right] = exactSpan(span, line, isRtl);
+      kept.push({ ...line, from: before + line.from, to: before + to, x, wide: right - x, nth });
+      const end =
+        fit && patchFar !== undefined ? (isRtl ? maxWide - patchFar : patchFar) : undefined;
+      cutEdge = isRtl ? Math.min(cutEdge, x, end ?? x) : Math.max(cutEdge, right, end ?? right);
     }
     if (!fit) {
       hasEllipsis = ell;
@@ -319,7 +334,7 @@ function trimLastRow(
     }
   }
   strips[idx] = kept;
-  trimPatches(row.patches, cutEdge, isRtl);
+  trimPatches(row.patches, maxWide);
   const ellX = isRtl ? Math.max(0, cutEdge - ellW) : cutEdge;
   const ends = [...kept.map((s) => s.x), ...(hasEllipsis ? [ellX] : [])];
   const fars = [...kept.map((s) => s.x + s.wide), ...(hasEllipsis ? [ellX + ellW] : [])];
@@ -331,18 +346,18 @@ function spanOnLine(
   from: number,
   to: number,
   middle: number,
-  zoom: number,
-  origin: number,
+  { zoom, left, line }: Room,
 ): { readonly left: number; readonly right: number } | undefined {
   if (to <= from) {
     return undefined;
   }
+  const slack = Math.max(3, line / 2);
   let low = Number.POSITIVE_INFINITY;
   let high = Number.NEGATIVE_INFINITY;
   for (const rect of rectsOf(node, from, to)) {
-    if (Math.abs(middleOf(rect) / zoom - middle) < 3) {
-      low = Math.min(low, rect.left / zoom - origin);
-      high = Math.max(high, rect.right / zoom - origin);
+    if (rect.width > 0 && Math.abs(middleOf(rect) / zoom - middle) < slack) {
+      low = Math.min(low, rect.left / zoom - left);
+      high = Math.max(high, rect.right / zoom - left);
     }
   }
   return Number.isFinite(low) ? { left: low, right: high } : undefined;

@@ -11,7 +11,7 @@ import { focus, nothingFor, PATIENT, quiet } from "./waits";
 type Host = Window & { clampApp: ClampApp };
 
 test.use({
-  viewport: { width: 420, height: 740 },
+  viewport: { width: 420, height: 820 },
   contextOptions: { reducedMotion: "reduce" },
 });
 test.beforeEach(({ page }) => {
@@ -20,7 +20,7 @@ test.beforeEach(({ page }) => {
 
 async function openClamp(
   page: Page,
-  [wide, high]: readonly [number, number] = [420, 740],
+  [wide, high]: readonly [number, number] = [420, 820],
   patch: Partial<ClampState> = {},
 ): Promise<void> {
   await page.setViewportSize({ width: wide, height: high });
@@ -34,7 +34,7 @@ async function openClamp(
 test("draws clamped title, text, button, link, marks, shared rest, wraps, and low table identically in HTML and WebGL", async ({
   page,
 }, info) => {
-  await openClamp(page, [420, 740]);
+  await openClamp(page, [420, 820]);
   // Intrinsic height: "Hi" with up to 3 lines is 1 line high, not 3.
   const shortH = await page
     .locator(".qd p")
@@ -92,7 +92,7 @@ test("draws clamped title, text, button, link, marks, shared rest, wraps, and lo
 test("shrinks clamped boxes and button.row containers across widths while keeping icons and siblings intact", async ({
   page,
 }) => {
-  await openClamp(page, [560, 740]);
+  await openClamp(page, [560, 820]);
   const measure = () =>
     page.evaluate(() => {
       const find = (sel: string, text: string) =>
@@ -116,8 +116,8 @@ test("shrinks clamped boxes and button.row containers across widths while keepin
   expect(wide.go).toBeGreaterThan(20);
 
   for (const width of [460, 380, 300, 240]) {
-    await page.setViewportSize({ width, height: 740 });
-    await page.evaluate((w) => (window as unknown as Host).clampApp.setSize(w, 740), width);
+    await page.setViewportSize({ width, height: 820 });
+    await page.evaluate((w) => (window as unknown as Host).clampApp.setSize(w, 820), width);
     await onScreen(page);
     const now = await measure();
     // Unclamped siblings and icon keep their exact full natural widths.
@@ -133,7 +133,7 @@ test("shrinks clamped boxes and button.row containers across widths while keepin
 test("restores clipped words cleanly when widening the window and re-clips when narrowing again", async ({
   page,
 }, info) => {
-  await openClamp(page, [260, 740], { title: "Weekend trip to the lighthouse" });
+  await openClamp(page, [260, 820], { title: "Weekend trip to the lighthouse" });
   const isTitleClipped = () =>
     page
       .locator(".qd h1 > .in")
@@ -144,8 +144,8 @@ test("restores clipped words cleanly when widening the window and re-clips when 
   expect(await isTitleClipped()).toBe(true);
 
   // Widen to 820px: full title comes back in both HTML and WebGL.
-  await page.setViewportSize({ width: 820, height: 740 });
-  await page.evaluate(() => (window as unknown as Host).clampApp.setSize(820, 740));
+  await page.setViewportSize({ width: 820, height: 820 });
+  await page.evaluate(() => (window as unknown as Host).clampApp.setSize(820, 820));
   await expect.poll(isTitleClipped).toBe(false);
   await quiet(page);
   const wideEngine = await photoOf(page);
@@ -157,9 +157,9 @@ test("restores clipped words cleanly when widening the window and re-clips when 
   await page.evaluate(() => {
     const app = (window as unknown as Host).clampApp;
     app.setPlain(false);
-    app.setSize(260, 740);
+    app.setSize(260, 820);
   });
-  await page.setViewportSize({ width: 260, height: 740 });
+  await page.setViewportSize({ width: 260, height: 820 });
   await expect.poll(isTitleClipped).toBe(true);
   await quiet(page);
   const narrowEngine = await photoOf(page);
@@ -172,7 +172,7 @@ test("keeps full accessible words in DOM and shows hover/focus hint only when cl
   page,
 }) => {
   const fullTitle = "Weekend trip to the lighthouse on the rocky northern coast";
-  await openClamp(page, [360, 740], { title: fullTitle });
+  await openClamp(page, [360, 820], { title: fullTitle });
 
   // Screen readers & copy keep the full words in the DOM.
   const heading = page.getByRole("heading", { name: fullTitle });
@@ -203,6 +203,12 @@ test("keeps full accessible words in DOM and shows hover/focus hint only when cl
   await nothingFor(page, 650);
   await expect(tip).toBeHidden();
 
+  // Unclipped title containing inline <code> must NOT trigger a false-positive tooltip at zoom = 1.
+  const plainCode = page.getByRole("heading", { name: /Tag v1\.0/ });
+  await plainCode.hover();
+  await nothingFor(page, 650);
+  await expect(tip).toBeHidden();
+
   // Keyboard focus on a clipped button opens the hint immediately; blur closes it.
   const bottomBtn = page.getByRole("button", { name: /A long button label standing/ });
   await focus(bottomBtn);
@@ -221,9 +227,124 @@ test("keeps full accessible words in DOM and shows hover/focus hint only when cl
   );
   await page.locator(".qd h1").hover();
   await expect(tip).toBeVisible(PATIENT);
-  await page.setViewportSize({ width: 820, height: 740 });
-  await page.evaluate(() => (window as unknown as Host).clampApp.setSize(820, 740));
+  await page.setViewportSize({ width: 820, height: 820 });
+  await page.evaluate(() => (window as unknown as Host).clampApp.setSize(820, 820));
   await expect(tip).toBeHidden();
+});
+
+test("tooltip respects zoom != 1 and sets dir=auto for RTL hints", async ({ page }) => {
+  await openClamp(page, [420, 820]);
+  const tip = page.locator(".qd-tip");
+
+  for (const scale of [1.25, 0.75]) {
+    await page.setViewportSize({
+      width: Math.ceil(420 * Math.max(1, scale)) + 40,
+      height: Math.ceil(820 * Math.max(1, scale)) + 40,
+    });
+    await page.evaluate((s) => (window as unknown as Host).clampApp.setZoom(s), scale);
+    await onScreen(page);
+
+    // Unclipped 1-line title with inline <code> stays silent at zoom != 1.
+    await page.getByRole("heading", { name: /Tag v1\.0/ }).hover();
+    await nothingFor(page, 650);
+    await expect(tip).toBeHidden();
+
+    // Unclipped short text ("Hi") stays silent at zoom != 1.
+    await page.locator(".qd p").filter({ hasText: /^Hi$/ }).hover();
+    await nothingFor(page, 650);
+    await expect(tip).toBeHidden();
+
+    // Clipped 1-line title still opens the tooltip at zoom != 1.
+    await page.locator(".qd h1").hover();
+    await expect(tip).toBeVisible(PATIENT);
+    await page.keyboard.press("Escape");
+    await expect(tip).toBeHidden();
+  }
+
+  // Arabic RTL hint gets dir="auto" so mixed digits/punctuation render RTL.
+  await page.setViewportSize({ width: 420, height: 820 });
+  await page.evaluate(() => {
+    const app = (window as unknown as Host).clampApp;
+    app.setZoom(1);
+    app.update({
+      title: "رحلة نهاية الأسبوع 123 إلى المنارة البعيدة على الساحل الشمالي الصخري!",
+    });
+  });
+  await onScreen(page);
+  await page.locator(".qd h1").hover();
+  await expect(tip).toBeVisible(PATIENT);
+  expect(await tip.getAttribute("dir")).toBe("auto");
+  expect(await tip.evaluate((el) => getComputedStyle(el).direction)).toBe("rtl");
+});
+
+interface ColBox {
+  readonly left: number;
+  readonly right: number;
+  readonly width: number;
+}
+const rowRects = (page: Page): Promise<readonly (readonly ColBox[])[]> =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("[role=row]")].map((r) =>
+      [...r.children].map((c) => {
+        const box = getComputedStyle(c).display === "contents" ? (c.firstElementChild ?? c) : c;
+        const rect = box.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, width: rect.width };
+      }),
+    ),
+  );
+
+test("static [data-grid] clamped button tables keep column floors without overlap or hydration jump", async ({
+  page,
+}) => {
+  await openClamp(page, [420, 400]);
+  await page.evaluate(() => (window as unknown as Host).clampApp.writeTable("button", 120));
+  await onScreen(page);
+  const before = await rowRects(page);
+  expect(before).toHaveLength(2);
+  for (const row of before) {
+    const [first, second] = [row[0] as ColBox, row[1] as ColBox];
+    expect(first.width).toBeGreaterThanOrEqual(24);
+    expect(first.right).toBeLessThanOrEqual(second.left + 0.5);
+  }
+  await page.evaluate(() => (window as unknown as Host).clampApp.hydrateTable());
+  await onScreen(page);
+  const after = await rowRects(page);
+  const [b0, b1] = [before[0]?.[0] as ColBox, before[0]?.[1] as ColBox];
+  const [a0, a1] = [after[0]?.[0] as ColBox, after[0]?.[1] as ColBox];
+  expect(a0.width).toBeCloseTo(b0.width, 0);
+  expect(a1.left).toBeCloseTo(b1.left, 0);
+});
+
+test("static [data-grid] tables shrink isRowList clamped cells and allow fitting clamp > 1 in low rows", async ({
+  page,
+}) => {
+  await openClamp(page, [420, 400]);
+  // Clamped cells inside isRowList shrink cleanly in both static [data-grid] and hydrated tables.
+  await page.evaluate(() => (window as unknown as Host).clampApp.writeTable("rowlist", 240));
+  await onScreen(page);
+  const overflowOf = () =>
+    page
+      .locator("[role=table]")
+      .locator("xpath=..")
+      .evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(await overflowOf()).toBeLessThanOrEqual(1);
+  await page.evaluate(() => (window as unknown as Host).clampApp.hydrateTable());
+  await onScreen(page);
+  expect(await overflowOf()).toBeLessThanOrEqual(1);
+
+  // Low table row: fitting clamp=2 wraps to 2 lines in static [data-grid], while non-fitting clamp=3 stays 1 line.
+  await page.evaluate(() => (window as unknown as Host).clampApp.writeTable("lowclamp", 220));
+  await onScreen(page);
+  const boxes = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("[role=row] p > .in")].map((el) => ({
+      h: el.getBoundingClientRect().height,
+      ws: getComputedStyle(el).whiteSpace,
+    })),
+  );
+  expect(boxes[0]?.ws).toBe("pre-wrap");
+  expect(boxes[0]?.h).toBeGreaterThanOrEqual(30);
+  expect(boxes[1]?.ws).toBe("pre");
+  expect(boxes[1]?.h).toBeLessThanOrEqual(20);
 });
 
 test("500 random clamped texts keep line budgets, clip parity, and well-formed graphemes across rulers", async ({

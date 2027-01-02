@@ -19,11 +19,36 @@ const [HOVER, WARM, LEAVE] = [500, 300, 120] as const;
 const STAND = [{ way: 1, isAfter: true, by: 6, at: [0] }] as const;
 let clipRange: Range | undefined;
 
+interface RowBucket {
+  readonly mid: number;
+  left: number;
+  right: number;
+}
+function rowBuckets(rects: DOMRectList, zoom: number, slack: number): readonly RowBucket[] {
+  const rows: RowBucket[] = [];
+  for (const rect of rects) {
+    if (rect.width <= 0) continue;
+    const [left, right, mid] = [
+      rect.left / zoom,
+      rect.right / zoom,
+      (rect.top + rect.bottom) / 2 / zoom,
+    ];
+    const row = rows.find((one) => Math.abs(one.mid - mid) < slack);
+    if (row) {
+      [row.left, row.right] = [Math.min(row.left, left), Math.max(row.right, right)];
+    } else {
+      rows.push({ mid, left, right });
+    }
+  }
+  return rows;
+}
+
 /** Whether a clamped box's words are actually clipped across Chromium, Firefox, and WebKit. */
 export function isClipped(
   element: HTMLElement,
   clamp: number,
   home: typeof homeOf = (el) => el,
+  zoom = 1,
 ): boolean {
   const inner = home(element) as HTMLElement;
   if (
@@ -37,26 +62,24 @@ export function isClipped(
   }
   clipRange ??= document.createRange();
   clipRange.selectNodeContents(inner);
-  let [lines, lastTop] = [0, Number.NEGATIVE_INFINITY];
-  const max = inner.clientWidth + 0.5;
-  for (const rect of clipRange.getClientRects()) {
-    if (rect.width <= 0) continue;
-    if (clamp === 1 && rect.width > max) return true;
-    if (Math.abs(rect.top - lastTop) >= 3) {
-      lastTop = rect.top;
-      if (++lines > clamp) return true;
-    }
+  const lineHeight = Number.parseFloat(getComputedStyle(inner).lineHeight) || 16;
+  const rows = rowBuckets(clipRange.getClientRects(), zoom || 1, Math.max(3, lineHeight / 2));
+  if (rows.length > clamp) {
+    return true;
   }
-  return false;
+  const max = inner.clientWidth + 0.5;
+  return clamp === 1 && rows.some(({ left, right }) => right - left > max);
 }
 
 /** Default hint source for clamped boxes: full plain words when clipped, nothing otherwise. */
 export const clippedTipText =
   (home: typeof homeOf): TipText =>
-  (_twin, spot, element): string | undefined => {
+  (twin, spot, element): string | undefined => {
     const clamp = spot.part.list.cells[spot.at]?.clamp;
     const words = clamp === undefined ? undefined : spot.part.words[spot.at];
-    return clamp !== undefined && words && isClipped(element, clamp, home) ? words : undefined;
+    return clamp !== undefined && words && isClipped(element, clamp, home, twin.zoom)
+      ? words
+      : undefined;
   };
 
 interface Shown {
@@ -215,6 +238,7 @@ export class Tip {
     if (this.node?.parentElement === this.root) return this.node;
     const node = this.node ?? document.createElement("div");
     node.className = "qd-tip";
+    node.dir = "auto";
     node.setAttribute("aria-hidden", "true");
     node.hidden = true;
     if (!this.node) {

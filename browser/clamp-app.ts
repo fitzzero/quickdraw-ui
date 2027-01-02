@@ -20,7 +20,8 @@ import {
   title,
   words,
 } from "@fitzzero/quickdraw-ui/draw";
-import { bones, larger, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import { bones, larger, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import { write } from "@fitzzero/quickdraw-ui/twin";
 import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 import { bringAll } from "./bring-all";
 
@@ -45,7 +46,14 @@ const ClampDemo = drawing({
     Body: text(
       "Milk, eggs, bread, coffee, tea, sugar, butter, salt, flour, oats, honey",
     ).example.linesUpTo(3),
-    Short: text("Hi").example.linesUpTo(3),
+    ShortRow: row({
+      Short: text("Hi").example.linesUpTo(3),
+      PlainCode: title.lines(1),
+    }),
+    MarkedRow: row({
+      MarkedBold: text.lines(1).wide(140),
+      MarkedOne: text.lines(1).rest,
+    }),
     Marked: text.linesUpTo(2),
     Shared: row({
       Left: button("First shared label that overflows its half").example.rest.lines(1),
@@ -127,6 +135,9 @@ const filledOf = (now: ClampState): Filled =>
     More: { says: now.more, to: "#more" },
     Body: now.body,
     Short: now.short,
+    PlainCode: words("Tag ", code("v1.0")),
+    MarkedBold: words("Hi ", bold("bold words overflowing past the edge"), " end"),
+    MarkedOne: words("See ", code("code_snippet_long"), " trailing words"),
     Marked: words(
       now.marked[0],
       bold(now.marked[1]),
@@ -161,11 +172,90 @@ function mount(isPlain = root.hasAttribute("data-plain")): void {
 
 mount();
 
+const ButtonTable = drawing({
+  Home: screen({
+    Grid: table({
+      Head: row({
+        ColBtn: button("Superlongbuttonlabel").lines(1),
+        ColNext: text("Next"),
+      }),
+      Item: row.many({
+        Btn: button("Anotherlonglabel").lines(1),
+        Next: text("Val"),
+      }),
+    }),
+  }),
+});
+
+const RowListTable = drawing({
+  Home: screen({
+    Grid: table({
+      Head: row.high(48)({
+        Tags: text.lines(1).many,
+        End: text("End"),
+      }),
+      Item: row.high(48).many({
+        RowTags: text.lines(1).many,
+        RowEnd: text,
+      }),
+    }),
+  }),
+});
+
+const LowClampTable = drawing({
+  Home: screen({
+    Grid: table({
+      Row: row.high(38)({
+        Fit: text("First line and second line words here").linesUpTo(2),
+        Tall: text("Three lines do not fit inside this low row").linesUpTo(3),
+      }),
+    }),
+  }),
+});
+
+function tableCase(kind: "button" | "rowlist" | "lowclamp"): readonly [Filled, Skin] {
+  if (kind === "button") {
+    return [
+      fill(ButtonTable, "Home", {
+        ColBtn: noop,
+        Item: each(["1"], () => ({ Btn: noop })),
+      }),
+      skin,
+    ];
+  }
+  if (kind === "rowlist") {
+    return [
+      fill(RowListTable, "Home", {
+        Tags: each(["a", "b"], (k) => `Very long dynamic column ${k} overflowing its track`),
+        Item: each(["1"], () => ({
+          RowTags: each(["a", "b"], (k) => `Row dynamic cell ${k} with long words overflowing`),
+          RowEnd: "Ok",
+        })),
+      }),
+      skin,
+    ];
+  }
+  const compactSkin: Skin = {
+    ...skin,
+    kinds: {
+      ...skin.kinds,
+      row: { pad: 5, gap: 8 },
+      text: { words: { size: 12, line: 16 } },
+    },
+  };
+  return [fill(LowClampTable, "Home", {}), compactSkin];
+}
+
+let tablePage: readonly [Filled, Skin] | undefined;
+
 export interface ClampApp {
   readonly update: (patch: Partial<ClampState>) => void;
   readonly setPlain: (plain: boolean) => void;
   readonly setSize: (wide: number, high: number) => void;
   readonly setLarger: (scale: number) => void;
+  readonly setZoom: (scale: number) => void;
+  readonly writeTable: (kind: "button" | "rowlist" | "lowclamp", wide: number) => void;
+  readonly hydrateTable: () => void;
   readonly checkRandom: (count: number) => {
     readonly checked: number;
     readonly badSurrogates: number;
@@ -238,6 +328,30 @@ const clampApp: ClampApp = {
   setLarger(scale) {
     by = scale;
     mount(false);
+  },
+  setZoom(scale) {
+    root.style.transformOrigin = "0 0";
+    root.style.transform = scale === 1 ? "" : `scale(${scale})`;
+    mount(false);
+  },
+  writeTable(kind, wide) {
+    playing?.close();
+    playing = undefined;
+    for (const sheet of document.querySelectorAll("style[data-qd]")) {
+      sheet.remove();
+    }
+    root.style.transform = "";
+    root.style.width = `${wide}px`;
+    root.style.height = "300px";
+    tablePage = tableCase(kind);
+    const { head, body } = write(tablePage[0], tablePage[1]);
+    document.head.insertAdjacentHTML("beforeend", head);
+    root.className = "qd";
+    root.innerHTML = body;
+  },
+  hydrateTable() {
+    if (!tablePage) return;
+    playing = play(root, tablePage[0], { skin: tablePage[1], isPlain: true });
   },
   checkRandom(count) {
     const host = document.createElement("div");
