@@ -153,6 +153,10 @@ function showFrom(work: Work, path: string, same: string): void {
 function handOver(work: Work, need: Need): void {
   const { part } = need;
   const users = withoutState(work, need);
+  const { for: field } = work.boxAt(part);
+  if (field !== undefined && !isIn(field, part)) {
+    work.untie(part);
+  }
   const box = work.boxAt(part);
   // A screen can't stand in another box. So best a page gets it, or it's a box like any other from then on. And a page
   // can't lie on top.
@@ -355,6 +359,19 @@ function tieAgain(work: Work, before: Tree): void {
       };
       if (Object.keys(facts).length > 0) {
         work.try({ do: "set", box: at, facts });
+      }
+    }
+  }
+  untieLost(work, before, all);
+}
+/** Once a field is gone, nothing that repeated its mistake waits for one any more. */
+function untieLost(work: Work, before: Tree, all: readonly Entry[]): void {
+  for (const { path, box } of all) {
+    if (isMistake(whole(before, box))) {
+      const at = work.nowAt(path);
+      const is = entryAt(work.tree, at)?.box;
+      if (is && whole(work.tree, is).for === undefined) {
+        work.untie(at, true);
       }
     }
   }

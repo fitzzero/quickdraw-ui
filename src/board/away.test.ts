@@ -2,10 +2,10 @@
 // one undo brings everything back.
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
-import { entryAt } from "#bones/address";
+import { entryAt, whole } from "#bones/address";
 import { change } from "#bones/lines";
 import { readText, writeText } from "#bones/text";
-import { type Box, entries, entriesOf, equal, type Tree } from "#bones/tree";
+import { type Box, entries, entriesOf, equal, saidStates, type Tree, WRONG } from "#bones/tree";
 import { away } from "#board/away";
 import { MEANS } from "#board/fixture";
 import { layPage } from "#board/lay";
@@ -24,6 +24,13 @@ vi.setConfig({ testTimeout: 60_000 });
 const shows = (tree: Tree, page: Box, box: Box): boolean =>
   [page, ...partsOn(tree, page)].some((one) => entriesOf(one).some((entry) => entry.box === box));
 
+/** Whether a tree has any box-level "wrong" state without a field. */
+const hasOwnWrong = (tree: Tree): boolean =>
+  entries(tree).some(({ box }) => {
+    const all = whole(tree, box);
+    return all.for === undefined && saidStates(all).includes(WRONG);
+  });
+
 /** Deletes this box, and looks whether all is well after that. In an odd drawing, not all looks can stay. */
 function deleted(tree: Tree, path: string, isOdd = false): Tree {
   const copy = new Copy("a", tree);
@@ -31,6 +38,9 @@ function deleted(tree: Tree, path: string, isOdd = false): Tree {
   const { wrong } = copy.make(changes);
   expect(wrong, `delete ${path}`).toEqual([]);
   const next = copy.shown;
+  if (!hasOwnWrong(tree)) {
+    expect(hasOwnWrong(next), `delete ${path}: no orphaned wrong state`).toBe(false);
+  }
   for (const to of given.values()) {
     expect(entryAt(next, to), `delete ${path}: ${to} has got something`).toBeDefined();
   }
@@ -466,6 +476,134 @@ it("keeps what is wrong with a field for when something is, in whatever page get
   const pages = ["One", "Two"].map((name) => `${name}: screen, 390 x 844\n  Form: same as Form\n`);
   const text = `${pages.join("")}Form\n${form.replaceAll("    ", "  ")}`;
   expect(after(text, "Form")[0]).toContain(`  Form\n${form}`);
+});
+
+it("drops only in wrong when a page, form or field goes while another page repeats its mistake text", () => {
+  const page = `One: screen, 390 x 844
+  Mail: field
+  Mistake: text "No", for Mail, only in wrong
+  Late: text "Too late", for Mail, only in late, only in wrong
+Two: screen, 390 x 844
+  Mistake: same as One.Mistake
+  Late: same as One.Late`;
+  expect(after(page, "One", true)[0]).toBe(`Two: screen, 390 x 844
+  Mistake: text "No"
+  Late: text "Too late", only in late
+`);
+  expect(after(page, "One.Mail", true)[0]).toBe(`One: screen, 390 x 844
+
+Two: screen, 390 x 844
+  Mistake: text "No"
+  Late: text "Too late", only in late
+`);
+  const form = `One: screen, 390 x 844
+  Form
+    Mail: field
+    Mistake: text "No", for Mail, only in wrong
+    Late: text "Too late", for Mail, only in late, only in wrong
+Two: screen, 390 x 844
+  Mistake: same as One.Form.Mistake
+  Late: same as One.Form.Late`;
+  expect(after(form, "One.Form", true)[0]).toBe(`One: screen, 390 x 844
+
+Two: screen, 390 x 844
+  Mistake: text "No"
+  Late: text "Too late", only in late
+`);
+});
+
+it("picks a plain repeater as home without leaking only in wrong or another repeater's state", () => {
+  const app = `One: screen, 390 x 844
+  Mail: field
+  Mistake: text "No", for Mail, only in wrong
+Two: screen, 390 x 844
+  Mistake: same as One.Mistake, only in empty
+Three: screen, 390 x 844
+  Mistake: same as One.Mistake`;
+  expect(after(app, "One", true)[0]).toBe(`Two: screen, 390 x 844
+  Mistake: same as Three.Mistake, only in empty
+
+Three: screen, 390 x 844
+  Mistake: text "No"
+`);
+});
+
+it("drops only in wrong when pouring a mistake text into or out of a top-level part", () => {
+  const topMistake = `One: screen, 390 x 844
+  Mail: field
+Two: screen, 390 x 844
+  Mistake: same as Mail mistake
+Mail mistake: text "No", for One.Mail, only in wrong`;
+  expect(after(topMistake, "One", true)[0]).toBe(`Two: screen, 390 x 844
+  Mistake: text "No"
+`);
+  const topPart = `One: screen, 390 x 844
+  Mail: field
+  Mistake: text "No", for Mail, only in wrong
+Shared: same as One.Mistake`;
+  expect(after(topPart, "One", true)[0]).toBe(`Shared: text "No"
+`);
+});
+
+it("drops repeater-owned only in wrong after keepOnly or direct state overrides once the field is gone", () => {
+  const kept = `One: screen, 390 x 844
+  Mail: field
+  Card
+    Mistake: text "No", for Mail, only in shut, only in wrong
+    Open: text "Open", only in open
+Two: screen, 390 x 844
+  Card: same as One.Card, as shut
+Three: screen, 390 x 844
+  Mistake: same as One.Card.Mistake`;
+  expect(after(kept, "One", true)[0]).toBe(`Two: screen, 390 x 844
+  Card
+    Mistake: text "No"
+
+Three: screen, 390 x 844
+  Mistake: same as Two.Mistake, only in shut
+`);
+  const repeatedWrong = `One: screen, 390 x 844
+  Mail: field
+  Mistake: text "No", for Mail, only in wrong
+Two: screen, 390 x 844
+  Mistake: same as One.Mistake, only in wrong`;
+  expect(after(repeatedWrong, "One", true)[0]).toBe(`Two: screen, 390 x 844
+  Mistake: text "No"
+`);
+  const sharedWrong = `One: screen, 390 x 844
+  Mail: field
+Two: screen, 390 x 844
+  Mistake: same as Shared, only in wrong
+Shared: text "Mail", for One.Mail`;
+  expect(after(sharedWrong, "One", true)[0]).toBe(`Two: screen, 390 x 844
+  Mistake: same as Shared
+Shared: text "Mail"
+`);
+});
+
+it("keeps for and only in wrong when a surviving page repeats both field and mistake, and keeps box-level wrong", () => {
+  const sharedForm = `One: screen, 390 x 844
+  Mail: field
+  Mistake: text "No", for Mail, only in wrong
+Two: screen, 390 x 844
+  Mail: same as One.Mail
+  Mistake: same as One.Mistake
+Three: screen, 390 x 844
+  Mistake: same as One.Mistake`;
+  expect(after(sharedForm, "One", true)[0]).toBe(`Two: screen, 390 x 844
+  Mail: field
+  Mistake: text "No", for Mail, only in wrong
+
+Three: screen, 390 x 844
+  Mistake: same as Two.Mistake
+`);
+  const boxWrong = `One: screen, 390 x 844
+  Banner: text "Oops", only in wrong
+Two: screen, 390 x 844
+  Banner: same as One.Banner`;
+  expect(after(boxWrong, "One", true)[0]).toBe(`Two: screen, 390 x 844
+  Banner: text "Oops", only in wrong
+`);
 });
 
 it("leaves what a page has borrowed on top of it, and a menu at its button", () => {

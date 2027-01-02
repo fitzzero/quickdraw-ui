@@ -35,8 +35,9 @@ export class Work {
     }
   }
   /** From now on, this text is for no field. */
-  untie(path: string): void {
-    this.state(path, forNobody(this.boxAt(path)).onlyIn, ["for"]);
+  untie(path: string, wasFor?: boolean): void {
+    const box = this.boxAt(path);
+    this.state(path, forNobody(box, wasFor).onlyIn, box.for === undefined ? [] : ["for"]);
   }
   /** From now on, a box is there in every state of the one around it. */
   always(path: string): void {

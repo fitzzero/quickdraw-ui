@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { find } from "#bones/address";
 import { act } from "#bones/act";
 import { statesBeside } from "#bones/beside-field";
-import { ONLY_SEARCH_CHOICE, ONLY_TEXT, ONLY_TYPED } from "#bones/fields";
+import { forNobody, ONLY_SEARCH_CHOICE, ONLY_TEXT, ONLY_TYPED } from "#bones/fields";
 import { change } from "#bones/lines";
 import { resolve } from "#bones/resolve";
 import { readText, writeText } from "#bones/text";
@@ -170,6 +170,17 @@ Note: text "No"
 `);
     // So a second look finds nothing any more.
     expect(resolve(tree)).toEqual({ tree, wrong: [] });
+  });
+  it("drops wrong from an already-detached mistake box when told it was for a field", () => {
+    expect(forNobody({ name: "Mistake", onlyIn: "wrong" }, true)).toEqual({ name: "Mistake" });
+    expect(forNobody({ name: "Late", onlyIn: ["late", "wrong"] }, true)).toEqual({
+      name: "Late",
+      onlyIn: "late",
+    });
+    const plain = { name: "Plain", onlyIn: "late" } as const;
+    expect(forNobody(plain, true)).toBe(plain);
+    const own = { name: "Own", onlyIn: "wrong" } as const;
+    expect(forNobody(own)).toBe(own);
   });
 });
 

@@ -36,8 +36,11 @@ export function* wrongFields(box: Box): Generator<readonly [why: string, gone: C
  * A text that is for no field any more. Whatever was wrong was so with that one, and nobody has asked for such a state of the box
  * around it.
  */
-export const forNobody = (box: Box): Box =>
-  withFacts(box, { for: undefined, onlyIn: packedStates(statesOf(box)) });
+export const forNobody = (box: Box, wasFor = box.for !== undefined): Box =>
+  withFacts(box, {
+    for: undefined,
+    onlyIn: packedStates(statesOf(wasFor ? { ...box, for: "" } : box)),
+  });
 
 /** A box that is there in every state of the one around it. What is wrong with a field is no state of that one. */
 export const withoutState = (box: Box): Box =>

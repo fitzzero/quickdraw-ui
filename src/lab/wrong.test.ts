@@ -122,6 +122,7 @@ Toggle: switch "Toggle"
   expect(looks.wrong).toContain("Direct is wrong");
   expect(looks.wrong).toContain("Shared is wrong");
   const usual = statesAsText({ app: tree }, "Page").find(({ says }) => says === "as usual")?.text;
+  expect(usual).toBeDefined();
   expect(usual).not.toContain("Direct is wrong");
   expect(usual).not.toContain("Shared is wrong");
 });
