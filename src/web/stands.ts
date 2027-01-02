@@ -10,6 +10,7 @@ import {
   setAway,
   type Spans,
 } from "#engine/beside";
+import { choiceKit } from "#engine/choice-kit";
 import type { Part } from "#engine/given";
 import { type Cell, isBlock, leastOf } from "#engine/page";
 import { anchorOf } from "#twin/beside";
@@ -51,18 +52,25 @@ const homesFor = ({ part, at }: Spot): readonly Spot[] =>
 
 /** What a script has said about where something stands. */
 interface Placed {
+  readonly width: string;
   readonly minWidth: string;
   readonly maxHeight: string;
   readonly inset: string;
   readonly visibility: string;
 }
 /** Before it has a place. Between two edges, Safari would say something else about how high it is. */
-const NOWHERE = { minWidth: "", maxHeight: "", inset: "0px auto auto 0px", visibility: "" };
+const NOWHERE = {
+  width: "",
+  minWidth: "",
+  maxHeight: "",
+  inset: "0px auto auto 0px",
+  visibility: "",
+};
 /** What the style sheet says for a page on which nothing runs doesn't count any more. */
 const BY_HAND = { placeSelf: "start", positionTryFallbacks: "none", positionVisibility: "always" };
 const NAMES = [
   ...["place-self", "position-try-fallbacks", "position-visibility"],
-  ...["min-width", "max-height", "inset", "visibility"],
+  ...["width", "min-width", "max-height", "inset", "visibility"],
 ];
 
 export class Stands {
@@ -160,19 +168,13 @@ export class Stands {
       cell.up === 0 && seen !== undefined
         ? [raw[0], [raw[1][0], Math.min(raw[1][1], raw[1][0] + seen)]]
         : raw;
-    const least = leastBeside(cell, boxes, below[0][1] - below[0][0]);
-    const room = roomIn(below[1][1] - below[1][0]);
-    const cap = cell.holds && cell.size[1] >= 0 ? Math.min(room, cell.size[1]) : room;
+    const { size, chosen } = standingSizeIn(twin, spot, cell, boxes, below);
     // First how wide it is, because how high it is depends on that. In percent, Safari keeps old heights in there.
-    const size = {
-      minWidth: least > 0 ? `${Math.max(least, leastOf(cell, 0))}px` : "",
-      maxHeight: `${cap}px`,
-    };
     this.write(element, { ...before, ...size });
     const [[left, right], [top, bottom]] = spansOf(element, zoom);
     // Behind the last row of a list there is still a gap, which nobody sees.
     const own = [right - left, bottom - top - (isBlock(cell) ? cell.look.gap : 0)] as const;
-    const [x, y] = placeBeside(cell, boxes, own, below);
+    const [x, y] = placeBeside(chosen?.cell ?? cell, boxes, own, below);
     this.write(element, { ...size, inset: `${y}px auto auto ${x}px`, visibility: "" });
   }
   /**
@@ -189,16 +191,54 @@ export class Stands {
   }
 }
 
+function standingSizeIn(
+  twin: Twin,
+  spot: Spot,
+  cell: Cell,
+  boxes: readonly Spans[],
+  below: Spans,
+): {
+  readonly size: Pick<Placed, "width" | "minWidth" | "maxHeight">;
+  readonly chosen: { readonly cap: number; readonly cell: Cell } | undefined;
+} {
+  const least = leastBeside(cell, boxes, below[0][1] - below[0][0]);
+  const room = roomIn(below[1][1] - below[1][0]);
+  const chosen: { readonly cap: number; readonly cell: Cell } | undefined = cell.isOptions
+    ? choiceKit().cells?.optionsRoom(cell, boxes, below)
+    : undefined;
+  const cap = chosen
+    ? chosen.cap
+    : cell.holds && cell.size[1] >= 0
+      ? Math.min(room, cell.size[1])
+      : room;
+  const minWidth = least > 0 ? `${Math.max(least, leastOf(cell, 0))}px` : "";
+  const isLongOptions =
+    cell.isOptions === true &&
+    cell.size[0] < 0 &&
+    twin.listAt(spot.part, cell.at + 1)?.isLong === true;
+  return {
+    size: { width: isLongOptions ? minWidth : "", minWidth, maxHeight: `${cap}px` },
+    chosen,
+  };
+}
+
 /** Tells the page and the buttons in the rows which row a menu is open for. */
 function settleRows(twin: Twin, { part, at }: Spot, pressed: Element | undefined): void {
-  const { id, stands = [] } = cellOf({ part, at });
+  const cell = cellOf({ part, at });
+  const { id, stands = [] } = cell;
   const numbers = stands.find((one) => one.at.length > 1)?.at;
   if (!numbers) {
     return;
   }
   const before = part.rowsFor.get(at) ?? [];
+  const activeOptionSpot = cell.isOptions
+    ? choiceKit().options?.activeRowChoiceOf(part, at)
+    : undefined;
+  const activeEl = activeOptionSpot
+    ? twin.elementAt(activeOptionSpot.part, activeOptionSpot.at)
+    : undefined;
   const now = part.isThere[at]
-    ? (rowsWith(twin, part, numbers, pressed) ?? firstRows(twin, part, numbers))
+    ? (rowsWith(twin, part, numbers, activeEl ?? pressed) ?? firstRows(twin, part, numbers))
     : [];
   part.rowsFor.set(at, now);
   for (const row of new Set([...before, ...now])) {

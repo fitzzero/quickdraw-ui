@@ -16,12 +16,14 @@ import {
   tick,
 } from "#draw/index";
 import { newPart, take } from "#engine/given";
+import { openChoiceSample } from "#engine/options";
 import { prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 import { inDark, withoutNames } from "#skin/skin";
 import { contrast } from "#twin/contrast";
 import { colors, hands } from "#twin/colors";
 import { sizes } from "#twin/css";
+import { Trial } from "#twin/trial";
 import { pageHtml } from "#twin/html";
 import { write } from "#twin/write";
 
@@ -289,4 +291,82 @@ it("treats several words on a closed choice as example options, not as its hint 
   expect(body).toContain(
     `>${hint("")}<option value="1">Slim</option><option value="2">Wide</option>`,
   );
+});
+
+it("writes combobox inputs, removable chips, listbox options, and high-contrast rules for search choices", () => {
+  const Invite = drawing({
+    Invite: screen({
+      "Who label": text("Who comes along?").for("Who"),
+      Who: choice("A name").takes("search"),
+      Guests: choice("Names").takes("search").several,
+    }),
+  });
+  const { body, head } = write(
+    fill(Invite, "Invite", {
+      Who: openChoiceSample({
+        value: "ada",
+        options: [
+          { id: "ada", says: "Ada" },
+          { id: "ben", says: "Ben" },
+        ],
+        onChoose: go,
+      }),
+      Guests: {
+        value: ["ada", "cleo"],
+        options: [
+          { id: "ada", says: "Ada" },
+          { id: "cleo", says: "Cleo" },
+        ],
+        onChoose: go,
+        wrong: true,
+      },
+    }),
+    skin,
+  );
+  expect(body).not.toContain('type="search"');
+  expect(body).toMatch(
+    /<label class="b\d+" id="[^"]+" for="([^"]+)">Who comes along\?<\/label>.*<input class="in" type="text" size="1" autocomplete="off" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="true" aria-controls="([^"]+)" aria-activedescendant="\2-0" placeholder="A name" id="\1" value="Ada">/,
+  );
+  expect(body).toContain('role="listbox" tabindex="-1" aria-label="Who comes along?"');
+  expect(body).toContain('role="option" aria-selected="true"');
+  expect(body).toContain('role="option" aria-selected="false"');
+  expect(body).toContain(
+    '<span class="c" data-chip="0"><span class="cs">Ada</span><button type="button" class="cx" tabindex="-1" aria-label="Remove Ada">✕</button></span>',
+  );
+  expect(body).toContain('aria-label="Remove Cleo"');
+  expect(head).toContain(".qd span.c{background:Canvas!important;outline:1px solid CanvasText");
+  expect(head).toContain(".qd [role=option][aria-selected=true]");
+});
+
+it("keeps search preview state independent from wrong state in Trial", () => {
+  const Invite = drawing({
+    Invite: screen({
+      "Who label": text("Who comes along?").for("Who"),
+      Who: choice("A name").takes("search"),
+      "Who mistake": text("Pick somebody").for("Who").onlyIn("wrong"),
+    }),
+  });
+  const trial = new Trial({
+    tree: Invite,
+    page: "Invite",
+    onChange: go,
+    onSay: go,
+  });
+  const whoLooks = () => trial.looks.filter(({ name }) => name === "Who");
+  expect(whoLooks()).toHaveLength(2);
+  const openLook = () => whoLooks()[0]?.all.find(({ says }) => says === "open");
+  const wrongLook = () => whoLooks()[1]?.all.find(({ says }) => says === "wrong");
+
+  openLook()?.choose();
+  wrongLook()?.choose();
+  expect([openLook()?.isOn, wrongLook()?.isOn]).toEqual([true, true]);
+  const bothValues = (trial.filled().values as { Who: { wrong?: boolean } }).Who;
+  expect(bothValues.wrong).toBe(true);
+  expect(write(trial.filled(), skin).body).toContain('aria-expanded="true"');
+  expect(write(trial.filled(), skin).body).toContain('aria-invalid="true"');
+
+  openLook()?.choose();
+  expect([openLook()?.isOn, wrongLook()?.isOn]).toEqual([false, true]);
+  expect(write(trial.filled(), skin).body).toContain('aria-expanded="false"');
+  expect(write(trial.filled(), skin).body).toContain('aria-invalid="true"');
 });

@@ -4,7 +4,7 @@ import { entriesIn, entryAt, fits, isIn, join, seek } from "#bones/address";
 import { type Changed, keep, none, withFacts, withInside, within } from "#bones/anew";
 import { circlesOf, type Itself, throughParts } from "#bones/circles";
 import { FieldFinder } from "#bones/field-finder";
-import { canBeFor, forNobody, wrongFields } from "#bones/fields";
+import { canBeFor, forNobody, isPlainSlider, wrongChoice, wrongFields } from "#bones/fields";
 import { isOneLine, wrongName, wrongState } from "#bones/names";
 import { sitsAt } from "#bones/place";
 import { fromInside } from "#bones/pointing";
@@ -31,6 +31,7 @@ import {
   type Tree,
 } from "#bones/tree";
 
+export { SHOWS_NO_WORDS } from "#bones/fields";
 export { type Point, pointsOf } from "#bones/tree";
 
 export interface Wrong {
@@ -203,8 +204,6 @@ export const NEEDS_WORDS = 'an example needs words, like text "Ada", example';
 export const canBeExample = ({ kind, words }: Pick<Changed, "kind" | "words">): boolean =>
   speaks(kind) && words !== undefined;
 
-export const SHOWS_NO_WORDS =
-  'a slider shows no words and holds nothing. A text says what it\'s for, like text "Loudness", for Loud';
 export const ONLY_PLAIN = "only a box that says nothing itself can be a table";
 /** Whether a box can be a table. Something with a kind is that, and nothing else. */
 export const canBeTable = ({ kind }: Pick<Box, "kind">): boolean => kind === undefined;
@@ -219,49 +218,6 @@ function* wrongTable({ name, kind, row, wraps, table }: Box): Generator<Mistake>
     ];
   }
 }
-
-/**
- * What there is to choose from, only code knows. So no boxes stand in a choice; instead `row`, `column` and `several` lay its
- * options open on the page. A slider is a knob on a line, and nothing stands in that either. When somebody has put boxes in one of them
- * all the same, those stay, and it's a plain box around them.
- */
-function* wrongChoice(box: Box): Generator<Mistake> {
-  const { name, kind, words, moreWords, example, disabled, row, column, several, inside } = box;
-  if ((kind === "choice" || kind === "slider") && inside?.[0] !== undefined) {
-    const own = { kind, words, moreWords, column, several, example, disabled };
-    yield [`"${name}" is a ${kind}, so nothing can stand in it`, own];
-    return;
-  }
-  if (kind === "choice") {
-    if (row && column) {
-      yield ["a box is a row or a column, not both", { column }];
-    }
-    if (moreWords !== undefined && (words === undefined || moreWords.length === 0)) {
-      yield ['an option needs words, like choice "Small", "Medium", row', { moreWords }];
-    }
-    return;
-  }
-  if (kind === "slider") {
-    yield* wrongSlider(box);
-  } else if (column) {
-    yield ["only a choice can say column", { column }];
-  }
-  if (several) {
-    yield ["only a choice can say several", { several }];
-  }
-  if (moreWords !== undefined) {
-    yield ["only a choice can list several options", { moreWords }];
-  }
-}
-
-/** With boxes in it, it's a plain one, and then it can be a row or a column. */
-function* wrongSlider({ row, wraps, column, words, example }: Box): Generator<Mistake> {
-  if (row || wraps || column || words !== undefined) {
-    yield [SHOWS_NO_WORDS, { row, wraps, column, words, example }];
-  }
-}
-
-const isPlainSlider = ({ kind, inside }: Box): boolean => kind === "slider" && !inside?.[0];
 
 /** Only what somebody can use can be disabled, only some of that can be on, and only words can be an example. */
 function* wrongFlags(box: Box): Generator<Mistake> {

@@ -168,7 +168,7 @@ export class Picture implements Scene {
     // A row that has just come can have made a column wider.
     if (this.isLaidOut && !twin.fields.tables?.hasMoved()) {
       // Something may have been scrolled, and an open menu goes along with its button.
-      layOutStanding(twin.part, own.ruler);
+      layOutStanding(twin.part, own.ruler, now.seen);
     } else {
       this.layOut(now);
     }

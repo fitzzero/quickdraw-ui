@@ -41,7 +41,11 @@ export class Fields {
   /** The element that takes the typing. Some fields have it one step further in. */
   elementAt(part: Part, at: number): FieldElement {
     const element = this.twin.elementAt(part, at);
-    const isEnd = hasCheck(part.list.cells[at] as Cell);
+    const cell = part.list.cells[at] as Cell;
+    if (this.choices?.isSeveralSearch(cell)) {
+      return (element.firstElementChild?.lastElementChild ?? element) as FieldElement;
+    }
+    const isEnd = hasCheck(cell);
     return ((isEnd ? element.lastElementChild : element.firstElementChild) ??
       element) as FieldElement;
   }
@@ -75,6 +79,10 @@ export class Fields {
   }
   /** Whether a field shows something else than what code gives, because somebody has just typed it. */
   isTyped({ part, at }: Spot): boolean {
+    const cell = part.list.cells[at];
+    if (cell && isChoice(cell)) {
+      return false;
+    }
     const field = this.elementAt(part, at);
     return field !== this.composing && field.value !== valueOf(part, at);
   }
@@ -191,7 +199,8 @@ export class Fields {
 
   /** Whether this is one of them. */
   grows({ part, at }: Spot): boolean {
-    return part.list.cells[at]?.upTo !== undefined;
+    const cell = part.list.cells[at];
+    return Boolean(cell && (cell.upTo !== undefined || this.choices?.isSeveralSearch(cell)));
   }
   /** Rows have come or gone. So the columns of a table can be wider by now, and there can be new days. */
   look(longs: Parameters<Tables["look"]>[0]): void {
@@ -228,8 +237,10 @@ export class Fields {
   }
   /** How many lines stand in a field that grows. */
   linesAt(part: Part, at: number): number {
+    const cell = part.list.cells[at] as Cell;
     const field = this.elementAt(part, at);
-    const lines = linesIn(field, (part.list.cells[at] as Cell).look);
+    const several = this.choices?.severalHeight(part, at);
+    const lines = several ?? linesIn(field, cell.look);
     this.lines.set(field, lines);
     return lines;
   }

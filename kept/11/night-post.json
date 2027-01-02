@@ -1,0 +1,48 @@
+{
+  "start": {
+    "n": 0,
+    "text": "Reader app: external\nGate: service\nMill\n  Ombra: service\n  Tessel: service\n  Vint: service, many\n  Dray: queue\n  Loom: job\nVault\n  Parrow: database\n  Skein: database\n  Cask: files\nHarrow: service\nQuern: queue\nFennick: external\n\nReader app -> Gate: calls\nGate -> Ombra: hands over a new letter\nGate -> Tessel: asks where a letter is\nGate -> Harrow: hands over a new letter while Ombra is down\nOmbra -> Parrow: writes\nOmbra -> Dray: sends the sealed letter\nTessel -> Parrow: reads\nTessel -> Skein: reads\nVint -> Cask: writes the scan\nVint -> Fennick: has it printed\nVint -> Quern: sends a lost letter\nDray -> Vint: sends\nLoom -> Skein: writes the count\nQuern -> Loom: starts\n",
+    "words": 11,
+    "beside": { "places": {}, "notes": [] },
+    "since": 0,
+    "moved": [],
+    "done": [],
+    "from": {},
+    "runs": [[0, "4xjve4"]]
+  },
+  "boxes": {
+    "Reader app": { "kind": "external" },
+    "Gate": { "kind": "service" },
+    "Mill": {},
+    "Mill.Ombra": { "kind": "service" },
+    "Mill.Tessel": { "kind": "service" },
+    "Mill.Vint": { "kind": "service", "many": true },
+    "Mill.Dray": { "kind": "queue" },
+    "Mill.Loom": { "kind": "job" },
+    "Vault": {},
+    "Vault.Parrow": { "kind": "database" },
+    "Vault.Skein": { "kind": "database" },
+    "Vault.Cask": { "kind": "files" },
+    "Harrow": { "kind": "service" },
+    "Quern": { "kind": "queue" },
+    "Fennick": { "kind": "external" }
+  },
+  "arrows": [
+    { "from": "Reader app", "to": "Gate", "does": "calls" },
+    { "from": "Gate", "to": "Mill.Ombra", "does": "hands over a new letter" },
+    { "from": "Gate", "to": "Mill.Tessel", "does": "asks where a letter is" },
+    { "from": "Gate", "to": "Harrow", "does": "hands over a new letter while Ombra is down" },
+    { "from": "Mill.Ombra", "to": "Vault.Parrow", "does": "writes" },
+    { "from": "Mill.Ombra", "to": "Mill.Dray", "does": "sends the sealed letter" },
+    { "from": "Mill.Tessel", "to": "Vault.Parrow", "does": "reads" },
+    { "from": "Mill.Tessel", "to": "Vault.Skein", "does": "reads" },
+    { "from": "Mill.Vint", "to": "Vault.Cask", "does": "writes the scan" },
+    { "from": "Mill.Vint", "to": "Fennick", "does": "has it printed" },
+    { "from": "Mill.Vint", "to": "Quern", "does": "sends a lost letter" },
+    { "from": "Mill.Dray", "to": "Mill.Vint", "does": "sends" },
+    { "from": "Mill.Loom", "to": "Vault.Skein", "does": "writes the count" },
+    { "from": "Quern", "to": "Mill.Loom", "does": "starts" }
+  ],
+  "pins": [],
+  "strokes": []
+}

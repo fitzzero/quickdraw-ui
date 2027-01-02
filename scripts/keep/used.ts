@@ -456,4 +456,15 @@ export const USED: readonly Drawn[] = [
       { do: "set", box: "Room.Badges", facts: {}, not: ["wraps"] },
     ],
   },
+  {
+    // A choice in which somebody types to search thousands, for one or for several as chips.
+    ...{ since: "11", id: "e6", by: eve },
+    changes: [
+      put("Join", box("Who", { kind: "choice", words: "A name", takes: "search" })),
+      put(
+        "Join",
+        box("Guests", { kind: "choice", words: "Names", takes: "search", several: true }),
+      ),
+    ],
+  },
 ];

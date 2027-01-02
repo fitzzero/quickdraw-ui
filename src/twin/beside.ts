@@ -3,7 +3,7 @@
 // A page that runs says the place in numbers instead (src/web/stands.ts). A browser stays on the side that it chose last,
 // for as long as there's room, and the engine can't know which one that is.
 import type { Way } from "#bones/place";
-import { EDGE, isAsWide } from "#engine/beside";
+import { EDGE, isAsWide, OPTIONS_CAP } from "#engine/beside";
 import { type Cell, type Cells, isEntry, leastOf } from "#engine/page";
 
 const px = (size: number): string => `${size}px`;
@@ -57,7 +57,9 @@ function sizeOf(cell: Cell): readonly string[] {
   // A browser gives a field a width of its own, which no drawing knows about.
   const own = isEntry(cell) ? least : "max-content";
   const most = `calc(100% - ${px(EDGE * 2)})`;
-  const limit = cell.holds && high >= 0 ? `min(${px(high)},${most})` : most;
+  const optionsCap = cell.look.high > 0 ? cell.look.high : OPTIONS_CAP;
+  const cap = cell.holds && high >= 0 ? high : cell.isOptions ? optionsCap : -1;
+  const limit = cap >= 0 ? `min(${px(cap)},${most})` : most;
   return [
     `width:${wide < 0 ? own : px(wide)}`,
     `min-width:${isAsWide(cell) ? `max(${least},min(100%,anchor-size(width)))` : least}`,

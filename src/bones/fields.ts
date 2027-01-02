@@ -7,6 +7,7 @@ import { type Box, isFilled, isMistake, mostOf, packedStates, statesOf, WRONG } 
 
 export const ONLY_TEXT = "only a text can be for a field, a choice, a slider or a switch";
 export const ONLY_TYPED = "only a field can say what it takes";
+export const ONLY_SEARCH_CHOICE = 'a choice only takes search, like choice "A name", takes search';
 /** Whether a box can be for a field, and whether it can say what somebody types there. That goes with its kind. */
 export const canBeFor = ({ kind }: Pick<Box, "kind">): boolean => kind === "text";
 export const canTake = ({ kind }: Pick<Box, "kind">): boolean => kind === "field";
@@ -15,11 +16,15 @@ export const canHaveLabel = ({ kind }: Pick<Box, "kind">): boolean => isFilled(k
 
 /** What a box can't say about that, and the facts that have to go. */
 export function* wrongFields(box: Box): Generator<readonly [why: string, gone: Changed]> {
-  const { name, for: field, takes, lines } = box;
+  const { name, kind, for: field, takes, lines, inside } = box;
   if (field !== undefined && !canBeFor(box)) {
     yield [ONLY_TEXT, { for: field }];
   }
-  if (takes !== undefined && !canTake(box)) {
+  if (takes !== undefined && kind === "choice") {
+    if (!inside?.[0] && takes !== "search") {
+      yield [ONLY_SEARCH_CHOICE, { takes }];
+    }
+  } else if (takes !== undefined && !canTake(box)) {
     yield [ONLY_TYPED, { takes }];
   } else if (hasOneLine(takes) && lines !== undefined && mostOf(lines) > 1) {
     const what = filesOf(takes) === "any" ? takes : `a ${takes}`;
@@ -44,3 +49,65 @@ export const withoutState = (box: Box): Box =>
  */
 export const statesFrom = (texts: readonly Box[]): readonly Box[] =>
   texts.some(isMistake) ? [{ name: "" }, { name: "", onlyIn: WRONG }] : [];
+
+export const SHOWS_NO_WORDS =
+  'a slider shows no words and holds nothing. A text says what it\'s for, like text "Loudness", for Loud';
+
+export const isPlainSlider = ({ kind, inside }: Box): boolean => kind === "slider" && !inside?.[0];
+
+function* wrongChoiceKind({
+  words,
+  moreWords,
+  takes,
+  row,
+  wraps,
+  column,
+}: Box): Generator<readonly [why: string, gone: Changed]> {
+  if (takes === "search" && (row || column)) {
+    yield [
+      "a choice that takes search opens its list on a press, so it can't be a row or a column",
+      { row, wraps, column },
+    ];
+  } else if (row && column) {
+    yield ["a box is a row or a column, not both", { column }];
+  }
+  if (moreWords !== undefined && (words === undefined || moreWords.length === 0)) {
+    yield ['an option needs words, like choice "Small", "Medium", row', { moreWords }];
+  }
+}
+function* wrongSlider({
+  row,
+  wraps,
+  column,
+  words,
+  example,
+}: Box): Generator<readonly [why: string, gone: Changed]> {
+  if (row || wraps || column || words !== undefined) {
+    yield [SHOWS_NO_WORDS, { row, wraps, column, words, example }];
+  }
+}
+export function* wrongChoice(box: Box): Generator<readonly [why: string, gone: Changed]> {
+  const { name, kind, words, moreWords, takes, example, disabled, column, several, inside } = box;
+  if ((kind === "choice" || kind === "slider") && inside?.[0] !== undefined) {
+    yield [
+      `"${name}" is a ${kind}, so nothing can stand in it`,
+      { kind, words, moreWords, takes, column, several, example, disabled },
+    ];
+    return;
+  }
+  if (kind === "choice") {
+    yield* wrongChoiceKind(box);
+    return;
+  }
+  if (kind === "slider") {
+    yield* wrongSlider(box);
+  } else if (column) {
+    yield ["only a choice can say column", { column }];
+  }
+  if (several) {
+    yield ["only a choice can say several", { several }];
+  }
+  if (moreWords !== undefined) {
+    yield ["only a choice can list several options", { moreWords }];
+  }
+}

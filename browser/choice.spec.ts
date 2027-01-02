@@ -1,6 +1,7 @@
 // What somebody does with a choice, and what code hears of it. The list is the browser's own, so its hands and its keys are, too.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { App, State } from "./choice-app";
+import { registerSearchChoiceTests } from "./choice-search-tests";
 import { runApp } from "./run-app";
 import { focus, quiet } from "./waits";
 
@@ -527,3 +528,5 @@ always(
     await expect(rows).toHaveCount(0);
   },
 );
+
+registerSearchChoiceTests(always);

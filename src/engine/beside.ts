@@ -6,8 +6,12 @@ import type { Sits, Way } from "#bones/place";
 import type { Part } from "#engine/given";
 import { type Cell, scrollerOf, scrollWay, type Stand } from "#engine/page";
 
+export { choiceKit } from "#engine/choice-kit";
+
 /** As close as this it comes to the edge of what it lies on. Only a box that is closer takes it along. */
 export const EDGE = 8;
+/** Default maximum height of `<Choice>.Options`. */
+export const OPTIONS_CAP = 280;
 /** Two that lay out a page can be a bit apart, and still both of them have to choose the same side. */
 const SLACK = 0.5;
 

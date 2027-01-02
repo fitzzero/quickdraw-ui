@@ -156,6 +156,9 @@ export interface Facts {
 export const isOpenChoice = (
   box: Pick<Facts, "kind" | "takes" | "row" | "column" | "several">,
 ): boolean => box.kind === "choice" && !box.takes && Boolean(box.row || box.column || box.several);
+/** Whether somebody types into a choice to search its options. */
+export const isSearchChoice = (box: Pick<Facts, "kind" | "takes">): boolean =>
+  box.kind === "choice" && box.takes === "search";
 /** All words that a box has in the drawing: one for most boxes, or the example options of a choice. */
 export const examplesOf = ({
   words,

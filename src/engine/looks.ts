@@ -8,6 +8,8 @@ import type { Cell } from "#engine/page";
 import { sliderKit } from "#engine/slider-kit";
 import { type Full, lookOf, type Seen, signOf, type Skin } from "#skin/skin";
 
+export { skinWantsOptions } from "#skin/skin";
+
 /** The drawing says nothing about it. */
 export const NO_SIZE = [-1, -1] as const;
 /** What a list has of its look, and what stands below the head of a table: nothing that one sees. */

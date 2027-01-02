@@ -1,5 +1,5 @@
 // When nobody can use a box, or something is wrong with it, as a selector: for the style sheets of the twin, and for those of a look.
-import { looksLikeField } from "#bones/tree";
+import { isSearchChoice, looksLikeField } from "#bones/tree";
 import { type Cell, hasCheck, isChoice, isHollow, isSlider } from "#engine/page";
 
 /** A field says it in two ways, because one that code has turned off keeps the focus (`WAITING` in src/twin/says.ts). */
@@ -11,7 +11,11 @@ export function offOf(cell: Cell): string {
     return ":has(>.e:disabled)";
   }
   if (looksLikeField(kind) && !cell.rows) {
-    return isHollow(cell) ? `:has(>${FIELD})` : FIELD;
+    return isSearchChoice(cell.box) && cell.box.several
+      ? `:has(.ci${FIELD})`
+      : isHollow(cell)
+        ? `:has(>${FIELD})`
+        : FIELD;
   }
   if (isSlider(cell)) {
     return ":has(>:disabled)";
@@ -20,11 +24,15 @@ export function offOf(cell: Cell): string {
 }
 /** Something is wrong with what somebody has typed there, or with how a switch stands. This goes behind the selector of the box as well. */
 export const wrongOf = (cell: Cell): string =>
-  isHollow(cell) || hasCheck(cell) ? `:has(>${WRONG})` : WRONG;
+  isSearchChoice(cell.box) && cell.box.several
+    ? `:has(.ci${WRONG})`
+    : isHollow(cell) || hasCheck(cell)
+      ? `:has(>${WRONG})`
+      : WRONG;
 export const WRONG = "[aria-invalid=true]";
 /** The hint in a field or a choice, behind the selector of its box. */
 export const hintOf = (field: string, cell: Cell): string =>
-  isChoice(cell)
+  isChoice(cell) && !isSearchChoice(cell.box)
     ? `${field} ${EMPTY}`
     : cell.picks
       ? `${field} ${HINT}`

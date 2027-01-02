@@ -5,11 +5,13 @@ import { isUndrawn } from "#bones/names";
 import { isSmall, type Sits, sitsAt } from "#bones/place";
 import { type Box, picksOf, type Tree } from "#bones/tree";
 import { type Around, inkFor, movesOf } from "#engine/around";
-import type { Draft } from "#engine/grow";
+import { type Draft, letGrow } from "#engine/grow";
 import { lookAndSize, namedAt, NO_SIZE, NOTHING } from "#engine/looks";
 import { canBeUsed, type Node, standsBeside } from "#engine/nodes";
 import type { Book, Cell, Cells } from "#engine/page";
 import { tableKit } from "#engine/table-kit";
+
+export { choiceKit } from "#engine/choice-kit";
 
 /** Whether a box is as wide as the one around it leaves room for, whatever is in it. */
 export function fillsAcross(
@@ -30,7 +32,9 @@ function addressesOf(
   option: OptionCell | undefined,
 ): readonly string[] {
   return (
-    option?.addresses ?? [partOf(tree, node.box), node.box].map((one) => paths.get(one) ?? one.name)
+    option?.addresses ??
+    node.addresses ??
+    [partOf(tree, node.box), node.box].map((one) => paths.get(one) ?? one.name)
   );
 }
 type TableBoxes = NonNullable<ReturnType<typeof tableKit>["boxes"]>;
@@ -58,17 +62,30 @@ export function cellOf(
   const hasParent = parent !== undefined;
   const isPage = !hasParent && box.kind === "screen";
   // The first box of a page is always to be seen.
-  const isBare = holds && hasParent && isUndrawn(box);
+  const isBare = !node.isOptions && holds && hasParent && isUndrawn(box);
   const addresses = addressesOf(book, node, option);
   const picks = holds ? undefined : picksOf(box.takes);
-  const seen = { box, holds, isBare, addresses, picks, isOption: option !== undefined, ...around };
+  const seen = {
+    box,
+    holds,
+    isBare,
+    addresses,
+    picks,
+    isOption: option !== undefined,
+    isOptions: node.isOptions,
+    isListOption: node.isListOption,
+    ...around,
+  };
   const isBeside = hasParent && standsBeside(box);
   const place = isBeside ? sitsBeside(box) : sitsOf(box, holds, around, hasParent);
   // In a table, a row is as wide as all of them, and so is a box around some of them.
   const [role, sits] = tableIn(tree, node, around, place);
   const isWide = fillsAcross({ box, sits }, parent);
   const up = parent?.at ?? -1;
-  const { size, ...looks } = lookAndSize(skin, seen, { ...around, across: sits[0] }, isPage);
+  const { size, ...looks } = statusLooks(
+    node,
+    lookAndSize(skin, seen, { ...around, across: sits[0] }, isPage),
+  );
   const { boxes } = tableKit();
   const inTable = boxes ? boxes.inTable(node, around, role, holds, looks.look) : { box };
   // A row of a table stands beside what scrolls there, and not in its place.
@@ -93,12 +110,42 @@ export function cellOf(
     isShared: around.isShared,
     isDialog: isDialogOf(tree, node, sits, parent),
     ...movesOf(skin, node, { ...around, isHeld }, { up, sits }),
-    named: skin.names && namedAt({ ...seen, isWide, isBeside }, isPage),
+    named: cellNameOf(skin, node, { ...seen, isWide, isBeside }, isPage),
     sits,
     place: around.place,
     ...{ always: node.always, isWrong: node.isWrong },
     needed: node.needed,
     scope: node.scope,
+    ...extraCellOf(node, box, holds, addresses, option),
+  };
+}
+function statusLooks<T extends { readonly look: Cell["look"] }>(node: Node, raw: T): T {
+  return node.isOptionsStatus
+    ? { ...raw, look: { ...raw.look, padY: 8, padX: 12, fill: 0, line: 0 } }
+    : raw;
+}
+function cellNameOf(
+  skin: Book["skin"],
+  node: Node,
+  seen: Parameters<typeof namedAt>[0],
+  isPage: boolean,
+): Cell["named"] {
+  return node.isOptions || node.isListOption || node.isOptionsStatus
+    ? undefined
+    : skin.names && namedAt(seen, isPage);
+}
+function extraCellOf(
+  node: Node,
+  box: Box,
+  holds: boolean,
+  addresses: readonly string[],
+  option?: OptionCell,
+): Partial<Cell> {
+  return {
+    ...(box.kind === "choice" && !holds && { addresses }),
+    ...(node.isOptions && { isOptions: true }),
+    ...(node.isListOption && { isListOption: true }),
+    ...(node.isOptionsStatus && { isOptionsStatus: true }),
     ...optionOf(option),
   };
 }
@@ -219,4 +266,64 @@ function pitchOf(
     return undefined;
   }
   return Math.max(size[1], least) + look.gap;
+}
+
+/** The repeated `Option` box inside a choice that lies open on the page. */
+export function optionRowsOf(book: Book, node: Node, cell: Draft, inner: Around): Cells {
+  const { tree, paths, skin, hasCode } = book;
+  const optionBox: Box = {
+    name: "Option",
+    kind: node.whole.several ? "tick" : "toggle",
+    many: true,
+  };
+  const addresses = [partOf(tree, node.box), node.box].map(
+    (one) => `${paths.get(one) ?? one.name}.Option`,
+  );
+  const path = `${node.needed?.entry.path ?? node.box.name}.Option`;
+  const needed: Node["needed"] = hasCode
+    ? {
+        entry: { box: optionBox, path },
+        box: optionBox,
+        key: "",
+        isOptional: false,
+        isMaybe: false,
+        own: ["says", "on", "onToggle"],
+        states: [],
+        inside: [],
+      }
+    : undefined;
+  const optionNode: Node = {
+    box: optionBox,
+    whole: optionBox,
+    needed,
+    scope: 0,
+    ...{ as: [], always: undefined, isWrong: false, isThere: true },
+    inside: [],
+    over: [],
+    beside: [],
+    at: 0,
+  };
+  const inOption: Around = {
+    ...inner,
+    place: 0,
+    isShared: false,
+    isKept: false,
+    inkFrom: undefined,
+    isAmong: inner.isAmong === "words" ? "words" : undefined,
+  };
+  const option = cellOf(book, optionNode, 0, inOption, undefined, {
+    addresses,
+    group: { id: cell.id, cell },
+  });
+  letGrow(skin, option, [option], [], inOption.isTaking);
+  return {
+    cells: [option],
+    scopes: [{ up: -1, key: "", cell: 0 }],
+    scrollers: [],
+    placed: [],
+    standing: [],
+    hasStanding: false,
+    reach: option.look.reach ?? 0,
+    hasMistakes: false,
+  };
 }

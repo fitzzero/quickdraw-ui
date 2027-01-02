@@ -185,9 +185,13 @@ type Chained<K extends Start, F extends string, H extends boolean> = K extends "
                 ? Control<K, F>
                 : Plain<K, F>;
 type ChoiceChain<F extends string> = [Extract<F, "row" | "column">] extends [never]
-  ? [Extract<F, "several">] extends [never]
-    ? PlainChoice<F>
-    : SeveralChoice<F>
+  ? [Extract<F, `takes ${string}`>] extends [never]
+    ? [Extract<F, "several">] extends [never]
+      ? PlainChoice<F>
+      : SeveralChoice<F>
+    : [Extract<F, "several">] extends [never]
+      ? SearchChoice<F>
+      : SearchSeveralChoice<F>
   : [Extract<F, "several">] extends [never]
     ? OpenChoice<F>
     : OpenSeveralChoice<F>;
@@ -241,6 +245,14 @@ export interface FieldWith<F extends string>
 /** One or several out of a list. It holds no boxes, and what there is to choose from comes from code. */
 export interface OpenSeveralChoice<F extends string>
   extends Words<"choice", F, false>, Usable<"choice", F, false> {}
+/** A searchable choice for any number of options, where each chosen one stands in the field. */
+export interface SearchSeveralChoice<F extends string>
+  extends Words<"choice", F, false>, Usable<"choice", F, false> {}
+/** A searchable choice where one option is chosen, and `several` can still follow. */
+export interface SearchChoice<F extends string> extends SearchSeveralChoice<F> {
+  /** Any number of options can be chosen, and each stands in the field. */
+  readonly several: Next<"choice", F | "several", false>;
+}
 /** An open choice where one option is chosen, and `several` can still follow. */
 export interface OpenChoice<F extends string> extends OpenSeveralChoice<F> {
   /** All options lie open on the page, and one can choose any number of them. */
@@ -252,8 +264,10 @@ export interface SeveralChoice<F extends string> extends OpenSeveralChoice<F> {
   readonly row: Next<"choice", F | "row", false>;
   /** All options lie open on the page, below each other. */
   readonly column: Next<"choice", F | "column", false>;
+  /** Somebody types into the choice to find options in its list. */
+  takes(what: "search"): Next<"choice", F | "takes search", false>;
 }
-/** A choice before `row`, `column` or `several` has opened it on the page. */
+/** A choice before `row`, `column`, `several` or `takes("search")` has said how one chooses. */
 export interface PlainChoice<F extends string> extends OpenChoice<F>, SeveralChoice<F> {}
 /** A knob on a line. It shows no words and holds no boxes, and between which numbers it goes comes from code. */
 export interface PlainSlider<F extends string = never>

@@ -247,3 +247,47 @@ it("shows something else in each look of a whole app", () => {
   }
   expect(count).toBeGreaterThan(80);
 });
+
+it("shows searchable choices open, empty, on their way, with several chips, and wrong", () => {
+  const tree = read(`Invite: screen, 390 x 844
+  Heading: title "Invite"
+  Who label: text "Who comes along?", for Who
+  Who: choice "A name", takes search
+  Who mistake: text "Pick somebody on the list.", for Who, only in wrong
+  Guests label: text "Guests", for Guests
+  Guests: choice "Names", takes search, several
+  Locked: choice "Locked", takes search, disabled
+`);
+  expect(looksOf(tree, "Invite").map((one) => one.says)).toEqual([
+    "",
+    "Who: open",
+    "Who: empty",
+    "Who: on its way",
+    "wrong",
+    "Guests: open",
+    "Guests: empty",
+    "Guests: on its way",
+  ]);
+  const seen = Object.fromEntries(wordsIn(tree, "Invite"));
+  expect(seen["Who: open"]).toContain("First");
+  expect(seen["Who: empty"]).toContain("Nothing fits");
+  expect(seen["Who: on its way"]).toContain("One moment…");
+  expect(seen.wrong).toContain("Pick somebody on the list.");
+
+  const usual = looksOf(tree, "Invite")[0];
+  if (!usual) {
+    throw new Error("missing usual look");
+  }
+  const { body: filled } = write(
+    filledFor({ tree, name: "Invite" }, usual, { fields: "filled" }),
+    bones,
+  );
+  expect(filled).toContain('aria-label="Remove First"');
+  expect(filled).toContain('aria-label="Remove Second"');
+
+  const texts = statesAsText({ invite: tree }, "Invite");
+  expect(new Set(texts.map(({ text }) => text)).size).toBe(texts.length);
+  for (const { says: label, text } of texts) {
+    expect(readText(text).wrong, label).toEqual([]);
+  }
+});

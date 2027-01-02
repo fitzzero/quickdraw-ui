@@ -171,6 +171,14 @@ function makeGenerator(seed: number): () => Tree {
     ...(chance(0.6) && { lines: randomLines() }),
     ...(chance(0.5) && { takes: pick(TAKES) }),
   });
+  const randomChoice = (out: Record<string, unknown>): void => {
+    if (chance(0.25)) {
+      out["several"] = true;
+    }
+    if (!out["row"] && chance(0.25)) {
+      out["takes"] = "search";
+    }
+  };
   const randomFacts = (depth: number): Omit<Box, "name"> => {
     const out: Record<string, unknown> = {};
     if (chance(0.6)) {
@@ -195,6 +203,8 @@ function makeGenerator(seed: number): () => Tree {
     }
     if (out["kind"] === "field") {
       Object.assign(out, randomTyping());
+    } else if (out["kind"] === "choice") {
+      randomChoice(out);
     }
     if (chance(0.15)) {
       out["at"] = pick(PLACES);
@@ -677,6 +687,8 @@ it("reads and writes open choices with example options and ticks byte for byte",
       Size: drawWords.choice("Small", "Medium", "Large").row,
       Extras: drawWords.choice("Breakfast", "Parking").column.several,
       Tags: drawWords.choice.several,
+      Who: drawWords.choice("A name").takes("search"),
+      Guests: drawWords.choice("Names", "Ada", "Ben").takes("search").several,
       Packed: drawWords.tick("Packed").on,
       Locked: drawWords.tick.disabled,
     }),
@@ -685,6 +697,8 @@ it("reads and writes open choices with example options and ticks byte for byte",
   expect(code).toContain('Size: choice("Small", "Medium", "Large").row');
   expect(code).toContain('Extras: choice("Breakfast", "Parking").column.several');
   expect(code).toContain("Tags: choice.several");
+  expect(code).toContain('Who: choice("A name").takes("search")');
+  expect(code).toContain('Guests: choice("Names", "Ada", "Ben").takes("search").several');
   expect(code).toContain('Packed: tick("Packed").on');
   const read = readCode(ts, code);
   expect(read.wrong).toEqual([]);

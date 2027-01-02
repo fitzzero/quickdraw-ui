@@ -8,7 +8,7 @@ import { type Needed, needs } from "#bones/needs";
 import { asIn, insideAs } from "#bones/shown-as";
 import { isSame, statesTogether, type Tree, WRONG } from "#bones/tree";
 import { lostOn } from "#engine/lost";
-import { isInState, keptAt } from "#twin/sample";
+import { hasSearchList, isInState, keptAt, SEARCH_STATES } from "#twin/sample";
 
 export interface Look {
   /** What one calls it, such as "signed out". The usual one has no word for it. */
@@ -28,6 +28,8 @@ interface In {
   readonly isSet: (path: string) => boolean;
   /** What nobody can open there. */
   readonly lost: ReadonlySet<Needed>;
+  /** Whether these looks are for the parts shelf of a board, where no code opens a search list. */
+  readonly onBoard: boolean;
 }
 /** A state of one box or of several, or something on top. */
 interface Found extends Look {
@@ -35,18 +37,21 @@ interface Found extends Look {
   readonly of: readonly string[];
   /** All of them have their looks somewhere else. So this one only goes along with another one. */
   readonly isGuest: boolean;
+  /** An open, empty, or waiting popup of one search choice, which never opens beside another one. */
+  readonly isSearch?: boolean;
 }
 /** All of them, the usual one first. */
 export function looksOf(
   tree: Tree,
   page: string,
   isElsewhere: In["isElsewhere"] = () => false,
+  onBoard = false,
 ): readonly Look[] {
   const usual: Look = { says: "", open: [], states: NO_STATES };
   const start = needs(tree, page);
   const set = setOn(tree, page);
   const isSet = (path: string): boolean => set.get(path) === true;
-  const within: In = { tree, isElsewhere, isSet, lost: lostOn(tree, page) };
+  const within: In = { tree, isElsewhere, isSet, lost: lostOn(tree, page), onBoard };
   const found = [...statesOf(within, start, usual), ...foundIn(within, start, usual)];
   const all = found
     .reduce<readonly Found[]>((so, one) => merged(within, so, one), [])
@@ -113,25 +118,32 @@ function guestsOf(within: In, one: Needed, from: Look): readonly Found[] {
  * Something can be there only while two of them hold, such as the words "The server is slow". So a look isn't one state, but
  * all that it takes to see something: "loading" for the gray lines, and "loading, slow" for them and these words.
  */
-function statesOf({ tree }: In, one: Needed, from: Look): readonly Found[] {
+function statesOf({ tree, onBoard }: In, one: Needed, from: Look): readonly Found[] {
   const { box, states, canBeWrong } = one;
   const at = keptAt(tree, one);
   const usual = statesNow(tree, from.states, at);
   // A page can always show a part in the same state. Then there's nothing else to see of it here.
   const inside = states.length === 0 ? [] : (box.inside ?? []).map((kid) => whole(tree, kid));
-  return [...statesTogether(inside), ...(canBeWrong ? [[WRONG]] : [])]
+  const toFound = (all: readonly string[], isSearch = false): Found => ({
+    ...{ ...from, says: all.join(", "), of: [at], isGuest: false, ...(isSearch && { isSearch }) },
+    states: chooseAll(tree, from.states, at, all),
+  });
+  const drawn = statesTogether(inside)
     .filter((all) => !isSame(all, usual))
-    .map((all) => ({
-      ...{ ...from, says: all.join(", "), of: [at], isGuest: false },
-      states: chooseAll(tree, from.states, at, all),
-    }));
+    .map((all) => toFound(all));
+  const search = !onBoard && hasSearchList(one) ? SEARCH_STATES.map((s) => toFound([s], true)) : [];
+  const wrong = canBeWrong && !isSame([WRONG], usual) ? [toFound([WRONG])] : [];
+  return [...drawn, ...search, ...wrong];
 }
 const both = (one: States, other: States): States =>
   other.size === 0 ? one : new Map([...one, ...other]);
 /** Two boxes with the same state are in it together, such as two lists that are loading, unless one hides the other. */
 function merged({ tree, isSet }: In, all: readonly Found[], next: Found): readonly Found[] {
-  const isLike = ({ says, open }: Found): boolean =>
-    says === next.says && open.at(-1) === next.open.at(-1);
+  if (next.isSearch) {
+    return [...all, next];
+  }
+  const isLike = ({ says, open, isSearch }: Found): boolean =>
+    !isSearch && says === next.says && open.at(-1) === next.open.at(-1);
   for (const one of all.filter(isLike)) {
     // Whoever has it as a look of its own gives it the name.
     const [first, second] = one.isGuest ? [next, one] : [one, next];
@@ -161,7 +173,7 @@ function named(tree: Tree, found: Found, all: readonly Found[]): Look {
   const others = all.filter((one) => one !== found).map(waysOf);
   const own = waysOf(found);
   const says = own.find((way) => !others.some((ways) => ways.includes(way))) ?? own.at(-1) ?? "";
-  const { of: _of, isGuest: _isGuest, ...look } = found;
+  const { of: _of, isGuest: _isGuest, isSearch: _isSearch, ...look } = found;
   return { ...look, says };
 }
 function drawnAt(tree: Tree, path: string): string {

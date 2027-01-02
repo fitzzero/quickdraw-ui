@@ -8,14 +8,17 @@ import { runApp } from "./run-app";
 import { quiet } from "./waits";
 
 type Shown = Window & { app: App };
-const [WIDE, HIGH] = [400, 700];
+const [WIDE, HIGH] = [400, 980];
 test.use({ ...QUICK, viewport: { width: WIDE, height: HIGH }, trace: "off" });
 
 async function open(page: Page, look: string, light: "light" | "dark"): Promise<void> {
   page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: light });
   await runApp(page, "choice-picture-app.ts", [WIDE, HIGH], false);
-  await page.addStyleTag({ content: "*,::before,::after{transition:none!important}" });
+  await page.addStyleTag({
+    content:
+      "*,::before,::after{transition:none!important}#app :focus-visible{outline-color:transparent!important}",
+  });
   await page.evaluate(([name, side]) => (window as unknown as Shown).app.wear(name, side), [
     look,
     light,
@@ -28,15 +31,25 @@ const show = (page: Page, state: State): Promise<void> =>
 const setPlain = (page: Page, isPlain: boolean): Promise<void> =>
   page.evaluate((is) => (window as unknown as Shown).app.setPlain(is), isPlain);
 /** The engine's picture is the one that the browser draws of the same page. */
-async function expectBoth(page: Page, info: TestInfo): Promise<void> {
+async function expectBoth(
+  page: Page,
+  info: TestInfo,
+  clip?: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  },
+): Promise<void> {
+  const take = (): Promise<Buffer> => photoOf(page, clip ? { clip } : undefined);
   await setPlain(page, true);
   await expect(page.locator("canvas")).toBeHidden();
   await quiet(page);
-  const drawn = await drawnNow(page, () => photoOf(page));
+  const drawn = await drawnNow(page, take, clip ? [clip.x, clip.y] : [0, 0]);
   await setPlain(page, false);
   await expect(page.locator("canvas")).toBeVisible();
   await quiet(page);
-  await expectSoon(page, info, drawn, () => photoOf(page));
+  await expectSoon(page, info, drawn, take);
 }
 
 for (const look of ["bones", ...LOOKS.filter((name) => name !== "bones")]) {
@@ -50,6 +63,16 @@ for (const look of ["bones", ...LOOKS.filter((name) => name !== "bones")]) {
           await expectBoth(page, info);
         }
       }
+      await show(page, { isWrong: false, isFull: true, isOpen: true });
+      const listbox = page.getByRole("listbox", { name: "Who comes along?" });
+      await expect(listbox).toBeVisible();
+      await expectBoth(page, info);
+      await page.getByRole("combobox", { name: "Who comes along?", exact: true }).focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(listbox.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
+      const popupBox = await listbox.boundingBox();
+      expect(popupBox).not.toBeNull();
+      await expectBoth(page, info, popupBox ?? undefined);
     });
   }
 }

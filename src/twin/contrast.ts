@@ -1,6 +1,7 @@
 // Somebody gives everything colors of their own, so that they can read it. A browser takes all of ours away then, and all
 // shadows, and it draws the page itself. But our edges are shadows, so without this, a button would be nothing but a word.
 import { looksLikeField } from "#bones/tree";
+import { choiceKit } from "#engine/choice-kit";
 import {
   type Cell,
   hasCheck,
@@ -50,6 +51,7 @@ export function contrast(page: Page): string {
   const bars = others.filter((cell) => hasCheck(cell) && !cell.sign);
   const signAt = (after: string, says: string): string =>
     signs.length === 0 ? "" : `${signs.map(({ id }) => `.b${id}${after}`).join(",")}{${says}}`;
+  const hasOptionsPopup = others.some(({ isOptions }) => isOptions === true);
   return [
     "@media (forced-colors:active){",
     // Colors that run into each other would stay, and through what lies on top, all below it would shine.
@@ -65,6 +67,7 @@ export function contrast(page: Page): string {
     signAt(":has(>.e:checked)::after", "background:HighlightText!important"),
     // What somebody has chosen. With another fill, a browser would put a patch behind its words.
     `.qd :is([aria-pressed=true],[aria-current]):not(:focus-visible){${edge(3, "Highlight")}}`,
+    ...(hasOptionsPopup ? (choiceKit().twin?.CONTRAST ?? []) : []),
     ...bars.map(
       ({ id }) => `.b${id}:has(>.e:checked):not(:has(>.e:focus-visible)){${edge(3, "Highlight")}}`,
     ),

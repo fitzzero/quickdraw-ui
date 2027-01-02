@@ -468,4 +468,41 @@ it("refuses pointers to a choice's Option and lets a real Option box stand besid
     'Home.Save: no box is called "Size.Option"',
   ]);
   expect(tree.arrows).toEqual([{ from: "Home.Save", to: "Shop.Option", does: "picks" }]);
+  const withOptions = resolve({
+    boxes: [
+      {
+        name: "Home",
+        kind: "screen",
+        inside: [
+          { name: "Who", kind: "choice", words: "A name", takes: "search" },
+          { name: "Again", same: "Who.Options" },
+        ],
+      },
+      { name: "Shop", kind: "screen", inside: [{ name: "Options", kind: "button" }] },
+    ],
+    arrows: [{ from: "Home.Who", to: "Options", does: "picks" }],
+  });
+  expect(withOptions.wrong).toEqual([
+    { box: "Home.Again", what: 'no box is called "Who.Options"' },
+  ]);
+  expect(withOptions.tree.arrows).toEqual([
+    { from: "Home.Who", to: "Shop.Options", does: "picks" },
+  ]);
+});
+
+it("refuses row or column on a choice that takes search", () => {
+  for (const way of [{ row: true, wraps: true }, { column: true }] as const) {
+    const { tree, wrong } = resolve(
+      home({ name: "Who", kind: "choice", words: "A name", takes: "search", ...way }),
+    );
+    expect(wrong).toEqual([
+      {
+        box: "Home.Who",
+        what: "a choice that takes search opens its list on a press, so it can't be a row or a column",
+      },
+    ]);
+    expect(tree.boxes[0]?.inside).toEqual([
+      { name: "Who", kind: "choice", words: "A name", takes: "search" },
+    ]);
+  }
 });
