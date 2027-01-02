@@ -112,6 +112,42 @@ it.each<[what: string, text: string, path: string, show: readonly string[]]>([
     "Home.Card",
     [],
   ],
+  [
+    "a phone page repeats the part and would lead to another phone page once its desk page shows it",
+    `${page("Shop")}${page("Home")}${page("Home phone", "  Card: same as Shop.Card\n")}${page("Pay")}${page("Cart", "")}${page("Cart phone", "")}\nShop.More -> Cart\n`,
+    "Shop.Card",
+    ["Pay.Card"],
+  ],
+  [
+    "a lent box brings an arrow that lands inside a card on top by name alone",
+    `${page("Chats", `  Top: over Chats, right\n${CARD.replace(/^/gm, "  ").trimEnd()}\n`)}${page("Pay", `  Top: over Pay, right\n${CARD.replace(/^/gm, "  ").trimEnd()}\n  Lent: same as Shop.Top.Card\n`)}${page("Shop", `  Top: over Shop, right\n${CARD.replace(/^/gm, "  ").trimEnd()}\n`)}\nShop.Top.Card.Who -> Shop.Top.Card.More: marks\nShop.Top.Card.Who -> Pay.Lent: opens\n`,
+    "Chats.Top.Card",
+    [],
+  ],
+  [
+    "a phone page repeats the part and its arrow to a top-level part would stay on the phone page once its desk page shows it",
+    `Part\n  Box: text "Hi"\n${page("Shop")}${page("Home", `${CARD}  Show: same as Part\n`)}${page("Home phone", "  Card: same as Shop.Card\n")}${page("Pay")}\nShop.More -> Part.Box: opens\n`,
+    "Shop.Card",
+    ["Pay.Card"],
+  ],
+  [
+    "a phone page repeats the part and its paired top-level part would redirect it to another phone page",
+    `Home\n${CARD}${page("Shop")}${page("Home phone", "  Card: same as Shop.Card\n")}${page("Pay")}${page("Cart", "")}${page("Cart phone", "")}\nShop.More -> Cart\n`,
+    "Shop.Card",
+    ["Pay.Card"],
+  ],
+  [
+    "a brought phone-page arrow lands inside another page's card while the phone page has its own card on top",
+    `Home: screen\n  Btn: button\nHome phone: screen\n  Btn: same as Home.Btn\n  Card: row, over Home phone, right\n    Who: text "Ada"\n    More: button\nShop: screen\n  Card: row\n    Who: text "Ben"\n    More: button\nShop phone: screen\n${CARD}\nHome.Btn -> Shop.Card.More: opens\n`,
+    "Home phone.Card",
+    [],
+  ],
+  [
+    "a brought phone-page arrow lands inside the lifted card while the phone page has a look-alike card on top",
+    `Home: screen\n  Btn: button\nHome phone: screen\n  Btn: same as Home.Btn\n  Card: row, over Home phone, right\n    Who: text "Ada"\n    More: button\nShop: screen\n  Card: row\n    Who: text "Ben"\n    More: button\nShop phone: screen\n${CARD}\nHome.Btn -> Shop.Card.More: opens\n`,
+    "Shop phone.Card",
+    [],
+  ],
 ])("leaves a box as it is when %s", (_, text, path, show) => {
   const { all, others } = shown(read(text), path);
   expect(others).toEqual([]);
@@ -197,6 +233,30 @@ Part
 Home 2.Hint.Head -> Part.Column: does 1
 `,
     "Home.Hint.Box",
+  ],
+  [
+    2597,
+    `Chats: screen
+  Top: over Chats, right
+    Card: row
+      Who: text "Ada"
+      More: button
+Pay: screen
+  Top: over Pay, right
+    Card: row
+      Who: text "Ada"
+      More: button
+  Lent: same as Shop.Top.Card
+Shop: screen
+  Top: over Shop, right
+    Card: row
+      Who: text "Ada"
+      More: button
+
+Shop.Top.Card.Who -> Shop.Top.Card.More: marks
+Shop.Top.Card.Who -> Pay.Lent: opens
+`,
+    "Chats.Top.Card",
   ],
 ])("lets every press lead where it led before, in what is left of drawing %i", (_, text, path) => {
   expect(shown(read(text), path).others).toEqual([]);
