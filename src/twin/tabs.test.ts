@@ -330,6 +330,73 @@ describe("tab and fold HTML, ARIA, and CSS", () => {
     expect(tagOf(body, ">One")).toContain('aria-current="page"');
   });
 
+  it("does not bind unfolds arrows to an enclosing onlyIn ancestor or walk above a many-row state box, and preserves tab aria-controls beside a menu", () => {
+    const ScopedFolds = drawing({
+      Home: screen({
+        ExpandAll: button("Expand all").to("Section.Entry.Answer", "unfolds"),
+        Ways: row({
+          FirstTab: button("First").to("Pane.First", "shows"),
+          SecondTab: button("Second").to("Pane.Second", "shows"),
+        }),
+        TabMenu: column.over("Home").below("SecondTab")({
+          Extra: button("Extra action"),
+        }),
+        Pane: column.states({
+          first: { First: text("One") },
+          second: { Second: text("Two") },
+        }),
+        Section: column.onlyIn("loaded")({
+          ToggleSibling: button("Toggle note").to("PlainNote", "unfolds"),
+          ToggleRow: button("Toggle row").to("Entry.Answer", "unfolds"),
+          ToggleInner: button("Toggle details").to("InnerDetails", "unfolds"),
+          PlainNote: text("Always in loaded"),
+          InnerDetails: text("Nested details").onlyIn("details"),
+          Entry: column.many({
+            Question: button("What?").example.to("Answer", "unfolds"),
+            Answer: text("Nothing").example.onlyIn("open"),
+          }),
+        }),
+      }),
+    });
+    const page = prepare(ScopedFolds, "Home", bones);
+    const paneCell = cellNamed(page, "Pane");
+    const menuCell = cellNamed(page, "TabMenu");
+    const innerCell = cellNamed(page, "InnerDetails");
+    const { body } = write(
+      fill(ScopedFolds, "Home", {
+        is: "loaded",
+        ExpandAll: nothing,
+        FirstTab: nothing,
+        SecondTab: nothing,
+        TabMenu: { Extra: nothing },
+        Pane: "first",
+        Section: "details",
+        ToggleSibling: nothing,
+        ToggleRow: nothing,
+        ToggleInner: nothing,
+        Entry: each([{ id: "r1" }], () => ({
+          is: "open" as const,
+          Question: { says: "Row question", onPress: nothing },
+          Answer: "Row answer",
+        })),
+      }),
+      bones,
+    );
+
+    // Neither ExpandAll (outside Section) nor ToggleSibling / ToggleRow (inside Section) may bind to Section.
+    for (const label of [">Expand all", ">Toggle note", ">Toggle row"]) {
+      expect(tagOf(body, label), label).not.toContain("aria-expanded");
+      expect(tagOf(body, label), label).not.toContain("aria-controls");
+    }
+    // Sibling fold inside Section and per-row fold inside Entry still bind to their own targets.
+    expect(tagOf(body, ">Toggle details")).toContain(
+      `aria-expanded="true" aria-controls="qd-${innerCell.id}"`,
+    );
+    expect(tagOf(body, ">Row question")).toMatch(/aria-expanded="true" aria-controls="qd-\d+-r1"/);
+    // Tab button with an attached menu preserves its tabpanel aria-controls alongside the menu ID.
+    expect(tagOf(body, ">Second")).toContain(`aria-controls="qd-${paneCell.id} qd-${menuCell.id}"`);
+  });
+
   it("leaves every existing drawing outside the new tab/fold parts without tab or fold roles", () => {
     const trees: readonly (readonly [string, Tree])[] = [
       ["src/board/app.txt", readText(readFileSync("src/board/app.txt", "utf8")).tree],
@@ -456,5 +523,47 @@ describe("stepsFrom and Trial on tabs and folds without code", () => {
     expect(panesOf()).toEqual([["one"], ["one"]]);
     (trial.filled().values as { Lower: { Two: { onPress: () => void } } }).Lower.Two.onPress();
     expect(panesOf()).toEqual([["one"], ["two"]]);
+  });
+
+  it("scopes nested same(...) tab bars to their outer repeated part instance in stepsFrom and Trial", () => {
+    const NestedSameTabs = drawing({
+      TabBar: row({
+        One: button("One").to("TabsPart.Pane.First", "shows"),
+        Two: button("Two").to("TabsPart.Pane.Second", "shows"),
+      }),
+      TabsPart: column({
+        Ways: same("TabBar"),
+        Pane: column.states({
+          one: { First: text("First view") },
+          two: { Second: text("Second view") },
+        }),
+      }),
+      Home: screen({
+        Upper: same("TabsPart"),
+        Lower: same("TabsPart"),
+      }),
+    });
+    expect(
+      stepsFrom(
+        NestedSameTabs,
+        "Home",
+        find(NestedSameTabs, "TabBar.Two"),
+        "Home.Lower/TabsPart.Ways/TabBar.Two",
+      ),
+    ).toEqual([{ does: "state", box: "Home.Lower/TabsPart.Pane", state: "two" }]);
+
+    const trial = new Trial({
+      tree: NestedSameTabs,
+      page: "Home",
+      onChange: nothing,
+      onSay: nothing,
+    });
+    type NestedValues = {
+      Upper: { Pane: { is: unknown }; Ways: { Two: { onPress: () => void } } };
+      Lower: { Pane: { is: unknown }; Ways: { Two: { onPress: () => void } } };
+    };
+    (trial.filled().values as NestedValues).Lower.Ways.Two.onPress();
+    const after = trial.filled().values as NestedValues;
+    expect([after.Upper.Pane.is, after.Lower.Pane.is]).toEqual([["one"], ["two"]]);
   });
 });

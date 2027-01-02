@@ -4,7 +4,7 @@ import { entryAt } from "#bones/address";
 import { isClosing, isFold } from "#bones/leads";
 import { type Box, isMistake, isUsed, statesOf, type Tree } from "#bones/tree";
 import type { Draft } from "#engine/grow";
-import { isIn, isList, type Node, nodeAt } from "#engine/nodes";
+import { insideAs, isIn, isList, type Node, nodeAt } from "#engine/nodes";
 import type { Book, Cell } from "#engine/page";
 
 /** A tab button, and which state of which pane it shows. */
@@ -33,16 +33,34 @@ function topOf(node: Node): Node | undefined {
   }
   return undefined;
 }
+function hasRowState(tree: Tree, top: Pick<Node, "box" | "as">, names: readonly string[]): boolean {
+  let current = top;
+  for (const name of names) {
+    const kid = insideAs(tree, current.box, current.as).all.find((one) => one.box.name === name);
+    if (!kid) {
+      return false;
+    }
+    if (!isMistake(kid.whole) && statesOf(kid.whole).length > 0) {
+      return true;
+    }
+    current = kid;
+  }
+  return false;
+}
 function stateTargetOf(tree: Tree, nodes: readonly Node[], btn: Node, to: string): Hit | undefined {
   const found = nodeAt(tree, nodes, btn, to);
   const top = topOf(btn);
-  if (!found || topOf(found.node) !== top) {
+  if (
+    !found ||
+    topOf(found.node) !== top ||
+    (found.names.length > 0 && hasRowState(tree, found.node, found.names))
+  ) {
     return undefined;
   }
   for (let at: Node | undefined = found.node; at && at !== top; at = at.within) {
     if (!isMistake(at.whole) && statesOf(at.whole).length > 0) {
       const pane = at.within;
-      return pane && !isIn(at, btn) ? { branch: at, pane } : undefined;
+      return pane && !isIn(at, btn) && !isIn(btn, at) ? { branch: at, pane } : undefined;
     }
   }
   return undefined;

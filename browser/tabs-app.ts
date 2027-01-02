@@ -100,6 +100,40 @@ const TabsDrawing = drawing({
       }),
     }),
   }),
+  TallSettings: screen.scrolls.wide(420).high(340)({
+    Hero: column.high(520)({
+      HeroTitle: title("Above the fold"),
+      HeroBody: text("This intro fills the initial viewport above the tab bars."),
+    }),
+    TallWays: row({
+      TallMine: button("Mine").to("Tall mine view", "shows"),
+      TallTeam: button("Team").to("Tall team view", "shows"),
+    }),
+    TallPane: column.states({
+      mine: { "Tall mine view": text("Mine details") },
+      team: { "Tall team view": text("Team details") },
+    }),
+    TallMany: row.wide(240).scrolls({
+      "Tab 1": button("Tab 1").to("Tall view 1", "shows"),
+      "Tab 2": button("Tab 2").to("Tall view 2", "shows"),
+      "Tab 3": button("Tab 3").to("Tall view 3", "shows"),
+      "Tab 4": button("Tab 4").to("Tall view 4", "shows"),
+      "Tab 5": button("Tab 5").to("Tall view 5", "shows"),
+      "Tab 6": button("Tab 6").to("Tall view 6", "shows"),
+      "Tab 7": button("Tab 7").to("Tall view 7", "shows"),
+      "Tab 8": button("Tab 8").to("Tall view 8", "shows"),
+    }),
+    TallManyPane: column.states({
+      t1: { "Tall view 1": text("Pane 1") },
+      t2: { "Tall view 2": text("Pane 2") },
+      t3: { "Tall view 3": text("Pane 3") },
+      t4: { "Tall view 4": text("Pane 4") },
+      t5: { "Tall view 5": text("Pane 5") },
+      t6: { "Tall view 6": text("Pane 6") },
+      t7: { "Tall view 7": text("Pane 7") },
+      t8: { "Tall view 8": text("Pane 8") },
+    }),
+  }),
 });
 
 type ScrollState = "t1" | "t2" | "t3" | "t4" | "t5" | "t6" | "t7" | "t8";
@@ -138,6 +172,8 @@ export interface TabsApp {
     readonly aheadHtml: string;
     readonly isTaken: boolean;
   };
+  readonly mountTall: (initial?: Partial<TabsAppState>, startHidden?: boolean) => void;
+  readonly reveal: () => void;
 }
 
 const root = document.getElementById("app") as HTMLElement;
@@ -203,6 +239,23 @@ function filledOf(now: TabsAppState, set: (patch: Partial<TabsAppState>) => void
   });
 }
 
+function filledTallOf(now: TabsAppState, set: (patch: Partial<TabsAppState>) => void): Filled {
+  return fill(TabsDrawing, "TallSettings", {
+    TallMine: () => set({ tab: "mine" }),
+    TallTeam: () => set({ tab: "team" }),
+    TallPane: now.tab === "team" ? "team" : "mine",
+    "Tab 1": () => set({ scrollTab: SCROLL_MAP["Tab 1"] }),
+    "Tab 2": () => set({ scrollTab: SCROLL_MAP["Tab 2"] }),
+    "Tab 3": () => set({ scrollTab: SCROLL_MAP["Tab 3"] }),
+    "Tab 4": () => set({ scrollTab: SCROLL_MAP["Tab 4"] }),
+    "Tab 5": () => set({ scrollTab: SCROLL_MAP["Tab 5"] }),
+    "Tab 6": () => set({ scrollTab: SCROLL_MAP["Tab 6"] }),
+    "Tab 7": () => set({ scrollTab: SCROLL_MAP["Tab 7"] }),
+    "Tab 8": () => set({ scrollTab: SCROLL_MAP["Tab 8"] }),
+    TallManyPane: now.scrollTab,
+  });
+}
+
 function update(patch: Partial<TabsAppState>): void {
   state = { ...state, ...patch };
   notify?.();
@@ -249,6 +302,32 @@ const tabsApp: TabsApp = {
     const isTaken =
       (root.querySelector("main")?.outerHTML ?? "") !== "" && aheadHtml.includes('role="tablist"');
     return { aheadHtml, isTaken };
+  },
+  mountTall: (initial = {}, startHidden = false) => {
+    playing.close();
+    document.head.querySelectorAll("style[data-qd]").forEach((s) => s.remove());
+    state = { ...state, ...initial };
+    root.innerHTML = "";
+    root.style.width = "420px";
+    root.style.height = "340px";
+    root.style.display = startHidden ? "none" : "";
+    playing = play(
+      root,
+      {
+        start: () => state,
+        follow: (set) => {
+          notify = () => set(() => state);
+          return () => {
+            notify = undefined;
+          };
+        },
+        show: (now) => filledTallOf(now, update),
+      },
+      { skin, isPlain: isPlainStart },
+    );
+  },
+  reveal: () => {
+    root.style.display = "";
   },
 };
 

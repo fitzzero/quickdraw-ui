@@ -126,6 +126,60 @@ test("keeps the active tab in sight in a scrolling tab bar without yanking manua
   expect(await scroller.evaluate((el) => Math.round(el.scrollLeft))).toBe(35);
 });
 
+test("keeps a screen.scrolls page at scrollTop 0 when tabs sit below the fold, and defers tablist scrolling when mounted hidden", async ({
+  page,
+}) => {
+  await openTabs(page);
+  await page.evaluate(() => (window as unknown as Host).tabsApp.mountTall({ scrollTab: "t7" }));
+
+  const pageScroller = page.locator("main > .v");
+  const listScroller = page.getByRole("tablist", { name: "TallMany" }).locator("..");
+  const tab1 = page.getByRole("tab", { name: "Tab 1", exact: true });
+  const tab7 = page.getByRole("tab", { name: "Tab 7", exact: true });
+  const tab8 = page.getByRole("tab", { name: "Tab 8", exact: true });
+
+  // On open: the scrolling tablist brings Tab 7 into sight horizontally, while outer page scrollTop stays 0.
+  await expect.poll(() => listScroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(40);
+  expect(await pageScroller.evaluate((el) => el.scrollTop)).toBe(0);
+
+  // State-driven and arrow/Home/End tab switches move only the tablist's scrollLeft, never outer scrollTop.
+  await page.evaluate(() =>
+    (window as unknown as Host).tabsApp.update({ tab: "team", scrollTab: "t1" }),
+  );
+  await expect(tab1).toHaveAttribute("aria-selected", "true");
+  expect(await listScroller.evaluate((el) => el.scrollLeft)).toBe(0);
+  expect(await pageScroller.evaluate((el) => el.scrollTop)).toBe(0);
+
+  await tab1.evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
+  await page.keyboard.press("End");
+  await expect(tab8).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => listScroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(40);
+  expect(await pageScroller.evaluate((el) => el.scrollTop)).toBe(0);
+
+  await page.keyboard.press("Home");
+  await expect(tab1).toHaveAttribute("aria-selected", "true");
+  expect(await listScroller.evaluate((el) => el.scrollLeft)).toBe(0);
+  expect(await pageScroller.evaluate((el) => el.scrollTop)).toBe(0);
+
+  // Mounting hidden (clientWidth === 0) and switching tabs while hidden defers scrollLeft until revealed.
+  const hiddenScrollLeft = await page.evaluate(async () => {
+    const app = (window as unknown as Host).tabsApp;
+    app.mountTall({ scrollTab: "t1" }, true);
+    app.update({ scrollTab: "t8" });
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    return (
+      document.querySelector('[role="tablist"][aria-label="TallMany"]')?.parentElement
+        ?.scrollLeft ?? -1
+    );
+  });
+  expect(hiddenScrollLeft).toBe(0);
+  await page.evaluate(() => (window as unknown as Host).tabsApp.reveal());
+  await expect.poll(() => listScroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(40);
+  expect(await pageScroller.evaluate((el) => el.scrollTop)).toBe(0);
+  await expect(tab7).toHaveAttribute("aria-selected", "false");
+});
+
 test("unfolds single and many-row disclosures independently, keeps two tab rows independent, matches browser pixels, and passes axe", async ({
   page,
   browserName,

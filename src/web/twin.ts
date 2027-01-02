@@ -391,15 +391,16 @@ export class Twin {
     this.fields.fit();
     this.fitLists();
     this.sight?.hold({ went, came, isOwn });
-    showTabs(this, shownTabs, came);
+    this.needsTabSight = !showTabs(this, shownTabs, came) || this.needsTabSight;
     this.sight = undefined;
     [this.moved, this.went] = [went, new Set()];
     came.clear();
     return this.reach();
   }
-  /** Brings every selected tab that one can see into sight in whatever scrolls around it. */
+  /** Brings every selected tab that one can see into sight in its own scrolling tablist. */
   showTabs(): void {
     this.needsTabSight = !showTabs(this);
+    if (!this.needsTabSight) this.shownTabs.clear();
   }
   /** Updates the column counts and row positions of long wrapped lists after their container changes width. */
   fitLists(): void {

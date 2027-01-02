@@ -214,16 +214,20 @@ function scopedBoxOf({ tree, screen, at }: Press, container: Entry): string {
   if (rowScope !== undefined) {
     return rowScope;
   }
-  const instPath = parts.length > 1 ? (parts.at(-2) ?? "") : "";
-  const instBox = instPath === "" ? undefined : entryAt(tree, instPath)?.box;
-  const instWritten = instBox ? writtenAt(tree, instPath) : "";
-  if (
-    instBox &&
-    isIn(container.path, instWritten) &&
-    countOnScreen(tree, screen, partOf(tree, instBox)) > 1
-  ) {
-    const scopePrefix = parts.slice(0, -1).join("/");
-    return container.path === instWritten ? scopePrefix : `${scopePrefix}/${container.path}`;
+  for (let k = parts.length - 2; k >= 0; k--) {
+    const instPath = parts[k] ?? "";
+    const instBox = entryAt(tree, instPath)?.box;
+    const instWritten = instBox ? writtenAt(tree, instPath) : "";
+    if (
+      instBox &&
+      (isIn(container.path, instPath) || isIn(container.path, instWritten)) &&
+      countOnScreen(tree, screen, partOf(tree, instBox)) > 1
+    ) {
+      const scopePrefix = parts.slice(0, k + 1).join("/");
+      return container.path === instPath || container.path === instWritten
+        ? scopePrefix
+        : `${scopePrefix}/${container.path}`;
+    }
   }
   return writtenAt(tree, container.path);
 }

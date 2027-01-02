@@ -7,8 +7,9 @@ import { type Cell, isLifted } from "#engine/page";
 import { colsIn, gridOf } from "#engine/wraps";
 import { isInput, isUsed } from "#bones/tree";
 import { type Attributes, saidOf } from "#twin/html";
+import { lying } from "#web/angles";
 import { focusFirst, isGone } from "#web/focus";
-import { bringIntoSight } from "#web/scroller";
+import { Scroller } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
 /** Whether this is the element around a row. */
@@ -130,32 +131,55 @@ const tabTargetIndex = (count: number, at: number, key: string, on: string): num
         ? 0
         : (at + (key === on ? 1 : count - 1)) % count;
 
-/** Steps among the tabs of a tablist with the arrow keys, Home and End, and shows the chosen one at once. */
-export function goFromTab(
-  twin: Twin,
-  tab: HTMLElement,
-  key: string,
-  activate: (next: HTMLElement) => void,
-): boolean {
+function tablistScrollerOf(tab: Element): HTMLElement | undefined {
+  const list = tab.parentElement;
+  const view = list?.parentElement;
+  return list?.getAttribute("role") === "tablist" &&
+    view instanceof HTMLElement &&
+    view.matches(".v,.w")
+    ? view
+    : undefined;
+}
+function showTabInList(twin: Twin, tab: Element): void {
+  const view = tablistScrollerOf(tab);
+  if (view) {
+    new Scroller(twin, view).show(tab);
+  }
+}
+function nextTabOf(tab: HTMLElement, key: string): HTMLElement | null | undefined {
   const list = tab.parentElement;
   if (list?.getAttribute("role") !== "tablist") {
-    return false;
+    return null;
   }
   const [back, on] =
     list.getAttribute("aria-orientation") === "vertical"
       ? ["ArrowUp", "ArrowDown"]
       : ["ArrowLeft", "ArrowRight"];
   if (key !== back && key !== on && key !== "Home" && key !== "End") {
-    return false;
+    return null;
   }
   const tabs = [...list.querySelectorAll<HTMLElement>(":scope>[role=tab]:enabled:not([hidden])")];
-  const next = tabs[tabTargetIndex(tabs.length, tabs.indexOf(tab), key, on)];
+  return tabs[tabTargetIndex(tabs.length, tabs.indexOf(tab), key, on)];
+}
+
+/** Steps among the tabs of a tablist with the arrow keys, Home and End, and shows the chosen one at once. */
+export function goFromTab(
+  twin: Twin,
+  tab: HTMLElement,
+  key: string,
+  activate: (next: HTMLElement) => void,
+  atRest: <T>(then: () => T) => T = (then) => lying(twin, then),
+): boolean {
+  const next = nextTabOf(tab, key);
+  if (next === null) {
+    return false;
+  }
   if (next && next !== tab) {
     focusFirst([next], true);
     activate(next);
   }
   if (next) {
-    bringIntoSight(twin, next);
+    atRest(() => showTabInList(twin, next));
   }
   return true;
 }
@@ -168,7 +192,7 @@ export function keyOnStop(
   activateTab: (next: HTMLElement) => void,
 ): boolean {
   if (element.getAttribute("role") === "tab") {
-    return atRest(() => goFromTab(twin, element, key, activateTab));
+    return goFromTab(twin, element, key, activateTab, atRest);
   }
   if (key !== "Enter" && key !== " ") {
     return atRest(() => goFrom(twin, element, key));
@@ -181,7 +205,7 @@ export function keyOnStop(
   }
   return true;
 }
-/** Brings selected tabs that one can see into sight in whatever scrolls around them. */
+/** Brings selected tabs that one can see into sight in their own scrolling tablist. */
 export function showTabs(twin: Twin, shown?: Set<Element>, came?: ReadonlySet<Element>): boolean {
   for (const cover of came ?? []) {
     cover.querySelectorAll('[role=tab][aria-selected="true"]').forEach((tab) => shown?.add(tab));
@@ -190,18 +214,28 @@ export function showTabs(twin: Twin, shown?: Set<Element>, came?: ReadonlySet<El
     return true;
   }
   const tabs = shown ?? twin.root.querySelectorAll('[role=tab][aria-selected="true"]');
-  let isDone = true;
+  const pending: (readonly [HTMLElement, Element])[] = [];
   for (const tab of tabs) {
-    if (!isGone(tab) && tab.getAttribute("aria-selected") === "true") {
+    const view =
+      !isGone(tab) && tab.getAttribute("aria-selected") === "true"
+        ? tablistScrollerOf(tab)
+        : undefined;
+    if (view) {
       if (twin.root.clientWidth === 0) {
-        isDone = false;
-        break;
+        return false;
       }
-      bringIntoSight(twin, tab);
+      pending.push([view, tab]);
     }
   }
+  if (pending.length > 0) {
+    lying(twin, () => {
+      for (const [view, tab] of pending) {
+        new Scroller(twin, view).show(tab);
+      }
+    });
+  }
   shown?.clear();
-  return isDone;
+  return true;
 }
 
 /** Goes from one row to another, also to one that isn't there yet. Says whether the key is one for that. */

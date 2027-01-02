@@ -146,13 +146,15 @@ function buttonOf(
   disabled: string | undefined,
 ): Attributes {
   if (cell.tab) {
+    const menu = menuOf(part, cell);
+    const controls = [idIn(part, cell.tab.paneId), menu["aria-controls"]].filter(Boolean).join(" ");
     return {
+      ...menu,
       role: "tab",
       "aria-selected": String(isTurned),
-      "aria-controls": idIn(part, cell.tab.paneId),
+      "aria-controls": controls,
       tabindex: disabled === undefined ? (isTabStop(part, cell) ? "0" : "-1") : undefined,
       "aria-pressed": undefined,
-      ...menuOf(part, cell),
       disabled,
     };
   }
