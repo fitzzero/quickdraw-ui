@@ -108,8 +108,7 @@ function leastRules(cell: Cell, way: Way): readonly string[] {
   if (least > 0) {
     return [`${isLoose(cell, way) ? size : min}:${px(least)}`];
   }
-  const canZero =
-    way === 1 ? cell.shrinks : cell.clamp !== undefined || cell.holdsClamp === true;
+  const canZero = way === 1 ? cell.shrinks : cell.clamp !== undefined || cell.holdsClamp === true;
   return canZero ? [`${min}:0`] : [];
 }
 /** What scrolls below the head of a table is larger than its place. */
@@ -143,6 +142,13 @@ function leastRestRule(cell: Cell, way: Way, isWanted: boolean): string {
 const isOpen = (cell: Cell, way: Way, isInLines = false): boolean =>
   way === 1 && !isLifted(cell) && (isInLines || cell.grows === true);
 
+function minAcrossRules(cell: Cell, way: Way, least: number, min: string): readonly string[] {
+  if (isLoose(cell, way) && cell.sits[way] === "fill") return ["min-width:100%"];
+  if (least > 0) return [`${min}:${px(least)}`];
+  const canZero =
+    way === 0 && !isLoose(cell, way) && (cell.clamp !== undefined || cell.holdsClamp === true);
+  return canZero ? ["min-width:0"] : [];
+}
 function acrossRules(cell: Cell, way: Way, isInLines?: boolean): string[] {
   const [, min, max] = WORDS[way];
   const [given, sits] = [cell.size[way], cell.sits[way]];
@@ -152,22 +158,13 @@ function acrossRules(cell: Cell, way: Way, isInLines?: boolean): string[] {
   if (given >= 0) {
     return givenAcross(cell, way, { isDown, least, most });
   }
-  const isWide = isLoose(cell, way) && sits === "fill";
-  const canZero =
-    way === 0 && !isLoose(cell, way) && (cell.clamp !== undefined || cell.holdsClamp === true);
   const filled =
     isDown && sits === "fill" ? ["flex:1 1 0%", ...(least > 0 ? [] : [`${min}:0`])] : [];
   return [
     ...(sits === "fill" ? filled : [...most, ...(isDown ? downRules(sits) : [])]),
     ...(isLoose(cell, way) ? [`width:${px(least)}`] : []),
     // The other way round, Chrome would make a box that is as wide as what is in it as wide as the widest of all letters.
-    ...(isWide
-      ? ["min-width:100%"]
-      : least > 0
-        ? [`${min}:${px(least)}`]
-        : canZero
-          ? ["min-width:0"]
-          : []),
+    ...minAcrossRules(cell, way, least, min),
     ...(isDown ? [] : [`align-self:${SIDE[sits]}`]),
   ];
 }

@@ -115,29 +115,22 @@ function letGo(draft: Draft, path: string, { inside = [] }: Box, long: "wide" | 
 }
 const pixels = (exact: number): number => Math.max(1, Math.round(exact));
 
+function linedMost(box: Box, path: string, lines: Lines | undefined): readonly Change[] {
+  const next = lines === undefined ? undefined : normalizedLines(box.kind, lines);
+  if (isSame(box.lines, next)) return [];
+  const draft = new Draft();
+  if (next === undefined) draft.set(path, {}, saidIn(box, ["lines"]));
+  else draft.set(path, { lines: next });
+  return draft.changes;
+}
 /** A field, title, text, button, or link has so many lines from now on. */
 export function lined(laid: Laid, path: string, lines: Lines | undefined): readonly Change[] {
   const { box, home } = thereIn(laid, path) ?? {};
   const now = aboutBox(laid, path)?.lines;
+  if (!box || !now) return [];
+  if (now.isMost) return linedMost(box, path, lines);
+  if (lines === undefined || isSame(box.lines, lines)) return [];
   const draft = new Draft();
-  if (!box || !now) {
-    return [];
-  }
-  if (now.isMost) {
-    const next = lines === undefined ? undefined : normalizedLines(box.kind, lines);
-    if (isSame(box.lines, next)) {
-      return [];
-    }
-    if (next === undefined) {
-      draft.set(path, {}, saidIn(box, ["lines"]));
-    } else {
-      draft.set(path, { lines: next });
-    }
-    return draft.changes;
-  }
-  if (lines === undefined || isSame(box.lines, lines)) {
-    return [];
-  }
   if (mostOf(lines) > 1) {
     draft.set(path, { lines });
   } else if ((now.count ?? 1) > 1) {

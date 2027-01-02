@@ -21,8 +21,7 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
     const spare = high - padY * 2 - all.lines.length * letters.line;
     const top = y + padY + Math.max(0, spare) / 2;
     const { by = 0 } = all.sign ?? {};
-    const room =
-      cell.clamp !== undefined ? Math.max(0, wide - padX * 2 - lead - tail) : undefined;
+    const room = cell.clamp === undefined ? undefined : Math.max(0, wide - padX * 2 - lead - tail);
     const spot = { x: x + padX + lead + (all.isRtl ? by : -by), y: top, place: cell.place, room };
     if (all.put) {
       all.put(pictures, { look: cell.look, ink, lit: twin.lit }, spot, shapes);

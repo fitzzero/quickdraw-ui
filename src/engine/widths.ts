@@ -212,22 +212,21 @@ export class Widths {
     const inside = cell.along === 0 ? sum(sizes) + gapsOf(node) : most(sizes);
     return Math.max(cell.least ?? 0, this.sidesOf(cell) + inside);
   }
+  private slimLeaf(node: Node, isRestHere: boolean): number {
+    const { part, cell } = node;
+    const base = isRestHere ? 0 : cell.look.wide;
+    if (cell.clamp !== undefined) return Math.max(base, slimmest(cell, 0));
+    const { word = this.ruler.wide } = this.ruler;
+    const words = says(node) ? word(part, cell.at) : 0;
+    return Math.max(base, words + padsOf(cell, 0));
+  }
   /** How narrow a box can get before a word in it has no room. In a row, only some of its boxes give way. */
   private slim(node: Node): number {
     this.open(node);
-    const { part, cell, kids } = node;
+    const { cell, kids } = node;
     const isRestHere = takesRest(node, 0);
-    if ((!isRestHere && cell.size[0] >= 0) || cell.lined) {
-      return this.natural(node);
-    }
-    if (!cell.holds && !cell.rows) {
-      if (cell.clamp !== undefined) {
-        return Math.max(isRestHere ? 0 : cell.look.wide, slimmest(cell, 0));
-      }
-      const { word = this.ruler.wide } = this.ruler;
-      const words = says(node) ? word(part, cell.at) : 0;
-      return Math.max(isRestHere ? 0 : cell.look.wide, words + padsOf(cell, 0));
-    }
+    if ((!isRestHere && cell.size[0] >= 0) || cell.lined) return this.natural(node);
+    if (!cell.holds && !cell.rows) return this.slimLeaf(node, isRestHere);
     const isInOne = cell.along === 0 && !cell.wraps;
     const isOpen = cell.box.scrolls !== undefined && cell.along === 0;
     const sizes = kids.map((kid) =>

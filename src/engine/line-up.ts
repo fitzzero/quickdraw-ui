@@ -317,30 +317,23 @@ const canClampShrink = (cell: Draft): boolean =>
   cell.size[0] < 0 &&
   (cell.clamp !== undefined || cell.holdsClamp === true);
 
+const holdsClampIn = (cell: Draft, kids: readonly Draft[]): boolean =>
+  cell.holds &&
+  !cell.table &&
+  !cell.lined &&
+  !cell.wraps &&
+  cell.box.scrolls === undefined &&
+  cell.size[0] < 0 &&
+  kids.some(canClampShrink);
+
 function settleClamp(cell: Draft, kids: readonly Draft[]): void {
-  const canHold =
-    cell.holds &&
-    !cell.table &&
-    !cell.lined &&
-    !cell.wraps &&
-    cell.box.scrolls === undefined &&
-    cell.size[0] < 0;
-  if (canHold && kids.some(canClampShrink)) {
-    cell.holdsClamp = true;
-  }
-  if (cell.along !== 0 || cell.wraps || cell.lined || cell.box.scrolls !== undefined) {
-    return;
-  }
+  if (holdsClampIn(cell, kids)) cell.holdsClamp = true;
+  if (cell.along !== 0 || cell.wraps || cell.lined || cell.box.scrolls !== undefined) return;
   const flow = kids.filter((kid) => kid.box.over === undefined && !kid.box.rest && kid.size[0] < 0);
-  if (!flow.some((kid) => kid.clamp !== undefined || kid.holdsClamp === true)) {
-    return;
-  }
+  if (!flow.some((kid) => kid.clamp !== undefined || kid.holdsClamp === true)) return;
   for (const kid of flow) {
-    if (kid.clamp !== undefined || kid.holdsClamp === true) {
-      kid.gives = true;
-    } else if (kid.gives !== true) {
-      kid.gives = false;
-    }
+    if (kid.clamp !== undefined || kid.holdsClamp === true) kid.gives = true;
+    else if (kid.gives !== true) kid.gives = false;
   }
 }
 

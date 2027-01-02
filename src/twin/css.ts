@@ -319,6 +319,26 @@ function signSizes(me: string, { look: { padX } }: Cell, sign: Sign): string {
  * The padding stands one step further in. A browser gives a box at least its padding, and several boxes that share the rest would
  * get unequal shares then.
  */
+function hollowClampRules(me: string, cell: Cell, outside: readonly string[]): string {
+  const { padY, padX, lead, tail, middle, words } = cell.look;
+  const hasSpace = padY + padX + lead + tail > 0;
+  const margin = hasSpace
+    ? [
+        `margin:${px(padY)} ${px(padX + tail)}${lead + tail > 0 ? ` ${px(padY)} ${px(padX + lead)}` : ""}`,
+      ]
+    : [];
+  const text = [...(middle ? ["text-align:center"] : []), fontOf(words)];
+  return (
+    rule(me, [...outside, "display:flex", "align-items:center"]) +
+    rule(insideOf(me, cell), [
+      "flex:1 1 0%",
+      "min-width:0",
+      ...margin,
+      ...text,
+      ...clampRules(cell.clamp ?? 1),
+    ])
+  );
+}
 function hollowRules(
   me: string,
   cell: Cell,
@@ -326,24 +346,7 @@ function hollowRules(
   inside: readonly string[],
 ): string {
   if (cell.clamp !== undefined) {
-    const { padY, padX, lead, tail, middle, words } = cell.look;
-    const hasSpace = padY > 0 || padX > 0 || lead > 0 || tail > 0;
-    const margin = hasSpace
-      ? [
-          `margin:${px(padY)} ${px(padX + tail)}${lead + tail > 0 ? ` ${px(padY)} ${px(padX + lead)}` : ""}`,
-        ]
-      : [];
-    const text = [...(middle ? ["text-align:center"] : []), fontOf(words)];
-    return (
-      rule(me, [...outside, "display:flex", "align-items:center"]) +
-      rule(insideOf(me, cell), [
-        "flex:1 1 0%",
-        "min-width:0",
-        ...margin,
-        ...text,
-        ...clampRules(cell.clamp),
-      ])
-    );
+    return hollowClampRules(me, cell, outside);
   }
   const isField = isInput(cell.box.kind);
   const own = [

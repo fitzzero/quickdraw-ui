@@ -233,9 +233,9 @@ export function linesOn(part: Part, cell: Cell, lines: readonly Line[]): readonl
   const top = y + topOf(cell, high, lines.length);
   return lines.map((line, k) => {
     const left = middle
-      ? cell.clamp !== undefined
-        ? Math.max(padX + lead, (wide - line.wide) / 2)
-        : (wide - line.wide) / 2
+      ? cell.clamp === undefined
+        ? (wide - line.wide) / 2
+        : Math.max(padX + lead, (wide - line.wide) / 2)
       : padX + lead;
     return { x: x + left, y: top + k * words.line, wide: line.wide, high: words.line };
   });

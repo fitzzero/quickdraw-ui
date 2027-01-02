@@ -42,18 +42,21 @@ const ClampDemo = drawing({
       Second: button("Milk, eggs, bread, coffee, butter").example.lines(1),
       More: link("Read the whole story at the harbor").example.lines(1),
     }),
-    Body: text("Milk, eggs, bread, coffee, tea, sugar, butter, salt, flour, oats, honey").example
-      .linesUpTo(3),
+    Body: text(
+      "Milk, eggs, bread, coffee, tea, sugar, butter, salt, flour, oats, honey",
+    ).example.linesUpTo(3),
     Short: text("Hi").example.linesUpTo(3),
     Marked: text.linesUpTo(2),
     Shared: row({
       Left: button("First shared label that overflows its half").example.rest.lines(1),
-      Right: button("Second shared label that overflows two lines in its half").example.rest
-        .linesUpTo(2),
+      Right: button(
+        "Second shared label that overflows two lines in its half",
+      ).example.rest.linesUpTo(2),
     }),
     Wrapped: row.wraps({
-      LongTag: button("A very long tag name that exceeds the container width easily").example
-        .lines(1),
+      LongTag: button("A very long tag name that exceeds the container width easily").example.lines(
+        1,
+      ),
       Ok: button("Ok"),
     }),
     Grid: table({
@@ -67,8 +70,9 @@ const ClampDemo = drawing({
       }),
     }),
     Filler: column.rest({}),
-    Bottom: button("A long button label standing at the bottom edge of the screen").example
-      .lines(1),
+    Bottom: button("A long button label standing at the bottom edge of the screen").example.lines(
+      1,
+    ),
   }),
 });
 
@@ -184,6 +188,41 @@ const SAMPLES = [
   "Hello   three   spaces   and   more   words",
 ];
 
+function checkOne(
+  host: HTMLElement,
+  wideOf: (s: string) => number,
+  sample: string,
+  clamp: number,
+  width: number,
+): readonly [badSurrogates: number, lineOverflows: number, clipMismatches: number, note: string] {
+  const outer = document.createElement("div");
+  outer.dir = /[\u0590-\u08ff]/.test(sample) ? "rtl" : "ltr";
+  outer.style.cssText = `width:${width}px;display:flex;align-items:center;font:400 15px/22px system-ui,sans-serif`;
+  const inner = document.createElement("span");
+  inner.className = "in";
+  inner.style.cssText =
+    `flex:1 1 auto;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${clamp};overflow:hidden;` +
+    (clamp === 1
+      ? "white-space:pre;text-overflow:ellipsis"
+      : "white-space:pre-wrap;overflow-wrap:anywhere");
+  inner.textContent = sample;
+  outer.append(inner);
+  host.replaceChildren(outer);
+  const web = readLines(outer, 1, [0, Number.POSITIVE_INFINITY], clamp);
+  const board = boardLinesOf(sample, wideOf, width, clamp);
+  const overflow = web.lines.length > clamp || board.length > clamp ? 1 : 0;
+  const bad = [...web.lines, ...board].filter(
+    (l) => !isWellFormed(sample.slice(l.from, l.to)),
+  ).length;
+  const domClipped =
+    inner.scrollWidth > inner.clientWidth + 0.5 || inner.scrollHeight > inner.clientHeight + 0.5;
+  const mismatch = domClipped === (web.isClipped === true) ? 0 : 1;
+  const note =
+    overflow || bad || mismatch
+      ? `c=${clamp} w=${width} dom=${domClipped} web=${web.isClipped} text=${sample.slice(0, 20)}`
+      : "";
+  return [bad, overflow, mismatch, note];
+}
 const clampApp: ClampApp = {
   update(patch) {
     state = { ...state, ...patch };
@@ -209,50 +248,23 @@ const clampApp: ClampApp = {
     canvas.font = "400 15px system-ui, sans-serif";
     const wideOf = (s: string): number => canvas.measureText(s).width;
     let seed = 42;
-    const next = (): number => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 0x100000000);
+    const next = (): number => (seed = (seed * 1664525 + 1013904223) >>> 0) / 0x100000000;
     let [badSurrogates, lineOverflows, clipMismatches, worstSample] = [0, 0, 0, ""];
     for (let i = 0; i < count; i++) {
       const sample = SAMPLES[i % SAMPLES.length] as string;
-      const clamp = (i % 3) + 1;
-      const width = Math.round(45 + next() * 260);
-      const isRtl = /[\u0590-\u08ff]/.test(sample);
-      const outer = document.createElement("div");
-      outer.dir = isRtl ? "rtl" : "ltr";
-      outer.style.cssText = `width:${width}px;display:flex;align-items:center;font:400 15px/22px system-ui,sans-serif`;
-      const inner = document.createElement("span");
-      inner.className = "in";
-      inner.style.cssText =
-        `flex:1 1 auto;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${clamp};overflow:hidden;` +
-        (clamp === 1
-          ? "white-space:pre;text-overflow:ellipsis"
-          : "white-space:pre-wrap;overflow-wrap:anywhere");
-      inner.textContent = sample;
-      outer.append(inner);
-      host.replaceChildren(outer);
-      const web = readLines(outer, 1, [0, Number.POSITIVE_INFINITY], clamp);
-      const board = boardLinesOf(sample, wideOf, width, clamp);
-      if (web.lines.length > clamp || board.length > clamp) {
-        lineOverflows++;
-        worstSample ||= `overflow c=${clamp} w=${width} web=${web.lines.length} board=${board.length}`;
-      }
-      for (const l of web.lines) {
-        if (!isWellFormed(sample.slice(l.from, l.to))) {
-          badSurrogates++;
-          worstSample ||= `web surrogate ${sample}`;
-        }
-      }
-      for (const l of board) {
-        if (!isWellFormed(sample.slice(l.from, l.to))) {
-          badSurrogates++;
-          worstSample ||= `board surrogate ${sample}`;
-        }
-      }
-      const domClipped =
-        inner.scrollWidth > inner.clientWidth + 0.5 || inner.scrollHeight > inner.clientHeight + 0.5;
-      if (domClipped !== (web.isClipped === true)) {
-        clipMismatches++;
-        worstSample ||= `clip mismatch c=${clamp} w=${width} dom=${domClipped} web=${web.isClipped} text=${sample.slice(0, 20)}`;
-      }
+      const [bad, over, mis, note] = checkOne(
+        host,
+        wideOf,
+        sample,
+        (i % 3) + 1,
+        Math.round(45 + next() * 260),
+      );
+      [badSurrogates, lineOverflows, clipMismatches] = [
+        badSurrogates + bad,
+        lineOverflows + over,
+        clipMismatches + mis,
+      ];
+      worstSample ||= note;
     }
     host.remove();
     return { checked: count, badSurrogates, lineOverflows, clipMismatches, worstSample };

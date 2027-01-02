@@ -75,9 +75,9 @@ test("draws clamped title, text, button, link, marks, shared rest, wraps, and lo
     });
   });
   await quiet(page);
-  expect(
-    await page.locator(".qd h1 > .in").evaluate((el) => getComputedStyle(el).direction),
-  ).toBe("rtl");
+  expect(await page.locator(".qd h1 > .in").evaluate((el) => getComputedStyle(el).direction)).toBe(
+    "rtl",
+  );
   const rtlEngine = await photoOf(page);
   await page.evaluate(() => (window as unknown as Host).clampApp.setPlain(true));
   const rtlHtml = await photoOf(page);
@@ -137,7 +137,9 @@ test("restores clipped words cleanly when widening the window and re-clips when 
   const isTitleClipped = () =>
     page
       .locator(".qd h1 > .in")
-      .evaluate((el) => el.scrollWidth > el.clientWidth + 0.5 || el.scrollHeight > el.clientHeight + 0.5);
+      .evaluate(
+        (el) => el.scrollWidth > el.clientWidth + 0.5 || el.scrollHeight > el.clientHeight + 0.5,
+      );
 
   expect(await isTitleClipped()).toBe(true);
 
@@ -254,10 +256,7 @@ test("updating clamped words costs 1 picture and moving across non-clipped boxes
   );
 
   // Moving and resting across non-clipped text ("Hi") costs 0 pictures, 0 frames, 0 DOM writes.
-  const box = await page
-    .locator(".qd p")
-    .filter({ hasText: /^Hi$/ })
-    .boundingBox();
+  const box = await page.locator(".qd p").filter({ hasText: /^Hi$/ }).boundingBox();
   expect(box).toBeTruthy();
   await costs(
     page,

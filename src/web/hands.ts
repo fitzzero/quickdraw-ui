@@ -34,7 +34,6 @@ import {
 import { Onward } from "#web/onward";
 import { Own } from "#web/own";
 import { isKeyStop, keyOnStop, stopAt } from "#web/rows";
-import type { Tip } from "#web/tip";
 import { Tops } from "#web/tops";
 import { Turning } from "#web/turning";
 import type { Change, Spot, Twin } from "#web/twin";
@@ -87,14 +86,8 @@ export class Hands {
   private readonly sliders: Sliders | undefined;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
-  private readonly signal: AbortSignal;
   private readonly turning: Turning;
   private readonly giving: Giving;
-  private tip: Tip | undefined;
-  private loadingTip: Promise<void> | undefined;
-  private tipWait:
-    | { readonly kind: "hover" | "focus"; readonly spot: Spot; readonly element: HTMLElement }
-    | undefined;
   /** What a finger or the mouse went down on last. */
   private down: Down | undefined;
   private isDown = false;
@@ -114,9 +107,7 @@ export class Hands {
   private soon = 0;
 
   constructor(root: HTMLElement, stage: Stage, signal: AbortSignal) {
-    this.root = root;
-    this.stage = stage;
-    this.signal = signal;
+    [this.root, this.stage] = [root, stage];
     this.own = new Own(root, stage, signal);
     this.turning = new Turning(signal);
     this.tops = new Tops(root, stage, signal);
@@ -130,13 +121,16 @@ export class Hands {
     };
     const use = (element: Element, tell: (given: Given) => void): void => {
       this.typing.finish();
-      // Whatever opens now has been opened from here, and a menu in a list stands at this row.
       this.tops.pressed = element;
       this.use(element, tell);
     };
     this.giving = new Giving(root, { rest, use }, signal);
     const choose: typeof use = (range, tell) => this.choose(range, tell);
     this.sliders = stage.twin.fields.sliders?.begin(root, stage, choose, signal);
+    this.listen(root, stage, signal);
+    this.look();
+  }
+  private listen(root: HTMLElement, stage: Stage, signal: AbortSignal): void {
     const on = <K extends keyof HTMLElementEventMap>(
       name: K,
       then: (event: HTMLElementEventMap[K]) => void,
@@ -147,60 +141,43 @@ export class Hands {
     on("compositionend", ({ target }) => stage.twin.fields.choices?.input(target, this.choiceHost));
     on("keydown", (event) => this.key(event));
     on("pointerdown", (event) => this.onPointerDown(event));
-    for (const name of ["pointerdown", "mousedown"] as const) {
-      on(name, (event) => this.keepField(event));
-    }
-    for (const name of ["pointerup", "pointercancel"] as const) {
-      addEventListener(name, () => stage.twin.fields.choices?.pointerUp(), { signal });
-    }
-    // A finger is on nothing before it presses.
-    on("pointerover", (event) => {
-      this.move(event);
-      this.over(this.mouse ? event.target : null);
-      if (this.mouse) {
-        this.tipOver(event.target);
-      }
-    });
-    on("pointermove", (event) => {
-      this.move(event);
-      stage.twin.fields.choices?.pointerMove(event, this.choiceHost);
-    });
-    on("pointerleave", () => {
-      this.mouse = null;
-      this.over(null);
-      this.hideTip();
-      this.point();
-    });
-    this.look();
-    on("animationstart", ({ target, animationName }) => {
-      if (isField(target) && stage.twin.fields.hears(animationName, target)) {
-        this.about(target, (spot) => stage.change(spot));
-      }
-    });
-    // Safari says nothing of `focusin` when a key leads to a day.
-    root.addEventListener("focus", ({ target }) => this.focus(target, true), {
-      signal,
-      capture: true,
-    });
-    on("focusout", (event) => this.focus(event.target, false, event.relatedTarget));
+    on("mousedown", (event) => this.keepField(event));
     for (const name of ["pointerup", "pointercancel"] as const) {
       window.addEventListener(
         name,
         (event) => {
+          stage.twin.fields.choices?.pointerUp();
           this.letGo(event);
           if (event.pointerType === "touch") this.point();
         },
         { signal },
       );
     }
-    // When nothing has the focus, a key goes to the whole document.
-    document.addEventListener(
-      "keydown",
-      (event) => event.target === document.body && this.key(event),
-      { signal },
-    );
+    on("pointerover", (event) => {
+      this.move(event);
+      this.over(this.mouse ? event.target : null);
+      if (this.mouse) this.tops.tip.over(event.target);
+    });
+    on("pointermove", (e) => {
+      this.move(e);
+      stage.twin.fields.choices?.pointerMove(e, this.choiceHost);
+    });
+    on("pointerleave", () => {
+      this.mouse = null;
+      this.over(null);
+      this.tops.tip.hide();
+      this.point();
+    });
+    on("animationstart", ({ target, animationName }) => {
+      if (isField(target) && stage.twin.fields.hears(animationName, target))
+        this.about(target, (spot) => stage.change(spot));
+    });
+    const onFocus = ({ target }: FocusEvent): void => this.focus(target, true);
+    root.addEventListener("focus", onFocus, { signal, capture: true });
+    on("focusout", (e) => this.focus(e.target, false, e.relatedTarget));
+    const onDocKey = (e: KeyboardEvent): void => void (e.target === document.body && this.key(e));
+    document.addEventListener("keydown", onDocKey, { signal });
   }
-  /** Only a mouse is somewhere before it presses, or a pen. */
   private onInput(target: EventTarget | null): void {
     if (!this.stage.twin.fields.choices?.input(target, this.choiceHost)) {
       this.hear(target);
@@ -209,10 +186,11 @@ export class Hands {
     }
   }
   private onPointerDown(event: PointerEvent): void {
-    this.hideTip();
+    this.tops.tip.hide();
     this.stage.twin.fields.choices?.pointerDown(event.target, this.choiceHost);
     this.touch(event);
     this.point(event);
+    this.keepField(event);
   }
   private move(event: PointerEvent): void {
     const { clientX, clientY, pointerType, buttons } = event;
@@ -265,65 +243,8 @@ export class Hands {
     const isWaiting = this.stage.twin.settle(this.own.isNow);
     this.own.settle();
     this.onward.settle();
-    this.tip?.sync();
+    this.tops.tip.sync();
     return isWaiting;
-  }
-  hideTip(warm = true): void {
-    this.tipWait = undefined;
-    this.tip?.hide(warm);
-  }
-  syncTip(): void {
-    this.tip?.sync();
-  }
-  end(): void {
-    this.tops.end();
-    this.tipWait = undefined;
-    this.tip?.close();
-  }
-  private tipTarget(
-    target: EventTarget | null,
-  ): { readonly spot: Spot; readonly element: HTMLElement } | undefined {
-    const { twin } = this.stage;
-    for (
-      let el: Element | null = target instanceof Element ? target : null;
-      el && el !== this.root;
-      el = el.parentElement
-    ) {
-      if (el.classList.contains("qd-tip")) return undefined;
-      const spot = twin.boxAt(el);
-      if (spot) {
-        return spot.part.list.cells[spot.at]?.clamp !== undefined && el instanceof HTMLElement
-          ? { spot, element: el }
-          : undefined;
-      }
-    }
-    return undefined;
-  }
-  private tipOver(target: EventTarget | null): void {
-    if (target instanceof Element && target.closest(".qd-tip")) return;
-    const hit = this.tipTarget(target);
-    if (hit) this.withTip("hover", hit.spot, hit.element);
-    else ((this.tipWait = undefined), this.tip?.leave(target));
-  }
-  private withTip(kind: "hover" | "focus", spot: Spot, element: HTMLElement): void {
-    const run = (tip: Tip, how: "hover" | "focus", s: Spot, el: HTMLElement): void =>
-      how === "hover" ? tip.enter(s, el) : tip.focus(s, el);
-    if (this.tip) {
-      run(this.tip, kind, spot, element);
-      return;
-    }
-    this.tipWait = { kind, spot, element };
-    this.loadingTip ??= import("#web/tip")
-      .then(({ Tip: TipClass }) => {
-        if (this.signal.aborted) return;
-        this.tip = new TipClass(this.root, this.stage, this.signal);
-        const w = this.tipWait;
-        this.tipWait = undefined;
-        if (w?.element.isConnected) run(this.tip, w.kind, w.spot, w.element);
-      })
-      .catch(() => {
-        this.loadingTip = undefined;
-      });
   }
   private about(element: Element, then: (spot: Spot) => void): void {
     const spot = spotOf(this.stage.twin, element);
@@ -611,9 +532,6 @@ export class Hands {
     let isDone = this.overlayKey(target, event);
     if (isDone) {
       // It went through a menu or a choice list.
-    } else if (key === "Escape" && this.tip?.isOpen) {
-      this.hideTip(false);
-      isDone = true;
     } else if (key === "Escape") {
       this.tops.isByKey = true;
       isDone = this.tell(target, "onEscape") || this.tops.close(this.tops.front());
@@ -675,19 +593,8 @@ export class Hands {
     if (isIn && target instanceof HTMLElement) {
       this.tops.pressed = undefined;
       stopAt(target);
-      if (!this.isDown) {
-        const hit = this.tipTarget(target);
-        if (hit) {
-          this.withTip("focus", hit.spot, hit.element);
-        } else {
-          this.tipWait = undefined;
-          this.tip?.blur(null);
-        }
-      }
-    } else if (!isIn) {
-      this.tipWait = undefined;
-      this.tip?.blur(target);
-    }
+      if (!this.isDown) this.tops.tip.focus(target);
+    } else if (!isIn) this.tops.tip.blur(target);
     this.stage.twin.fields.choices?.focus(target, isIn, related, this.choiceHost);
     this.typing.focus(target, isIn);
   }

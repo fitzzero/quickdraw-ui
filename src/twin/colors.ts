@@ -17,7 +17,6 @@ import {
   isToggle,
   type Page,
 } from "#engine/page";
-import { faded } from "#skin/mix";
 import type { Color, Off, Skin } from "#skin/skin";
 import { css } from "#twin/color";
 import { cellsOf, choicesOf, hasFaces, hasPicked, sheetOf, slidersOf } from "#twin/css";
@@ -29,6 +28,7 @@ const px = (size: number): string => `${size}px`;
 const rule = (where: string, says: readonly string[]): string =>
   says.length === 0 ? "" : `${where}{${says.join(";")}}`;
 const edgeOf = (line: number, color: Color): string => `inset 0 0 0 ${px(line)} ${css(color)}`;
+const alphaOf = (color: Color, by: number): Color => ((color & ~255) | Math.round(by * 255)) >>> 0;
 
 /** By these, a field tells that a browser has filled it in, and that what stands there isn't from the browser any more. */
 export const [COMES, GOES] = ["qd-filled", "qd-open"] as const;
@@ -55,7 +55,7 @@ export function hands(page: Page): string {
     rule(".qd-tip", [
       `background:${css(paper.ink)}`,
       `color:${css(paper.ground)}`,
-      `box-shadow:inset 0 0 0 1px ${css(faded(paper.ground, 0.14))},0 4px 12px ${css(faded(paper.shadow ?? 0x000000ff, 0.22))}`,
+      `box-shadow:inset 0 0 0 1px ${css(alphaOf(paper.ground, 0.14))},0 4px 12px ${css(alphaOf(paper.shadow ?? 0x000000ff, 0.22))}`,
       "text-shadow:none",
     ]),
     choicesOf(page)?.listRule(page.skin),

@@ -82,7 +82,9 @@ export function sizesOf(
 ): readonly (Sizes | undefined)[] {
   const clamped: [HTMLElement, string][] = [];
   if (want === "min-content") {
-    for (const { row: [part, row] } of rows) {
+    for (const {
+      row: [part, row],
+    } of rows) {
       for (let at = row.at + 1; at < row.end; at++) {
         const cell = part.list.cells[at];
         if (cell?.clamp !== undefined && part.isThere[at]) {

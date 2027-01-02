@@ -200,11 +200,7 @@ export function measuredTracks(
 const hasRestIn = (says: readonly unknown[], isThere: readonly boolean[]): boolean =>
   isThere.some((is, nth) => is && says[nth] === "rest");
 /** What a table says while its rows share one grid. Each number has a name, so that it can grow with the letters. */
-export function sharedStyle(
-  part: Part,
-  table: Cell,
-  { counts, isThere, clamped }: Filled,
-): string {
+export function sharedStyle(part: Part, table: Cell, { counts, isThere, clamped }: Filled): string {
   const [says, tellers] = [saysOf(part, table, counts), tellersIn(part, table, counts)];
   const { gap } = table.table ?? NO_ROWS;
   const tracks = tracksOf(isThere, hasRestIn(says, isThere), gap, (nth) => {
@@ -271,9 +267,7 @@ export function filledBy(
       const isList = isRowList(kid);
       const own = isList ? rowsAt(part, kid).length : spanOf(kid, counts);
       const kidClamped =
-        !isList &&
-        kid.clamp !== undefined &&
-        (!low || fitsClampIn(row, kid, part.list.cells));
+        !isList && kid.clamp !== undefined && (!low || fitsClampIn(row, kid, part.list.cells));
       for (let nth = start; nth < start + own; nth++) {
         isThere[nth] = true;
         clamped[nth] = (clamped[nth] ?? true) && kidClamped;

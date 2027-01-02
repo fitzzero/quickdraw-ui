@@ -194,7 +194,7 @@ export function linesIn({ part }: Laid, there: There): LinesNow | undefined {
   }
   if (box.kind !== "field") {
     return {
-      count: box.lines !== undefined ? mostOf(box.lines) : undefined,
+      count: box.lines === undefined ? undefined : mostOf(box.lines),
       grows: true,
       isMost: true,
     };

@@ -1,30 +1,44 @@
 // A small hint beside a box on mouse rest or keyboard focus: for clamped words that ran out of
-// room, and later for icon-only controls. Loaded lazily on first candidate interaction.
-import { placeBeside, type Spans } from "#engine/beside";
+// room, and later for icon-only controls. Loaded lazily on first candidate interaction, with zero
+// runtime imports so split bundles never create an extra shared chunk.
+import type { placeBeside, Spans } from "#engine/beside";
 import type { Stage } from "#web/hands";
 import type { Spot, Twin } from "#web/twin";
-import { homeOf } from "#web/words";
+import type { homeOf } from "#web/words";
 
 /** Plain hint text to show for a box, or `undefined` when no hint should open. */
 export type TipText = (twin: Twin, spot: Spot, element: HTMLElement) => string | undefined;
+
+/** Helpers already present in the main script, passed in so `tip.ts` has zero runtime imports. */
+export interface TipTools {
+  readonly beside: typeof placeBeside;
+  readonly home: typeof homeOf;
+}
 
 const [HOVER, WARM, LEAVE] = [500, 300, 120] as const;
 const STAND = [{ way: 1, isAfter: true, by: 6, at: [0] }] as const;
 let clipRange: Range | undefined;
 
 /** Whether a clamped box's words are actually clipped across Chromium, Firefox, and WebKit. */
-export function isClipped(element: HTMLElement, clamp: number): boolean {
-  const home = homeOf(element) as HTMLElement;
-  if (home.scrollWidth > home.clientWidth + 0.5 || home.scrollHeight > home.clientHeight + 0.5) {
+export function isClipped(
+  element: HTMLElement,
+  clamp: number,
+  home: typeof homeOf = (el) => el,
+): boolean {
+  const inner = home(element) as HTMLElement;
+  if (
+    inner.scrollWidth > inner.clientWidth + 0.5 ||
+    inner.scrollHeight > inner.clientHeight + 0.5
+  ) {
     return true;
   }
-  if (!home.firstChild) {
+  if (!inner.firstChild) {
     return false;
   }
   clipRange ??= document.createRange();
-  clipRange.selectNodeContents(home);
+  clipRange.selectNodeContents(inner);
   let [lines, lastTop] = [0, Number.NEGATIVE_INFINITY];
-  const max = home.clientWidth + 0.5;
+  const max = inner.clientWidth + 0.5;
   for (const rect of clipRange.getClientRects()) {
     if (rect.width <= 0) continue;
     if (clamp === 1 && rect.width > max) return true;
@@ -37,11 +51,13 @@ export function isClipped(element: HTMLElement, clamp: number): boolean {
 }
 
 /** Default hint source for clamped boxes: full plain words when clipped, nothing otherwise. */
-export const clippedTipText: TipText = (_twin, spot, element): string | undefined => {
-  const clamp = spot.part.list.cells[spot.at]?.clamp;
-  const words = clamp === undefined ? undefined : spot.part.words[spot.at];
-  return clamp !== undefined && words && isClipped(element, clamp) ? words : undefined;
-};
+export const clippedTipText =
+  (home: typeof homeOf): TipText =>
+  (_twin, spot, element): string | undefined => {
+    const clamp = spot.part.list.cells[spot.at]?.clamp;
+    const words = clamp === undefined ? undefined : spot.part.words[spot.at];
+    return clamp !== undefined && words && isClipped(element, clamp, home) ? words : undefined;
+  };
 
 interface Shown {
   readonly spot: Spot;
@@ -53,6 +69,7 @@ export class Tip {
   private readonly root: HTMLElement;
   private readonly stage: Stage;
   private readonly signal: AbortSignal;
+  private readonly tools: TipTools;
   private readonly textOf: TipText;
   private node: HTMLDivElement | undefined;
   private shown: Shown | undefined;
@@ -66,9 +83,16 @@ export class Tip {
     root: HTMLElement,
     stage: Stage,
     signal: AbortSignal,
-    textOf: TipText = clippedTipText,
+    tools: TipTools,
+    textOf: TipText = clippedTipText(tools.home),
   ) {
-    [this.root, this.stage, this.signal, this.textOf] = [root, stage, signal, textOf];
+    [this.root, this.stage, this.signal, this.tools, this.textOf] = [
+      root,
+      stage,
+      signal,
+      tools,
+      textOf,
+    ];
   }
   get isOpen(): boolean {
     return this.shown !== undefined;
@@ -177,8 +201,8 @@ export class Tip {
         [(boxR.left - rootR.left) / zoom, (boxR.right - rootR.left) / zoom],
         [(boxR.top - rootR.top) / zoom, (boxR.bottom - rootR.top) / zoom],
       ];
-      const isRtl = getComputedStyle(homeOf(element) as Element).direction === "rtl";
-      const [x, y] = placeBeside(
+      const isRtl = getComputedStyle(this.tools.home(element) as Element).direction === "rtl";
+      const [x, y] = this.tools.beside(
         { stands: STAND, sits: [isRtl ? "end" : "start", "start"] },
         [box],
         [tipR.width / zoom, tipR.height / zoom],
@@ -195,9 +219,13 @@ export class Tip {
     node.hidden = true;
     if (!this.node) {
       const { signal } = this;
-      node.addEventListener("pointerenter", () => ((this.overTip = true), clearTimeout(this.closeId)), {
-        signal,
-      });
+      node.addEventListener(
+        "pointerenter",
+        () => ((this.overTip = true), clearTimeout(this.closeId)),
+        {
+          signal,
+        },
+      );
       node.addEventListener(
         "pointerleave",
         () => ((this.overTip = false), this.shown?.via === "hover" && this.later()),

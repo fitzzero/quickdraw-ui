@@ -10,6 +10,7 @@ import { focusedIn, focusFirst, isNowhere, outwards, takesWords } from "#web/foc
 import type { Stage } from "#web/hands";
 import { isAtEnd, stepIn, thingsIn } from "#web/menus";
 import { isButtonOf, standing, Stands } from "#web/stands";
+import { TipHost } from "#web/tip-host";
 import type { Spot } from "#web/twin";
 
 /** From the CloseWatcher API: some browsers tell a page about the back button. */
@@ -25,6 +26,7 @@ export class Tops {
   pressed: Element | undefined;
   /** The last thing that they did was with a key, or with something else that has no place on the screen. */
   isByKey = false;
+  readonly tip: TipHost;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
   /**
@@ -38,6 +40,7 @@ export class Tops {
   constructor(root: HTMLElement, stage: Stage, signal?: AbortSignal) {
     this.root = root;
     this.stage = stage;
+    this.tip = new TipHost(root, stage, signal);
     if (signal && typeof window !== "undefined") {
       const onView = (): void => {
         if (this.hasChanged()) {
@@ -219,7 +222,12 @@ export class Tops {
       this.root.contains(button ?? null) && (button === target || isNowhere(target));
     const { twin } = this.stage;
     const step = ([top]: (typeof menus)[number]): boolean => stepIn(twin, top, target, key);
-    return this.stage.atRest(() => (own ? [own] : menus.filter(isFrom)).some(step));
+    if (this.stage.atRest(() => (own ? [own] : menus.filter(isFrom)).some(step))) return true;
+    if (key === "Escape" && this.tip.isOpen) {
+      this.tip.hide(false);
+      return true;
+    }
+    return false;
   }
   /**
    * Tab goes on from the button of a menu, because the menu itself is written somewhere else on the page. One that code can't
@@ -258,6 +266,7 @@ export class Tops {
     }
   }
   end(): void {
+    this.tip.close();
     this.cover(0);
     this.back?.destroy();
     this.stands.rest(this.stage.twin);

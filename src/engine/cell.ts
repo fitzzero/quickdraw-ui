@@ -48,6 +48,10 @@ function tableIn(
   const role = tableKit().boxes?.roleIn(tree, node, around);
   return [role, role ? ["fill", place[1]] : place];
 }
+const clampOf = (box: Box, holds: boolean): number | undefined =>
+  !holds && !isInput(box.kind) && !isPicture(box.kind) && box.lines !== undefined
+    ? mostOf(box.lines)
+    : undefined;
 /** One box of the drawing, with all that is known before anything stands in it. */
 export function cellOf(
   book: Book,
@@ -91,10 +95,7 @@ export function cellOf(
   const inTable = boxes ? boxes.inTable(node, around, role, holds, looks.look) : { box };
   // A row of a table stands beside what scrolls there, and not in its place.
   const isHeld = around.isHeld && role !== "row";
-  const clamp =
-    !holds && !isInput(box.kind) && !isPicture(box.kind) && box.lines !== undefined
-      ? mostOf(box.lines)
-      : undefined;
+  const clamp = clampOf(box, holds);
   return {
     id: book.next(),
     at,

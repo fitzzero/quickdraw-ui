@@ -5,7 +5,7 @@ import type { Ruler } from "#engine/layout";
 import { scrollerOf, showsWords } from "#engine/page";
 import type { Sign } from "#twin/table";
 import { barOf } from "#web/bar";
-import { inContext, RIGHT_TO_LEFT } from "#web/context";
+import { clampedSpan, ellipsisWidth, graphemeStops, inContext, RIGHT_TO_LEFT } from "#web/clamp";
 import { hasCursor } from "#web/focus";
 import type { PutWords } from "#web/pictures";
 import type { Twin } from "#web/twin";
@@ -85,17 +85,12 @@ export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
   const read = (part: Part, at: number, unclamped = false): Lines => {
     const [element, marks] = [twin.elementAt(part, at), part.marks[at]];
     const clamp = unclamped ? undefined : part.list.cells[at]?.clamp;
-    return marks
-      ? playerOf(marks).read(
-          marks,
-          homeOf(element) as HTMLElement,
-          twin.zoom,
-          readText,
-          clamp === undefined
-            ? undefined
-            : { lines: clamp, ellipsis: ellipsisWidth, stops: graphemeStops },
-        )
-      : readLines(element, twin.zoom, ALL, clamp);
+    if (!marks) return readLines(element, twin.zoom, ALL, clamp);
+    const cap =
+      clamp === undefined
+        ? undefined
+        : { lines: clamp, ellipsis: ellipsisWidth, stops: graphemeStops };
+    return playerOf(marks).read(marks, homeOf(element) as HTMLElement, twin.zoom, readText, cap);
   };
   const readIn = (part: Part, at: number, known: Known): Lines => {
     if (known.room === undefined && known.seen !== turn) {
@@ -310,12 +305,7 @@ interface Row extends Pick<Line, "middle"> {
   right: number;
 }
 /** The lines in an element, or only some of them. */
-export function readLines(
-  outside: HTMLElement,
-  zoom: number,
-  some = ALL,
-  clamp?: number,
-): Lines {
+export function readLines(outside: HTMLElement, zoom: number, some = ALL, clamp?: number): Lines {
   const element = homeOf(outside) as HTMLElement;
   const node = element.firstChild;
   return node instanceof Text ? readText(node, element, zoom, some, clamp) : NONE;
@@ -337,7 +327,7 @@ export function readText(
   // One more, because that one says where the last one ends.
   const allRows = rowsIn(rectsOf(node, 0, words.length), zoom);
   const sliced = allRows.slice(first, last + 1);
-  const cap = clamp !== undefined ? Math.min(last - first, clamp) : last - first;
+  const cap = clamp === undefined ? last - first : Math.min(last - first, clamp);
   const kept = sliced.slice(0, cap);
   const hasMoreLines = clamp !== undefined && allRows.length > first + clamp;
   const lastRow = kept.at(-1);
@@ -351,207 +341,67 @@ export function readText(
   const isRtl = direction === "rtl";
   const isApart = APART.test(words);
   const ellW = isClipped ? ellipsisWidth(element) : 0;
-  const lines = kept.map((row, k): Line => {
-    const from = starts[k] ?? 0;
-    const next = starts[k + 1] ?? words.length;
-    const isLast = isClipped && k === kept.length - 1;
-    const [to, x, wide, hasEllipsis, cutBase, joins] = isLast
-      ? clampedSpan(node, element, words, from, next, row, left, room, ellW, zoom, isRtl)
-      : ([endOf(words, from, next), row.left - left, row.right - row.left, false, 0, false] as const);
-    const origin = isLast ? left + x : row.left;
-    const isOdd = !isLast && hasInside(node, from, to, next);
-    const where = isOdd ? APART_OR_NOT_A_WORD : isApart ? APART : undefined;
-    const sayOf = (start: number, end: number): Cut => {
-      const all = [...rectsOf(node, start, end)].filter(
-        ({ width, top, bottom }) =>
-          width > 0 && (!isLast || Math.abs((top + bottom) / 2 / zoom - row.middle) < 3),
-      );
-      const at = Math.min(...all.map((rect) => rect.left)) / zoom - origin;
-      return [inContext(words, start, end, isRtl), Number.isFinite(at) ? at : 0];
-    };
-    const baseCuts = where && cutsOf(words, from, to, where, sayOf);
-    const cuts =
-      baseCuts && hasEllipsis ? [...baseCuts, ["…", isRtl ? 0 : cutBase] as const] : baseCuts;
-    return {
-      from,
-      to,
-      x,
-      wide,
-      cuts,
-      middle: row.middle,
-      ...(hasEllipsis && { hasEllipsis }),
-      ...(joins && { joins }),
-    };
-  });
+  const ctx = { node, element, words, left, room, ellW, zoom, isRtl, isApart };
+  const lines = kept.map((row, k) =>
+    lineAt(
+      ctx,
+      row,
+      starts[k] ?? 0,
+      starts[k + 1] ?? words.length,
+      isClipped && k === kept.length - 1,
+    ),
+  );
   const isBroken = isClipped || starts.some((from, k) => k > 0 && words[from - 1] !== "\n");
   return { words, lines, isBroken, ...(isClipped && { isClipped }), isRtl };
 }
-function clampedSpan(
-  node: Text,
-  element: HTMLElement,
-  words: string,
-  from: number,
-  next: number,
-  row: Row,
-  left: number,
-  room: number,
-  ellW: number,
-  zoom: number,
-  isRtl: boolean,
-): readonly [
-  to: number,
-  x: number,
-  wide: number,
-  hasEllipsis: boolean,
-  cutBase: number,
-  joins: boolean,
-] {
-  const limit = next > from && words[next - 1] === "\n" ? next - 1 : next;
-  const isZeroHide = hidesClipped(element);
-  const measure =
-    isZeroHide && isRtl
-      ? (end: number): number => measureCanvas(element, words.slice(from, end), true)
-      : (end: number): number => prefixWidth(node, from, end, row.middle, zoom);
-  const overflows = row.right - row.left > room + 0.25;
-  let [to, wide, hasEllipsis] = [limit, measure(limit), true];
-  const stops = graphemeStops(words, from, limit);
-  // WebKit collapses LTR graphemes hidden by `text-overflow: ellipsis` or `-webkit-line-clamp`
-  // to 0px wide; binary-searching the last visible grapheme reads WebKit's exact cut directly.
-  if (!isRtl && stops.length > 1 && isZeroHide) {
-    let [low, high] = [0, stops.length - 1];
-    while (low < high) {
-      const mid = (low + high + 1) >> 1;
-      if (prefixWidth(node, stops[mid - 1] ?? from, stops[mid] ?? from, row.middle, zoom) > 0) {
-        low = mid;
-      } else {
-        high = mid - 1;
-      }
-    }
-    to = stops[Math.max(1, low)] ?? from;
-    wide = measure(to);
-  } else {
-    const rectsOnRow = overflows
-      ? 0
-      : [...rectsOf(node, from, limit)].filter(
-          ({ width, top, bottom }) =>
-            width > 0 && Math.abs((top + bottom) / 2 / zoom - row.middle) < 3,
-        ).length;
-    const avail =
-      !overflows && rectsOnRow === 1
-        ? isRtl
-          ? row.right - left
-          : Math.max(0, room - (row.left - left))
-        : room;
-    if (wide + ellW > avail + 0.1) {
-      let [low, high] = [0, stops.length - 1];
-      while (low < high) {
-        const mid = (low + high + 1) >> 1;
-        if (measure(stops[mid] ?? from) + ellW <= avail + 0.1) low = mid;
-        else high = mid - 1;
-      }
-      if (low === 0 && stops.length > 1) {
-        // Firefox drops "…" and raw-clips when even 1 grapheme + "…" exceeds `room`;
-        // Chromium and WebKit keep 1 grapheme + "…" clipped to `room`.
-        const dropsEllipsis = !isZeroHide && overflows && rectsOf(node, from, limit).length === 1;
-        [to, hasEllipsis] = dropsEllipsis ? [limit, false] : [stops[1] ?? limit, true];
-      } else {
-        to = stops[low] ?? from;
-      }
-      wide = measure(to);
-    }
-  }
-  const total = wide + (hasEllipsis ? ellW : 0);
-  const x = isRtl
-    ? overflows
-      ? room - total
-      : row.right - left - total
-    : overflows
-      ? 0
-      : row.left - left;
-  const joins =
-    !isZeroHide &&
-    hasEllipsis &&
-    to > from &&
-    to < limit &&
-    RIGHT_TO_LEFT.test(words[to - 1] ?? "") &&
-    RIGHT_TO_LEFT.test(words[to] ?? "");
-  return [to, x, total, hasEllipsis, wide, joins];
+interface TextCtx {
+  readonly node: Text;
+  readonly element: HTMLElement;
+  readonly words: string;
+  readonly left: number;
+  readonly room: number;
+  readonly ellW: number;
+  readonly zoom: number;
+  readonly isRtl: boolean;
+  readonly isApart: boolean;
 }
-function measureCanvas(element: HTMLElement, text: string, isRtl: boolean): number {
-  if (text === "") {
-    return 0;
-  }
-  const { fontWeight, fontSize, fontFamily, letterSpacing, textTransform } =
-    getComputedStyle(element);
-  measureCtx ??= document.createElement("canvas").getContext("2d") ?? undefined;
-  if (!measureCtx) {
-    return (Number.parseFloat(fontSize) || 16) * text.length * 0.6;
-  }
-  measureCtx.font = `${fontWeight} ${fontSize} ${fontFamily}`;
-  measureCtx.letterSpacing = letterSpacing === "normal" ? "0px" : letterSpacing;
-  measureCtx.direction = isRtl ? "rtl" : "ltr";
-  return measureCtx.measureText(textTransform === "uppercase" ? text.toLocaleUpperCase() : text)
-    .width;
-}
-let hidesOverflow: boolean | undefined;
-function hidesClipped(element: HTMLElement): boolean {
-  if (hidesOverflow !== undefined) {
-    return hidesOverflow;
-  }
-  const probe = document.createElement("span");
-  probe.style.cssText =
-    "position:absolute;visibility:hidden;width:20px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;white-space:pre;text-overflow:ellipsis;font:15px sans-serif";
-  probe.textContent = "WWWWWWWW";
-  (element.ownerDocument.body ?? element).append(probe);
-  const node = probe.firstChild as Text;
-  hidesOverflow = [...rectsOf(node, 7, 8)].every(({ width }) => width === 0);
-  probe.remove();
-  return hidesOverflow;
-}
-function prefixWidth(node: Text, from: number, to: number, middle: number, zoom: number): number {
-  if (to <= from) {
-    return 0;
-  }
-  let low = Number.POSITIVE_INFINITY;
-  let high = Number.NEGATIVE_INFINITY;
-  for (const rect of rectsOf(node, from, to)) {
-    if (rect.width > 0 && Math.abs((rect.top + rect.bottom) / 2 / zoom - middle) < 3) {
-      low = Math.min(low, rect.left);
-      high = Math.max(high, rect.right);
-    }
-  }
-  return Number.isFinite(low) ? (high - low) / zoom : 0;
-}
-let segmenter: Intl.Segmenter | undefined;
-/** Grapheme boundaries in `words.slice(from, to)` so truncation never splits surrogate pairs or emoji clusters. */
-export function graphemeStops(words: string, from: number, to: number): readonly number[] {
-  segmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
-  const stops = [from];
-  for (const { index, segment } of segmenter.segment(words.slice(from, to))) {
-    stops.push(from + index + segment.length);
-  }
-  return stops;
-}
-let measureCtx: CanvasRenderingContext2D | undefined;
-const ellipsisCache = new Map<string, number>();
-/** How wide "…" is in this element's font, in CSS pixels, cached without touching the DOM. */
-export function ellipsisWidth(element: HTMLElement): number {
-  const { fontWeight, fontSize, fontFamily, letterSpacing } = getComputedStyle(element);
-  const font = `${fontWeight} ${fontSize} ${fontFamily}`;
-  const key = `${font}|${letterSpacing}`;
-  const known = ellipsisCache.get(key);
-  if (known !== undefined) {
-    return known;
-  }
-  measureCtx ??= document.createElement("canvas").getContext("2d") ?? undefined;
-  if (!measureCtx) {
-    return Number.parseFloat(fontSize) || 16;
-  }
-  measureCtx.font = font;
-  measureCtx.letterSpacing = letterSpacing === "normal" ? "0px" : letterSpacing;
-  const wide = measureCtx.measureText("…").width;
-  ellipsisCache.set(key, wide);
-  return wide;
+function lineAt(ctx: TextCtx, row: Row, from: number, next: number, isLast: boolean): Line {
+  const { node, element, words, left, room, ellW, zoom, isRtl, isApart } = ctx;
+  const span = isLast
+    ? clampedSpan({ rectsOf, node, element, words, from, next, row, left, room, ellW, zoom, isRtl })
+    : {
+        to: endOf(words, from, next),
+        x: row.left - left,
+        wide: row.right - row.left,
+        hasEllipsis: false,
+        cutBase: 0,
+        joins: false,
+      };
+  const { to, x, wide, hasEllipsis, cutBase, joins } = span;
+  const origin = isLast ? left + x : row.left;
+  const isOdd = !isLast && hasInside(node, from, to, next);
+  const where = isOdd ? APART_OR_NOT_A_WORD : isApart ? APART : undefined;
+  const sayOf = (start: number, end: number): Cut => {
+    const all = [...rectsOf(node, start, end)].filter(
+      ({ width, top, bottom }) =>
+        width > 0 && (!isLast || Math.abs((top + bottom) / 2 / zoom - row.middle) < 3),
+    );
+    const at = Math.min(...all.map((rect) => rect.left)) / zoom - origin;
+    return [inContext(words, start, end, isRtl), Number.isFinite(at) ? at : 0];
+  };
+  const baseCuts = where && cutsOf(words, from, to, where, sayOf);
+  const cuts =
+    baseCuts && hasEllipsis ? [...baseCuts, ["…", isRtl ? 0 : cutBase] as const] : baseCuts;
+  return {
+    from,
+    to,
+    x,
+    wide,
+    cuts,
+    middle: row.middle,
+    ...(hasEllipsis && { hasEllipsis }),
+    ...(joins && { joins }),
+  };
 }
 /** A browser gives a line in several pieces where the direction changes in it. */
 function rowsIn(rects: DOMRectList, zoom: number): readonly Row[] {
