@@ -31,10 +31,25 @@ export const DEEPEST = 100;
 export const wrongLevel = (level: number): string | undefined =>
   level < DEEPEST ? undefined : `a drawing is at most ${DEEPEST} levels deep`;
 
+let pageBoxes: Tree["boxes"] | undefined;
+let pageMap: Map<string, Box> | undefined;
 /** The page that a whole address begins with. */
 function pageOf({ boxes }: Tree, path: string): Box | undefined {
-  const [first] = path.split(".", 1);
-  return boxes.find(({ name }) => name === first);
+  const dot = path.indexOf(".");
+  const first = dot < 0 ? path : path.slice(0, dot);
+  if (boxes.length <= 32) {
+    return boxes.find(({ name }) => name === first);
+  }
+  if (boxes !== pageBoxes) {
+    pageBoxes = boxes;
+    pageMap = new Map();
+    for (const box of boxes) {
+      if (!pageMap.has(box.name)) {
+        pageMap.set(box.name, box);
+      }
+    }
+  }
+  return pageMap?.get(first);
 }
 /** The implicit Option and Options entries of a choice, remembered on its page so every lookup gets the same object. */
 const options = remembered((): Map<string, Entry> => new Map());
@@ -195,33 +210,56 @@ function isFor(tree: Tree, address: string, path: string): boolean {
   return true;
 }
 
-/** The box, and each part that it repeats. The last one repeats none. */
-function repeatedBy(tree: Tree, box: Box): readonly Box[] {
-  const all = [box];
-  for (const { same } of all) {
-    if (same !== undefined) {
-      all.push(find(tree, same).box);
-    }
+/** For a box that repeats a part: the last one in that chain, and the box with all facts of the chain. */
+type Chain = readonly [last: Box, whole: Box];
+let chainBoxes: Tree["boxes"] | undefined;
+let chains = new Map<Box, Chain>();
+function follow(tree: Tree, box: Box): Chain {
+  if (tree.boxes !== chainBoxes) {
+    chainBoxes = tree.boxes;
+    chains = new Map();
   }
-  return all;
+  const cached = chains.get(box);
+  if (cached) {
+    return cached;
+  }
+  const way: Box[] = [];
+  let one = box;
+  while (one.same !== undefined && !chains.has(one)) {
+    way.push(one);
+    one = find(tree, one.same).box;
+  }
+  let [last, all] = chains.get(one) ?? [one, one];
+  for (let k = way.length - 1; k >= 0; k -= 1) {
+    const each = way[k] as Box;
+    all = { ...all, ...each };
+    chains.set(each, [last, all]);
+  }
+  return [last, all];
 }
 /** The part that a box repeats, or the box itself when it repeats none. */
 export const partOf = (tree: Tree, box: Box): Box =>
-  box.same === undefined ? box : (repeatedBy(tree, box).at(-1) ?? box);
+  box.same === undefined ? box : follow(tree, box)[0];
 
 /**
  * A box with all that is said about the part that it repeats, which can repeat another one. What it says itself counts
  * more. So it's there in the same state, it lies on top where that does, and there are many of it where there are of that.
  */
 export const whole = (tree: Tree, box: Box): Box =>
-  box.same === undefined ? box : Object.assign({}, ...[...repeatedBy(tree, box)].reverse());
+  box.same === undefined ? box : follow(tree, box)[1];
 
 /** What is inside a box, or inside the part it repeats. */
 export const insideOf = (tree: Tree, box: Box): readonly Box[] => partOf(tree, box).inside ?? [];
 /** Where the part stands that the box at this address repeats, or the box itself. */
-export function partAt(tree: Tree, path: string, { same }: Box): string {
-  const part = same === undefined ? undefined : find(tree, same);
-  return part ? partAt(tree, part.path, part.box) : path;
+export function partAt(tree: Tree, path: string, box: Box): string {
+  let at = path;
+  let current = box;
+  while (current.same !== undefined) {
+    const part = find(tree, current.same);
+    at = part.path;
+    current = part.box;
+  }
+  return at;
 }
 /** The same for an address alone. */
 export const writtenAt = (tree: Tree, path: string): string =>

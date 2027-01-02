@@ -13,6 +13,34 @@ import type { Book, Cell, Cells } from "#engine/page";
 import type { Skin } from "#skin/skin";
 
 const OPTIONS_FLIP = 120;
+const MOST = 20_000;
+
+type RowFrame = [
+  kids: readonly Inner[],
+  around: readonly string[],
+  known: readonly Needed[],
+  pushed: boolean,
+  at: number,
+];
+function lookupNeeded(
+  maps: WeakMap<readonly Needed[], Map<Box, Needed>>,
+  known: readonly Needed[],
+  box: Box,
+): Needed | undefined {
+  if (known.length <= 16) {
+    return known.find(({ entry }) => entry.box === box);
+  }
+  let map = maps.get(known);
+  if (!map) {
+    maps.set(known, (map = new Map()));
+    for (const one of known) {
+      if (!map.has(one.entry.box)) {
+        map.set(one.entry.box, one);
+      }
+    }
+  }
+  return map.get(box);
+}
 
 export interface OptionsBuilder {
   readonly fresh: (one: Inner) => Omit<Node, "needed" | "scope">;
@@ -74,6 +102,42 @@ export function addAllOptions(
   }
 }
 
+function maybeAddRowChoice(
+  book: Book,
+  root: Node,
+  nodes: Node[],
+  listNode: Node,
+  one: Inner,
+  needed: Needed | undefined,
+  prefix: readonly string[],
+  wants: (whole: Box, addresses: readonly string[]) => boolean,
+  fresh: OptionsBuilder["fresh"],
+): void {
+  if (one.whole.kind !== "choice" || isOpenChoice(one.whole)) {
+    return;
+  }
+  const addresses = [partOf(book.tree, one.box), one.box].map(
+    (item) => book.paths.get(item) ?? item.name,
+  );
+  if (!wants(one.whole, addresses)) {
+    return;
+  }
+  const names = [...prefix, one.box.name];
+  addOptionsNodes(
+    root,
+    nodes,
+    {
+      choiceBox: one.box,
+      optionPath: `${needed?.entry.path ?? one.box.name}.Option`,
+      scope: 0,
+      to: { node: listNode, names },
+      rowChoiceFor: { list: listNode, names },
+      addresses,
+    },
+    fresh,
+  );
+}
+
 function addRowOptions(
   book: Book,
   root: Node,
@@ -82,44 +146,46 @@ function addRowOptions(
   wants: (whole: Box, addresses: readonly string[]) => boolean,
   { fresh, asIn, insideAs }: OptionsBuilder,
 ): void {
-  const walk = (
-    box: Box,
-    around: readonly string[],
-    known: readonly Needed[],
-    prefix: readonly string[],
-  ): void => {
-    for (const one of insideAs(book.tree, box, around).all) {
-      if (one.whole.over !== undefined) {
-        continue;
+  const knownMaps = new WeakMap<readonly Needed[], Map<Box, Needed>>();
+  const prefix: string[] = [];
+  let visited = 0;
+  const stack: RowFrame[] = [
+    [
+      insideAs(book.tree, listNode.box, listNode.as).all,
+      listNode.as,
+      listNode.needed?.inside ?? [],
+      false,
+      0,
+    ],
+  ];
+  while (stack.length > 0 && visited < MOST) {
+    const frame = stack[stack.length - 1] as RowFrame;
+    if (frame[4] >= frame[0].length) {
+      stack.pop();
+      if (frame[3]) {
+        prefix.pop();
       }
-      const names = [...prefix, one.box.name];
-      const needed = known.find(({ entry }) => entry.box === one.box);
-      if (one.whole.kind === "choice" && !isOpenChoice(one.whole)) {
-        const addresses = [partOf(book.tree, one.box), one.box].map(
-          (item) => book.paths.get(item) ?? item.name,
-        );
-        if (wants(one.whole, addresses)) {
-          addOptionsNodes(
-            root,
-            nodes,
-            {
-              choiceBox: one.box,
-              optionPath: `${needed?.entry.path ?? one.box.name}.Option`,
-              scope: 0,
-              to: { node: listNode, names },
-              rowChoiceFor: { list: listNode, names },
-              addresses,
-            },
-            fresh,
-          );
-        }
-      }
-      const nextKnown =
-        needed && (needed.group === "part" || needed.group === "rows") ? needed.inside : known;
-      walk(one.box, asIn(one.whole, around), nextKnown, names);
+      continue;
     }
-  };
-  walk(listNode.box, listNode.as, listNode.needed?.inside ?? [], []);
+    const one = frame[0][frame[4]++] as Inner;
+    if (one.whole.over !== undefined) {
+      continue;
+    }
+    visited += 1;
+    const needed = lookupNeeded(knownMaps, frame[2], one.box);
+    maybeAddRowChoice(book, root, nodes, listNode, one, needed, prefix, wants, fresh);
+    if (visited >= MOST) {
+      continue;
+    }
+    const nextAround = asIn(one.whole, frame[1]);
+    const nextKids = insideAs(book.tree, one.box, nextAround).all;
+    if (nextKids.length > 0) {
+      prefix.push(one.box.name);
+      const nextKnown =
+        needed && (needed.group === "part" || needed.group === "rows") ? needed.inside : frame[2];
+      stack.push([nextKids, nextAround, nextKnown, true, 0]);
+    }
+  }
 }
 
 function addOptionsNodes(

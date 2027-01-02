@@ -104,12 +104,12 @@ export function cellOf(
     ...wrapsOf(box, role),
     holds,
     isBare,
-    holdsUsed: holdsUsed(tree, node),
+    holdsUsed: holdsUsed(book, node),
     isInUsed: around.isInUsed,
     inkFrom: inkFor(skin, seen, looks.look, around),
     carries: node.over.length > 0,
     isShared: around.isShared,
-    isDialog: isDialogOf(tree, node, sits, parent),
+    isDialog: isDialogOf(book, node, sits, parent),
     ...movesOf(skin, node, { ...around, isHeld }, { up, sits }),
     named: cellNameOf(skin, node, { ...seen, isWide, isBeside }, isPage),
     sits,
@@ -154,8 +154,8 @@ const wrapsOf = (box: Box, role?: string): { readonly wraps?: true } =>
   box.wraps && role !== "row" ? { wraps: true } : {};
 const optionOf = (option?: OptionCell): Pick<Cell, "isOption" | "group"> =>
   option ? { isOption: true, group: option.group } : {};
-const isDialogOf = (tree: Tree, node: Node, sits: Cell["sits"], parent?: Cell): boolean =>
-  parent?.box.kind === "screen" && takesOver(node.whole, sits) && canBeUsed(tree, node);
+const isDialogOf = ({ tree, used }: Book, node: Node, sits: Cell["sits"], parent?: Cell): boolean =>
+  parent?.box.kind === "screen" && takesOver(node.whole, sits) && canBeUsed(tree, node, used);
 /**
  * Whether something on top stands in the middle, or all along a side as a drawer does. A toast at an edge, and a
  * menu in a corner or beside its button, leave the page as it is.
@@ -175,8 +175,8 @@ const atStart = (says: Sits): Sits => (says === "fill" ? "start" : says);
 /** What one presses isn't stretched to the height of a row. It stands in the middle of that. */
 const sitsDown = (box: Box, says: Sits, holds: boolean, { isInRow }: Around): Sits =>
   says === "fill" && isInRow && isSmall(box, holds) ? "middle" : says;
-const holdsUsed = (tree: Tree, { needed, inside }: Node): boolean =>
-  needed !== undefined && inside.some((kid) => canBeUsed(tree, kid));
+const holdsUsed = ({ tree, used }: Book, { needed, inside }: Node): boolean =>
+  needed !== undefined && inside.some((kid) => canBeUsed(tree, kid, used));
 
 /**
  * A list as one box. What the drawing says about a size counts for each of its rows. `isWide`: it's as wide as the page. And no row

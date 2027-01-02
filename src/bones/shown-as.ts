@@ -187,25 +187,87 @@ export function neededFor(
 
 // --- what one sees in a box, and on a page
 
+type HasFrame = [part: Box, key: string, kids: readonly Inner[], at: number, cycled: boolean];
+function putHas(
+  known: Map<Box, Map<string, boolean>>,
+  part: Box,
+  key: string,
+  value: boolean,
+): void {
+  let own = known.get(part);
+  if (!own) {
+    known.set(part, (own = new Map()));
+  }
+  own.set(key, value);
+}
+function markSeen(seen: Map<Box, Set<string>>, part: Box, key: string): boolean {
+  let own = seen.get(part);
+  if (own?.has(key)) {
+    return false;
+  }
+  if (!own) {
+    seen.set(part, (own = new Set()));
+  }
+  own.add(key);
+  return true;
+}
+function markTrue(known: Map<Box, Map<string, boolean>>, stack: readonly HasFrame[]): true {
+  for (const [part, key] of stack) {
+    putHas(known, part, key, true);
+  }
+  return true;
+}
 /**
  * Whether a box is like that, or something that one can see in it. It looks into each part once for the same states, however often
  * that is repeated.
  */
-export function hasIn(tree: Tree, top: Shown, isIt: (all: Box) => boolean): boolean {
-  const seen = new Map<Box, Set<string>>();
-  const look = ({ box, whole: all, as }: Shown): boolean => {
-    if (isIt(all)) {
-      return true;
+export function hasIn(
+  tree: Tree,
+  top: Shown,
+  isIt: (all: Box) => boolean,
+  known?: Map<Box, Map<string, boolean>>,
+): boolean {
+  if (isIt(top.whole)) {
+    return true;
+  }
+  const cache = known ?? new Map<Box, Map<string, boolean>>();
+  const [topPart, topKey] = [partOf(tree, top.box), top.as.join("\n")];
+  const topHit = cache.get(topPart)?.get(topKey);
+  if (topHit !== undefined) {
+    return topHit;
+  }
+  const seen = new Map<Box, Set<string>>([[topPart, new Set([topKey])]]);
+  const stack: HasFrame[] = [[topPart, topKey, insideAs(tree, topPart, top.as).all, 0, false]];
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1] as HasFrame;
+    if (frame[3] >= frame[2].length) {
+      stack.pop();
+      if (!frame[4]) {
+        putHas(cache, frame[0], frame[1], false);
+      } else if (stack.length > 0) {
+        (stack[stack.length - 1] as HasFrame)[4] = true;
+      }
+      continue;
     }
-    const part = partOf(tree, box);
-    const [states, known] = [as.join("\n"), seen.get(part) ?? new Set<string>()];
-    if (known.has(states)) {
-      return false;
+    const kid = frame[2][frame[3]++] as Inner;
+    if (isIt(kid.whole)) {
+      return markTrue(cache, stack);
     }
-    seen.set(part, known.add(states));
-    return insideAs(tree, part, as).all.some(look);
-  };
-  return look(top);
+    const [part, key] = [partOf(tree, kid.box), kid.as.join("\n")];
+    const hit = cache.get(part)?.get(key);
+    if (hit !== undefined) {
+      if (hit) {
+        return markTrue(cache, stack);
+      }
+      continue;
+    }
+    if (!markSeen(seen, part, key)) {
+      frame[4] = true;
+      continue;
+    }
+    stack.push([part, key, insideAs(tree, part, kid.as).all, 0, false]);
+  }
+  return false;
 }
 
 /** A part, and the states that count in it where one sees it. */
@@ -217,22 +279,30 @@ interface Seen {
 function partsSeenOn(tree: Tree, page: Box): readonly Seen[] {
   const found = new Map<string, Seen>();
   // A part can show another one itself. Then the first word about its state counts, and one sees what is in the last of them.
-  const look = (box: Box, around: readonly string[], said = box.as): void => {
+  const stack: (readonly [box: Box, around: readonly string[], said: Box["as"]])[] = [
+    [page, [], page.as],
+  ];
+  for (let top = stack.pop(); top; top = stack.pop()) {
+    const [box, around, said] = top;
     const as = said === undefined ? around : asOf({ as: said });
     if (box.same === undefined) {
       // Nearly always without a state. So that is quick, because after each change somebody asks it for every page.
       const kids = as.length === 0 ? box.inside : insideAs(tree, box, as).all.map((kid) => kid.box);
-      kids?.forEach((kid) => look(kid, as));
-      return;
+      if (kids) {
+        for (let k = kids.length - 1; k >= 0; k -= 1) {
+          const kid = kids[k] as Box;
+          stack.push([kid, as, kid.as]);
+        }
+      }
+      continue;
     }
     const part = find(tree, box.same);
     const key = [part.path, ...as].join("\n");
     if (!found.has(key)) {
       found.set(key, { part, as });
-      look(part.box, around, said);
+      stack.push([part.box, around, said ?? part.box.as]);
     }
-  };
-  look(page, []);
+  }
   return [...found.values()];
 }
 /** Whether a page shows something always in the same state, however deep that is. */
@@ -259,14 +329,21 @@ const isSeenIn = (tree: Tree, { part, as }: Seen, path: string): boolean =>
 export function hasNamed(
   tree: Tree,
   top: Pick<Shown, "box" | "as">,
-  [name, ...others]: readonly string[],
+  names: readonly string[],
 ): boolean {
-  if (name === undefined || top.as.length === 0) {
-    // Without any state around it, each of them is there.
-    return true;
+  let current: Pick<Shown, "box" | "as"> = top;
+  for (const name of names) {
+    if (current.as.length === 0) {
+      // Without any state around it, each of them is there.
+      return true;
+    }
+    const kid = kidNamed(tree, current, name);
+    if (kid === undefined) {
+      return false;
+    }
+    current = kid;
   }
-  const kid = kidNamed(tree, top, name);
-  return kid !== undefined && hasNamed(tree, kid, others);
+  return true;
 }
 const kidNamed = (
   tree: Tree,
