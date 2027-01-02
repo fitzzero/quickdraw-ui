@@ -1,8 +1,11 @@
 // The words of a box in the HTML. We're the only ones who write them, unless somebody has the page translated or read aloud.
 // Then others put elements around our words, or other ones in their place.
+import type { Part } from "#engine/given";
 import type { OwnWords } from "#engine/marks";
-import type { Attributes } from "#twin/html";
+import type { Cell } from "#engine/page";
+import { type Attributes, canChange, levelsOf, listNameOf, saidOf } from "#twin/html";
 import type * as Marked from "#web/marked";
+import { setAll } from "#web/rows";
 
 /** A link in a text. One that is a box has the class of that, such as `b12`. And others can give any class to ours. */
 const LINK = "a:not([class^=b])";
@@ -68,3 +71,22 @@ export const newIn = (now: Attributes, before?: Attributes): Attributes =>
   before
     ? Object.fromEntries(Object.entries(now).filter(([name, value]) => before[name] !== value))
     : now;
+
+/** All that an element says beside its words. */
+export const heardOf = (part: Part, cell: Cell): Attributes =>
+  cell.rows ? listNameOf(part, cell) : canChange(cell) ? saidOf(part, cell) : {};
+
+export function rankTitles(part: Part, elementAt: (at: number) => HTMLElement): void {
+  for (const [at, level] of levelsOf(part, (one) => elementAt(one).localName)) {
+    setAll(elementAt(at), { "aria-level": level });
+  }
+}
+
+export function tellRowMenus(row: Part, elementAt: (at: number) => HTMLElement): void {
+  for (const cell of row.list.cells) {
+    if (cell.menus) {
+      const { "aria-expanded": isOpen, "aria-controls": menu } = saidOf(row, cell);
+      setAll(elementAt(cell.at), { "aria-expanded": isOpen, "aria-controls": menu });
+    }
+  }
+}

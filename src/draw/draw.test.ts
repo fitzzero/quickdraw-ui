@@ -399,7 +399,8 @@ it("keeps <Choice>.Option for looks only and never collides with a real Option b
   });
   expect(withReal.arrows).toEqual([{ from: "Booking.Go", to: "Other.Option", does: "" }]);
   const lookPath: Address<typeof withReal> = "Booking.Size.Option";
-  expect(lookPath).toBe("Booking.Size.Option");
+  const listLookPath: Address<typeof withReal> = "Booking.Size.Options";
+  expect([lookPath, listLookPath]).toEqual(["Booking.Size.Option", "Booking.Size.Options"]);
 
   const refusePointer = (build: () => Tree): void =>
     expect(build).toThrow('no box is called "Size.Option"');
@@ -424,6 +425,46 @@ it("keeps <Choice>.Option for looks only and never collides with a real Option b
   refusePointer(() =>
     // @ts-expect-error: Size.Option is not a box that an arrow can point to
     drawing({ Home: screen({ Size: choice("S", "M").row, Go: button("Go").to("Size.Option") }) }),
+  );
+  expect(() =>
+    // @ts-expect-error: Size.Options is also for looks only
+    drawing({ Home: screen({ Size: choice("A").takes("search"), Again: same("Size.Options") }) }),
+  ).toThrow('no box is called "Size.Options"');
+});
+
+it("draws search choices with one or several values, and refuses other takes or open layouts", () => {
+  const { boxes } = drawing({
+    Invite: screen({
+      Who: choice("A name").takes("search"),
+      Guests: choice("Names", "Ada", "Ben").takes("search").several,
+      Tags: choice("Tags").several.takes("search"),
+    }),
+  });
+  expect(boxes[0]?.inside).toEqual([
+    { name: "Who", kind: "choice", words: "A name", takes: "search" },
+    {
+      name: "Guests",
+      kind: "choice",
+      words: "Names",
+      moreWords: ["Ada", "Ben"],
+      takes: "search",
+      several: true,
+    },
+    { name: "Tags", kind: "choice", words: "Tags", takes: "search", several: true },
+  ]);
+  expect(() =>
+    // @ts-expect-error: a choice only takes search
+    drawing({ Invite: screen({ Who: choice("A name").takes("email") }) }),
+  ).toThrow('Invite.Who: a choice only takes search, like choice "A name", takes search');
+  const badRow = (): Tree =>
+    drawing({
+      Invite: screen({
+        // @ts-expect-error: a search choice opens its list on a press
+        Who: choice("A name").takes("search").row,
+      }),
+    });
+  expect(badRow).toThrow(
+    "Invite.Who: a choice that takes search opens its list on a press, so it can't be a row or a column",
   );
 });
 

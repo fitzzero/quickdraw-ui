@@ -63,6 +63,10 @@ export class Own {
   write(): void {
     this.aloud.press();
   }
+  /** Announces transient status words through the page's single live region. */
+  say(words: string): void {
+    this.aloud.announce(words);
+  }
 }
 /** The page as it is now, and what brings it in line with its state. */
 interface Stage {

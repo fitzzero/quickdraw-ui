@@ -28,9 +28,17 @@ function choiceInOrder(path: string, box: Box, to: Order): readonly Change[] {
   }
   const draft = new Draft();
   if (to === "list") {
-    draft.set(path, {}, ["row", "wraps", "column", "several"]);
+    draft.set(path, {}, [
+      "row",
+      "wraps",
+      "column",
+      ...(box.takes === "search" ? [] : (["several"] as const)),
+    ]);
   } else {
-    draft.set(path, { [to]: true }, to === "row" ? ["column"] : ["row", "wraps"]);
+    draft.set(path, { [to]: true }, [
+      ...(to === "row" ? (["column"] as const) : (["row", "wraps"] as const)),
+      ...(box.takes === undefined ? [] : (["takes"] as const)),
+    ]);
   }
   return draft.changes;
 }

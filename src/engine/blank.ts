@@ -2,7 +2,7 @@
 // compiler refuses most of that. But a dev server asks none, and a server can send something else than its type says. Only what watches a
 // page loads this.
 import type { Needed, Own } from "#bones/needs";
-import { type Box, isMistake, isOpenChoice, isUsed, type Picks } from "#bones/tree";
+import { type Box, isMistake, isOpenChoice, isSearchChoice, isUsed, type Picks } from "#bones/tree";
 import { handsOf, isMarked, isObject, type Part, placeIn } from "#engine/given";
 import { BRINGS, bringsIn, choiceKit, sliderKit, tableKit } from "#engine/kits";
 import { isLinked } from "#engine/linked";
@@ -177,12 +177,20 @@ function whyNoOption(options: readonly unknown[]): string | undefined {
 }
 /** Without any options, nobody can know whether the chosen one is among them. */
 function whyNotChosen(box: Box, given: unknown): string | undefined {
-  const { value }: { readonly value?: unknown } = handsOf(given);
+  const { value, onSearch }: { readonly value?: unknown; readonly onSearch?: unknown } =
+    handsOf(given);
   if (box.several) {
-    return whyNotSeveral(value, given);
+    return whyNotSeveral(box, value, given);
   }
   const { options } = choiceKit();
-  if (value === null || !options?.hasOptions(given) || options.chosenAt(given) >= 0) {
+  if (value === null) {
+    return undefined;
+  }
+  if (isSearchChoice(box) && onSearch !== undefined) {
+    if (typeof value === "string" || typeof value === "number") {
+      return undefined;
+    }
+  } else if (!options?.hasOptions(given) || options.chosenAt(given) >= 0) {
     return undefined;
   }
   if (typeof value === "string" || typeof value === "number") {
@@ -192,12 +200,18 @@ function whyNotChosen(box: Box, given: unknown): string | undefined {
     ? `without \`value\`, nobody sees what they choose. ${NONE}`
     : `nobody sees what they choose, because its \`value\` is ${kindOf(value)}. Give it the \`id\` of an option. ${NONE}`;
 }
-function whyNotSeveral(value: unknown, given: unknown): string | undefined {
+function whyNotSeveral(box: Box, value: unknown, given: unknown): string | undefined {
   if (value === undefined) {
     return `without \`value\`, nobody sees what they choose. ${NONE_SEVERAL}`;
   }
   if (!Array.isArray(value)) {
     return `nobody sees what they choose, because its \`value\` is ${kindOf(value)}. Give it an array of option \`id\`s. ${NONE_SEVERAL}`;
+  }
+  if (isSearchChoice(box) && handsOf(given).onSearch !== undefined) {
+    const bad = value.find((one) => typeof one !== "string" && typeof one !== "number");
+    return bad === undefined
+      ? undefined
+      : `nobody sees what they choose, because its \`value\` has ${kindOf(bad)}. Give it option \`id\`s. ${NONE_SEVERAL}`;
   }
   const { options } = choiceKit();
   if (!options?.hasOptions(given)) {

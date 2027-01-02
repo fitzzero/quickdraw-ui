@@ -5,6 +5,7 @@ import type { Item } from "#draw/needs";
 import { isOn, type Part, rowsOf } from "#engine/given";
 import { hasLabel, heardName, isMute } from "#engine/heard";
 import { idOf, isLong, keyIn } from "#engine/list";
+import { choiceKit } from "#engine/choice-kit";
 import { type Cell, type Cells, isInHanging } from "#engine/page";
 import { tableKit } from "#engine/table-kit";
 import { toldBy, wrongIn } from "#twin/field";
@@ -42,6 +43,9 @@ export const firstOf = (list: Cells, cell: Cell, count: number): number =>
   isInHanging(list, cell) ? Math.max(0, count - FIRST) : 0;
 /** Which row it is, and of how many. A browser counts only those that exist. */
 export const placeOf = (row: Part, list: Cell, count: number): Said => {
+  if (list.isListOption) {
+    return choiceKit().twin?.optionPlaceOf(row, list, count) ?? {};
+  }
   if (isOpenChoice(list.box)) {
     return {};
   }
@@ -60,6 +64,9 @@ export const placeOf = (row: Part, list: Cell, count: number): Said => {
  * rows of a table is no list for them.
  */
 export function listNameOf(part: Part, cell: Cell): Said {
+  if (cell.isListOption) {
+    return choiceKit().twin?.choiceListNameOf(part, cell) ?? {};
+  }
   if (isOpenChoice(cell.box)) {
     const isLabelled = hasLabel(part, cell);
     return {
@@ -75,7 +82,6 @@ export function listNameOf(part: Part, cell: Cell): Said {
         "aria-hidden": isMute(part, cell) ? "true" : undefined,
       };
 }
-/** A long list begins with its first rows, and with room for all others. So its scroll bar is right at once. */
 export function listOf(part: Part, cell: Cell): Said {
   if (isOpenChoice(cell.box)) {
     return {
@@ -86,6 +92,9 @@ export function listOf(part: Part, cell: Cell): Said {
   const count = rowsOf(part, cell)?.items?.length ?? 0;
   const below = isLong(cell, count) ? count - firstOf(part.list, cell, count) - FIRST : 0;
   const room = `${below * (cell.pitch ?? 0)}px`;
+  if (cell.isListOption) {
+    return choiceKit().twin?.choiceListboxOf(part, cell, room) ?? {};
+  }
   const isRows = isLinedUp(cell);
   const more = isRows ? `;${BELOW}:${room}` : "";
   return {

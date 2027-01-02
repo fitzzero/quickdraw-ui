@@ -4,6 +4,7 @@
 // says the same, and a test holds the two together. This file knows no browser. How big words are,
 // it asks. How wide everything is, widths.ts says, and where a menu stands that belongs to a button, beside.ts.
 import {
+  choiceKit,
   type Home,
   homesOf,
   leastBeside,
@@ -172,6 +173,9 @@ class Layout extends Widths {
     const { part, cell, wide } = node;
     const { line } = cell.look.words;
     if (isEntry(cell)) {
+      if (cell.box.several === true) {
+        return Math.max(line, (this.ruler.typed?.(part, cell.at) ?? 0) - padsOf(cell, 1));
+      }
       const { upTo = 1 } = cell;
       return upTo > 1 ? within(1, this.ruler.typed?.(part, cell.at) ?? 1, upTo) * line : line;
     }
@@ -396,11 +400,30 @@ class Layout extends Widths {
       node,
       Math.max(leastBeside(cell, boxes, wide), this.widthAcross(node, roomIn(wide))),
     );
-    const lowest = Math.max(leastOf(cell, 1), slimmest(cell, 1));
-    const size = this.overHigh(cell, roomIn(high), this.need(node), lowest, false);
-    const [left, top] = placeBeside(cell, boxes, [node.wide, size], area);
+    const { size, target } = this.standingSizeOf(cell, node, boxes, area, high);
+    const [left, top] = placeBeside(target, boxes, [node.wide, size], area);
     const isFixed = !this.isLeast && !cell.holds && cell.size[1] >= 0;
     this.place(node, (part.x[up] ?? 0) + left, (part.y[up] ?? 0) + top, size, isFixed);
+  }
+  private standingSizeOf(
+    cell: Cell,
+    node: Node,
+    boxes: readonly Spans[],
+    area: Spans,
+    high: number,
+  ): { readonly size: number; readonly target: Cell } {
+    const lowest = Math.max(leastOf(cell, 1), slimmest(cell, 1));
+    const chosen = cell.isOptions ? choiceKit().cells?.optionsRoom(cell, boxes, area) : undefined;
+    if (!chosen) {
+      return {
+        size: this.overHigh(cell, roomIn(high), this.need(node), lowest, false),
+        target: cell,
+      };
+    }
+    return {
+      size: this.overHigh(cell, chosen.cap, this.need(node), Math.min(lowest, chosen.cap), false),
+      target: chosen.cell,
+    };
   }
   private seen(homes: readonly Home[]): readonly Seen[] {
     const { ruler } = this;

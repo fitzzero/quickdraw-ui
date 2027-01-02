@@ -1,14 +1,22 @@
 // All states of a part as text, for whoever can't see a picture, or doesn't want to pay for one. Each is written as a drawing
 // is, but with only what is there in it.
+import { freeName } from "#board/fit";
 import { isSeenWrong, statesNow } from "#board/states";
 import { join, whole, writtenAt } from "#bones/address";
 import { withFacts } from "#bones/anew";
 import { asIn, type Inner, insideAs, statesWithin } from "#bones/shown-as";
 import { writeText } from "#bones/text";
-import { type Box, isMistake, packedStates, statesOf, type Tree } from "#bones/tree";
-import { aloneFor, isOtherPart, looksFor } from "#lab/alone";
-import type { Look } from "#lab/looks";
+import {
+  type Box,
+  isMistake,
+  isSearchChoice,
+  packedStates,
+  statesOf,
+  type Tree,
+} from "#bones/tree";
+import { aloneFor, isOtherPart, type Look, looksFor } from "#lab/alone";
 import { appOf, type Drawings, isForPhone } from "#lab/pieces";
+import { optionsFor } from "#twin/sample";
 
 export interface StateAsText {
   /** What one calls it, such as "signed out". */
@@ -34,7 +42,7 @@ export function statesAsText(
   const isOther = (path: string): boolean => isOtherPart(app, piece, path);
   return looksFor(app, piece, alone).map((look) => ({
     says: look.says || "as usual",
-    text: textOf({ tree: alone.tree, isOther, look, places: new Map() }, alone.name),
+    text: textOf({ tree: alone.tree, isOther, look, places: new Map(), top: alone.name }),
   }));
 }
 interface In {
@@ -44,12 +52,15 @@ interface In {
   readonly look: Look;
   /** Where one sees each box in this text, by where the drawing has it. */
   readonly places: Map<string, string>;
+  readonly top: string;
 }
-function textOf(within: In, name: string): string {
+function textOf(within: In, name = within.top): string {
   const { tree, places } = within;
   const top = tree.boxes.find((one) => one.name === name) ?? { name };
   const box = placed(seen(within, top, { written: name, path: name, as: [] }), places);
-  return writeText({ boxes: [withFacts(box, { over: undefined, near: undefined })], arrows: [] });
+  const root = withFacts(box, { over: undefined, near: undefined });
+  const popup = searchPopupOf(within, top, name, [root]);
+  return writeText({ boxes: popup ? [root, popup] : [root], arrows: [] });
 }
 interface Where {
   readonly written: string;
@@ -79,14 +90,62 @@ function seen(within: In, box: Box, { written, path, as: around }: Where): Box {
     const isNow = states.every((one) => now.includes(one));
     return isMeant && (states.length === 0 && !always ? isOpen : isNow);
   };
-  const inside = insideAs(tree, box, as)
+  const shown = insideAs(tree, box, as)
     .all.filter(isThere)
     .map(({ box: kid }) => {
       const { name } = kid;
-      return seen(within, kid, { written: join(at, name), path: join(path, name), as });
+      return [
+        kid,
+        seen(within, kid, { written: join(at, name), path: join(path, name), as }),
+      ] as const;
     });
+  const inside: Box[] = [];
+  const taken = shown.map(([, built]) => built);
+  for (const [kid, built] of shown) {
+    inside.push(built);
+    const popup = searchPopupOf(within, kid, join(path, kid.name), [...taken, ...inside]);
+    if (popup) {
+      inside.push(popup);
+    }
+  }
   const { inside: _inside, onlyIn: _state, same: _same, as: _as, ...facts } = all;
   return { ...facts, name: box.name, ...(inside.length > 0 && { inside }) };
+}
+function searchPopupOf(
+  { tree, look, top }: In,
+  box: Box,
+  path: string,
+  siblings: readonly Box[],
+): Box | undefined {
+  const own = whole(tree, box);
+  if (!isSearchChoice(own) || own.disabled) {
+    return undefined;
+  }
+  const now = statesNow(tree, look.states, path);
+  const inside: readonly Box[] | undefined = now.includes("on its way")
+    ? [{ name: "Waiting", kind: "text", words: "One moment…" }]
+    : now.includes("empty")
+      ? [{ name: "Empty", kind: "text", words: "Nothing fits" }]
+      : now.includes("open")
+        ? [
+            {
+              name: "Option",
+              kind: "text",
+              words: optionsFor(own)[0] ?? "First",
+              example: true,
+              many: true,
+            },
+          ]
+        : undefined;
+  return inside
+    ? {
+        name: freeName(`${box.name} options`, siblings),
+        over: top,
+        scrolls: true,
+        near: [{ side: "below", to: path }],
+        inside,
+      }
+    : undefined;
 }
 /** Whatever lies over another one, stands at it or is for it still does so, unless that one isn't there. */
 function placed(box: Box, places: In["places"]): Box {

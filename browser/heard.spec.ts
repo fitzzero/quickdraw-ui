@@ -150,6 +150,7 @@ test("of a slider, one hears what it's for, its number, and what is wrong with i
 for (const [text, screen] of [
   ...SCREENS.map((name) => [TEXT, name] as const),
   [SETTINGS, EVENING] as const,
+  [SETTINGS, "Invite"] as const,
 ]) {
   test(`nothing is wrong with "${screen}" for whoever can't see it, in any of its states`, async ({
     page,

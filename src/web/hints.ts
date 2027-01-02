@@ -76,6 +76,9 @@ export class Hints {
   }
   /** The longest words that fit into the line. One that is several lines high from the beginning has room for more. */
   private fitOf(field: Entry): Fit | undefined {
+    if (field.classList.contains("ci")) {
+      return undefined;
+    }
     const { twin, picked } = this;
     const { part, at = 0 } = twin.boxAt(field) ?? twin.boxAt(field.parentElement) ?? {};
     const cell = part?.list.cells[at];

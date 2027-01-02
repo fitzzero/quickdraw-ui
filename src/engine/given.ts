@@ -7,7 +7,7 @@ import { isMarked, type OwnWords } from "#engine/marks";
 import { type Cell, type Cells, isRolling, type Scope, wordsOf } from "#engine/page";
 import type { Rect } from "#engine/shape";
 import type { Color } from "#skin/skin";
-import { isMistake, isOpenChoice, isUsed, statesOf } from "#bones/tree";
+import { isMistake, isOpenChoice, isSearchChoice, isUsed, statesOf } from "#bones/tree";
 
 export { isMarked, type MarksKit, type OwnWords, type Stretch } from "#engine/marks";
 /** How far something is from its place, in pixels of the page, and how much one sees of it, from 0 to 1. */
@@ -103,8 +103,8 @@ export function take(part: Part, values: unknown): readonly number[] {
   const changed: number[] = [];
   for (const cell of cells) {
     const { at } = cell;
-    const isNow = isShown(cells, given, cell);
-    const own = isMistake(cell.box) ? mistakeIn(cell, given) : ownOf(cell, given[at]);
+    const isNow = isShown(part, cell);
+    const own = isMistake(cell.box) ? mistakeIn(cell, given) : ownOf(part, cell, given[at]);
     const says = typeof own === "string" ? own : saysOf(cell, own);
     // Nearly all words are plain ones, and there are thousands of them. So whatever is only for the others waits behind this.
     const isOther = (isMarked(own) || marks[at] !== undefined) && mark(part, cell, own);
@@ -137,8 +137,17 @@ function alwaysWrong({ isWrong: isAlways }: Cell, given: unknown): unknown {
   return Object.create(own, { wrong: { value: true, enumerable: true } }) as unknown;
 }
 /** What code gives to one box, out of the values for its whole page or row. */
-export function givenTo({ cells, scopes }: Cells, values: unknown, at: number): unknown {
-  const { scope = 0, needed } = cells[at] ?? {};
+export function givenTo(
+  list: Pick<Cells, "cells" | "scopes">,
+  values: unknown,
+  at: number,
+): unknown {
+  const { cells, scopes } = list;
+  const cell = cells[at];
+  if (cell?.choiceAt !== undefined) {
+    return givenTo(list, values, cell.choiceAt);
+  }
+  const { scope = 0, needed } = cell ?? {};
   const object = objectOf(scopes, values, scope);
   return scopes[scope]?.cell === at ? object : needed && valueAt(object, needed.key);
 }
@@ -161,10 +170,12 @@ function objectOf(scopes: readonly Scope[], values: unknown, scope: number): unk
 }
 
 /** Whether a box is there: it itself, the one it's in or lies over, the one it's written in, and those it stands at. */
-function isShown(cells: readonly Cell[], given: readonly unknown[], cell: Cell): boolean {
+function isShown(part: Part, cell: Cell): boolean {
+  const { cells } = part.list;
+  const { given } = part;
   const { at, up, within, box, stands = [] } = cell;
   const [around, writtenIn] = [cells[up], cells[within]];
-  if (!isGiven(cell, given[at])) {
+  if (!isGiven(part, cell, given[at])) {
     return false;
   }
   if (writtenIn && !statesOf(box).every((state) => isIn(given[within], state))) {
@@ -174,15 +185,19 @@ function isShown(cells: readonly Cell[], given: readonly unknown[], cell: Cell):
     return false;
   }
   return (
-    (!around || isShown(cells, given, around)) &&
-    (!writtenIn || within === up || isShown(cells, given, writtenIn)) &&
-    stands.every(({ at: [button] }) => isShown(cells, given, cells[button] as Cell))
+    (!around || isShown(part, around)) &&
+    (!writtenIn || within === up || isShown(part, writtenIn)) &&
+    stands.every(({ at: [button] }) => isShown(part, cells[button] as Cell))
   );
 }
 /** Whether code wants it to be there. A list without rows isn't, or it would leave a gap. */
-function isGiven({ rows, up, needed, box }: Cell, given: unknown): boolean {
+function isGiven(part: Part, cell: Cell, given: unknown): boolean {
+  const { rows, up, needed, box } = cell;
   if (up < 0) {
     return true;
+  }
+  if (cell.choiceAt !== undefined) {
+    return choiceKit().options?.isOptionsPartGiven(part, cell, given) ?? false;
   }
   if (rows) {
     if (isOpenChoice(box)) {
@@ -209,12 +224,18 @@ function mistakeIn({ box, field = -1 }: Cell, given: readonly unknown[]): string
   return isWrong(given[field]) ? (typeof wrong === "string" ? wrong : wordsOf(box)) : undefined;
 }
 /** What code gave for the words of a box: alone, or beside something else. For a link, what stands alone is where that leads. */
-const ownOf = ({ needed }: Cell, given: unknown): unknown =>
-  isObject(given) && !isMarked(given)
+const ownOf = (part: Part | undefined, cell: Cell, given: unknown): unknown => {
+  if (cell.isOptionsStatus && part) {
+    const choice = part.list.cells[cell.choiceAt ?? -1];
+    return choice ? (choiceKit().options?.optionsStatusOf(part, choice, given) ?? "") : "";
+  }
+  const { needed } = cell;
+  return isObject(given) && !isMarked(given)
     ? given["says"]
     : needed?.own[0] === "says"
       ? given
       : undefined;
+};
 const saysOf = ({ box }: Cell, own: unknown): string => (isMarked(own) ? own.says : wordsOf(box));
 /** Keeps which words stand out, and says whether they're others than before. */
 function mark({ marks }: Part, cell: Cell, own: unknown): boolean {
@@ -234,24 +255,29 @@ function marksIn({ box, isInUsed }: Cell, own: unknown): OwnWords | undefined {
 }
 /** The words of a box in which some stand out, as code gives them right now. */
 export const marksOf = (cell: Cell, given: unknown): OwnWords | undefined =>
-  marksIn(cell, ownOf(cell, given));
+  marksIn(cell, ownOf(undefined, cell, given));
 /** Whether something stands in a box that one can use by itself: another box, or a link in a text. Then all of it is no single button. */
 export const holdsMore = ({ marks, isThere }: Part, { at, end, holdsUsed }: Cell): boolean =>
   holdsUsed ||
   marks.some((one, k) => k >= at && k < end && one?.hasLinks === true && isThere[k] === true);
 
 /** What `each` gave to a list, or what an open choice gives to its options. */
-export function rowsIn({ rows, box }: Cell, given: unknown): Each<unknown> | undefined {
+export function rowsIn(cell: Cell, given: unknown, part?: Part): Each<unknown> | undefined {
+  const { rows, box } = cell;
   if (!rows) {
     return undefined;
+  }
+  if (cell.isListOption) {
+    const choice = part?.list.cells[cell.choiceAt ?? -1];
+    return part && choice ? choiceKit().options?.listRowsOf(part, choice, given) : undefined;
   }
   if (isOpenChoice(box)) {
     return choiceKit().options?.openRowsOf(box, given);
   }
   return isObject(given) ? (given as unknown as Each<unknown>) : undefined;
 }
-export const rowsOf = ({ given }: Part, cell: Cell): Each<unknown> | undefined =>
-  rowsIn(cell, given[cell.at]);
+export const rowsOf = (part: Part, cell: Cell): Each<unknown> | undefined =>
+  rowsIn(cell, part.given[cell.at], part);
 
 /** What somebody can do with a box, and what it shows about that. `fill` asked for the right ones. */
 export interface Hands {
@@ -260,6 +286,9 @@ export interface Hands {
   readonly value?: Field["value"] | Choice["value"];
   readonly options?: Choice["options"];
   readonly onChoose?: Choice["onChoose"];
+  readonly onSearch?: Choice["onSearch"];
+  readonly empty?: Choice["empty"];
+  readonly waiting?: Choice["waiting"];
   readonly onMove?: Slider["onMove"];
   readonly step?: Slider["step"];
   readonly onType?: Field["onType"];
@@ -304,7 +333,10 @@ export function isOff({ box, needed }: Cell, given: unknown): boolean {
   const all = [onPress, onType, onToggle, onChoose, onFiles];
   // On a board, there's no code that could give any.
   const isEmpty =
-    box.kind === "choice" && needed !== undefined && !choiceKit().options?.hasOptions(given);
+    box.kind === "choice" &&
+    !isSearchChoice(box) &&
+    needed !== undefined &&
+    !choiceKit().options?.hasOptions(given);
   const isLeft = box.disabled === true && !to && !all.some(Boolean);
   return all.includes(null) || isEmpty || isLeft;
 }

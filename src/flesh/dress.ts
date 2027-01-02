@@ -206,7 +206,7 @@ const byPath = <L>(drawing: Drawing, boxes: Named<L> = {}): Named<L> =>
   Object.fromEntries(
     Object.entries(boxes).map(([address, one]) => [findForLook(drawing, address).path, one]),
   );
-const LAYERS = ["many", "placed", "low", "inOver", "over"] as const;
+const LAYERS = ["many", "placed", "low", "inOver", "over", "options"] as const;
 /** Does the same with every look for a box. */
 function each<A, B>(looks: Partial<Looks<A>>, change: (look: A) => B): Looks<B> {
   const all = (named: Named<A> = {}): Named<B> =>

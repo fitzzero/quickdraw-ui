@@ -109,4 +109,15 @@ export default drawing({
     Rest: box.rest,
     Save: button("Save"),
   }),
+
+  Invite: screen.wide(390).high(844)({
+    Heading: title("Invite"),
+    "Who label": text("Who comes along?").for("Who"),
+    Who: choice("A name").takes("search"),
+    "Who mistake": text("Pick somebody on the list.").for("Who").onlyIn("wrong"),
+    "Guests label": text("Guests").for("Guests"),
+    Guests: choice("Names").takes("search").several,
+    Rest: box.rest,
+    Save: button("Save"),
+  }),
 });

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { find } from "#bones/address";
 import { act } from "#bones/act";
 import { statesBeside } from "#bones/beside-field";
-import { ONLY_TEXT, ONLY_TYPED } from "#bones/fields";
+import { ONLY_SEARCH_CHOICE, ONLY_TEXT, ONLY_TYPED } from "#bones/fields";
 import { change } from "#bones/lines";
 import { resolve } from "#bones/resolve";
 import { readText, writeText } from "#bones/text";
@@ -200,6 +200,11 @@ describe("what a field takes", () => {
       '1: `4 lines` is left out: "Photo" takes a picture, and that always has one line',
     ]);
     expect(wrongIn("Photo: field, takes a file, 120 high")).toEqual([]);
+    const invite = `Invite: screen\n  Who: choice "A name", takes search\n  Guests: choice "Names", takes search, several\n`;
+    expect(writeText(read(invite))).toBe(invite);
+    expect(wrongIn('Who: choice "A name", takes email')).toEqual([
+      `1: \`takes email\` is left out: ${ONLY_SEARCH_CHOICE}`,
+    ]);
   });
 });
 

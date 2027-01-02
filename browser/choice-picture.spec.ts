@@ -8,7 +8,7 @@ import { runApp } from "./run-app";
 import { quiet } from "./waits";
 
 type Shown = Window & { app: App };
-const [WIDE, HIGH] = [400, 700];
+const [WIDE, HIGH] = [400, 980];
 test.use({ ...QUICK, viewport: { width: WIDE, height: HIGH }, trace: "off" });
 
 async function open(page: Page, look: string, light: "light" | "dark"): Promise<void> {
@@ -50,6 +50,9 @@ for (const look of ["bones", ...LOOKS.filter((name) => name !== "bones")]) {
           await expectBoth(page, info);
         }
       }
+      await show(page, { isWrong: false, isFull: true, isOpen: true });
+      await expect(page.getByRole("listbox", { name: "Who comes along?" })).toBeVisible();
+      await expectBoth(page, info);
     });
   }
 }

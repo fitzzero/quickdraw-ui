@@ -344,6 +344,7 @@ export default drawing({
 ```
 
 - **What there is to choose from comes from code:** [Choices](code.md#choices). On a board, in the lab and in "Try", it's "First", "Second" and "Third", unless the drawing gives example options such as `choice("Small", "Medium", "Large").row`.
+- **With `.takes("search")`, one types a few letters and picks out of hundreds or thousands:** `Who: choice("A name").takes("search")`, and with `.several`, each chosen answer stands as a removable chip in the field (`Guests: choice("Names").takes("search").several`) and wraps onto the next line when the field fills up.
 - **With `.row` or `.column`, all answers lie open on the page,** side by side or below each other, so one sees them at once and takes one with a single press. With `.row.wraps`, answers that don't fit beside each other go on in the next line, such as `Tags: choice("Wood", "Sail", "Oars").row.wraps.several`. On a wide screen a choice can lie open as `.row`, and on a phone the same `Size` can stay closed without changing a line of code.
 - **With `.several`, one can take any number of them,** or none at all: `Extras: choice("Bag", "Tag").several`. Without `.row`, they stand in a column, each with a tick before its words.
 - **For a single box to check,** such as "I have read the rules" or a row in a list, there is `tick("I've read the rules")`. It works like a `toggle` and takes the same `{ on, onToggle }` from code, with a tick in a square instead of a track and knob.

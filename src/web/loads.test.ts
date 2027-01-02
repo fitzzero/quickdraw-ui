@@ -148,7 +148,8 @@ it("loads nothing of a table, while no drawing says the word", async () => {
 });
 /** All that only a page needs on which somebody chooses one out of a list. */
 const CHOICE = [
-  ...["engine/options", "twin/choice", "twin/choice-kit", "web/choice-kit", "web/choices"],
+  ...["engine/choice-cells", "engine/options", "twin/choice", "twin/choice-kit", "web/choice-kit"],
+  ...["web/choices", "web/choice-list", "web/choice-state"],
 ].map((name) => `src/${name}.ts`);
 it("loads nothing of a choice, while no drawing says the word", async () => {
   const [without, withOne, forAnother] = await Promise.all([

@@ -46,6 +46,9 @@ const stopIn = (list: Element): HTMLElement | null =>
 
 /** Makes sure that Tab goes to one of the rows: to the one from before, or else to the first that one sees. */
 export function setStop(list: Element, seen: readonly Element[]): void {
+  if (list.getAttribute("role") === "listbox") {
+    return;
+  }
   if (!stopIn(list)) {
     const rows = [...list.querySelectorAll(":scope>.r>[data-press]")];
     const stop = rows.find((row) => seen.includes(row)) ?? rows[0];
@@ -78,7 +81,11 @@ function hasStop(twin: Twin, part: Part, from = 0, to = part.list.cells.length):
   for (let at = from; at < to; ) {
     const cell = part.list.cells[at] as Cell;
     const isSeen = part.isThere[at] === true && !isLifted(cell);
-    if (isSeen && (canUse(part, cell) || twin.rowsAt(part, at).some((row) => hasStop(twin, row)))) {
+    if (
+      isSeen &&
+      (canUse(part, cell) ||
+        (!cell.isListOption && twin.rowsAt(part, at).some((row) => hasStop(twin, row))))
+    ) {
       return true;
     }
     at = isSeen ? at + 1 : cell.end;

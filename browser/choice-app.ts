@@ -20,6 +20,13 @@ import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
 import { watch } from "@fitzzero/quickdraw-ui/checks";
+import {
+  dressedChoicesSkin,
+  type InviteState,
+  SearchHarness,
+  showInvite,
+  startInviteState,
+} from "./choice-invite";
 
 const Shop = drawing({
   Order: screen({
@@ -85,9 +92,9 @@ const { tree: Changed } = change(Shop, [
   { do: "set", box: "Order.Size", facts: { high: 60 } },
 ]) as unknown as { readonly tree: typeof Shop };
 type Id = string | number;
-export interface State {
+export interface State extends InviteState {
   readonly isChanged: boolean;
-  readonly mode: "order" | "cabin" | "phone";
+  readonly mode: "order" | "cabin" | "phone" | "invite";
   readonly size: Id | null;
   readonly deck: Id | null;
   readonly deckOptions: readonly Option[] | undefined;
@@ -118,6 +125,10 @@ export interface App {
   readonly said: readonly string[];
   /** What a server that somebody waits for says at last. */
   readonly answer: () => void;
+  readonly aborted: () => readonly string[];
+  readonly respondWho: (query: string, items: readonly Option[] | undefined) => boolean;
+  readonly respondGuests: (query: string, items: readonly Option[] | undefined) => boolean;
+  readonly wearDressed: (dressed: boolean) => void;
 }
 export const SIZES = [
   { id: "s", says: "Small" },
@@ -136,6 +147,7 @@ const ROLES = ["Captain", "Cook", "Mate"] as const;
 const heard: string[] = [];
 const said: string[] = [];
 let answers: (() => void)[] = [];
+const searchHarness = new SearchHarness();
 const hear = (what: string): void => {
   heard.push(what);
 };
@@ -248,6 +260,7 @@ const showCabin = (state: State, set: Setter<State>, chooseSize: (next: Id) => v
 
 const order: Screen<State> = {
   start: () => ({
+    ...startInviteState(),
     ...{ size: null, options: SIZES, does: "take", wrong: false, open: null, role: null, name: "" },
     ...{ color: null, isChanged: false, mode: "order" },
     ...{ deck: null, deckOptions: DECKS, deckWrong: false, extras: [], packed: false },
@@ -255,6 +268,9 @@ const order: Screen<State> = {
     ...{ shirts: ["Ada", "Ben", "Cleo"], fits: { Cleo: "Wide" }, fittings: ["Slim", "Wide", 46] },
   }),
   show: (state, set) => {
+    if (state.mode === "invite") {
+      return showInvite(state, set as unknown as Setter<InviteState>, searchHarness, hear);
+    }
     const { size, options, does, wrong, shirts, open, role, color, name } = state;
     const choose = (next: Id): void => {
       write("size", next);
@@ -303,7 +319,7 @@ const order: Screen<State> = {
 
 const root = document.getElementById("app") as HTMLElement;
 let set: Setter<State> | undefined;
-play(
+const playing = play(
   root,
   {
     ...order,
@@ -314,7 +330,8 @@ play(
     },
   },
   {
-    ...{ skin: bones, isPlain: root.hasAttribute("data-plain") },
+    ...{ skin: root.hasAttribute("data-dressed") ? dressedChoicesSkin : bones },
+    isPlain: root.hasAttribute("data-plain"),
     checks: watch((what) => said.push(what)),
   },
 );
@@ -329,5 +346,11 @@ const app: App = {
       one();
     }
   },
+  aborted: () => searchHarness.aborted(),
+  respondWho: (query, items) =>
+    searchHarness.respondWho(query, items, set as unknown as Setter<InviteState> | undefined),
+  respondGuests: (query, items) =>
+    searchHarness.respondGuests(query, items, set as unknown as Setter<InviteState> | undefined),
+  wearDressed: (dressed) => playing.wear(dressed ? dressedChoicesSkin : bones),
 };
 Object.assign(window, { app });

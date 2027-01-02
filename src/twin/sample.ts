@@ -9,6 +9,7 @@ import {
   type Box,
   examplesOf,
   isOpenChoice,
+  isSearchChoice,
   packedStates,
   statesOf,
   statesTogether,
@@ -61,11 +62,21 @@ function choicesOf(
     ? [{ key, name: one.key, path: one.entry.path }, ...states, ...inside]
     : [...states, ...inside];
 }
+export const SEARCH_STATES = ["open", "empty", "on its way"] as const;
+/** Whether a choice opens a searchable list that the lab and page trial can show open, empty, or waiting. */
+export const hasSearchList = ({ box, own }: Pick<Needed, "box" | "own">): boolean =>
+  isSearchChoice(box) && own.includes("onChoose");
+const OPEN_SAMPLE = Symbol.for("quickdraw.choice-open");
+function openSample<T extends object>(given: T): T {
+  return Object.defineProperty({ ...given }, OPEN_SAMPLE, { value: true, enumerable: false });
+}
+
 function stateOf(tree: Tree, one: Needed, name: string, key: string): readonly Choice[] {
   const { states, entry, canBeWrong } = one;
   const state = { key: `${key}/is`, name, path: entry.path, states, kept: keptAt(tree, one) };
   return [
     ...(states.length === 0 ? [] : [{ ...state, isAlwaysInOne: isAlwaysInOne(tree, one) }]),
+    ...(hasSearchList(one) ? [{ ...state, key: `${key}/search`, states: SEARCH_STATES }] : []),
     ...(canBeWrong ? [{ ...state, key: `${key}/wrong`, states: [WRONG] }] : []),
   ];
 }
@@ -80,8 +91,8 @@ export const insideOf = (tree: Tree, { box }: Pick<Needed, "box">): readonly Box
  * Where one says in which states a box is: in the part that it repeats, so all of its places show the same. But what is wrong with a
  * field is said beside it, and not in the part that it can be. So a field that can be wrong has its own.
  */
-export const keptAt = (tree: Tree, { entry: { path }, canBeWrong }: Needed): string =>
-  canBeWrong ? path : writtenAt(tree, path);
+export const keptAt = (tree: Tree, { entry: { path }, box, canBeWrong }: Needed): string =>
+  canBeWrong || isSearchChoice(box) ? path : writtenAt(tree, path);
 
 /** What a box gets besides the state that it's in. By their names, those are what `fill` asks for. */
 export type Values = Record<string, unknown>;
@@ -148,7 +159,27 @@ function valueOf(sampling: Sampling, one: Needed, me: Around): unknown {
     return null;
   }
   const is = stateNow(sampling, one, me.key);
-  return Object.assign(give(one, me.at), valuesIn(sampling, one.inside, within(me)), is);
+  const values = Object.assign(give(one, me.at), valuesIn(sampling, one.inside, within(me)), is);
+  return withSearchState(sampling, one, me.key, values);
+}
+function withSearchState(
+  { picked, inState }: Sampling,
+  one: Needed,
+  key: string,
+  values: Values,
+): Values {
+  if (!hasSearchList(one)) {
+    return values;
+  }
+  const pick = picked[`${key}/search`] ?? inState(one);
+  const list = pick === undefined || pick === true ? undefined : pick;
+  if (list?.includes("on its way")) {
+    return openSample({ ...values, options: undefined });
+  }
+  if (list?.includes("empty")) {
+    return openSample({ ...values, options: [] });
+  }
+  return list?.includes("open") ? openSample(values) : values;
 }
 /** No list has more of them. */
 const ROWS: readonly number[] = Array.from({ length: 20 }, (_, row) => row);
@@ -220,10 +251,12 @@ const CHOSEN: Readonly<Partial<Record<Takes, string>>> = {
  */
 export const filledOf = (one: Needed): Values => {
   const { kind, takes = "name" } = one.box;
-  const firstOption = optionsFor(one.box)[0] ?? OPTIONS[0] ?? "First";
+  const options = optionsFor(one.box);
+  const firstOption = options[0] ?? OPTIONS[0] ?? "First";
+  const severalValue = isSearchChoice(one.box) ? options.slice(0, 2) : [firstOption];
   return {
     ...(kind === "field" && !filesOf(takes) && { value: CHOSEN[takes] ?? saysOf(one) }),
-    ...(kind === "choice" && { value: one.box.several ? [firstOption] : firstOption }),
+    ...(kind === "choice" && { value: one.box.several ? severalValue : firstOption }),
     ...(kind === "slider" && { value: HALF }),
     ...(kind === "picture" && {
       ...{ src: `data:image/svg+xml,${encodeURIComponent(HILLS)}`, says: one.entry.box.name },
@@ -269,7 +302,14 @@ export function ownOf(one: Needed, at = ""): Values {
   } else if ("onChoose" in values) {
     const options = optionsFor(box);
     const first = options[0] ?? null;
-    const value = box.several ? (box.on && first !== null ? [first] : []) : box.on ? first : null;
+    const chosenSeveral = isSearchChoice(box) ? options.slice(0, 2) : [first];
+    const value = box.several
+      ? box.on && first !== null
+        ? chosenSeveral
+        : []
+      : box.on
+        ? first
+        : null;
     Object.assign(values, { value, options, onChoose: remember });
   }
   return values;

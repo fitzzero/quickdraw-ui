@@ -23,7 +23,6 @@ import {
   canChange,
   indexOf,
   labelOf,
-  levelsOf,
   listNameOf,
   namesOf,
   pageHtml,
@@ -36,7 +35,7 @@ import { Fields } from "#web/fields";
 import { focusedIn, focusFirst, GONE, isMarked, moveBefore } from "#web/focus";
 import { fitLists, makeRoom, nthOf, setAll, setStop, setStops, sightOf } from "#web/rows";
 import { holdIn, Sight } from "#web/still";
-import { newIn, writeWords } from "#web/words";
+import { heardOf, newIn, rankTitles, tellRowMenus, writeWords } from "#web/words";
 
 /** So many rows of a long list stand on paper at most. */
 const PRINT_MOST = 2000;
@@ -210,7 +209,7 @@ export class Twin {
       return part.values;
     }
     const cell = home.part.list.cells[home.at];
-    const rows = cell && rowsIn(cell, this.givenTo(home));
+    const rows = cell && rowsIn(cell, this.givenTo(home), home.part);
     return this.held.get(home.part)?.lists.get(home.at)?.valuesOf(part, rows);
   }
   private fill(part: Part, values: unknown, home?: Spot): void {
@@ -473,10 +472,7 @@ export class Twin {
   }
   /** The first title that is there is the main one. It can lose that without a change of its own, so this looks at all. */
   private rank(): void {
-    const { part } = this;
-    for (const [at, level] of levelsOf(part, (one) => this.elementAt(part, one).localName)) {
-      setAll(this.elementAt(part, at), { "aria-level": level });
-    }
+    rankTitles(this.part, (at) => this.elementAt(this.part, at));
   }
   /** Whether a box is there, and its words. */
   private tell(part: Part, cell: Cell): void {
@@ -502,12 +498,7 @@ export class Twin {
   }
   /** The buttons in a row say again whether the menu that they open is open for this row. */
   tellMenus(row: Part): void {
-    for (const cell of row.list.cells) {
-      if (cell.menus) {
-        const { "aria-expanded": isOpen, "aria-controls": menu } = saidOf(row, cell);
-        setAll(this.elementAt(row, cell.at), { "aria-expanded": isOpen, "aria-controls": menu });
-      }
-    }
+    tellRowMenus(row, (at) => this.elementAt(row, at));
   }
   /** What else an element says, such as whether a button can be pressed. Says whether it looks different. */
   private say(part: Part, cell: Cell, before?: Attributes): boolean {
@@ -535,10 +526,19 @@ export class Twin {
         this.went.add(this.outsideOf(row) as Element);
       }
       this.arrange({ part, at }, list, rows, [...this.make({ part, at }, old), ...list.went]);
-      // Where all rows are there, none of them says which one it is. In a row of a table, each of them has a column.
-      for (const row of isLong || list.isLong || cell.column ? list.rows : []) {
-        setAll(this.outsideOf(row) as Element, placeOf(row, cell, list.count));
-      }
+    }
+    const needsPlace =
+      cell.isListOption || (list.rows !== rows && (isLong || list.isLong || cell.column));
+    for (const row of needsPlace ? list.rows : []) {
+      setAll(this.outsideOf(row) as Element, placeOf(row, cell, list.count));
+    }
+  }
+  /** Synchronously updates a choice's `<Choice>.Options` popup, option rows, status text, and combobox ARIA attributes. */
+  syncChoice({ part }: Spot): void {
+    this.followPart(part, part.values, NOTHING);
+    if (this.isUsedAnew) {
+      this.isUsedAnew = false;
+      setStops(this);
     }
   }
   /** Lets some rows come into a long list. As many others may go. */
@@ -557,7 +557,10 @@ export class Twin {
    */
   private readonly isHeld = (row: Part): boolean => {
     const outside = this.outsideOf(row) as Element;
-    const isUsed = row.open.size > 0 || row.glide !== undefined;
+    const isUsed =
+      row.open.size > 0 ||
+      row.glide !== undefined ||
+      outside.getAttribute("aria-selected") === "true";
     return isUsed || outside.contains(focusedIn(this.root)) || isMarked(outside);
   };
   private readonly outsideOf = (row: Part): HTMLElement | undefined => this.held.get(row)?.outside;
@@ -613,7 +616,3 @@ export class Twin {
   }
 }
 const NOTHING: Change = { parts: new Set(), isMoved: false };
-
-/** All that an element says beside its words. */
-const heardOf = (part: Part, cell: Cell): Attributes =>
-  cell.rows ? listNameOf(part, cell) : canChange(cell) ? saidOf(part, cell) : {};

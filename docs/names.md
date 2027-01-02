@@ -154,6 +154,8 @@ What an app can import, and through which door. The door is what stands behind t
 /draw       SaysTurned      type
 /draw       SaysUsed        type
 /draw       screen          function
+/draw       SearchChoice    type
+/draw       SearchSeveralChoice type
 /draw       service         function
 /draw       SeveralChoice   type
 /draw       slider          function

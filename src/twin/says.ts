@@ -5,7 +5,7 @@ import { faceOf } from "#engine/face";
 import { handsOf, holdsMore, isOff, isOn, type Part, typedIn } from "#engine/given";
 import { hasLabel, heardName, isMute, isToldInside, isUnit } from "#engine/heard";
 import { canSort, type Cell, hasCheck, isLifted } from "#engine/page";
-import { sliderKit, tableKit } from "#engine/kits";
+import { choiceKit, sliderKit, tableKit } from "#engine/kits";
 import { sketchOf } from "#engine/sketch";
 import { fieldNow, idIn, isPressed, meantFor, toldBy, wrongIn } from "#twin/field";
 import { chosenOf, SORTED } from "#twin/lists";
@@ -130,6 +130,7 @@ function usedOf(part: Part, cell: Cell, name: string | undefined): Attributes {
         ...(onType === null && !isPressed(cell.picks) ? WAITING : { ...TYPING, disabled }),
       };
     case "choice":
+      return { ...choiceKit().twin?.choiceSays(part, cell), ...wrongIn(given), disabled };
     case "slider":
       return { ...sliderKit().twin?.rangeSays(cell, given), ...wrongIn(given), disabled };
     case "toggle":
@@ -166,10 +167,20 @@ function isShown(part: Part, cell: Cell, says: string | undefined): boolean {
 /** What a box is in a table, and what one hears about it there. */
 const saysIn = (part: Part, cell: Cell): Attributes =>
   (isInTable(cell) ? tableKit().roles?.saysIn(part, cell) : undefined) ?? {};
-/** Whether a box can be pressed that is no button, and what somebody hears of any other one beside its words. */
+const boxRoleOf = (
+  role: string | undefined,
+  isButton: boolean,
+  isImage: boolean,
+): string | undefined => role ?? (isButton ? "button" : isImage ? "img" : undefined);
+const stopIndexOf = (canPress: boolean, up: number): string | undefined =>
+  canPress ? (up < 0 ? "-1" : "0") : undefined;
+
 function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes {
   const { at, up } = cell;
   const canPress = typeof handsOf(part.given[at]).onPress === "function";
+  if (cell.isListOption) {
+    return choiceKit().twin?.listOptionPressOf(part, cell, canPress) ?? {};
+  }
   const isSilent = isMute(part, cell);
   const isImage = !isSilent && isShown(part, cell, says === "" ? undefined : says);
   const { role, ...more } = saysIn(part, cell);
@@ -177,13 +188,13 @@ function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes
   const isButton = canPress && !holdsMore(part, cell) && role === undefined;
   return {
     ...labelIf(isImage || (isButton && !isTold(part, cell, says, name)), name),
-    role: role ?? (isButton ? "button" : isImage ? "img" : undefined),
+    role: boxRoleOf(role, isButton, isImage),
     "aria-hidden": isSilent ? "true" : undefined,
     ...chosenOf(part, cell),
     ...more,
     ...(cell.menus && (isButton ? menuOf(part, cell) : NO_MENU)),
     // Of all rows, Tab goes to one, and the player says which.
-    tabindex: canPress ? (up < 0 ? "-1" : "0") : undefined,
+    tabindex: stopIndexOf(canPress, up),
     "data-press": mark(canPress),
     ...sketchedIn(part, cell, name),
   };

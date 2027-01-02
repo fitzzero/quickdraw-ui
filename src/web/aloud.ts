@@ -77,6 +77,8 @@ export class Aloud {
   /** All that is still to say, as soon as it's quiet. */
   private waiting = "";
   private soon = 0;
+  private lastAnnounced = "";
+  private announceSoon = 0;
   constructor(root: HTMLElement, stage: { readonly twin: Twin }, signal: AbortSignal) {
     const [{ place }, home] = [this, document.createElement("div")];
     [this.stage, this.twin] = [stage, stage.twin];
@@ -94,8 +96,24 @@ export class Aloud {
     root.append(home);
     signal.addEventListener("abort", () => {
       clearTimeout(this.soon);
+      clearTimeout(this.announceSoon);
       home.remove();
     });
+  }
+  /** Announces transient combobox status or chip removal in the page's single live region. */
+  announce(words: string): void {
+    const trimmed = words.trim();
+    if (trimmed === "" || trimmed === this.lastAnnounced) {
+      return;
+    }
+    this.lastAnnounced = trimmed;
+    clearTimeout(this.announceSoon);
+    this.announceSoon = window.setTimeout(() => {
+      const line = document.createElement("div");
+      line.textContent = trimmed;
+      this.place.append(line);
+      setTimeout(() => line.remove(), STAYS);
+    }, 80);
   }
   private readonly listAt: ListAt = (part, at) => this.twin.listAt(part, at);
 
