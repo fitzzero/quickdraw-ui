@@ -88,7 +88,15 @@ export interface Files extends Faulty {
   readonly says?: string;
 }
 /** One of those that somebody can choose. A text or a number is its own words. */
-export type Option = string | number | { readonly id: string | number; readonly says: string };
+export type Option =
+  | string
+  | number
+  | {
+      readonly id: string | number;
+      readonly says: string;
+      /** What it's called for whoever can't see it, when `says` is only a sign such as `"★"`. */
+      readonly called?: string | undefined;
+    };
 /** One out of a list. Either the device opens that list, or `row` or `column` lays all options open on the page. */
 export interface Choice extends Called, Faulty {
   /** The chosen one, by its `id`. With `null` nothing is chosen, and a closed choice shows the words of the drawing. */

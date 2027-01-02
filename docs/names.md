@@ -63,6 +63,7 @@ What an app can import, and through which door. The door is what stands behind t
 /bones      Entry           type
 /bones      Facts           type
 /bones      find            function
+/bones      inputsOf        function
 /bones      Kind            type
 /bones      Lines           type
 /bones      Near            type

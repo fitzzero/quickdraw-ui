@@ -150,16 +150,19 @@ it("shows a form with its mistakes as one where code says each of them", () => {
   const saysOf = (page: string): readonly string[] => looksOf(tree, page).map(({ says }) => says);
   expect(saysOf("Usual")).toEqual(["", "wrong"]);
   expect(saysOf("Wrong")).toEqual([""]);
-  const [{ text = "" } = {}] = statesAsText({ app: tree }, "Wrong");
-  expect(text).toBe("Wrong: screen, 390 x 844\n  Form: same as Form, as wrong\n");
+  const wrongText = statesAsText({ app: tree }, "Wrong").find(
+    ({ says }) => says === "as usual",
+  )?.text;
+  expect(wrongText).toBe("Wrong: screen, 390 x 844\n  Form: same as Form, as wrong\n");
   // Where the form is no part of its own, each text stands there.
   const own = readText(`Page: screen
   One: same as Page.Two, as wrong
   Two
     Email: field
     Mistake: text "No", for Email, only in wrong`).tree;
-  expect(statesAsText({ app: own }, "Page")[0]?.text).toContain('    Mistake: text "No", for ');
-  expect(statesAsText({ app: own }, "Page")[0]?.text.match(/Mistake/g)).toHaveLength(1);
+  const pageText = statesAsText({ app: own }, "Page").find(({ says }) => says === "as usual")?.text;
+  expect(pageText).toContain('    Mistake: text "No", for ');
+  expect(pageText?.match(/Mistake/g)).toHaveLength(1);
 });
 it("shows what needs two states at once like the page on which somebody has chosen both", () => {
   const list = (...rows: readonly string[]): string => ["List", ...rows].join("\n    ");

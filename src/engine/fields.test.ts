@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   button,
+  choice,
   column,
   drawing,
   each,
@@ -11,7 +12,9 @@ import {
   row,
   same,
   screen,
+  slider,
   text,
+  tick,
   toggle,
 } from "#draw/index";
 import { type ListAt, mistakesIn } from "#engine/aloud";
@@ -268,11 +271,95 @@ describe("whoever develops a page hears", () => {
       ),
       expect.stringContaining('`text("…").for("Loud").onlyIn("wrong")`'),
     ]);
-    // Whoever only wants a thicker edge says `true`.
-    expect(bare({ wrong: true })).toEqual([]);
+    // `wrong: true` without any mistake text on the page warns too.
+    expect(bare({ wrong: true })).toEqual([
+      expect.stringContaining('`text("…").for("Name").onlyIn("wrong")`'),
+    ]);
     expect(bare({ wrong: 5 })).toEqual([
       expect.stringContaining("because its `wrong` is a number. Give it text, or `true`"),
     ]);
+  });
+  it("warns when any input kind is marked wrong without visible mistake text, and never for .as('wrong')", () => {
+    const All = drawing({
+      Form: screen({
+        Name: field("Name"),
+        Size: choice("Size"),
+        Fit: choice("Slim", "Loose").row,
+        Loud: toggle("Loud"),
+        Agree: tick("Agree"),
+        Level: slider,
+        Empty: field("Empty"),
+        "Empty mistake": text.for("Empty").onlyIn("wrong"),
+        Late: field("Late"),
+        "Late mistake": text("Too late").for("Late").onlyIn("late").onlyIn("wrong"),
+        "Hidden fit": choice("A", "B").row.onlyIn("other"),
+        Post: same("Mail").as("wrong"),
+        "Post label": text("Post").for("Post"),
+      }),
+      Mail: field("E-mail"),
+    });
+    const run = (more: object = {}): readonly string[] =>
+      saidOf(
+        fill(All, "Form", {
+          is: null,
+          Name: { value: "", onType: go, wrong: true },
+          Size: { value: null, options: ["S", "M"], onChoose: go, wrong: "Pick one" },
+          Fit: { value: null, options: ["Slim", "Loose"], onChoose: go, wrong: true },
+          Loud: { on: false, onToggle: go, wrong: "Turn it on" },
+          Agree: { on: false, onToggle: go, wrong: true },
+          Level: { value: 50, onChoose: go, wrong: "Too loud" },
+          Empty: { value: "", onType: go, wrong: true },
+          Late: { value: "", onType: go, wrong: "Still wrong" },
+          "Hidden fit": { value: null, options: ["A", "B"], onChoose: go, wrong: true },
+          Post: { value: "", onType: go },
+          ...more,
+        }),
+      );
+    const warnings = run();
+    expect(warnings).toEqual([
+      expect.stringContaining(
+        "Form.Name: nobody gets to know what is wrong with it, because no text in the drawing is there for that",
+      ),
+      expect.stringContaining(
+        "Form.Size: nobody gets to know what is wrong with it, because no text in the drawing is there for that",
+      ),
+      expect.stringContaining(
+        "Form.Fit: nobody gets to know what is wrong with it, because no text in the drawing is there for that",
+      ),
+      expect.stringContaining(
+        "Form.Loud: nobody gets to know what is wrong with it, because no text in the drawing is there for that",
+      ),
+      expect.stringContaining(
+        "Form.Agree: nobody gets to know what is wrong with it, because no text in the drawing is there for that",
+      ),
+      expect.stringContaining(
+        "Form.Level: nobody gets to know what is wrong with it, because no text in the drawing is there for that",
+      ),
+      expect.stringContaining(
+        "Form.Empty: nobody gets to know what is wrong with it, because its mistake text in the drawing has no words",
+      ),
+      expect.stringContaining(
+        "Form.Late: nobody gets to know what is wrong with it, because its mistake text isn't shown in this state",
+      ),
+    ]);
+    // Hidden open choice is skipped, and `.as("wrong")` (`Post`) never warns when code gave no `wrong`.
+    expect(
+      warnings.some((one) => one.startsWith("Form.Hidden fit:") || one.startsWith("Form.Post:")),
+    ).toBe(false);
+    // Showing `"late"` and giving `Empty` a sentence clears both warnings.
+    expect(
+      run({
+        is: "late",
+        Name: { value: "", onType: go },
+        Size: { value: null, options: ["S", "M"], onChoose: go },
+        Fit: { value: null, options: ["Slim", "Loose"], onChoose: go },
+        Loud: { on: false, onToggle: go },
+        Agree: { on: false, onToggle: go },
+        Level: { value: 50, onChoose: go },
+        Empty: { value: "", onType: go, wrong: "Fill this in" },
+        Late: { value: "", onType: go, wrong: true },
+      }),
+    ).toEqual([]);
   });
   it("of a field without a label or words, and not of one with a label", () => {
     const Lone = drawing({

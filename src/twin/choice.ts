@@ -6,6 +6,7 @@ import {
   chosenAt,
   chosenChipsOf,
   chosenLabelOf,
+  handsOf,
   heardName,
   isCustomSelect,
   isLong,
@@ -215,13 +216,16 @@ export const hintRule = ({ paper }: Skin): string =>
 
 export function optionPlaceOf(row: Part, list: Cell, count: number): Attributes {
   const optionCell = list.rows?.cells[0];
-  const isSelected = optionCell !== undefined && isOn(optionCell, row.given[0]);
+  const given = optionCell === undefined ? undefined : row.given[0];
+  const isSelected = optionCell !== undefined && isOn(optionCell, given);
+  const { called } = handsOf(given);
   const isOne = isLong(list, count);
   const parentKey = row.key.includes(".") ? row.key.slice(0, row.key.lastIndexOf(".")) : "";
   return {
     id: optionRowId(list.id, row.number, parentKey),
     role: "option",
     "aria-selected": String(isSelected),
+    "aria-label": typeof called === "string" && called !== "" ? called : undefined,
     "aria-posinset": isOne ? String(row.number + 1) : undefined,
     "aria-setsize": isOne ? String(count) : undefined,
   };

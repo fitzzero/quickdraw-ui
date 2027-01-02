@@ -286,8 +286,13 @@ it("shows searchable choices open, empty, on their way, with several chips, and 
   expect(filled).toContain('aria-label="Remove Second"');
 
   const texts = statesAsText({ invite: tree }, "Invite");
-  expect(new Set(texts.map(({ text }) => text)).size).toBe(texts.length);
-  for (const { says: label, text } of texts) {
+  expect(texts[0]).toEqual({
+    says: "asks for",
+    text: "Who comes along?: one out of a list, with search, can be wrong · Guests: several out of a list, with search\n",
+  });
+  const states = texts.filter((one) => one.says !== "asks for");
+  expect(new Set(states.map(({ text }) => text)).size).toBe(states.length);
+  for (const { says: label, text } of states) {
     expect(readText(text).wrong, label).toEqual([]);
   }
 });

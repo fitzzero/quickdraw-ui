@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "playwright/test";
 import { readText, writeText } from "#bones/text";
+import EveryInput from "../drawings/every-input";
 import Settings from "../drawings/settings";
 import type { App, Sized } from "./any-app";
 import type { Picked } from "#twin/sample";
@@ -16,7 +17,11 @@ const SCREENS = readText(TEXT)
   .tree.boxes.filter(({ kind }) => kind === "screen")
   .map(({ name }) => name);
 /** No page of that drawing has a slider, and this one of the lab has all kinds of them. */
-const [SETTINGS, EVENING] = [writeText(Settings), "Evening"] as const;
+const [SETTINGS, EVENING, EVERY_INPUT] = [
+  writeText(Settings),
+  "Evening",
+  writeText(EveryInput),
+] as const;
 
 test.beforeEach(({ browserName }) => {
   test.skip(browserName !== "chromium", "only Chrome says what it tells a screen reader");
@@ -151,6 +156,7 @@ for (const [text, screen] of [
   ...SCREENS.map((name) => [TEXT, name] as const),
   [SETTINGS, EVENING] as const,
   [SETTINGS, "Invite"] as const,
+  [EVERY_INPUT, "Every input"] as const,
 ]) {
   test(`nothing is wrong with "${screen}" for whoever can't see it, in any of its states`, async ({
     page,

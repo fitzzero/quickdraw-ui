@@ -14,7 +14,7 @@ import {
   statesOf,
   type Tree,
 } from "#bones/tree";
-import { aloneFor, isOtherPart, type Look, looksFor } from "#lab/alone";
+import { aloneFor, asksIn, isOtherPart, type Look, looksFor } from "#lab/alone";
 import { appOf, type Drawings, isForPhone } from "#lab/pieces";
 import { optionsFor } from "#twin/sample";
 
@@ -40,10 +40,14 @@ export function statesAsText(
   }
   const alone = aloneFor(piece, isForPhone(piece, name) ? "phone" : device);
   const isOther = (path: string): boolean => isOtherPart(app, piece, path);
-  return looksFor(app, piece, alone).map((look) => ({
-    says: look.says || "as usual",
-    text: textOf({ tree: alone.tree, isOther, look, places: new Map(), top: alone.name }),
-  }));
+  const asks = asksIn(alone);
+  return [
+    ...(asks === "" ? [] : [{ says: "asks for", text: `${asks}\n` }]),
+    ...looksFor(app, piece, alone).map((look) => ({
+      says: look.says || "as usual",
+      text: textOf({ tree: alone.tree, isOther, look, places: new Map(), top: alone.name }),
+    })),
+  ];
 }
 interface In {
   readonly tree: Tree;

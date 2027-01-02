@@ -244,3 +244,55 @@ it("is in the states that somebody says, also in each row of a list", () => {
   expect(List).toMatchObject({ is: ["filled"] });
   expect(given({ "List/is": ["empty"] })["List"]).toMatchObject({ is: ["empty"] });
 });
+
+it("gives star ratings accessible names, deduplicates repeated option examples, and selects only the first button.many.on card", () => {
+  const recipes = drawing({
+    Form: screen({
+      Stars: choice("★", "★", "★", "☆", "☆").row,
+      Dupes: choice("Yes", "Yes", "No").row,
+      Cards: row({
+        Card: button.column.on.many({ Name: text("Berth").example }),
+      }),
+    }),
+  });
+  interface StarChoice {
+    readonly value: number | null;
+    readonly options: readonly {
+      readonly id: number;
+      readonly says: string;
+      readonly called?: string;
+    }[];
+    readonly onChoose: (value: number) => void;
+  }
+  const empty = sample(recipes, "Form") as Values;
+  const stars = empty["Stars"] as StarChoice;
+  expect(stars.value).toBeNull();
+  expect(stars.options).toEqual([
+    { id: 1, says: "☆", called: "1 star" },
+    { id: 2, says: "☆", called: "2 stars" },
+    { id: 3, says: "☆", called: "3 stars" },
+    { id: 4, says: "☆", called: "4 stars" },
+    { id: 5, says: "☆", called: "5 stars" },
+  ]);
+  stars.onChoose(4);
+  expect(stars.value).toBe(4);
+  expect(stars.options.map((one) => one.says)).toEqual(["★", "★", "★", "★", "☆"]);
+  const filled = sample(recipes, "Form", {}, { give: filledOf }) as Values;
+  expect((filled["Stars"] as StarChoice).value).toBe(3);
+  expect((filled["Stars"] as StarChoice).options.map((one) => one.says)).toEqual([
+    "★",
+    "★",
+    "★",
+    "☆",
+    "☆",
+  ]);
+  expect((empty["Dupes"] as StarChoice).options).toEqual([
+    { id: 0, says: "Yes" },
+    { id: 1, says: "Yes" },
+    { id: 2, says: "No" },
+  ]);
+  const { row: cardRow } = empty["Card"] as {
+    readonly row: (item: number) => { readonly on: boolean };
+  };
+  expect([0, 1, 2].map((k) => cardRow(k).on)).toEqual([true, false, false]);
+});

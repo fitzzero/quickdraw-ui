@@ -234,6 +234,11 @@ const MISTAKES: readonly Mistake[] = [
     'Dinner.Size: one only sees the `id` of `options[0]`, because its words are a number. Give it a text, a number, or `{ id: "s", says: "Small" }`',
   ],
   [
+    "an option whose called is no text",
+    { ...RIGHT, Size: { ...RIGHT.Size, options: [{ id: "m", says: "★", called: 3 }] } },
+    'Dinner.Size: nobody hears what `options[0]` is called, because its `called` is a number. Give it text, such as `"3 stars"`',
+  ],
+  [
     "words that stand out where somebody uses them, and none there",
     {
       ...RIGHT,

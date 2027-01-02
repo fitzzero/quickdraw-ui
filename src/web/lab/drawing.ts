@@ -47,6 +47,7 @@ export const Lab = drawing({
           Choices: row.scrolls({ Choice: link("On a phone").example.many }),
         }),
       }),
+      "Asks for": text("E-mail address: email, can be wrong").example.onlyIn("asks"),
       Looks: box.rest,
     }),
     "Its pages": column.wide(260).scrolls.over("Lab").below("Lab.Main.Head.Shown on").at("right")({
@@ -64,6 +65,7 @@ export const Lab = drawing({
       "This look": text("signed out").example.rest,
       All: link("All 9 states").example,
     }),
+    "Asks for": text("E-mail address: email, can be wrong").example.onlyIn("asks"),
     Looks: box.rest,
     Nav: same("Lab.Nav").over("Lab phone").at("left"),
     Choices: column.wide(320).scrolls.over("Lab phone").below("Lab phone.Head.More").at("right")({

@@ -17,9 +17,11 @@ import {
   screen,
   slider,
   text,
+  tick,
   toggle,
   words as mixed,
 } from "#draw/index";
+import { write } from "#twin/write";
 import { watcher } from "#engine/checks";
 import { newPart, rowsOf, take } from "#engine/given";
 import { type Id, List } from "#engine/list";
@@ -275,6 +277,86 @@ it("names a button of which nobody hears what it's for", () => {
     }),
   ]);
   expect(closedSaid).toEqual([`Closed.Choice 2: ${why("Choice 2")}`]);
+
+  // Symbol-only options on an open choice warn until `called` names them, and `called` names empty inputs without placeholder words.
+  const Stars = drawing({
+    Stars: screen({
+      Rating: choice("★", "☆").row,
+      "Tick 2": tick,
+    }),
+  });
+  const starCells = prepare(Stars, "Stars", bones);
+  const starPage = newPart(starCells);
+  const starSaid: string[] = [];
+  const starChecks = watcher((what) => starSaid.push(what));
+  const checkStars = (options: readonly unknown[], tickGiven: object): readonly string[] => {
+    starSaid.length = 0;
+    take(starPage, {
+      Rating: { value: 1, options, onChoose: nothing },
+      "Tick 2": tickGiven,
+    });
+    starChecks.part(starPage);
+    const cell = starCells.cells.find((one) => one.rows);
+    const list = cell?.rows && new List(cell.rows);
+    for (const optionRow of (cell && list?.give(rowsOf(starPage, cell))) ?? []) {
+      take(optionRow, list?.valuesOf(optionRow));
+      starChecks.part(optionRow);
+    }
+    return [...starSaid];
+  };
+  expect(
+    checkStars(
+      [
+        { id: 1, says: "★" },
+        { id: 2, says: "☆" },
+      ],
+      { on: false, onToggle: nothing },
+    ),
+  ).toEqual([
+    "Stars.Tick 2: a tick needs words, because not everybody can see it",
+    `Stars.Rating.Option: ${why("Option")}`,
+  ]);
+  expect(
+    checkStars(
+      [
+        { id: 1, says: "★", called: "1 star" },
+        { id: 2, says: "☆", called: "2 stars" },
+      ],
+      { on: false, onToggle: nothing, called: "Accept terms" },
+    ),
+  ).toEqual([]);
+  const { body: starHtml } = write(
+    fill(Stars, "Stars", {
+      Rating: {
+        value: 1,
+        options: [
+          { id: 1, says: "★", called: "1 star" },
+          { id: 2, says: "☆", called: "2 stars" },
+        ],
+        onChoose: nothing,
+      },
+      "Tick 2": { on: false, onToggle: nothing, called: "Accept terms", says: "" },
+    }),
+    bones,
+  );
+  expect(starHtml).toContain('aria-label="1 star"');
+  expect(starHtml).toContain('aria-label="2 stars"');
+
+  // Searchable choices also thread `Option.called` onto `role="option"` elements.
+  const SearchStars = drawing({
+    Pick: screen({ Level: choice("Pick a level").takes("search") }),
+  });
+  const searchOpen = Object.defineProperty(
+    {
+      value: null,
+      options: [{ id: 1, says: "★", called: "1 star" }],
+      onChoose: nothing,
+    },
+    Symbol.for("quickdraw.choice-open"),
+    { value: true, enumerable: false },
+  );
+  const { body: searchHtml } = write(fill(SearchStars, "Pick", { Level: searchOpen }), bones);
+  expect(searchHtml).toContain('role="option" aria-selected="true" aria-label="1 star"');
 });
 
 it("names a slider of which nobody hears what it's for, because it never shows any words", () => {
