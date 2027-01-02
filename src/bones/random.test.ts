@@ -85,7 +85,11 @@ function randomFacts(
       ...(dice.next() < 0.5 && { by: size() }),
     }));
   const all: readonly (() => Facts)[] = [
-    ...[(): Facts => ({ row: true }), (): Facts => ({ rest: true }), (): Facts => ({ many: true })],
+    ...[
+      (): Facts => (dice.next() < 0.45 ? { row: true, wraps: true } : { row: true }),
+      (): Facts => ({ rest: true }),
+      (): Facts => ({ many: true }),
+    ],
     ...[(): Facts => ({ wide: size() }), (): Facts => ({ high: size() })],
     ...[(): Facts => ({ scrolls: true }), (): Facts => ({ scrolls: "from the end" })],
     ...[(): Facts => ({ at: dice.pick(PLACES) })],
@@ -181,7 +185,7 @@ function randomChange(dice: Dice, tree: Tree): Change {
   const inside = dice.next() < 0.4 ? [] : randomInside(dice, near ?? [], filled ?? []);
   const not = dice.some(dice.upTo(3) - 1, () =>
     dice.pick([
-      ...(["row", "rest", "wide", "high", "kind", "over", "near", "same", "at"] as const),
+      ...(["row", "wraps", "rest", "wide", "high", "kind", "over", "near", "same", "at"] as const),
       ...(["words", "example", "lines", "placed", "for", "takes", "onlyIn"] as const),
     ]),
   );

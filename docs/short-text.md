@@ -6,23 +6,23 @@ One drawing, two notations. [Typed code](drawing.md) is what a repository keeps,
 
 ## The fifteen
 
-|                        | The short text                                                                            | Typed code                                                                                      |
-| ---------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| 1 box                  | `Name: fact, fact`                                                                        | `Name: box.fact.fact`                                                                           |
-| 2 inside               | indented below it. In an address a dot says so: `Home.Sidebar`                            | in the brackets of the box around it: `column({ … })`                                           |
-| 3 screen               | `Home: screen, 1280 x 800`                                                                | `Home: screen.wide(1280).high(800)({ … })`                                                      |
-| 4 side by side         | `row`. Without it, from top to bottom                                                     | `row({ … })` or `column({ … })`, also `service.column({ … })`. Only a screen may leave it out   |
-| 5 kind                 | `Save: button`, `Mute: switch, on`, `Loud: slider`, `Size: choice "S", "M", row`, `table` | `Save: button`, `Mute: toggle.on`, `Loud: slider`, `Size: choice("S", "M").row`, `table({ … })` |
-| 6 words                | `Save: button "Save changes"`, `Who: text "Ada", example`                                 | `Save: button("Save changes")`, `Who: text("Ada").example`                                      |
-| 7 size                 | `280 wide`, `64 high`, `12 thick`, `rest`, `up to 5 lines`                                | `.wide(280)`, `.high(64)`, `.thick(12)`, `.rest`, `.linesUpTo(5)`                               |
-| 8 many                 | `many`                                                                                    | `.many`                                                                                         |
-| 9 state                | `only in empty`                                                                           | `.onlyIn("empty")`, or `.states({ empty: { … } })` when all inside have one                     |
-| 10 scrolls             | `scrolls`, `scrolls from the end`                                                         | `.scrolls`, `.scrollsFromTheEnd`                                                                |
-| 11 over                | `over Home`                                                                               | `.over("Home")`                                                                                 |
-| 12 place               | `top middle`, `400 behind Home`, `turned 30 left`, `below Me`, `placed`                   | `.at("top middle")`, `.behind("Home", 400)`, `.turned(30, "left")`, `.below("Me")`, `.placed`   |
-| 13 the same part again | `same as Home.Sidebar`, `same as Sidebar, as signed out`                                  | `same("Home.Sidebar")`, `same("Sidebar").as("signed out")`                                      |
-| 14 arrow               | at the end: `Save -> Confirm: opens`                                                      | at the box it starts from: `.to("Confirm", "opens")`                                            |
-| 15 field               | `for Email`, `takes email`, and `only in wrong` for a mistake                             | `.for("Email")`, `.takes("email")`, and `.onlyIn("wrong")` for a mistake                        |
+|                        | The short text                                                                            | Typed code                                                                                                        |
+| ---------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 1 box                  | `Name: fact, fact`                                                                        | `Name: box.fact.fact`                                                                                             |
+| 2 inside               | indented below it. In an address a dot says so: `Home.Sidebar`                            | in the brackets of the box around it: `column({ … })`                                                             |
+| 3 screen               | `Home: screen, 1280 x 800`                                                                | `Home: screen.wide(1280).high(800)({ … })`                                                                        |
+| 4 side by side         | `row`, `row, wraps`. Without it, from top to bottom                                       | `row({ … })`, `row.wraps({ … })` or `column({ … })`, also `service.column({ … })`. Only a screen may leave it out |
+| 5 kind                 | `Save: button`, `Mute: switch, on`, `Loud: slider`, `Size: choice "S", "M", row`, `table` | `Save: button`, `Mute: toggle.on`, `Loud: slider`, `Size: choice("S", "M").row`, `table({ … })`                   |
+| 6 words                | `Save: button "Save changes"`, `Who: text "Ada", example`                                 | `Save: button("Save changes")`, `Who: text("Ada").example`                                                        |
+| 7 size                 | `280 wide`, `64 high`, `12 thick`, `rest`, `up to 5 lines`                                | `.wide(280)`, `.high(64)`, `.thick(12)`, `.rest`, `.linesUpTo(5)`                                                 |
+| 8 many                 | `many`                                                                                    | `.many`                                                                                                           |
+| 9 state                | `only in empty`                                                                           | `.onlyIn("empty")`, or `.states({ empty: { … } })` when all inside have one                                       |
+| 10 scrolls             | `scrolls`, `scrolls from the end`                                                         | `.scrolls`, `.scrollsFromTheEnd`                                                                                  |
+| 11 over                | `over Home`                                                                               | `.over("Home")`                                                                                                   |
+| 12 place               | `top middle`, `400 behind Home`, `turned 30 left`, `below Me`, `placed`                   | `.at("top middle")`, `.behind("Home", 400)`, `.turned(30, "left")`, `.below("Me")`, `.placed`                     |
+| 13 the same part again | `same as Home.Sidebar`, `same as Sidebar, as signed out`                                  | `same("Home.Sidebar")`, `same("Sidebar").as("signed out")`                                                        |
+| 14 arrow               | at the end: `Save -> Confirm: opens`                                                      | at the box it starts from: `.to("Confirm", "opens")`                                                              |
+| 15 field               | `for Email`, `takes email`, and `only in wrong` for a mistake                             | `.for("Email")`, `.takes("email")`, and `.onlyIn("wrong")` for a mistake                                          |
 
 The names of two kinds are others in typed code: a switch is a `toggle` there, because `switch` is taken, and a 3D model is a `model`, because a name can't start with a number. [The words of a drawing](drawing.md) says what each word means.
 
@@ -36,6 +36,7 @@ One line is one box.
  4 row       what is inside goes from left to right. Without it, from top to bottom.
              A box called Row or Column only puts others in order and shows nothing itself.
              One called Main is what the page is about, without its menu and bar
+             row, wraps: whatever doesn't fit beside the others begins the next line, such as cards or tags
  5 kind      title, text, picture, button, link, field, choice, switch, tick, slider, 3D model,
              service, database, files, queue, job, external.
              on: a switch or tick that is on, or the button or link of the page one is on, such as a tab.

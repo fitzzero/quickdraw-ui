@@ -257,6 +257,7 @@ export class Player implements Stage {
     this.twin.zoom = this.size.zoom;
     this.angles.tell(this.twin, this.size.wide);
     this.twin.fields.fit(isOtherFont);
+    this.twin.fitLists();
     this.atRest(() => {
       if (!this.arrive(true)) {
         this.arrival.rest.hold(this);

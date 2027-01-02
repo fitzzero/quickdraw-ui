@@ -8,6 +8,7 @@ const WORDS = `One line is one box.
  4 row       what is inside goes from left to right. Without it, from top to bottom.
              A box called Row or Column only puts others in order and shows nothing itself.
              One called Main is what the page is about, without its menu and bar
+             row, wraps: whatever doesn't fit beside the others begins the next line, such as cards or tags
  5 kind      title, text, picture, button, link, field, choice, switch, tick, slider, 3D model,
              service, database, files, queue, job, external.
              on: a switch or tick that is on, or the button or link of the page one is on, such as a tab.

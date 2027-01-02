@@ -133,12 +133,20 @@ interface Typed<F extends string, H extends boolean> {
   /** It's one line high at first, and grows up to so many while somebody writes. */
   linesUpTo(most: number): Next<"field", F | "high", H>;
 }
+type WithWraps<K extends Start, F extends string, H extends boolean, T> = [
+  Extract<K | F, "row">,
+] extends [never]
+  ? T
+  : [Extract<F, "wraps">] extends [never]
+    ? T & Wraps<K, F, H>
+    : T;
 /** The chain after one more word. */
-type Next<K extends Start, F extends string, H extends boolean> = "says" extends F
-  ? K extends Speaking
-    ? Said<K, F, H>
-    : Chained<K, F, H>
-  : Chained<K, F, H>;
+type Next<K extends Start, F extends string, H extends boolean> = WithWraps<
+  K,
+  F,
+  H,
+  "says" extends F ? (K extends Speaking ? Said<K, F, H> : Chained<K, F, H>) : Chained<K, F, H>
+>;
 /** It has words that the screen shows. */
 type Said<K extends Speaking, F extends string, H extends boolean> = Chained<K, F, H> &
   Worded<K, F, H>;
@@ -148,6 +156,10 @@ export interface Worded<K extends Speaking, F extends string, H extends boolean>
    * code gives the real ones.
    */
   readonly example: Next<K, Exclude<F, "says">, H>;
+}
+export interface Wraps<K extends Start, F extends string, H extends boolean> {
+  /** Whatever doesn't fit beside the others begins the next line. */
+  readonly wraps: Next<K, F | "wraps", H>;
 }
 type Chained<K extends Start, F extends string, H extends boolean> = K extends "screen"
   ? Page<F>
@@ -294,7 +306,7 @@ export interface Part<F extends string> extends Words<"part", F, false> {
 export interface Page<F extends string = never>
   extends Words<"screen", F, true>, Holds<"screen", F> {
   /** What is inside goes from left to right. */
-  readonly row: Page<F | "row">;
+  readonly row: Next<"screen", F | "row", true>;
 }
 /** A screen that has said nothing yet. */
 export interface EmptyScreen extends Words<"screen", never, true> {
@@ -305,7 +317,7 @@ export interface EmptyScreen extends Words<"screen", never, true> {
   /** What is inside in each of its states: `.states({ empty: { ... }, filled: { ... } })`. */
   states<const S extends States>(states: NoTwins<S>): Drawn<"screen", never, InStates<S>>;
   /** What is inside goes from left to right. */
-  readonly row: Page<"row">;
+  readonly row: Next<"screen", "row", true>;
 }
 
 /** Two boxes in one box need two names, also when they are never there at the same time. */

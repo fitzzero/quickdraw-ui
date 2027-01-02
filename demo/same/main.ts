@@ -18,8 +18,11 @@ import {
   randomTable,
   randomTree,
   randomValues,
+  randomWrappedMenu,
+  randomWraps,
   scrolling,
   steady,
+  wrapWindowOf,
 } from "./random";
 
 function find(id: string): HTMLElement {
@@ -59,6 +62,8 @@ const WINDOWS = [
 const sayIt = wanted.has("marks") ? marking : (): undefined => undefined;
 /** Most of their texts are for a field: `?fields`. */
 const formed: typeof forming = wanted.has("fields") ? forming : (tree) => tree;
+/** Their rows go on in the next line when there is too little room: `?wraps`. */
+const hasWraps = wanted.has("wraps");
 /** So long at a time. In between, the browser can draw and scroll. */
 const TURN = 40;
 
@@ -107,12 +112,23 @@ function* work(comparison: Comparison): Generator<void> {
   }
   for (const seed of [...Array.from({ length: SCREENS }, (_, k) => FROM + k), ...ALSO]) {
     // Every second one has lists in it, and every third one is a wide screen.
-    const tree = formed(randomTree(seed, seed % 2 === 0), seed);
-    const [wide, high] = seed % 3 === 0 ? [900, 600] : [390, 844];
-    const values = randomValues(tree, "Page", seed, sayIt(seed));
-    add(`seed ${seed}`, comparison.of(tree, "Page", values, wide, high));
+    const raw = hasWraps ? randomWraps(seed, seed % 2 === 0) : randomTree(seed, seed % 2 === 0);
+    const tree = formed(raw, seed);
+    const [wide, high] = hasWraps ? wrapWindowOf(seed) : seed % 3 === 0 ? [900, 600] : [390, 844];
+    const values = steady(randomValues(tree, "Page", seed, sayIt(seed)));
+    add(
+      `seed ${seed}`,
+      comparison.of(
+        tree,
+        "Page",
+        hasWraps ? values : randomValues(tree, "Page", seed, sayIt(seed)),
+        wide,
+        high,
+      ),
+    );
     if (seed % 4 === 0) {
-      add(`seed ${seed}, scrolling`, comparison.of(scrolling(tree), "Page", values, wide, high));
+      const shown = hasWraps ? values : randomValues(tree, "Page", seed, sayIt(seed));
+      add(`seed ${seed}, scrolling`, comparison.of(scrolling(tree), "Page", shown, wide, high));
     }
     yield;
   }
@@ -124,8 +140,12 @@ function* work(comparison: Comparison): Generator<void> {
     yield;
   }
   for (let seed = FROM; seed < FROM + MENUS; seed++) {
-    const tree = formed(randomMenu(seed, seed % 2 === 0), seed);
-    const values = randomValues(tree, "Page", seed, sayIt(seed));
+    const raw = hasWraps
+      ? randomWrappedMenu(seed, seed % 2 === 0)
+      : randomMenu(seed, seed % 2 === 0);
+    const tree = formed(raw, seed);
+    const rawValues = randomValues(tree, "Page", seed, sayIt(seed));
+    const values = hasWraps ? steady(rawValues) : rawValues;
     add(`menu ${seed}`, compareMenus(comparison, tree, values, numbers(seed)));
     if (seed % 4 === 0) {
       const all = compareMenus(comparison, scrolling(tree), values, numbers(seed));

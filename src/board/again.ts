@@ -26,6 +26,7 @@ export function again(
   along: Way,
   { across, isFull, ...stand }: Stand,
   isRest: boolean,
+  keepsSize = false,
 ): Says {
   const [long, wide] = [SIZES[along], SIZES[other(along)]];
   // What takes the rest has no place.
@@ -33,7 +34,7 @@ export function again(
   // No word means the middle of one direction and all of the other one. So there it keeps its size.
   const isHalf = next === "middle" && across === "fill";
   // A picture without a height fills the row, so it needs none for that.
-  const isSmallOne = isSmallCell(cell, along) && !(isFull && isPicture(cell.box.kind));
+  const isSmallOne = isSmallAgain(cell, along, isFull);
   const at = isSmallOne
     ? placeOfSmall(next, across)
     : isHalf
@@ -47,9 +48,14 @@ export function again(
       ...(onlyIn !== undefined && { onlyIn }),
     },
     // A small one in a row only fills it by its size.
-    not: [...(isRest ? [long] : []), ...(isFull && !isHalf && !isSmallOne ? [wide] : [])],
+    not: [
+      ...(isRest && !keepsSize ? [long] : []),
+      ...(isFull && !isHalf && !isSmallOne ? [wide] : []),
+    ],
   };
 }
+const isSmallAgain = (cell: Cell, along: Way, isFull: boolean): boolean =>
+  isSmallCell(cell, along) && !(isFull && isPicture(cell.box.kind));
 /** Whether it's a small one, and those around it go from left to right. What a part repeats counts as well. */
 export const isSmallCell = ({ box, holds }: Cell, along: Way): boolean =>
   along === 0 && isSmall(box, holds);

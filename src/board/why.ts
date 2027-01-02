@@ -4,7 +4,7 @@ import type { Way } from "#bones/place";
 import { aboutBox, type By } from "#board/about";
 import { sizedIn } from "#board/about-size";
 import { edgesOf } from "#board/columns";
-import { type Home, homeAt } from "#board/home";
+import { type Home, homeAt, linesOfKids } from "#board/home";
 import { cellAt, type Kid, type Laid, numberOf } from "#board/lay";
 import { end, start } from "#board/rect";
 import { isLifted } from "#engine/page";
@@ -51,24 +51,39 @@ export function whyIn(laid: Laid, path: string): Why | undefined {
   if (own.kids.length > 0) {
     return whyOf(laid, own);
   }
-  return cell.up < 0 || isLifted(cell) ? undefined : whyOf(laid, homeAt(laid, cell.up));
+  return cell.up < 0 || isLifted(cell) ? undefined : whyOf(laid, homeAt(laid, cell.up), at);
 }
-function whyOf(laid: Laid, home: Home): Why | undefined {
-  const { along, inner, kids } = home;
+function whyOf(laid: Laid, home: Home, selectedAt?: number): Why | undefined {
+  const scoped = home.cell.wraps ? scopeToLine(home, selectedAt) : home;
+  const { along, inner, kids } = scoped;
   const ones = kids
     .map((kid) => {
       const { cell, box } = kid;
-      const { by } = sizedIn(laid, { cell, box, home, kid }, along);
+      const { by } = sizedIn(laid, { cell, box, home: scoped, kid }, along);
       // In a row of a table, it's about the columns.
       const rect = along === 0 ? edgesOf(laid, cell.at) : kid.rect;
-      return { kid, by, ...seenIn(home, { from: start(rect, along), to: end(rect, along) }) };
+      return { kid, by, ...seenIn(scoped, { from: start(rect, along), to: end(rect, along) }) };
     })
-    .filter((one) => isSeen(one) || home.cell.box.scrolls === undefined);
+    .filter((one) => isSeen(one) || scoped.cell.box.scrolls === undefined);
   if (ones.length === 0) {
     return undefined;
   }
   const whole = { from: start(inner, along), to: end(inner, along) };
-  return { home, ones, rooms: roomsIn(home, ones, whole).filter(isSeen), out: outOf(home, whole) };
+  return {
+    home: scoped,
+    ones,
+    rooms: roomsIn(scoped, ones, whole).filter(isSeen),
+    out: outOf(scoped, whole),
+  };
+}
+function scopeToLine(home: Home, selectedAt: number | undefined): Home {
+  const lines = linesOfKids(home.kids);
+  const matched =
+    selectedAt === undefined
+      ? undefined
+      : lines.find((one) => one.kids.some(({ cell }) => cell.at === selectedAt));
+  const line = matched ?? lines[0];
+  return line ? { ...home, kids: line.kids } : home;
 }
 /** What scrolls shows only some of them, and a part of the one that is cut off there. Nothing stands outside of it. */
 const seenIn = ({ along, cell, rect }: Home, { from, to }: Span): Span =>
@@ -94,7 +109,7 @@ function roomsIn({ gap, cell }: Home, ones: readonly One[], whole: Span): readon
 }
 /** What scrolls has no end, and a page grows with what is in it. So there it's what goes on below its screen. */
 function outOf({ along, cell, kids, over }: Home, { to: last }: Span): Span | undefined {
-  if (cell.box.scrolls) {
+  if (cell.box.scrolls || cell.wraps) {
     return undefined;
   }
   const to = Math.max(last, ...kids.map(({ rect }) => end(rect, along)));

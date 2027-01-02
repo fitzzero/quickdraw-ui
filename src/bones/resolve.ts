@@ -209,11 +209,14 @@ export const ONLY_PLAIN = "only a box that says nothing itself can be a table";
 /** Whether a box can be a table. Something with a kind is that, and nothing else. */
 export const canBeTable = ({ kind }: Pick<Box, "kind">): boolean => kind === undefined;
 /** Its rows stand below each other. */
-function* wrongTable({ name, kind, row, table }: Box): Generator<Mistake> {
+function* wrongTable({ name, kind, row, wraps, table }: Box): Generator<Mistake> {
   if (table && !canBeTable({ ...(kind && { kind }) })) {
     yield [ONLY_PLAIN, { table }];
   } else if (table && row) {
-    yield [`"${name}" is a table, and that goes from top to bottom. So it can't be a row`, { row }];
+    yield [
+      `"${name}" is a table, and that goes from top to bottom. So it can't be a row`,
+      { row, ...(wraps && { wraps }) },
+    ];
   }
 }
 
@@ -252,15 +255,20 @@ function* wrongChoice(box: Box): Generator<Mistake> {
 }
 
 /** With boxes in it, it's a plain one, and then it can be a row or a column. */
-function* wrongSlider({ row, column, words, example }: Box): Generator<Mistake> {
-  if (row || column || words !== undefined) {
-    yield [SHOWS_NO_WORDS, { row, column, words, example }];
+function* wrongSlider({ row, wraps, column, words, example }: Box): Generator<Mistake> {
+  if (row || wraps || column || words !== undefined) {
+    yield [SHOWS_NO_WORDS, { row, wraps, column, words, example }];
   }
 }
 
+const isPlainSlider = ({ kind, inside }: Box): boolean => kind === "slider" && !inside?.[0];
+
 /** Only what somebody can use can be disabled, only some of that can be on, and only words can be an example. */
 function* wrongFlags(box: Box): Generator<Mistake> {
-  const { kind, words, on, disabled, example } = box;
+  const { kind, words, row, wraps, on, disabled, example } = box;
+  if (wraps && !row && !isPlainSlider(box)) {
+    yield ["only a row can wrap, like row, wraps", { wraps }];
+  }
   if (example && words === undefined) {
     yield [NEEDS_WORDS, { example }];
   } else if (example && kind !== undefined && kind !== "slider" && !speaks(kind)) {
@@ -278,6 +286,7 @@ const OWN_FACTS: readonly (keyof Box)[] = [
   "words",
   "moreWords",
   "row",
+  "wraps",
   "column",
   "several",
   "table",
@@ -346,13 +355,14 @@ function* wrongRest(box: Box, around: Box | undefined): Generator<Mistake> {
 /** Why a box can't take the rest in the one around it, if it can't. */
 export function whyNoRest(
   { wide, high, lines, at }: Box,
-  { row, scrolls }: Box,
+  { row, wraps, scrolls }: Box,
 ): string | undefined {
-  if (scrolls) {
+  const wrapsInRow = Boolean(row && wraps);
+  if (scrolls && !wrapsInRow) {
     return ": in a box that scrolls, there is no end to the room";
   }
   const [way, size, word] = row ? ([0, wide, "wide"] as const) : ([1, high, "high"] as const);
-  if (size !== undefined) {
+  if (size !== undefined && !wrapsInRow) {
     return ` and be ${size} ${word}`;
   }
   if (!row && lines !== undefined) {

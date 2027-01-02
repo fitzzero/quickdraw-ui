@@ -29,7 +29,7 @@ import {
 import { type Letters, RADIO, type Sign, type Skin, SWITCH, TICK } from "#skin/skin";
 import { standRules } from "#twin/beside";
 import { ownRules, PICKED } from "#twin/picked";
-import { longRow, placeIn } from "#twin/room";
+import { gridFlow, isFlatRowList, longRow, placeIn } from "#twin/room";
 import { HIGH, SHOWS } from "#twin/shown";
 
 const px = (size: number): string => `${size}px`;
@@ -84,7 +84,7 @@ export const sizes = (page: Page): string =>
     ...(hasPicked(page) ? PICKED : []),
     ...[...cellsOf(page)].map(
       ([cell, around, list]) =>
-        sizesOf(cell, around) +
+        sizesOf(cell, around, list) +
         (tableKit().sheet?.rulesOf(list, cell) ?? "") +
         (cell.stands ? standRules(`.b${cell.id}`, list, cell) : "") +
         nameRule(`.b${cell.id}`, cell, page.skin),
@@ -223,21 +223,21 @@ const isPlacedCell = (cell: Cell): boolean =>
 const extraSizesOf = (me: string, cell: Cell): string =>
   (isFace(cell) ? faceRules(me, cell) : "") + (cell.sign ? signSizes(me, cell, cell.sign) : "");
 
-function sizesOf(cell: Cell, around: Cell | undefined): string {
+function sizesOf(cell: Cell, around: Cell | undefined, list: Cells): string {
   const { id, look, rows, lined } = cell;
   const me = `.b${id}`;
   const place = around
-    ? [...(isPlacedCell(cell) ? ["position:relative"] : []), ...placeIn(cell, around)]
+    ? [...(isPlacedCell(cell) ? ["position:relative"] : []), ...placeIn(cell, around, list)]
     : ["position:absolute", "inset:0"];
   // The corners stand here and not among the colors, because the ring around the focus follows them.
   const outside = [...place, ...(look.round > 0 ? [`border-radius:${px(look.round)}`] : [])];
   if (rows) {
-    return listRules(me, cell, outside);
+    return listRules(me, cell, outside, around);
   }
   if (lined) {
     return rule(me, [...outside, ...(tableKit().sheet?.flowInRow(cell) ?? [])]);
   }
-  const inside = [...(cell.holds ? flowOf(cell) : wordsOf(cell)), ...roomOf(cell)];
+  const inside = [...(cell.holds ? flowOf(cell, list) : wordsOf(cell)), ...roomOf(cell)];
   const gaps = cell.holds && look.gap > 0 ? spacerRule(insideOf(me, cell), cell) : "";
   if (isScroller(cell)) {
     return scrollerRules(me, cell, outside, inside) + gaps;
@@ -337,13 +337,19 @@ export const insideOf = (me: string, cell: Cell): string =>
   isScroller(cell) ? `${me}>.${viewOf(cell)}>.in` : isHollow(cell) ? `${me}>.in` : me;
 
 /** How the boxes in it follow each other. */
-const flowOf = (cell: Cell): string[] => [
-  "display:flex",
-  directionOf(cell),
-  ...(cell.look.gap > 0 ? [`gap:${px(cell.look.gap)}`] : []),
-];
-const directionOf = ({ along, wraps }: Cell): string =>
-  `flex-direction:${along === 0 ? "row" : "column"}${wraps ? ";flex-wrap:wrap" : ""}`;
+function flowOf(cell: Cell, list: Cells): readonly string[] {
+  const grid = gridFlow(cell, list);
+  if (grid) {
+    return grid;
+  }
+  return [
+    "display:flex",
+    directionOf(cell),
+    ...(cell.look.gap > 0 ? [`gap:${px(cell.look.gap)}`] : []),
+  ];
+}
+const directionOf = ({ along, wraps, box }: Cell): string =>
+  `flex-direction:${along === 0 ? "row" : "column"}${wraps ? `;flex-wrap:wrap${box.wraps ? ";align-content:flex-start" : ""}` : ""}`;
 const roomOf = ({ look: { padY, padX, lead, tail }, foot = 0 }: Cell): string[] => [
   `padding:${px(padY)} ${px(padX + tail)}${lead + tail > 0 || foot !== 0 ? ` ${px(padY + foot)} ${px(padX + lead)}` : ""}`,
 ];
@@ -422,9 +428,25 @@ function scrollerRules(
  * A list. Down, its rows are plain blocks: a browser finds out faster where those stand. On its way, one of them lies over
  * the others, but never over what comes after the list.
  */
-function listRules(me: string, cell: Cell, around: readonly string[]): string {
+function listRules(
+  me: string,
+  cell: Cell,
+  around: readonly string[],
+  parent: Cell | undefined,
+): string {
   const { look } = cell;
+  if (isFlatRowList(cell, parent)) {
+    return (
+      rule(`${me}:not(:empty),${me}>.r`, ["display:contents"]) +
+      rule(`${me}:empty`, ["display:none"]) +
+      rule(`${me}>.r>*`, ["isolation:isolate"])
+    );
+  }
   const outside = [...around, "isolation:isolate"];
+  const grid = gridFlow(cell);
+  if (grid) {
+    return gridListRules(me, cell, outside, grid);
+  }
   if (!isBlock(cell)) {
     // In a row of a table, each of its rows has a column of that.
     const flow =
@@ -436,8 +458,10 @@ function listRules(me: string, cell: Cell, around: readonly string[]): string {
             `gap:${px(look.gap)}`,
             ...(isOpenChoice(cell.box) ? roomOf(cell) : []),
           ];
+    const hidesEmpty = isRowList(cell) && cell.wraps === true;
     return (
-      rule(me, [...outside, ...flow]) +
+      rule(hidesEmpty ? `${me}:not(:empty)` : me, [...outside, ...flow]) +
+      (hidesEmpty ? rule(`${me}:empty`, ["display:none"]) : "") +
       rule(`${me}>.r`, ["display:contents"]) +
       // Every row is a thing of its own, as the others are by `contain`.
       rule(`${me}>.r>*`, ["isolation:isolate"]) +
@@ -459,5 +483,32 @@ function listRules(me: string, cell: Cell, around: readonly string[]): string {
     ]) +
     // Only the rows of a long list say which one they are. There, all of them are equally high.
     rule(`${me}>.r[aria-posinset]>*`, longRow(cell))
+  );
+}
+function gridListRules(
+  me: string,
+  cell: Cell,
+  outside: readonly string[],
+  grid: readonly string[],
+): string {
+  const virtual =
+    cell.pitch === undefined
+      ? ""
+      : rule(`${me}[data-cols]`, ["display:block", "position:relative"]) +
+        rule(`${me}[data-cols]>.r`, [
+          "position:absolute",
+          "display:grid",
+          "grid:1fr/minmax(0,1fr)",
+          `height:${px(cell.pitch - cell.look.gap)}`,
+          "contain:layout style",
+        ]) +
+        rule(`${me}>.r[aria-posinset]>*`, longRow(cell)) +
+        `@media print{${rule(`${me}[data-cols]`, ["display:grid!important", "height:auto!important"])}${rule(`${me}[data-cols]>.r`, ["display:contents!important"])}}`;
+  return (
+    rule(`${me}:not(:empty)`, [...outside, ...grid]) +
+    rule(`${me}:empty`, ["display:none"]) +
+    rule(`${me}:not([data-cols])>.r`, ["display:contents"]) +
+    rule(`${me}>.r>*`, ["isolation:isolate"]) +
+    virtual
   );
 }

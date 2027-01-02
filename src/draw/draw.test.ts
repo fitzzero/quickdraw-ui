@@ -426,3 +426,59 @@ it("keeps <Choice>.Option for looks only and never collides with a real Option b
     drawing({ Home: screen({ Size: choice("S", "M").row, Go: button("Go").to("Size.Option") }) }),
   );
 });
+
+it("draws wrapping rows, wrapping open choices, and wide + rest cards inside row.wraps.scrolls", () => {
+  const { boxes } = drawing({
+    Home: screen.row.wraps({
+      Tags: row.wraps({
+        All: button("All").on,
+        Chip: button.row.wraps({ Label: text("Sail") }),
+        Pick: choice("Wood", "Sail", "Oars").row.wraps.several,
+      }),
+      Recipes: row.wraps.rest.scrolls({
+        Recipe: column
+          .wide(300)
+          .rest.high(220)
+          .many({ Heading: title("Soup") }),
+      }),
+    }),
+  });
+  expect(boxes[0]).toMatchObject({
+    name: "Home",
+    kind: "screen",
+    row: true,
+    wraps: true,
+    inside: [
+      {
+        name: "Tags",
+        row: true,
+        wraps: true,
+        inside: [
+          { name: "All", kind: "button", words: "All", on: true },
+          { name: "Chip", kind: "button", row: true, wraps: true },
+          {
+            name: "Pick",
+            kind: "choice",
+            words: "Wood",
+            moreWords: ["Sail", "Oars"],
+            row: true,
+            wraps: true,
+            several: true,
+          },
+        ],
+      },
+      {
+        name: "Recipes",
+        row: true,
+        wraps: true,
+        rest: true,
+        scrolls: true,
+        inside: [{ name: "Recipe", wide: 300, rest: true, high: 220, many: true }],
+      },
+    ],
+  });
+  const badPlace = (): Tree =>
+    // @ts-expect-error: horizontal place still contradicts rest in a wrapping row
+    drawing({ Home: screen({ Row: row.wraps({ A: text("a").at("left").rest }) }) });
+  expect(badPlace).toThrow("can't take the rest and sit at the left");
+});

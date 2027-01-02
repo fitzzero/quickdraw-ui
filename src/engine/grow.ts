@@ -31,9 +31,7 @@ export function letGrow(
   if (isOpen && !isStill(cell)) {
     growDown(cell);
   }
-  // Where code puts what stands in it, that only waits there, and needs no lines.
-  const isWaiting = kids.some(({ box }) => box.placed);
-  cell.wraps = isOpen && cell.along === 0 && speaking.length > 0 && !isWaiting && !isLined(cell);
+  cell.wraps = wrapsInGrow(cell, isOpen, speaking, kids);
   growAcross(skin, cell, speaking, isTaking);
   wantWords(skin, cells, cell.wraps ? speaking : []);
   if (cell.wraps || (isOpen && cell.along === 1)) {
@@ -42,6 +40,22 @@ export function letGrow(
   if (cell.tall !== undefined) {
     holdBack(cells, cell.at + 1, cell, cell.tall / ((skin.larger ?? 1) * 2));
   }
+}
+function wrapsInGrow(
+  cell: Cell,
+  isOpen: boolean,
+  speaking: readonly Draft[],
+  kids: readonly Draft[],
+): boolean {
+  if (isLined(cell)) {
+    return false;
+  }
+  if (cell.box.wraps === true) {
+    return true;
+  }
+  // Where code puts what stands in it, that only waits there, and needs no lines.
+  const isWaiting = kids.some(({ box }) => box.placed);
+  return isOpen && cell.along === 0 && speaking.length > 0 && !isWaiting;
 }
 /**
  * A picture that takes the rest has no words that would hold its room. So the ones beside it could leave it nothing. The same goes for a

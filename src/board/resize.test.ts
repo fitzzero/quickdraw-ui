@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import { writeText } from "#bones/text";
+import { sizesFor } from "#board/as-large";
+import { copiesOn, offsetOf } from "#board/copies";
 import { layFirst, pageOf } from "#board/fixture";
 import { homeAt } from "#board/home";
 import { type Laid, numberOf, pathOf, rectOf } from "#board/lay";
@@ -7,6 +9,7 @@ import { PAGES, ROOMY } from "#board/pages";
 import { end, size, start, stretch } from "#board/rect";
 import { gripsOf, resize } from "#board/resize";
 import { treeOf, withUndrawn } from "#board/robot";
+import { whyIn } from "#board/why";
 import type { Way } from "#bones/place";
 import type { Cell } from "#engine/page";
 
@@ -141,4 +144,45 @@ it("says which edge moves when a box gets another size", () => {
   // In the middle, it grows to both.
   expect(sides("Page.Ask")).toBe("right 0.5, bottom 0.5");
   expect(sides("Page")).toBe("right 1, bottom 1");
+});
+
+it("pulls, snaps, wraps ghost copies, and scopes logic bars per line in a wrapping row", () => {
+  const wrapped = pageOf(`Page: screen, 390 x 844
+  Deck: row, wraps
+    One: 160 x 60
+    Two: 160 x 60
+    Three: 140 x 60
+`);
+  // Pulling Three wider on line 2 does not clamp to 8px from subtracting line 1's widths.
+  expect(pulled(wrapped, "Page.Deck.Three", { wide: 220 })).toBe("Three: 220 x 60");
+  // Pulling a `wide, rest` card narrower in `row, wraps` preserves `rest`.
+  const restCards = pageOf(`Page: screen, 390 x 844
+  Deck: row, wraps
+    One: 160 wide, rest, 60 high
+    Two: 160 wide, rest, 60 high
+`);
+  expect(pulled(restCards, "Page.Deck.One", { wide: 212 })).toBe("One: 212 x 60, rest");
+
+  // Snap goals include halves and thirds even when the wrapping row scrolls vertically.
+  const goals = sizesFor(wrapped, "Page.Deck.Three", 0);
+  expect(goals.some((goal) => goal.key === "half")).toBe(true);
+  expect(goals.some((goal) => goal.key === "third")).toBe(true);
+
+  // Logic bars for Three scope to line 2 only, with no overlapping line-1 boxes.
+  const logic = whyIn(wrapped, "Page.Deck.Three");
+  expect(logic?.ones.map(({ kid }) => kid.box.name)).toEqual(["Three"]);
+  expect(logic?.out).toBeUndefined();
+
+  // Ghost copies of a `many` card that cannot fit two more beside it wrap onto the next line.
+  const manyCards = pageOf(`Page: screen, 390 x 844
+  Deck: row, wraps, 240 high
+    Card: 160 x 60, many
+`);
+  const copies = copiesOn(manyCards.part);
+  expect(copies).toHaveLength(2);
+  const firstShift = offsetOf(manyCards.part, copies[0]?.at ?? 0, 1);
+  const secondShift = offsetOf(manyCards.part, copies[0]?.at ?? 0, 2);
+  expect(firstShift[1]).toBe(0);
+  expect(secondShift[0]).toBe(0);
+  expect(secondShift[1]).toBeGreaterThan(60);
 });

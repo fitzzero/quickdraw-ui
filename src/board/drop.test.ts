@@ -310,3 +310,28 @@ it("leaves alone what lies on top, and pages", () => {
   expect(carry(laid, "Page", [195, 60])).toBeUndefined();
   expect(numberOf(laid.page, "Page.Ask")).toBe(2);
 });
+
+it("drops into the gap on the second line of a wrapping row without borrowing neighbors from line 1", () => {
+  const wrapped = page(`  Deck: row, wraps
+    One: 170 x 60
+    Two: 170 x 60
+    Three: 170 x 60
+  Chip: button "Add", 90 wide
+`);
+  const line2 = rectAt(wrapped, "Three");
+  expect(line2.y).toBeGreaterThan(rectAt(wrapped, "One").y + 50);
+  // Drop right after Three on line 2.
+  const afterThree = carry(wrapped, "Chip", [line2.x + line2.wide + 30, line2.y + 30]);
+  expect(writeText(afterThree?.after.tree ?? wrapped.tree)).toContain(`  Deck: row, wraps
+    One: 170 x 60
+    Two: 170 x 60
+    Three: 170 x 60
+    Chip: button "Add", 90 wide`);
+  // Drop before Three at the start of line 2.
+  const beforeThree = carry(wrapped, "Chip", [line2.x + 6, line2.y + 30]);
+  expect(writeText(beforeThree?.after.tree ?? wrapped.tree)).toContain(`  Deck: row, wraps
+    One: 170 x 60
+    Two: 170 x 60
+    Chip: button "Add", 90 wide
+    Three: 170 x 60`);
+});

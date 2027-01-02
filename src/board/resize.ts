@@ -1,11 +1,11 @@
 // What pulling an edge of a box says. A size is a number, except at the end of the room: there the box takes
 // the rest, or fills the box around it. In a row of a table, a hand pulls the edge of its column, whatever row that is.
 import { isPicture, type Way } from "#bones/place";
-import type { Cell } from "#engine/page";
+import { type Cell, scrollWay } from "#engine/page";
 import { again, isSmallCell, standsStill } from "#board/again";
 import { columnOf, edgesOf, tellWidth } from "#board/columns";
 import { Draft } from "#board/draft";
-import { type Home, homeAt, slotIn } from "#board/home";
+import { type Home, homeAt, linesOfKids, slotIn } from "#board/home";
 import { cellAt, isAsTable, type Kid, type Laid, numberOf } from "#board/lay";
 import { type Reading, readingOf } from "#board/reading";
 import { end, type Rect, size, start, stretch } from "#board/rect";
@@ -62,7 +62,8 @@ function pullBox(draft: Draft, laid: Laid, own: Cell, path: string, pulled: Stre
       const stand = isAlong ? still : ({ ...still, across: "fill", isFull: true } as const);
       draft.settle(path, kid.box, again(kid, home.along, stand, isAlong || kid.box.rest === true));
     } else {
-      const not = isAlong && own.box.rest ? (["rest"] as const) : [];
+      const keepsRest = Boolean(home.cell.box.wraps);
+      const not = isAlong && own.box.rest && !keepsRest ? (["rest"] as const) : [];
       draft.set(path, { [SIZES[way]]: sizeOf(pulled, way, inSteps) }, not);
     }
   }
@@ -115,6 +116,15 @@ function isWhole(home: Home, kid: Kid, way: Way, { rect, slack }: Stretch): bool
 /** All the room that there is for a box: across, all of it, and along, what the others leave. */
 export function roomFor(home: Home, kid: Kid, way: Way): number | undefined {
   const room = size(home.inner, way);
+  if (home.cell.wraps) {
+    if (way === 0) {
+      return home.isEndless ? undefined : room;
+    }
+    if (home.canGrow || scrollWay(home.cell) === 1 || linesOfKids(home.kids).length > 1) {
+      return undefined;
+    }
+    return room;
+  }
   if (way !== home.along) {
     // Where the box around only gets as wide as this one, there is no room that it could fill.
     return home.canGrow ? undefined : room;

@@ -439,4 +439,21 @@ export const USED: readonly Drawn[] = [
       { do: "set", box: "Room.You", facts: {}, not: ["as"] },
     ],
   },
+  {
+    // A row whose items go on in the next line when there is no more room, and one that stops doing so.
+    ...{ since: "10", id: "b9", by: ben },
+    changes: [
+      put(
+        "Home",
+        box(
+          "Tags",
+          { row: true, wraps: true, scrolls: true },
+          box("Tag", { kind: "button", words: "Quick", wide: 120, rest: true, many: true }),
+        ),
+      ),
+      { do: "set", box: "Join.Size", facts: { wraps: true } },
+      put("Room", box("Badges", { row: true, wraps: true })),
+      { do: "set", box: "Room.Badges", facts: {}, not: ["wraps"] },
+    ],
+  },
 ];

@@ -16,6 +16,7 @@ import { type Page, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 import { larger } from "#skin/skin";
 import { colors, hands } from "#twin/colors";
+import { inLetters } from "#twin/ahead";
 import { sizes } from "#twin/css";
 import { SHOWS } from "#twin/shown";
 
@@ -272,4 +273,58 @@ it("lets a row go on in a new line with larger letters, and a height be only the
     expect(ruleIn(2, name), name).toContain("flex:none;max-width:100%;");
   }
   expect(ruleIn(2, "Side")).toContain("width:560px;max-width:min(100%,max(280px,100% - 56px))");
+});
+
+it("emits CSS Grid for uniform W wide, rest cards and lists, contents for flat tag lists, and flex-start for mixed rows", () => {
+  const tree = drawing({
+    Home: screen({
+      Mixed: row.wraps({
+        All: button("All"),
+        Tag: button.many,
+        Search: field("Find").wide(180).rest,
+      }),
+      Cards: row.wraps({
+        One: column.wide(300).rest({ A: text("One") }),
+        Two: column.wide(300).rest({ B: text("Two") }),
+      }),
+      Buttons: row.wraps({
+        First: button("First").wide(240).rest,
+        Second: button("Second").wide(240).rest,
+      }),
+      Long: row.wraps.rest.scrolls({
+        Card: column
+          .wide(300)
+          .rest.high(220)
+          .many({ Title: title("Soup") }),
+      }),
+    }),
+  });
+  const normal = prepare(tree, "Home", bones);
+  const big = prepare(tree, "Home", larger(bones, 2));
+  const sheet = sizes(normal);
+  const idOf = (name: string): number =>
+    normal.cells.find(({ box: { name: own } }) => own === name)?.id ?? -1;
+
+  expect(ruleFor(normal, "Mixed")).toContain(
+    "display:flex;flex-direction:row;flex-wrap:wrap;align-content:flex-start;",
+  );
+  expect(sheet).toContain(`.b${idOf("Tag")}:not(:empty),.b${idOf("Tag")}>.r{display:contents}`);
+  expect(sheet).toContain(`.b${idOf("Tag")}:empty{display:none}`);
+  expect(ruleFor(normal, "Search")).toContain(
+    `min-width:min(100%,var(--qd-w${idOf("Search")},180px))`,
+  );
+
+  expect(ruleFor(normal, "Cards")).toContain(
+    `display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--qd-w${idOf("One")},300px)),1fr));grid-auto-rows:max-content;align-content:start;`,
+  );
+  expect(ruleFor(normal, "One")).toContain("width:100%;min-width:0;");
+  expect(sheet).toContain(`.b${idOf("Long")}>.v{`);
+  expect(sheet).toContain("overflow:hidden auto;");
+  expect(sheet).toContain("scrollbar-gutter:stable");
+  expect(sheet).toContain(`.b${idOf("Card")}[data-cols]{display:block;position:relative}`);
+  expect(sheet).toContain(`.b${idOf("Card")}[data-cols]>.r{position:absolute;display:grid;`);
+
+  const ahead = inLetters(normal, big);
+  expect(ahead).toContain(`.b${idOf("Buttons")}{--qd-w${idOf("First")}:max(240px,`);
+  expect(ahead).toContain(`--qd-w${idOf("Search")}:max(180px,`);
 });

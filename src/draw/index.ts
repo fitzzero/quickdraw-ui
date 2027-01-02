@@ -59,4 +59,5 @@ export type {
   EmptyScreen,
   TextWith,
   Worded,
+  Wraps,
 } from "#draw/words";

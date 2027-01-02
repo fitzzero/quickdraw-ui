@@ -1,15 +1,41 @@
 // Rows that can be pressed. A whole list is one stop for the Tab key, and from there the arrows go on. Or
 // a keyboard would have to walk through every row to get past them. A long list doesn't have all of its
 // rows, so here a row is found by its number.
-import { handsOf, type Part } from "#engine/given";
+import { handsOf, type Part, type Spot } from "#engine/given";
 import { type List, MOST } from "#engine/list";
 import { type Cell, isLifted } from "#engine/page";
+import { colsIn, gridOf } from "#engine/wraps";
 import { isInput, isUsed } from "#bones/tree";
 import { type Attributes, saidOf } from "#twin/html";
 import type { Twin } from "#web/twin";
 
 /** Whether this is the element around a row. */
 export const isRow = (element: Element): boolean => element.className === "r";
+const ROW_PRESS = "[data-press],button:enabled,a[href]";
+/** Whether `target` is a pressable row element that arrow keys step from. */
+export const isRowStop = (target: EventTarget | null): target is HTMLElement =>
+  target instanceof HTMLElement &&
+  (target.matches("[data-press]") ||
+    (target.parentElement?.className === "r" && target.matches(ROW_PRESS)));
+/** Which row number a server-rendered or previous `.r` element holds. */
+export const nthOf = (outside: Element, fallback: number): number =>
+  Number(
+    outside.getAttribute("aria-posinset") ?? outside.getAttribute("data-nth") ?? fallback + 1,
+  ) - 1;
+/** Updates column counts and positions for all connected long wrapped lists. */
+export function fitLists(
+  twin: Twin,
+  longs: ReadonlyMap<List, Spot>,
+  outsideOf: (row: Part) => HTMLElement | undefined,
+): void {
+  for (const [list, { part, at }] of longs) {
+    const cell = part.list.cells[at];
+    const box = twin.elementAt(part, at);
+    if (cell?.wraps && box.isConnected) {
+      makeRoom(box, cell, list, outsideOf, twin.zoom);
+    }
+  }
+}
 /** The list that a row stands in, if it's a row. */
 const listOf = (row: Element): Element | null =>
   row.parentElement?.className === "r" ? row.parentElement.parentElement : null;
@@ -82,14 +108,18 @@ export function stopAt(row: HTMLElement): void {
 
 /** Goes from one row to another, also to one that isn't there yet. Says whether the key is one for that. */
 export function goFrom(twin: Twin, row: HTMLElement, key: string): boolean {
-  const [here, home] = [twin.boxAt(row), twin.boxAt(listOf(row))];
+  const listEl = listOf(row);
+  const [here, home] = [twin.boxAt(row), twin.boxAt(listEl)];
   const list = home && twin.listAt(home.part, home.at);
-  if (!here || !list) {
+  if (!here || !home || !list) {
     return false;
   }
   const { number } = here.part;
-  const isAcross = home.part.list.cells[home.at]?.along === 0;
-  const [back, on] = isAcross ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+  const homeCell = home.part.list.cells[home.at];
+  if (stepWrappedLine(twin, listEl, row, { homeCell, home, list, number, key })) {
+    return true;
+  }
+  const [back, on] = homeCell?.along === 0 ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
   const way = new Map([
     [back, [number - 1, -1]],
     [on, [number + 1, 1]],
@@ -105,15 +135,106 @@ export function goFrom(twin: Twin, row: HTMLElement, key: string): boolean {
   for (let at = first; left > 0 && at >= 0 && at < list.count; at += by) {
     left -= Number(!list.there.has(at));
     const next = twin.rowTo(home, at);
-    if (next?.matches("[data-press]")) {
-      next.focus({ preventScroll: true });
-      next.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (next?.matches(ROW_PRESS)) {
+      focusRow(next);
       break;
     }
   }
   // Now somebody sees others, and those from the way there can go.
   twin.reach();
   return true;
+}
+function focusRow(next: HTMLElement): void {
+  next.focus({ preventScroll: true });
+  next.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+function stepWrappedLine(
+  twin: Twin,
+  listEl: Element | null,
+  row: HTMLElement,
+  {
+    homeCell,
+    home,
+    list,
+    number,
+    key,
+  }: {
+    readonly homeCell: Cell | undefined;
+    readonly home: Spot;
+    readonly list: List;
+    readonly number: number;
+    readonly key: string;
+  },
+): boolean {
+  if (!homeCell?.wraps || (key !== "ArrowDown" && key !== "ArrowUp")) {
+    return false;
+  }
+  const step = key === "ArrowDown" ? 1 : -1;
+  if (list.isLong) {
+    stepWrappedLong(twin, home, list, number, step);
+  } else if (listEl) {
+    stepWrappedDom(listEl, row, step);
+  }
+  twin.reach();
+  return true;
+}
+function stepWrappedLong(twin: Twin, home: Spot, list: List, number: number, step: 1 | -1): void {
+  const cols = list.across;
+  const col = number % cols;
+  let left = MOST;
+  for (
+    let line = Math.floor(number / cols) + step;
+    left > 0 && line >= 0 && line * cols < list.count;
+    line += step
+  ) {
+    const start = line * cols;
+    const order = Array.from({ length: Math.min(cols, list.count - start) }, (_, c) => c).sort(
+      (a, b) => Math.abs(a - col) - Math.abs(b - col),
+    );
+    for (const c of order) {
+      if (left <= 0) {
+        return;
+      }
+      left -= Number(!list.there.has(start + c));
+      const next = twin.rowTo(home, start + c);
+      if (next?.matches(ROW_PRESS)) {
+        focusRow(next);
+        return;
+      }
+    }
+  }
+}
+function stepWrappedDom(listEl: Element, row: HTMLElement, step: 1 | -1): void {
+  const lines: { element: HTMLElement; mid: number }[][] = [];
+  let [prevRight, bottom] = [-1e9, -1e9];
+  for (const element of listEl.querySelectorAll<HTMLElement>(":scope>.r>*")) {
+    const r = element.getBoundingClientRect();
+    if (r.width <= 0 && r.height <= 0) {
+      continue;
+    }
+    if (lines.length === 0 || r.left < prevRight - 1 || r.top >= bottom - 1) {
+      lines.push([]);
+      bottom = r.bottom;
+    } else {
+      bottom = Math.max(bottom, r.bottom);
+    }
+    lines.at(-1)?.push({ element, mid: (r.left + r.right) / 2 });
+    prevRight = r.right;
+  }
+  const at = lines.findIndex((line) => line.some((one) => one.element === row));
+  const here = lines[at]?.find((one) => one.element === row);
+  if (!here) {
+    return;
+  }
+  for (let k = at + step; k >= 0 && k < lines.length; k += step) {
+    const [best] = (lines[k] ?? [])
+      .filter(({ element }) => element.matches(ROW_PRESS))
+      .sort((a, b) => Math.abs(a.mid - here.mid) - Math.abs(b.mid - here.mid));
+    if (best) {
+      focusRow(best.element);
+      return;
+    }
+  }
 }
 
 /** The row that has this number in a list by now, or else its last one. In a long list, it comes right now. */
@@ -140,13 +261,21 @@ export function sightOf(list: Element, { root, zoom }: Twin): readonly [from: nu
 
 /** How much room there is above a row, for others that aren't there. */
 const rooms = new WeakMap<Part, number>();
+const placedRows = new WeakMap<Part, string>();
 const pixels = (room: number): string => (room > 0 ? `${room}px` : "");
 /** What isn't there of a list is room. A screen reader has nothing to skip then, and a scroll bar is right. */
 export function makeRoom(
   box: HTMLElement,
-  { rows, count, pitch }: List,
+  cell: Cell,
+  list: List,
   outsideOf: (row: Part) => HTMLElement | undefined,
+  zoom = 1,
 ): void {
+  if (cell.wraps) {
+    makeWrappedRoom(box, cell, list, outsideOf, zoom);
+    return;
+  }
+  const { rows, count, pitch } = list;
   let number = 0;
   for (const row of rows) {
     const room = (row.number - number) * pitch;
@@ -159,6 +288,62 @@ export function makeRoom(
   const below = pixels((count - number) * pitch);
   if (box.style.paddingBottom !== below) {
     box.style.paddingBottom = below;
+  }
+}
+function makeWrappedRoom(
+  box: HTMLElement,
+  cell: Cell,
+  list: List,
+  outsideOf: (row: Part) => HTMLElement | undefined,
+  zoom: number,
+): void {
+  if (!list.isLong) {
+    clearWrappedRoom(box, list, outsideOf);
+    return;
+  }
+  const grid = gridOf(cell);
+  const [wide, isRest, { gap }] = [grid?.wide ?? 0, grid?.isRest === true, cell.look];
+  const { rows, count, pitch } = list;
+  const cols = colsIn(box.getBoundingClientRect().width / (zoom || 1), wide, gap, count);
+  list.fit(cols);
+  box.dataset["cols"] = String(cols);
+  box.style.paddingBottom = "";
+  box.style.height = pixels(Math.ceil(count / cols) * pitch - gap);
+  const itemWidth = isRest ? `calc((100% - ${(cols - 1) * gap}px)/${cols})` : `min(100%,${wide}px)`;
+  for (const row of rows) {
+    const outside = outsideOf(row);
+    if (!outside) {
+      continue;
+    }
+    rooms.delete(row);
+    const col = row.number % cols;
+    const left =
+      col === 0
+        ? "0px"
+        : isRest
+          ? `calc(${col}*(100% + ${gap}px)/${cols})`
+          : `calc(${col}*(min(100%,${wide}px) + ${gap}px))`;
+    const css = `top:${Math.floor(row.number / cols) * pitch}px;left:${left};width:${itemWidth}`;
+    if (placedRows.get(row) !== css) {
+      placedRows.set(row, css);
+      outside.style.cssText = css;
+    }
+  }
+}
+function clearWrappedRoom(
+  box: HTMLElement,
+  list: List,
+  outsideOf: (row: Part) => HTMLElement | undefined,
+): void {
+  list.fit(1);
+  if (box.hasAttribute("data-cols")) {
+    box.removeAttribute("data-cols");
+    box.removeAttribute("style");
+    for (const row of list.rows) {
+      outsideOf(row)?.removeAttribute("style");
+      placedRows.delete(row);
+      rooms.delete(row);
+    }
   }
 }
 

@@ -85,7 +85,8 @@ function sightOf(
   cell: Cell,
   views: readonly View[],
 ): Omit<Sight, "isInRow"> {
-  const { at, along: way, up, place } = cell;
+  const { at, up, place } = cell;
+  const way: Way = cell.wraps ? 1 : cell.along;
   const around = views[place] as View;
   const { clip, scale } = around;
   const spanOf = (box: number, along: Way): Place => {

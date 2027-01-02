@@ -83,6 +83,7 @@ export function cellOf(
     ...inTable,
     size: role ? [-1, size[1]] : size,
     along: box.row ? 0 : 1,
+    ...wrapsOf(box, role),
     holds,
     isBare,
     holdsUsed: holdsUsed(tree, node),
@@ -98,9 +99,13 @@ export function cellOf(
     ...{ always: node.always, isWrong: node.isWrong },
     needed: node.needed,
     scope: node.scope,
-    ...(option && { isOption: true, group: option.group }),
+    ...optionOf(option),
   };
 }
+const wrapsOf = (box: Box, role?: string): { readonly wraps?: true } =>
+  box.wraps && role !== "row" ? { wraps: true } : {};
+const optionOf = (option?: OptionCell): Pick<Cell, "isOption" | "group"> =>
+  option ? { isOption: true, group: option.group } : {};
 const isDialogOf = (tree: Tree, node: Node, sits: Cell["sits"], parent?: Cell): boolean =>
   parent?.box.kind === "screen" && takesOver(node.whole, sits) && canBeUsed(tree, node);
 /**
@@ -133,39 +138,67 @@ export function wholeList(
   cell: Cell,
   rows: Cells,
   parent: Cell,
-  { isWide, least }: { readonly isWide: boolean; readonly least: number },
+  {
+    isWide,
+    least,
+    isAlone = false,
+  }: { readonly isWide: boolean; readonly least: number; readonly isAlone?: boolean },
 ): Draft {
   const { along, look } = parent;
-  const { name, onlyIn, rest, over, placed } = cell.box;
-  // In a row of a table, each of its rows has a column, and sits in there by itself.
-  const [across, down] = cell.column ? (["fill", "fill"] as const) : cell.sits;
+  const { over, placed } = cell.box;
+  const wraps = parent.wraps === true && !parent.lined && !cell.column && over === undefined;
+  const { wraps: _wraps, ...base } = cell;
   return {
-    ...cell,
-    box: {
-      name,
-      many: true,
-      ...(onlyIn !== undefined && { onlyIn }),
-      ...(rest && { rest }),
-      ...(over !== undefined && { over }),
-      ...(placed && { placed }),
-    },
+    ...base,
+    box: listBoxOf(cell.box, Boolean(parent.box.wraps && wraps)),
     // Where code puts them, nobody counts how high they are, and all of them are there.
-    pitch: isWide && !placed ? pitchOf(cell, parent, least) : undefined,
+    pitch: isWide && !placed ? pitchOf(cell, parent, least, wraps && isAlone) : undefined,
     look: { ...cell.look, ...NOTHING, gap: look.gap },
     along,
+    ...(wraps && { wraps: true }),
     ...{ holds: false, carries: false, scrolls: false, shrinks: false },
     ...{ rolls: undefined, upTo: undefined, picks: undefined, slide: undefined },
     ...{ lined: undefined, isBetween: undefined },
     named: undefined,
     size: NO_SIZE,
-    // Along the way the list has the place that its rows want. Across, each of them sits by itself.
-    sits: over === undefined ? (along === 0 ? [across, "fill"] : ["fill", down]) : [across, down],
+    sits: listSitsOf(cell, along),
     rows,
   };
 }
+function listBoxOf({ name, onlyIn, rest, over, placed }: Box, wraps: boolean): Box {
+  return {
+    name,
+    many: true,
+    ...(wraps && { wraps: true }),
+    ...(onlyIn !== undefined && { onlyIn }),
+    ...(rest && { rest }),
+    ...(over !== undefined && { over }),
+    ...(placed && { placed }),
+  };
+}
+function listSitsOf(cell: Cell, along: 0 | 1): Cell["sits"] {
+  // In a row of a table, each of its rows has a column, and sits in there by itself.
+  const [across, down] = cell.column ? (["fill", "fill"] as const) : cell.sits;
+  // Along the way the list has the place that its rows want. Across, each of them sits by itself.
+  return cell.box.over === undefined
+    ? along === 0
+      ? [across, "fill"]
+      : ["fill", down]
+    : [across, down];
+}
 /** Nobody knows it before all rows are there when they are as high as what is in them, or the list is as wide. */
-function pitchOf(row: Cell, { along, look }: Cell, least: number): number | undefined {
+function pitchOf(
+  row: Cell,
+  { along, wraps, look }: Cell,
+  least: number,
+  isAlone: boolean,
+): number | undefined {
   const { box, size, sits } = row;
+  if (wraps) {
+    return box.over === undefined && size[0] >= 0 && size[1] >= 0 && (box.rest === true || isAlone)
+      ? Math.max(size[1], least) + look.gap
+      : undefined;
+  }
   const isWide = box.over === undefined || sits[0] === "fill";
   if (along === 0 || box.rest || size[1] < 0 || !isWide) {
     return undefined;

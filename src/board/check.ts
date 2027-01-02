@@ -144,6 +144,7 @@ const FACT_CHECKS: {
       ? undefined
       : `nobody knows what a field takes as "${String(v)}"`,
   row: (v) => checkTrue("row", v),
+  wraps: (v) => checkTrue("wraps", v),
   column: (v) => checkTrue("column", v),
   several: (v) => checkTrue("several", v),
   table: (v) => checkTrue("table", v),

@@ -394,6 +394,28 @@ it("knows when a box can take the rest", () => {
   expect(wrongIn({ scrolls: true }, {})).toEqual([
     `"Main" can't take the rest: in a box that scrolls, there is no end to the room`,
   ]);
+  // In a row that wraps, lines scroll down and each line has an end, so `rest` and `wide + rest` both go.
+  const inWrap = { row: true, wraps: true } as const;
+  expect(wrongIn({ ...inWrap, scrolls: true }, { wide: 300 })).toEqual([]);
+  expect(wrongIn(inWrap, { wide: 300, high: 40, at: "top" })).toEqual([]);
+  expect(wrongIn(inWrap, { wide: 300, at: "left" })).toHaveLength(1);
+});
+
+it("only lets a row wrap, and drops wraps on a table or a plain slider with one message", () => {
+  expect(resolve(home({ name: "Col", wraps: true, inside: [save] })).wrong).toEqual([
+    { box: "Home.Col", what: "only a row can wrap, like row, wraps" },
+  ]);
+  const onChoice = resolve(home({ name: "Size", kind: "choice", wraps: true }));
+  expect(onChoice.wrong).toEqual([
+    { box: "Home.Size", what: "only a row can wrap, like row, wraps" },
+  ]);
+  expect(resolve(home({ name: "Size", kind: "choice", row: true, wraps: true })).wrong).toEqual([]);
+  const onTable = resolve(home({ name: "Grid", table: true, row: true, wraps: true }));
+  expect(onTable.wrong).toHaveLength(1);
+  expect(onTable.tree.boxes[0]?.inside?.[0]).toEqual({ name: "Grid", table: true });
+  const onSlider = resolve({ boxes: [{ name: "Loud", kind: "slider", wraps: true }], arrows: [] });
+  expect(onSlider.wrong).toEqual([{ box: "Loud", what: SHOWS_NO_WORDS }]);
+  expect(onSlider.tree.boxes).toEqual([{ name: "Loud", kind: "slider" }]);
 });
 
 it("keeps what somebody has put in a slider, but then it's a plain box", () => {

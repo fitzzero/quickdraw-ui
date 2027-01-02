@@ -22,6 +22,9 @@ import {
 import { isMarked } from "#engine/given";
 import { cut } from "#marks/fixture";
 import { bringThem } from "#web/kits";
+import { buildRandomWraps, wrapping, wrapWindowOf } from "./wraps";
+
+export { wrapWindowOf };
 
 /** These drawings are no code, so no word in them has brought along what a table, a choice or a slider needs. */
 bringThem();
@@ -251,6 +254,12 @@ export function randomMenu(seed: number, hasLists = false): Tree {
   return { boxes: [{ ...page, inside }], arrows };
 }
 
+export const randomWraps = (seed: number, hasLists = false): Tree =>
+  buildRandomWraps(seed, hasLists, randomTree, numbers(seed + 10_000_000));
+
+export const randomWrappedMenu = (seed: number, hasLists = false): Tree =>
+  wrapping(randomMenu(seed, hasLists), numbers(seed + 10_500_000));
+
 /**
  * A page with a table on it, wherever that is. It has a head or none, rows that are always there and lists of them, in boxes
  * around some of them or not. In a row stands anything, also a list whose rows are columns.
@@ -358,7 +367,7 @@ export function forming(tree: Tree, seed: number): Tree {
  */
 export function scrolling({ boxes, arrows }: Tree): Tree {
   const change = (box: Box, isPage = false): Box => {
-    const isLong = !box.row && box.inside && (isPage || (box.rest && !box.many));
+    const isLong = (!box.row || box.wraps) && box.inside && (isPage || (box.rest && !box.many));
     return {
       ...box,
       ...(isLong && { scrolls: box.scrolls ?? true }),

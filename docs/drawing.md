@@ -29,22 +29,22 @@ export default drawing({
 
 Every box has a name, and then one of these words. All others follow with a dot, in any order: `row.many.high(72)`.
 
-| Word                                                       | What it is                                                                                                                                  |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `screen({ ... })`                                          | A page. It stands at the top of the drawing, and what is in it goes from top to bottom. With `screen.row`, it goes from left to right.      |
-| `row({ ... })`, `column({ ... })`                          | They hold other boxes, side by side or below each other.                                                                                    |
-| `table({ ... })`                                           | It holds rows, and all of them line up, column by column: [Tables](#tables).                                                                |
-| `box`                                                      | A plain box that holds nothing.                                                                                                             |
-| `title("Letters")`, `text("Monday")`                       | Words to read.                                                                                                                              |
-| `button("Write")`, `link("Home")`                          | Something to press. A link leads to another page, and code says to which address.                                                           |
-| `field("Your name")`                                       | [Something to type into](#fields), one line high, or [as many as you say](#fields-with-many-lines). Its words stand there while it's empty. |
-| `choice("Choose a size")`                                  | [One or several out of a list](#choosing), which code gives: closed, or open on the page with `.row`, `.column` and `.several`.             |
-| `toggle("Mute")`, `tick("Packed")`                         | A switch, or a small box to check. `toggle("Mute").on` and `tick("Packed").on` are on.                                                      |
-| `slider`                                                   | [A knob on a line](#sliders) that one pulls, for a number such as how loud. It shows no words.                                              |
-| `picture`                                                  | A photo, a face, an icon. Code says which one, and until then it's a cross.                                                                 |
-| `same("Letters.Head")`                                     | The same part once more, by its address. Whoever changes the part changes it everywhere.                                                    |
-| `model`                                                    | Something solid, in 3D. A page only shows its room so far.                                                                                  |
-| `service`, `database`, `files`, `queue`, `job`, `external` | The parts of a back end, for a board. No page shows them.                                                                                   |
+| Word                                                       | What it is                                                                                                                                       |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `screen({ ... })`                                          | A page. It stands at the top of the drawing, and what is in it goes from top to bottom. With `screen.row`, it goes from left to right.           |
+| `row({ ... })`, `column({ ... })`                          | They hold other boxes, side by side or below each other. With `row.wraps({ ... })`, whatever doesn't fit beside the others begins the next line. |
+| `table({ ... })`                                           | It holds rows, and all of them line up, column by column: [Tables](#tables).                                                                     |
+| `box`                                                      | A plain box that holds nothing.                                                                                                                  |
+| `title("Letters")`, `text("Monday")`                       | Words to read.                                                                                                                                   |
+| `button("Write")`, `link("Home")`                          | Something to press. A link leads to another page, and code says to which address.                                                                |
+| `field("Your name")`                                       | [Something to type into](#fields), one line high, or [as many as you say](#fields-with-many-lines). Its words stand there while it's empty.      |
+| `choice("Choose a size")`                                  | [One or several out of a list](#choosing), which code gives: closed, or open on the page with `.row`, `.row.wraps`, `.column` and `.several`.    |
+| `toggle("Mute")`, `tick("Packed")`                         | A switch, or a small box to check. `toggle("Mute").on` and `tick("Packed").on` are on.                                                           |
+| `slider`                                                   | [A knob on a line](#sliders) that one pulls, for a number such as how loud. It shows no words.                                                   |
+| `picture`                                                  | A photo, a face, an icon. Code says which one, and until then it's a cross.                                                                      |
+| `same("Letters.Head")`                                     | The same part once more, by its address. Whoever changes the part changes it everywhere.                                                         |
+| `model`                                                    | Something solid, in 3D. A page only shows its room so far.                                                                                       |
+| `service`, `database`, `files`, `queue`, `job`, `external` | The parts of a back end, for a board. No page shows them.                                                                                        |
 
 - **Each word goes once with a box.** Only `.onlyIn`, `.as` and `.to` can come more often.
 - **Words in the brackets are what the page says.** Without any, code gives them: `Name: text`.
@@ -80,7 +80,8 @@ export default drawing({
 });
 ```
 
-- **`.rest` only goes with the direction in which the boxes follow each other:** across in a row, and down in a column. There, the box can't have a size or a place as well. And in a box that scrolls nothing takes the rest, because there is no end to the room.
+- **`.rest` only goes with the direction in which the boxes follow each other:** across in a row, and down in a column. There, the box can't have a size or a place as well, and in a box that scrolls nothing takes the rest, because there is no end to the room. Only in `row.wraps`, both go: `row.wraps.scrolls` scrolls from top to bottom so each line has an end, and `.wide(300).rest` is at least 300 pixels wide and shares what is left of its line.
+- **In `row.wraps`, whatever has no room left begins the next line,** with the same gap between lines as between boxes. When all cards say the same width and `.rest`, such as `Recipe: column.wide(300).rest.many({ ... })` in `Recipes: row.wraps.rest.scrolls({ ... })`, a shorter last line keeps the width of the cards above it, while one or two cards alone still share the whole line. Tags of any width, such as `Tag: button.many`, stand right beside buttons of their own such as `All: button("All")`.
 - **A row with a height doesn't grow with its words,** unless [somebody has larger letters](accessibility.md#larger-letters-other-colors-another-language). With `.high(64)`, a long name that takes two lines runs over what is below it. So leave the height out, or make it large enough for the longest words. A list of more than 200 rows [needs one](speed.md#long-lists).
 - **A text in a row is as high as the row,** with its words in the middle. One only sees that when a look gives it a `fill`, such as a small sign with a number on it. With a place across the row, it's only as high as its words: `Count: text("3").example.at("middle")`.
 - **The room in a box and between boxes is a matter of the look.** No drawing says it.
@@ -343,7 +344,7 @@ export default drawing({
 ```
 
 - **What there is to choose from comes from code:** [Choices](code.md#choices). On a board, in the lab and in "Try", it's "First", "Second" and "Third", unless the drawing gives example options such as `choice("Small", "Medium", "Large").row`.
-- **With `.row` or `.column`, all answers lie open on the page,** side by side or below each other, so one sees them at once and takes one with a single press. On a wide screen a choice can lie open as `.row`, and on a phone the same `Size` can stay closed without changing a line of code.
+- **With `.row` or `.column`, all answers lie open on the page,** side by side or below each other, so one sees them at once and takes one with a single press. With `.row.wraps`, answers that don't fit beside each other go on in the next line, such as `Tags: choice("Wood", "Sail", "Oars").row.wraps.several`. On a wide screen a choice can lie open as `.row`, and on a phone the same `Size` can stay closed without changing a line of code.
 - **With `.several`, one can take any number of them,** or none at all: `Extras: choice("Bag", "Tag").several`. Without `.row`, they stand in a column, each with a tick before its words.
 - **For a single box to check,** such as "I have read the rules" or a row in a list, there is `tick("I've read the rules")`. It works like a `toggle` and takes the same `{ on, onToggle }` from code, with a tick in a square instead of a track and knob.
 - **A label, a hint and a mistake belong to it as to [a field](#fields).**

@@ -60,6 +60,8 @@ export class List {
   isWaiting = false;
   /** The rows that one sees, as `see` was told. */
   seen: readonly Part[] = [];
+  /** How many items stand beside each other in one line of a wrapping list. */
+  across = 1;
   private given = NOTHING;
   /** The items that these have replaced. */
   private old: readonly Item[] = [];
@@ -82,8 +84,21 @@ export class List {
   wear(cells: Cells, pitch = 0): void {
     [this.cells, this.step] = [cells, pitch];
     for (const row of this.isLong ? this.rows : []) {
-      row.top = row.number * pitch;
+      row.top = Math.floor(row.number / this.across) * pitch;
     }
+  }
+  /** Tells a wrapping list how many items stand in one line now. */
+  fit(across: number): boolean {
+    const next = Math.max(1, across);
+    if (next === this.across) {
+      return false;
+    }
+    this.across = next;
+    const { pitch } = this;
+    for (const row of this.isLong ? this.rows : []) {
+      row.top = Math.floor(row.number / next) * pitch;
+    }
+    return true;
   }
 
   /** All its items, also those whose rows don't exist. */
@@ -173,7 +188,7 @@ export class List {
   private put(row: Part, number: number, item: Item): boolean {
     row.number = number;
     if (this.isLong) {
-      row.top = number * this.pitch;
+      row.top = Math.floor(number / this.across) * this.pitch;
     }
     this.there.set(number, row);
     const isOther = this.items.get(row) !== item;
@@ -205,9 +220,9 @@ export class List {
    * that, those go that are the farthest away, unless `isHeld` says that somebody holds on to them.
    */
   see(from: number, to: number, more: number, isHeld: (row: Part) => boolean): readonly Part[] {
-    const { count, pitch, there } = this;
-    const first = Math.min(count, Math.max(0, Math.floor(from / pitch)));
-    const last = Math.min(count, Math.max(first, Math.ceil(to / pitch)));
+    const { count, pitch, across, there } = this;
+    const first = Math.min(count, Math.max(0, Math.floor(from / pitch)) * across);
+    const last = Math.min(count, Math.max(first, Math.ceil(to / pitch) * across));
     const farOf = ({ number }: Part): number => Math.max(first - number, number - last + 1);
     const spare = farthest(this.rows, farOf, isHeld);
     /** The one that goes next. */

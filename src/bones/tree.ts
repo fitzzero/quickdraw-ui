@@ -109,6 +109,8 @@ export interface Facts {
   readonly takes?: Takes;
   /** What is inside goes from left to right. Without it, from top to bottom. On a choice, its options lie open side by side. */
   readonly row?: true;
+  /** In a row: whatever doesn't fit beside the others begins the next line. */
+  readonly wraps?: true;
   /** On a choice: all options lie open on the page, below each other. */
   readonly column?: true;
   /** On a choice: all options lie open on the page, and one can choose any number of them. */

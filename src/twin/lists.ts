@@ -96,7 +96,7 @@ export function listOf(part: Part, cell: Cell): Said {
 }
 /** So much room is for the rows before the first one that the page has. In a list that isn't long, nobody leaves any. */
 export const roomBefore = (list: Cell, { number }: Part, count: number): number =>
-  isLong(list, count) ? number * (list.pitch ?? 0) : 0;
+  !list.wraps && isLong(list, count) ? number * (list.pitch ?? 0) : 0;
 /** Which row of its table the first one of a list is, where only some of them are there. Otherwise nobody has to count them. */
 export const indexOf = (part: Part, cell: Cell): number | undefined =>
   tableKit().roles?.indexOf(part, cell);

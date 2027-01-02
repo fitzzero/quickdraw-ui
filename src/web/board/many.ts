@@ -1,6 +1,6 @@
 // What stands behind a box that can be there any number of times: two more, each fainter, or the edges of a pile where
 // there's no room for those.
-import { copiesOn, FADES, stepOf } from "#board/copies";
+import { copiesOn, FADES, offsetOf } from "#board/copies";
 import { cellAt, isOnlyWords, rectOf } from "#board/lay";
 import { end } from "#board/rect";
 import type { Part } from "#engine/given";
@@ -69,11 +69,11 @@ export function placeCopies(
   views: readonly View[],
 ): void {
   for (const { at, nth, place, places: count } of copiesOn(goal.part)) {
-    const [across, down] = stepOf(part, at);
+    const [across, down] = offsetOf(part, at, nth);
     const outer = views[place]?.clip;
     for (const view of views.slice(place, place + count)) {
       const { x, y, scale, clip, isMoving } = view;
-      const [right, below] = [across * nth * scale, down * nth * scale];
+      const [right, below] = [across * scale, down * scale];
       const moved = {
         left: Math.max(clip.left + right, outer?.left ?? 0),
         top: Math.max(clip.top + below, outer?.top ?? 0),
