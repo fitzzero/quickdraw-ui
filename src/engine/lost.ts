@@ -15,14 +15,27 @@ export function lostOn(tree: Tree, page: string): ReadonlySet<Needed> {
     return before;
   }
   const lost = new Set<Needed>();
-  const look = (box: Box, given: Needed | undefined, as?: readonly string[]): void => {
-    const list = read(tree, box, given, as);
-    list.lost.forEach(({ needed }) => needed && lost.add(needed));
-    const [, ...others] = list.nodes;
-    others.filter(isList).forEach((one) => look(one.box, one.needed, one.as));
-  };
   if (showsInState(tree, code.entry.box)) {
-    look(code.entry.box, code);
+    const queue: {
+      readonly box: Box;
+      readonly given: Needed | undefined;
+      readonly as?: readonly string[];
+    }[] = [{ box: code.entry.box, given: code }];
+    for (let at = 0; at < queue.length; at += 1) {
+      const { box, given, as } = queue[at] as (typeof queue)[number];
+      const list = read(tree, box, given, as);
+      for (const { needed } of list.lost) {
+        if (needed) {
+          lost.add(needed);
+        }
+      }
+      for (let k = 1; k < list.nodes.length; k += 1) {
+        const one = list.nodes[k];
+        if (one && isList(one)) {
+          queue.push({ box: one.box, given: one.needed, as: one.as });
+        }
+      }
+    }
   }
   known.set(code, lost);
   return lost;

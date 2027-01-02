@@ -2,7 +2,7 @@
 // to the compiler, and a test holds the two together.
 import { find, whole } from "#bones/address";
 import { isPlainName } from "#bones/names";
-import { asIn, insideAs } from "#bones/shown-as";
+import { asIn, type Inner, insideAs } from "#bones/shown-as";
 import { filesOf } from "#bones/takes";
 import {
   type Box,
@@ -62,104 +62,248 @@ export interface Needed {
 const worked = new WeakMap<Tree, Map<string, Needed>>();
 /** So many boxes are looked at, as on a page that is laid out. More are only there when a part shows a part, again and again. */
 const MOST = 20_000;
-/** How many of them are left. */
-interface Room {
-  left: number;
-}
-
 /** What code gives to a screen, a row or a part, by its address. Worked out once a tree. */
 export function needs(tree: Tree, address: string): Needed {
   const entry = find(tree, address);
   const before = worked.get(tree) ?? new Map<string, Needed>();
   worked.set(tree, before);
-  const start = { as: asIn(whole(tree, entry.box), []), room: { left: MOST } };
-  const found = before.get(entry.path) ?? inObject(tree, entry, false, start);
+  const found = before.get(entry.path) ?? buildNeeds(tree, entry);
   before.set(entry.path, found);
   return found;
 }
 
-/** What counts in a box: the states in which one always sees it, whatever code says, and how many boxes are left. */
-interface Around {
-  readonly as: readonly string[];
-  readonly room: Room;
+type ChainInfo = readonly [last: Entry, isStart: boolean];
+type NeedsCtx = readonly [
+  tree: Tree,
+  texts: Texts,
+  starts: ReadonlySet<string>,
+  chains: Map<Entry, ChainInfo>,
+  pics: WeakSet<Needed>,
+];
+type ObjFrame = readonly [
+  isObj: true,
+  entry: Entry,
+  part: Entry,
+  isMaybe: boolean,
+  as: readonly string[],
+  states: readonly string[],
+  always: readonly string[] | undefined,
+  collected: Needed[],
+  parentTarget: Needed[] | undefined,
+];
+type ShareFrame = [
+  isObj: false,
+  path: string,
+  isMaybe: boolean,
+  all: readonly Inner[],
+  now: readonly string[],
+  at: number,
+  target: Needed[],
+];
+type NeedsFrame = ObjFrame | ShareFrame;
+
+function chainOf(ctx: NeedsCtx, entry: Entry): ChainInfo {
+  const [tree, , starts, chains] = ctx;
+  const cached = chains.get(entry);
+  if (cached) {
+    return cached;
+  }
+  const way: Entry[] = [];
+  let one = entry;
+  while (one.box.same !== undefined && !chains.has(one)) {
+    way.push(one);
+    one = find(tree, one.box.same);
+  }
+  let [last, isStart] = chains.get(one) ?? [one, starts.has(one.path)];
+  chains.set(one, [last, isStart]);
+  for (let k = way.length - 1; k >= 0; k -= 1) {
+    const each = way[k] as Entry;
+    isStart = isStart || starts.has(each.path);
+    chains.set(each, [last, isStart]);
+  }
+  return [last, isStart];
 }
-/** What a box needs together with everything inside it. */
-function inObject(tree: Tree, entry: Entry, isMaybe: boolean, around: Around): Needed {
-  const part = parts(tree, entry).at(-1) ?? entry;
-  const inside = named(shared(tree, part, false, around).filter(isNeeded), part);
-  const needed = { ...alone(tree, entry, isMaybe, around), inside };
-  const { group, box } = needed;
+
+function pushObject(
+  ctx: NeedsCtx,
+  stack: NeedsFrame[],
+  entry: Entry,
+  isMaybe: boolean,
+  as: readonly string[],
+  always: readonly string[] | undefined,
+  parentTarget: Needed[] | undefined,
+): void {
+  const [part] = chainOf(ctx, entry);
+  const { all, now } = insideAs(ctx[0], part.box, as);
+  const collected: Needed[] = [];
+  stack.push(
+    [
+      true,
+      entry,
+      part,
+      isMaybe,
+      as,
+      statesIn(all.map((o) => o.whole)),
+      always,
+      collected,
+      parentTarget,
+    ],
+    [false, part.path, false, all, now, 0, collected],
+  );
+}
+
+function finishObject(
+  ctx: NeedsCtx,
+  [, entry, part, isMaybe, as, states, always, collected]: ObjFrame,
+): Needed {
+  const [tree, , , , pics] = ctx;
+  const inside = named(
+    collected.filter((one) => isNeeded(one, pics)),
+    part,
+    pics,
+  );
+  const base = alone(ctx, entry, isMaybe, as, states);
+  const allPics = inside.every((one) => pics.has(one));
+  const empty = base.own.length + base.states.length === 0 && allPics;
+  const isPic =
+    (base.group === undefined || base.group === "part") &&
+    base.own.length + base.states.length === 0 &&
+    (inside.length === 0 ? isPicture(base.box) : allPics);
   const isMine =
-    group === "on top"
+    base.group === "on top"
       ? whole(tree, entry.box).onlyIn !== undefined
-      : group === "part" && (box.disabled === true || isPictures(needed));
-  return { ...needed, isOptional: isMine && isEmpty(needed) };
+      : base.group === "part" && (base.box.disabled === true || isPic);
+  const result: Needed = {
+    ...base,
+    inside,
+    isOptional: isMine && empty,
+    ...(always && { always }),
+  };
+  if (isPic) {
+    pics.add(result);
+  }
+  return result;
 }
+
+/** What a box needs together with everything inside it. */
+function buildNeeds(tree: Tree, rootEntry: Entry): Needed {
+  const ctx: NeedsCtx = [
+    tree,
+    textsIn(tree),
+    new Set(tree.arrows.map(({ from }) => from)),
+    new Map(),
+    new WeakSet(),
+  ];
+  let left = MOST;
+  const stack: NeedsFrame[] = [];
+  pushObject(
+    ctx,
+    stack,
+    rootEntry,
+    false,
+    asIn(whole(tree, rootEntry.box), []),
+    undefined,
+    undefined,
+  );
+  let root: Needed | undefined;
+  while (stack.length > 0) {
+    const top = stack[stack.length - 1] as NeedsFrame;
+    if (top[0]) {
+      stack.pop();
+      const result = finishObject(ctx, top);
+      if (top[8]) {
+        top[8].push(result);
+      } else {
+        root = result;
+      }
+      continue;
+    }
+    if (top[5] >= top[3].length || left <= 0) {
+      stack.pop();
+      continue;
+    }
+    const one = top[3][top[5]++] as Inner;
+    left -= 1;
+    const entry = find(tree, `${top[1]}.${one.box.name}`);
+    const maybe = top[2] || one.whole.onlyIn !== undefined;
+    if (groupOf(one.whole) === undefined) {
+      const inner = insideAs(tree, entry.box, one.as);
+      const item = alone(ctx, entry, maybe, one.as, statesIn(inner.all.map((k) => k.whole)));
+      if (item.own.length + item.states.length === 0 && isPicture(item.box)) {
+        ctx[4].add(item);
+      }
+      top[6].push(item);
+      stack.push([false, entry.path, maybe, inner.all, inner.now, 0, top[6]]);
+    } else {
+      pushObject(ctx, stack, entry, maybe, one.as, top[4].length > 0 ? top[4] : undefined, top[6]);
+    }
+  }
+  return root as Needed;
+}
+
 /**
  * Two boxes with one name have their addresses instead. Pictures take no name away from the others: code that knows
  * nothing about them goes on as before.
  */
-function named(found: readonly Needed[], { path }: Entry): readonly Needed[] {
-  const count = (all: readonly Needed[], name: string): number =>
-    all.filter(({ key }) => key === name).length;
-  const others = found.filter((one) => !isPictures(one));
-  const all = found.map((one) =>
-    count(isPictures(one) ? found : others, one.key) === 1
-      ? one
-      : { ...one, key: one.entry.path.slice(path.length + 1) },
-  );
-  return all.filter((one) => !isPictures(one) || count(others, one.key) === 0);
-}
-/** What the boxes inside another one put into the object around them, however deep they are. */
-function shared(
-  tree: Tree,
-  { box, path }: Entry,
-  isMaybe: boolean,
-  { as, room }: Around,
+function named(
+  found: readonly Needed[],
+  { path }: Entry,
+  pics: WeakSet<Needed>,
 ): readonly Needed[] {
-  const { all, now } = insideAs(tree, box, as);
-  return all.flatMap(({ box: kid, whole: own, as: inner }) => {
-    if (room.left <= 0) {
-      return [];
+  const [foundCounts, otherCounts] = [new Map<string, number>(), new Map<string, number>()];
+  for (const one of found) {
+    foundCounts.set(one.key, (foundCounts.get(one.key) ?? 0) + 1);
+    if (!pics.has(one)) {
+      otherCounts.set(one.key, (otherCounts.get(one.key) ?? 0) + 1);
     }
-    room.left -= 1;
-    const entry = find(tree, `${path}.${kid.name}`);
-    const maybe = isMaybe || own.onlyIn !== undefined;
-    const around = { as: inner, room };
-    return groupOf(own) === undefined
-      ? [alone(tree, entry, maybe, around), ...shared(tree, entry, maybe, around)]
-      : [{ ...inObject(tree, entry, maybe, around), ...(now.length > 0 && { always: now }) }];
-  });
+  }
+  const result: Needed[] = [];
+  for (const one of found) {
+    const isPic = pics.has(one);
+    let item = one;
+    if ((isPic ? foundCounts : otherCounts).get(one.key) !== 1) {
+      item = { ...one, key: one.entry.path.slice(path.length + 1) };
+      if (isPic) {
+        pics.add(item);
+      }
+    }
+    if (!isPic || (otherCounts.get(item.key) ?? 0) === 0) {
+      result.push(item);
+    }
+  }
+  return result;
 }
 /** What a box needs without the boxes inside it. */
-function alone(tree: Tree, entry: Entry, isMaybe: boolean, { as }: Around): Needed {
-  const all = parts(tree, entry);
-  const { box } = all.at(-1) ?? entry;
-  const isStart = all.some(({ path }) => tree.arrows.some(({ from }) => from === path));
-  const group = groupOf(whole(tree, entry.box));
+function alone(
+  ctx: NeedsCtx,
+  entry: Entry,
+  isMaybe: boolean,
+  as: readonly string[],
+  states: readonly string[],
+): Needed {
+  const [tree, texts] = ctx;
+  const [{ box }, isStart] = chainOf(ctx, entry);
+  const ownBox = whole(tree, entry.box);
+  const group = groupOf(ownBox);
   const needed = {
     key: entry.box.name,
     entry,
     box,
     // An arrow from a whole screen is no press. But a small one inside another page can be pressed.
-    own:
-      entry.box.kind === "screen"
-        ? []
-        : ownOf(whole(tree, entry.box), isStart, hasText(tree, entry)),
+    own: entry.box.kind === "screen" ? [] : ownOf(ownBox, isStart, texts.said.has(entry.path)),
     // One that is always wrong isn't so because of code.
-    ...(textsIn(tree).wrong.has(entry.path) &&
-      !as.includes(WRONG) && { canBeWrong: true as const }),
-    states: statesIn(insideAs(tree, box, as).all.map((one) => one.whole)),
+    ...(texts.wrong.has(entry.path) && !as.includes(WRONG) && { canBeWrong: true as const }),
+    states,
     isMaybe,
     ...(group && { group }),
     inside: [],
   };
-  return { ...needed, isOptional: (box.disabled === true || isPicture(box)) && isEmpty(needed) };
+  return {
+    ...needed,
+    isOptional:
+      (box.disabled === true || isPicture(box)) && needed.own.length + states.length === 0,
+  };
 }
-
-/** The box, and the part it repeats, which can repeat another one. The last one is drawn. */
-const parts = (tree: Tree, entry: Entry): readonly Entry[] =>
-  entry.box.same === undefined ? [entry] : [entry, ...parts(tree, find(tree, entry.box.same))];
 
 function groupOf({ many, over, same }: Box): Needed["group"] {
   if (many) {
@@ -210,29 +354,32 @@ function textsIn(tree: Tree): Texts {
     return before;
   }
   const [said, wrong] = [new Set<string>(), new Set<string>()];
-  const walk = (box: Box): void => {
+  const stack: Box[] = [...tree.boxes];
+  for (let box = stack.pop(); box; box = stack.pop()) {
     if (box.for !== undefined) {
       (isMistake(box) ? wrong : said).add(box.for);
     }
-    box.inside?.forEach(walk);
-  };
-  tree.boxes.forEach(walk);
+    if (box.inside) {
+      for (const kid of box.inside) {
+        stack.push(kid);
+      }
+    }
+  }
   known.set(tree, { said, wrong });
   return { said, wrong };
 }
-const hasText = (tree: Tree, { path }: Entry): boolean => textsIn(tree).said.has(path);
 
 /** One that holds other boxes only puts them in order. */
 const isPicture = ({ kind, inside = [] }: Box): boolean =>
   kind === "picture" && inside.length === 0;
-/** Whether it's a picture, or a part with nothing but pictures in it. Code doesn't have to know about those. */
-const isPictures = ({ own, states, group = "part", box, inside }: Needed): boolean =>
-  group === "part" &&
-  own.length + states.length === 0 &&
-  (inside.length === 0 ? isPicture(box) : inside.every(isPictures));
 /** Whether there is nothing that code has to give. */
-const isEmpty = ({ own, states, inside }: Pick<Needed, "own" | "states" | "inside">): boolean =>
-  own.length + states.length === 0 && inside.every(isPictures);
+const isEmpty = (
+  { own, states, inside }: Pick<Needed, "own" | "states" | "inside">,
+  picturesOnly: WeakSet<Needed>,
+): boolean => own.length + states.length === 0 && inside.every((one) => picturesOnly.has(one));
 /** Rows always have something to say, and so has what lies on top: whether it's there, or how it closes. */
-const isNeeded = (needed: Needed): boolean =>
-  !isEmpty(needed) || needed.isOptional || needed.group === "rows" || needed.group === "on top";
+const isNeeded = (needed: Needed, picturesOnly: WeakSet<Needed>): boolean =>
+  !isEmpty(needed, picturesOnly) ||
+  needed.isOptional ||
+  needed.group === "rows" ||
+  needed.group === "on top";
