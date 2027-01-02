@@ -1,6 +1,15 @@
 // The code of each page. It comes when somebody goes there, or is about to. After a new version of the app its file is gone, and then
 // the whole page has to be loaded, but only once a web server answers.
-import { type Coming, keepAt, keptNow, newKept, triesNow } from "#web/pages/kept";
+import { inPatience, PATIENCE } from "#code-of";
+import {
+  type Coming,
+  historyUrlOf,
+  keepAt,
+  keptNow,
+  newKept,
+  relativeOf,
+  triesNow,
+} from "#web/pages/kept";
 import { isLeaving, stays } from "#web/pages/leaves";
 import type { Loose } from "#web/pages/visit";
 
@@ -27,8 +36,8 @@ export interface Wish {
   /** It takes long, or nobody waits any more. */
   readonly waits: (is: boolean) => void;
 }
-/** How long to wait before asking a web server again that isn't there, and for its answer. */
-const [PAUSE, PATIENCE] = [2000, 8000];
+/** How long to wait before asking a web server again that isn't there. */
+const PAUSE = 2000;
 /** So often the first page loads itself again when its code doesn't come. What is gone for good, somebody has to hear of. */
 const ENOUGH = 5;
 const pause = (time: number): Promise<void> =>
@@ -37,7 +46,7 @@ const pause = (time: number): Promise<void> =>
   });
 /** Asks for something past the browser's cache, up to its end, and gives back the number that the web server says. */
 async function ask(href: string): Promise<number> {
-  const answer = await fetch(href, {
+  const answer = await fetch(location.origin + relativeOf(href), {
     ...{ cache: "reload", redirect: "manual", signal: AbortSignal.timeout(PATIENCE) },
   });
   await answer.text();
@@ -65,15 +74,16 @@ function askForFiles(): Promise<unknown> {
   const all = [
     ...Array.from(document.scripts, ({ src }) => src),
     ...wanted.map(({ name }) => name),
-  ].filter((href) => href.startsWith(`${location.origin}/`));
+  ].filter((href) => Boolean(href) && new URL(href, location.origin).origin === location.origin);
   return Promise.allSettled(Array.from(new Set(all), ask));
 }
 /** Loads this address for real. Whoever is there already gets the one where they are by now. */
 export function loadNow({ href, coming }: Pick<Wish, "href" | "coming">): void {
-  if (coming === "is there" || href === location.href) {
+  const target = relativeOf(href);
+  if (coming === "is there" || target === relativeOf(location.href)) {
     location.reload();
   } else {
-    location[coming === "goes" ? "assign" : "replace"](href);
+    location[coming === "goes" ? "assign" : "replace"](historyUrlOf(target));
   }
 }
 /** Waits for as long as the browser itself is on its way to another page. */
@@ -120,7 +130,7 @@ export async function codeFor(
   isFirst: boolean,
 ): Promise<Loose | undefined> {
   try {
-    return await code;
+    return await inPatience(code);
   } catch (error) {
     const helps = isMissing(error) && !(isFirst && triesNow() >= ENOUGH);
     if (wish.isWanted() && !helps) {

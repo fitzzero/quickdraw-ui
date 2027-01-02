@@ -7,6 +7,7 @@ import type { Values } from "#web/pages/address";
 import type { Here } from "#web/pages/around";
 import {
   type Entry,
+  inPatience,
   literalLookKey,
   type LookLoader,
   type Told,
@@ -17,8 +18,10 @@ import { isPromise, resolveSkin } from "#web/pages/wear";
 
 export {
   type Entry,
+  inPatience,
   literalLookKey,
   type LookLoader,
+  PATIENCE,
   type Told,
   unwrapLook,
 } from "#web/pages/code-of";
@@ -233,7 +236,7 @@ let rehearsedLooks: ReadonlyMap<string | LookLoader, unknown> | undefined;
 const lookKeyOf = (entry: LookLoader): string | LookLoader => literalLookKey(entry) ?? entry;
 
 async function loaded(entry: Load): Promise<Loose> {
-  const file = await entry();
+  const file = await inPatience(entry());
   if (!file?.default) {
     throw new Error("The file of a page has no `export default`");
   }
@@ -273,15 +276,23 @@ export function lookCodeOf(entry: LookLoader, begun?: Promise<unknown>): unknown
   if (pending) {
     return pending;
   }
-  const next = (begun ?? entry()).then((file) => {
+  const next = inPatience(begun ?? entry()).then((file) => {
     const value = unwrapLook(file);
     looks.set(key, { loader: entry, value });
     return value;
   });
   lookComing.set(key, next);
   void next.then(
-    () => lookComing.delete(key),
-    () => lookComing.delete(key),
+    () => {
+      if (lookComing.get(key) === next) {
+        lookComing.delete(key);
+      }
+    },
+    () => {
+      if (lookComing.get(key) === next) {
+        lookComing.delete(key);
+      }
+    },
   );
   return next;
 }
@@ -331,7 +342,7 @@ async function renew(share: Setter<Values>): Promise<() => void> {
     Promise.all(
       Array.from(
         looks,
-        async ([key, { loader }]) => [key, loader, unwrapLook(await loader())] as const,
+        async ([key, { loader }]) => [key, loader, unwrapLook(await inPatience(loader()))] as const,
       ),
     ),
   ]);

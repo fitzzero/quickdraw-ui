@@ -51,7 +51,7 @@ interface Arrivals {
 const isThenable = (value: unknown): value is Promise<unknown> =>
   typeof value === "object" && value !== null && "then" in value;
 function arrivals(find: Find, lost: Way<Entry>, turns: Turns): Arrivals {
-  const { around, hasBegun, prepare, open } = turns;
+  const { around, entries, hasBegun, prepare, open } = turns;
   let turn = 0;
   let onWay: readonly [href: string, coming?: Coming] | undefined;
   let isOld = false;
@@ -98,6 +98,9 @@ function arrivals(find: Find, lost: Way<Entry>, turns: Turns): Arrivals {
       }
     } catch (error) {
       wish.waits(false);
+      if (wish.isWanted() && hasBegun()) {
+        entries.restore();
+      }
       throw error;
     } finally {
       clearTimeout(late);
@@ -196,6 +199,7 @@ export function goIn(
   on(window, "popstate", () => {
     if (entries.isBack()) {
       arriving.stay();
+      entries.changed();
     } else if (entries.isOurs() || find(location)) {
       void arrive(location.href);
     } else {

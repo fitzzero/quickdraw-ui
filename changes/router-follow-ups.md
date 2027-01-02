@@ -1,0 +1,3 @@
+- **Going back to a broken page.** When Back, Forward or `app.back()` lands on a page that throws, the current page stays visible and the browser returns to its history entry and address.
+- **Addresses with credentials.** Opening an app at an address with a username and password now keeps in-app navigation and deploy recovery working without falling back to full page loads.
+- **Stalled page scripts.** A page or lazy look script request that hangs without answering times out after eight seconds, clears its cache entry and recovers through the missing-file reload path.
