@@ -41,7 +41,14 @@ const letters = (page: Page): Promise<string> =>
 
 test("the list leads to every part", async ({ page }) => {
   await open(page, "");
-  await expect(list(page).getByRole("link")).toHaveText(PARTS.map(({ title }) => title));
+  await expect(list(page).getByRole("link")).toHaveText([
+    ...PARTS.map(({ title }) => title),
+    "A chat",
+  ]);
+  await expect(list(page).getByRole("link", { name: "A chat", exact: true })).toHaveAttribute(
+    "href",
+    "../talk/",
+  );
   for (const { name, title } of PARTS) {
     await list(page).getByRole("link", { name: title, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`\\?after=0&part=${name}&look=bones$`));

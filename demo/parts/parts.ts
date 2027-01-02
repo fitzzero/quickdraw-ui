@@ -2,6 +2,7 @@
 // name with its two files.
 import type { Drawing } from "@fitzzero/quickdraw-ui/draw";
 import type { Screen } from "@fitzzero/quickdraw-ui/engine";
+import { MORE_PARTS } from "./more-parts";
 
 /** One can look at each part in all of these. They're files in garden/. */
 export const LOOKS = ["bones", "office", "quickdraw", "night"] as const;
@@ -147,6 +148,7 @@ export const PARTS: readonly Part[] = [
     ...{ name: "copy", title: "Copy", takes: ["Invite.Share.Copy"] },
     moments: [{ sees: "Copy the link" }, { sees: "Copied", presses: ["Copy the link"] }],
   },
+  ...MORE_PARTS,
 ];
 
 export interface Files {

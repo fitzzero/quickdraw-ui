@@ -48,6 +48,9 @@ export function addressFor({ part, look, isCode }: Asked, search: string): strin
 
 type With = readonly [now: Now, acts: Acts];
 const PartRow = (name: string, [now, { to }]: With): Fill<typeof Drawing, "List.Part"> => {
+  if (name === "chat") {
+    return { to: "../talk/", says: "A chat", on: false };
+  }
   const part = PARTS.find((one) => one.name === name) ?? now.part;
   return { to: to(part), says: part.title, on: part === now.part };
 };
@@ -63,7 +66,7 @@ const LookRow = (look: LookName, [now, { go }]: With): Fill<typeof Drawing, "Lis
 });
 export function listFor(now: Now, acts: Acts, isPhone: boolean): Filled {
   const shared: With = [now, acts];
-  const names = PARTS.map(({ name }) => name);
+  const names = [...PARTS.map(({ name }) => name), "chat"];
   const values = {
     Part: { ...each(names, PartRow, shared), says: "Parts" },
     Way: { ...each(["See it", "Its code"], WayRow, shared), says: "What one sees of it" },

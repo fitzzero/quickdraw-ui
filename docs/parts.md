@@ -4,27 +4,43 @@ Whatever nearly every app needs in its first week, drawn once and right: a list 
 
 **[All of them run here](https://fitzzero.github.io/quickdraw-ui/parts/),** in the bones and in three other looks, with their code to copy. Whoever has a checkout finds them at http://localhost:3061/parts/ after `bun run dev`. With `&no` in the address, the server says no the first time, so one sees what happens then.
 
-| You want to                                                                 | Take                                            |
-| --------------------------------------------------------------------------- | ----------------------------------------------- |
-| show what a server has, also while it's on its way and when it can't come   | [A list from a server](#a-list-from-a-server)   |
-| ask before something goes for good                                          | [A question](#a-question)                       |
-| let somebody make something new, or give it a name                          | [Something new](#something-new)                 |
-| offer what one can do with a row                                            | [A menu](#a-menu)                               |
-| hold all pages of an app together, on a desk and on a phone                 | [The frame of an app](#the-frame-of-an-app)     |
-| let somebody choose how your app behaves                                    | [Settings](#settings)                           |
-| have a button that only shows a sign, one with a number, or one that floats | [Buttons with a sign](#buttons-with-a-sign)     |
-| begin a page with its name, a way back and a message                        | [The head of a page](#the-head-of-a-page)       |
-| say why one doesn't see what one came for                                   | [Nothing here](#nothing-here)                   |
-| switch between parts of one page                                            | [Tabs](#tabs)                                   |
-| hide details in their place until somebody asks for them                    | [Something that folds](#something-that-folds)   |
-| answer a list of questions, each in its own row                             | [Questions and answers](#questions-and-answers) |
-| let somebody know something happened, and undo it                           | [A note](#a-note)                               |
-| put words into the clipboard and say that it worked                         | [Copy](#copy)                                   |
+| You want to                                                                 | Take                                                  |
+| --------------------------------------------------------------------------- | ----------------------------------------------------- |
+| show what a server has, also while it's on its way and when it can't come   | [A list from a server](#a-list-from-a-server)         |
+| ask before something goes for good                                          | [A question](#a-question)                             |
+| let somebody make something new, or give it a name                          | [Something new](#something-new)                       |
+| offer what one can do with a row                                            | [A menu](#a-menu)                                     |
+| hold all pages of an app together, on a desk and on a phone                 | [The frame of an app](#the-frame-of-an-app)           |
+| let somebody choose how your app behaves                                    | [Settings](#settings)                                 |
+| have a button that only shows a sign, one with a number, or one that floats | [Buttons with a sign](#buttons-with-a-sign)           |
+| begin a page with its name, a way back and a message                        | [The head of a page](#the-head-of-a-page)             |
+| say why one doesn't see what one came for                                   | [Nothing here](#nothing-here)                         |
+| switch between parts of one page                                            | [Tabs](#tabs)                                         |
+| hide details in their place until somebody asks for them                    | [Something that folds](#something-that-folds)         |
+| answer a list of questions, each in its own row                             | [Questions and answers](#questions-and-answers)       |
+| let somebody know something happened, and undo it                           | [A note](#a-note)                                     |
+| put words into the clipboard and say that it worked                         | [Copy](#copy)                                         |
+| lay cards with a picture, words and a button beside each other              | [Cards](#cards)                                       |
+| lead somebody through a form one step at a time                             | [Step by step](#step-by-step)                         |
+| show the places above this one, and lead back to each                       | [Where one is](#where-one-is)                         |
+| step through the pages of a long list, on a desk and on a phone             | [The pages of a list](#the-pages-of-a-list)           |
+| append the next slice of a list from a server in place                      | [Show more](#show-more)                               |
+| unfold groups, folders and files inside each other                          | [Folders](#folders)                                   |
+| put three ways through an app at the lower edge of a phone                  | [The lower bar of a phone](#the-lower-bar-of-a-phone) |
+| list what happened when, newest first                                       | [What happened when](#what-happened-when)             |
+| show lines of code that scroll to the side, with a button to copy them      | [Lines of code](#lines-of-code)                       |
+| lay photos in a grid and open one large, with buttons for the next and last | [Photos](#photos)                                     |
+| filter a list by small words, and take chosen ones away                     | [Small words](#small-words)                           |
+| show a few faces in a row, and how many more are there                      | [Faces in a row](#faces-in-a-row)                     |
+| show a number on a dashboard, and how much it moved                         | [A number with its change](#a-number-with-its-change) |
+| open a dialog where a few letters jump to any place                         | [Find anything](#find-anything)                       |
+| let people write messages, while older ones come in above                   | [A chat](#a-chat)                                     |
 
-- **Each part is a small app of its own,** in two files. Put both into a folder, and `play(element, app, { skin: withoutNames(bones) })` runs it, as [the small app](../README.md#use-it-in-an-app) in the README does.
+- **Each part is a small app of its own,** in two files. Put both into a folder, and `play(element, app, { skin: withoutNames(bones) })` runs it, as [the small app](../README.md#use-it-in-an-app) in the README does. Keep `drawing.ts` to its imports and `export default drawing({ … })` without comments so a board can read and write the file.
 - **What stands around a part is an example.** Below each heading, the text says which boxes are the part itself. In the code, those are the functions that end with `Of`, and all that they use. `app` at the end is the example.
+- **When you put several parts below each other on one `screen.scrolls` page,** drop `.rest.scrolls` on the inner lists (`column({ … })` instead of `column.rest.scrolls({ … })`): `.rest.scrolls` fills the remaining height of a fixed screen, and inside an unsized `column` on a scrolling page it leaves no height for its rows.
 - **What isn't in the code, the page does by itself:** keys, focus, what a screen reader says. That stands below each part. So don't write it again, and never a line for a key or a role.
-- **Once a second page has the part,** two boxes have its name. So whatever names it says the whole address: `.to("Lists.Question", "closes")` in the drawing, and `Fill<typeof Drawing, "Lists.Question">` in the code. The compiler says where.
+- **`Fill<typeof Drawing, "Question">` takes the short box name** as long as only one box has it. Once a second page or part has the same name, whatever names it says the whole address: `.to("Lists.Question", "closes")` in the drawing, and `Fill<typeof Drawing, "Lists.Question">` in the code. The compiler says where.
 - **For how it looks,** the bones need nothing from you. `bones` alone also shows what each box is called, which only helps while somebody draws. [A look of your own](looks.md#a-look-of-your-own) says once how all buttons and all rows look, and gives the few that are special a line in `boxes`.
 
 ## A list from a server
@@ -439,6 +455,11 @@ export const app: Screen<State> = {
 - **Escape closes it,** and the focus is back at its button. A press beside it closes it as well, and so does a second one on the button.
 - **One hears whose menu it is,** and whether it's open: "More for Ada Moss, expanded".
 - **What nobody can use right now is `null`.** It stays in its place, so nobody has to search for the others.
+- **When a link in the menu leads to another page,** the menu goes away with the old page. When a link stays on the same page, close the menu in code or take a `button` instead.
+- **When a link in the menu leads to another page,** the menu goes away with the old page. When a link stays on the same page, close the menu in code or take a `button` instead.
+- **When a link in the menu leads to another page,** the menu goes away with the old page. When a link stays on the same page, close the menu in code or take a `button` instead.
+- **When a link in the menu leads to another page,** the menu goes away with the old page. When a link stays on the same page, close the menu in code or take a `button` instead.
+- **When a link in the menu leads to another page,** the menu goes away with the old page. When a link stays on the same page, close the menu in code or take a `button` instead.
 - **Before "Delete" takes something away for good,** open [A question](#a-question).
 
 ## The frame of an app
@@ -1327,9 +1348,1420 @@ export const app: Screen<State> = {
 - **Resting the mouse or the focus on the button does not hold its clock,** because the hand is already there after the press. A dialog in front or a hidden tab still pauses and restarts it.
 - **Without `https`,** `navigator.clipboard` can be absent or refuse, so keep the words selectable beside the button.
 
+## Cards
+
+Take them when each item has a picture, a link and an action of its own, and as many should stand beside each other as the window has room for. For plain rows without cards, take [A list from a server](#a-list-from-a-server). The part is `Recipes.List`.
+
+`drawing.ts`:
+
+```ts
+import {
+  button,
+  column,
+  drawing,
+  link,
+  picture,
+  row,
+  screen,
+  text,
+  title,
+} from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Recipes: screen.wide(1280).high(800)({
+    Heading: title("Recipes"),
+    List: row.wraps.rest.scrolls({
+      Recipe: column.rest.many.wide(300)({
+        Dish: picture.high(160),
+        Name: link("Potato soup").example,
+        About: text("Half an hour, four people").example,
+        Keep: button("Keep").at("left"),
+      }),
+    }),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { each, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+interface Recipe {
+  readonly id: string;
+  readonly name: string;
+  readonly about: string;
+  readonly kept: boolean;
+}
+interface State {
+  readonly recipes: readonly Recipe[];
+}
+
+const RecipeCard = (
+  { id, name, about, kept }: Recipe,
+  set: Setter<State>,
+): Fill<typeof Drawing, "Recipes.List.Recipe"> => {
+  const says = kept ? "Kept" : "Keep";
+  return {
+    Dish: { src: null, letter: name },
+    Name: { to: `#${id}`, says: name },
+    About: about,
+    Keep: {
+      says,
+      on: kept,
+      called: `${says} ${name}`,
+      onPress: () =>
+        set(({ recipes }) => ({
+          recipes: recipes.map((one) => (one.id === id ? { ...one, kept: !one.kept } : one)),
+        })),
+    },
+  };
+};
+
+export const app: Screen<State> = {
+  start: () => ({
+    recipes: [
+      { id: "soup", name: "Potato soup", about: "Half an hour, four people", kept: false },
+      { id: "bread", name: "Rye bread", about: "One loaf, ten slices", kept: true },
+      { id: "pie", name: "Apple pie", about: "One hour, six people", kept: false },
+    ],
+  }),
+  show: (now, set) =>
+    fill(Drawing, "Recipes", {
+      Recipe: { ...each(now.recipes, RecipeCard, set), says: "Recipes" },
+    }),
+};
+```
+
+- **`row.wraps` lays as many cards beside each other as fit,** and `column.rest.many.wide(300)` lets each row of cards share the remaining width cleanly on a desk and stack one below the other on a phone.
+- **`Dish` takes `letter: name` without `says`,** so one sees the first letter until a photo is there and a screen reader hears `Name` only once.
+- **`Keep` says whose button it is** (`called: "Keep Potato soup"` or `"Kept Potato soup"`) while `on: kept` marks the ones already kept.
+
+## Step by step
+
+Take it when a task has three or four small steps in order, and showing all fields at once would crowd the page. When somebody switches freely between parts of one thing, take [Tabs](#tabs). The part is `Where` and `Step`.
+
+`drawing.ts`:
+
+```ts
+import {
+  button,
+  column,
+  drawing,
+  field,
+  row,
+  screen,
+  text,
+  title,
+} from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Booking: screen.wide(390).high(844)({
+    Where: text("Step 2 of 4").example,
+    Step: column.rest.scrolls.states({
+      boat: {
+        "Which boat": title("Your boat"),
+        "Boat label": text("Boat name").for("Boat"),
+        Boat: field,
+        "To nights": button("Next").at("left"),
+      },
+      nights: {
+        "How long": title("How many nights"),
+        "Nights label": text("Nights").for("Nights"),
+        Nights: field.takes("number"),
+        "Nights nav": row({
+          "Back to boat": button("Back"),
+          "To contact": button("Next"),
+        }),
+      },
+      contact: {
+        "Who books": title("Where to write"),
+        "Email label": text("Email").for("Email"),
+        Email: field.takes("email"),
+        "Contact nav": row({
+          "Back to nights": button("Back"),
+          "To check": button("Next"),
+        }),
+      },
+      check: {
+        Review: title("Check your berth"),
+        Summary: text("Nordlys, 2 nights, ada@example.com").example,
+        "Check nav": row({
+          "Back to contact": button("Back"),
+          Book: button("Book it"),
+        }),
+      },
+      done: {
+        Booked: title("Berth booked"),
+        Note: text("We sent a note to ada@example.com.").example,
+        Again: button("Book again").at("left"),
+      },
+    }),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+const ORDER = ["boat", "nights", "contact", "check"] as const;
+type Step = (typeof ORDER)[number] | "done";
+interface State {
+  readonly step: Step;
+  readonly boat: string;
+  readonly nights: string;
+  readonly email: string;
+}
+
+function stepsOf(now: State, set: Setter<State>): Fill<typeof Drawing, "Booking"> {
+  const { step, boat, nights, email } = now;
+  const go = (next: Step): void => set(() => ({ step: next }));
+  const at = ORDER.indexOf(step as (typeof ORDER)[number]);
+  const toNights = boat.trim() === "" ? null : () => go("nights");
+  const toContact = Number(nights) > 0 ? () => go("contact") : null;
+  const toCheck = email.includes("@") ? () => go("check") : null;
+  const count = Number(nights);
+  return {
+    Where: at < 0 ? "Done" : `Step ${at + 1} of ${ORDER.length}`,
+    Step: step,
+    Boat: {
+      value: boat,
+      onType: (words) => set(() => ({ boat: words })),
+      onEnter: () => toNights?.(),
+    },
+    "To nights": toNights,
+    Nights: {
+      value: nights,
+      least: 1,
+      onType: (words) => set(() => ({ nights: words })),
+      onEnter: () => toContact?.(),
+    },
+    "Back to boat": () => go("boat"),
+    "To contact": toContact,
+    Email: {
+      value: email,
+      onType: (words) => set(() => ({ email: words })),
+      onEnter: () => toCheck?.(),
+    },
+    "Back to nights": () => go("nights"),
+    "To check": toCheck,
+    Summary: `${boat.trim()}, ${nights} ${count === 1 ? "night" : "nights"}, ${email.trim()}`,
+    "Back to contact": () => go("contact"),
+    Book: () => go("done"),
+    Note: `We sent a note to ${email.trim()}.`,
+    Again: () => set(() => ({ step: "boat", boat: "", nights: "1", email: "" })),
+  };
+}
+
+export const app: Screen<State> = {
+  start: () => ({ step: "boat", boat: "Nordlys", nights: "2", email: "ada@example.com" }),
+  show: (now, set) => fill(Drawing, "Booking", stepsOf(now, set)),
+};
+```
+
+- **Each step carries its own title, fields and `"Back"` / `"Next"` buttons inside `Step.states({ ... })`.** When one step gives way to the next, the page moves the keyboard focus straight into the new step's field or button instead of leaving it stuck on a shared button at the bottom.
+- **Give each step's buttons their own box names** (`"To nights"`, `"Back to boat"`, `"To contact"`) while keeping their visible words `"Back"` and `"Next"`. That keeps `Fill<typeof Drawing, "Booking">` flat, and avoids putting `.to(...)` state arrows on sibling buttons (which turns a row into [Tabs](#tabs)).
+- **`State` keeps `boat`, `nights` and `email` across steps,** so pressing `"Back"` leaves everything typed in place, and `Enter` in a field advances as soon as its value is valid.
+- **With [`pages`](pages.md),** put the step in the address (`Page<Shared, "/book?step">`) and advance with `step(() => ({ step: "nights" }))` so Back in the browser steps back through the form and announces each step's title.
+
+## Where one is
+
+Take it when places sit three or more levels deep and somebody needs a direct way back to any level above. When there is only one page above this one, `Back` in [The head of a page](#the-head-of-a-page) is enough. The part is `Deck.Nav`.
+
+`drawing.ts`:
+
+```ts
+import { column, drawing, link, row, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Deck: screen.wide(390).high(844)({
+    Nav: row.wraps({
+      Way: row.many({
+        Crumb: link("Harbour").example,
+        Sign: text("›").at("left middle"),
+      }),
+      Here: text("Nordlys").example.at("left middle"),
+    }),
+    Heading: title("Nordlys").example,
+    About: text("Wooden sloop at berth 4.").example,
+    Inside: column.onlyIn("more")({
+      Place: link("Cabin").example.many,
+    }),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { each, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+interface Place {
+  readonly id: string;
+  readonly name: string;
+  readonly parent: string | null;
+  readonly about: string;
+}
+const PLACES: readonly Place[] = [
+  { id: "harbour", name: "Harbour", parent: null, about: "Two piers and ten boats." },
+  { id: "north", name: "North pier", parent: "harbour", about: "Six berths by the sea wall." },
+  { id: "south", name: "South pier", parent: "harbour", about: "Four berths by the fuel dock." },
+  { id: "nordlys", name: "Nordlys", parent: "north", about: "Wooden sloop at berth 4." },
+  { id: "cabin", name: "Cabin", parent: "nordlys", about: "Four bunks and a map table." },
+  { id: "sails", name: "Sails", parent: "nordlys", about: "Two white sails, folded dry." },
+];
+
+interface Crumb {
+  readonly place: Place;
+  readonly ways: readonly Place[];
+  readonly inside: readonly Place[];
+}
+function waysTo(place: Place): readonly Place[] {
+  const above = PLACES.find(({ id }) => id === place.parent);
+  return above ? [...waysTo(above), above] : [];
+}
+const CRUMBS: readonly Crumb[] = PLACES.map((place) => ({
+  place,
+  ways: waysTo(place),
+  inside: PLACES.filter(({ parent }) => parent === place.id),
+}));
+const START = CRUMBS.find(({ place }) => place.id === "nordlys") as Crumb;
+
+interface State {
+  readonly at: Crumb;
+}
+
+const WayRow = ({ id, name }: Place): Fill<typeof Drawing, "Deck.Nav.Way"> => ({
+  Crumb: { to: `#${id}`, says: name },
+});
+const PlaceRow = ({ id, name }: Place): Fill<typeof Drawing, "Deck.Inside.Place"> => ({
+  to: `#${id}`,
+  says: name,
+});
+const whereOf = ({ at: { place, ways, inside } }: State): Fill<typeof Drawing, "Deck"> => ({
+  is: inside.length > 0 ? "more" : null,
+  Way: { ...each(ways, WayRow), says: "Where you are" },
+  Here: place.name,
+  Heading: place.name,
+  About: place.about,
+  Place: { ...each(inside, PlaceRow), says: "Inside" },
+});
+
+export const app: Screen<State> = {
+  start: () => ({ at: START }),
+  follow: (set) => {
+    const tell = (): void => {
+      const at = CRUMBS.find(({ place }) => location.hash === `#${place.id}`) ?? START;
+      set(() => ({ at }));
+    };
+    tell();
+    addEventListener("hashchange", tell);
+    return () => removeEventListener("hashchange", tell);
+  },
+  show: (now) => fill(Drawing, "Deck", whereOf(now)),
+};
+```
+
+- **`Nav` is a `<nav>` landmark** because of its name and the links inside it, and `row.wraps` lets a deep trail wrap cleanly on a phone.
+- **Each `Way` row pairs a leaf `Crumb: link("Harbour")` with `Sign: text("›")`,** so every link stays finger-sized across looks while a screen reader hears `"Harbour"` without the sign.
+- **`Here` is plain `text` rather than a link to the current page,** so Tab goes straight on to what is inside the place.
+
+## The pages of a list
+
+Take it when a list has many pages and somebody wants to jump to the end, share a page number in the address, or step back with the browser. When people only read on from the top, take [Show more](#show-more). The part is `Boats.Nav` on a desk and `Boats phone.Nav` on a phone.
+
+`drawing.ts`:
+
+```ts
+import { column, drawing, link, row, same, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Boats: screen.wide(1280).high(800)({
+    Heading: title("Boats"),
+    List: column.rest.scrolls({
+      Boat: row.many({
+        Name: text("Boat 1").example.rest,
+        Berth: text("Pier 1").example,
+      }),
+    }),
+    Nav: row.at("middle")({
+      Before: link("‹").disabled.wide(56),
+      Step: row.many({
+        Gap: text("…").onlyIn("gap"),
+        Page: link("1").example.wide(72),
+      }),
+      After: link("›").disabled.wide(56),
+    }),
+  }),
+
+  "Boats phone": screen.wide(390).high(844)({
+    Heading: title("Boats"),
+    List: same("Boats.List"),
+    Nav: row({
+      Before: link("‹").disabled.wide(56),
+      Where: text("4 of 20").example.rest,
+      After: link("›").disabled.wide(56),
+    }),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { each, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+interface Boat {
+  readonly id: number;
+  readonly name: string;
+  readonly berth: string;
+}
+interface Step {
+  readonly id: number;
+  readonly isGap: boolean;
+}
+interface State {
+  readonly at: number;
+  readonly isPhone: boolean;
+}
+
+const [PER_PAGE, PAGES] = [3, 20];
+const BOATS: readonly Boat[] = Array.from({ length: PER_PAGE * PAGES }, (_, k) => ({
+  id: k + 1,
+  name: `Boat ${k + 1}`,
+  berth: `Pier ${Math.floor(k / 10) + 1}`,
+}));
+
+function pagesAround(at: number, count: number): readonly number[] {
+  const near = [1, at - 1, at, at + 1, count].filter((n) => n >= 1 && n <= count);
+  return [...new Set(near)].sort((a, b) => a - b);
+}
+
+const BoatRow = ({ name, berth }: Boat): Fill<typeof Drawing, "Boats.List.Boat"> => ({
+  Name: name,
+  Berth: berth,
+});
+const StepRow = ({ id, isGap }: Step, at: number): Fill<typeof Drawing, "Boats.Nav.Step"> => ({
+  is: isGap ? "gap" : null,
+  Page: { to: `#page-${id}`, says: `${id}`, on: id === at },
+});
+const sliceAt = (at: number): readonly Boat[] => BOATS.slice((at - 1) * PER_PAGE, at * PER_PAGE);
+const endsOf = (at: number) => ({
+  Before: { to: at > 1 ? `#page-${at - 1}` : "", called: "Previous page" },
+  After: { to: at < PAGES ? `#page-${at + 1}` : "", called: "Next page" },
+});
+function deskOf(at: number): Fill<typeof Drawing, "Boats"> {
+  const numbers = pagesAround(at, PAGES);
+  const steps = numbers.map((n, k) => ({ id: n, isGap: n > (numbers[k - 1] ?? 0) + 1 }));
+  return {
+    Boat: { ...each(sliceAt(at), BoatRow), says: "Boats" },
+    ...endsOf(at),
+    Step: { ...each(steps, StepRow, at), says: "Pages" },
+  };
+}
+const phoneOf = (at: number): Fill<typeof Drawing, "Boats phone"> => ({
+  List: { Boat: { ...each(sliceAt(at), BoatRow), says: "Boats" } },
+  ...endsOf(at),
+  Where: `${at} of ${PAGES}`,
+});
+
+export const app: Screen<State> = {
+  start: () => ({ at: 1, isPhone: false }),
+  follow: (set) => {
+    const narrow = matchMedia("(max-width: 700px)");
+    const tell = (): void => {
+      const asked = Number(/^#page-(\d+)$/.exec(location.hash)?.[1]);
+      const at = asked >= 1 && asked <= PAGES ? asked : 1;
+      set(() => ({ at, isPhone: narrow.matches }));
+    };
+    tell();
+    addEventListener("hashchange", tell);
+    narrow.addEventListener("change", tell);
+    return () => {
+      removeEventListener("hashchange", tell);
+      narrow.removeEventListener("change", tell);
+    };
+  },
+  show: ({ at, isPhone }) =>
+    isPhone ? fill(Drawing, "Boats phone", phoneOf(at)) : fill(Drawing, "Boats", deskOf(at)),
+};
+```
+
+- **`pagesAround` keeps the first page, the last page, and the neighbours of `at`** (`1 … 3 4 5 … 20` on page 4), and `is: "gap"` shows `Gap: text("…")` wherever numbers were skipped (`aria-hidden` automatically beside the link).
+- **`.wide(56)` and `.wide(72)` keep every link easy to hit with a finger** and wide enough for two-digit numbers even when letters are twice as large.
+- **A phone gets its own `"Boats phone"` screen** sharing `same("Boats.List")` and showing `Where: text("4 of 20").example.rest` between `Before` and `After`, and `show` picks between the two screens on `isPhone`. When pagination sits inside a single screen that already fits both widths, give `Nav` two `.states({ desk: { … }, phone: { … } })` and pass `Nav: isPhone ? "phone" : "desk"` instead.
+- **`on: id === at` marks the current page** (`aria-current="page"`), and `.disabled` on `Before` and `After` turns them into disabled links (`aria-disabled="true"`) whenever `to` is `""` at the ends. When your page also has another box named `Step`, give one of them another name or fill `"Nav.Step"` by its path.
+
+## Show more
+
+Take it for a log or feed where somebody reads from the start and asks for another slice when they reach the end. When the whole list comes at once, take [A list from a server](#a-list-from-a-server). The part is `Log.List`.
+
+`drawing.ts`:
+
+```ts
+import { button, column, drawing, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Log: screen.wide(390).high(844)({
+    Heading: title("Harbour log"),
+    List: column.rest.scrolls({
+      Entry: text("08:15 · North gate opened").example.many,
+      Wrong: text("More couldn't come. Try again.").onlyIn("wrong"),
+      More: button("Show more").onlyIn("more"),
+    }),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { each, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
+import { server } from "../server";
+import Drawing from "./drawing";
+
+const BATCH = 2;
+interface State {
+  readonly entries: readonly string[];
+  readonly hasMore: boolean;
+  readonly isAsking: boolean;
+  readonly isWrong: boolean;
+}
+
+const EntryRow = (entry: string): string => entry;
+
+function moreOf(now: State, set: Setter<State>): Fill<typeof Drawing, "Log"> {
+  const { entries, hasMore, isAsking, isWrong } = now;
+  const load = async (): Promise<void> => {
+    set(() => ({ isAsking: true, isWrong: false }));
+    try {
+      const next = await server.more(entries.length);
+      set((before) => ({
+        entries: [...before.entries, ...next],
+        hasMore: next.length === BATCH,
+        isAsking: false,
+      }));
+    } catch {
+      set(() => ({ isAsking: false, isWrong: true }));
+    }
+  };
+  return {
+    List: [...(hasMore ? ["more" as const] : []), ...(isWrong ? ["wrong" as const] : [])],
+    Entry: { ...each(entries, EntryRow), says: "Harbour log" },
+    More: isAsking ? { says: "One moment…", onPress: null } : load,
+  };
+}
+
+export const app: Screen<State> = {
+  start: () => ({
+    entries: ["08:15 · North gate opened", "09:40 · Nordlys tied up"],
+    hasMore: true,
+    isAsking: false,
+    isWrong: false,
+  }),
+  show: (now, set) => fill(Drawing, "Log", moreOf(now, set)),
+};
+```
+
+- **Existing entries keep their IDs when `[...before.entries, ...next]` appends new ones,** so the scroll position stays right where the reader was.
+- **While the server answers,** `More` says `"One moment…"` with `onPress: null`, and once fewer than `BATCH` entries come back, `"more"` leaves `List` so the button disappears.
+- **When the slice fails,** `Wrong` appears right above `"Show more"` so the reader can press again without losing the entries already on screen.
+
+## Folders
+
+Take it for things nested inside things—groups, folders, topics and files—where somebody unfolds only the branch they want. For a flat list of disclosures, take [Questions and answers](#questions-and-answers). The part is `Files.Tree`.
+
+`drawing.ts`:
+
+```ts
+import { button, column, drawing, link, screen, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Files: screen.wide(390).high(844)({
+    Heading: title("Files"),
+    Tree: column.rest.scrolls({
+      Group: column.many({
+        "Open group": button("Harbour").example.at("left").to("Folder", "unfolds"),
+        Folder: column.many.onlyIn("open")({
+          "Open folder": button("North pier").example.at("left").to("Topic", "unfolds"),
+          Topic: column.many.onlyIn("open")({
+            "Open topic": button("Nordlys").example.at("left").to("File", "unfolds"),
+            File: link("Deck plan").example.many.onlyIn("open"),
+          }),
+        }),
+      }),
+    }),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { each, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+interface FileItem {
+  readonly id: string;
+  readonly name: string;
+}
+interface Topic {
+  readonly id: string;
+  readonly name: string;
+  readonly files: readonly FileItem[];
+}
+interface Folder {
+  readonly id: string;
+  readonly name: string;
+  readonly topics: readonly Topic[];
+}
+interface Group {
+  readonly id: string;
+  readonly name: string;
+  readonly folders: readonly Folder[];
+}
+interface Shared {
+  readonly open: ReadonlySet<string>;
+  readonly toggle: (id: string) => void;
+}
+interface State {
+  readonly open: ReadonlySet<string>;
+}
+
+const GROUPS: readonly Group[] = [
+  {
+    id: "harbour",
+    name: "Harbour",
+    folders: [
+      {
+        id: "north",
+        name: "North pier",
+        topics: [
+          {
+            id: "nordlys",
+            name: "Nordlys",
+            files: [
+              { id: "deck", name: "Deck plan" },
+              { id: "log", name: "Crew log" },
+            ],
+          },
+          { id: "tern", name: "Tern", files: [{ id: "rig", name: "Sail plan" }] },
+        ],
+      },
+      {
+        id: "south",
+        name: "South pier",
+        topics: [{ id: "gull", name: "Gull", files: [{ id: "berth", name: "Berth note" }] }],
+      },
+    ],
+  },
+  {
+    id: "yard",
+    name: "Boat yard",
+    folders: [
+      {
+        id: "shed",
+        name: "Dry shed",
+        topics: [{ id: "spars", name: "Spars", files: [{ id: "mast", name: "Mast list" }] }],
+      },
+    ],
+  },
+];
+
+const FileRow = ({ id, name }: FileItem): Fill<typeof Drawing, "File"> => ({
+  to: `#${id}`,
+  says: name,
+});
+const TopicRow = ({ id, name, files }: Topic, shared: Shared): Fill<typeof Drawing, "Topic"> => ({
+  is: shared.open.has(id) ? "open" : null,
+  "Open topic": { says: name, onPress: () => shared.toggle(id) },
+  File: { ...each(files, FileRow, shared), says: name },
+});
+const FolderRow = (
+  { id, name, topics }: Folder,
+  shared: Shared,
+): Fill<typeof Drawing, "Folder"> => ({
+  is: shared.open.has(id) ? "open" : null,
+  "Open folder": { says: name, onPress: () => shared.toggle(id) },
+  Topic: { ...each(topics, TopicRow, shared), says: name },
+});
+const GroupRow = ({ id, name, folders }: Group, shared: Shared): Fill<typeof Drawing, "Group"> => ({
+  is: shared.open.has(id) ? "open" : null,
+  "Open group": { says: name, onPress: () => shared.toggle(id) },
+  Folder: { ...each(folders, FolderRow, shared), says: name },
+});
+
+export const app: Screen<State> = {
+  start: () => ({ open: new Set() }),
+  show: ({ open }, set) => {
+    const toggle = (id: string): void =>
+      set((now) => {
+        const next = new Set(now.open);
+        if (next.has(id)) {
+          next.delete(id);
+        } else {
+          next.add(id);
+        }
+        return { open: next };
+      });
+    return fill(Drawing, "Files", {
+      Group: { ...each(GROUPS, GroupRow, { open, toggle }), says: "Files" },
+    });
+  },
+};
+```
+
+- **Each level is a `.many` box whose button points `.to("<Child>", "unfolds")` at the `.many.onlyIn("open")` list inside it,** with no extra wrapper columns in between. Every button gets `aria-expanded` and `aria-controls` for its own branch automatically.
+- **One `{ open, toggle }` object goes as the third argument to `each()` at all three levels,** so no row function closes over changing state from outside.
+- **Folding an outer group hides its whole subtree** while keeping `open` in `State`, so unfolding `"Harbour"` again restores whichever inner folders were open.
+
+## The lower bar of a phone
+
+Take it when a phone app has three or four top-level places that somebody switches between with a thumb. For more places, or for a page that runs on a desk as well, take [The frame of an app](#the-frame-of-an-app). The part is `Harbour.Nav`.
+
+`drawing.ts`:
+
+```ts
+import { column, drawing, link, row, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Harbour: screen.wide(390).high(844)({
+    Main: column.rest.scrolls({
+      Heading: title("Pier").example,
+      Words: text("Ten boats are tied up tonight.").example,
+    }),
+    Nav: row({
+      Pier: link("Pier").rest,
+      Log: link("Log").rest,
+      Map: link("Map").rest,
+    }),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { type Fill, fill, type Link } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+const PLACES = ["Pier", "Log", "Map"] as const;
+type Place = (typeof PLACES)[number];
+const WORDS: Readonly<Record<Place, string>> = {
+  Pier: "Ten boats are tied up tonight.",
+  Log: "North gate opened at eight.",
+  Map: "Two free berths by the sea wall.",
+};
+interface State {
+  readonly at: Place;
+}
+
+const linkTo = (place: Place, at: Place): Link => ({ to: `#${place}`, on: place === at });
+const barOf = ({ at }: State): Fill<typeof Drawing, "Harbour"> => ({
+  Heading: at,
+  Words: WORDS[at],
+  Pier: linkTo("Pier", at),
+  Log: linkTo("Log", at),
+  Map: linkTo("Map", at),
+});
+
+export const app: Screen<State> = {
+  start: () => ({ at: "Pier" }),
+  follow: (set) => {
+    const tell = (): void => {
+      const at = PLACES.find((place) => location.hash === `#${place}`) ?? "Pier";
+      set(() => ({ at }));
+    };
+    tell();
+    addEventListener("hashchange", tell);
+    return () => removeEventListener("hashchange", tell);
+  },
+  show: (now) => fill(Drawing, "Harbour", barOf(now)),
+};
+```
+
+- **`Main` takes `.rest.scrolls` above `Nav`,** so `Nav` stays pinned at the lower edge of the screen while the content above it scrolls.
+- **Keep the link words short (three or four letters each)** so `.rest` gives each link room for a thumb and fits side by side on a `390`-wide phone even with letters twice as large.
+- **`Nav` becomes a `<nav>` landmark** and `on: place === at` marks the current place with `aria-current="page"`.
+
+## What happened when
+
+Take it for a history of events in time order, with when each happened beside what it was. The part is `History.Log`.
+
+`drawing.ts`:
+
+```ts
+import { button, column, drawing, row, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  History: screen.wide(390).high(844)({
+    Head: row({
+      Heading: title("North pier").rest,
+      Add: button("Gate closed"),
+    }),
+    Log: column.rest.scrolls({
+      Event: row.many({
+        When: text("14:20").example.at("top"),
+        What: column.rest({
+          Title: title("Nordlys tied up").example,
+          About: text("Berth 4, two nights.").example,
+        }),
+      }),
+    }),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { each, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+interface Event {
+  readonly id: number;
+  readonly when: string;
+  readonly title: string;
+  readonly about: string;
+}
+interface State {
+  readonly events: readonly Event[];
+  readonly isClosed: boolean;
+}
+
+const CLOSING: Event = {
+  id: 3,
+  when: "18:00",
+  title: "Gate closed",
+  about: "Night watch on duty.",
+};
+
+const EventRow = ({ when, title, about }: Event): Fill<typeof Drawing, "History.Log.Event"> => ({
+  When: when,
+  Title: title,
+  About: about,
+});
+
+export const app: Screen<State> = {
+  start: () => ({
+    events: [
+      { id: 2, when: "14:20", title: "Nordlys tied up", about: "Berth 4, two nights." },
+      { id: 1, when: "08:15", title: "North gate opened", about: "Day watch on duty." },
+    ],
+    isClosed: false,
+  }),
+  show: ({ events, isClosed }, set) =>
+    fill(Drawing, "History", {
+      Add: isClosed
+        ? null
+        : () => set((now) => ({ events: [CLOSING, ...now.events], isClosed: true })),
+      Event: { ...each(events, EventRow), says: "What happened" },
+    }),
+};
+```
+
+- **`When` sits `.at("top")` with its natural width** rather than a fixed pixel width, so `"14:20"` never clips when letters are twice as large, and `What` takes `.rest` beside it.
+- **Each `Event` has a `title` inside `What`,** so screen reader heading navigation steps cleanly from event to event while the list itself is called `"What happened"`.
+
+## Lines of code
+
+Take it for a command or snippet that must keep its spacing on one line per command, scroll to the side on a narrow screen, and copy cleanly. For a single link or token, take [Copy](#copy). The part is `Guide.Sample`.
+
+`drawing.ts`:
+
+```ts
+import { button, column, drawing, row, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Guide: screen.wide(390).high(844)({
+    Heading: title("Start it"),
+    Intro: text("Install the package and start the page."),
+    Sample: column({
+      Bar: row({
+        File: text("Terminal").example.rest,
+        Copy: button("Copy").at("right middle"),
+      }),
+      Lines: row.scrolls({
+        Line: text("npm install @fitzzero/quickdraw-ui esbuild").example,
+      }),
+    }),
+    Next: text("It opens the page in your browser."),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { code, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+const SNIPPET = [
+  "npm install --save-dev @fitzzero/quickdraw-ui esbuild typescript",
+  "npx --no-install quickdraw-ui dev --open",
+].join("\n");
+
+interface State {
+  readonly isCopied: boolean;
+}
+
+function sampleOf(
+  { isCopied }: State,
+  set: Setter<State>,
+): Pick<Fill<typeof Drawing, "Guide">, "File" | "Copy" | "Line"> {
+  return {
+    File: "Terminal",
+    Copy: {
+      says: isCopied ? "Copied" : "Copy",
+      onPress: () => {
+        void navigator.clipboard?.writeText(SNIPPET).then(
+          () => set(() => ({ isCopied: true })),
+          () => undefined,
+        );
+      },
+      ...(isCopied && { onRead: () => set(() => ({ isCopied: false })) }),
+    },
+    Line: code(SNIPPET),
+  };
+}
+
+export const app: Screen<State> = {
+  start: () => ({ isCopied: false }),
+  show: (now, set) => fill(Drawing, "Guide", sampleOf(now, set)),
+};
+```
+
+- **`Lines: row.scrolls` lets long commands scroll horizontally inside `Sample`** while the page around it stays as wide as a phone screen, and `code(SNIPPET)` sets the snippet in a monospace font with preserved spacing.
+- **`Copy` uses `onRead` just like [Copy](#copy),** announcing `"Copied"` once and returning to `"Copy"` after reading time without a timer in your code.
+
+## Photos
+
+Take it for an album of thumbnails where pressing one opens it larger in a dialog with buttons for the previous and next photo. The part is `Album.Grid` and `Album.Viewer`.
+
+`drawing.ts`:
+
+```ts
+import {
+  button,
+  column,
+  drawing,
+  picture,
+  row,
+  screen,
+  text,
+  title,
+} from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Album: screen.wide(1280).high(800)({
+    Heading: title("Harbour photos"),
+    Grid: row.wraps.rest.scrolls({
+      Photo: column.rest.many.wide(220).to("Viewer", "opens")({
+        Shot: picture.high(140),
+        Caption: text("North pier").example,
+      }),
+    }),
+    Viewer: column.wide(300).over("Album").at("middle")({
+      Large: picture.wide(240).high(180).at("middle"),
+      About: title("North pier").example,
+      Turn: row({
+        Before: button("‹").onlyIn("before"),
+        Where: text("1 of 4").example.rest,
+        After: button("›").onlyIn("after"),
+        Close: button("Close").to("Viewer", "closes"),
+      }),
+    }),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { each, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+interface Photo {
+  readonly id: number;
+  readonly caption: string;
+  readonly isLast: boolean;
+}
+interface State {
+  readonly photos: readonly Photo[];
+  readonly open: number | null;
+}
+
+function showPhoto(set: Setter<State>, id: number): void {
+  set(({ photos }) => {
+    const was = photos.find(({ isLast }) => isLast)?.id ?? null;
+    return {
+      open: id,
+      ...(was === id ? {} : { photos: photos.map((one) => ({ ...one, isLast: one.id === id })) }),
+    };
+  });
+}
+
+const PhotoRow = ({ id, caption, isLast }: Photo, set: Setter<State>) => ({
+  Shot: { src: null, letter: caption },
+  Caption: caption,
+  on: isLast,
+  onPress: () => showPhoto(set, id),
+});
+
+function viewerOf(
+  { photos, open }: State,
+  set: Setter<State>,
+): Fill<typeof Drawing, "Album.Viewer"> | null {
+  const at = photos.findIndex(({ id }) => id === open);
+  const photo = photos[at];
+  if (!photo) {
+    return null;
+  }
+  const before = photos[at - 1];
+  const after = photos[at + 1];
+  const close = (): void => set(() => ({ open: null }));
+  return {
+    Turn: [...(before ? ["before" as const] : []), ...(after ? ["after" as const] : [])],
+    Large: { src: null, says: photo.caption },
+    About: photo.caption,
+    Before: { onPress: before ? () => showPhoto(set, before.id) : null, called: "Previous photo" },
+    Where: `${at + 1} of ${photos.length}`,
+    After: { onPress: after ? () => showPhoto(set, after.id) : null, called: "Next photo" },
+    Close: close,
+    onClose: close,
+  };
+}
+
+export const app: Screen<State> = {
+  start: () => ({
+    photos: [
+      { id: 1, caption: "North pier", isLast: false },
+      { id: 2, caption: "Fuel dock", isLast: false },
+      { id: 3, caption: "Sea wall", isLast: false },
+      { id: 4, caption: "Dry shed", isLast: false },
+    ],
+    open: null,
+  }),
+  show: (now, set) =>
+    fill(Drawing, "Album", {
+      Photo: { ...each(now.photos, PhotoRow, set), says: "Harbour photos" },
+      Viewer: viewerOf(now, set),
+    }),
+};
+```
+
+- **`Large` is `240 x 180`**—within the `256`-pixel cap above which `picture` shows a placeholder letter instead of downloading a large image into memory.
+- **`Turn` includes `"before"` only after the first photo and `"after"` only before the last,** so the first photo has no `‹` and the last has no `›`.
+- **`on: isLast` marks the photo seen last in the grid (`aria-current="true"`).** Closing the dialog returns the keyboard focus to the photo that opened it today.
+
+## Small words
+
+Take it for filter buttons, removable chips that show what is active, and small read-only tags on each item in a list. When somebody picks chips inside a form field, take `choice.takes("search").several` in [Forms](forms.md#every-input). The part is `Boats.Filters`, `Boats.Chosen` and `Boats.List`.
+
+`drawing.ts`:
+
+```ts
+import { button, column, drawing, row, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Boats: screen.wide(390).high(844)({
+    Heading: title("Boats"),
+    Filters: row.wraps({
+      All: button("All"),
+      Kind: button("Sails").example.many,
+    }),
+    Chosen: row.wraps.onlyIn("chosen")({
+      Picked: button("Boats ✕").example.many,
+    }),
+    List: column.rest.scrolls({
+      Boat: column.many({
+        Name: title("Nordlys").example,
+        Tags: row.wraps({
+          Tag: text("Sails").example.many,
+        }),
+      }),
+    }),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { each, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+const KINDS = ["Boats", "Sails", "Wood"] as const;
+type Kind = (typeof KINDS)[number];
+interface Boat {
+  readonly id: string;
+  readonly name: string;
+  readonly tags: readonly Kind[];
+}
+const BOATS: readonly Boat[] = [
+  { id: "nordlys", name: "Nordlys", tags: ["Boats", "Sails", "Wood"] },
+  { id: "tern", name: "Tern", tags: ["Boats", "Sails"] },
+  { id: "dory", name: "Dory", tags: ["Wood"] },
+];
+
+interface Shared {
+  readonly chosen: readonly Kind[];
+  readonly toggle: (kind: Kind) => void;
+}
+interface State {
+  readonly chosen: readonly Kind[];
+}
+
+const TagItem = (tag: Kind): string => tag;
+const BoatRow = ({ name, tags }: Boat): Fill<typeof Drawing, "Boats.List.Boat"> => ({
+  Name: name,
+  Tag: { ...each(tags, TagItem), says: "Tags" },
+});
+const KindRow = (
+  kind: Kind,
+  { chosen, toggle }: Shared,
+): Fill<typeof Drawing, "Boats.Filters.Kind"> => ({
+  says: kind,
+  on: chosen.includes(kind),
+  onPress: () => toggle(kind),
+});
+const PickedRow = (
+  kind: Kind,
+  set: Setter<State>,
+): Fill<typeof Drawing, "Boats.Chosen.Picked"> => ({
+  says: `${kind} ✕`,
+  called: `Take away ${kind} ✕`,
+  onPress: () => set(({ chosen }) => ({ chosen: chosen.filter((one) => one !== kind) })),
+});
+
+function wordsOf({ chosen }: State, set: Setter<State>): Fill<typeof Drawing, "Boats"> {
+  const toggle = (kind: Kind): void =>
+    set((now) => ({
+      chosen: now.chosen.includes(kind)
+        ? now.chosen.filter((one) => one !== kind)
+        : [...now.chosen, kind],
+    }));
+  const shown = BOATS.filter(({ tags }) => chosen.every((kind) => tags.includes(kind)));
+  return {
+    is: chosen.length > 0 ? "chosen" : null,
+    All: { on: chosen.length === 0, onPress: () => set(() => ({ chosen: [] })) },
+    Kind: { ...each(KINDS, KindRow, { chosen, toggle }), says: "Kinds" },
+    Picked: { ...each(chosen, PickedRow, set), says: "Chosen" },
+    Boat: { ...each(shown, BoatRow), says: "Boats" },
+  };
+}
+
+export const app: Screen<State> = {
+  start: () => ({ chosen: ["Boats"] }),
+  show: (now, set) => fill(Drawing, "Boats", wordsOf(now, set)),
+};
+```
+
+- **`Filters`, `Chosen` and `Tags` all use `row.wraps`,** so chips wrap onto the next line instead of overflowing a phone screen.
+- **Each active filter in `Filters` sets `on: true` (`aria-pressed="true"`),** and `Chosen` is `onlyIn("chosen")` so the row disappears as soon as `"All"` or the last `✕` chip clears the filter.
+- **Each removable chip shows `"Boats ✕"` and passes `called: "Take away Boats ✕"`,** keeping everything on screen inside the spoken name so `watch`, screen readers and voice control agree.
+
+## Faces in a row
+
+Take it to show who is in a group or on duty in one compact line, with a count when more people are there than fit. For a full roster with names and actions, take [A list from a server](#a-list-from-a-server). The part is `Crew.Who`.
+
+`drawing.ts`:
+
+```ts
+import { button, drawing, picture, row, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Crew: screen.wide(390).high(844)({
+    Heading: title("Watch tonight"),
+    Who: row({
+      Face: picture.many.wide(36).high(36),
+      More: text("and 3 more").example.at("left middle").onlyIn("more"),
+    }),
+    Join: button("Join watch").at("left"),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { each, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+const SHOWN = 4;
+const ME = "Mia Bell";
+interface State {
+  readonly people: readonly string[];
+}
+
+const FaceItem = (name: string): Fill<typeof Drawing, "Crew.Who.Face"> => ({
+  src: null,
+  says: name,
+});
+
+function facesOf({ people }: State, set: Setter<State>): Fill<typeof Drawing, "Crew"> {
+  const rest = people.length - SHOWN;
+  const isJoined = people.includes(ME);
+  return {
+    Who: rest > 0 ? "more" : null,
+    Face: { ...each(people.slice(0, SHOWN), FaceItem), says: "People" },
+    More: rest > 0 ? `and ${rest} more` : "",
+    Join: {
+      says: isJoined ? "Leave watch" : "Join watch",
+      on: isJoined,
+      onPress: () =>
+        set((now) => ({
+          people: now.people.includes(ME)
+            ? now.people.filter((one) => one !== ME)
+            : [ME, ...now.people],
+        })),
+    },
+  };
+}
+
+export const app: Screen<State> = {
+  start: () => ({
+    people: ["Ada Moss", "Ben Hale", "Cleo Finn", "Dan Reed", "Ella Ward", "Finn Cole"],
+  }),
+  show: (now, set) => fill(Drawing, "Crew", facesOf(now, set)),
+};
+```
+
+- **Each `Face` passes `{ src: null, says: name }` (add `src: person.photo` when there is one),** so the screen shows each person's initial and a screen reader hears their full name rather than four single letters.
+- **`More` is `onlyIn("more")`** and appears only when more than `SHOWN` people are present.
+
+## A number with its change
+
+Take it for key numbers at the top of a dashboard, each with how much it moved against yesterday or last week. When the shape over the whole day matters, take [a chart](charts.md) with `isSmall: true`. The part is `Today.Tiles`.
+
+`drawing.ts`:
+
+```ts
+import {
+  button,
+  column,
+  drawing,
+  picture,
+  row,
+  screen,
+  text,
+  title,
+} from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Today: screen.wide(390).high(844)({
+    Head: row({
+      Heading: title("Today").rest,
+      Compare: button("A week ago"),
+    }),
+    Tiles: column.many({
+      Label: text("Boats in port").example,
+      Amount: title("42").example,
+      Delta: row({
+        Dot: picture.wide(12).high(12).at("left middle"),
+        Words: text("6 more than yesterday").example,
+      }),
+    }),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { sign, type ChartWhole } from "@fitzzero/quickdraw-ui/chart";
+import { each, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+type Period = "yesterday" | "week";
+interface Metric {
+  readonly id: string;
+  readonly label: string;
+  readonly now: number;
+  readonly yesterday: number;
+  readonly week: number;
+}
+const METRICS: readonly Metric[] = [
+  { id: "boats", label: "Boats in port", now: 42, yesterday: 36, week: 45 },
+  { id: "free", label: "Free berths", now: 8, yesterday: 8, week: 5 },
+  { id: "arrivals", label: "New today", now: 7, yesterday: 10, week: 7 },
+];
+const WHOLE: ChartWhole = {
+  most: 1,
+  depth: "days",
+  parts: [
+    { id: "more", value: 1 },
+    { id: "same", value: 1 },
+    { id: "less", value: 1 },
+  ],
+};
+interface State {
+  readonly against: Period;
+}
+
+function changeWords(diff: number, against: Period): string {
+  const when = against === "week" ? "a week ago" : "yesterday";
+  if (diff === 0) {
+    return `Same as ${when}`;
+  }
+  return `${Math.abs(diff)} ${diff > 0 ? "more" : "less"} than ${when}`;
+}
+const TileRow = (metric: Metric, against: Period): Fill<typeof Drawing, "Today.Tiles"> => {
+  const diff = metric.now - metric[against];
+  const only = diff > 0 ? "more" : diff < 0 ? "less" : "same";
+  return {
+    Label: metric.label,
+    Amount: `${metric.now}`,
+    Dot: sign({ ...WHOLE, only }),
+    Words: changeWords(diff, against),
+  };
+};
+
+export const app: Screen<State> = {
+  start: () => ({ against: "yesterday" }),
+  show: ({ against }, set) => {
+    const isWeek = against === "week";
+    return fill(Drawing, "Today", {
+      Compare: {
+        on: isWeek,
+        onPress: () => set(() => ({ against: isWeek ? "yesterday" : "week" })),
+      },
+      Tiles: { ...each(METRICS, TileRow, against), says: "Today" },
+    });
+  },
+};
+```
+
+- **`sign({ ...WHOLE, only })` from `@fitzzero/quickdraw-ui/chart` draws the colored dot from the look's own chart palette** and carries `says: ""`, so screen readers skip the dot and read `Words` (`"6 more than yesterday"`, `"Same as yesterday"`) once.
+- **`Compare` toggles `on: isWeek` (`aria-pressed`)** so everybody sees and hears which comparison period is active.
+
+## Find anything
+
+Take it when an app has many places or records and a button should open a search box that jumps straight to one with a few letters. The part is `Harbour.Jump`.
+
+`drawing.ts`:
+
+```ts
+import {
+  button,
+  choice,
+  column,
+  drawing,
+  row,
+  screen,
+  text,
+  title,
+} from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Harbour: screen.wide(390).high(844)({
+    Bar: row({
+      Heading: title("Harbour").rest,
+      Open: button("Find").to("Jump", "opens"),
+    }),
+    Main: column.rest({
+      Place: title("North pier").example,
+      About: text("Ten boats, two free berths.").example,
+    }),
+    Jump: column.wide(320).over("Harbour").at("middle")({
+      Ask: title("Go to"),
+      Where: choice("Type a place").takes("search"),
+      Cancel: button("Cancel").at("right").to("Jump", "closes"),
+    }),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+const PLACES = [
+  { id: "north", says: "North pier", about: "Ten boats, two free berths." },
+  { id: "south", says: "South pier", about: "Six boats by the fuel dock." },
+  { id: "fuel", says: "Fuel dock", about: "Open until six this evening." },
+  { id: "office", says: "Harbour office", about: "Charts, maps and tide tables." },
+  { id: "lamp", says: "Sea wall lamp", about: "Lit from dusk until dawn." },
+] as const;
+type PlaceId = (typeof PLACES)[number]["id"];
+
+interface State {
+  readonly at: PlaceId;
+  readonly isOpen: boolean;
+}
+
+function jumpOf(
+  { isOpen }: State,
+  set: Setter<State>,
+): Fill<typeof Drawing, "Harbour.Jump"> | null {
+  if (!isOpen) {
+    return null;
+  }
+  const close = (): void => set(() => ({ isOpen: false }));
+  return {
+    Where: {
+      value: null,
+      options: PLACES,
+      onChoose: (id: PlaceId) => set(() => ({ at: id, isOpen: false })),
+    },
+    Cancel: close,
+    onClose: close,
+  };
+}
+
+export const app: Screen<State> = {
+  start: () => ({ at: "north", isOpen: false }),
+  show: (now, set) => {
+    const place = PLACES.find(({ id }) => id === now.at) ?? PLACES[0];
+    return fill(Drawing, "Harbour", {
+      Open: () => set(() => ({ isOpen: true })),
+      Place: place.says,
+      About: place.about,
+      Jump: jumpOf(now, set),
+    });
+  },
+};
+```
+
+- **Opening `Jump` puts the keyboard focus straight into `Where: choice("Type a place").takes("search")`:** typing filters `PLACES`, `ArrowDown` / `ArrowUp` walk the matches, and `Enter` picks the highlighted match and closes `Jump`.
+- **`Escape` closes the open match list on the first press and the `Jump` dialog on the second,** returning focus to `"Find"` without a single key handler in your code.
+- **When a server filters thousands of items,** pass `onSearch: (text, signal) => ...` and `options: undefined` while the first answer is on its way ([Forms](forms.md#states-of-an-input)).
+
+## A chat
+
+A whole chat page—messages that open at the newest one, older messages loading above without jumping what somebody reads, a draft field that grows up to five lines, messages sent at once while the server confirms them, and **bold**, links and `code` in what people write—runs at [https://fitzzero.github.io/quickdraw-ui/talk/](https://fitzzero.github.io/quickdraw-ui/talk/) (and at http://localhost:3061/talk/ with `bun run dev`).
+
+Take its drawing and screen from [`demo/talk/drawing.ts`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/talk/drawing.ts) and [`demo/talk/screen.ts`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/talk/screen.ts):
+
+- **`Messages: column.rest.scrollsFromTheEnd`** begins at the bottom, follows new messages while the reader is at the end, and holds their place when they scroll up or load `Older`.
+- **`Draft: field("Write a message").rest.linesUpTo(5)`** grows with what somebody types and sends on `Enter`.
+- **`marked(says)` from `@fitzzero/quickdraw-ui/marks`** turns what people type into formatted text safely, without raw HTML.
+
 ## A server to begin with
 
-It knows three people, and takes a second for each answer. So one sees everything that a real one can do to a page. `server.ts`, beside the folders of the parts:
+It knows three people and five lines of a harbour log, and takes a second for each answer. So one sees everything that a real one can do to a page. `server.ts`, beside the folders of the parts:
 
 ```ts
 // Stands in for your server. Each answer takes a second, or as many milliseconds as `?after=300` says. With `?no` it says no the
@@ -1344,6 +2776,13 @@ const PEOPLE: readonly Person[] = [
   { id: "ben", name: "Ben Hale", wrote: "Wrote yesterday" },
   { id: "cleo", name: "Cleo Finn", wrote: "Never wrote" },
 ];
+const LOG: readonly string[] = [
+  "08:15 · North gate opened",
+  "09:40 · Nordlys tied up",
+  "11:05 · Fuel dock opened",
+  "13:20 · Low tide",
+  "15:10 · Buoy lamp checked",
+];
 
 let isDown: boolean | undefined;
 function answer<T>(gives: T): Promise<T> {
@@ -1357,44 +2796,64 @@ function answer<T>(gives: T): Promise<T> {
 export const server = {
   people: (): Promise<readonly Person[]> => answer(PEOPLE),
   delete: (id: string): Promise<string> => answer(id),
+  more: (from: number): Promise<readonly string[]> => answer(LOG.slice(from, from + 2)),
 };
 ```
 
 ## If you know another library
 
-The names on the left are those of Material UI, MUI X, Joy UI and Base UI. What isn't in this table has no part yet.
+The names on the left are those of Material UI, MUI X, Joy UI and Base UI.
 
-| There                                                              | Here                                                                                                                                                |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AppBar`, `Toolbar`                                                | [The head of a page](#the-head-of-a-page), and `Header` in [the frame](#the-frame-of-an-app)                                                        |
-| `Drawer`                                                           | [The frame of an app](#the-frame-of-an-app)                                                                                                         |
-| `Dialog`, `AlertDialog`, `Modal`, `ModalDialog`, `Backdrop`        | [A question](#a-question) and [Something new](#something-new)                                                                                       |
-| `Menu`, `MenuItem`, `Dropdown`                                     | [A menu](#a-menu)                                                                                                                                   |
-| `Tabs`, `TabList`, `Tab`, `TabPanel`                               | [Tabs](#tabs): buttons in one box whose arrows show different states of another                                                                     |
-| `Collapse`                                                         | [Something that folds](#something-that-folds): a button whose arrow says `"unfolds"`                                                                |
-| `Accordion`, `AccordionSummary`, `AccordionDetails`                | [Questions and answers](#questions-and-answers): the same in a `.many` list                                                                         |
-| `Popover`, `Popper`                                                | The same as a menu, with anything in it: `column.over("Page").below("More")`                                                                        |
-| `Snackbar`, `Toast`                                                | [A note](#a-note), and [Copy](#copy) for a button that says "Copied" for a moment                                                                   |
-| `Alert`                                                            | The message in [The head of a page](#the-head-of-a-page)                                                                                            |
-| `IconButton`, `Fab`, `Badge`                                       | [Buttons with a sign](#buttons-with-a-sign)                                                                                                         |
-| `SpeedDial`                                                        | A button that floats, and [a menu](#a-menu) `.above` it                                                                                             |
-| `loading` of a `Button`                                            | It says "One moment…", and `null` turns it off: [A question](#a-question)                                                                           |
-| `List`, `ListItem`, `Avatar`                                       | [A list from a server](#a-list-from-a-server)                                                                                                       |
-| `Table`, `DataGrid`                                                | [A table](drawing.md#tables). No hand can pull a column wider, and a cell only turns into a field when code says so                                 |
-| `Switch`                                                           | `toggle`, as in [Settings](#settings)                                                                                                               |
-| `Select`, `NativeSelect`                                           | `choice`: [Choosing](drawing.md#choosing). It opens the list of the device, always for exactly one, and nobody can search in that                   |
-| `Slider`                                                           | `slider`: [Sliders](drawing.md#sliders). It lies, and has a single knob, so from one number to another takes two of them                            |
-| `DatePicker`, `TimePicker`, `DigitalClock`                         | A field that takes [a day or a time](drawing.md#a-day-a-time-and-a-color). It opens the calendar or the clock of the device                         |
-| `DateTimePicker`, `DateRangePicker`                                | Two of these fields beside each other                                                                                                               |
-| `VisuallyHiddenInput` in a `Button`                                | A field that takes [files or a picture](drawing.md#files-and-pictures). One can also drop them there                                                |
-| `Button`, `Link`, `Typography`                                     | `button`, `link`, and `title` or `text`: [What a box is](drawing.md#what-a-box-is)                                                                  |
-| `Box`, `Stack`, `Grid`, `Container`                                | `row`, `column` and `.rest`: [How large it is](drawing.md#how-large-it-is)                                                                          |
-| `Paper`, `Sheet`                                                   | A box, and [its look](looks.md#what-it-says-about-a-box)                                                                                            |
-| `AspectRatio`, `CardMedia`                                         | `picture`: it always fills its box                                                                                                                  |
-| `Gauge`, `SparkLineChart`, `LineChart`                             | [Charts](charts.md)                                                                                                                                 |
-| `Portal`, `FocusTrap`, `ClickAwayListener`, `NoSsr`, `CssBaseline` | Nobody needs them. The page does all of that by itself                                                                                              |
-| `useMediaQuery`                                                    | A page for a phone is drawn beside the one for a desk, and code shows the one that fits: [The frame of an app](#the-frame-of-an-app)                |
-| `Divider`, `Separator`                                             | We don't want one. A line says nothing, so it's a matter of [the look](looks.md#what-it-says-about-a-box): an `edge`, or a `shadow` that isn't soft |
-| `Menubar`, `NavigationMenu`                                        | We don't want one. Buttons in a row, each with [its menu](#a-menu), do the same                                                                     |
-| `PreviewCard`                                                      | We don't want one. No finger and no key gets there, so let a press open something at the name                                                       |
-| `Masonry`                                                          | We don't want one. Nobody knows in which order to read it                                                                                           |
+| There                                                              | Here                                                                                                                                                                                   |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AppBar`, `Toolbar`                                                | [The head of a page](#the-head-of-a-page), and `Header` in [the frame](#the-frame-of-an-app)                                                                                           |
+| `Drawer`, `SwipeableDrawer`                                        | [The frame of an app](#the-frame-of-an-app). A finger doesn't pull it open or shut yet                                                                                                 |
+| `BottomNavigation`                                                 | [The lower bar of a phone](#the-lower-bar-of-a-phone)                                                                                                                                  |
+| `Breadcrumbs`                                                      | [Where one is](#where-one-is)                                                                                                                                                          |
+| `Pagination`, `TablePagination`                                    | [The pages of a list](#the-pages-of-a-list), or [Show more](#show-more)                                                                                                                |
+| `Stepper`, `MobileStepper`                                         | [Step by step](#step-by-step)                                                                                                                                                          |
+| `Tabs`, `TabList`, `Tab`, `TabPanel`                               | [Tabs](#tabs): buttons in one box whose arrows show different states of another                                                                                                        |
+| `Dialog`, `AlertDialog`, `Modal`, `ModalDialog`, `Backdrop`        | [A question](#a-question) and [Something new](#something-new)                                                                                                                          |
+| `Menu`, `MenuItem`, `Dropdown`                                     | [A menu](#a-menu)                                                                                                                                                                      |
+| `ContextMenu`                                                      | Not yet: today a menu opens at a button, not where one presses                                                                                                                         |
+| `Popover`, `Popper`                                                | The same as a menu, with anything in it: `column.over("Page").below("More")`                                                                                                           |
+| `Tooltip`                                                          | Not yet: a button with only a sign has a spoken name ([Buttons with a sign](#buttons-with-a-sign)), and shows no label at the mouse yet                                                |
+| `Snackbar`, `Toast`                                                | [A note](#a-note), and [Copy](#copy) for a button that says "Copied" for a moment                                                                                                      |
+| `Alert`, `AlertTitle`                                              | The message in [The head of a page](#the-head-of-a-page)                                                                                                                               |
+| `LinearProgress`, `CircularProgress`, `Meter`                      | `meter` and `ring` in [Charts](charts.md#the-small-forms) for a known share; while something waits, a state says "One moment, please." ([A list from a server](#a-list-from-a-server)) |
+| `loading` of a `Button`                                            | It says "One moment…", and `null` turns it off: [A question](#a-question) and [Show more](#show-more)                                                                                  |
+| `Skeleton`                                                         | Not yet: until data is there, a `"loading"` state stands in its place ([A list from a server](#a-list-from-a-server))                                                                  |
+| `IconButton`, `Fab`, `Badge`                                       | [Buttons with a sign](#buttons-with-a-sign)                                                                                                                                            |
+| `SpeedDial`                                                        | A button that floats, and [a menu](#a-menu) `.above` it                                                                                                                                |
+| `Chip`                                                             | [Small words](#small-words) on a page, and `choice.takes("search").several` in [a form](forms.md#every-input)                                                                          |
+| `List`, `ListItem`, `Avatar`                                       | [A list from a server](#a-list-from-a-server)                                                                                                                                          |
+| `AvatarGroup`                                                      | [Faces in a row](#faces-in-a-row)                                                                                                                                                      |
+| `Card`                                                             | [Cards](#cards), and [A number with its change](#a-number-with-its-change) for a number on a dashboard                                                                                 |
+| `ImageList`                                                        | [Photos](#photos)                                                                                                                                                                      |
+| `Table`, `DataGrid`                                                | [A table](drawing.md#tables). No hand can pull a column wider, and a cell only turns into a field when code says so                                                                    |
+| `Collapse`                                                         | [Something that folds](#something-that-folds): a button whose arrow says `"unfolds"`                                                                                                   |
+| `Accordion`, `AccordionSummary`, `AccordionDetails`                | [Questions and answers](#questions-and-answers): the same in a `.many` list                                                                                                            |
+| `TreeView`                                                         | [Folders](#folders): `.many` lists that unfold inside each other                                                                                                                       |
+| `Timeline`                                                         | [What happened when](#what-happened-when)                                                                                                                                              |
+| `Switch`                                                           | `toggle`, as in [Settings](#settings)                                                                                                                                                  |
+| `Select`, `NativeSelect`                                           | `choice`: [Every input](forms.md#every-input). Add `.takes("search")` to filter by typing, and `.several` to pick more than one                                                        |
+| `Autocomplete`                                                     | `choice.takes("search")` in [a form](forms.md#every-input), and [Find anything](#find-anything) inside a dialog                                                                        |
+| `Slider`                                                           | `slider`: [Sliders](drawing.md#sliders). It lies, and has a single knob, so from one number to another takes two of them                                                               |
+| `DatePicker`, `TimePicker`, `DigitalClock`                         | A field that takes [a day or a time](drawing.md#a-day-a-time-and-a-color). It opens the calendar or the clock of the device                                                            |
+| `DateTimePicker`, `DateRangePicker`                                | Two of these fields beside each other: [Forms](forms.md#every-input)                                                                                                                   |
+| `DateCalendar`                                                     | We don't want one as an input. A month open on the page is a page of its own, with a table of buttons                                                                                  |
+| `VisuallyHiddenInput` in a `Button`                                | A field that takes [files or a picture](drawing.md#files-and-pictures). One can also drop them there                                                                                   |
+| `Button`, `Link`, `Typography`                                     | `button`, `link`, and `title` or `text`: [What a box is](drawing.md#what-a-box-is), and `code` in [Lines of code](#lines-of-code)                                                      |
+| `Box`, `Stack`, `Grid`, `Container`                                | `row`, `column`, `.wraps` and `.rest`: [How large it is](drawing.md#how-large-it-is)                                                                                                   |
+| `Paper`, `Sheet`                                                   | A box, and [its look](looks.md#what-it-says-about-a-box)                                                                                                                               |
+| `AspectRatio`, `CardMedia`                                         | `picture`: it always fills its box                                                                                                                                                     |
+| `Gauge`, `SparkLineChart`, `LineChart`                             | [Charts](charts.md), and `sign` in [A number with its change](#a-number-with-its-change)                                                                                               |
+| `ScrollArea`                                                       | Not yet: `.scrolls` uses the browser's own scroll bar today                                                                                                                            |
+| `Icon`, `SvgIcon`                                                  | Not yet: use a word where there's room, or a sign such as `☰` ([Buttons with a sign](#buttons-with-a-sign))                                                                           |
+| `Fade`, `Grow`, `Slide`, `Zoom`                                    | Not yet: rows that leave a list fade and glide by themselves, and overlays appear at once today                                                                                        |
+| `Portal`, `FocusTrap`, `ClickAwayListener`, `NoSsr`, `CssBaseline` | Nobody needs them. The page does all of that by itself                                                                                                                                 |
+| `useMediaQuery`                                                    | A page for a phone is drawn beside the one for a desk, and code shows the one that fits: [The frame of an app](#the-frame-of-an-app) and [The pages of a list](#the-pages-of-a-list)   |
+| `Divider`, `Separator`                                             | We don't want one. A line says nothing, so it's a matter of [the look](looks.md#what-it-says-about-a-box): an `edge`, or a `shadow` that isn't soft                                    |
+| `Menubar`, `NavigationMenu`                                        | We don't want one. Buttons in a row, each with [its menu](#a-menu), do the same                                                                                                        |
+| `PreviewCard`                                                      | We don't want one. No finger and no key gets there, so let a press open something at the name                                                                                          |
+| `Masonry`                                                          | We don't want one. Nobody knows in which order to read it                                                                                                                              |
