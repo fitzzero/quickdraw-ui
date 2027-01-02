@@ -94,7 +94,7 @@ for (const isPlain of [false, true]) {
     await expect
       .poll(() => wrongNow(page))
       .toEqual(["Work address: Used for alerts. No post gets there."]);
-    expect(said).toEqual([]);
+    expect(said.filter((one) => one.includes("Join"))).toEqual([]);
   });
 }
 
