@@ -13,6 +13,7 @@ import {
 } from "@fitzzero/quickdraw-ui/draw";
 import { bones, inDark, inLight, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
+import { openChoiceSample } from "#engine/options";
 
 const Page = drawing({
   Order: screen({
@@ -31,12 +32,18 @@ const Page = drawing({
     Never: choice("Never").disabled,
     "Name label": text("Your name").for("Name"),
     Name: field("Ada Byron"),
+    "Guests label": text("Guests").for("Guests"),
+    Guests: choice("Names").takes("search").several,
+    "Who label": text("Who comes along?").for("Who"),
+    Who: choice("A name").takes("search"),
+    "Who mistake": text("Pick somebody.").for("Who").onlyIn("wrong"),
   }),
 });
 export interface State {
   readonly isWrong: boolean;
   /** Something is chosen in each of them. */
   readonly isFull: boolean;
+  readonly isOpen?: boolean;
 }
 export interface App {
   readonly show: (state: State) => void;
@@ -50,16 +57,24 @@ const SIZES = [
   { id: "m", says: "Medium" },
   { id: "l", says: "Large, and a bit longer than all others are" },
 ] as const;
-const pageFor = ({ isWrong: wrong, isFull }: State): Filled => {
+const pageFor = ({ isWrong: wrong, isFull, isOpen = false }: State): Filled => {
   const chosen = (id: (typeof SIZES)[number]["id"]) => ({
     ...{ value: isFull ? id : null, options: SIZES, onChoose: nothing, wrong },
   });
   const typed = { value: isFull ? "Medium" : "", onType: nothing, wrong };
+  const whoRaw = {
+    value: isFull ? "m" : null,
+    options: SIZES,
+    onChoose: nothing,
+    wrong,
+  };
   return fill(Page, "Order", {
     ...{ Size: chosen("m"), Country: chosen("s"), City: typed, Role: chosen("l") },
     ...{ Long: chosen("l"), High: chosen("m") },
     Closed: { ...chosen("s"), onChoose: null },
     Never: { ...chosen("m"), onChoose: null },
+    Who: isOpen ? openChoiceSample(whoRaw) : whoRaw,
+    Guests: { value: isFull ? ["s", "m", "l"] : [], options: SIZES, onChoose: nothing },
     Name: typed,
   });
 };

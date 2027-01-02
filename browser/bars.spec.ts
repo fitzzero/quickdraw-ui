@@ -1,5 +1,5 @@
 // The bars of a board, and its upper corners: where they stand, what they say, and what one does there with keys.
-import { expect, test } from "playwright/test";
+import { expect, type Locator, test } from "playwright/test";
 import { Board, KEYS } from "./board";
 import { enter } from "./waits";
 
@@ -133,6 +133,31 @@ test("at the lower left one reads how near one is, and goes nearer or further aw
   await page.keyboard.press("Escape");
   await board.button("Whole board").click();
   expect((await board.where("Page")).high).toBeLessThan(DESK.height);
+  expect(board.errors).toEqual([]);
+});
+
+test("whoever zooms above a bar means the board, and never the page of the browser", async ({
+  page,
+}) => {
+  const board = await Board.with(page, PAGE);
+  await board.press(await board.spot("Page.List", 0.5, 0.8));
+  const wide = async (): Promise<number> => (await board.where("Page")).wide;
+  const zoomAbove = async (part: Locator): Promise<void> => {
+    const before = await wide();
+    const { x = 0, y = 0, width = 0, height = 0 } = (await part.boundingBox()) ?? {};
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, 60);
+    await page.keyboard.up("Control");
+    await expect.poll(wide).toBeLessThan(before);
+  };
+  for (const name of ["Selected", "Tools", "Board"] as const) {
+    await zoomAbove(board.bar(name));
+  }
+  await page.keyboard.press("e");
+  await zoomAbove(board.part("layer"));
+  // In a test, only Firefox zooms its page by that. And then it does so for all pages of this site, also in the next test.
+  expect(await page.evaluate(() => innerWidth)).toBe(DESK.width);
   expect(board.errors).toEqual([]);
 });
 

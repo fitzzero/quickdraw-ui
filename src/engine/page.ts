@@ -1,7 +1,7 @@
 // A screen in a skin, made ready to run: one flat list of its boxes, with everything about each
 // that never changes. It's worked out once. The twin, the layout and the painter walk this list
 // and read nothing else.
-import { entryAt, find, hasIn, partOf } from "#bones/address";
+import { entryAt, find, partOf } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
 import { isPicture, type Sits, type Way } from "#bones/place";
 import {
@@ -9,18 +9,32 @@ import {
   entries,
   type Entry,
   isMistake,
+  isInput,
+  isOpenChoice,
   isPart,
-  isUsed,
+  isSwitch,
   looksLikeField,
+  type Picks,
   type Side,
   type Tree,
 } from "#bones/tree";
 import { type Around, aroundIn, holdsIn, isKeeping, OUTSIDE } from "#engine/around";
-import { cellOf, fillsAcross, wholeList } from "#engine/cell";
+import { cellOf, choiceKit, fillsAcross, optionRowsOf, wholeList } from "#engine/cell";
 import { type Draft, keepRoom, letGrow } from "#engine/grow";
-import { isIn, isList, type Node, nodeAt, read, wayTo } from "#engine/nodes";
+import {
+  asIn,
+  fresh,
+  hasSomethingToDo,
+  insideAs,
+  isIn,
+  isList,
+  type Node,
+  nodeAt,
+  read,
+  wayTo,
+} from "#engine/nodes";
 import { type Column, type Lined, type Table, tableKit } from "#engine/table-kit";
-import type { Full, Skin } from "#skin/skin";
+import { type Full, type Sign, type Skin, skinWantsOptions } from "#skin/skin";
 
 /** One box in the list. */
 export interface Cell {
@@ -36,6 +50,8 @@ export interface Cell {
   /** What is known about it. A part used again has the facts of that part, with its own on top. */
   readonly box: Box;
   readonly look: Full;
+  /** Only for a slider: what its line, the bar on that and its knob look like. Its box shows nothing itself. */
+  readonly slide?: Full | undefined;
   /** The way in which the boxes inside of it follow each other. */
   readonly along: Way;
   readonly holds: boolean;
@@ -51,6 +67,8 @@ export interface Cell {
   readonly carries: boolean;
   /** Another box beside it takes the rest as well, so they share. */
   readonly isShared: boolean;
+  /** Its width comes from outside, or from the drawing, and doesn't follow from what is in it. */
+  readonly isWide?: boolean;
   /** It lies over the screen and wants all of somebody's attention. So the page below it is darker, and can't be used. */
   readonly isDialog: boolean;
   /** What is in it can scroll: because the drawing says so, or because it lies on top without a scroller in it. */
@@ -99,6 +117,13 @@ export interface Cell {
   readonly field?: number;
   /** And for that one: the numbers of all texts for it, in their order. */
   readonly texts?: readonly number[];
+  /**
+   * The drawing has it only in these states. But this page always shows the box around it in all of them, as in `same as Sidebar,
+   * as signed out`. So its own box says none, and nobody says in which state that one is.
+   */
+  readonly always?: readonly string[] | undefined;
+  /** For a field: this page always shows it with something wrong. Code can still say what. */
+  readonly isWrong?: boolean;
   /** What code gives to it, and in which object of `fill` that stands. */
   readonly needed?: Needed | undefined;
   readonly scope: number;
@@ -129,6 +154,29 @@ export interface Cell {
    * room, its words go on in a new line, or else it keeps all of its width, and no column gets narrower than that.
    */
   readonly gives?: boolean | undefined;
+  /** Which sign stands before its words, when it isn't a toggle switch or a dressed bar option. */
+  readonly sign?: Sign | undefined;
+  /** What the device opens for this field, such as a calendar. One reads there what is chosen, and only whoever types sees the browser's own words. */
+  readonly picks?: Picks | undefined;
+  /** It's the repeated `Option` box of an open choice, and belongs to that group. */
+  readonly isOption?: boolean | undefined;
+  readonly group?: { readonly id: number; readonly cell: Cell } | undefined;
+  /** The addresses by which a look can name this choice. */
+  readonly addresses?: readonly string[] | undefined;
+  /** For a choice whose list we draw ourselves: the number of its `<Choice>.Options` popup box. */
+  readonly optionsAt?: number | undefined;
+  /** For a choice inside a `many` row: the number and listbox id of its `<Choice>.Options` popup on the page. */
+  readonly pageOptionsAt?: number | undefined;
+  readonly pageListboxId?: number | undefined;
+  /** For `<Choice>.Options` and what stands inside it: the number of its choice box on the page, or its path into a `many` row. */
+  readonly choiceAt?: number | undefined;
+  readonly rowChoice?: readonly [number, ...number[]] | undefined;
+  /** It's the `<Choice>.Options` popup list of a choice. */
+  readonly isOptions?: true | undefined;
+  /** It's the `<Choice>.Option` row list (or row) inside `<Choice>.Options`. */
+  readonly isListOption?: true | undefined;
+  /** It's the empty/waiting status text inside `<Choice>.Options`. */
+  readonly isOptionsStatus?: true | undefined;
 }
 /** A box that something on top stands at. In the direction for which there is none, it's in line with the other one. */
 export interface Stand {
@@ -207,7 +255,7 @@ export function prepareFor(
   let count = 0;
   const hasCode = code !== null;
   const book = { tree, skin, paths: pathsOf(tree, skin), next: () => count++, hasCode };
-  return { screen: path, skin, ...listOf(book, box, code ?? undefined, OUTSIDE) };
+  return { screen: path, skin, ...listOf(book, box, code ?? undefined, OUTSIDE, undefined, true) };
 }
 /** Only a skin that names single boxes has to know where they are. */
 const pathsOf = (tree: Tree, { boxes }: Skin): ReadonlyMap<Box, string> =>
@@ -225,27 +273,34 @@ export interface Book {
   readonly hasCode: boolean;
 }
 
-/** The boxes of a screen, or of one row: as they're written, then what lies over what, then in line. */
-function listOf(book: Book, first: Box, code: Needed | undefined, around: Around): Cells {
-  const { nodes, objects, standing } = read(book.tree, first, code);
+/**
+ * The boxes of a screen, or of one row: as they're written, then what lies over what, then in line. `as` are the states that count
+ * around the first one.
+ */
+function listOf(
+  book: Book,
+  first: Box,
+  code: Needed | undefined,
+  around: Around,
+  as?: readonly string[],
+  isPage = false,
+): Cells {
+  const { nodes, objects, standing } = read(book.tree, first, code, as, (root, all) =>
+    choiceKit().cells?.addAllOptions(book, isPage, root, all, {
+      fresh,
+      skinWantsOptions,
+      asIn,
+      insideAs,
+    }),
+  );
   const cells: Draft[] = [];
   lineUp(book, cells, nodes[0], { ...around, place: 0 });
   const placed = book.hasCode ? numberPlaced(cells) : [];
-  for (const { at, within } of nodes) {
-    const cell = cells[at];
-    if (cell) {
-      cell.within = within?.at ?? -1;
-    }
-  }
+  linkCells(nodes, cells);
   for (const node of standing) {
     stand(cells, node);
-    tellButtons(book, nodes, cells, node, around.depth > 0);
-  }
-  for (const { at, field } of nodes) {
-    const [text, own] = [cells[at], field && cells[field.at]];
-    if (text && own) {
-      text.field = own.at;
-      own.texts = [...(own.texts ?? []), at];
+    if (!node.isOptions) {
+      tellButtons(book, nodes, cells, node, around.depth > 0);
     }
   }
   return {
@@ -255,9 +310,23 @@ function listOf(book: Book, first: Box, code: Needed | undefined, around: Around
     placed,
     standing: standing.map(({ at }) => at),
     hasStanding: standing.length > 0 || cells.some(({ rows }) => rows?.hasStanding),
-    reach: Math.max(...cells.map(({ look }) => look.reach ?? 0)),
+    reach: Math.max(...cells.map(({ look, rows }) => Math.max(look.reach ?? 0, rows?.reach ?? 0))),
     hasMistakes: cells.some(({ box, rows }) => rows?.hasMistakes ?? isMistake(box)),
   };
+}
+function linkCells(nodes: readonly Node[], cells: readonly Draft[]): void {
+  for (const node of nodes) {
+    const cell = cells[node.at];
+    if (cell) {
+      cell.within = node.within?.at ?? -1;
+      choiceKit().cells?.linkChoiceCell(node, cell, cells, numbersIn);
+    }
+    const [text, own] = [cell, node.field && cells[node.field.at]];
+    if (text && own) {
+      text.field = own.at;
+      own.texts = [...(own.texts ?? []), node.at];
+    }
+  }
 }
 /**
  * Whatever code gives a place has a number for that. So has all that is on it, but for what scrolls in there. Those numbers
@@ -317,8 +386,7 @@ function tellButtons(
   isRow: boolean,
 ): void {
   const { tree } = book;
-  const box = partOf(tree, menu.box);
-  const all = [box, menu.box];
+  const all = [partOf(tree, menu.box), menu.box];
   // A board can have hundreds of arrows, and their names say enough about most of them.
   const opens = tree.arrows.filter(
     ({ to, does }) =>
@@ -329,7 +397,7 @@ function tellButtons(
   const starts = opens
     .flatMap(({ from }) => nodeAt(tree, nodes, menu, from) ?? [])
     .filter(({ node }) => !isIn(node, menu));
-  const usual = hasSomethingToDo(tree, box) ? menu.beside.slice(0, 1).map(({ to }) => to) : [];
+  const usual = hasSomethingToDo(tree, menu) ? menu.beside.slice(0, 1).map(({ to }) => to) : [];
   for (const { node, names } of starts.length > 0 ? starts : usual) {
     let button = cells[node.at] as Draft;
     for (const at of button.rows ? numbersIn(button.rows, names) : []) {
@@ -344,12 +412,22 @@ function tellButtons(
 }
 /** What an arrow does that takes something away. */
 const CLOSES = /clos|hid/;
-/** Such as pressing a button. And code can let somebody press each row of a list. */
-const hasSomethingToDo = (tree: Tree, box: Box): boolean =>
-  hasIn(tree, box, ({ kind, many }) => isUsed(kind) || (many === true && kind === undefined));
+
+function isWideCell(cell: Cell, around: Around, parent: Cell | undefined): boolean {
+  const isRestInRow =
+    around.isInRow && !parent?.lined && cell.box.over === undefined && cell.box.rest === true;
+  return (around.isWide && fillsAcross(cell, parent)) || (cell.size[0] >= 0 && !isRestInRow);
+}
 
 /** Puts a box into the list, then what is inside of it, and last what lies over it. */
-function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?: Cell): void {
+function lineUp(
+  book: Book,
+  cells: Draft[],
+  node: Node,
+  around: Around,
+  parent?: Cell,
+  isAlone = false,
+): void {
   const at = cells.length;
   const { boxes } = tableKit();
   const cell =
@@ -357,16 +435,13 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
       ? boxes.belowOf(node, book.next(), at, around, parent)
       : cellOf(book, node, at, around, parent);
   node.at = cell.at;
-  const isWide = around.isWide && fillsAcross(cell, parent);
+  const isWide = isWideCell(cell, around, parent);
   if (parent && isList(node)) {
-    // A row counts its own boxes, so no number from out here means anything in there.
-    const inRow = { ...around, isShared: false, isKept: false, isWide, inkFrom: undefined };
-    const rows = listOf(book, node.box, node.needed, inRow);
-    const least = isHollow(cell) ? 0 : cell.look.padY * 2;
-    const list = wholeList(cell, rows, parent, { isWide: around.isWide, least });
-    cells.push(list);
-    letGrow(book.skin, list, rows.cells, [0], around.isTaking);
+    lineUpList(book, cells, node, cell, { around, parent, isWide, isAlone });
     return;
+  }
+  if (isWide) {
+    cell.isWide = true;
   }
   cells.push(cell);
   if (cell.table) {
@@ -383,6 +458,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   };
   lineUpInside(book, cells, node, inner, cell);
   settle(book, cells, node, cell, around.isKept, inner.isTaking);
+  attachOptions(book, node, cell, inner, around.isTaking);
   for (const kid of node.over) {
     // What lies over a box that scrolls stays where it is.
     const own = { place: around.place, isInLow: false, isKept: false, isTaking: false };
@@ -393,14 +469,67 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
     boxes?.lineTable(cells, cell);
   }
 }
+function attachOptions(
+  book: Book,
+  node: Node,
+  cell: Draft,
+  inner: Around,
+  isTaking: boolean,
+): void {
+  if (isOpenChoice(node.whole) && !cell.holds) {
+    cell.rows = optionRowsOf(book, node, cell, inner);
+    letGrow(book.skin, cell, cell.rows.cells, [0], isTaking);
+  }
+}
+function lineUpList(
+  book: Book,
+  cells: Draft[],
+  node: Node,
+  cell: Cell,
+  {
+    around,
+    parent,
+    isWide,
+    isAlone,
+  }: {
+    readonly around: Around;
+    readonly parent: Cell;
+    readonly isWide: boolean;
+    readonly isAlone: boolean;
+  },
+): void {
+  // A row counts its own boxes, so no number from out here means anything in there.
+  const inRow = { ...around, isShared: false, isKept: false, isWide, inkFrom: undefined };
+  if (node.isListOption) {
+    const rows = choiceKit().cells?.listOptionRowsOf(book, node, inRow, cellOf);
+    if (!rows) {
+      return;
+    }
+    const option = rows.cells[0] as Cell;
+    const list = wholeList({ ...cell, size: option.size }, rows, parent, {
+      isWide: true,
+      least: 0,
+      isAlone: false,
+    });
+    list.isListOption = true;
+    cells.push(list);
+    return;
+  }
+  const rows = listOf(book, node.box, node.needed, inRow, node.as);
+  const least = isHollow(cell) ? 0 : cell.look.padY * 2;
+  const list = wholeList(cell, rows, parent, { isWide: around.isWide, least, isAlone });
+  cells.push(list);
+  letGrow(book.skin, list, rows.cells, [0], around.isTaking);
+}
 function lineUpInside(book: Book, cells: Draft[], node: Node, inner: Around, cell: Cell): void {
   // A part used again takes the rest when that part says so.
   const rests = node.inside.filter((kid) => kid.whole.rest).length;
+  const isAlone = node.inside.length === 1;
   for (const kid of node.inside) {
     const isHeld = holdsIn(book.skin, node, inner.isKept, kid);
     // A row of a table shares nothing out. Its columns do.
     const isShared = rests > 1 && kid.whole.rest === true && !cell.lined;
-    lineUp(book, cells, kid, { ...inner, isHeld, isShared }, cell);
+    lineUp(book, cells, kid, { ...inner, isHeld, isShared }, cell, isAlone);
   }
 }
 /** Tells a box what follows from all that stands in it. */
@@ -435,7 +564,7 @@ const holdsShrinking = (cell: Draft, { inside }: Node, cells: readonly Draft[]):
 export const isScroller = ({ scrolls }: Cell): boolean => scrolls;
 /** Which way that goes. What scrolls as a whole always goes down, and a table to the side. */
 export const scrollWay = ({ box, along, table }: Cell): Way =>
-  box.scrolls === undefined ? (table ? 0 : 1) : along;
+  box.scrolls === undefined ? (table ? 0 : 1) : box.wraps ? 1 : along;
 export const scrollsDown = (cell: Cell): boolean => isScroller(cell) && scrollWay(cell) === 1;
 /**
  * Whether it opens at its end. It hangs there from then on, and whatever doesn't fit lies before its beginning. A table never
@@ -459,20 +588,38 @@ export function scrollerOf({ cells, scrollers, placed }: Cells, place: number): 
 /** Whether it's a field for many lines. When there are more of them than fit, they roll in it. */
 export const isRolling = ({ rolls }: Cell): boolean => rolls !== undefined;
 /**
- * Whether one sees words in it that stand on the page. In a field, somebody types them, or chooses them. And a picture's are only
- * heard.
+ * Whether one sees words in it that stand on the page. In a field, somebody types them, or chooses them. And those of a picture or a
+ * slider are only heard.
  */
 export const showsWords = ({ box, holds, rows }: Cell): boolean =>
-  !rows && !holds && !looksLikeField(box.kind) && !isPicture(box.kind);
+  !rows && !holds && !isInput(box.kind) && !isPicture(box.kind);
 /** Whether somebody types or chooses something there. With other boxes in it, or over it, there's no room for that. */
-export const isEntry = ({ box, holds }: Cell): boolean => !holds && looksLikeField(box.kind);
+export const isEntry = ({ box, holds, rows }: Cell): boolean =>
+  !holds && !rows && looksLikeField(box.kind);
 /** Whether they choose one out of a list there. */
 export const isChoice = ({ box, holds, rows }: Cell): boolean =>
   box.kind === "choice" && !holds && !rows;
+/** Whether it's a toggle with a track and a knob, and not an option of an open choice. */
+export const isToggle = ({ box, holds, isOption }: Cell): boolean =>
+  box.kind === "toggle" && !holds && !isOption;
+/** Whether somebody pulls a knob there. */
+export const isSlider = ({ slide }: Cell): boolean => slide !== undefined;
+/** Whether what somebody uses is an element of its own, and not that of the box: it can stand one step further in. */
+export const hasInput = (cell: Cell): boolean => isEntry(cell) || isSlider(cell) || hasCheck(cell);
+/** Whether its element is a `<label>` with a native radio or checkbox `<input class="e">` inside it. */
+export const hasCheck = ({ box, holds, isOption }: Cell): boolean =>
+  !holds && (box.kind === "tick" || isOption === true);
+/** Whether it stands for a drawn `many` list of rows, and not for the options of an open choice. */
+export const isRowList = ({ rows, box }: Pick<Cell, "rows" | "box">): boolean =>
+  rows !== undefined && !isOpenChoice(box);
 /** Both of these move what is in them, and cut it off at their edges. */
 const hasPlace = (cell: Cell): boolean => isScroller(cell) || isRolling(cell);
-/** Whether its padding stands one step further in. No other box gets smaller than its padding. In a choice, a sign stands there, too. */
-export const isHollow = (cell: Cell): boolean => cell.isShared || hasPlace(cell) || isChoice(cell);
+/**
+ * Whether its padding stands one step further in. No other box gets smaller than its padding. In a choice, a sign stands there, too, and so
+ * does what one reads in a field for which the device opens something, or what one sees of a slider.
+ */
+export const isHollow = (cell: Cell): boolean =>
+  cell.isShared || hasPlace(cell) || isChoice(cell) || cell.picks !== undefined || isSlider(cell);
 /**
  * Whether its words have another color when nobody can use it. Where a skin has none for that, the hint of a field stays
  * as light as it is. In the color of all other words, it would look like something that somebody has written there.
@@ -508,15 +655,15 @@ export function lacks({ box, stands = [] }: Cell, side: Side): boolean {
 export const canLift = ({ cells }: Cells): boolean =>
   cells.some((cell) => isLifted(cell) || (cell.rows !== undefined && canLift(cell.rows)));
 /** Rows below each other, each as high as it wants. */
-export const isBlock = ({ rows, along, box }: Cell): boolean =>
-  rows !== undefined && along === 1 && box.rest !== true;
+export const isBlock = (cell: Cell): boolean =>
+  isRowList(cell) && cell.along === 1 && cell.box.rest !== true;
 /**
  * Whether a browser draws it after the other boxes. One only sees that where there's too little room,
  * and boxes come to lie over each other.
  */
 export const isRaised = (cell: Cell): boolean => {
-  const isSwitch = cell.box.kind === "toggle" && !cell.holds;
-  return cell.carries || cell.rows !== undefined || isScroller(cell) || isSwitch || isFace(cell);
+  const isTurn = isSwitch(cell.box.kind) && !cell.holds;
+  return cell.carries || cell.rows !== undefined || isScroller(cell) || isTurn || isFace(cell);
 };
 /** The least a box gets in one direction, when the drawing gives it no size there. */
 export const leastOf = ({ size, holds, look, least = 0, tall = 0 }: Cell, way: Way): number =>
@@ -537,9 +684,12 @@ export const nameAt = ({ named, up }: Cell): Cell["named"] =>
  * example for the real thing.
  */
 export const wordsOf = (box: Box): string =>
-  box.example ? "" : (box.words ?? (isPart(box.kind) ? nameOf(box) : ""));
+  box.example || isOpenChoice(box) || box.moreWords !== undefined
+    ? ""
+    : (box.words ?? (isPart(box.kind) ? nameOf(box) : ""));
 /**
  * Whether the head of a column can show that. The sign stands right behind its words, so it needs some. One that holds other
  * boxes draws that itself, however it likes.
  */
-export const canSort = (cell: Cell): boolean => cell.column?.isHead === true && showsWords(cell);
+export const canSort = (cell: Cell): boolean =>
+  cell.column?.isHead === true && showsWords(cell) && !hasCheck(cell);

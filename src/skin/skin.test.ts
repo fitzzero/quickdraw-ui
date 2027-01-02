@@ -1,7 +1,17 @@
 import { expect, it } from "vitest";
 import { bones } from "#skin/bones";
 import { boxes, seen, sizesOf } from "#skin/fixture";
-import { inDark, inLight, larger, lookOf, type Skin, withoutNames } from "#skin/skin";
+import {
+  inDark,
+  inLight,
+  larger,
+  lookOf,
+  SIGN,
+  type Skin,
+  skinWantsOptions,
+  SWATCH,
+  withoutNames,
+} from "#skin/skin";
 
 const plain: Skin = { ...bones, kinds: {}, many: {}, low: {}, over: {}, inOver: {} };
 
@@ -38,6 +48,25 @@ it("gives a button that holds boxes the room of a column and its own colors", ()
   const { column, button } = bones.kinds;
   expect([card.padY, card.padX]).toEqual(column?.pad);
   expect([card.fill, card.edge, card.ink]).toEqual([button?.fill, button?.edge, button?.ink]);
+});
+
+it("leaves room at the end of whatever opens something, for the sign that says so", () => {
+  const tailOf = (...one: Parameters<typeof seen>): number => lookOf(bones, seen(...one)).tail;
+  const [sign, round] = [SIGN.wide + SIGN.gap, SWATCH.size + SWATCH.gap];
+  // Each of them comes after another one, in the same skin. So none takes over the look of the one before.
+  expect(tailOf({ kind: "field" })).toBe(0);
+  expect(tailOf({ kind: "field" }, { picks: "date" })).toBe(sign);
+  expect(tailOf({ kind: "field" }, { picks: "color" })).toBe(round);
+  expect(tailOf({ kind: "field" }, { picks: "time" })).toBe(sign);
+  expect(tailOf({ kind: "field" }, { picks: "file" })).toBe(sign);
+  expect(tailOf({ kind: "field" })).toBe(0);
+  expect(tailOf({ kind: "choice" })).toBe(sign);
+  expect(tailOf({ kind: "choice", row: true })).toBe(0);
+  // It's the look of a field in everything else, however deep that lies.
+  for (const depth of [0, 2]) {
+    const own = lookOf(bones, seen({ kind: "field" }, { depth, picks: "color" }));
+    expect({ ...own, tail: 0 }).toEqual(lookOf(bones, seen({ kind: "field" }, { depth })));
+  }
 });
 
 it("lets whatever can be pressed keep its colors on top of something", () => {
@@ -103,4 +132,50 @@ it("grows with the words of whoever needs them larger, and nothing else does", (
   expect(inDark(twice).words).toEqual(twice.words);
   const spaced = larger({ ...bones, words: { ...bones.words, track: 0.5, line: 21 } }, 1.5).words;
   expect([spaced.track, spaced.line]).toEqual([0.75, 32]);
+});
+
+it("dresses the options popup and its rows without turning options on by default", () => {
+  for (const skin of [bones, inLight(bones), inDark(bones), larger(bones, 1.5)]) {
+    expect(skin.options).toBeUndefined();
+    expect(skinWantsOptions(skin, ["Invite.Who"])).toBe(false);
+  }
+  const popup = lookOf(
+    bones,
+    seen({ over: "Invite", scrolls: true }, { holds: true, isOptions: true }),
+  );
+  expect([popup.padY, popup.padX, popup.gap, popup.fill]).toEqual([6, 6, 2, bones.over?.fill]);
+  const item = lookOf(
+    { ...bones, many: { pad: [8, 12] } },
+    seen({ kind: "text", many: true }, { isInOver: true, isListOption: true }),
+  );
+  expect([item.high, item.round, item.fill, item.line, item.on.fill]).toEqual([
+    44,
+    6,
+    0,
+    0,
+    bones.paper.mark,
+  ]);
+  const custom: Skin = {
+    ...bones,
+    options: { pad: 10, round: 14, words: { size: 14 } },
+    boxes: { "Invite.Who.Options": { gap: 4 }, "Invite.Who.Option": { high: 40 } },
+  };
+  expect(skinWantsOptions(custom, ["Other.Pick"])).toBe(true);
+  expect(
+    skinWantsOptions({ ...bones, boxes: { "Invite.Who.Option": { high: 40 } } }, ["Invite.Who"]),
+  ).toBe(true);
+  expect(larger(custom, 2).options?.words?.size).toBe(28);
+  const customPopup = lookOf(
+    custom,
+    seen(
+      { over: "Invite", scrolls: true },
+      { holds: true, isOptions: true, addresses: ["Invite.Who.Options"] },
+    ),
+  );
+  expect([customPopup.padY, customPopup.round, customPopup.gap]).toEqual([10, 14, 4]);
+  const customItem = lookOf(
+    custom,
+    seen({ kind: "text", many: true }, { isListOption: true, addresses: ["Invite.Who.Option"] }),
+  );
+  expect(customItem.high).toBe(40);
 });

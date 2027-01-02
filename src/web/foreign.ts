@@ -4,6 +4,7 @@
 // everything else is from somebody else.
 import type { Part } from "#engine/given";
 import { type Cell, showsWords } from "#engine/page";
+import { strange } from "#web/early";
 import type { Spot, Twin } from "#web/twin";
 import { isMixed, saysOnly, writeWords } from "#web/words";
 
@@ -30,11 +31,27 @@ export class Foreign {
         shown.twin.fields.tables?.renew(changes.map(({ target }) => target));
       }
     });
-    // A build may have written the page, and somebody has translated it before our code has come.
-    if (shown.twin.isTaken && this.isMixed(shown.twin.part)) {
-      this.come();
+    if (shown.twin.isTaken) {
+      this.stand(shown.twin.part);
+      // A build has written the page, and somebody can have translated it before our code has come.
+      if (this.isMixed(shown.twin.part)) {
+        this.come();
+      }
     }
     this.watcher.observe(root, { subtree: true, childList: true, characterData: true });
+  }
+  /** By what only a browser knows, such as what day it is, other boxes can be there than those that a build has seen. */
+  private stand(part: Part): void {
+    const { twin } = this.shown;
+    for (const cell of part.list.cells) {
+      const [cover, isThere] = [twin.coverOf(part, cell), part.isThere[cell.at] === true];
+      if (cover instanceof HTMLDialogElement) {
+        cover.open = isThere;
+      } else {
+        cover.toggleAttribute("hidden", !isThere);
+      }
+      twin.rowsAt(part, cell.at).forEach((row) => this.stand(row));
+    }
   }
   private come(): void {
     this.isHere = true;
@@ -81,6 +98,9 @@ export class Foreign {
       const isOurs = this.isOurs({ part, at });
       if (!isOurs && isMixed(element, words)) {
         return true;
+      }
+      if (!isOurs) {
+        strange.set(element, element.textContent);
       }
       if (!isOurs || (marks?.hasLinks && showsWords(cell))) {
         // By now, a link with the same words can lead elsewhere.

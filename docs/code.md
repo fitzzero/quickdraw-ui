@@ -13,9 +13,12 @@
 | `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                                       |
 | `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                               |
 | `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`: [Fields](#fields)                                                         |
-| `choice("Choose a size")`                              | `{ value: size, options: SIZES, onChoose: (size) => ... }`: [Choices](#choices)                                                         |
-| `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`. With `onToggle: null`, nobody can turn it right now                                           |
-| A field, a choice or a toggle with something wrong     | `wrong: "That's no address"` beside the other values: [What is wrong with a field](#what-is-wrong-with-a-field)                         |
+| `field("Add papers").takes("files")`, or `"picture"`   | `{ onFiles: (files) => ..., several: true }`: [Files and pictures](#files-and-pictures)                                                 |
+| `choice("Choose a size")`, or `.row` / `.column`       | `{ value: size, options: SIZES, onChoose: (size) => ... }`: [Choices](#choices)                                                         |
+| `choice("Bag", "Tag").several`                         | `{ value: extras, options: EXTRAS, onChoose: (extras) => ... }`, where `value` is `readonly Id[]`                                       |
+| `toggle("Mute")`, `tick("Packed")`                     | `{ on: isMuted, onToggle: (on) => ... }`. With `onToggle: null`, nobody can turn it right now                                           |
+| `slider`                                               | `{ value: loud, onChoose: (loud) => ... }`, and `least`, `most` and `step`: [Sliders](#sliders)                                         |
+| A field, choice, toggle, tick or slider with a mistake | `wrong: "That's no address"` beside the other values: [What is wrong with a field](#what-is-wrong-with-a-field)                         |
 | `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures). Or [a sketch](#what-code-draws-by-itself)                        |
 | `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                                     |
 | A button in the head of a table                        | `{ onPress: sort, sorted: "up" }`: [Tables](#tables)                                                                                    |
@@ -23,11 +26,14 @@
 | Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose`. If it needs nothing, `true`                     |
 | A row, a text or a picture with an arrow               | `onPress`, as for a button                                                                                                              |
 | `same("Chats.List")`                                   | An object with all that this part needs                                                                                                 |
+| `same("Sidebar").as("signed out")`                     | The same, but no `is` for that state, and nothing for a box that is only there in another one                                           |
 | Anything with `.disabled`                              | Nothing                                                                                                                                 |
 
 **A sign says little to whoever can't see it.** So a button, a link or a switch that only shows one is called like its box: `"Open menu": button("☰")`. Where the same sign stands in each row of a list, code says whose it is: `More: { onPress: open, called: "Options for Passport" }`. [Which name one hears](accessibility.md#which-name-one-hears) has the rest.
 
 **All boxes of a page stand in one object, however deep they lie,** each by its name: `{ Title: ..., New: ... }`, and not `{ Head: { Title: ... } }`. Only the rows of a list, what lies on top, and a part used again have an object of their own. When two boxes have the same name, it's their address on the page: `"Head.New"`.
+
+**A menu can be asked for although its button is never there.** On a page that shows the sidebar `.as("signed out")`, nobody can open the menu at the name of whoever is signed in, so the menu isn't there either. But no type can say at which button a menu stands, so `fill` still asks for it, and `null` is enough. When the menu is in the sidebar as well, it can be `.onlyIn("signed in")` itself. Then nobody asks for it.
 
 ## A page with a state
 
@@ -138,6 +144,8 @@ const pierOf = (now: Now, set: Setter<Now>): Filled =>
 
 ## Fields
 
+For every form input on one page—the full input table, saving with `quickdraw-core`, and ten recipes—see [Forms](forms.md).
+
 - **`onEnter` can stay away.** With it, Enter does that. In a field [with many lines](drawing.md#fields-with-many-lines), Shift+Enter begins a new line then, and without it, Enter does.
 - **With `onEscape`, that key is for the field,** and doesn't close the dialog around it.
 - **`onLeave` comes when somebody has gone elsewhere,** once their press is over. When that press takes the field away, as "Save" does, it stays quiet, also when "Save" has to wait for the server. A menu that opens from the field, a dialog above it and another window only borrow the focus. And with a finger, nobody leaves a field by pressing a button.
@@ -145,6 +153,78 @@ const pierOf = (now: Now, set: Setter<Now>): Filled =>
 - **Nobody gets pushed while a field grows.** Whoever is at the end of a chat above it stays there, and whoever has scrolled up sees the same as before.
 - **`shown: true` is for a password that somebody wants to read,** after a press on a button such as "Show password". In a field that [takes a password](drawing.md#fields), one sees dots without it. The HTML that [a build writes](#a-page-that-is-there-before-its-script) never has one in it, and nothing that `watch` says does.
 - **What a browser fills in is there at once.** Chrome tells no script about it before somebody has pressed something, so `onType` can come a bit later than the words. Whoever sends a form hears of all of it before.
+
+### A day, a time and a color
+
+In a field that [takes one of these](drawing.md#a-day-a-time-and-a-color), `value` is still text, and it's the same for everybody, however they write it themselves:
+
+| `.takes(...)`            | `value`, and what `onType` gets                   |
+| ------------------------ | ------------------------------------------------- |
+| `"date"` or `"birthday"` | `"2027-03-12"`: the year, the month and the day   |
+| `"time"`                 | `"18:30"`, from `"00:00"` to `"23:59"`            |
+| `"color"`                | `"#2155c4"`, with six digits and in small letters |
+| Nothing is chosen        | `""`                                              |
+
+```ts
+interface Trip {
+  readonly from: string;
+  readonly to: string;
+}
+const two = (count: number): string => `${count}`.padStart(2, "0");
+/** The day that it is where the reader is. */
+const dayOf = (now: Date): string =>
+  `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+
+const From = ({ from }: Trip, set: Setter<Trip>) => ({
+  value: from,
+  onType: (day: string) => set(() => ({ from: day })),
+  least: dayOf(new Date()),
+});
+const To = ({ from, to }: Trip, set: Setter<Trip>) => ({
+  value: to,
+  onType: (day: string) => set(() => ({ to: day })),
+  least: from,
+  wrong: to !== "" && to < from && "That's before you leave.",
+});
+```
+
+- **Such text can be compared as it is,** and sorted: `to < from`.
+- **`least` and `most` are the first and the last one that make sense,** written in the same way. The calendar offers nothing else then. But whoever types can still say another day, such as one in the year 27, and your code gets that one. So say what is `wrong` with it, and let your server look as well. A field that takes a `"number"` has them, too, but there a browser has nothing to offer.
+- **A day is a day, and no moment.** It has no time and no time zone, so it's the same one in Tokyo and in Lima. `new Date("2027-03-12")` makes a moment of it, and that's still the 11th in half of the world. When you need a moment, ask for a day and a time, and put them together: ``new Date(`${day}T${time}`)`` is that moment where the reader is.
+- **What day it is today depends on where one is.** So `dayOf` above asks for the parts one by one. `toISOString` says which day it is in Greenwich, and on an evening in Lima, that's tomorrow.
+- **Half a day tells your code nothing.** While somebody is still typing, `onType` stays quiet, also in the middle of a year. It gets `""` once, when there was a whole day before and one part of it is gone.
+- **A palette says each color that a hand comes across,** at most one for each picture. So tell your server once somebody has left the field, with `onLeave`, or when nothing new has come for a moment.
+- **What isn't written like that counts as nothing,** such as `"12.3.2027"` or a day with a time behind it. The field shows its hint then, and [`watch`](#while-you-develop) says why.
+- **With `onType: null`, nobody can choose either.** No browser leaves the focus on a color then, and Firefox takes it away from a day and a time as well. Whoever was there is back as soon as there is a function again.
+
+### Files and pictures
+
+A field that [takes files or a picture](drawing.md#files-and-pictures) never shows what somebody has given to it, so it has no `value`. Your code gets that once, whether they have chosen it, dropped it or taken a photo with their phone:
+
+```ts
+interface Boat {
+  readonly photo: File | undefined;
+  readonly papers: readonly File[];
+}
+const LARGEST = 10_000_000;
+
+const Photo = ({ photo }: Boat, set: Setter<Boat>) => ({
+  onFiles: ([file]: readonly File[]) => set(() => ({ photo: file })),
+  wrong: photo !== undefined && photo.size > LARGEST && "That's larger than 10 MB.",
+});
+const Papers = (set: Setter<Boat>) => ({
+  several: true,
+  onFiles: (files: readonly File[]) => set(({ papers }) => ({ papers: [...papers, ...files] })),
+});
+```
+
+- **`onFiles` gets a list, also of a single one,** and never an empty list. With `several: true`, that's everything that somebody gives at once. Without it, it's only the first.
+- **Each of them is a [`File`](https://developer.mozilla.org/docs/Web/API/File) as every browser has it,** with a `name`, a `size` in bytes and a `type`. It goes to a server as it is: `fetch("/api/photo", { method: "PUT", body: file })`.
+- **Show what has come,** because the field doesn't. A photo can stand in [a picture](#pictures) before any server has it: `{ src: URL.createObjectURL(file), says: "Your photo" }`. Make that address once, in `onFiles`, and never in `show`, or it's another one with every change. In rows, each file needs an `id` that you give to it, because two of them can have the same name.
+- **A field for a picture only gets pictures,** whatever somebody drops there. That goes by what the device says about a file, and nobody has looked into it. So let your server do that. And not every browser can show every kind, such as the `image/heic` of an iPhone.
+- **A folder isn't a file.** When somebody drops one, your code hears nothing of it.
+- **With `onFiles: null`, nobody can give any,** for instance while the last ones are still on their way. No browser leaves the focus on such a field then, and whoever was there is back as soon as there is a function again.
+- **What falls beside a field does nothing.** Without us, a browser would leave the page and show that file, and all that somebody has typed would be gone. An app that takes files anywhere else does so as on every page, with `dragover` and `drop`, and we leave those alone.
 
 ### What is wrong with a field
 
@@ -167,7 +247,7 @@ const Email = ({ email, hasLeft }: Form, set: Setter<Form>) => ({
 - **With `wrong: true`,** one sees the words that the drawing has.
 - **The text asks for nothing,** and it has no state. So three fields of one page are wrong one by one, and in a list each row has its own.
 - **When it's time to say it, you decide.** After `onLeave` is kinder than with the first letter, and when somebody presses "Send" it's all of them at once.
-- **A `choice` and a `toggle` take it as well,** such as for "I have read the rules".
+- **A `choice`, a `slider`, a `toggle` and a `tick` take it as well,** such as for "I have read the rules".
 
 ## Choices
 
@@ -188,12 +268,16 @@ const Shirt = (size: Size | null, set: Setter<{ size: Size | null }>) => ({
 });
 ```
 
-- **An option has an `id`, which your app knows, and in `says` what one reads.** A text or a number is both at once: `options: ["S", "M", "L"]`. One reads plain words there and nothing else, because the list belongs to the browser.
+- **An option has an `id`, which your app knows, and in `says` what one reads.** A text or a number is both at once: `options: ["S", "M", "L"]`. When `says` is only a sign such as `"★"`, add `called: "3 stars"` so screen readers hear a name instead of the sign. One reads plain words there and nothing else, because the list belongs to the browser.
 - **`onChoose` gets the `id` of the one that somebody has chosen.** With the arrow keys, that can be several right after each other. So an app that asks a server each time waits a moment first. Whoever takes the same one again has chosen nothing, and code doesn't hear of it.
 - **Nobody goes back to nothing,** once something is chosen. Where they should, give them an option for it: `{ id: "none", says: "No shirt" }`.
 - **Give the same array again as long as nothing in it is different,** and another one when something is. Then a change costs no more than with fields, however many choices there are. And a list that somebody has open stays open while its options change.
 - **A page with many long lists opens as fast as one with fields.** Of more than 12 options, it has the others a moment later, and always before somebody can open the list. So a test that looks for one of them waits a moment, as `selectOption` of Playwright does by itself.
-- **`says`** stands there in the place of the words that the drawing has, and **`called`** is a name for whoever can't see it, as for a field.
+- **With `.takes("search")`, the choice filters `options` as somebody types,** putting answers that begin with the letters before answers that hold them further in. When a server searches instead, give `onSearch: (text, signal) => ...` and pass the answers that fit right now in `options`, or `undefined` while they are on their way (`empty` and `waiting` replace `"Nothing fits"` and `"One moment…"` when you want your own words). What somebody types isn't a value until they pick an answer; leaving without picking brings back what was chosen. With `.takes("search").several`, chosen `id`s and their labels stay as chips in the field even while `options` changes to another slice.
+- **An open choice (`choice.row` or `choice.column`) takes the very same `{ value, options, onChoose }`.** So a desk screen can lay the answers open in a row while a phone screen keeps the closed list, and one function fills both.
+- **With `.several`, `value` is an array of chosen `id`s (`readonly Id[]`),** and `onChoose` gets the new array in the order in which the options stand in `options`, or `[]` when none is chosen.
+- **Keep an open choice to a handful of answers.** `watch` warns when an open choice is given 40 or more options, where a closed `choice` or a `many` list belongs.
+- **`says`** stands there in the place of the words that the drawing has on a closed choice, and **`called`** is a name for whoever can't see it, as for a field.
 
 | What code gives                                                             | What one sees                                                                                                                    |
 | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -203,6 +287,43 @@ const Shirt = (size: Size | null, set: Setter<{ size: Size | null }>) => ({
 | `onChoose: null`                                                            | What is chosen, and nobody can change it right now                                                                               |
 | Still the old `value`, after somebody has chosen something else             | The old one again, as in a field                                                                                                 |
 | Options from a server that aren't what they should be                       | An option whose `says` is no text shows its `id`, and one without an `id` isn't there. Whatever they say is text, and never HTML |
+
+## Sliders
+
+[A slider](drawing.md#sliders) is a number between two others. Code says which ones, and gets the number that somebody has chosen:
+
+```ts
+interface Sound {
+  /** What counts, and what the server has. */
+  readonly loud: number;
+  /** Where the knob is while somebody pulls it, and `null` at all other times. */
+  readonly pulled: number | null;
+}
+const Loud = ({ loud }: Sound, set: Setter<Sound>) => ({
+  value: loud,
+  ...{ least: 0, most: 100, step: 5 },
+  onChoose: (next: number) => set(() => ({ loud: next })),
+  onMove: (next: number | null) => set(() => ({ pulled: next })),
+});
+const HowLoud = ({ loud, pulled }: Sound): string => `${pulled ?? loud} %`;
+```
+
+- **`onChoose` gets the number once somebody lets go of the knob,** and never one of those on the way there. So your server hears of a single one. It also gets the one of a press on the line, and of each key. With the arrow keys, that can be several right after each other, so an app that asks a server each time waits a moment first.
+- **`onMove` can stay away.** It gets each number that the knob comes across while somebody pulls it, for a text beside it, or for a song that gets louder at once. None of them is chosen yet.
+- **Once a pull is over, `onMove` gets `null`,** whatever has come of it. After a choice, `onChoose` comes first. So your code has the number by then, and the text beside the slider never goes back to the old one in between. When nobody has chosen anything, only the `null` comes, also when there was no number before: somebody has taken it back with Escape, has brought the knob back to where it was, or only wanted to scroll the page with their finger. Or your code has turned the slider off meanwhile. So `onMove` alone keeps where the knob is, as above, and `onChoose` has nothing to forget.
+- **`value` and `onChoose` can also come from somewhere else,** such as from `editsOf` of [quickdraw-core](https://github.com/fitzzero/quickdraw). Then you only add `onMove`: `{ ...its.choice("loud"), onMove: (next) => set(() => ({ pulled: next })) }`.
+- **Without `least`, `most` and `step`, it goes from 0 to 100, one by one.** Steps count from `least`. So from 0 to 10 in steps of 3, the last number is 9. On [schema.org](https://schema.org/PropertyValueSpecification), the three are called `minValue`, `maxValue` and `stepValue`.
+- **While somebody holds the knob, it stays in their hand,** whatever code gives meanwhile. After that, one sees what code says.
+- **`called` and `says` are both a name** for whoever can't see it, because nobody sees any words on a slider. With a label, it needs none.
+
+| What code gives                                              | What one sees                                                   |
+| ------------------------------------------------------------ | --------------------------------------------------------------- |
+| `value: null`, because nobody has chosen yet                 | A line without a knob. The first press or key brings it         |
+| A `value` that is less than `least`, or more than `most`     | The knob at that end, and [`watch`](#while-you-develop) says so |
+| A `value` between two steps                                  | The knob at the nearest one, and `watch` says so                |
+| A `value` from a server that is no number, such as `"30"`    | The same as with `null`, and `watch` says so                    |
+| `onChoose: null`                                             | Where the knob is, and nobody can pull it right now             |
+| Still the old `value`, after somebody has let go of the knob | The knob where it was before, as with a field                   |
 
 ## Words that stand out
 
@@ -456,7 +577,7 @@ play(element, chats, { skin: bones, checks: watch(console.warn) });
 The page then says what is wrong with it, and what to do. Each thing comes once, with the name of its box:
 
 - **Why it stays blank:** a number where text belongs, a value that code forgets or a server leaves out, an array without `each`, an element without a height, or a second page in the same document.
-- **Why nobody can use something:** a field without `onType`, a choice without `options`, a button without words or one of which somebody only hears "Button 2", a menu that nobody can close, or a `wrong` for which the drawing has no text.
+- **Why nobody can use something:** a field without `onType`, a choice without `options`, a slider that goes from 100 to 0, a button or input without a label or spoken name (including symbol-only choice options without `called`), a menu that nobody can close, or a `wrong` (`"…"` or `true`) with no visible mistake text on the page.
 - **What costs too much, or looks wrong:** rows that run for nothing, a picture that one doesn't see, a style sheet that reaches in, or a box that covers a [chart](charts.md) or a [scene](scenes.md) behind the page.
 - **Which numbers are none:** a lane of a chart or a thing in a scene with `NaN`, or a lane that goes below 0.
 
@@ -477,7 +598,7 @@ play(element, chats, { skin: bones });
 
 ## A page that is there before its script
 
-A build or a server can write the page. Then people see it at once, and `play` takes it over as it is:
+For an app with [several pages](pages.md#what-a-build-writes), our own program does all of this. For any other one, a build or a server can write the page. Then people see it at once, and `play` takes it over as it is:
 
 ```ts
 import { write } from "@fitzzero/quickdraw-ui/twin";

@@ -8,7 +8,7 @@ import type { Desk, Find, Press } from "#web/board/press";
 import { cursorOf } from "#web/board/stretch";
 import type { Surface } from "#web/board/surface";
 import { Swing } from "#web/board/swing";
-import { arrowFrom, take, takeSeveral } from "#web/board/take-several";
+import { arrowFrom, bring, take, takeSeveral } from "#web/board/take-several";
 
 /** Pushes the board. */
 export const push = (surface: Surface, at: Point): Act => new Pan(surface, surface.pointAt(at));
@@ -32,6 +32,7 @@ export function pulled(
       return press.reach === FINGER ? new Swipe(surface, at) : push(surface, at);
     case "select":
       return (
+        bring(press, surface) ??
         takeSeveral(press, surface, desk) ??
         (surface.camera
           ? new Swing(surface, at)
@@ -62,6 +63,14 @@ export function hoveredBy(press: Press, surface: Surface): string | undefined {
     default:
       return undefined;
   }
+}
+/** From now on the board shows what is below the mouse, by what a press would be about there. */
+export function showBelow(press: Press | undefined, surface: Surface): void {
+  const { target, state, sign, look } = press ?? {};
+  surface.isByName = target?.isName === true;
+  // Beside the pages one still looks at the last one: its arrows go through there, and a hand can take them.
+  surface.hover(press && hoveredBy(press, surface), target?.sheet.name, state, sign);
+  surface.library?.hover(look);
 }
 export function cursorFor(press: Press, { canDraw, camera }: Surface): string {
   const { tool, target } = press;

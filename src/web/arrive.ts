@@ -2,8 +2,8 @@
 // because an app has to ask for them first. For everybody else, what both pages have stays where it is, and the rest
 // begins at its start, with the focus on the title.
 import type { Tree } from "#bones/tree";
-import { focusedIn, focusFirst, isField, lend } from "#web/focus";
-import { hasBox, type Name, spotOf } from "#web/names";
+import { earlyOn, focusedIn, focusFirst, isCheck, isField, lend, setCursor } from "#web/focus";
+import { hasBox, type Name, spotOf, turnedOf } from "#web/names";
 import type { PageSize } from "#web/page-size";
 import { type PagePlace, placeOn, soundPlace, type View } from "#web/place";
 import { type Looking, Rest } from "#web/rest";
@@ -41,6 +41,8 @@ export class Arrival {
   private place: PagePlace | undefined;
   /** The page has just begun, and its title gets the focus, unless something else has it. */
   private needsTitle = false;
+  /** The page has only changed its shape, as for a narrower or wider window. */
+  private isTurn = false;
   /** Whether there was a ring around what had the focus before, as for whoever uses the keyboard. */
   private hasRing = false;
   /** The titles of the page before. */
@@ -58,6 +60,7 @@ export class Arrival {
     const { root } = this;
     const [here, focused] = [this.placeOn(twin, tree), focusedIn(root)];
     this.end();
+    this.isTurn = at === undefined;
     if (at === "start") {
       // Whoever types goes on with it, when that field is on the next page as well.
       const { focus } = isField(focused) ? here : {};
@@ -82,7 +85,9 @@ export class Arrival {
   }
   private wait(focused: Element | null): void {
     const { root } = this;
-    this.hasRing = focused !== null && getComputedStyle(focused).outlineStyle !== "none";
+    const ringAt = (one: Element | null): boolean =>
+      one !== null && getComputedStyle(one).outlineStyle !== "none";
+    this.hasRing = ringAt(focused) || (isCheck(focused) && ringAt(focused.parentElement));
     this.heard = new Set(titlesIn(root).map(({ textContent }) => textContent ?? ""));
     this.over = new AbortController();
     const { signal } = this.over;
@@ -100,6 +105,7 @@ export class Arrival {
   end(): void {
     this.over.abort();
     this.place = undefined;
+    this.isTurn = false;
   }
   /** Nobody looks at the page any more. */
   close(): void {
@@ -141,7 +147,7 @@ export class Arrival {
     // Only what this page has at all.
     const has = (name: Name): boolean => hasBox(twin, tree, name);
     const views = this.place.views.filter(({ box }) => has(box));
-    let focus = this.place.focus && has(this.place.focus) ? this.place.focus : undefined;
+    let focus = focusOn(twin, tree, this.place.focus, this.isTurn);
     this.needsTitle = false;
     scrollTo(views, twin, tree);
     const focused = focusedIn(root) ?? document.body;
@@ -170,7 +176,7 @@ export class Arrival {
       const field = hasIt() ? focusedIn(this.root) : null;
       if (isField(field)) {
         // Whoever typed there goes on at the end. A browser would begin before it, or mark all of it.
-        field.setSelectionRange(field.value.length, field.value.length);
+        setCursor(field, field.value.length);
       }
     }
     return hasIt();
@@ -197,6 +203,14 @@ export class Arrival {
   }
 }
 
+const focusOn = (
+  twin: Twin,
+  tree: Tree,
+  focus: Name | undefined,
+  isTurn: boolean,
+): Name | undefined =>
+  focus && (isTurn ? turnedOf(twin, tree, focus) : hasBox(twin, tree, focus) ? focus : undefined);
+
 /**
  * The same page is about something else now. A list is still the same one when a row that one saw is still in it. All
  * others begin at their start.
@@ -214,7 +228,10 @@ const titlesIn = (root: HTMLElement): readonly HTMLElement[] =>
 /** Whether somebody has scrolled, pressed or typed on a page before its code came. */
 function hasBeenUsed({ views }: PagePlace, twin: Twin, tree: Tree): boolean {
   const { root } = twin;
-  if (root.contains(focusedIn(root)) || navigator.userActivation?.hasBeenActive === true) {
+  // Chrome also says it of a page that a script has loaded again, when somebody has pressed something before that. So where the HTML has
+  // written it down itself, that counts.
+  const hasActed = earlyOn(root)?.hasActed ?? navigator.userActivation?.hasBeenActive === true;
+  if (root.contains(focusedIn(root)) || hasActed) {
     return true;
   }
   const kept = new Map(views.map(({ box, by }) => [elementOf(twin, tree, box), by]));
@@ -237,8 +254,18 @@ function entriesOf(twin: Twin, tree: Tree, name: Name): readonly Element[] {
   }
   // What scrolls takes it one step inside of its box, and so do some fields. In a scene, it can be one of the things, and in a text a link.
   const told = twin.faces?.sketched?.entryIn(spot);
+  const checks = [
+    ...element.querySelectorAll("input.e:checked:enabled"),
+    ...element.querySelectorAll("input.e:enabled"),
+  ];
   const links = spot.part.marks[spot.at] ? linksIn(element) : [];
-  return [...(told ? [told] : []), element, element.firstElementChild ?? element, ...links];
+  return [
+    ...(told ? [told] : []),
+    ...checks,
+    element,
+    element.firstElementChild ?? element,
+    ...links,
+  ];
 }
 
 function scrollTo(views: readonly View[], twin: Twin, tree: Tree): void {

@@ -2,7 +2,7 @@
 // is cut off then, and nothing lies over anything: a box gets higher and wider with its words, and a row goes on in a new
 // line. What scrolls needs none of that. Both layouts read what stands here, and with usual letters there is nothing.
 import { isPicture } from "#bones/place";
-import { looksLikeField, speaks } from "#bones/tree";
+import { isOpenChoice, looksLikeField, speaks } from "#bones/tree";
 import type { Cell } from "#engine/page";
 import type { Skin } from "#skin/skin";
 
@@ -31,9 +31,7 @@ export function letGrow(
   if (isOpen && !isStill(cell)) {
     growDown(cell);
   }
-  // Where code puts what stands in it, that only waits there, and needs no lines.
-  const isWaiting = kids.some(({ box }) => box.placed);
-  cell.wraps = isOpen && cell.along === 0 && speaking.length > 0 && !isWaiting && !isLined(cell);
+  cell.wraps = wrapsInGrow(cell, isOpen, speaking, kids);
   growAcross(skin, cell, speaking, isTaking);
   wantWords(skin, cells, cell.wraps ? speaking : []);
   if (cell.wraps || (isOpen && cell.along === 1)) {
@@ -43,10 +41,31 @@ export function letGrow(
     holdBack(cells, cell.at + 1, cell, cell.tall / ((skin.larger ?? 1) * 2));
   }
 }
-/** A picture that takes the rest has no words that would hold its room. So the ones beside it could leave it nothing. */
+function wrapsInGrow(
+  cell: Cell,
+  isOpen: boolean,
+  speaking: readonly Draft[],
+  kids: readonly Draft[],
+): boolean {
+  if (isLined(cell)) {
+    return false;
+  }
+  if (cell.box.wraps === true) {
+    return true;
+  }
+  // Where code puts what stands in it, that only waits there, and needs no lines.
+  const isWaiting = kids.some(({ box }) => box.placed);
+  return isOpen && cell.along === 0 && speaking.length > 0 && !isWaiting;
+}
+/**
+ * A picture that takes the rest has no words that would hold its room. So the ones beside it could leave it nothing. The same goes for a
+ * slider in a row. In a column, that has its height already.
+ */
 function keepPictures({ along }: Cell, kids: readonly Draft[]): void {
-  for (const kid of kids.filter(({ box, holds }) => box.rest && isPicture(box.kind) && !holds)) {
-    kid.wants = PICTURE_WANTS[along];
+  for (const kid of kids.filter(({ box, holds }) => box.rest && !holds)) {
+    if (isPicture(kid.box.kind) || (along === 0 && kid.slide)) {
+      kid.wants = PICTURE_WANTS[along];
+    }
   }
 }
 /**
@@ -77,11 +96,15 @@ function holdBack(cells: readonly Draft[], from: number, around: Cell, most: num
  * Whether what is in a box stands in the columns of a table: in a row, or in a list there. It stays in there, however wide that
  * gets, and the table scrolls to the side.
  */
-const isLined = ({ lined, rows, column }: Cell): boolean =>
-  lined !== undefined || (rows !== undefined && column !== undefined);
-/** What scrolls stays as high as it is, and so does a picture. A table only scrolls to the side. */
-const isStill = ({ scrolls, table, rolls, box, holds }: Cell): boolean =>
-  (scrolls && !table) || rolls !== undefined || (isPicture(box.kind) && !holds);
+const isLined = ({ lined, rows, column, box }: Cell): boolean =>
+  lined !== undefined || (rows !== undefined && !isOpenChoice(box) && column !== undefined);
+/** What scrolls stays as high as it is, and so does whatever has no words. A table only scrolls to the side. */
+const isStill = ({ scrolls, table, rolls, box, holds, slide, isListOption }: Cell): boolean =>
+  (scrolls && !table) ||
+  rolls !== undefined ||
+  !!slide ||
+  !!isListOption ||
+  (isPicture(box.kind) && !holds);
 const hasWords = ({ box, rows }: Cell): boolean =>
   speaks(box.kind) || box.words !== undefined || rows?.cells.some(hasWords) === true;
 
@@ -140,7 +163,7 @@ const lettersIn = (cells: readonly Draft[]): number =>
 const [WANTS, FIELD_WANTS] = [6, 10];
 /** So high is a list at least. There's room for two or three of its rows. */
 const LIST_WANTS = 10 * 16;
-/** So wide and so high is a picture then. It doesn't get larger with the letters. */
+/** So wide and so high is a picture then, and so wide a slider. They don't get larger with the letters. */
 const PICTURE_WANTS = [6 * 16, 10 * 16] as const;
 /** What gets wider on top of something leaves so much of that to be seen. Beside a drawer, a finger has to find it. */
 const [BESIDE, BESIDE_DRAWER] = [16, 56];

@@ -193,6 +193,20 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
     expect(remove("s3")).toEqual([]);
   });
 
+  it("hears on which box a hand points, or that it's on the board itself", () => {
+    const room = new Room({ n: 0, text: "Home\n  Title\n", beside: {} }, () => 0);
+    for (const on of ["", "Home", "Home.Title"]) {
+      const hand: Hand = { at: [10, 20], on, does: "looks" };
+      expect(wrongHand(hand)).toBeUndefined();
+      expect(room.hold(hand, ADA, "p-ada")).toEqual(hand);
+    }
+    for (const on of [5, null, ["Home"], "Bad..Name", "a\0b", '"one', "Home.Title -> Home"]) {
+      const bad = { at: [10, 20], on, does: "looks" };
+      expect(wrongHand(bad), String(on)).toBeDefined();
+      expect(room.hold(bad as unknown as Hand, ADA, "p-ada")).toBeUndefined();
+    }
+  });
+
   it("knows a stroke that is all or nothing, and does none of it when a part can't be done", () => {
     expect(wrongSent({ ...baseSent(), whole: true })).toBeUndefined();
     expect(wrongSent({ ...baseSent(), whole: false })).toBe("whole can only be true");
@@ -468,6 +482,11 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
     }
     expect(wrongHand({ draft: [0, 0, -5, 10] })).toBeDefined();
     expect(wrongHand({ at: [10] })).toBeDefined();
+    // From which side somebody looks. A page that looks from the front says nothing about that, and so does an older one.
+    expect(wrongHand({ does: "looks", turn: [28, -36.5] })).toBeUndefined();
+    for (const turn of [28, [28], [28, 36, 0], [28, "36"], [Number.NaN, 0], [0, 1e9], null, {}]) {
+      expect(wrongHand({ turn }), JSON.stringify(turn)).toBeDefined();
+    }
 
     const room = new Room({ n: 0, text: "Home\n  Title\n", beside: {} }, () => 0);
     room.hold({ box: "Home.Title", does: "types" }, ADA, "p-ada");

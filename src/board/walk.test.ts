@@ -272,6 +272,23 @@ Side: 200 wide
       ...[["Ada"], ["Ada"], ["Server.Door"], [""], [""]],
     ]);
   });
+  it("marks the one box that it looks at, until it's about something else", () => {
+    const step = walkOn(tree, [
+      { says: "A list.", looks: ["Ada.List"] },
+      { says: "There is more to say about it." },
+      { says: "A message in there.", shows: ["Ada.List.New"] },
+      { says: "The dialog.", shows: ["Ada.No connection"], looks: ["Ada.No connection"] },
+      { says: "The list again, with nothing in it.", looks: ["Ada.List.empty"] },
+      { says: "Two of them.", looks: ["Ada.List", "Server.Door"] },
+      { says: "A page has no ring, and the whole board has none.", looks: ["Server"] },
+      { says: "All of it.", looks: [""] },
+      { says: "This one is on no board.", looks: ["Ada.Gone"] },
+    ]);
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => step(k).marks)).toEqual([
+      ...["Ada.List", "Ada.List", undefined, "Ada.No connection", "Ada.List"],
+      ...[undefined, undefined, undefined, undefined],
+    ]);
+  });
   it("leaves out what is on no board", () => {
     const step = walkOn(tree, [
       { says: "What?", shows: ["Ada.Gone", "Ada -> Nowhere", "Ada.List.full"], looks: ["Bob"] },
@@ -313,5 +330,62 @@ Bar: 390 wide
     expect(boxNamed(tree, "Home.Top.shut")).toEqual({ path: "Home.Top", is: "shut" });
     expect(step(1).states.size).toBe(1);
     expect(step(2).over).toBe("Shop.Top.List");
+  });
+  it("is as its page always shows it, and every other page stays as it is", () => {
+    const own = read(`Home: screen, 390 x 844
+  Top: same as Bar
+Gate: screen, 390 x 844
+  Top: same as Bar, as shut
+Bar
+  Name: title "Name", only in open
+  Closed: column, only in shut
+    Why: text "It's late", only in late
+    Ask: text "Come again", only in asked
+  Key: text "No key", over Bar, bottom, only in shut`);
+    // There is nothing to choose, and what one never sees there isn't there for a step either.
+    const names = ["Gate.Top.shut", "Gate.Top.Name", "Gate.Top.Closed", "Gate.Top.Closed.asked"];
+    expect(names.map((name) => boxNamed(own, name))).toEqual([
+      ...[undefined, undefined, { path: "Gate.Top.Closed" }],
+      { path: "Gate.Top.Closed", is: "asked" },
+    ]);
+    const step = walkOn(own, [
+      { says: "Two pages.", looks: [""] },
+      { says: "Closed.", shows: ["Gate.Top.Closed"] },
+      { says: "Come again.", looks: ["Gate.Top.Closed.Ask"] },
+      { says: "No key.", looks: ["Gate.Top.Key"] },
+      { says: "At home.", looks: ["Home.Top.Closed"] },
+    ]);
+    expect([step(2).news, step(2).states.size]).toEqual([["Gate.Top.Closed"], 0]);
+    expect(isLater(step(1).later, "Gate.Top.Closed")).toBe(true);
+    expect([...step(3).states]).toEqual([["Bar.Closed", { is: "asked" }]]);
+    expect([step(4).states.size, step(4).over]).toEqual([0, "Gate.Top.Key"]);
+    expect([...step(5).states]).toEqual([["Bar", { is: "shut" }]]);
+  });
+  it("leaves a form on other pages as it is when a step is about a mistake that one always sees here", () => {
+    const own = read(`Home: screen, 390 x 844
+  Form: same as Form
+Gate: screen, 390 x 844
+  Form: same as Form, as wrong
+Form
+  Mail: field
+  Mistake: text "No", for Mail, only in wrong`);
+    const step = walkOn(own, [
+      { says: "Here.", looks: ["Gate.Form.Mistake"] },
+      { says: "There.", looks: ["Home.Form.Mistake"] },
+    ]);
+    expect([1, 2].map((at) => [...step(at).states])).toEqual([
+      ...[[], [["Form.Mail", { is: "wrong" }]]],
+    ]);
+  });
+  it("comes with the first thing that one sees on it, and not before", () => {
+    const own = read(`Home: screen, 390 x 844
+  Open: title "Come in", only in open
+  Shut: title "It's late", only in shut
+Gate: same as Home, as shut`);
+    const step = walkOn(own, [
+      { says: "At home.", looks: ["Home"] },
+      { says: "At night.", shows: ["Gate.Shut"] },
+    ]);
+    expect([1, 2].map((at) => isLater(step(at).later, "Gate"))).toEqual([true, false]);
   });
 });

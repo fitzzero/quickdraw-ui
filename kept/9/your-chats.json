@@ -1,0 +1,142 @@
+{
+  "start": {
+    "n": 0,
+    "text": "Your chats: screen, 1280 x 800, row\n  Sidebar: 280 wide\n    Brand: row\n      Logo: picture, 32 x 32\n      Quickdraw: title \"quickdraw\", rest\n    Places: rest, scrolls\n      \"Home\": link\n      \"Chats\": link, on\n      \"Recent\": text\n      Recent chat: link \"Weekend\", example, many\n      \"Game\": link\n      \"High Scores\": link\n    User: button, row\n      Face: picture, 36 x 36\n      Who: rest\n        My name: text \"Ben\", example\n        My email: text \"ben@example.com\", example\n    User menu: 200 wide, over Places, bottom left\n      \"Profile\": link\n      \"Account\": link\n      \"Sign Out\": button\n  Page: rest\n    Bar: 64 high, row\n      Page name: text \"Your chats\", rest\n      \"GitHub\": link\n    Main: rest, scrolls\n      Head: 800 wide, row, top middle\n        Heading: title \"Your Chats\", rest\n        \"New Chat\": button\n      List: 800 wide, top middle\n        Chat: 72 high, many, only in filled\n          Chat title: text \"Weekend\", example\n          About: text \"5 members · Dec 26\", example\n        Nothing yet: text \"You don't have any chats yet.\", top middle, only in empty\n        First one: button \"Create Your First Chat\", top middle, only in empty\n      Toast: row, over Page.Main, bottom middle\n        What happened: text \"“Weekend” would open here.\", example, rest\n        Close: button \"✕\"\n  Name the chat: 444 wide, over Your chats, middle\n    Question: title \"Create New Chat\"\n    \"Chat Title\": field\n    Buttons: row, right\n      \"Cancel\": button\n      \"Create\": button\n\nYour chats phone: screen, 390 x 844\n  Bar: 64 high, row\n    Menu: button \"☰\"\n    Page name: text \"Your chats\", rest\n    \"GitHub\": link\n  Main: same as Your chats.Main, rest\n  Sidebar: same as Your chats.Sidebar, over Your chats phone, left\n  Name the chat: same as Your chats.Name the chat, 358 wide, over Your chats phone, middle\n\nUser -> User menu: opens\nSign Out -> User menu: closes\nNew Chat -> Your chats.Name the chat: opens\nCancel -> Your chats.Name the chat: closes\nCreate -> Your chats.Name the chat: closes\nMenu -> Your chats phone.Sidebar: opens\n",
+    "words": 9,
+    "beside": { "places": {}, "notes": [] },
+    "since": 0,
+    "moved": [],
+    "done": [],
+    "from": {},
+    "runs": [[0, "esnm6c"]]
+  },
+  "boxes": {
+    "Your chats": { "kind": "screen", "wide": 1280, "high": 800, "row": true },
+    "Your chats.Sidebar": { "wide": 280 },
+    "Your chats.Sidebar.Brand": { "row": true },
+    "Your chats.Sidebar.Brand.Logo": { "kind": "picture", "wide": 32, "high": 32 },
+    "Your chats.Sidebar.Brand.Quickdraw": { "kind": "title", "words": "quickdraw", "rest": true },
+    "Your chats.Sidebar.Places": { "rest": true, "scrolls": true },
+    "Your chats.Sidebar.Places.Home": { "kind": "link", "words": "Home" },
+    "Your chats.Sidebar.Places.Chats": { "kind": "link", "on": true, "words": "Chats" },
+    "Your chats.Sidebar.Places.Recent": { "kind": "text", "words": "Recent" },
+    "Your chats.Sidebar.Places.Recent chat": {
+      "kind": "link",
+      "words": "Weekend",
+      "example": true,
+      "many": true
+    },
+    "Your chats.Sidebar.Places.Game": { "kind": "link", "words": "Game" },
+    "Your chats.Sidebar.Places.High Scores": { "kind": "link", "words": "High Scores" },
+    "Your chats.Sidebar.User": { "kind": "button", "row": true },
+    "Your chats.Sidebar.User.Face": { "kind": "picture", "wide": 36, "high": 36 },
+    "Your chats.Sidebar.User.Who": { "rest": true },
+    "Your chats.Sidebar.User.Who.My name": { "kind": "text", "words": "Ben", "example": true },
+    "Your chats.Sidebar.User.Who.My email": {
+      "kind": "text",
+      "words": "ben@example.com",
+      "example": true
+    },
+    "Your chats.Sidebar.User menu": {
+      "wide": 200,
+      "over": "Your chats.Sidebar.Places",
+      "at": "bottom left"
+    },
+    "Your chats.Sidebar.User menu.Profile": { "kind": "link", "words": "Profile" },
+    "Your chats.Sidebar.User menu.Account": { "kind": "link", "words": "Account" },
+    "Your chats.Sidebar.User menu.Sign Out": { "kind": "button", "words": "Sign Out" },
+    "Your chats.Page": { "rest": true },
+    "Your chats.Page.Bar": { "high": 64, "row": true },
+    "Your chats.Page.Bar.Page name": { "kind": "text", "words": "Your chats", "rest": true },
+    "Your chats.Page.Bar.GitHub": { "kind": "link", "words": "GitHub" },
+    "Your chats.Page.Main": { "rest": true, "scrolls": true },
+    "Your chats.Page.Main.Head": { "wide": 800, "row": true, "at": "top middle" },
+    "Your chats.Page.Main.Head.Heading": { "kind": "title", "words": "Your Chats", "rest": true },
+    "Your chats.Page.Main.Head.New Chat": { "kind": "button", "words": "New Chat" },
+    "Your chats.Page.Main.List": { "wide": 800, "at": "top middle" },
+    "Your chats.Page.Main.List.Chat": { "high": 72, "many": true, "onlyIn": "filled" },
+    "Your chats.Page.Main.List.Chat.Chat title": {
+      "kind": "text",
+      "words": "Weekend",
+      "example": true
+    },
+    "Your chats.Page.Main.List.Chat.About": {
+      "kind": "text",
+      "words": "5 members · Dec 26",
+      "example": true
+    },
+    "Your chats.Page.Main.List.Nothing yet": {
+      "kind": "text",
+      "words": "You don't have any chats yet.",
+      "at": "top middle",
+      "onlyIn": "empty"
+    },
+    "Your chats.Page.Main.List.First one": {
+      "kind": "button",
+      "words": "Create Your First Chat",
+      "at": "top middle",
+      "onlyIn": "empty"
+    },
+    "Your chats.Page.Main.Toast": {
+      "row": true,
+      "over": "Your chats.Page.Main",
+      "at": "bottom middle"
+    },
+    "Your chats.Page.Main.Toast.What happened": {
+      "kind": "text",
+      "words": "“Weekend” would open here.",
+      "example": true,
+      "rest": true
+    },
+    "Your chats.Page.Main.Toast.Close": { "kind": "button", "words": "✕" },
+    "Your chats.Name the chat": { "wide": 444, "over": "Your chats", "at": "middle" },
+    "Your chats.Name the chat.Question": { "kind": "title", "words": "Create New Chat" },
+    "Your chats.Name the chat.Chat Title": { "kind": "field", "words": "Chat Title" },
+    "Your chats.Name the chat.Buttons": { "row": true, "at": "right" },
+    "Your chats.Name the chat.Buttons.Cancel": { "kind": "button", "words": "Cancel" },
+    "Your chats.Name the chat.Buttons.Create": { "kind": "button", "words": "Create" },
+    "Your chats phone": { "kind": "screen", "wide": 390, "high": 844 },
+    "Your chats phone.Bar": { "high": 64, "row": true },
+    "Your chats phone.Bar.Menu": { "kind": "button", "words": "☰" },
+    "Your chats phone.Bar.Page name": { "kind": "text", "words": "Your chats", "rest": true },
+    "Your chats phone.Bar.GitHub": { "kind": "link", "words": "GitHub" },
+    "Your chats phone.Main": { "same": "Your chats.Page.Main", "rest": true },
+    "Your chats phone.Sidebar": {
+      "same": "Your chats.Sidebar",
+      "over": "Your chats phone",
+      "at": "left"
+    },
+    "Your chats phone.Name the chat": {
+      "same": "Your chats.Name the chat",
+      "wide": 358,
+      "over": "Your chats phone",
+      "at": "middle"
+    }
+  },
+  "arrows": [
+    { "from": "Your chats.Sidebar.User", "to": "Your chats.Sidebar.User menu", "does": "opens" },
+    {
+      "from": "Your chats.Sidebar.User menu.Sign Out",
+      "to": "Your chats.Sidebar.User menu",
+      "does": "closes"
+    },
+    {
+      "from": "Your chats.Page.Main.Head.New Chat",
+      "to": "Your chats.Name the chat",
+      "does": "opens"
+    },
+    {
+      "from": "Your chats.Name the chat.Buttons.Cancel",
+      "to": "Your chats.Name the chat",
+      "does": "closes"
+    },
+    {
+      "from": "Your chats.Name the chat.Buttons.Create",
+      "to": "Your chats.Name the chat",
+      "does": "closes"
+    },
+    { "from": "Your chats phone.Bar.Menu", "to": "Your chats phone.Sidebar", "does": "opens" }
+  ],
+  "pins": [],
+  "strokes": []
+}

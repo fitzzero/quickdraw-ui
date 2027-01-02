@@ -69,6 +69,8 @@ for (const { hand, run } of all) {
       const kind = await anyHand(board, dice, somewhere);
       expect(board.errors, `hand ${k}, a ${kind}`).toEqual([]);
     }
+    // None of them has zoomed the browser instead of the board. Firefox would go on like that in the next test.
+    expect(await page.evaluate(() => innerWidth)).toBe(size.width);
     await expectWhatIsSaid(board, info);
     expect((await board.kept()).text).toContain("screen");
   });

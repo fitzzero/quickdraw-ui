@@ -1,13 +1,15 @@
 // The shaders for whoever looks from the side. They have the text of those for the front, with a few pieces in place of
 // others. Everything is as on the flat board until the very end. Then a matrix takes it to where one sees it from there,
-// with its height above the board as the third number. So the front pays nothing for any of this.
+// with its height above the board as the third number. So the front pays nothing for any of this. A box that stands turned
+// comes with other numbers, and as if it was the board itself.
+import { NEAREST } from "#board/turn";
 import { AWAY, GAPS } from "#engine/shader";
 import { SOFT } from "#engine/shape";
 import { FINER } from "#web/letters/plan";
 import { BOARD_FRAGMENT, BOARD_VERTEX, BOX } from "#web/letters/shader";
 
 /** One more kind of box, and only in here: the sides of a slab. */
-const SIDES = 5;
+const SIDES = 10;
 
 /** This text, with each second piece in place of the first one. All of them have to be in there. */
 function rewrite(text: string, pieces: readonly (readonly [from: string, to: string])[]): string {
@@ -23,11 +25,13 @@ const after = (from: string, more: string): readonly [string, string] => [from, 
 
 export const DEEP_VERTEX = rewrite(BOARD_VERTEX, [
   // `one`: which entry it is, and whether these are its sides | the first row of its places, whether it's a label, and
-  // how high it stands. Whatever lies flat on the board comes without.
+  // how high it stands, which is below zero for what is below the board. Whatever lies flat on that comes without. And nobody
+  // sees what has gone past the eye.
   after(
     "uniform float uBarPx;",
     `layout(location = 0) in uvec2 one;
 uniform mat3 uTurn;
+uniform vec3 uFirst;
 uniform vec2 uMiddle;
 uniform vec3 uEye;
 uniform float uRise;
@@ -42,12 +46,12 @@ uniform vec4 uSide;`,
 }`,
     `float height;
 vec4 project(vec2 pt) {
-  vec3 at = uTurn * vec3(pt - uMiddle, height) + vec3(0.0, 0.0, 1.0);
+  vec3 at = uTurn * vec3(pt - uMiddle, height) + uFirst;
   return vec4(at.xy / uScreen * vec2(2.0, -2.0), 0.0, at.z);
 }
 vec2 softAt(vec2 pt) {
   vec3 away = vec3(uTurn[0].z, uTurn[1].z, uTurn[2].z);
-  return uSoft * 1.5 * (1.0 + dot(away, vec3(pt - uMiddle, height)));
+  return uSoft * 1.5 * (uFirst.z + dot(away, vec3(pt - uMiddle, height)));
 }`,
   ],
   [
@@ -58,7 +62,11 @@ vec2 softAt(vec2 pt) {
   ["int placeId = uFrom.y + ", "int placeId = (isOrdered ? int(one.y & 0xffffu) : uFrom.y) + "],
   [
     "  vec2 side = vec2(gl_VertexID & 1, gl_VertexID >> 1);",
-    `  height = isOrdered ? float(one.y >> 17) * scale * uRise : 0.0;
+    `  height = isOrdered ? float(int(one.y) >> 17) * scale * uRise : 0.0;
+  if (height > uEye.z * ${1 - NEAREST}) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   float share = isOrdered && ((one.y >> 16) & 1u) == 1u ? uLabels : 1.0;
   int vertex = min(gl_VertexID, 3);
   vec2 side = vec2(vertex & 1, vertex >> 1);`,
@@ -69,6 +77,10 @@ vec2 softAt(vec2 pt) {
   after(
     "    vec4 area = pan.xyxy + vec4(pos, pos + geom.xy) * scale;",
     `    if (isOrdered && (one.x >> 31) == 1u) {
+      if (area.z <= clip.x || area.x >= clip.z || area.w <= clip.y || area.y >= clip.w) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+      }
       float nearer = float(paint.w) * scale * uRise / (uEye.z - height);
       vec2 way = mix(vec2(1.0), vec2(-1.0), lessThan(area.xy + area.zw, uEye.xy * 2.0));
       vec2 near = mix(area.zw, area.xy, way * 0.5 + 0.5);
@@ -83,12 +95,12 @@ vec2 softAt(vec2 pt) {
         : at + vec2(part == 2 ? soft.x : round.x, part == 0 ? soft.y : round.y);
       vT = vec2(0.0);
       box = area;
-      seen = clip;
+      seen = own;
       inside = uSide;
       rim = vec4(0.0);
       sizes = vec4(geom.z * scale, 0.0, place.z, ${SIDES}.0);
       vClamp = vec4(uEye.xy, nearer, 0.0);
-      vMeta = ivec4(0, 0, 1, 0);
+      vMeta = ivec4(0, 0, 1, int(last.z));
       gl_Position = project(point);
       return;
     }`,
@@ -214,6 +226,17 @@ export const DEEP_FRAGMENT = rewrite(BOARD_FRAGMENT, [
         float up = abs(dot(vec2(size.x - here.x, here.y), vec2(slope.x, -slope.y))) - sizes.y * 0.5;
         float far = min(down * nearIn(vec2(slope.x, -slope.y)), up * nearIn(slope));
         covered = max(covered, clamp(0.5 - far, 0.0, 1.0));
+      } else if (sort == 5.0) {
+        vec2 a = size * vec2(0.24, 0.53);
+        vec2 b = size * vec2(0.43, 0.72);
+        vec2 c = size * vec2(0.77, 0.31);
+        vec2 ab = b - a;
+        vec2 bc = c - b;
+        vec2 o1 = here - a - ab * clamp(dot(here - a, ab) / dot(ab, ab), 0.0, 1.0);
+        vec2 o2 = here - b - bc * clamp(dot(here - b, bc) / dot(bc, bc), 0.0, 1.0);
+        float f1 = (length(o1) - sizes.y * 0.5) * nearIn(o1 / max(length(o1), 1e-3));
+        float f2 = (length(o2) - sizes.y * 0.5) * nearIn(o2 / max(length(o2), 1e-3));
+        covered = clamp(0.5 - min(f1, f2), 0.0, 1.0);
       }
       color = (rim * covered + inside * (1.0 - rim.a * covered)) * clamp(0.5 - outside, 0.0, 1.0);
     }`,

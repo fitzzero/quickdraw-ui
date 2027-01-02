@@ -9,6 +9,7 @@ import type {
   NOTHING_OWN,
   SAY_WHICH,
   SAYS_NOTHING,
+  SHOWS_NOTHING,
   TWIN,
   WORDS_FIRST,
 } from "#draw/sentences";
@@ -18,7 +19,7 @@ import type { Words as Written } from "#engine/marks";
 /** What a box starts with. A "part" repeats another box. */
 type Start = Kind | "box" | "row" | "column" | "table" | "part";
 /** What can be on. */
-type Turning = "button" | "link" | "toggle";
+type Turning = "button" | "link" | "toggle" | "tick";
 /** What shows words. */
 type Speaking = "title" | "text" | "field" | "choice" | Turning;
 
@@ -98,7 +99,7 @@ interface Words<K extends Start, F extends string, H extends boolean>
   /** An arrow to a box of this drawing: `.to("Ask", "opens")`. Where a link leads, code says. */
   to<const A extends string>(box: A, does?: string): Next<K, F | `to ${A}`, H>;
 }
-/** What can also follow a button, a link, a field, a choice or a toggle. */
+/** What can also follow a button, a link, a field, a choice, a slider or a toggle. */
 interface Usable<K extends Start, F extends string, H extends boolean> {
   /** It's there, but nobody can use it. So code has nothing to give for it. */
   readonly disabled: Next<K, F | "disabled", H>;
@@ -114,26 +115,38 @@ interface Turned<K extends Start, F extends string, H extends boolean> {
 /** What can also follow a text. */
 interface Meant<F extends string, H extends boolean> {
   /**
-   * It's for this field, this choice or this switch: `text("E-mail address").for("Email")`. Before that, it's its label, and whoever
-   * presses it is in the field. After it, it's a hint. And with `.onlyIn("wrong")`, it says what is wrong with what somebody has typed.
+   * It's for this field, this choice, this slider or this switch: `text("E-mail address").for("Email")`. Before that, it's its label,
+   * and whoever presses it is in the field. After it, it's a hint. And with `.onlyIn("wrong")`, it says what is wrong with what somebody
+   * has typed.
    */
   for<const A extends string>(field: A): Next<"text", F | `for ${A}`, H>;
 }
 /** What can also follow a field. */
 interface Typed<F extends string, H extends boolean> {
-  /** What somebody types there: `takes("email")`. A phone shows the right keys for that, and the browser can fill it in. */
-  takes(what: Takes): Next<"field", F, H>;
+  /**
+   * What somebody types there: `takes("email")`. A phone shows the right keys for that, and the browser can fill it in. With `"files"` or
+   * `"picture"`, nobody types: they choose some, take a photo with a phone, or drop them on the field.
+   */
+  takes<const T extends Takes>(what: T): Next<"field", F | `takes ${T}`, H>;
   /** It's always so many lines high. Whatever doesn't fit rolls in it. */
   lines(count: number): Next<"field", F | "high", H>;
   /** It's one line high at first, and grows up to so many while somebody writes. */
   linesUpTo(most: number): Next<"field", F | "high", H>;
 }
+type WithWraps<K extends Start, F extends string, H extends boolean, T> = [
+  Extract<K | F, "row">,
+] extends [never]
+  ? T
+  : [Extract<F, "wraps">] extends [never]
+    ? T & Wraps<K, F, H>
+    : T;
 /** The chain after one more word. */
-type Next<K extends Start, F extends string, H extends boolean> = "says" extends F
-  ? K extends Speaking
-    ? Said<K, F, H>
-    : Chained<K, F, H>
-  : Chained<K, F, H>;
+type Next<K extends Start, F extends string, H extends boolean> = WithWraps<
+  K,
+  F,
+  H,
+  "says" extends F ? (K extends Speaking ? Said<K, F, H> : Chained<K, F, H>) : Chained<K, F, H>
+>;
 /** It has words that the screen shows. */
 type Said<K extends Speaking, F extends string, H extends boolean> = Chained<K, F, H> &
   Worded<K, F, H>;
@@ -144,27 +157,44 @@ export interface Worded<K extends Speaking, F extends string, H extends boolean>
    */
   readonly example: Next<K, Exclude<F, "says">, H>;
 }
+export interface Wraps<K extends Start, F extends string, H extends boolean> {
+  /** Whatever doesn't fit beside the others begins the next line. */
+  readonly wraps: Next<K, F | "wraps", H>;
+}
 type Chained<K extends Start, F extends string, H extends boolean> = K extends "screen"
   ? Page<F>
   : K extends "choice"
-    ? PlainChoice<F>
-    : H extends true
-      ? K extends "field"
-        ? FieldWith<F>
-        : K extends "text"
-          ? TextWith<F>
-          : K extends Turning
-            ? ControlWith<K, F>
-            : Holder<K, F>
-      : K extends "part"
-        ? Part<F>
-        : K extends "field"
-          ? PlainField<F>
+    ? ChoiceChain<F>
+    : K extends "slider"
+      ? PlainSlider<F>
+      : H extends true
+        ? K extends "field"
+          ? FieldWith<F>
           : K extends "text"
-            ? PlainText<F>
+            ? TextWith<F>
             : K extends Turning
-              ? Control<K, F>
-              : Plain<K, F>;
+              ? ControlWith<K, F>
+              : Holder<K, F>
+        : K extends "part"
+          ? Part<F>
+          : K extends "field"
+            ? PlainField<F>
+            : K extends "text"
+              ? PlainText<F>
+              : K extends Turning
+                ? Control<K, F>
+                : Plain<K, F>;
+type ChoiceChain<F extends string> = [Extract<F, "row" | "column">] extends [never]
+  ? [Extract<F, `takes ${string}`>] extends [never]
+    ? [Extract<F, "several">] extends [never]
+      ? PlainChoice<F>
+      : SeveralChoice<F>
+    : [Extract<F, "several">] extends [never]
+      ? SearchChoice<F>
+      : SearchSeveralChoice<F>
+  : [Extract<F, "several">] extends [never]
+    ? OpenChoice<F>
+    : OpenSeveralChoice<F>;
 
 interface Holds<K extends Start, F extends string> {
   /** What is inside, in its order. */
@@ -212,9 +242,38 @@ export interface PlainField<F extends string>
   extends Plain<"field", F>, Usable<"field", F, false>, Typed<F, false> {}
 export interface FieldWith<F extends string>
   extends Holder<"field", F>, Usable<"field", F, true>, Typed<F, true> {}
-/** One out of a list. It holds no boxes, and what there is to choose from comes from code. */
-export interface PlainChoice<F extends string>
+/** One or several out of a list. It holds no boxes, and what there is to choose from comes from code. */
+export interface OpenSeveralChoice<F extends string>
   extends Words<"choice", F, false>, Usable<"choice", F, false> {}
+/** A searchable choice for any number of options, where each chosen one stands in the field. */
+export interface SearchSeveralChoice<F extends string>
+  extends Words<"choice", F, false>, Usable<"choice", F, false> {}
+/** A searchable choice where one option is chosen, and `several` can still follow. */
+export interface SearchChoice<F extends string> extends SearchSeveralChoice<F> {
+  /** Any number of options can be chosen, and each stands in the field. */
+  readonly several: Next<"choice", F | "several", false>;
+}
+/** An open choice where one option is chosen, and `several` can still follow. */
+export interface OpenChoice<F extends string> extends OpenSeveralChoice<F> {
+  /** All options lie open on the page, and one can choose any number of them. */
+  readonly several: Next<"choice", F | "several", false>;
+}
+/** An open choice for any number of options, where `row` or `column` can still say which way they go. */
+export interface SeveralChoice<F extends string> extends OpenSeveralChoice<F> {
+  /** All options lie open on the page, side by side. */
+  readonly row: Next<"choice", F | "row", false>;
+  /** All options lie open on the page, below each other. */
+  readonly column: Next<"choice", F | "column", false>;
+  /** Somebody types into the choice to find options in its list. */
+  takes(what: "search"): Next<"choice", F | "takes search", false>;
+}
+/** A choice before `row`, `column`, `several` or `takes("search")` has said how one chooses. */
+export interface PlainChoice<F extends string> extends OpenChoice<F>, SeveralChoice<F> {}
+/** A knob on a line. It shows no words and holds no boxes, and between which numbers it goes comes from code. */
+export interface PlainSlider<F extends string = never>
+  extends Words<"slider", F, false>, Usable<"slider", F, false> {
+  (nothing: typeof SHOWS_NOTHING): PlainSlider<F>;
+}
 /** And for a text, which can be for one of them. */
 export interface PlainText<F extends string> extends Plain<"text", F>, Meant<F, false> {}
 export interface TextWith<F extends string> extends Holder<"text", F>, Meant<F, true> {}
@@ -231,8 +290,11 @@ export interface SaysUsed<K extends Start> extends Says<K>, Usable<K, never, fal
 export interface SaysTurned<K extends Start> extends SaysUsed<K>, Turned<K, never, false> {}
 export interface SaysField extends SaysUsed<"field">, Typed<never, false> {}
 export interface SaysChoice extends PlainChoice<never> {
-  /** What stands there as long as nothing is chosen. Without words here, code gives them. */
-  <const V extends string>(words: V): Next<"choice", "says", false>;
+  /**
+   * What stands there as long as nothing is chosen: `choice("Choose a size")`. Or the example options when all of them lie open on the
+   * page: `choice("Small", "Medium", "Large").row`. Without words here, code gives them.
+   */
+  <const V extends string>(first: V, ...more: readonly string[]): Next<"choice", "says", false>;
 }
 export interface SaysText extends Says<"text">, Meant<never, false> {}
 /** Some of the words that code gives to a text. */
@@ -248,12 +310,17 @@ export interface SaysLink extends SaysTurned<"link">, Among {}
 /** A part used again. */
 export interface Part<F extends string> extends Words<"part", F, false> {
   (nothing: typeof NOTHING_OWN): Part<F>;
+  /**
+   * How one always sees that part here: `same("Sidebar").as("signed out")`. Everything in it that knows this state is in it,
+   * whatever code says. Without it, code says so on each page.
+   */
+  as<const S extends string>(state: S): Part<F | `as ${S}`>;
 }
 /** A screen that has said something. What is inside goes from top to bottom, unless it says `row`. */
 export interface Page<F extends string = never>
   extends Words<"screen", F, true>, Holds<"screen", F> {
   /** What is inside goes from left to right. */
-  readonly row: Page<F | "row">;
+  readonly row: Next<"screen", F | "row", true>;
 }
 /** A screen that has said nothing yet. */
 export interface EmptyScreen extends Words<"screen", never, true> {
@@ -264,7 +331,7 @@ export interface EmptyScreen extends Words<"screen", never, true> {
   /** What is inside in each of its states: `.states({ empty: { ... }, filled: { ... } })`. */
   states<const S extends States>(states: NoTwins<S>): Drawn<"screen", never, InStates<S>>;
   /** What is inside goes from left to right. */
-  readonly row: Page<"row">;
+  readonly row: Next<"screen", "row", true>;
 }
 
 /** Two boxes in one box need two names, also when they are never there at the same time. */

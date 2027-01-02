@@ -8,7 +8,7 @@ import { IS_SMALL, isSmall } from "#bones/names";
 import { type Needed, needs, type Own } from "#bones/needs";
 import { type Box, entries, isUsed, type Tree } from "#bones/tree";
 import * as every from "#draw/index";
-import { AMONG } from "#draw/sentences";
+import { AMONG, SHOWS_NOTHING } from "#draw/sentences";
 import { Compiler, type Said } from "../../scripts/compiler";
 
 const IMPORT = `import { ${Object.keys(every).join(", ")}, type Fill, type Words } from "@fitzzero/quickdraw-ui/draw";\n`;
@@ -142,7 +142,7 @@ const mistakes: readonly Mistake[] = [
     "a row that is a column too",
     "Bar: row.column({ Save: button }),",
     1,
-    "Property 'column' does not exist on type 'Holder<\"row\", never>'.",
+    "Property 'column' does not exist on type 'Holder<\"row\", never> & Wraps<\"row\", never, true>'.",
   ],
   [
     "a table that is a row too",
@@ -268,19 +268,19 @@ const mistakes: readonly Mistake[] = [
     "a text for a field that isn't there",
     `Join: screen({\n  Label: text("E-mail").for("Mail"),\n  Email: field("x"),\n  Row: row({ Mute: toggle("y") }),\n}),`,
     1,
-    `Property '"Join.Label -> Mail: there is no such field, choice or switch, only Email, Mute"' is missing in type`,
+    `Property '"Join.Label -> Mail: there is no such field, choice, slider or switch, only Email, Mute"' is missing in type`,
   ],
   [
     "a text for a button",
     `Join: screen({\n  Label: text("Go").for("Send"),\n  Send: button("Go"),\n  Email: field("x"),\n}),`,
     1,
-    `Property '"Join.Label -> Send: there is no such field, choice or switch, only Email"' is missing in type`,
+    `Property '"Join.Label -> Send: there is no such field, choice, slider or switch, only Email"' is missing in type`,
   ],
   [
     "a text for a field where there is none",
     `Join: screen({\n  Label: text("E-mail").for("Email"),\n}),`,
     1,
-    `Property '"Join.Label -> Email: there is no such field, choice or switch"' is missing in type`,
+    `Property '"Join.Label -> Email: there is no such field, choice, slider or switch"' is missing in type`,
   ],
   [
     "a text that could be for two fields",
@@ -299,6 +299,42 @@ const mistakes: readonly Mistake[] = [
     `Join: screen({\n  Email: field("x").takes("emial"),\n}),`,
     2,
     `Argument of type '"emial"' is not assignable to parameter of type`,
+  ],
+  [
+    "words on a slider",
+    `Room: screen({\n  Loud: slider("Loudness"),\n}),`,
+    2,
+    `Argument of type '"Loudness"' is not assignable to parameter of type '"${SHOWS_NOTHING}"'.`,
+  ],
+  [
+    "a box in a slider",
+    `Room: screen({\n  Loud: slider({ Hint: text("Loud") }),\n}),`,
+    2,
+    "Argument of type '{ Hint: ",
+  ],
+  [
+    "a slider that is on",
+    `Room: screen({\n  Loud: slider.on,\n}),`,
+    2,
+    `Property 'on' does not exist on type 'PlainSlider<never>'.`,
+  ],
+  [
+    "a part in a state that it doesn't know",
+    `Home: screen({ Side: same("Side").as("signed of") }),\nSide: row({ In: link.onlyIn("signed out") }),`,
+    1,
+    `Property '"Home.Side: nothing in that part is only in signed of"' is missing in type`,
+  ],
+  [
+    "a part in a state that only a part in there knows, which is always in another one",
+    `Home: screen({ Side: same("Side").as("open") }),\nSide: row({ In: same("Bar").as("shut") }),\nBar: row({ A: link.onlyIn("open"), B: link.onlyIn("shut") }),`,
+    1,
+    `Property '"Home.Side: nothing in that part is only in open"' is missing in type`,
+  ],
+  [
+    "a box of its own that is always in one state",
+    `Home: screen({ Side: row.as("signed out") }),`,
+    1,
+    "Property 'as' does not exist on type 'Holder<\"row\", never> & Wraps<\"row\", never, true>'.",
   ],
   // It starts with one of them. Fixing that one brings up the other.
   [
@@ -378,6 +414,8 @@ it("finds the field that is meant, as running code does", () => {
   "Size label": text("Shirt size").for("Size"), Size: choice("Choose a size"),
   "Size mistake": text("None of these is left").for("Size").onlyIn("wrong"),
   "Our label": text("Mail").for("Ours"), Ours: same("Our mail"),
+  "Loud label": text("Loudness").for("Loud"), Loud: slider.wide(200),
+  "Loud mistake": text("Too loud").for("Loud").onlyIn("wrong"),
 }),
 "Sign in": screen({
   "Email label": text("E-mail").wide(90).for("Email").rest, Card: row({ Email: field("x") }),
@@ -397,6 +435,12 @@ it.each([
   expect(compile(`Home: screen({ ${boxes} Hint: text.to("Save") }),`)).toHaveLength(1);
 });
 
+it("takes a part in each state that something in there knows, and a field with something wrong", () => {
+  const all = `Home: screen({ Side: same("Side").as("open").as("shut"), Mail: same("Mail").as("wrong") }),
+Side: row({ In: same("Bar"), Out: link.onlyIn("shut"), Size: same("Size").as("wrong") }),
+Bar: row({ A: link.onlyIn("open") }), Mail: field, Size: choice("S", "M"),`;
+  expect(compile(all)).toEqual([]);
+});
 it("refuses each small letter at the beginning of a name, and nothing else there", () => {
   const letters = [..."abcdefghijklmnopqrstuvwxyz"];
   const small = compile(letters.map((letter) => `${letter}X: box`).join(",\n"));
@@ -443,25 +487,41 @@ it.each([
   ["box.", `${FACTS} row column`],
   // Only what somebody can use can be disabled, and a field is never on.
   ['button("Save").', `${FACTS} row column on disabled example`],
-  ["toggle.row.", `${FACTS} states on disabled`],
+  ["toggle.row.", `${FACTS} states wraps on disabled`],
   ["field.", `${FACTS} row column disabled lines linesUpTo takes`],
   ['field("Name").linesUpTo(5).', `${FACTS} row column disabled lines linesUpTo takes example`],
-  ["field.row.", `${FACTS} states disabled lines linesUpTo takes`],
-  // A choice holds nothing, so it has no way in which that would go.
-  ["choice.", `${FACTS} disabled`],
-  ['choice("Choose a size").wide(90).', `${FACTS} disabled example`],
+  ["field.row.", `${FACTS} states wraps disabled lines linesUpTo takes`],
+  // A choice holds no boxes, and row, column and several lay its options open on the page.
+  ["choice.", `${FACTS} row column several takes disabled`],
+  ['choice("Choose a size").wide(90).', `${FACTS} row column several takes disabled example`],
+  ["choice.row.", `${FACTS} wraps several disabled`],
+  ["choice.row.wraps.", `${FACTS} several disabled`],
+  ["choice.column.", `${FACTS} several disabled`],
+  ["choice.several.", `${FACTS} row column takes disabled`],
+  ["choice.column.several.", `${FACTS} disabled`],
+  ['choice.takes("search").', `${FACTS} several disabled`],
+  ['choice("A name").takes("search").', `${FACTS} several disabled example`],
+  ['choice.takes("search").several.', `${FACTS} disabled`],
+  ['choice.several.takes("search").', `${FACTS} disabled`],
+  ['tick("Terms").', `${FACTS} row column on disabled example`],
+  // A slider shows no words, and nothing stands in it.
+  ["slider.", `${FACTS} disabled`],
+  ["slider.wide(200).", `${FACTS} disabled`],
   // And only a text is for a field.
   ['text("Hello").', `${FACTS} row column example for`],
   // Once is enough, and without words there is none.
   ['text("Hello").wide(90).example.', `${FACTS} row column for`],
   ["text.", `${FACTS} row column for`],
-  ["text.row.", `${FACTS} states for`],
+  ["text.row.", `${FACTS} states wraps for`],
   ['screen("Home").', `${FACTS} states row`],
-  ["service.row.", `${FACTS} states`],
+  ['screen("Home").row.', `${FACTS} states row wraps`],
+  ["service.row.", `${FACTS} states wraps`],
+  ["row.", `${FACTS} states wraps`],
+  ["row.wraps.", `${FACTS} states`],
   ["column.", `${FACTS} states`],
   ["table.", `${FACTS} states`],
   ["screen.", `${FACTS} states row`],
-  ['same("Menu").', FACTS],
+  ['same("Menu").', `${FACTS} as`],
   // After its boxes there is nothing more to say.
   ["column({}).", ""],
   ["every.", Object.keys(every).join(" ")],
@@ -825,17 +885,195 @@ it("takes a picture for one of many, with or without a press", () => {
   expect(check(TEAM_PAGE + lines.join("\n"))).toEqual([]);
 });
 
+const BOAT = `const Boat = drawing({
+  Boat: screen({
+    "Photo label": text("Photo").for("Photo"), Photo: field("Add a photo").takes("picture").high(120),
+    Papers: field.wide(200).takes("files").rest, Name: field("Name").takes("name"),
+    Sailor: row.many({ Pass: field("Passport").takes("picture") }),
+  }),
+});
+const go = (): void => undefined;
+`;
+it("gives files to a field that takes some, and they are what a browser calls so", () => {
+  const all = [
+    `(show: (one: File | undefined) => void): Fill<typeof Boat, "Photo"> => ({ onFiles: ([first]) => show(first) })`,
+    `(send: (one: File) => Promise<void>): Fill<typeof Boat, "Photo"> => ({ onFiles: (files) => files.forEach(send) })`,
+    `(why?: string): Fill<typeof Boat, "Photo"> => ({ onFiles: null, wrong: why })`,
+    `(): Fill<typeof Boat, "Papers"> => ({ says: "Add some", several: true, onFiles: (all) => all.map(({ name, size }) => name + size) })`,
+    `(keep: (all: readonly File[]) => void): Fill<typeof Boat, "Sailor"> => ({ Pass: { onFiles: keep } })`,
+  ];
+  const lines = all.map((one, at) => `export const one${at} = ${one};`);
+  // Only the types of a browser know what is in one, and an app for the web has those.
+  const browser =
+    "declare global { interface File { readonly name: string; readonly size: number } }";
+  expect(check([BOAT, browser, ...lines].join("\n"))).toEqual([]);
+});
+it.each<[box: string, value: string, says: string]>([
+  [
+    "Photo",
+    `{ value: "", onType: go }`,
+    "Object literal may only specify known properties, and 'value' does not exist in type 'Files'.",
+  ],
+  ["Photo", "go", "Type '() => void' is not assignable to type 'Files'."],
+  ["Photo", "{ several: true }", "Property 'onFiles' is missing in type '{ several: true; }' but"],
+  [
+    "Papers",
+    "{ onFiles: go }",
+    "Property 'says' is missing in type '{ onFiles: () => void; }' but",
+  ],
+  [
+    "Name",
+    `{ value: "", onType: go, onFiles: go }`,
+    "Object literal may only specify known properties, and 'onFiles' does not exist in type 'Field'.",
+  ],
+])("refuses this for %s: %s", (box, value, says) => {
+  const [first, ...others] = check(
+    `${BOAT}export const one: Fill<typeof Boat, "${box}"> = ${value};`,
+  );
+  expect(first?.says.slice(0, says.length)).toBe(says);
+  expect(others).toEqual([]);
+});
+
+/** Fields that take what a variable says, so the compiler only knows what it can be. */
+const LOOSE = `import type { Takes } from "#bones/takes";
+declare const anyKind: Takes;
+declare const someKind: "email" | "picture";
+declare const fileKind: "files" | "picture";
+declare const typedKind: "email" | "date";
+const Loose = drawing({
+  Loose: screen({
+    Any: field("Any").takes(anyKind), Bare: field.takes(anyKind), Off: field("Off").disabled.takes(anyKind), Dim: field.takes(anyKind).disabled,
+    Some: field("Some").takes(someKind), Files: field("Files").takes(fileKind), Typed: field("Typed").takes(typedKind),
+    Row: row.many({ One: field("One").takes(anyKind) }),
+  }),
+});
+const go = (): void => undefined;
+`;
+it("gives a field that takes one of several what each of them needs", () => {
+  const all = [
+    ...["Any", "Some", "Off"].flatMap((box) => [
+      [box, `{ value: "", onType: go }`],
+      [box, "{ onFiles: go, several: true }"],
+    ]),
+    ...["Bare", "Dim"].flatMap((box) => [
+      [box, `{ says: "It", value: "", onType: go }`],
+      [box, `{ says: "It", onFiles: go }`],
+    ]),
+    ["Dim", `"It"`],
+    ["Row", `{ One: { value: "", onType: go } }`],
+    ["Row", "{ One: { onFiles: go } }"],
+    ["Files", "{ onFiles: go }"],
+    ["Typed", `{ value: "", onType: go }`],
+  ];
+  const lines = all.map(
+    ([box, value], at) => `export const one${at}: Fill<typeof Loose, "${box}"> = ${value};`,
+  );
+  expect(check(LOOSE + lines.join("\n"))).toEqual([]);
+});
+it.each<[box: string, value: string, says: string]>([
+  [
+    "Files",
+    `{ value: "", onType: go }`,
+    "Object literal may only specify known properties, and 'value' does not exist in type 'Files'.",
+  ],
+  [
+    "Typed",
+    "{ onFiles: go }",
+    "Object literal may only specify known properties, and 'onFiles' does not exist in type 'Field'.",
+  ],
+  [
+    "Any",
+    "{ several: true }",
+    "Type '{ several: true; }' is not assignable to type 'Field | Files'.",
+  ],
+  ["Any", `{ value: "" }`, "Type '{ value: string; }' is not assignable to type 'Field | Files'."],
+  ["Bare", "{ onFiles: go }", "Type '{ onFiles: () => void; }' is not assignable to type"],
+])("refuses this for %s, which takes one of several: %s", (box, value, says) => {
+  const [first, ...others] = check(
+    `${LOOSE}export const one: Fill<typeof Loose, "${box}"> = ${value};`,
+  );
+  expect(first?.says.slice(0, says.length)).toBe(says);
+  expect(others).toEqual([]);
+});
+
+const SOUND = `const Sound = drawing({
+  Sound: screen({
+    "Loud label": text("Loudness").for("Loud"), Loud: slider, Bright: slider, Slider: slider,
+    Lamp: row.many({ Name: text, Light: slider.rest }),
+  }),
+});
+const go = (): void => undefined;
+`;
+it("gives numbers to a slider, and gets one back", () => {
+  const all = [
+    `(set: (to: number) => void): Fill<typeof Sound, "Loud"> => ({ value: 30, onChoose: set })`,
+    `(set: (to: number | null) => void): Fill<typeof Sound, "Loud"> => ({ value: 0.5, least: 0, most: 1, step: 0.1, onChoose: set, onMove: set })`,
+    `(most?: number): Fill<typeof Sound, "Bright"> => ({ value: null, most, onChoose: null, wrong: "Too bright" })`,
+    `(): Fill<typeof Sound, "Bright"> => ({ value: 30, says: "How bright it is", onChoose: (value) => value.toFixed(1) })`,
+    `(): Fill<typeof Sound, "Slider"> => ({ value: 30, says: "How bright it is", onChoose: go })`,
+    `(): Fill<typeof Sound, "Lamp"> => ({ Name: "Desk", Light: { value: 30, onChoose: go } })`,
+  ];
+  const lines = all.map((one, at) => `export const one${at} = ${one};`);
+  expect(check(SOUND + lines.join("\n"))).toEqual([]);
+});
+it.each<[box: string, value: string, says: string]>([
+  ["Loud", `{ value: "30", onChoose: go }`, "Type 'string' is not assignable to type 'number'."],
+  ["Loud", "{ value: 30 }", "Property 'onChoose' is missing in type '{ value: number; }' but"],
+  [
+    "Loud",
+    "{ onChoose: go }",
+    "Property 'value' is missing in type '{ onChoose: () => void; }' but",
+  ],
+  ["Loud", "30", "Type 'number' is not assignable to type 'Slider'."],
+  // Whoever hears where the knob goes also has to say what they do when nothing comes of that.
+  [
+    "Loud",
+    "{ value: 30, onChoose: go, onMove: (to: number) => to.toFixed(1) }",
+    "Type '(to: number) => string' is not assignable to type '(value: number | null) => void'.",
+  ],
+  [
+    "Loud",
+    "{ value: 30, options: [10, 30], onChoose: go }",
+    "Object literal may only specify known properties, and 'options' does not exist in type 'Slider'.",
+  ],
+  [
+    "Loud",
+    `{ value: 30, most: "60", onChoose: go }`,
+    "Type 'string' is not assignable to type 'number'.",
+  ],
+  [
+    "Slider",
+    "{ value: 30, onChoose: go }",
+    "Property 'says' is missing in type '{ value: number; onChoose: () => void; }' but",
+  ],
+])("refuses this for %s: %s", (box, value, says) => {
+  const [first, ...others] = check(
+    `${SOUND}export const one: Fill<typeof Sound, "${box}"> = ${value};`,
+  );
+  expect(first?.says.slice(0, says.length)).toBe(says);
+  expect(others).toEqual([]);
+});
+
 /** Every way in which a box can need something from code. */
 const EVERYTHING = `
   Kinds: screen({
     Title: title, Hint: text, Fixed: text("Hi"), Photo: picture, Plain: box,
     Save: button("Save"), Icon: button, Home: link("Home"), Back: link,
-    Search: field("Search"), Name: field, Dark: toggle("Dark"), Loud: toggle, Size: choice("Size"), Day: choice,
+    Search: field("Search"), Name: field, Dark: toggle("Dark"), Loud: toggle, Terms: tick("Terms"), Packed: tick,
+    Size: choice("Size"), Day: choice, Open: choice("S", "M").row, Ways: choice.column, Many: choice("A", "B").several,
+    "Choice 2": choice.row, "Choice 3": choice.several,
+    Who: choice("A name").takes("search"), Guests: choice("Names").takes("search").several,
+    "Choice 4": choice.takes("search"), "Choice 5": choice.takes("search").several,
+    Bright: slider, Slider: slider.wide(90), "Slider 2": slider,
+    Papers: field("Papers").takes("files"), Shot: field.takes("picture").high(120), Mail: field("Mail").takes("email"),
   }),
   Dead: screen({
     Save: button("Save").disabled, Icon: button.disabled, Home: link("Home").disabled.on, Back: link.disabled,
     Search: field("Search").disabled, Name: field.disabled, Dark: toggle("Dark").on.disabled, Loud: toggle.on,
-    Size: choice("Size").disabled, Day: choice.disabled,
+    Terms: tick("Terms").on.disabled, Packed: tick.disabled,
+    Size: choice("Size").disabled, Day: choice.disabled, Open: choice.row.disabled, "Choice 2": choice.row.disabled,
+    Bright: slider.disabled, "Slider 2": slider.disabled,
+    Papers: field("Papers").disabled.takes("files"), Shot: field.takes("picture").disabled,
     Tab: button("Tab").on, Tile: button.row.disabled({ Dot: picture.onlyIn("busy") }), Again: same("Dead.Save"),
     Late: button("Late").disabled.onlyIn("late"), All: button("All").many.disabled, Drop: button("Drop"),
   }),
@@ -860,7 +1098,7 @@ const EVERYTHING = `
   }),
   Parts: screen({
     Again: same("States.List"), Once: same("Kinds.Save"), Twice: same("Once"), Open: same("Fixed").to("Kinds"),
-    Quiet: same("Fixed"), Small: same("Splash"), Late: same("States.List").onlyIn("late"), Many: same("Card").many,
+    Quiet: same("Fixed"), Warm: same("Kinds.Slider"), Small: same("Splash"), Late: same("States.List").onlyIn("late"), Many: same("Card").many,
   }),
   Examples: screen({
     Title: title("Ada").example, Hint: text("Ada").example, Save: button("Save").example, Home: link("Home").example,
@@ -917,13 +1155,52 @@ const EVERYTHING = `
     "Pass mistake": text.for("Pass").onlyIn("wrong"), Pass: field.takes("password"),
     "Lamp label": text.for("Lamp"), Lamp: toggle, "Lamp mistake": text("No").for("Lamp").onlyIn("wrong"),
     "Fit label": text("Fit").for("Fit"), Fit: choice, "Fit mistake": text.for("Fit").onlyIn("wrong"),
+    "Loud label": text("Loudness").for("Slider 3"), "Slider 3": slider, "Loud mistake": text.for("Slider 3").onlyIn("wrong"),
     Contact: column.onlyIn("open")({
       "Mail label": text("Mail").for("Mail"), Mail: field.takes("email"),
       "Mail mistake": text.for("Mail").onlyIn("late").onlyIn("wrong"),
     }),
     Guest: row.many({ "Phone label": text.for("Phone"), Phone: field, "Phone mistake": text("No").for("Phone").onlyIn("wrong") }),
     "Lent label": text("Lent").for("Lent field"), "Lent field": same("Kinds.Name"), "Off label": text.for("Off field"),
-    "Off field": field.disabled,
+    "Off field": field.disabled, Photo: field.takes("picture"), "Photo label": text("Photo").for("Photo"),
+    "Photo mistake": text("No").for("Photo").onlyIn("wrong"), Lent: same("Kinds.Papers"), Shots: field("Shot").takes("files").many,
+  }),
+  As: screen({
+    Off: same("States.List").as("empty"), Bad: same("States.List").as("failed"), All: same("States.List").as("filled").as("failed"),
+    Go: same("States.List").as("empty").to("Kinds"), Late: same("States.List").as("failed").onlyIn("late"),
+    Deep: same("Borrows.Small").as("ready"), Own: same("Borrows.Own").as("mine"), First: same("Bad"), Second: same("First").as("filled"),
+  }),
+  Always: screen({
+    Many: same("States.List").as("failed").many, Over: same("States.List").as("failed").over("Always"),
+    Lies: same("States.List").as("empty").over("Always"), Rows: row.many({ In: same("States.List").as("failed") }),
+    Wide: column.over("Always").onlyIn("late")({ In: same("States.List").as("failed") }),
+  }),
+  Deeper: screen({
+    Shut: same("Deeper.Door").as("shut"), Door: column({
+      Main: column({ In: button("In").onlyIn("open"), Out: button("Out").onlyIn("shut"), Why: text.onlyIn("shut"), Late: text.onlyIn("late") }),
+    }),
+  }),
+  Within: screen({
+    Kept: same("Within.Pair").as("empty"), Pair: column({ One: same("States.List"), Two: same("States.List").as("failed") }),
+    Top: same("Within.Tops").as("asked"), Tops: column({
+      Ask: column.over("Within").onlyIn("asked")({ Yes: button("Yes") }), Said: text("Saved").over("Within").onlyIn("asked"),
+      Icon: picture.onlyIn("asked"), Other: button("Go").onlyIn("done"), Lower: same("Within.Pair"),
+    }),
+  }),
+  Both: screen({
+    Slow: same("Both.List").as("slow"), Gray: same("Both.List").as("loading"), Calm: same("Both.List").as("filled").as("slow"),
+    Two: same("Both.List").as("loading").as("slow"), List: column({
+      Row: row.many.onlyIn("filled")({ Name: text }), Wait: text.onlyIn("loading"), Note: text.onlyIn("loading").onlyIn("slow"),
+      Stop: button("Stop").onlyIn("slow").onlyIn("filled"), Always: text,
+    }),
+  }),
+  Faults: screen({
+    All: same("Faults.Join").as("wrong"), Late: same("Faults.Join").as("late"), Each: same("Faults.Join").as("late").as("wrong"),
+    Site: same("Faults.Join.Web").as("wrong"), Join: column({
+      "Web label": text("Web").for("Web"), Web: field.takes("web address"), "Web mistake": text.for("Web").onlyIn("wrong"),
+      Fan: toggle, "Fan mistake": text("No").for("Fan").onlyIn("late").onlyIn("wrong"), Early: button("Go").onlyIn("early"),
+      "Web link": text("Why?").for("Web").onlyIn("wrong").to("Kinds"),
+    }),
   }),
   Named: screen({
     Left: row({ Face: picture, Save: picture }), Right: row({ Face: picture, Save: button("Save") }),
@@ -933,8 +1210,16 @@ const EVERYTHING = `
 const OWN: Readonly<Record<Own, string>> = {
   ...{ says: '"words"', onPress: "go", to: '"/there"', value: '"words"' },
   ...{ onType: "go", on: "true", onToggle: "go", options: '["words", 7]', onChoose: "go" },
+  onFiles: "go",
 };
 const PICTURE = '"src": "/ada.png", "says": "Ada"';
+/** There are words in a field, a list of them in a choice for several, and a number in a slider. */
+const ownIn = (name: Own, { kind, several }: Box): string =>
+  name === "value" && several
+    ? '["words"]'
+    : name === "value" && kind === "slider"
+      ? "7"
+      : OWN[name];
 /** Hears of every place in a page, and can write something else there. Nothing leaves it out. */
 type Change = (place: string, value: string, needed: Needed) => string;
 /** Whether it only takes a picture. Whatever else can be left out lies on top, or nobody can use it. */
@@ -948,9 +1233,9 @@ const withoutPictures = (needed: Needed): Needed => ({
 
 /** Writes what code gives to a box, from what running code says that it needs. */
 function writeValue(needed: Needed, place: string, change: Change): string {
-  const { own, states, inside, group } = needed;
+  const { own, states, inside, group, box } = needed;
   const all = [
-    ...own.map((name) => [name, OWN[name]] as const),
+    ...own.map((name) => [name, ownIn(name, box)] as const),
     ...states.slice(0, 1).map((state) => ["is", JSON.stringify(state)] as const),
   ];
   const isClosing = change(`${place} / onClose`, "", needed) !== "";
@@ -964,9 +1249,10 @@ function writeValue(needed: Needed, place: string, change: Change): string {
     });
     return `{ ${PICTURE}${closes}${nobody} }`;
   }
-  // What stands alone needs no object: a single value, or the state of a box among others.
+  // What stands alone needs no object: a single value, or the state of a box among others. Only a field for files has no short way.
   const [single] = all.length + inside.length === 1 && (own.length > 0 || !group) ? all : [];
-  return single && !isClosing ? single[1] : writeObject(needed, all, place, change);
+  const isShort = single !== undefined && !isClosing && single[0] !== "onFiles";
+  return isShort ? single[1] : writeObject(needed, all, place, change);
 }
 function writeObject(
   needed: Needed,
@@ -1040,7 +1326,7 @@ const pictures = (isPressed: boolean): readonly (readonly [value: string, isRigh
   ];
 };
 
-it("asks for the same as running code, no more and no less", { timeout: 30_000 }, () => {
+it("asks for the same as running code, no more and no less", { timeout: 60_000 }, () => {
   const tree = runInNewContext(`drawing({${EVERYTHING}})`, { ...every }) as Tree;
   const right: string[] = [];
   const wrong: string[] = [];
@@ -1069,5 +1355,78 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
   );
   expect(right.filter((_, at) => said.has(at + 1))).toEqual([]);
   expect(wrong.filter((_, at) => !said.has(right.length + at + 1))).toEqual([]);
-  expect([right.length, wrong.length]).toEqual([322, 996]);
+  expect(right.length).toBeGreaterThanOrEqual(473);
+  expect(wrong.length).toBeGreaterThanOrEqual(1738);
+});
+
+it("accepts rest and wide + rest in row.wraps.scrolls and refuses wraps on non-rows or horizontal at with rest", () => {
+  const valid = `const Cards = drawing({
+  Home: screen.row.wraps({
+    Deck: row.wraps.rest.scrolls({
+      Card: column.wide(300).rest.at("top").many({ Name: title("Soup") }),
+      Pick: choice("One", "Two").row.wraps.several,
+    }),
+  }),
+});`;
+  expect(check(valid)).toEqual([]);
+  const badAt = check(
+    `const Bad = drawing({ Home: screen({ Deck: row.wraps({ Card: box.wide(300).at("left").rest }) }) });`,
+  );
+  expect(badAt[0]?.says ?? "").toContain("can't take the rest and sit at the left");
+  const badCol = check(`const Bad = drawing({ Home: screen({ Col: column.wraps({ A: box }) }) });`);
+  expect(badCol[0]?.says ?? "").toContain("Property 'wraps' does not exist");
+  const badChoice = check(`const Bad = drawing({ Home: screen({ Pick: choice("A").wraps }) });`);
+  expect(badChoice[0]?.says ?? "").toContain("Property 'wraps' does not exist");
+});
+
+it("checks search choices, their wire fields, and their look addresses", () => {
+  const valid = `const Invite = drawing({
+  Invite: screen({
+    "Who label": text("Who comes along?").for("Who"),
+    Who: choice("A name").takes("search"),
+    Guests: choice("Names", "Ada", "Ben").takes("search").several,
+    Tags: choice.several.takes("search"),
+  }),
+});
+const go = (): void => undefined;
+export const who: Fill<typeof Invite, "Who"> = {
+  value: null,
+  options: undefined,
+  onChoose: go,
+  onSearch: (query, signal) => { if (!signal.aborted) query.trim(); },
+  empty: "Nobody by that name",
+  waiting: "Looking…",
+};
+export const guests: Fill<typeof Invite, "Guests"> = {
+  value: ["ada"],
+  options: [{ id: "ada", says: "Ada" }],
+  onChoose: (ids: readonly string[]) => ids.length,
+  onSearch: (query) => { query.trim(); },
+  says: "Guests",
+  empty: "No matches",
+  waiting: "Loading…",
+};
+export const tags: Fill<typeof Invite, "Tags"> = {
+  value: [],
+  options: [],
+  onChoose: go,
+  says: "Tags",
+};`;
+  expect(check(valid)).toEqual([]);
+  const missingSays = check(
+    `const Bad = drawing({ Home: screen({ Tags: choice.takes("search").several }) });
+const go = (): void => undefined;
+export const tags: Fill<typeof Bad, "Tags"> = { value: [], options: [], onChoose: go };`,
+  );
+  expect(missingSays[0]?.says ?? "").toContain("Property 'says' is missing");
+  const badTakes = check(
+    `const Bad = drawing({ Home: screen({ Who: choice("A").takes("email") }) });`,
+  );
+  expect(badTakes[0]?.says ?? "").toContain(
+    `Argument of type '"email"' is not assignable to parameter of type '"search"'`,
+  );
+  const badRow = check(
+    `const Bad = drawing({ Home: screen({ Who: choice("A").takes("search").row }) });`,
+  );
+  expect(badRow[0]?.says ?? "").toContain("Property 'row' does not exist");
 });

@@ -1,9 +1,13 @@
 // A part or a page as something that can be shown by itself: which drawing that takes, and how large a page is.
 import { freeName } from "#board/fit";
+import { mapBox } from "#board/follow";
 import type { Asked } from "#lab/address";
 import { type Look, looksOf } from "#lab/looks";
 import type { App, Piece } from "#lab/pieces";
-import { around, entryAt, nameIn, whole } from "#bones/address";
+
+export type { Look } from "#lab/looks";
+import { around, entryAt, join, nameIn, whole } from "#bones/address";
+import { inputsOf } from "#bones/inputs";
 import type { Box, Facts, Tree } from "#bones/tree";
 
 export type Device = Asked["device"];
@@ -28,6 +32,7 @@ export function aloneFor({ tree, path: own, phone }: Piece, device: Device): Alo
   before.set(path ?? "", found);
   return found;
 }
+export const asksIn = ({ tree, name }: Alone): string => inputsOf(tree, name);
 /** Whether the box at this address in it is a part itself. */
 export function isOtherPart(app: App, piece: Piece, path: string): boolean {
   const part = app.partAt(piece.file, path);
@@ -56,9 +61,16 @@ function madeOf(tree: Tree, path: string | undefined): Alone {
   return { tree: { ...tree, boxes: [...tree.boxes, page] }, name, path };
 }
 /** All boxes at the top of a drawing on one page. */
-function wholeOf({ boxes }: Tree): Alone {
-  const name = "All of it";
-  const inside = boxes.map(({ near: _near, ...box }): Box => ({ at: "top", ...box }));
+function wholeOf(tree: Tree): Alone {
+  const { boxes } = tree;
+  const name = freeName("All of it", boxes);
+  const to = (address: string): string => join(name, address);
+  const inside = boxes.map((one): Box => {
+    const { near, rest: _rest, ...box } = mapBox(one, to);
+    return whole(tree, one).over === undefined
+      ? { at: "top", ...box }
+      : { ...box, ...(near && { near }) };
+  });
   const page: Box = { name, kind: "screen", scrolls: true, row: true, inside };
   return { tree: { boxes: [page], arrows: [] }, name, path: name };
 }

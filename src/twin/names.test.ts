@@ -15,6 +15,7 @@ import {
   picture,
   row,
   screen,
+  slider,
   text,
   title,
   toggle,
@@ -219,6 +220,15 @@ it("says a list without words in which somebody can press something, however dee
     );
   expect(page()["Week, all"]).toBe('div role="list" aria-label="Week" aria-hidden="true"');
   expect(page(nothing)["Week, all"]).toBe('div role="list" aria-label="Week"');
+});
+
+it("says a list of sliders, although none of them shows a word", () => {
+  const Sound = drawing({ Home: screen({ Band: column.many({ Gain: slider }) }) });
+  const gain = (band: number): object => ({ value: 0, says: `Band ${band}`, onChoose: nothing });
+  const page = heard(
+    fill(Sound, "Home", { Band: each([1, 2], (band) => ({ Gain: gain(band) })) } as never),
+  );
+  expect(page["Band, all"]).toBe('div role="list" aria-label="Band"');
 });
 
 it("always says what somebody can use in what code draws, also right beside the same words", () => {

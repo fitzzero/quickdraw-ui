@@ -14,6 +14,8 @@ export interface Now {
   readonly looksOf: (piece: Piece) => readonly Look[];
   /** The one that stands alone, if somebody has opened one. */
   readonly look: Look | undefined;
+  /** Plain-word summary of what the current piece asks for, or `""` when it has no active inputs. */
+  readonly asks: string;
   readonly skins: readonly string[];
   /** Where the app itself is. */
   readonly home: string | undefined;

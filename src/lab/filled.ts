@@ -1,12 +1,11 @@
 // A part or a page in one of its looks, with an example for all that code would say.
 import { statesNow } from "#board/states";
-import { writtenAt } from "#bones/address";
 import type { Drawing } from "#draw/check";
 import type { Filled } from "#draw/fill";
 import type { Asked } from "#lab/address";
 import type { Alone } from "#lab/alone";
 import type { Look } from "#lab/looks";
-import { choices, filledOf, ownOf, sample } from "#twin/sample";
+import { choices, filledOf, keptAt, ownOf, sample } from "#twin/sample";
 
 export function filledFor(
   { tree, name }: Pick<Alone, "tree" | "name">,
@@ -15,8 +14,8 @@ export function filledFor(
 ): Filled {
   const tops = choices(tree, name).filter((one) => !one.states && open.includes(one.path));
   const values = sample(tree, name, Object.fromEntries(tops.map(({ key }) => [key, true])), {
-    ...(fields === "filled" && { give: (one) => ({ ...ownOf(one), ...filledOf(one) }) }),
-    inState: ({ entry }) => statesNow(tree, states, writtenAt(tree, entry.path)),
+    ...(fields === "filled" && { give: (one, at) => ({ ...ownOf(one, at), ...filledOf(one) }) }),
+    inState: (one) => statesNow(tree, states, keptAt(tree, one)),
   });
   return { drawing: tree as Drawing, screen: name, values };
 }

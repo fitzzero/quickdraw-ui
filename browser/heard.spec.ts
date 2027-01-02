@@ -3,8 +3,11 @@
 // there. `bun run test:browser -- heard --update-snapshots` writes it anew.
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "playwright/test";
-import { readText } from "#bones/text";
+import { readText, writeText } from "#bones/text";
+import EveryInput from "../drawings/every-input";
+import Settings from "../drawings/settings";
 import type { App, Sized } from "./any-app";
+import type { Picked } from "#twin/sample";
 import { type Axe, bringAxe, HOW } from "./axe";
 import { runApp } from "./run-app";
 
@@ -13,25 +16,31 @@ const TEXT = readFileSync("src/board/app.txt", "utf8");
 const SCREENS = readText(TEXT)
   .tree.boxes.filter(({ kind }) => kind === "screen")
   .map(({ name }) => name);
+/** No page of that drawing has a slider, and this one of the lab has all kinds of them. */
+const [SETTINGS, EVENING, EVERY_INPUT] = [
+  writeText(Settings),
+  "Evening",
+  writeText(EveryInput),
+] as const;
 
 test.beforeEach(({ browserName }) => {
   test.skip(browserName !== "chromium", "only Chrome says what it tells a screen reader");
 });
-async function open(page: Page): Promise<readonly Sized[]> {
+async function open(page: Page, text: string): Promise<readonly Sized[]> {
   page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
   await runApp(page, "any-app.ts", [1280, 800], true);
-  return page.evaluate((text) => (window as unknown as Shown).app.take(text), TEXT);
+  return page.evaluate((all) => (window as unknown as Shown).app.take(all), text);
 }
 /** Shows a page in a window as large as its drawing. */
-async function show(page: Page, { screen, wide, high }: Sized): Promise<void> {
+async function show(page: Page, { screen, wide, high }: Sized, picked: Picked = {}): Promise<void> {
   await page.setViewportSize({ width: wide, height: high });
   await page.evaluate(
-    ([name, width, height]) => {
+    ([name, width, height, more]) => {
       const root = document.getElementById("app") as HTMLElement;
       Object.assign(root.style, { width: `${width}px`, height: `${height}px` });
-      (window as unknown as Shown).app.show({ screen: name });
+      (window as unknown as Shown).app.show({ screen: name, picked: more });
     },
-    [screen, wide, high] as const,
+    [screen, wide, high, picked] as const,
   );
 }
 
@@ -113,18 +122,46 @@ async function outline(page: Page): Promise<string> {
 
 test("what one hears on every page is what heard.txt says", async ({ page }) => {
   let all = "";
-  for (const one of await open(page)) {
+  for (const one of await open(page, TEXT)) {
     await show(page, one);
     all += `# ${one.screen}\n${await outline(page)}\n\n`;
   }
   expect(all).toMatchSnapshot("heard.txt");
 });
 
-for (const screen of SCREENS) {
+test("of a slider, one hears what it's for, its number, and what is wrong with it", async ({
+  page,
+}) => {
+  const evening = (await open(page, SETTINGS)).find(({ screen }) => screen === EVENING);
+  await show(page, evening as Sized, { "Loud/wrong": ["wrong"] });
+  const client = await page.context().newCDPSession(page);
+  const { nodes } = await client.send("Accessibility.getFullAXTree");
+  const sliders = nodes.filter((node) => kindOf(node) === "slider");
+  // What stands in a list comes last here.
+  expect(sliders.map((node) => `${said(node)}: ${String(node.value?.value)}`)).toEqual([
+    'slider "Loudness" (The neighbors are asleep.): 50',
+    'slider "Warmth, once the stove is lit" disabled true: 50',
+    'slider "Bright": 50',
+    'slider "Bright": 0',
+    // This one has no number yet. A screen reader gets a space in the place of that, but this protocol only says what the element has.
+    'slider "Bright": 50',
+  ]);
+  const all = page.getByRole("slider");
+  await expect(all.nth(0)).toHaveAttribute("aria-invalid", "true");
+  await expect(all.nth(2)).not.toHaveAttribute("aria-valuetext");
+  await expect(all.nth(3)).toHaveAttribute("aria-valuetext", " ");
+});
+
+for (const [text, screen] of [
+  ...SCREENS.map((name) => [TEXT, name] as const),
+  [SETTINGS, EVENING] as const,
+  [SETTINGS, "Invite"] as const,
+  [EVERY_INPUT, "Every input"] as const,
+]) {
   test(`nothing is wrong with "${screen}" for whoever can't see it, in any of its states`, async ({
     page,
   }) => {
-    const size = (await open(page)).find((one) => one.screen === screen);
+    const size = (await open(page, text)).find((one) => one.screen === screen);
     if (size) {
       await show(page, size);
     }

@@ -67,24 +67,37 @@ export type Elements = ReadonlyMap<string, readonly Element[]>;
  */
 function* sayAll(element: HTMLElement): Generator<string> {
   const isAway = element.style.visibility === "hidden" || element.getClientRects().length === 0;
-  const isField = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
-  const about = [...element.attributes]
-    .filter(
-      ({ name, value }) =>
-        !["aria-level", "tabindex"].includes(name) &&
-        !(name === "style" && (value === "" || isAway)) &&
-        !(name === "value" && isField),
-    )
-    .map(({ name, value }) => {
-      const isOpen = name === "data-picture";
-      // In which order its style has come together, nobody sees.
-      const said = name === "style" ? value.split(/;\s*/).filter(Boolean).sort().join(";") : value;
-      return `${name}="${isOpen ? "" : said}"`;
-    });
+  const isCheck =
+    element instanceof HTMLInputElement &&
+    (element.type === "checkbox" || element.type === "radio");
+  const isField =
+    (element instanceof HTMLInputElement && !isCheck) || element instanceof HTMLTextAreaElement;
+  const about = [
+    ...(isCheck && element.checked ? ['checked=""'] : []),
+    ...[...element.attributes]
+      .filter(
+        ({ name, value }) =>
+          !["aria-level", "tabindex"].includes(name) &&
+          !(name === "style" && (value === "" || isAway)) &&
+          !(name === "value" && isField) &&
+          !(name === "checked" && isCheck),
+      )
+      .map(({ name, value }) => {
+        const isOpen = name === "data-picture";
+        // In which order its style has come together, nobody sees, and neither whether a build or a script has written it.
+        const said =
+          name === "style"
+            ? element.style.cssText.split(/;\s*/).filter(Boolean).sort().join(";")
+            : value;
+        return `${name}="${isOpen ? "" : said}"`;
+      }),
+  ];
   // What stands in a field, only the field itself knows. Its HTML says what stood there at the beginning.
-  const words = isField
-    ? [element.value]
-    : [...element.childNodes].flatMap((node) => (node instanceof Text ? node.data : []));
+  const words = isCheck
+    ? []
+    : isField
+      ? [element.value]
+      : [...element.childNodes].flatMap((node) => (node instanceof Text ? node.data : []));
   yield [tagOf(element), ...about.sort(), ...words.filter((one) => one !== "")].join(" ");
   for (const kid of element.children) {
     yield* sayAll(kid as HTMLElement);

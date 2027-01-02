@@ -4,18 +4,33 @@
 import { entriesIn, entryAt, find, insideOf, isIn, join, whole, writtenAt } from "#bones/address";
 import { statesBeside } from "#bones/beside-field";
 import type { Needed } from "#bones/needs";
-import { type Box, type Entry, isSame, statesOf, statesWith, type Tree } from "#bones/tree";
+import {
+  type Box,
+  type Entry,
+  examplesOf,
+  isSame,
+  statesIn,
+  statesOf,
+  statesWith,
+  type Tree,
+} from "#bones/tree";
 import type { Drawing } from "#draw/check";
 import type { Filled } from "#draw/fill";
 import {
   type Choice,
+  choiceOptionsFor,
   choices,
   filledOf,
   isInState,
-  OPTIONS,
+  isStarChoice,
+  keptAt,
+  numberAt,
+  optionId,
   type Picked,
   sample,
   saysOf,
+  starOptions,
+  takesSeveral,
   type Values,
 } from "#twin/sample";
 import { hasArrowFrom, readOn, type Step, stepsFrom, topsOn } from "#twin/steps";
@@ -29,7 +44,10 @@ export interface Begin {
   readonly page: string;
   /** The addresses of what is open then, for whoever knows that better. */
   readonly open?: readonly string[] | undefined;
-  /** The state that a box shows, or all that hold there at once, until somebody chooses another one here. */
+  /**
+   * The state that a box shows, or all that hold there at once, until somebody chooses another one here. `path` is its address, or that
+   * of the part that it repeats. A field that can be wrong has its own address.
+   */
   readonly stateOf?: ((path: string) => string | readonly string[] | undefined) | undefined;
   /** Something looks different now. */
   readonly onChange: () => void;
@@ -65,10 +83,11 @@ export class Trial {
   private pages: readonly string[];
   /** The addresses of what is open on top of it. The last one is in front. */
   private tops: readonly string[] = [];
-  /** The states that somebody has chosen here, by the address of the box or of the part that it repeats. */
+  /** The states that somebody has chosen here, by the address that `keptAt` gives. */
   private states = new Map<string, string | undefined>();
   /** What stands in the fields, what is chosen, and how switches are turned. The keys are those that `sample` gives. */
   private typed = new Map<string, string>();
+  private chosen = new Map<string, number | string | readonly (string | number)[] | null>();
   private turned = new Map<string, boolean>();
   /** Boxes with more in them than there is room for, although nobody has drawn them as something that scrolls. */
   private long: ReadonlySet<string> = new Set();
@@ -99,19 +118,33 @@ export class Trial {
       rows: (list) => this.rowsIn(list),
       // A row can show something else now, although its item is still the same one.
       shared: {},
-      inState: ({ entry }) => this.statesAt(entry.path),
+      inState: (one) => this.statesAt(keptAt(drawn, one)),
     });
     return { drawing: drawn as Drawing, screen: at, values };
   }
   private get picked(): Picked {
-    const { drawn, at, tops } = this;
-    const open = choices(drawn, at).filter(({ path, states }) => !states && tops.includes(path));
-    return Object.fromEntries(open.map(({ key }) => [key, true]));
+    const { drawn, at, tops, states } = this;
+    const all = choices(drawn, at);
+    const open = all
+      .filter(({ path, states: list }) => !list && tops.includes(path))
+      .map(({ key }): readonly [string, true] => [key, true]);
+    const searched = all.flatMap(
+      ({ key, kept }): readonly (readonly [string, readonly string[]])[] => {
+        if (!kept?.endsWith("/search") || !states.has(kept)) {
+          return [];
+        }
+        const chosen = states.get(kept);
+        return [[key, chosen ? [chosen] : []]];
+      },
+    );
+    return Object.fromEntries([...open, ...searched]);
   }
-  /** The states that hold in a box, once somebody has said so. Without any words about that, it shows its first one. */
-  private statesAt(path: string): readonly string[] | undefined {
-    const { drawn, states, how } = this;
-    const at = writtenAt(drawn, path);
+  /**
+   * The states that hold in a box, once somebody has said so, by the address that `keptAt` gives. Without any words about that, it
+   * shows its first one.
+   */
+  private statesAt(at: string): readonly string[] | undefined {
+    const { states, how } = this;
     const isChosen = states.has(at);
     const is = isChosen ? (states.get(at) ?? []) : (how.stateOf?.(at) ?? []);
     const all = typeof is === "string" ? statesWith(this.insideOf(at), is) : is;
@@ -134,12 +167,23 @@ export class Trial {
     }
     return FEW;
   }
-  /** What a box gets: a press follows its arrow, a field and a choice remember, and a switch turns. */
+  /** What a box gets: a press follows its arrow, a field, a choice and a slider remember, and a switch turns. */
   private give(one: Needed, at: string): Values {
     const { own, entry, box, group } = one;
     const press = (): void => this.press(one, at);
+    const choose = (next: number | string | readonly (string | number)[]): void => {
+      this.chosen.set(at, next);
+      this.revealOptionState(one, next);
+      press();
+      this.how.onChange();
+    };
     const { value: first = "", ...filled } = this.how.isFilled ? filledOf(one) : {};
-    const values: Values = { ...filled, ...(own.includes("says") && { says: saysOf(one) }) };
+    const values: Values = {
+      ...(box.kind === "slider" && { value: numberAt(at) }),
+      ...filled,
+      ...(own.includes("says") && { says: saysOf(one) }),
+      ...this.cardOnFor(box, at),
+    };
     if (own.includes("onPress")) {
       values["onPress"] = press;
     }
@@ -158,13 +202,12 @@ export class Trial {
         values["onEnter"] = press;
       }
     }
+    if (own.includes("onFiles")) {
+      // As with a choice, that's what a press is for a button. Nobody keeps the files.
+      Object.assign(values, { onFiles: press, several: takesSeveral(box) });
+    }
     if (own.includes("onChoose")) {
-      Object.assign(values, { value: this.typed.get(at) ?? (first || null), options: OPTIONS });
-      values["onChoose"] = (option: string) => {
-        this.typed.set(at, option);
-        press();
-        this.how.onChange();
-      };
+      Object.assign(values, { ...this.chosenIn(one, at, first), onChoose: choose });
     }
     if (own.includes("onToggle")) {
       values["on"] = this.turned.get(at) ?? box.on === true;
@@ -179,11 +222,78 @@ export class Trial {
     }
     return values;
   }
+  private cardOnFor(box: Box, at: string): Values {
+    if (box.kind !== "button" || !box.many || !box.on) {
+      return {};
+    }
+    const match = /^(.*)\/(\d+)$/.exec(at);
+    if (!match) {
+      return {};
+    }
+    const chosen = this.chosen.get(match[1] ?? "");
+    const rowIndex = Number(match[2]);
+    return { on: typeof chosen === "number" ? chosen === rowIndex : rowIndex === 0 };
+  }
+  /** What there is to choose from, and what somebody has chosen. */
+  private chosenIn({ box }: Needed, at: string, first: unknown): Values {
+    const stored = this.chosen.get(at);
+    if (box.kind === "slider") {
+      return typeof stored === "number" ? { value: stored } : {};
+    }
+    if (isStarChoice(box)) {
+      const value = starValueOf(box, stored, first);
+      const count = typeof value === "number" ? value : 0;
+      return { value, options: starOptions(examplesOf(box).length, count) };
+    }
+    return { value: choiceValueOf(box, stored, first), options: choiceOptionsFor(box) };
+  }
+  /** Reveals a sibling `.onlyIn("<option>")` box when a choice picks an option matching one of its container's states. */
+  private revealOptionState(
+    one: Needed,
+    next: number | string | readonly (string | number)[],
+  ): void {
+    if (one.box.kind !== "choice") {
+      return;
+    }
+    const options = choiceOptionsFor(one.box);
+    const normalize = (label: string): string =>
+      label
+        .trim()
+        .replace(/(?:\s|:|\.{3}|…)+$/u, "")
+        .toLowerCase();
+    const labelOf = (opt: (typeof options)[number]): string =>
+      typeof opt === "object" ? opt.says : String(opt);
+    const pickedIds = Array.isArray(next) ? next : [next];
+    for (let parent = one.entry.parent; parent; parent = parent.parent) {
+      const kids = insideOf(this.drawn, parent.box).map((kid) => whole(this.drawn, kid));
+      const knownStates = statesIn(kids);
+      if (knownStates.length === 0) {
+        continue;
+      }
+      const matchFor = (label: string): string | undefined => {
+        const wanted = normalize(label);
+        return knownStates.find((state) => state.toLowerCase() === wanted);
+      };
+      if (!options.some((opt) => matchFor(labelOf(opt)) !== undefined)) {
+        continue;
+      }
+      const kept = writtenAt(this.drawn, parent.path);
+      const matched = pickedIds
+        .map((id) => options.find((opt) => optionId(opt) === id))
+        .map((opt) => (opt === undefined ? undefined : matchFor(labelOf(opt))))
+        .find((state) => state !== undefined);
+      this.states.set(kept, matched);
+      return;
+    }
+  }
 
   // --- what a press does
 
   private press(one: Needed, at: string): void {
     const steps = this.stepsOf(one, at);
+    if (steps.length === 0 && this.pressRecipe(one, at)) {
+      return;
+    }
     const says = steps.flatMap((step) => (step.does === "say" ? [step.says] : []));
     if (says.length > 0) {
       this.how.onSay(says.join("\n"));
@@ -195,6 +305,44 @@ export class Trial {
     if (step) {
       this.take(step);
     }
+  }
+  /** Handles interactive form recipes without arrows: single-card selection (`button.many.on`) and `−`/`+` number steppers. */
+  private pressRecipe(one: Needed, at: string): boolean {
+    const { box } = one;
+    if (box.kind !== "button") {
+      return false;
+    }
+    if (box.many && box.on) {
+      const match = /^(.*)\/(\d+)$/.exec(at);
+      if (match) {
+        this.chosen.set(match[1] ?? "", Number(match[2]));
+        this.how.onChange();
+        return true;
+      }
+    }
+    return this.stepNumberField(one, at);
+  }
+  private stepNumberField({ box, entry }: Needed, at: string): boolean {
+    if (box.words !== "−" && box.words !== "-" && box.words !== "+") {
+      return false;
+    }
+    const parent = entry.parent;
+    if (!parent || whole(this.drawn, parent.box).row !== true) {
+      return false;
+    }
+    const target = insideOf(this.drawn, parent.box).find((kid) => {
+      const own = whole(this.drawn, kid);
+      return own.kind === "field" && own.takes === "number" && !own.disabled;
+    });
+    if (!target) {
+      return false;
+    }
+    const prefix = at.slice(0, at.length - entry.path.length);
+    const fieldAt = prefix + join(parent.path, target.name);
+    const current = numberIn(this.typed.get(fieldAt), whole(this.drawn, target).words);
+    this.typed.set(fieldAt, String(current + (box.words === "+" ? 1 : -1)));
+    this.how.onChange();
+    return true;
   }
   private lacksArrow({ box, entry }: Needed): boolean {
     const isPressed = box.kind === "button" || box.kind === "link";
@@ -265,20 +413,33 @@ export class Trial {
       });
     return [...states, ...(onTop.length > 0 ? [{ name: "On top", all: onTop }] : [])];
   }
-  private statesOf({ name, path, states = [], isAlwaysInOne = false }: Choice): Looks {
-    const inside = this.insideOf(path);
+  private statesOf(one: Choice): Looks {
+    const { name, path, kept = path, states = [], isAlwaysInOne = false } = one;
+    const isSearch = kept.endsWith("/search");
+    const inside = isSearch ? [] : this.insideOf(path);
     const first = inside.map(statesOf).find((all) => all.length > 0);
-    const now = this.statesAt(path) ?? (isAlwaysInOne ? first : undefined) ?? [];
+    const now = isSearch
+      ? this.searchStatesAt(kept, path)
+      : (this.statesAt(kept) ?? (isAlwaysInOne ? first : undefined) ?? []);
     const show = (state: string | undefined): void => {
-      this.states.set(writtenAt(this.drawn, path), state);
+      this.states.set(kept, state);
       this.how.onChange();
     };
     const all = states.map((says): Look => {
       // Where something is always there, one can also see that alone.
-      const isAgain = !isAlwaysInOne && isSame(statesWith(inside, says), now);
+      const isAgain =
+        !isAlwaysInOne && (isSearch ? now.includes(says) : isSame(statesWith(inside, says), now));
       return { says, isOn: now.includes(says), choose: () => show(isAgain ? undefined : says) };
     });
     return { name, all };
+  }
+  private searchStatesAt(kept: string, path: string): readonly string[] {
+    if (this.states.has(kept)) {
+      const chosen = this.states.get(kept);
+      return chosen ? [chosen] : [];
+    }
+    const raw = this.how.stateOf?.(path) ?? [];
+    return typeof raw === "string" ? [raw] : raw;
   }
 
   // --- the drawing changes
@@ -295,9 +456,10 @@ export class Trial {
       .map(to)
       .filter((one) => entryAt(tree, one))
       .filter((one, k, all) => one !== all[k - 1]);
-    [this.states, this.typed, this.turned] = [
+    [this.states, this.typed, this.chosen, this.turned] = [
       new Map([...this.states].map(([key, is]) => [now(key), is])),
       new Map([...this.typed].map(([key, text]) => [now(key), text])),
+      new Map([...this.chosen].map(([key, pick]) => [now(key), pick])),
       new Map([...this.turned].map(([key, isOn]) => [now(key), isOn])),
     ];
     this.long = new Set([...this.long].map(to));
@@ -321,6 +483,26 @@ export class Trial {
         ? tree
         : { ...tree, boxes: tree.boxes.map((box) => scrolling(box, box.name, long)) };
   }
+}
+function starValueOf(box: Box, stored: unknown, first: unknown): unknown {
+  if (box.several) {
+    return Array.isArray(stored) ? stored : Array.isArray(first) ? first : [];
+  }
+  return typeof stored === "number" ? stored : typeof first === "number" ? first : null;
+}
+function choiceValueOf(box: Box, stored: unknown, first: unknown): unknown {
+  if (box.several) {
+    return Array.isArray(stored) ? stored : Array.isArray(first) ? first : [];
+  }
+  if (stored !== undefined && !Array.isArray(stored)) {
+    return stored;
+  }
+  return typeof first === "number" || (typeof first === "string" && first !== "") ? first : null;
+}
+function numberIn(typed: string | undefined, fallback: string | undefined): number {
+  const source = typed !== undefined && typed.trim() !== "" ? typed : fallback;
+  const parsed = source !== undefined && source.trim() !== "" ? Number(source) : 0;
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 /** The boxes around this one that nobody presses, because they only hold some others together. */
 function holdersOf({ parent }: Entry): readonly Entry[] {

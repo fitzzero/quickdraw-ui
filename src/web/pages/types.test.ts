@@ -23,7 +23,7 @@ it("knows the addresses, with their words, and what is on a page", () => {
 export const links = [app.to("/"), app.to("/", { find: "Soup" }), app.to("/dish/[id]", { id: 2 })];
 export const go = () => app.go("/dish/[id]", { id: "2" });
 export const later = pages({ "/dish/[id]": async () => ({ default: dish }) }, more);
-export const bar = ({ me, here: { path, from, wide, goingTo } }: Now<Shop>) => [me, path, from, wide, goingTo];
+export const bar = ({ me, here: { path, from, wide, isDark, goingTo } }: Now<Shop>) => [me, path, from, wide, isDark satisfies boolean, goingTo];
 export const guarded = pages({ "/": nowhere, "/in": nowhere }, { ...more, follow: () => void guarded.replace("/in") });
 export const week: Page<Shop, "/week?at", { all: string[] }> = {
   tab: "Our week",
@@ -31,6 +31,65 @@ export const week: Page<Shop, "/week?at", { all: string[] }> = {
   follow: (set, { me }) => (me ? () => set(() => ({ all: [], at: "2" })) : undefined),
   show: ({ me, all }, set, step) => (me && all ? (step(() => ({ at: "1" })), show()) : nowhere),
 };`;
+  expect(check(fine)).toEqual([]);
+});
+it("a page can say what it's about, as a sentence or with more, and by what is true on it", () => {
+  const fine = `
+import type { About } from "@fitzzero/quickdraw-ui/web/pages";
+export const plain: Page<Shop> = { ...nowhere, about: "Who we are." };
+export const whole: Page<Shop> = { ...nowhere, about: { says: "Who we are.", picture: "/us.png", isPrivate: true } };
+export const soup: Page<Shop, "/dish/[id]", { name?: string }> = {
+  tab: "Soup",
+  show,
+  about: ({ id, name, me }) => (name ? { says: name + id + me, is: { "@type": "Recipe", name, steps: [{ "@type": "HowToStep", text: "Cut" }, 2, null] } } : undefined),
+};
+interface Recipe { "@type": "Recipe"; name: string; author?: { "@type": "Person"; name: string } | undefined }
+const recipe = { "@type": "Recipe", name: "Soup", author: { "@type": "Person", name: "Ada" } } as const satisfies Recipe;
+export const facts: About = { is: [recipe, { "@type": ["Thing"], name: "Soup" }] };`;
+  expect(check(fine)).toEqual([]);
+});
+it("keeps primitive choices, loads looks later, and asks each page with its own drawing how it wears a look", () => {
+  const fine = `
+import type { Skin } from "@fitzzero/quickdraw-ui/skin";
+interface Rich {
+  readonly look: "day" | "night" | undefined;
+  readonly step: 1 | 2;
+  readonly isFolded: boolean;
+  readonly notes: readonly string[];
+}
+const lazyLook = async () => ({ default: bones });
+const directLook = async () => bones;
+const homeRich: Page<Rich> = { tab: "Home", show, skin: lazyLook };
+const loseRich: Page<Rich> = { tab: "Lost", show };
+export const richApp = pages(
+  { "/": homeRich },
+  {
+    nowhere: loseRich,
+    start: (): Rich => ({ look: undefined, step: 1, isFolded: false, notes: [] }),
+    keeps: { look: ["day", "night"], step: [2], isFolded: [true, false] },
+    skin: ({ look, here }) => (look === "night" || (!look && here.isDark) ? lazyLook : directLook),
+  },
+);
+type Puts = (which: "home" | "lost") => Skin;
+const puts: Puts = () => bones;
+const homeMulti: Page<Rich, "/", Readonly<Record<never, never>>, Puts> = {
+  tab: "Home",
+  show,
+  skin: (_now, put) => put("home"),
+};
+const loseMulti: Page<Rich, string, Readonly<Record<never, never>>, Puts> = {
+  tab: "Lost",
+  show,
+  skin: (_now, put) => async () => put("lost"),
+};
+export const multiApp = pages(
+  { "/": homeMulti },
+  {
+    nowhere: loseMulti,
+    start: (): Rich => ({ look: undefined, step: 1, isFolded: false, notes: [] }),
+    skin: ({ here }) => (here.isDark ? async () => ({ default: puts }) : puts),
+  },
+);`;
   expect(check(fine)).toEqual([]);
 });
 const ADDRESSES = `parameter of type '"/" | "/dish/[id]"'`;
@@ -78,9 +137,39 @@ it.each([
     "does not satisfy the constraint",
   ],
   [
+    "a page that says something about itself that nobody reads",
+    `const a: Page<Shop> = { ...nowhere, about: { title: "Us" } };`,
+    "'title' does not exist in type",
+  ],
+  [
+    "a thing without its type",
+    `const a: Page<Shop> = { ...nowhere, about: { is: { name: "Us" } } };`,
+    "is not assignable to type 'Fact | readonly Fact[] | undefined'",
+  ],
+  [
     "a step to what isn't in the address",
     `const a: Page<Shop, "/?find"> = { tab: "", show: (_, _set, step) => { step(() => ({ at: "" })); return show(); } };`,
     "Type '{ at: string; }' has no properties in common",
+  ],
+  [
+    "keeping what is no word, number or boolean",
+    `interface Bad { readonly list: readonly string[] }
+const p: Page<Bad> = { tab: "", show };
+pages({ "/": p }, { nowhere: p, skin: bones, start: (): Bad => ({ list: [] }), keeps: { list: [] } });`,
+    "Type 'never[]' is not assignable to type 'undefined'",
+  ],
+  [
+    "keeping a value that can't stand there",
+    `interface Choices { readonly look?: "day" | "night" }
+const p: Page<Choices> = { tab: "", show };
+pages({ "/": p }, { nowhere: p, skin: bones, start: (): Choices => ({}), keeps: { look: ["evening"] } });`,
+    `Type '"evening"' is not assignable to type '"day" | "night"'`,
+  ],
+  [
+    "a page without skin when the app's look is for several drawings",
+    `type Puts = { readonly home: typeof bones };
+const bad: Page<Shop, "/", Readonly<Record<never, never>>, Puts> = { tab: "", show };`,
+    "Property 'skin' is missing in type",
   ],
 ])("%s is red", (_, line, says) => {
   const [first = "", ...others] = check(line);

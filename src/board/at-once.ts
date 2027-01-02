@@ -1,6 +1,7 @@
 // What somebody has selected at once, by names: pages and sentences, or boxes of one page. A sentence is called by its
 // number, with a mark before it that no page can have.
-import { around, isIn } from "#bones/address";
+import { around, entryAt, isIn } from "#bones/address";
+import { repeatedOn } from "#bones/shown-as";
 import type { Tree } from "#bones/tree";
 import { isOnTop, seeing, type States } from "#board/states";
 
@@ -75,6 +76,11 @@ export function heldOf(names: readonly string[]): Held {
   };
 }
 
+/** The box at this address, as long as one sees that part in it. */
+export function showing(tree: Tree, path = "", part = ""): readonly string[] {
+  const use = entryAt(tree, path);
+  return use && repeatedOn(tree, use.box).some((one) => one.path === part) ? [path] : [];
+}
 /** What it takes to see several boxes at once, and which of them one sees then. */
 export interface Seen {
   readonly states: States;

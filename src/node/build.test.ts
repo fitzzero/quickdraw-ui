@@ -37,6 +37,16 @@ it.concurrent("makes files of the app in the docs, and each address in there has
   ]);
   asked.forEach((one) => expect(app.made()).toContain(one.split(" /")[1]));
   expect(app.text("index.html")).toContain("light-dark(#fcfbf8, #121316)");
+  // All that one sees of a page stands in it. No dish is called "[id]", so that one only has what is around a dish.
+  const shown = ["index.html", "about.html", "dish/any.html", "404.html"].map((file) =>
+    app.shownBy(file),
+  );
+  expect(shown).toEqual([
+    ...["DishesAboutWhat do we eat tonight?", "DishesAboutWe are hungry", "DishesAbout"],
+    "DishesAboutThere is nothing here",
+  ]);
+  // A build knows its folder by this.
+  expect(app.text("_headers").split("\n")[0]).toBe("# quickdraw-ui");
   // What only somebody who develops needs is in none of them.
   const all = app
     .made()
@@ -106,6 +116,7 @@ it.concurrent("a browser runs what stands in each HTML, and nothing that somebod
   await app.build();
   const pages = app.made().filter((file) => file.endsWith(".html"));
   expect(pages).toHaveLength(5);
+  const all: string[][] = [];
   for (const file of pages) {
     const html = app.text(file);
     const [, policy = ""] =
@@ -127,10 +138,65 @@ it.concurrent("a browser runs what stands in each HTML, and nothing that somebod
     expect(html.indexOf(scripts[0] ?? ""), file).toBeLessThan(
       html.search(/ (?:src|href)="\/assets\//),
     );
+    all.push(hashes);
   }
   expect(app.text("index.html")).not.toContain("\r");
+  // Each page has the same two of ours, whatever it says and shows. A document has no first picture, so it only has the first one.
+  const [again, first, own] = all[0] ?? [];
+  expect(new Set([again, first, own]).size).toBe(3);
+  expect(all).toEqual([
+    ...[[again, first, own], [again], [again, first, own], [again, first, own]],
+    [again, first, own],
+  ]);
 });
-it.concurrent("a page that needs a browser for its title has none in its HTML, and one line says why", async (test) => {
+it.concurrent("each page stands in its HTML with its own look, and says what it's about", async (test) => {
+  const says = `</script><!-- & "Soup"`;
+  const lab = "<!doctype html><title>The lab</title>";
+  const app = begin(test, {
+    ...SEVERAL,
+    "public/lab.html": lab,
+    "src/soup.png": "soup",
+    "src/files.d.ts": `declare module "*.png" { const a: string; export default a; }`,
+    "src/home.ts": (SEVERAL["src/home.ts"] ?? "")
+      .replace("import Drawing", `import soup from "./soup.png";\nimport Drawing`)
+      .replace(
+        "show:",
+        `about: { says: ${JSON.stringify(says)}, picture: soup, is: { "@type": "Recipe", name: ${JSON.stringify(says)} } }, show:`,
+      ),
+    "src/dish.ts": (SEVERAL["src/dish.ts"] ?? "")
+      .replace(
+        "import Drawing",
+        `import { bones, inDark } from "@fitzzero/quickdraw-ui/skin";\nimport Drawing`,
+      )
+      .replace("show:", `skin: inDark(bones), about: "One dish.", show:`),
+  });
+  const { doubts } = await app.build({ PUBLIC_SITE: "https://dinner.test/" });
+  expect(doubts).toEqual([]);
+  const [home, dish] = [app.text("index.html"), app.text("dish/any.html")];
+  const [soup = ""] = app.made().filter((file) => file.endsWith(".png"));
+  expect(home).toContain(`content="&lt;/script>&lt;!-- &amp; &quot;Soup&quot;"`);
+  expect(home).toContain(`<meta property="og:image" content="https://dinner.test/${soup}" />`);
+  expect(home).toContain(`<link rel="canonical" href="https://dinner.test/" />`);
+  const [, facts = ""] = /<script type="application\/ld\+json">(.*?)<\/script>/.exec(home) ?? [];
+  expect(JSON.parse(facts)).toEqual({
+    ...{ "@context": "https://schema.org", "@type": "Recipe", name: says },
+  });
+  // A document of its own says all of that itself.
+  expect(app.text("lab.html")).toBe(lab);
+  // It stands at many addresses, so it says at none.
+  expect(dish).toContain(`<meta name="description" content="One dish." />`);
+  expect(dish).not.toMatch(/canonical|og:url/);
+  expect([home, dish].map((html) => /light-dark\([^)]*\)/.exec(html)?.[0])).toEqual([
+    ...["light-dark(#fcfbf8, #121316)", "light-dark(#121316, #121316)"],
+  ]);
+  const without = await app.build({ PUBLIC_SITE: "dinner.test" });
+  expect(without.doubts).toEqual([
+    "PUBLIC_SITE needs https:// or http:// and the name of the site alone, such as https://example.com",
+    "PUBLIC_SITE isn't set, such as PUBLIC_SITE=https://example.com. So the HTML of /, /dish/new has no preview picture",
+  ]);
+  expect(app.text("index.html")).not.toMatch(/canonical|og:image/);
+});
+it.concurrent("a page that needs a browser isn't in its HTML, and one line says why", async (test) => {
   const app = begin(test, {
     ...SEVERAL,
     "src/dish.ts": (SEVERAL["src/dish.ts"] ?? "").replace(
@@ -143,8 +209,9 @@ it.concurrent("a page that needs a browser for its title has none in its HTML, a
     ),
   });
   expect((await app.build()).doubts).toEqual([
-    "src/dish.ts:5: document is not defined. So the HTML of /dish/[id] has no title until its script runs",
+    "src/dish.ts:5: document is not defined. So the HTML of /dish/[id] is empty until its script runs",
   ]);
+  expect(["dish/any.html", "404.html"].map((file) => app.shownBy(file))).toEqual(["", "Not found"]);
   expect(["dish/any.html", "404.html"].map((file) => app.titleOf(file))).toEqual([
     "",
     "Not &lt;b>here&lt;/b> &amp; now",
@@ -159,11 +226,15 @@ it.concurrent("a page that needs a browser for its title has none in its HTML, a
     "Essen",
     "Dishes",
   ]);
-  expect(app.text("index.html")).toContain("<title>A pan</title>");
-  app.write("index.html", `<!doctype html><div id="app"><svg><title>A pan</title></svg></div>`);
+  // But in the place of the page it only stands until the page is there.
+  const pan = "<title>A pan</title>";
+  expect(["dish/any.html", "index.html"].map((file) => app.text(file).includes(pan))).toEqual([
+    ...[true, false],
+  ]);
+  app.write("index.html", `<!doctype html><div id="app"></div><svg>${pan}</svg>`);
   await app.build();
   expect(app.titleOf("index.html")).toBe("Dishes");
-  expect(app.text("index.html")).toContain("<title>A pan</title>");
+  expect(app.text("index.html")).toContain(pan);
 });
 it.concurrent("the app's own lines get into both lists, and one hears of those that nobody can read", async (test) => {
   const many = Array.from({ length: 101 }, (_, k) => `/a${k}/:b /about 301`);
@@ -356,4 +427,87 @@ it.concurrent("says what could be a mistake, although it works", async (test) =>
       /^src\/app\.ts:3: The "typeof" operator will never evaluate to "nothing"/,
     ),
   ]);
+});
+it.concurrent("writes choice sheets and words into /assets, keeps one policy hash across pages, and preloads only the active look", async (test) => {
+  const app = begin(test, {
+    ...DOCS,
+    "package.json": `{ "name": "dinner-table", "type": "module" }`,
+    "src/files.d.ts": `declare module "*.woff2" { const src: string; export default src; }`,
+    "src/inter.woff2": "woff2-bytes",
+    "src/evening.ts": `import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
+import { bones, inDark, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import Drawing from "./drawing";
+import inter from "./inter.woff2";
+const start = asLook(withoutNames(inDark(bones)));
+export default dress(Drawing, {
+  ...start,
+  name: "Evening",
+  words: { ...start.words, font: "Inter, sans-serif" },
+  fonts: { Inter: inter },
+  behind: { fill: 0x15101eff },
+});`,
+    "src/app.ts": `import { each, fill } from "@fitzzero/quickdraw-ui/draw";
+import { bones, inLight, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import { type Now, type Page, pages } from "@fitzzero/quickdraw-ui/web/pages";
+import Drawing from "./drawing";
+type Shared = { look?: "day" | "evening"; language: "en" | "de" };
+const day = withoutNames(inLight(bones));
+const bar = ({ here }: Now<Shared>) => ({
+  Dishes: { to: app.to("/"), on: here.path === "/" },
+  About: { to: app.to("/about"), on: here.path === "/about" },
+});
+const all: Page<Shared> = {
+  tab: ({ language }) => (language === "de" ? "Gerichte" : "Dishes"),
+  show: (now) =>
+    fill(Drawing, "All dishes", {
+      Bar: bar(now),
+      Dish: each([{ id: 1, name: now.language === "de" ? "Suppe" : "Soup" }], ({ id, name }) => ({
+        Name: { says: name, to: app.to("/dish/[id]", { id }) },
+      })),
+    }),
+};
+const about: Page<Shared> = {
+  tab: "About",
+  skin: () => import("./evening"),
+  show: (now) => fill(Drawing, "About us", { Bar: bar(now) }),
+};
+const nowhere: Page<Shared> = {
+  tab: "Not found",
+  show: (now) => fill(Drawing, "Not found", { Bar: bar(now) }),
+};
+export const app = pages(
+  { "/": all, "/dish/[id]": all, "/about": about },
+  {
+    nowhere,
+    start: (): Shared => ({ language: "en" }),
+    keeps: { look: ["day", "evening"], language: ["de"] },
+    skin: ({ look, here }) =>
+      (look ?? (here.isDark ? "evening" : "day")) === "evening" ? () => import("./evening") : day,
+  },
+);`,
+  });
+  await app.build();
+  const made = app.made();
+  expect(made.filter((f) => f.endsWith(".html"))).toEqual([
+    "404.html",
+    "about.html",
+    "dish/any.html",
+    "index.html",
+  ]);
+  expect(made.some((f) => /^assets\/look-\w+\.css$/.test(f))).toBe(true);
+  expect(made.some((f) => /^assets\/colors-\w+\.css$/.test(f))).toBe(true);
+  expect(made.some((f) => /^assets\/first-\w+\.json$/.test(f))).toBe(true);
+  // Multi-look `/` must not statically preload `evening`'s font or chunk in `<head>`; single-look `/about` does.
+  expect(app.text("index.html")).not.toMatch(/rel="preload"[^>]*as="font"/);
+  expect(app.text("about.html")).toMatch(
+    /rel="preload" href="\/assets\/inter-\w+\.woff2" as="font" type="font\/woff2" crossorigin/,
+  );
+  // Every HTML page has the exact same inline script hashes, and none leaks `app.folder`.
+  const policies = ["index.html", "about.html", "dish/any.html", "404.html"].map(
+    (f) => /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(app.text(f))?.[1],
+  );
+  expect(new Set(policies).size).toBe(1);
+  const everything = made.map((f) => app.text(f)).join("\n");
+  expect(everything).toContain(`"app":"dinner-table"`);
+  expect(everything).not.toContain(app.folder);
 });

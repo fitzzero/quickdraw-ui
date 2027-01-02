@@ -1,11 +1,23 @@
 // A box with flesh as a row of numbers. Halfway between two of them is one as well, so everything glides by the
 // same few lines: a button under the mouse, and a whole page on its way to another skin.
-import { BOX, CROSSED, DOTTED, MORE, pair, type Rect, SHAPE, type Shapes } from "#engine/shape";
+import {
+  BOX,
+  CHECK,
+  CROSSED,
+  DOTTED,
+  MORE,
+  pair,
+  type Rect,
+  SHAPE,
+  type Shapes,
+} from "#engine/shape";
 import { faded, mixColor, seenOf } from "#skin/mix";
 import type { Behind, Color, Full, Run, Settled, States } from "#skin/skin";
 
+export { SLIDE } from "#skin/slider";
+
 /** Kinds of shapes, beside those of the engine. */
-export const RICH = 5;
+export const RICH = 10;
 /** What a page lies on. */
 export const GROUND = 7;
 /**
@@ -27,7 +39,7 @@ export type Numbers = readonly number[];
 const COLORS = 8;
 const [SHADOW, LIGHT] = [6, 7];
 export const LINE = 16;
-const ROUND = 17;
+export const ROUND = 17;
 /** How thick a box is. Below zero, one sees nothing of it but its side. In a flat look, it's always 0. */
 export const THICK = 18;
 /** The last number of a shape says that, in sixteenths of a pixel. Otherwise, only a board needs it. */
@@ -44,12 +56,12 @@ const WAYS = {
   "up right": [0.5, -0.5],
 } as const;
 type Three = readonly [from: Color, via: Color, to: Color];
-const stopsOf = (paint: Color | Run): Three =>
+const stopsOf = (paint: Color | Run<Color>): Three =>
   typeof paint === "number" ? [paint, paint, paint] : [paint.from, flatOf(paint), paint.to];
-const wayOf = (paint: Color | Run): readonly [x: number, y: number] =>
+const wayOf = (paint: Color | Run<Color>): readonly [x: number, y: number] =>
   WAYS[(typeof paint === "number" ? undefined : paint.goes) ?? "down"];
 /** One color for a run, where nobody can draw more: the one in its middle. */
-export const flatOf = (paint: Color | Run): Color =>
+export const flatOf = (paint: Color | Run<Color>): Color =>
   typeof paint === "number" ? paint : (paint.via ?? mixColor(paint.from, paint.to, 0.5));
 
 export const numbersOf = (
@@ -62,7 +74,7 @@ export const numbersOf = (
   ...[line ?? look.line, look.round, look.thick ?? 0],
 ];
 /** The ground has no edge. So the two lights far behind it have the places of its colors, and it has lights when it has a line. */
-export function groundOf({ fill, dots, far }: Behind): Numbers {
+export function groundOf({ fill, dots, far }: Behind<Color>): Numbers {
   const { ink = 0, every = 1, size = 0 } = dots ?? {};
   const lights = far ? [far.from, 0, far.to] : [0, 0, 0];
   const line = far ? 1 : 0;
@@ -184,7 +196,7 @@ const halves = (word = 0): readonly [number, number] => [
 export const kindOf = ({ words }: Shapes, shape: number): number =>
   ((words[shape * SHAPE + 5] ?? 0) >>> 16) & 15;
 export const isBox = (kind: number): boolean =>
-  kind === RICH || kind === GROUND || kind === BOX || kind === CROSSED;
+  kind === RICH || kind === GROUND || kind === BOX || kind === CROSSED || kind === CHECK;
 /** It belongs to the shape beside it, and says nothing by itself. */
 export const isBeside = (kind: number): boolean => [MORE, SHADE, WET].includes(kind);
 /** A shadow or light. */
@@ -204,7 +216,7 @@ export function read(shapes: Shapes, shape: number): Numbers {
   const [round, line] = halves(words[at + 6]);
   const [fill = 0, edge = 0] = words.subarray(at + 7, at + 9);
   const kind = kindOf(shapes, shape);
-  if (kind === BOX || kind === CROSSED) {
+  if (kind === BOX || kind === CROSSED || kind === CHECK) {
     return [fill, fill, fill, edge, edge, edge, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, line, round, 0];
   }
   const [via = 0, to = 0, edgeVia = 0, edgeTo = 0] = words.subarray(at + SHAPE, at + SHAPE + 4);

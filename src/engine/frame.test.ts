@@ -140,6 +140,121 @@ it("lets a box go on where only the window cuts it off, or its round corners wou
   expect(drawn).toHaveLength(3);
 });
 
+it("keeps a rounded scroller's full bounds and points slot 10 to the outer scroller that cuts it off", () => {
+  const Nested = drawing({
+    Home: screen({
+      Strip: row.scrolls({
+        One: column.wide(300).scrolls({ A: text("A").high(600) }),
+        Two: column.wide(300).scrolls({ B: text("B").high(600) }),
+      }),
+    }),
+  });
+  const skin: Skin = { ...BARE, kinds: { screen: { pad: 12 }, column: { round: 7 } } };
+  const home = layPage(Nested, "Home", { wide: 390, high: 260 }, { skin, values: {} });
+  const clip = { left: 0, top: 0, right: 390, bottom: 260, round: 0 };
+  const composer = new Composer({
+    rowsOf: home.rowsAt,
+    scrolledTo: () => 0,
+    drawnOf: (one) => {
+      const now = newDrawn();
+      drawPart(one, skin.paper, pen, now, -1);
+      return now;
+    },
+  });
+  composer.add(home.part, { x: 0, y: 0, scale: 1, clip });
+  const { places } = composer;
+  // Home (0), Strip (1), One (2), Two (3) — zero extra rows for 2-deep scrollers.
+  expect(places.count).toBe(4);
+  const rowOf = (k: number): readonly number[] => [
+    ...places.data.subarray(k * PLACE, (k + 1) * PLACE),
+  ];
+  const [strip, two] = [rowOf(1), rowOf(3)];
+  expect(strip.slice(4, 8)).toEqual([12, 12, 378, 248]);
+  // Two keeps its own full rounded bounds in [4..7] and points slot 10 to Strip.
+  expect(two[2]).toBe(7);
+  expect(two[4]).toBeGreaterThan(300);
+  expect(two[6]).toBeGreaterThan(600);
+  expect(two[10]).toBe(1);
+});
+
+it("shares one auxiliary intersection row for 3-deep nested scrollers and sketches inside a cut scroller", () => {
+  const Deep = drawing({
+    Home: screen({
+      Outer: row.scrolls({
+        Side: text("Side").wide(200),
+        Middle: column.wide(400).scrolls({
+          Inner: column.wide(400).scrolls({ Body: text("Body").high(400) }),
+          Plot: picture.wide(400).high(40),
+        }),
+      }),
+    }),
+  });
+  const skin: Skin = {
+    ...BARE,
+    kinds: { screen: { pad: 12 }, row: { round: 6 }, column: { round: 8 }, picture: { round: 4 } },
+  };
+  const home = layPage(Deep, "Home", { wide: 390, high: 260 }, { skin, values: {} });
+  const clip = { left: 0, top: 0, right: 390, bottom: 260, round: 0 };
+  const composeWith = (isMoving: boolean): Composer => {
+    const composer = new Composer({
+      rowsOf: home.rowsAt,
+      scrolledTo: () => 0,
+      drawnOf: (one) => {
+        const now = newDrawn();
+        drawPart(
+          one,
+          skin.paper,
+          { ...pen, isSketched: ({ list }, { at }) => list.cells[at]?.box.kind === "picture" },
+          now,
+          -1,
+        );
+        return now;
+      },
+      sketchedIn: () => {
+        const own = new Shapes();
+        own.box({ x: 0, y: 0, wide: 400, high: 40 }, { place: 0, fill: 0x112233ff });
+        return own;
+      },
+    });
+    composer.add(home.part, { x: 0, y: 0, scale: 1, clip, isMoving });
+    return composer;
+  };
+  const composer = composeWith(false);
+  const { places } = composer;
+  // Home (0), Outer (1), Middle (2), Inner (3), Plot sketch (4), shared Outer ∩ Middle cut row (5).
+  expect(places.count).toBe(6);
+  const rowOf = (k: number): readonly number[] => [
+    ...places.data.subarray(k * PLACE, (k + 1) * PLACE),
+  ];
+  const [outer, middle, inner, plot, cut] = [1, 2, 3, 4, 5].map(rowOf) as [
+    readonly number[],
+    readonly number[],
+    readonly number[],
+    readonly number[],
+    readonly number[],
+  ];
+  expect(outer.slice(4, 8)).toEqual([12, 12, 378, 248]);
+  // Middle keeps its unclipped rounded bounds and points slot 10 to Outer.
+  expect(middle[2]).toBe(8);
+  expect(middle[6]).toBeGreaterThan(378);
+  expect(middle[10]).toBe(1);
+  // Inner and Plot keep their own rounded bounds and share the auxiliary Outer ∩ Middle row (5).
+  expect(inner[2]).toBe(8);
+  expect(inner[6]).toBeGreaterThan(378);
+  expect(inner[10]).toBe(5);
+  expect(plot[2]).toBe(4);
+  expect(plot[6]).toBeGreaterThan(378);
+  expect(plot[10]).toBe(5);
+  // Auxiliary cut row holds Outer ∩ Middle with round = 0 and positive scale at rest.
+  expect(cut[2]).toBe(0);
+  expect(cut[3]).toBe(1);
+  expect(cut[4]).toBe(middle[4]);
+  expect(cut[6]).toBe(378);
+  // While moving, the auxiliary cut row keeps the negative scale sign.
+  const moving = composeWith(true).places;
+  expect(moving.data[5 * PLACE + 3]).toBe(-1);
+});
+
 it("doesn't round while somebody moves the page", () => {
   const { composer } = compose(page(), () => 0, [view(1.5, { x: 0.25, y: 10.1, isMoving: true })]);
   const places = tableOf(composer);

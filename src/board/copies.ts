@@ -3,7 +3,7 @@
 import { end, type Point, type Rect, size, start } from "#board/rect";
 import { cellAt, rectOf } from "#board/shown";
 import type { Part } from "#engine/given";
-import { type Cell, isLifted, isScroller, type Page } from "#engine/page";
+import { type Cell, isLifted, isScroller, type Page, scrollWay } from "#engine/page";
 
 /** How much one sees of them, the nearest one first. */
 export const FADES = [0.55, 0.25] as const;
@@ -54,6 +54,42 @@ export function stepOf(part: Part, at: number): Point {
   const by = size(rectOf(part, at), along) + look.gap;
   return along === 0 ? [by, 0] : [0, by];
 }
+/** Where the first or second ghost copy stands from the box itself, wrapping onto the next line when needed. */
+export function offsetOf(part: Part, at: number, nth: 1 | 2): Point {
+  const page = part.list as Page;
+  const parent = cellAt(page, cellAt(page, at).up);
+  if (!parent.wraps) {
+    const [across, down] = stepOf(part, at);
+    return [across * nth, down * nth];
+  }
+  const { x, y, wide, high } = rectOf(part, at);
+  const parentRect = rectOf(part, parent.at);
+  const { padX, gap } = parent.look;
+  const innerLeft = parentRect.x + padX;
+  const innerRight = end(parentRect, 0) - padX;
+  let lineBottom = y + high;
+  for (let i = parent.at + 1; i < parent.end; ) {
+    const one = cellAt(page, i);
+    if (part.isThere[i] && !isLifted(one)) {
+      const sibling = rectOf(part, i);
+      if (sibling.y < y + high - 0.5 && end(sibling, 1) > y + 0.5) {
+        lineBottom = Math.max(lineBottom, end(sibling, 1));
+      }
+    }
+    i = one.end;
+  }
+  let [curX, curY] = [x, y];
+  for (let k = 1; k <= nth; k++) {
+    if (curX + wide + gap + wide <= innerRight + 0.5) {
+      curX += wide + gap;
+    } else {
+      curX = innerLeft;
+      curY = lineBottom + gap;
+      lineBottom = curY + high;
+    }
+  }
+  return [curX - x, curY - y];
+}
 
 /** How many of the two have free room in the box around it. A row that nobody drew shows no edge, so it's no end. */
 function roomFor(part: Part, at: number): number {
@@ -68,10 +104,10 @@ function roomFor(part: Part, at: number): number {
   }
   const { gap } = cellAt(page, cell.up).look;
   const others = othersIn(part, home, cell).map((one) => around(rectOf(part, one), gap - 0.5));
-  const [across, down] = stepOf(part, at);
   const { x, y, wide, high } = rectOf(part, at);
-  const isFree = (k: number): boolean => {
-    const next = { x: x + across * k, y: y + down * k, wide, high };
+  const isFree = (k: 1 | 2): boolean => {
+    const [dx, dy] = offsetOf(part, at, k);
+    const next = { x: x + dx, y: y + dy, wide, high };
     return isInside(part, home, cell, next) && !others.some((one) => meets(one, next));
   };
   return isFree(1) ? (isFree(2) ? 2 : 1) : 0;
@@ -93,9 +129,19 @@ function othersIn(part: Part, home: Cell, cell: Cell): readonly number[] {
 }
 /** Across, it's as large as the first one, and that has its place already. */
 function isInside(part: Part, home: Cell, { up }: Cell, next: Rect): boolean {
-  const { along } = cellAt(part.list as Page, up);
+  const parent = cellAt(part.list as Page, up);
+  const homeRect = rectOf(part, home.at);
+  if (parent.wraps) {
+    const fitsX = end(next, 0) < end(homeRect, 0) - home.look.padX + 0.5;
+    const fitsY =
+      isScroller(home) && scrollWay(home) === 1
+        ? start(next, 1) < end(homeRect, 1) - LEAST
+        : end(next, 1) < end(homeRect, 1) - home.look.padY + 0.5;
+    return fitsX && fitsY;
+  }
+  const { along } = parent;
   const pad = along === 0 ? home.look.padX : home.look.padY;
-  const last = end(rectOf(part, home.at), along);
+  const last = end(homeRect, along);
   return isScroller(home) ? start(next, along) < last - LEAST : end(next, along) < last - pad + 0.5;
 }
 const around = ({ x, y, wide, high }: Rect, by: number): Rect => ({

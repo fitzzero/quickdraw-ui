@@ -1,6 +1,6 @@
 // Addresses: how a name finds its box, and how short an address can be.
 import { type Around, onPage } from "#bones/on-page";
-import { afterFew } from "#bones/remembered";
+import { afterFew, remembered } from "#bones/remembered";
 import { type Arrow, type Box, entriesOf, type Entry, type Tree } from "#bones/tree";
 
 /** Whether the box at this path is that other one, or inside it. */
@@ -36,10 +36,27 @@ function pageOf({ boxes }: Tree, path: string): Box | undefined {
   const [first] = path.split(".", 1);
   return boxes.find(({ name }) => name === first);
 }
+/** The implicit Option and Options entries of a choice, remembered on its page so every lookup gets the same object. */
+const options = remembered((): Map<string, Entry> => new Map());
+function optionIn(page: Box, parent: Entry, name: "Option" | "Options"): Entry {
+  const own = options(page);
+  const path = `${parent.path}.${name}`;
+  let found = own.get(path);
+  if (!found) {
+    const box: Box =
+      name === "Options"
+        ? { name, over: page.name, scrolls: true }
+        : { name, kind: parent.box.several ? "tick" : "toggle", many: true };
+    found = { box, path, parent };
+    own.set(path, found);
+  }
+  return found;
+}
+
 /** The box at exactly this address. A short one finds nothing here, so it can't find another box. */
 export function entryAt(tree: Tree, path: string): Entry | undefined {
   const page = pageOf(tree, path);
-  return page && onPage(page).at(path);
+  return page ? onPage(page).at(path) : undefined;
 }
 /** The box at this address and everything in it, in order. */
 export function entriesIn(tree: Tree, path: string): readonly Entry[] {
@@ -112,6 +129,49 @@ export function find(tree: Tree, address: string): Entry {
   }
   return found;
 }
+const isOptionName = (name: string | undefined): name is "Option" | "Options" =>
+  name === "Option" || name === "Options";
+function optionAt(tree: Tree, path: string): Entry | undefined {
+  const last = nameIn(path);
+  if (!isOptionName(last) || !path.includes(".")) {
+    return undefined;
+  }
+  const page = pageOf(tree, path);
+  const parent = page && onPage(page).at(around(path));
+  return page && parent?.box.kind === "choice" ? optionIn(page, parent, last) : undefined;
+}
+function* optionFits(tree: Tree, address: string): Generator<Entry> {
+  const outer = address.split(".");
+  const last = outer.pop();
+  if (!isOptionName(last)) {
+    return;
+  }
+  for (const page of tree.boxes) {
+    for (const parent of onPage(page).those(({ kind }) => kind === "choice")) {
+      if (isUnder(parent, outer)) {
+        yield optionIn(page, parent, last);
+      }
+    }
+  }
+}
+/** The one box an address means in a look, where `<Choice>.Option` dresses the options of a choice. */
+export function findForLook(tree: Tree, address: string): Entry {
+  const real = seek(tree, address);
+  if (typeof real !== "string" || fits(tree, address).next().done !== true) {
+    return find(tree, address);
+  }
+  const exact = optionAt(tree, address);
+  if (exact) {
+    return exact;
+  }
+  const all = [...optionFits(tree, address)];
+  const found = outerOf(all);
+  if (found) {
+    return found;
+  }
+  const paths = all.map(({ path }) => path).join(", ");
+  throw new Error(paths === "" ? real : `"${address}" fits ${all.length} boxes: ${paths}`);
+}
 
 /**
  * The shortest address that still means the box at this path. A part used again also names its screen. A path can also lead to no
@@ -122,7 +182,8 @@ export function short(tree: Tree, path: string, withScreen = false): string {
   const last = names.pop() ?? path;
   const longer = names.map((name) => `${name}.${last}`);
   const tries = [...(withScreen ? longer.slice(0, 1) : []), last, ...longer.reverse()];
-  return tries.find((address) => isFor(tree, address, path)) ?? path;
+  // The name of a page has no shorter form. So nobody has to look through all the others for that.
+  return tries.find((address) => last === path || isFor(tree, address, path)) ?? path;
 }
 /** Whether an address that fits this box means no other one. */
 function isFor(tree: Tree, address: string, path: string): boolean {
@@ -165,48 +226,3 @@ export function partAt(tree: Tree, path: string, { same }: Box): string {
 /** The same for an address alone. */
 export const writtenAt = (tree: Tree, path: string): string =>
   partAt(tree, path, find(tree, path).box);
-
-/** The parts that a page repeats, and those that they repeat themselves. */
-export function repeatedOn(tree: Tree, page: Box): readonly Entry[] {
-  const found = new Map<string, Entry>();
-  const walk = (box: Box): void => {
-    const part = box.same === undefined ? undefined : find(tree, box.same);
-    if (part && !found.has(part.path)) {
-      found.set(part.path, part);
-      walk(part.box);
-    }
-    box.inside?.forEach(walk);
-  };
-  walk(page);
-  return [...found.values()];
-}
-/** Whether one sees the box at this address on a page: it stands there, or in something that the page repeats. */
-export const isSeenOn = (tree: Tree, page: Box, path: string): boolean =>
-  isIn(path, page.name) || repeatedOn(tree, page).some((one) => isIn(path, one.path));
-/** Where a box is written that one sees at this path on a page. In something that the page repeats, that's in there. */
-export function writtenIn(tree: Tree, seen: string): string | undefined {
-  const [page = "", ...names] = seen.split(".");
-  let path = page;
-  for (const name of names) {
-    const box = entryAt(tree, path)?.box;
-    path = join(box ? partAt(tree, path, box) : path, name);
-  }
-  return entryAt(tree, path) ? path : undefined;
-}
-
-/** Whether a box is like that, or something in it. It looks into each part once, however often that is repeated. */
-export function hasIn(tree: Tree, box: Box, isIt: (box: Box) => boolean): boolean {
-  const seen = new Set<Box>();
-  const look = (one: Box): boolean => {
-    if (isIt(whole(tree, one))) {
-      return true;
-    }
-    const part = partOf(tree, one);
-    if (seen.has(part)) {
-      return false;
-    }
-    seen.add(part);
-    return (part.inside ?? []).some(look);
-  };
-  return look(box);
-}

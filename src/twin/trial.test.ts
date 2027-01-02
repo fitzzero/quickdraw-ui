@@ -178,6 +178,65 @@ Thanks.Back -> Order: goes back
   expect(chosen(begin(true).at())).toEqual(["First", "First", "First"]);
 });
 
+it("remembers where somebody has pulled a knob, for each row, and follows the arrow of a slider", () => {
+  const { tree } = readText(`Room: screen
+  Loud: slider
+  Lamp: many
+    Light: slider
+  Dead: slider, disabled
+
+Done: screen
+  Back: button
+
+Room.Lamp.Light -> Done: goes there
+Done.Back -> Room: goes back
+`);
+  interface Room extends Values {
+    readonly Loud: Values & { readonly onChoose: (value: number) => void };
+    readonly Lamp: { readonly row: (item: number) => { readonly Light: Room["Loud"] } };
+    readonly Back: { readonly onPress: () => void };
+  }
+  const trial = new Trial({ tree, page: "Room", onChange: vi.fn(), onSay: vi.fn() });
+  const at = (): Room => trial.filled().values as Room;
+  const numbers = ({ Loud, Lamp: { row } }: Room): readonly unknown[] =>
+    [Loud, row(0).Light, row(1).Light, row(2).Light].map(({ value }) => value);
+  // The first ones are as one has seen them on a board, and all of them as in the lab.
+  expect(numbers(at())).toEqual([50, 50, 0, null]);
+  expect(at().Loud).not.toHaveProperty("options");
+  expect(at()["Dead"]).toEqual({ value: 50 });
+  at().Loud.onChoose(0);
+  at().Lamp.row(1).Light.onChoose(80);
+  expect(trial.at).toBe("Done");
+  at().Back.onPress();
+  expect(numbers(at())).toEqual([0, 50, 80, null]);
+});
+
+it("follows the arrow of a field as soon as somebody has given files to it, and keeps none of them", () => {
+  const { tree } = readText(`Boat: screen
+  Photo: field "Photo", takes picture
+  Papers: field "Papers", takes files
+  Closed: field "Closed", takes files, disabled
+
+Thanks: screen
+
+Boat.Photo -> Thanks: shows it
+`);
+  interface Boat extends Values {
+    readonly Photo: Values & { readonly onFiles: (files: readonly unknown[]) => void };
+    readonly Papers: Boat["Photo"];
+  }
+  const [onChange, onSay] = [vi.fn(), vi.fn()];
+  const trial = new Trial({ tree, page: "Boat", isFilled: true, onChange, onSay });
+  const { Photo, Papers, Closed } = trial.filled().values as Boat;
+  expect([Photo["several"], Papers["several"], Closed]).toEqual([false, true, {}]);
+  expect([Photo, Papers].some((one) => "value" in one)).toBe(false);
+  // Without an arrow, there is nothing to say: somebody has seen how it works.
+  Papers.onFiles([{}]);
+  expect([trial.at, onChange.mock.calls, onSay.mock.calls]).toEqual(["Boat", [], []]);
+  Photo.onFiles([{}]);
+  expect([trial.at, onChange.mock.calls]).toEqual(["Thanks", [[]]]);
+});
+
 it("says what a drawing can't do alone, and when what one presses has no arrow yet", () => {
   const { trial, says, at, press, draw, onChange } = tryIt();
   press("Send");
@@ -292,6 +351,52 @@ it("shows what is wrong with a field once somebody chooses that, and nothing is 
   // A second press lets it go again.
   trial.looks[1]?.all[0]?.choose();
   expect(wrong()).toEqual([true, undefined, undefined]);
+});
+
+it("knows what is wrong with each field by itself, also when several of them are the same part", () => {
+  const { tree } = readText(`Join: screen
+  Post: same as Mail
+  Post mistake: text "No post gets there", for Post, only in wrong
+  Reply: same as Mail
+  Reply mistake: text "Nobody can answer that", for Reply, only in wrong
+  Next: button
+Other: screen
+  Post: same as Mail
+  Post mistake: text "Not there either", for Other.Post, only in wrong
+Mail: field, takes email
+Join.Next -> Other: goes there
+`);
+  const begin = { page: "Join", onChange: vi.fn(), onSay: vi.fn() };
+  const trial = new Trial({ ...begin, tree });
+  const wrong = (one: Trial, ...names: readonly string[]): unknown => {
+    const values = one.filled().values as Readonly<Record<string, Values>>;
+    return names.map((name) => values[name]?.["wrong"] === true);
+  };
+  const choose = (name: string): void =>
+    trial.looks.find((one) => one.name === name)?.all[0]?.choose();
+  expect(wrong(trial, "Post", "Reply")).toEqual([false, false]);
+  choose("Post");
+  expect(wrong(trial, "Post", "Reply")).toEqual([true, false]);
+  expect(trial.looks.map(({ all }) => all[0]?.isOn)).toEqual([true, false]);
+  choose("Reply");
+  expect(wrong(trial, "Post", "Reply")).toEqual([true, true]);
+  choose("Post");
+  expect(wrong(trial, "Post", "Reply")).toEqual([false, true]);
+  // Whoever begins it says it for one of them, by the address of that field.
+  const stateOf = (path: string): string | undefined =>
+    path === "Join.Post" ? "wrong" : undefined;
+  expect(wrong(new Trial({ ...begin, tree, stateOf }), "Post", "Reply")).toEqual([true, false]);
+  expect(wrong(new Trial({ ...begin, tree, stateOf, page: "Other" }), "Post")).toEqual([false]);
+  // It stays with its field when that gets another name.
+  const { tree: renamed, moved, wrong: refused = [] } = change(tree, "rename Join.Reply: Answer");
+  expect(refused).toEqual([]);
+  expect(trial.show(renamed, (path) => now(path, moved))).toBe(true);
+  expect(wrong(trial, "Post", "Answer")).toEqual([false, true]);
+  // And another page with the same part has nothing of it.
+  const { Next } = trial.filled().values as { readonly Next: { readonly onPress: () => void } };
+  Next.onPress();
+  expect(trial.at).toBe("Other");
+  expect(wrong(trial, "Post")).toEqual([false]);
 });
 
 it("changes nothing in the drawing, whatever somebody does", () => {
@@ -413,6 +518,44 @@ Home phone: screen
   expect(values(trial)).toMatchObject({ Drawer: { Side: { Menu: { Out: { says: "Out" } } } } });
 });
 
+it("offers no menu whose button one never sees on that page, and a press that leads there only says so", () => {
+  const { tree, wrong } = readText(`Welcome: screen
+  Side: same as Side, as signed out
+  Menu: over Welcome, below Side.Me
+    Out: button
+  Help: button
+Home: screen
+  Side: same as Side
+  Menu: over Home, below Side.Me
+    Out: button
+  Help: button
+Side
+  Me: button, only in signed in
+  Sign in: button, only in signed out
+Welcome.Help -> Welcome.Menu: opens it
+Home.Help -> Home.Menu: opens it`);
+  expect(wrong).toEqual([]);
+  const on = (page: string): unknown => {
+    const says: string[] = [];
+    const trial = new Trial({ tree, page, onChange: () => {}, onSay: (what) => says.push(what) });
+    const { Help: help } = trial.filled().values as { readonly Help: Values };
+    (help["onPress"] as () => void)();
+    const looks = trial.looks.map(({ name, all }) => [
+      name,
+      all.map((one) => [one.says, one.isOn]),
+    ]);
+    return { looks, says };
+  };
+  expect(on("Welcome")).toEqual({ looks: [], says: ["Help opens it"] });
+  const states = [
+    "Side",
+    [
+      ["signed in", true],
+      ["signed out", false],
+    ],
+  ];
+  expect(on("Home")).toEqual({ looks: [states, ["On top", [["Menu", true]]]], says: [] });
+});
 it("begins with words in its fields and a picture where one is, if somebody wants to see them so", () => {
   const { tree } = readText(`Home: screen
   Name: field "Ada"
@@ -435,4 +578,85 @@ it("begins with words in its fields and a picture where one is, if somebody want
   // From then on, it holds what somebody types, also when that's nothing.
   home().Name.onType("");
   expect(home().Name["value"]).toBe("");
+});
+
+it("runs interactive form recipes in Try: stars, -/+ stepper, Other reveal, and card selection", () => {
+  const { tree } = readText(`Form: screen
+  Stars: choice "★", "★", "★", "☆", "☆", row
+  Guests: row
+    Less: button "−"
+    Count: field "2", takes number, rest
+    More: button "+"
+  Heard
+    Source: choice "A friend", "A harbour", "Other: …", column
+    Where: field "Where?", only in other
+  Cards: row
+    Card: button, on, many
+      Name: text "Berth", example
+`);
+  const [onChange, onSay] = [vi.fn(), vi.fn()];
+  const trial = new Trial({ tree, page: "Form", onChange, onSay });
+  const values = (): Values => trial.filled().values as Values;
+
+  // Stars start empty when not filled, and picking a star fills up to that count with accessible names.
+  const stars = () =>
+    values()["Stars"] as {
+      readonly value: number | null;
+      readonly options: readonly {
+        readonly id: number;
+        readonly says: string;
+        readonly called: string;
+      }[];
+      readonly onChoose: (id: number) => void;
+    };
+  expect(stars().value).toBeNull();
+  expect(stars().options.map((one) => [one.says, one.called])).toEqual([
+    ["☆", "1 star"],
+    ["☆", "2 stars"],
+    ["☆", "3 stars"],
+    ["☆", "4 stars"],
+    ["☆", "5 stars"],
+  ]);
+  stars().onChoose(3);
+  expect(stars().value).toBe(3);
+  expect(stars().options.map((one) => one.says)).toEqual(["★", "★", "★", "☆", "☆"]);
+
+  // -/+ buttons step the sibling takes("number") field without saying "has no arrow yet".
+  (values()["More"] as { readonly onPress: () => void }).onPress();
+  expect((values()["Count"] as Values)["value"]).toBe("3");
+  (values()["Less"] as { readonly onPress: () => void }).onPress();
+  (values()["Less"] as { readonly onPress: () => void }).onPress();
+  expect((values()["Count"] as Values)["value"]).toBe("1");
+
+  // Choosing "Other: …" reveals the sibling field only in "other", and choosing another option hides it again.
+  expect((values()["Heard"] as Values)["is"]).toEqual([]);
+  (values()["Source"] as { readonly onChoose: (id: string) => void }).onChoose("Other: …");
+  expect((values()["Heard"] as Values)["is"]).toEqual(["other"]);
+  (values()["Source"] as { readonly onChoose: (id: string) => void }).onChoose("A friend");
+  expect((values()["Heard"] as Values)["is"]).toEqual([]);
+
+  // button.many.on cards default to row 0 selected, and pressing another card moves selection there.
+  const cards = () =>
+    values()["Card"] as {
+      readonly row: (item: number) => { readonly on: boolean; readonly onPress: () => void };
+    };
+  expect([0, 1, 2].map((k) => cards().row(k).on)).toEqual([true, false, false]);
+  cards().row(2).onPress();
+  expect([0, 1, 2].map((k) => cards().row(k).on)).toEqual([false, false, true]);
+  expect(onSay).not.toHaveBeenCalled();
+
+  // Filled mode starts stars at the drawing's initial ★ count (3).
+  const filledTrial = new Trial({
+    tree,
+    page: "Form",
+    isFilled: true,
+    onChange: vi.fn(),
+    onSay: vi.fn(),
+  });
+  const filledStars = (filledTrial.filled().values as Values)["Stars"] as {
+    readonly value: number;
+    readonly options: readonly { readonly says: string }[];
+  };
+  expect(filledStars.value).toBe(3);
+  expect(filledStars.options.map((one) => one.says)).toEqual(["★", "★", "★", "☆", "☆"]);
 });

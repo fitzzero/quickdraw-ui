@@ -14,6 +14,7 @@ import {
   picture,
   row,
   screen,
+  slider,
   text,
   title,
   toggle,
@@ -47,8 +48,11 @@ export interface State {
   readonly gone: readonly [who: string, how: number] | null;
   /** Each line of a talk has a link in it. */
   readonly isLinked: boolean;
-  /** Which page of a long form it is. */
+  /** Which page of a long form it is, and what somebody has chosen there. */
   readonly step: number;
+  readonly day: string;
+  readonly ink: string;
+  readonly loud: number | null;
   /** A list in which all that one can use is always there. */
   readonly things: readonly string[];
   /** What somebody has chosen for some of them, and for which one the server still thinks about that. */
@@ -66,7 +70,7 @@ export interface State {
   readonly closesLast: boolean;
   /** Code wants to hear of Escape in a field, and when somebody has left it. */
   readonly listens: boolean;
-  /** Nobody can type the title right now. */
+  /** Nobody can type the title right now, or choose anything in the form. */
   readonly isOff: boolean;
   /** So many lines of a talk are there. Earlier ones come in above, and nobody can ask for more until they are there. */
   readonly lines: number;
@@ -138,6 +142,11 @@ const Desk = drawing({
       },
       second: {
         Mail: field("Mail"),
+        // The device opens something for these. And no browser leaves the focus on a color, a field for files or a slider that is off.
+        Day: field("Day").takes("date"),
+        Ink: field("Ink").takes("color"),
+        Photo: field("Photo").takes("picture"),
+        Loud: slider,
         Rules: text.high(1200),
         Back: button("Back"),
         Finish: button("Finish"),
@@ -184,6 +193,9 @@ let state: State = {
     news: false,
     thanks: false,
     step: 0,
+    day: "",
+    ink: "",
+    loud: null,
     things: [],
     sizes: {},
     sizing: null,
@@ -316,12 +328,24 @@ const shopWith = (all: State): Filled => {
     })),
   });
 };
-const formAt = ({ step, draft }: State): Filled =>
+/** As long as one is on its way to the server, nobody can choose anything. */
+const photo = (): void => {
+  set({ isOff: true });
+  ask("Photo", () => ({ isOff: false }))();
+};
+/** Whoever goes to the end of it is done here, and it goes away with its page. */
+const loudAt = (one: number): void =>
+  hear(`Loud ${one}`, { loud: one, step: one === 100 ? 1 : 2 })();
+const formAt = ({ step, draft, day, ink, loud, isOff }: State): Filled =>
   fill(Desk, "Form", {
     Steps: step === 1 ? "first" : "second",
     ...{ Read: "Read all of this first.", Rules: "And all of that." },
     Next: ask("Next", () => ({ step: 2 })),
     Mail: { value: draft, onType: (words) => set({ draft: words }) },
+    Day: { value: day, onType: isOff ? null : (one) => hear(`Day ${one}`, { day: one })() },
+    Ink: { value: ink, onType: isOff ? null : (one) => hear(`Ink ${one}`, { ink: one })() },
+    Photo: { onFiles: isOff ? null : photo },
+    Loud: { value: loud, onChoose: isOff ? null : loudAt },
     Back: ask("Back", () => ({ step: 1 })),
     Finish: ask("Finish", () => ({ step: 0 })),
   });

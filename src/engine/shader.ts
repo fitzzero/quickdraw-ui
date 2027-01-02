@@ -105,12 +105,21 @@ export const AWAY = `float away(vec4 area, float round) {
 
 /** How much of a pixel the inside edge of a box covers. */
 export const COVERED = `    float covered = sizes.y > 0.0 ? clamp(0.5 + outside + sizes.y, 0.0, 1.0) : 0.0;`;
-/** A cross from corner to corner, as thick as the edge. `sort` is what kind of a box it is. */
+/** A cross from corner to corner, or a tick mark, as thick as the edge. `sort` is what kind of a box it is. */
 export const CROSS = `    if (sort == 2.0) {
       vec2 slope = vec2(size.y, size.x) / length(size);
       float down = abs(dot(here, vec2(slope.x, -slope.y)));
       float up = abs(dot(vec2(size.x - here.x, here.y), vec2(slope.x, -slope.y)));
       covered = max(covered, clamp(sizes.y * 0.5 + 0.5 - min(down, up), 0.0, 1.0));
+    } else if (sort == 5.0) {
+      vec2 a = size * vec2(0.24, 0.53);
+      vec2 b = size * vec2(0.43, 0.72);
+      vec2 c = size * vec2(0.77, 0.31);
+      vec2 ab = b - a;
+      vec2 bc = c - b;
+      float d1 = length(here - a - ab * clamp(dot(here - a, ab) / dot(ab, ab), 0.0, 1.0));
+      float d2 = length(here - b - bc * clamp(dot(here - b, bc) / dot(bc, bc), 0.0, 1.0));
+      covered = clamp(sizes.y * 0.5 + 0.5 - min(d1, d2), 0.0, 1.0);
     }`;
 /** A filled box, with that much of its edge. */
 export const FILLED = `    color = (rim * covered + inside * (1.0 - rim.a * covered)) * clamp(0.5 - outside, 0.0, 1.0);`;

@@ -3,6 +3,9 @@
 import { BOARD_PAGE } from "#board/board-page";
 import { type Lies, rowsOf, sayRows } from "#board/rows";
 import { noteList } from "#board/split-lines";
+import { stepsOf } from "#board/walk";
+import { writeSteps } from "#board/walk-lines";
+import { WALK_PAGE } from "#board/walk-page";
 import { short } from "#bones/address";
 import { saidAs } from "#bones/names";
 import { PAGE } from "#bones/page";
@@ -20,13 +23,15 @@ How a drawing is written:
 
 `;
 
+const PAGES = `${ASK}${PAGE}\n${BOARD_PAGE}\n${WALK_PAGE}`;
+
 /** The whole board, and before that how one reads and writes it. */
 export function forAgent(lies: Lies): string {
   const { tree, notes } = lies;
   if (tree.boxes.length === 0) {
-    return `${ASK}${PAGE}\n${BOARD_PAGE}\nNothing is on the board yet.\n`;
+    return `${PAGES}\nNothing is on the board yet.\n`;
   }
-  const rows = rowsOf(lies);
+  const [rows, steps] = [rowsOf(lies), stepsOf(noteList(notes))];
   const heads = new Set(rows.map(({ says }) => says));
   const said = noteList(notes).flatMap(({ says, on, by, step }) => {
     const at =
@@ -37,11 +42,13 @@ export function forAgent(lies: Lies): string {
     return heads.has(says) || step ? [] : [JSON.stringify(says) + at];
   });
   return [
-    `${ASK}${PAGE}\n${BOARD_PAGE}\nThe board right now:\n`,
+    `${PAGES}\nThe board right now:\n`,
     `\`\`\`\n${writeText(tree)}\`\`\`\n`,
     `Its rows, from top to bottom:\n\n${sayRows(rows)}\n`,
     ...(said.length > 0
       ? [`What stands beside the pages and at the boxes:\n\n${said.join("\n")}\n`]
       : []),
+    // Without marks around them, as the rows are. Whoever pastes all of this elsewhere means the drawing.
+    ...(steps.length > 0 ? [`The walk through it:\n\n${writeSteps(tree, steps)}`] : []),
   ].join("\n");
 }

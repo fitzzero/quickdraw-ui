@@ -1,7 +1,8 @@
 // What one sees of a page while it changes: each box on its way from where it was to where it belongs.
 import { type Moved, now } from "#board/follow";
 import { isAgain, type Laid, numberOf, pathOf } from "#board/lay";
-import { nameIn, writtenIn } from "#bones/address";
+import { nameIn } from "#bones/address";
+import { writtenIn } from "#bones/shown-as";
 import { newPart, type Part } from "#engine/given";
 import type { Page } from "#engine/page";
 

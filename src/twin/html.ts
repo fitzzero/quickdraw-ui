@@ -1,26 +1,28 @@
 // A page as HTML, laid out by the browser: the twin. Every box of the drawing has its element,
 // always. One that isn't there right now is hidden. This file only writes text and knows no
 // browser, so a build or a server can use it too.
-import { type Kind, looksLikeField } from "#bones/tree";
+import { isInput, type Kind } from "#bones/tree";
 import { hasBox } from "#engine/colors";
 import { isLabel, isPlainName, isSpoken } from "#engine/heard";
-import { type Part, typedIn } from "#engine/given";
-import { choiceKit, tableKit } from "#engine/kits";
+import { isOn, type Part, typedIn } from "#engine/given";
+import { choiceKit, sliderKit, tableKit } from "#engine/kits";
 import {
   canSort,
   type Cell,
   type Cells,
-  isEntry,
+  hasCheck,
+  hasInput,
   isHollow,
   isLifted,
   isRolling,
   isScroller,
+  isSlider,
   type Page,
 } from "#engine/page";
-import { idIn, typingOf, valueOf } from "#twin/field";
+import { idIn, readHtml, typingOf, valueOf } from "#twin/field";
 import { imageHtml, namesOf, toldIn } from "#twin/image";
 import { listOf, placeOf, type RowsAt } from "#twin/lists";
-import { type Attributes, clean, isInTable, mark, saidOf, written } from "#twin/says";
+import { type Attributes, clean, hintIn, isInTable, mark, saidOf, written } from "#twin/says";
 
 export { imageHtml, imageOf, namesOf, tableHtml, TOLD } from "#twin/image";
 export { FIRST, firstOf, indexOf, keyOf, listNameOf, placeOf, roomBefore } from "#twin/lists";
@@ -198,6 +200,9 @@ function tagOf(cell: Cell, { title, places, isRow }: Writing): string {
   if (place) {
     return place;
   }
+  if (hasCheck(cell)) {
+    return "label";
+  }
   if (!box.kind) {
     return "div";
   }
@@ -213,7 +218,7 @@ function tagOf(cell: Cell, { title, places, isRow }: Writing): string {
       return wordsTag(cell, title, isRow);
     case "field":
       // Where it shares the rest, its room stands one step further in, as for every other box. So does a field for
-      // many lines: a browser makes that as wide as the words in it, and its box doesn't care.
+      // many lines: a browser makes that as wide as the words in it, and its box doesn't care. And on a day, something lies.
       return holds || isHollow(cell) ? "div" : "input";
     default:
       return "div";
@@ -227,23 +232,47 @@ function wordsTag(cell: Cell, title: Cell | undefined, isRow: boolean): string {
   const own = isTitle(cell) ? (cell === title ? "h1" : "h2") : isRow ? "span" : "p";
   return cell.holds ? "div" : own;
 }
-/** What stands in a box that holds no others. */
-function wordsIn({ part, ahead }: Writing, cell: Cell): string {
-  const { kind } = cell.box;
+function checkHtml(part: Part, cell: Cell): string {
+  const words = part.marks[cell.at]?.html ?? clean(part.words[cell.at] ?? "");
+  const isRadio = cell.isOption === true && cell.box.kind !== "tick";
+  const cut = part.key.lastIndexOf(".");
+  const groupKey = cut < 0 ? "" : part.key.slice(0, cut);
+  const own = {
+    type: isRadio ? "radio" : "checkbox",
+    name: isRadio && cell.group ? idIn({ key: groupKey }, cell.group.id) : undefined,
+    ...saidOf(part, cell),
+    checked: mark(isOn(cell, part.given[cell.at])),
+  };
+  return `<span class="in">${words}</span><input class="e"${written(own)}>`;
+}
+/** What somebody types in, in one line or in many. */
+function fieldHtml({ part, ahead }: Writing, cell: Cell): string {
+  const says = { ...typingOf(part.list, cell), ...saidOf(part, cell) };
   if (isRolling(cell)) {
     const text = typedIn(cell, part.given[cell.at]);
     // A browser leaves out a first line that is empty, unless there is one more.
     const start = text.startsWith("\n") ? "\n" : "";
-    const own = { ...typingOf(part.list, cell), ...saidOf(part, cell) };
-    return `<textarea class="in" rows="1"${written(own)}>${start}${clean(text)}</textarea>`;
+    return `<textarea class="in" rows="1"${written(says)}>${start}${clean(text)}</textarea>`;
+  }
+  const own = { ...says, ...valueOf(part, cell, ahead !== undefined) };
+  const read = cell.picks ? readHtml(part, cell, clean(hintIn(part, cell))) : "";
+  return `<input class="in" size="1"${written(own)}>${read}`;
+}
+/** What stands in a box that holds no others. */
+function wordsIn(writing: Writing, cell: Cell): string {
+  const [{ part, ahead }, { kind }] = [writing, cell.box];
+  if (hasCheck(cell)) {
+    return checkHtml(part, cell);
   }
   if (kind === "field") {
-    const own = { ...typingOf(part.list, cell), ...saidOf(part, cell), ...valueOf(part, cell) };
-    return `<input class="in" size="1"${written(own)}>`;
+    return fieldHtml(writing, cell);
   }
   if (kind === "choice") {
     const says = written(saidOf(part, cell));
     return choiceKit().twin?.choiceHtml(part, cell, says, ahead !== undefined) ?? "";
+  }
+  if (isSlider(cell)) {
+    return sliderKit().twin?.sliderHtml(part, cell, written(saidOf(part, cell))) ?? "";
   }
   if (kind === "picture" || kind === "model") {
     return imageHtml(part, cell) + toldIn(part, cell);
@@ -266,7 +295,7 @@ function wrap(cell: Cell, inside: string, more: Attributes = {}): string {
     const own = written({ class: "in", ...(cell.table && more) });
     return `<div${written(about)}><div${own}>${inside}</div></div>`;
   }
-  if (!canSort(cell) && (!cell.isShared || isEntry(cell))) {
+  if (!canSort(cell) && (!cell.isShared || hasInput(cell))) {
     return inside;
   }
   const tag = cell.holds ? "div" : "span";
@@ -336,8 +365,9 @@ export function labelOf({ list, words }: Part, dialog: Cell): string {
 
 function attributesOf(tag: string, part: Part, cell: Cell): Attributes {
   const { id, at, box, rows } = cell;
-  // Where a field shares the rest, the input in it says all of that. And in a choice, that's the element in which one chooses.
-  const isAround = looksLikeField(box.kind) && tag !== "input";
+  // Where a field shares the rest, the input in it says all of that. And in a choice, a slider or a tick, that's the element in which one
+  // chooses.
+  const isAround = (isInput(box.kind) && tag !== "input") || hasCheck(cell);
   return {
     class: `b${id}`,
     // By this, a button names its menu.

@@ -1,17 +1,21 @@
 // What was in sight stays in sight when somebody looks at the board from another side. There, everything is elsewhere in
 // the window, and some of it is larger. So the view moves a bit, and it goes further away only as far as it has to.
 import { end, type Point, type Rect, start } from "#board/rect";
-import type { Camera } from "#board/turn";
+import { type Camera, cameraOn, type High, NEAREST, stepTo, type Tilt } from "#board/turn";
 import type { Pane, View } from "#board/view";
 
 type Size = Pick<Pane, "wide" | "high">;
-/** Points of the board that stand equally high above it. */
+/** Points of the board that stand equally high above it, or on a box that stands turned. */
 export interface Level {
   readonly height: number;
+  readonly on?: Tilt | undefined;
   /** So many pixels of the window further up they are, from however far away one looks. That's for names. */
   readonly up: number;
   readonly points: readonly Point[];
 }
+/** The two that say how high something is. */
+export const levelOf = (high: High): Pick<Level, "height" | "on"> =>
+  typeof high === "number" ? { height: high } : high;
 /** A part of the window, and what has to stay in it. */
 export interface Held {
   readonly room: Rect;
@@ -30,9 +34,35 @@ export const cornersOf = (rect: Rect): readonly Point[] => [
   [end(rect, 0), end(rect, 1)],
   [rect.x, end(rect, 1)],
 ];
+/**
+ * What of a shape without dents one sees in this part of the window, when it's so high for this camera. All points are those of
+ * the flat window. Whatever is behind the eye is on the outer side of two of these lines at least.
+ */
+export function partIn(
+  points: readonly Point[],
+  camera: Camera,
+  pane: Size,
+  height: number,
+  room: Rect,
+): readonly Point[] {
+  const [x, y] = [pane.wide / 2, pane.high / 2];
+  // Each of these is a line on the shape, wherever that stands. What is on its inner side has a number above zero.
+  const sides: readonly ((step: readonly [number, number, number]) => number)[] = [
+    ([across, , away]) => across - (room.x - x) * (1 + away),
+    ([across, , away]) => (end(room, 0) - x) * (1 + away) - across,
+    ([, along, away]) => along - (room.y - y) * (1 + away),
+    ([, along, away]) => (end(room, 1) - y) * (1 + away) - along,
+  ];
+  return sides.reduce(
+    (all, side) => cutBy(all, (point) => side(stepTo(camera, pane, point, height))),
+    points,
+  );
+}
 /** The part of a shape on the inner side of this line. */
-function cut(points: readonly Point[], from: Point, to: Point): readonly Point[] {
-  const deep = points.map((point) => leftOf(from, to, point));
+const cut = (points: readonly Point[], from: Point, to: Point): readonly Point[] =>
+  cutBy(points, (point) => leftOf(from, to, point));
+function cutBy(points: readonly Point[], deepOf: (point: Point) => number): readonly Point[] {
+  const deep = points.map(deepOf);
   if (deep.every((one) => one >= 0)) {
     return points;
   }
@@ -77,28 +107,33 @@ interface Extent {
   /** How far away from the eye the points at these edges are. Twice as far is half as large. */
   readonly away: { readonly from: Point; readonly to: Point };
 }
-/** Nothing that one sees is nearer to the eye than this. Whatever is behind it counts as if it was here. */
-const NEAREST = 0.05;
+/** Whatever is too near to the eye, or behind it, counts as if it was as near as something can be. */
 function extentOf(
   levels: readonly Level[],
   { x, y, zoom }: View,
   { wide, high }: Size,
-  { right, down, up, rise }: Camera,
+  camera: Camera,
 ): Extent {
   const [from, to] = [
     [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY] as [number, number],
     [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY] as [number, number],
   ];
   const away = { from: [1, 1] as [number, number], to: [1, 1] as [number, number] };
-  for (const { height, up: above, points } of levels) {
+  for (const { height, on, up: above, points } of levels) {
+    const own = on ? cameraOn(camera, { x, zoom }, on) : camera;
+    const { right, down, up, from: first, rise } = own;
     const lifted = height * zoom * rise;
     for (const point of points) {
       const across = (point[0] - x) * zoom;
       const along = (point[1] - y) * zoom - above;
-      const far = Math.max(NEAREST, 1 + right[2] * across + down[2] * along + up[2] * lifted);
+      const far = Math.max(
+        NEAREST,
+        1 + first[2] + right[2] * across + down[2] * along + up[2] * lifted,
+      );
       for (const way of BOTH) {
         const middle = way === 0 ? wide / 2 : high / 2;
-        const at = middle + (right[way] * across + down[way] * along + up[way] * lifted) / far;
+        const at =
+          middle + (first[way] + right[way] * across + down[way] * along + up[way] * lifted) / far;
         if (at < from[way]) {
           [from[way], away.from[way]] = [at, far];
         }
@@ -161,11 +196,16 @@ export function keepIn(all: readonly Held[], view: View, pane: Size, camera: Cam
     y: view.y - (moved[1] * right[0] - moved[0] * right[1]) / size / zoom,
     zoom,
   });
+  // Whatever stands far above the board grows faster than the zoom says. So a whole step can go too far, and the next one back
+  // again. Then it takes smaller ones.
+  let [share, last] = [1, 0];
   for (let round = 0; held.length > 0 && round < ROUNDS; round++) {
-    const before = zoom;
-    const by = tightIn(held, now(), pane, camera).map((one) => one.by);
-    zoom = Math.min(view.zoom, zoom * Math.min(...by));
-    let far = Math.abs(zoom / before - 1) * pane.wide;
+    const by = Math.min(...tightIn(held, now(), pane, camera).map((one) => one.by));
+    const whole = Math.min(view.zoom, zoom * by) / zoom;
+    share = (whole - 1) * last < 0 ? share / 2 : Math.min(1, share * 1.5);
+    last = whole - 1;
+    zoom *= whole ** share;
+    let far = Math.abs(last) * pane.wide;
     for (const [way, { least, most }] of tightIn(held, now(), pane, camera).entries()) {
       const step = stepIn(least, most, -(moved[way] ?? 0));
       moved[way] = (moved[way] ?? 0) + step;

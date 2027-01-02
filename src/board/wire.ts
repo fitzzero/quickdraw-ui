@@ -4,6 +4,7 @@ import type { Span } from "#board/rect";
 import { Room } from "#board/room";
 import { isNewer, KNOWS, LOAD_AGAIN, type Newer, shownOf } from "#board/stored";
 import { TalkRoom } from "#board/talk-room";
+import type { Turn } from "#board/turn";
 import type { Change } from "#bones/act";
 
 export interface Who {
@@ -127,6 +128,11 @@ export interface Start {
 /** What a hand is doing right now. Nobody keeps it. A hand with nothing in it (`{}`) means that this page has gone. */
 export interface Hand {
   readonly at?: readonly [x: number, y: number];
+  /**
+   * On which box `at` is, or "" for the board itself: from the side, one sees that beside a page that floats. Without it,
+   * nobody knows, or the page is older than this.
+   */
+  readonly on?: string;
   readonly box?: string;
   readonly does?: "draws" | "carries" | "types" | "looks" | "thinks" | "waits";
   readonly draft?: readonly [x: number, y: number, wide: number, high: number];
@@ -136,6 +142,8 @@ export interface Hand {
    */
   readonly lines?: readonly Span[];
   readonly words?: string;
+  /** From which side this page looks at the board. Without it, that's the front, or the page is older than this. */
+  readonly turn?: Turn;
 }
 
 /** One conversation beside the drawing. */

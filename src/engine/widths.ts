@@ -20,11 +20,14 @@ import type { Part } from "#engine/given";
 import {
   beyond,
   cellAt,
+  fine,
   gapsIn,
   gapsOf,
   givenSize,
   hasBar,
   isRest,
+  leastRest,
+  type Line,
   most,
   NEW,
   type Node,
@@ -33,8 +36,8 @@ import {
   sum,
   takesRest,
 } from "#engine/laying";
-import { type Cell, isHollow, isLifted, leastOf, showsWords } from "#engine/page";
-import { further, linesIn } from "#engine/row";
+import { type Cell, isHollow, isLifted, isRowList, leastOf, showsWords } from "#engine/page";
+import { colsIn, further, type Grid, gridOf, isFlatList, linesIn } from "#engine/row";
 import type { Ruler } from "#engine/ruler";
 import { shareOut, shrinkTo } from "#engine/shares";
 
@@ -72,13 +75,13 @@ function inColumns(
     void found.set(nth, [...(found.get(nth) ?? []), kid]);
   for (const [k, kid] of kids.entries()) {
     // In a list, each of its rows has a column.
-    add(cell.rows ? k : startOf(kid.cell, counts), kid);
+    add(isRowList(cell) ? k : startOf(kid.cell, counts), kid);
   }
   return found;
 }
 /** Whether what is in a box stands in the columns of a table: in a row, or in a list there. */
-export const isInColumns = ({ lined, rows, column }: Cell): boolean =>
-  lined !== undefined || (rows !== undefined && column !== undefined);
+export const isInColumns = (cell: Cell): boolean =>
+  cell.lined !== undefined || (isRowList(cell) && cell.column !== undefined);
 
 /** Where a box begins in its row, and how much room it has there. */
 type Seat = readonly [kid: Node, left: number, room: number];
@@ -130,11 +133,12 @@ export class Widths {
   read(part: Part, cell: Cell, around?: Cell, side: Sits = "start"): Node {
     const rows = cell.rows && this.ruler.rows(part, cell.at);
     const isLong = typeof rows === "number";
-    const total = isLong ? rows * (cell.pitch ?? 0) - cell.look.gap : undefined;
+    const count = isLong ? rows : undefined;
+    const total = isLong ? (rows === 0 ? 0 : rows * (cell.pitch ?? 0) - cell.look.gap) : undefined;
     const kids = isLong
       ? []
       : (rows?.map((row) => this.rowOf(row, cell)) ?? this.kidsOf(part, cell));
-    return { ...NEW, part, cell, around, kids, total, side };
+    return { ...NEW, part, cell, around, kids, count, total, side };
   }
   rowOf(row: Part, list: Cell): Node {
     const cell = cellAt(row.list, 0);
@@ -160,7 +164,15 @@ export class Widths {
       }
       side = further(side, kid.sits[cell.along]);
       if (part.isThere[at]) {
-        kids.push(this.read(part, kid, cell, side));
+        const one = this.read(part, kid, cell, side);
+        const isHiddenEmpty =
+          (cell.box.wraps === true || kid.box.wraps === true) &&
+          isRowList(kid) &&
+          one.kids.length === 0 &&
+          one.total === undefined;
+        if (!isHiddenEmpty) {
+          kids.push(one);
+        }
       }
     }
     return kids;
@@ -245,7 +257,7 @@ export class Widths {
   private measure(rows: readonly Node[]): Measured {
     const counts = new Map<number, number>();
     for (const { cell, kids } of rows.flatMap((row) => row.kids)) {
-      if (cell.rows) {
+      if (isRowList(cell)) {
         counts.set(cell.id, Math.max(counts.get(cell.id) ?? 0, kids.length));
       }
     }
@@ -260,7 +272,7 @@ export class Widths {
     for (const { cell, kids: all } of rows) {
       for (const [nth, kids] of inColumns({ cell, kids: all }, { counts })) {
         const [first] = kids;
-        if (first?.cell.rows) {
+        if (first && isRowList(first.cell)) {
           first.kids.forEach((kid, k) => add(cell, nth + k, [kid]));
         } else {
           add(cell, nth, kids);
@@ -309,7 +321,7 @@ export class Widths {
     const { cell } = node;
     const { columns = NO_COLUMNS } = this;
     const { wide, left, counts } = columns;
-    const first = cell.rows ? startOf(cell, counts) : 0;
+    const first = isRowList(cell) ? startOf(cell, counts) : 0;
     for (const [nth, kids] of inColumns(node, columns)) {
       const [kid] = kids;
       const start = (left[first + nth] ?? 0) - (left[first] ?? 0);
@@ -333,8 +345,9 @@ export class Widths {
       return;
     }
     this.open(node);
-    const { cell, kids } = node;
+    const { part, cell, kids } = node;
     const room = Math.max(0, wide - this.sidesOf(cell));
+    const grid = gridOf(cell, part.list);
     if (cell.table) {
       this.widenTable(node, room);
     } else if (isInColumns(cell)) {
@@ -345,11 +358,60 @@ export class Widths {
       for (const kid of kids) {
         this.widen(kid, this.widthAcross(kid, room) + beyond(kid.cell, 0));
       }
+    } else if (grid) {
+      this.widenGrid(node, grid, room);
     } else if (cell.wraps) {
-      node.lines = linesIn(node, room, (kid) => this.widthIn(cell, kid, room));
-      node.lines.forEach((line) => this.widenLine(node, line.kids, room));
+      this.widenWrapped(node, room);
     } else {
       this.widenLine(node, kids, room);
+    }
+  }
+  private widenWrapped(node: Node, room: number): void {
+    const { cell, kids, count } = node;
+    if (count !== undefined) {
+      const rowWide = cell.rows?.cells[0] ? leastRest(cell.rows.cells[0]) : 0;
+      const cols = colsIn(room, rowWide, cell.look.gap, count);
+      node.total = count === 0 ? 0 : Math.ceil(count / cols) * (cell.pitch ?? 0) - cell.look.gap;
+    }
+    for (const kid of kids) {
+      if (isFlatList(kid.cell, cell)) {
+        this.open(kid);
+        kid.wide = 0;
+      }
+    }
+    node.lines = linesIn(node, room, (kid) => this.widthIn(cell, kid, room));
+    node.lines.forEach((line) => this.widenLine(node, line.kids, room));
+  }
+  private widenGrid(node: Node, grid: Grid, room: number): void {
+    const { cell, kids, count } = node;
+    const { gap } = cell.look;
+    if (count !== undefined) {
+      const cols = colsIn(room, grid.wide, gap, count);
+      node.cols = cols;
+      node.total = count === 0 ? 0 : Math.ceil(count / cols) * (cell.pitch ?? 0) - gap;
+      node.lines = [];
+      return;
+    }
+    if (kids.length === 0) {
+      node.cols = undefined;
+      node.lines = [];
+      return;
+    }
+    const cols = grid.isRest
+      ? colsIn(room, grid.wide, gap, kids.length)
+      : colsIn(room, grid.wide, gap);
+    const track = grid.isRest
+      ? fine(Math.max(0, room - (cols - 1) * gap) / cols)
+      : Math.min(room, grid.wide);
+    node.cols = cols;
+    const lines: Line[] = [];
+    for (let at = 0; at < kids.length; at += cols) {
+      const slice = kids.slice(at, at + cols);
+      lines.push({ kids: [...slice], sides: slice.map(() => "start") });
+    }
+    node.lines = lines;
+    for (const kid of kids) {
+      this.widen(kid, Math.max(slimmest(kid.cell, 0), track));
     }
   }
   /** What stands beside each other in a row. */
@@ -369,7 +431,7 @@ export class Widths {
     }
     const shares = shareOut(
       left,
-      rests.map(({ cell: { wants = 0 } }) => Math.min(room, wants)),
+      rests.map((kid) => Math.min(room, cell.wraps ? leastRest(kid.cell) : (kid.cell.wants ?? 0))),
     );
     for (const [k, kid] of rests.entries()) {
       this.widen(kid, Math.max(shares[k] ?? 0, slimmest(kid.cell, 0)));
@@ -394,7 +456,10 @@ export class Widths {
   private widthIn({ wraps }: Cell, kid: Node, room: number): number {
     const { cell } = kid;
     if (isRest(kid)) {
-      return Math.max(slimmest(cell, 0), Math.min(room, cell.wants ?? 0));
+      return Math.max(
+        slimmest(cell, 0),
+        Math.min(room, wraps ? leastRest(cell) : (cell.wants ?? 0)),
+      );
     }
     const own = this.natural(kid);
     // A look says how wide a field is, and no other box gets smaller than what it says.

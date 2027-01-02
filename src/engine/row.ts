@@ -1,14 +1,15 @@
-// What stands beside each other in a row. Mostly that's all of it. Only where somebody has set larger letters, it goes on in
-// a new line when there's no room left, and then this finds the same lines as a browser.
+// What stands beside each other in a row. Mostly that's all of it. When the row wraps, or somebody has set larger letters,
+// what has no room left goes on in a new line, and this finds the same lines and card tracks as a browser.
 import type { Sits } from "#bones/place";
 import { cellAt, gapsIn, type Line, most, type Node, sum } from "#engine/laying";
 import { isLifted } from "#engine/page";
+import { colsIn, type Grid, gridOf, isFlatList, TINY } from "#engine/wraps";
+
+export { colsIn, type Grid, gridOf, isFlatList };
 
 export const further = (one: Sits, other: Sits): Sits =>
   [one, other].includes("end") ? "end" : [one, other].includes("middle") ? "middle" : "start";
 
-/** A row that is just as wide as what is in it has room for that, however a browser rounds. */
-const TINY = 0.05;
 /**
  * Which boxes of a row stand beside each other. Whatever has no room there any more begins a new line, as in every browser,
  * and so does a spacer, although all that it takes is the gap that it gives back. `wideOf` says how wide a box is at least.
@@ -58,8 +59,11 @@ function* inTurn({ part: { list }, cell, kids }: Node): Generator<Node | undefin
       yield undefined;
     }
     side = next;
-    if (kids[nth]?.cell === kid) {
-      yield kids[nth++];
+    const found = kids[nth]?.cell === kid ? kids[nth++] : undefined;
+    if (found && isFlatList(kid, cell)) {
+      yield* found.kids;
+    } else if (found) {
+      yield found;
     }
   }
   // Those of a list are its rows.

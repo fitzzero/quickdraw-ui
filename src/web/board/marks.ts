@@ -3,7 +3,7 @@ import type { Letters } from "#skin/skin";
 import { dotAt, ringRect, seenRect } from "#web/board/aim";
 import type { Field } from "#web/board/field";
 import { faded } from "#web/board/ink";
-import { markArrows } from "#web/board/mark-arrows";
+import { markArrows, markStep } from "#web/board/mark-arrows";
 import { markPages } from "#web/board/mark-pages";
 import { markSentences } from "#web/board/mark-sentences";
 import { markLogic, markSeveral } from "#web/board/mark-several";
@@ -35,6 +35,7 @@ export function mark(
     over.ring(under, 2);
   }
   markSeveral(over, surface);
+  markStep(over, surface);
   markLogic(over, surface, words);
   const dot = dotAt(surface);
   if (dot) {

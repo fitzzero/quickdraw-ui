@@ -3,6 +3,7 @@ import {
   bold,
   box,
   button,
+  choice,
   code,
   column,
   type Drawing,
@@ -375,4 +376,37 @@ it("says a message with words that stand out as the plain ones, and only what so
   expect(show(page(first, next))).toEqual(["Ada, Run bun dev, now"]);
   show({ ...page(first, next), Saved: mixed("Saved ", bold("plan 7")) });
   expect(notes()).toEqual(["Saved plan 7"]);
+});
+
+it("never takes an open choice in a chat for a list of messages", () => {
+  const Poll = drawing({
+    Home: screen({
+      Lines: column.rest.scrollsFromTheEnd({
+        Filter: choice("All", "Mine").row,
+        Line: column.many({ Says: text, Vote: choice("Yes", "No").row }),
+      }),
+    }),
+  });
+  const { show } = run(Poll);
+  const poll = (
+    filter: readonly string[],
+    votes: readonly string[],
+    ...messages: readonly (readonly [id: string, says: string])[]
+  ): object => ({
+    Filter: { value: filter[0] ?? null, options: filter, onChoose: nothing },
+    Line: each(
+      messages.map(([id, says]) => ({ id, says })),
+      ({ says }) => ({
+        Says: says,
+        Vote: { value: null, options: votes, onChoose: nothing },
+      }),
+    ),
+  });
+  expect(show(poll(["All"], ["Yes"], ["first", "Ready?"]))).toEqual([]);
+  // New options in an open choice are choices, not incoming chat messages.
+  expect(show(poll(["All", "Mine"], ["Yes", "No"], ["first", "Ready?"]))).toEqual([]);
+  // A message whose id matches an option beside it is still announced.
+  expect(show(poll(["All", "Mine"], ["Yes", "No"], ["first", "Ready?"], ["Mine", "Here"]))).toEqual(
+    ["Here"],
+  );
 });

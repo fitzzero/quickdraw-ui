@@ -5,9 +5,7 @@ import { join, posix } from "node:path";
 import { hasPolicy, policyFor, refuseStopped, withoutRemarks } from "#node/again";
 import { MAIN, Mistake } from "#node/esbuild";
 import { type Found, MADE_IN, PUBLIC } from "#node/found";
-
-/** The color of the ground by day, and at night. */
-export type Ground = readonly [day: string, night: string];
+import type { Ground } from "#web/pages/look";
 
 /** What a browser looks for beside a page, when the app has it. */
 const BESIDE = [
@@ -109,13 +107,13 @@ export const withAddresses = (
   });
 
 /** Where this is in the HTML, but not in a remark. */
-const placeOf = (html: string, what: RegExp): number => withoutRemarks(html).search(what);
-const withAt = (html: string, more: string, at: number): string =>
+export const placeOf = (html: string, what: RegExp): number => withoutRemarks(html).search(what);
+export const withAt = (html: string, more: string, at: number): string =>
   at < 0 ? html + more : html.slice(0, at) + more + html.slice(at);
 /** Puts something into the head, before whatever is a script there. */
 export const withFirst = (html: string, first: string): string =>
   withAt(html, first, placeOf(html, /<script\b|<\/head\b|<body\b|<div\b/i));
-const HEAD_ENDS = /<\/head\b|<body\b|<div\b/i;
+export const HEAD_ENDS = /<\/head\b|<body\b|<div\b/i;
 /** The HTML with this in the browser's tab. A picture in the page can have a title as well, and that one stays. */
 export function withTitle(html: string, title: string): string {
   const says = `<title>${title.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</title>`;
@@ -143,15 +141,17 @@ function firstPlace(html: string): number {
 }
 /**
  * The HTML with a policy in front of everything else, and behind that these lines, when a file can be missing that a build has made. One
- * that has a policy of its own keeps it, and then the lines come before that. And without any script, it stays to the letter.
+ * that has a policy of its own keeps it, and then the lines come before that. And without any script, it stays to the letter. `more` are
+ * the elements for its first picture.
  */
-export function guarded(html: string, again = ""): string {
+export function guarded(html: string, again = "", more: readonly string[] = []): string {
   const isMade = html.includes(`"/${MADE_IN}/`);
   if (!isMade && placeOf(html, /<script\b/i) < 0) {
     return html;
   }
   const at = firstPlace(html);
-  const lines = isMade && again !== "" ? `\n    <script>${again}</script>` : "";
+  const own = isMade && again !== "" ? [`<script>${again}</script>`] : [];
+  const lines = [...own, ...more].map((line) => `\n    ${line}`).join("");
   const all = withAt(html, lines, at);
   const policy = `\n    <meta http-equiv="Content-Security-Policy" content="${policyFor(all)}" />`;
   return hasPolicy(html) ? all : withAt(all, policy, at);

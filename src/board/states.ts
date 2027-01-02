@@ -4,14 +4,18 @@
 import { now } from "#board/follow";
 import { ownMoveOf } from "#board/since";
 import type { Change } from "#bones/act";
-import { around, entryAt, find, insideOf, isIn, join, whole } from "#bones/address";
+import { around, entryAt, find, isIn, join, whole } from "#bones/address";
 import { statesBeside } from "#bones/beside-field";
 import { cleaned } from "#bones/names";
+import { asIn, heldIn, insideAs, insteadOf, neededFor, statesWithin } from "#bones/shown-as";
 import {
+  asOf,
   type Box,
+  type Facts,
   isMistake,
   isSame,
   isUsed,
+  packedStates,
   speaks,
   statesIn,
   statesOf,
@@ -32,7 +36,10 @@ export interface Shown {
   /** States in which nobody has drawn anything yet. Only this window knows them. */
   readonly more?: readonly string[];
 }
-/** The same for all boxes, by their addresses. What stands in a part used again has the address that it has in that part. */
+/**
+ * The same for all boxes, by their addresses. What stands in a part used again has the address that it has in that part. But a field that
+ * can be wrong has its own address.
+ */
 export type States = ReadonlyMap<string, Shown>;
 export const NO_STATES: States = new Map();
 
@@ -65,12 +72,30 @@ const boxAt = (tree: Tree, path: string): Box =>
   whole(tree, entryAt(tree, path)?.box ?? { name: "" });
 /** Whether a box lies on top of its page. Where it's a part used again, that part can say so. */
 export const isOnTop = (tree: Tree, path: string): boolean => boxAt(tree, path).over !== undefined;
-/** What is written in the box at this address. And when it's a field, what can be wrong with it. */
-const allIn = (tree: Tree, path: string): readonly Box[] => [
-  ...insideOf(tree, boxAt(tree, path)).map((one) => whole(tree, one)),
-  ...statesBeside(tree, path),
-];
+/**
+ * What is written in the box at this address. And when it's a field, what can be wrong with it. Where it always shows a part in the same
+ * state, all that is there instead of that one is away, and nobody has to choose anything.
+ */
+function allIn(tree: Tree, path: string): readonly Box[] {
+  const box = boxAt(tree, path);
+  const as = asOf(box);
+  const faults = as.includes(WRONG) ? [] : statesBeside(tree, path);
+  return [...insideAs(tree, box, as).all.map((one) => one.whole), ...faults];
+}
+/**
+ * Whether one sees that something is wrong with the field at this address. The drawing can say that it always is: of the field, or of
+ * what is around it, and then `as` has those states.
+ */
+export const isSeenWrong = (
+  tree: Tree,
+  states: States,
+  path: string,
+  as: readonly string[] = [],
+): boolean =>
+  asIn(boxAt(tree, path), as).includes(WRONG) || statesNow(tree, states, path).includes(WRONG);
 
+/** What is really drawn in there, without the empty boxes that stand for a field's mistake. */
+const drawnIn = (all: readonly Box[]): readonly Box[] => all.filter(({ name }) => name !== "");
 /** What takes room in there, and doesn't lie on top. */
 const solidIn = (all: readonly Box[]): readonly Box[] =>
   all.filter(({ over }) => over === undefined);
@@ -96,7 +121,7 @@ const isMessage = ({ kind, inside }: Box): boolean =>
  * 5. A single one is an addition, such as "That name is taken" in a form. That waits until somebody presses its word.
  */
 function usualIn(all: readonly Box[]): string | undefined {
-  const solid = solidIn(all);
+  const solid = solidIn(drawnIn(all));
   const [rows, states] = [solid.filter(isRow), statesIn(solid)];
   if (states.includes(FIRST)) {
     return FIRST;
@@ -204,9 +229,15 @@ function keep(
 }
 /**
  * What one has to look at to see this box: the state that it belongs to, and those of all boxes around it and below it.
- * When one sees it already, the same comes back.
+ * When one sees it already, the same comes back. `isSet` says which of them are always as the page shows them, whatever one looks at, also
+ * of a field that is always wrong there.
  */
-export function seeing(tree: Tree, states: States, path: string): States {
+export function seeing(
+  tree: Tree,
+  states: States,
+  path: string,
+  isSet: (home: string) => boolean = () => false,
+): States {
   let next = states;
   const paths = [path];
   for (const at of paths) {
@@ -217,10 +248,10 @@ export function seeing(tree: Tree, states: States, path: string): States {
     if (home === "") {
       continue;
     }
-    if (isMistake(box) && !statesNow(tree, next, field).includes(WRONG)) {
+    if (isMistake(box) && !isSet(field) && !isSeenWrong(tree, next, field)) {
       next = choose(tree, next, field, WRONG);
     }
-    const holding = needed.length === 0 ? [] : statesNow(tree, next, home);
+    const holding = needed.length === 0 || isSet(home) ? needed : statesNow(tree, next, home);
     if (needed.some((one) => !holding.includes(one))) {
       next = chooseAll(tree, next, home, needed);
     }
@@ -330,3 +361,59 @@ export function newState(tree: Tree, path: string, words: string): NewState | un
 export const alwaysThere = (box: string): readonly Change[] => [
   { do: "set", box, facts: {}, not: ["onlyIn"] },
 ];
+
+// --- in which states a box always shows its part
+
+/** A state of the part that a box shows. */
+export interface InState {
+  readonly state: string;
+  /** It always holds here, somewhere in the part: because the box says so, or because something in there needs it. */
+  readonly isOn: boolean;
+  /** Nobody draws it any more, or nobody has yet. So one sees nothing of it. */
+  readonly isLost: boolean;
+}
+/** All that the part knows, and whatever the box says besides. Nothing comes back when that's none at all. */
+export function inStates(tree: Tree, box: Box): readonly InState[] | undefined {
+  if (box.same === undefined) {
+    return undefined;
+  }
+  const [known, held] = [statesWithin(tree, box), heldIn(tree, box, asOf(box))];
+  const all = [...new Set([...known, ...held])].map((state) => ({
+    ...{ state, isOn: held.includes(state), isLost: !known.has(state) },
+  }));
+  return all.length === 0 ? undefined : all;
+}
+/** Those that are said there once somebody has pressed on this one. */
+export function pressedIn(tree: Tree, box: Box, state: string): Facts["as"] {
+  const held = heldIn(tree, box, asOf(box));
+  return packedStates(
+    held.includes(state) ? withoutIt(tree, box, held, state) : withIt(tree, box, asOf(box), state),
+  );
+}
+/** It takes the place of whatever one sees instead of it. And what it needs beside it does the same. */
+function withIt(tree: Tree, box: Box, as: readonly string[], state: string): readonly string[] {
+  const without = (all: readonly string[], one: string): readonly string[] => {
+    const instead = insteadOf(tree, box, one);
+    return all.filter((other) => !instead.includes(other));
+  };
+  const others = without(as, state);
+  const needed = neededFor(tree, box, state, others);
+  return [...needed.reduce((all, one) => [...without(all, one), one], others), state];
+}
+/** All others stay that can be there without it. One of them can need another one for that, so those that stay already count. */
+function withoutIt(
+  tree: Tree,
+  box: Box,
+  held: readonly string[],
+  state: string,
+  left: readonly string[] = [],
+): readonly string[] {
+  const more = held.filter((one) => !heldIn(tree, box, [...left, one]).includes(state));
+  return more.length > left.length ? withoutIt(tree, box, held, state, more) : more;
+}
+/** From now on one always sees the part in these states there. Without any, the app says it. */
+export function showsAs(tree: Tree, path: string, as: Facts["as"]): readonly Change[] {
+  const own = as === undefined ? { facts: {}, not: ["as"] as const } : { facts: { as } };
+  const isSo = isSame(entryAt(tree, path)?.box.as, as);
+  return isSo ? [] : [{ do: "set", box: path, ...own }];
+}

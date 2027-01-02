@@ -1,5 +1,6 @@
 // A field for many lines: which one that is, and how high that makes it. Both twins ask here, the browser's and the
 // engine's.
+import { hasOneLine } from "#bones/takes";
 import { type Box, mostOf } from "#bones/tree";
 import type { Full } from "#skin/skin";
 
@@ -14,11 +15,11 @@ export interface Long {
 }
 /**
  * Without either of these, its height comes from a size or from what is around it. Nothing comes back for a field with
- * one line, or for any other box. `isInRow` says that the boxes around it go from left to right.
+ * one line, which a password always has, or for any other box. `isInRow` says that the boxes around it go from left to right.
  */
 export function longOf(box: Box, isInRow: boolean): Long | undefined {
-  const { kind, rest, over, high, lines } = box;
-  if (kind !== "field") {
+  const { kind, takes, rest, over, high, lines } = box;
+  if (kind !== "field" || hasOneLine(takes)) {
     return undefined;
   }
   // A part used again can say several of these. On a page, the rest comes before a size, and a size before lines.

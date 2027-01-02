@@ -1,18 +1,25 @@
 // All looks of a part, beside it on the board: which there are, where they stand, and what follows from a press on one.
 import { afterEach, expect, it, vi } from "vitest";
 import { anyBoard } from "#board/boards";
+import { MEANS, widths } from "#board/fixture";
 import { layPage } from "#board/lay";
-import { common, type Rect } from "#board/rect";
+import { common, type Point, type Rect } from "#board/rect";
 import { Dice } from "#board/robot";
 import { clearIn, type Pane, rectOnPane, type View } from "#board/view";
 import { alone } from "#board/wire";
 import { readText } from "#bones/text";
+import { MOUSE } from "#web/board/aim";
 import { duplicate } from "#web/board/changes";
+import { showBelow } from "#web/board/does";
+import { find } from "#web/board/find";
 import { surfaceOn, surfaceWith } from "#web/board/fixture";
 import { Library } from "#web/board/library";
 import { look } from "#web/board/look";
 import { lyingOn } from "#web/board/lying";
+import { measureOf } from "#web/board/paint";
 import type { Picture } from "#web/board/picture";
+import type { Desk } from "#web/board/press";
+import { hintsOf } from "#web/board/several-items";
 import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 import { goToPart } from "#web/board/uses";
@@ -70,7 +77,10 @@ const press = (surface: Surface, says: string): void => {
 };
 const sideOf = (surface: Surface) => surface.sheetNamed("Side") as Pick<Picture, "glide">;
 
-afterEach(() => void vi.restoreAllMocks());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 it("has each look of a part beside it, half as large, and none of a page", () => {
   const { library } = open();
@@ -410,6 +420,7 @@ it("rests while somebody walks through the drawing", () => {
     looks: [""],
     news: [],
     later: new Set<string>(),
+    marks: undefined,
   };
   surface.play(nothing);
   expect(rest(surface)).toEqual([]);
@@ -418,4 +429,113 @@ it("rests while somebody walks through the drawing", () => {
   expect(surface.goal?.x).toBeLessThan(goal?.x ?? 0);
   surface.play(undefined);
   expect(rest(surface).length).toBe(count);
+});
+
+/** Moves a resting mouse to the middle of this look and shows what lies below it. */
+function hoverLook(surface: Surface, picture: Picture): Point {
+  const { x, y, wide, high } = picture.rect as Rect;
+  const at = surface.seen([x + wide / 2, y + high / 2]);
+  const measure = (): unknown => measureOf({ skin: MEANS.skin, wideOf: widths }, surface.view.zoom);
+  const desk = { measure } as unknown as Desk;
+  showBelow(find(at, MOUSE, surface, desk), surface);
+  return at;
+}
+
+it("clears a resting mouse hover when undo removes the look beneath it", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const text = `Home: screen, 390 x 844
+  Hello: title
+Card: 280 x 300
+  Me: button, only in signed in
+`;
+  const surface = open(text, { Home: [0, 0], Card: [0, 1000] });
+  surface.make([
+    { do: "add", into: "Card", box: { name: "Out", kind: "button", onlyIn: "signed out" } },
+  ]);
+  rest(surface);
+  const picture = named(surface, "signed out");
+  hoverLook(surface, picture);
+  expect(surface.library?.hovered).toBe(picture);
+  expect(hintsOf(surface).flat().join(" ")).toContain("Click shows it in the part");
+  // Keyboard undo removes the second state while the mouse stays still.
+  const refresh = vi.spyOn(surface.ears, "refresh");
+  surface.undo();
+  refresh.mockClear();
+  rest(surface);
+  expect(surface.library?.hovered).toBeUndefined();
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(hintsOf(surface).flat().join(" ")).not.toContain("Click shows it in the part");
+});
+
+it("clears a resting mouse hover when the part moves away or zooms below the visible size", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const surface = open();
+  const picture = named(surface, "signed out");
+  hoverLook(surface, picture);
+  expect(surface.library?.hovered).toBe(picture);
+  // Moving the part away leaves nothing under the still pointer.
+  const refresh = vi.spyOn(surface.ears, "refresh");
+  surface.make([], { places: { Side: [2000, 1000] } });
+  refresh.mockClear();
+  rest(surface);
+  expect(surface.library?.hovered).toBeUndefined();
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(hintsOf(surface).flat().join(" ")).not.toContain("Click shows it in the part");
+  // Zooming out below TINY removes looks from sight and clears the hover too.
+  surface.make([], { places: { Side: [0, 1000] } });
+  rest(surface);
+  hoverLook(surface, named(surface, "signed out"));
+  expect(surface.library?.hovered).toBeDefined();
+  refresh.mockClear();
+  surface.view = { ...surface.view, zoom: 0.05 };
+  rest(surface);
+  expect(surface.library?.hovered).toBeUndefined();
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it("refreshes tool hints when undo toggles over on the hovered part in place", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const text = `Home: screen, 390 x 844
+  Hello: title
+Card: 240 x 500
+  Open: button, only in signed in
+  Out: button, only in signed out
+`;
+  const surface = open(text, { Home: [0, 0], Card: [0, 1000] });
+  const picture = named(surface, "signed out");
+  hoverLook(surface, picture);
+  const says = (): string => hintsOf(surface).flat().join(" ");
+  expect(says()).toBe("Click shows it in the part Pull puts it into a page");
+  // Adding `over` reuses the same Picture instance on the shelf; hints must still update.
+  const refresh = vi.spyOn(surface.ears, "refresh");
+  surface.make([{ do: "set", box: "Card", facts: { over: "Home.Hello" } }]);
+  refresh.mockClear();
+  rest(surface);
+  expect(surface.library?.hovered).toBe(picture);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(says()).toBe("Click shows it in the part");
+  // Undoing `over` brings back the pull hint in place.
+  surface.undo();
+  refresh.mockClear();
+  rest(surface);
+  expect(surface.library?.hovered).toBe(picture);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(says()).toBe("Click shows it in the part Pull puts it into a page");
+});
+
+it("keeps a resting mouse hover across multi-frame layout of a new sibling state", () => {
+  const surface = open();
+  const picture = named(surface, "signed out");
+  hoverLook(surface, picture);
+  surface.make([
+    { do: "add", into: "Side.User", box: { name: "Old", kind: "text", onlyIn: "too old" } },
+  ]);
+  // With a tight clock, the new look waits for a later frame; hovered must not flicker away.
+  let time = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (time += 5));
+  expect(surface.library?.step(16)).toBe(true);
+  expect(surface.library?.hovered).toBe(picture);
+  vi.restoreAllMocks();
+  rest(surface);
+  expect(surface.library?.hovered).toBe(picture);
 });

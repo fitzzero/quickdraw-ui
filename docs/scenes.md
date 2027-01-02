@@ -63,19 +63,18 @@ A scene lies behind the page, in the room of the box that `within` names. So pan
 **In the bones, one doesn't see it yet.** There, every box has a fill and an edge, and what lies behind a page is below all of them. So a look takes both away from the boxes that stand in the room of the scene:
 
 ```ts
-import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
+import { asLook, dress, palette } from "@fitzzero/quickdraw-ui/flesh";
 import { bones, withoutNames } from "@fitzzero/quickdraw-ui/skin";
 
 const start = asLook(withoutNames(bones));
-const { placed, dark } = start;
+const { page } = palette({ page: [0xfcfbf8ff, 0x121316ff] });
 const clear = { fill: 0, edge: 0 };
 const look = dress(Harbour, {
   ...start,
   name: "Harbour",
   boxes: { Stage: clear, Words: clear, Air: clear },
   // A name can lie on a roof in its full color. With the color of the page behind it, one can still read it there.
-  placed: { ...placed, fill: 0xfcfbf8cc },
-  ...(dark && { dark: { ...dark, placed: { fill: 0x121316cc } } }),
+  placed: { ...start.placed, fill: page.at(80) },
 });
 ```
 

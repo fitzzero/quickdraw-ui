@@ -3,7 +3,8 @@
 import { around, entriesIn, entryAt, isIn, join, nameIn, short, wrongLevel } from "#bones/address";
 import { follow, placeOf, pointingInto, put, type Where } from "#bones/edit";
 import { type Changed, keep, none, withFacts, withInside, within } from "#bones/anew";
-import { canBeFor, canTake, forNobody } from "#bones/fields";
+import { canBeFor, canTake, forNobody, withoutState } from "#bones/fields";
+import { Parts } from "#bones/parts";
 import {
   canBeExample,
   canBeOff,
@@ -15,20 +16,22 @@ import {
   wrongBeside,
   wrongDoes,
 } from "#bones/resolve";
+import { statesWithin } from "#bones/shown-as";
 import { sayArrow, sayBox } from "#bones/text";
 import {
   type Arrow,
+  asOf,
   type Box,
   type Entry,
   type Facts,
-  isMistake,
   isSame,
+  packedStates,
   type Tree,
-  WRONG,
 } from "#bones/tree";
 import { sayNews, type Shorten } from "#bones/words";
 
 export type { Where } from "#bones/edit";
+export type { Parts } from "#bones/parts";
 
 /**
  * One small change as data, as a board sends it. Its addresses have to be whole: once a box is
@@ -103,12 +106,15 @@ export function attempt<T>(doIt: () => T): T | Refused {
   }
 }
 
-/** Does one change, or throws a `Refused`. Nothing comes back when `ifEmpty` leaves nothing to do. */
-export function act(tree: Tree, change: Change): Step | undefined {
+/**
+ * Does one change, or throws a `Refused`. Nothing comes back when `ifEmpty` leaves nothing to do. All changes of one stroke share what
+ * they find out about `parts`.
+ */
+export function act(tree: Tree, change: Change, parts = new Parts()): Step | undefined {
   if (!isKnown(change)) {
     throw new Refused(`unknown change "${verbOf(change)}"`);
   }
-  return DOES[change.do](tree, change as never);
+  return DOES[change.do](tree, change as never, parts);
 }
 /** An agent can write anything into a list of changes, also `null`. That's as unknown as a word that nobody knows. */
 const verbOf = (change: Pick<Change, "do"> | null | undefined): string =>
@@ -135,10 +141,10 @@ function add(tree: Tree, { into = "", box: given, place }: Of<"add">): Step {
   };
 }
 
-function set(tree: Tree, { box: path, facts, not = [] }: Of<"set">): Step {
+function set(tree: Tree, { box: path, facts, not = [] }: Of<"set">, parts: Parts): Step {
   const { box, parent } = must(tree, path);
   const said: Changed = { ...facts, ...none(not) };
-  const after = tidy(makeRoom(replace(box, said), said, parent?.box));
+  const after = tidy(makeRoom(replace(tree, box, said, parts), said, parent?.box));
   const next = insert(tree, {
     from: path,
     into: around(path),
@@ -148,8 +154,11 @@ function set(tree: Tree, { box: path, facts, not = [] }: Of<"set">): Step {
   // Everything that is different now, also what had to go. So both ways are exact.
   const names = Object.keys({ ...box, ...after }) as (keyof Box)[];
   const isOther = (name: keyof Box): boolean => !isSame(box[name], after[name]);
-  // Without its field, a text also loses the state of that. So whoever says one of the two says both.
-  const touched = names.filter((name) => isOther(name) || (name === "onlyIn" && isOther("for")));
+  // Without its field, a text also loses the state of that. And another part knows other states. So whoever says one of two such
+  // facts says both.
+  const isAlong = (name: keyof Box): boolean =>
+    (name === "onlyIn" && isOther("for")) || (name === "as" && isOther("same"));
+  const touched = names.filter((name) => isOther(name) || isAlong(name));
   const news = sayNews(box, after, shortIn(next));
   return {
     tree: next,
@@ -180,10 +189,7 @@ function move(tree: Tree, { box: path, into = around(path), place }: Of<"move">)
   checkLevels(box, levelIn(into));
   const to = join(into, box.name);
   // At the top it isn't in any box. So there is no state that it could be there for, but that of its field.
-  const after =
-    into === ""
-      ? withFacts(box, { onlyIn: isMistake(box) ? WRONG : undefined })
-      : makeRoom(box, {}, must(tree, into).box);
+  const after = into === "" ? withoutState(box) : makeRoom(box, {}, must(tree, into).box);
   const lost = (["rest", "onlyIn"] as const).filter((fact) => box[fact] !== after[fact]);
   const next = insert(tree, { from: path, into, box: after, place });
   const news = after === box ? "" : `, ${sayNews(box, after, shortIn(tree))}`;
@@ -270,7 +276,9 @@ function insert(tree: Tree, { from, into, box, place }: Goes): Tree {
   if (mine) {
     throw new Refused(mine[1]);
   }
-  const others = [own.parent ?? [], entriesIn(next, to), pointingInto(next, to)].flat();
+  // The first one in there is the box itself, and nothing is wrong with that.
+  const inside = entriesIn(next, to).slice(1);
+  const others = [own.parent ?? [], inside, pointingInto(next, to)].flat();
   const [theirs] = wrongAmong(next, others);
   if (theirs) {
     throw new Refused(`it doesn't go with ${short(next, theirs[0].path)}: ${theirs[1]}`);
@@ -300,40 +308,89 @@ function checkNames(others: readonly Box[], { name, inside = [] }: Box): void {
 }
 /** An empty list says nothing, so a tree never has one. */
 function tidy(box: Box): Box {
-  const { inside = [], near } = box;
-  const next = near?.length === 0 ? withFacts(box, { near: undefined }) : box;
-  return withInside(next, keep(inside.map(tidy), inside));
+  const { inside = [], near, moreWords } = box;
+  const clean =
+    near?.length === 0 || moreWords?.length === 0
+      ? withFacts(box, {
+          ...(near?.length === 0 && { near: undefined }),
+          ...(moreWords?.length === 0 && { moreWords: undefined }),
+        })
+      : box;
+  return withInside(clean, keep(inside.map(tidy), inside));
 }
 /** What a part used again can't say for itself. */
 const OWN = none([
-  ...["kind", "words", "example", "row", "table", "lines", "on", "disabled", "for", "takes"],
+  ...["kind", "words", "moreWords", "example", "row", "wraps", "column", "several", "table"],
+  ...["lines", "on", "disabled", "for", "takes"],
 ]);
+const OWN_KEYS: readonly (keyof Changed)[] = [
+  "kind",
+  "words",
+  "moreWords",
+  "row",
+  "wraps",
+  "column",
+  "several",
+  "table",
+];
 /** The box with other facts. An old one that can't stand beside a new one goes. */
-function replace(box: Box, said: Changed): Box {
+function replace(tree: Tree, box: Box, said: Changed, parts: Parts): Box {
   const next = withFacts(box, said);
   if (said.same !== undefined) {
-    return withFacts(next, { ...OWN, ...said });
+    const as = "as" in said || said.same === box.same ? box.as : statesFor(tree, next, parts);
+    return withFacts(next, { ...OWN, as, ...said });
   }
-  const isOwn = (said.kind ?? said.words ?? said.row ?? said.table) !== undefined;
-  // Without its kind, a box can't say anything any more, and without words there is no example.
-  const words = next.kind === undefined ? said.words : next.words;
+  const isOwn = OWN_KEYS.some((key) => said[key] !== undefined);
+  // Without its kind, a box can't say anything any more, and neither can a slider. Without words, there is no example.
+  const words = next.kind === undefined || next.kind === "slider" ? said.words : next.words;
+  const moreWords = next.kind === "choice" && words !== undefined ? next.moreWords : said.moreWords;
   const example = canBeExample({ ...next, words }) ? next.example : said.example;
   const own = ofKind(next, said);
   // Whatever was wrong was so with the field. When a text is for none any more, that's no state of the box around it.
   const { onlyIn } = own.for === undefined && !("onlyIn" in said) ? forNobody(box) : next;
-  // It's one of the two. The one that was said now counts.
-  const row = said.table ? said.row : next.row;
-  const table = canBeTable(next) && !said.row ? next.table : said.table;
   const same = isOwn ? undefined : next.same;
-  return withFacts(next, { ...own, same, words, example, onlyIn, row, table });
+  return withFacts(next, {
+    ...own,
+    ...orderFacts(next, said),
+    same,
+    as: same === undefined ? said.as : next.as,
+    words,
+    moreWords,
+    example,
+    onlyIn,
+  });
 }
+/** Another part knows other states. So one goes on seeing it in one of them only when that part knows it as well. */
+function statesFor(tree: Tree, box: Box, parts: Parts): Facts["as"] {
+  const part = box.as === undefined ? undefined : entryAt(tree, box.same ?? "")?.box;
+  const known = part && statesWithin(tree, part, parts);
+  return packedStates(asOf(box).filter((state) => known?.has(state)));
+}
+const orderFacts = (next: Box, said: Changed): Changed => {
+  // It's one of the two. The one that was said now counts. And nothing stands in a slider, so it's never a row.
+  const isSearch =
+    next.kind === "choice" &&
+    (said.takes === "search" || (next.takes === "search" && !said.row && !said.column));
+  const row = said.table || said.column || next.kind === "slider" || isSearch ? said.row : next.row;
+  return {
+    row,
+    wraps: row ? next.wraps : said.wraps,
+    column: next.kind === "choice" && !said.row && !isSearch ? next.column : said.column,
+    table: canBeTable(next) && !said.row ? next.table : said.table,
+  };
+};
 /** Only some kinds can be on, or disabled, or have lines, or be for a field. With another kind, that goes, unless a change says it. */
 const ofKind = (next: Box, said: Changed): Changed => ({
   on: canBeOn(next) ? next.on : said.on,
   disabled: canBeOff(next) ? next.disabled : said.disabled,
   lines: canHaveLines(next) ? next.lines : said.lines,
-  takes: canTake(next) ? next.takes : said.takes,
+  takes:
+    canTake(next) ||
+    (next.kind === "choice" && next.takes === "search" && !said.row && !said.column)
+      ? next.takes
+      : said.takes,
   for: canBeFor(next) ? next.for : said.for,
+  several: next.kind === "choice" ? next.several : said.several,
 });
 const IN_ROW = ["wide", "at"] as const;
 const IN_COLUMN = ["high", "lines", "at"] as const;
@@ -344,7 +401,13 @@ function makeRoom(box: Box, said: Changed, outer: Box | undefined): Box {
     // When a change says both, none of them is an old one. Then it's refused.
     next = withFacts(box, "high" in said ? { lines: said.lines } : { high: undefined });
   }
-  const old = said.rest ? (outer?.row ? IN_ROW : IN_COLUMN) : (["rest"] as const);
+  const old = said.rest
+    ? outer?.row
+      ? outer.wraps
+        ? (["at"] as const)
+        : IN_ROW
+      : IN_COLUMN
+    : (["rest"] as const);
   for (const fact of old) {
     const isInTheWay = outer && whyNoRest(next, outer) !== undefined;
     if (isInTheWay && !(fact in said)) {
@@ -383,7 +446,9 @@ function disconnect(tree: Tree, { arrow }: { readonly arrow: Arrow }): Step {
   };
 }
 /** What does each change. Which one gets which data is more than a type can say here. */
-type Doing = Readonly<Record<Change["do"], (tree: Tree, change: never) => Step | undefined>>;
+type Doing = Readonly<
+  Record<Change["do"], (tree: Tree, change: never, parts: Parts) => Step | undefined>
+>;
 const DOES: Doing = { add, set, move, rename, remove, connect, disconnect };
 
 /** The arrow that is there already between these two boxes, in this direction. */

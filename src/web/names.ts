@@ -3,7 +3,7 @@
 import { entryAt, join, partAt } from "#bones/address";
 import type { Tree } from "#bones/tree";
 import type { Id } from "#engine/list";
-import type { Cells, Page } from "#engine/page";
+import { type Cells, isScroller, type Page, scrollWay } from "#engine/page";
 import type { Spot, Twin } from "#web/twin";
 
 /** The address, and then the id of each row that is around the box or that it is itself, from the outside in. */
@@ -51,6 +51,22 @@ function readNames(tree: Tree, page: Page): Known {
   return { addresses, ways };
 }
 
+/** What scrolls, by what it's called: the number of its box, and whether that goes to the side. */
+export type Scrollers = Readonly<Record<string, readonly [id: number, isAcross: 0 | 1]>>;
+/**
+ * All that scrolls on a page, but for what stands in a row. A build says it in the HTML, so somebody who comes back is where they were before
+ * any code has come (src/web/first.ts).
+ */
+export function scrollersOf(tree: Tree, page: Page): Scrollers {
+  const { addresses } = knownOn(tree, page);
+  return Object.fromEntries(
+    page.cells.filter(isScroller).flatMap((cell) => {
+      const name = addresses.get(cell.id);
+      return name === undefined ? [] : [[name, [cell.id, scrollWay(cell) === 0 ? 1 : 0]]];
+    }),
+  );
+}
+
 /** Nothing comes back for a box that isn't on the page any more. */
 export function nameOf(twin: Twin, tree: Tree, { part, at }: Spot): Name | undefined {
   const address = knownOn(tree, twin.page).addresses.get(part.list.cells[at]?.id ?? -1);
@@ -69,18 +85,46 @@ export function nameOf(twin: Twin, tree: Tree, { part, at }: Spot): Name | undef
 /** Whether this page has such a box at all. The row that it stands in may not have come yet. */
 export const hasBox = (twin: Twin, tree: Tree, [address]: Name): boolean =>
   knownOn(tree, twin.page).ways.has(address);
+/** The box of the same name on another screen of the same page, when one can't repeat the other. */
+export function turnedOf(twin: Twin, tree: Tree, name: Name): Name | undefined {
+  if (hasBox(twin, tree, name)) {
+    return name;
+  }
+  const [address, ...rows] = name;
+  const dot = address.indexOf(".");
+  if (dot < 0) {
+    return undefined;
+  }
+  const { ways } = knownOn(tree, twin.page);
+  const direct = `${twin.page.screen}${address.slice(dot)}`;
+  if (ways.has(direct)) {
+    return [direct, ...rows];
+  }
+  const leaf = `.${address.slice(address.lastIndexOf(".") + 1)}`;
+  const matches = [...ways.keys()].filter((key) => key.endsWith(leaf));
+  return matches.length === 1 ? [matches[0] as string, ...rows] : undefined;
+}
+const choiceSpot = (part: Spot["part"], at: number | undefined): Spot | undefined =>
+  at !== undefined && part.list.cells[at]?.box.kind === "choice" ? { part, at } : undefined;
+
 /** The box that is called like that. In a long list, its row comes right now. */
 export function spotOf(twin: Twin, tree: Tree, [address, ...rows]: Name): Spot | undefined {
   const way = knownOn(tree, twin.page).ways.get(address) ?? [];
   let { part } = twin;
   for (const [k, id] of rows.entries()) {
     const at = way[k];
+    if (k === rows.length - 1 && way.length === rows.length) {
+      return choiceSpot(part, at);
+    }
     const row = at === undefined ? undefined : twin.rowWith({ part, at }, id);
     if (!row) {
-      return undefined;
+      return choiceSpot(part, at);
     }
     part = row;
   }
   const at = way[rows.length];
+  if (way.length === rows.length + 2) {
+    return choiceSpot(part, at);
+  }
   return at === undefined || way.length > rows.length + 1 ? undefined : { part, at };
 }

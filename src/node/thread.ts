@@ -8,8 +8,6 @@ import { inspect } from "node:util";
 import { isNativeError } from "node:util/types";
 import { Worker } from "node:worker_threads";
 
-/** So long it may take, in milliseconds. */
-const PATIENCE = 10_000;
 /** It begins with this one, so that a mistake says its place in the files that somebody has written. */
 const BEGIN = `process.setSourceMapsEnabled(true);
 const { parentPort, workerData } = require("node:worker_threads");
@@ -27,9 +25,12 @@ import(workerData).then(
 
 /**
  * What the first of these files hands out as `said`. As soon as that is there, the thread ends, with every line to a server that it has
- * opened. It throws whatever that code throws.
+ * opened. It throws whatever that code throws. So many milliseconds it may take.
  */
-export async function heardFrom<Said>(files: ReadonlyMap<string, Uint8Array>): Promise<Said> {
+export async function heardFrom<Said>(
+  files: ReadonlyMap<string, Uint8Array>,
+  patience: number,
+): Promise<Said> {
   // On the disk, or Node would write all of the code into the console beside each mistake.
   const own = mkdtempSync(join(tmpdir(), "quickdraw-ui-"));
   files.forEach((code, name) => writeFileSync(join(own, name), code));
@@ -47,7 +48,7 @@ export async function heardFrom<Said>(files: ReadonlyMap<string, Uint8Array>): P
       );
       thread.once("error", fail);
       thread.once("exit", () => fail(new Error("it waits for something that never comes")));
-      timer = setTimeout(fail, PATIENCE, new Error("it never comes to an end"));
+      timer = setTimeout(fail, patience, new Error("it never comes to an end"));
     });
   } finally {
     clearTimeout(timer);

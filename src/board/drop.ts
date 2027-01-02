@@ -2,7 +2,17 @@
 // lands beside that box. Beside a word, where the room looks free, the two of them get a row.
 import { around, entryAt, whole } from "#bones/address";
 import { Draft } from "#board/draft";
-import { type Edge, goesTo, type Home, homeUnder, isOpen, slotIn, stateIn } from "#board/home";
+import {
+  type Edge,
+  goesTo,
+  type Home,
+  homeUnder,
+  isOpen,
+  lineSlotIn,
+  linesOfKids,
+  slotIn,
+  stateIn,
+} from "#board/home";
 import { isAsTable, type Kid, type Laid, pictureOf } from "#board/lay";
 import { Names, withFreeName } from "#board/names";
 import { pairOf } from "#board/pair";
@@ -60,11 +70,42 @@ const besideWord = (draft: Draft, laid: Laid, home: Home, word: Kid, carry: Carr
 
 /** The nearest gap, or the one on this side of the box that the hand is on the edge of. */
 function gapUnder(home: Home, edge: Edge | undefined, { at: hand }: Carry): Spot {
-  const { kids, along, path } = home;
+  const { kids, along, path, cell } = home;
+  if (cell.wraps && kids.length > 0) {
+    return wrappedGapUnder(home, edge, hand);
+  }
   const next = edge
-    ? kids.findIndex(({ cell }) => cell.at === edge.at) + (edge.isAfter ? 1 : 0)
+    ? kids.findIndex((kid) => kid.cell.at === edge.at) + (edge.isAfter ? 1 : 0)
     : kids.filter(({ rect }) => center(rect, along) < hand[along]).length;
   const [before, after] = [kids[next - 1], kids[next]];
   const place = before ? { after: before.path } : after ? { before: after.path } : "last";
   return { path, place, slot: slotIn(home, before, after) };
+}
+function wrappedGapUnder(home: Home, edge: Edge | undefined, hand: Carry["at"]): Spot {
+  const { kids, path, gap } = home;
+  const lines = linesOfKids(kids);
+  if (edge) {
+    const line = lines.find((one) => one.kids.some((kid) => kid.cell.at === edge.at));
+    const lineKids = line?.kids ?? kids;
+    const next = lineKids.findIndex((kid) => kid.cell.at === edge.at) + (edge.isAfter ? 1 : 0);
+    return spotInWrappedLine(home, line, lineKids, next);
+  }
+  const last = lines.at(-1);
+  if (last && hand[1] > last.bottom + gap / 2) {
+    return { path, place: "last", slot: lineSlotIn(home, undefined) };
+  }
+  const line = lines.find((one) => hand[1] <= one.bottom + gap / 2) ?? last;
+  const lineKids = line?.kids ?? [];
+  const next = lineKids.filter(({ rect }) => center(rect, 0) < hand[0]).length;
+  return spotInWrappedLine(home, line, lineKids, next);
+}
+function spotInWrappedLine(
+  home: Home,
+  line: ReturnType<typeof linesOfKids>[number] | undefined,
+  lineKids: readonly Home["kids"][number][],
+  next: number,
+): Spot {
+  const [before, after] = [lineKids[next - 1], lineKids[next]];
+  const place = before ? { after: before.path } : after ? { before: after.path } : "last";
+  return { path: home.path, place, slot: lineSlotIn(home, line, before, after) };
 }

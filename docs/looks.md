@@ -56,57 +56,134 @@ export default dress(Drawing, {
 
 [All words of a look](#where-a-look-says-something) stand further down. And [garden/README.md](../garden/README.md#what-every-look-has-to-hold) has what every look of ours has to hold: that one can read all words, for instance, and that a finger can hit everything.
 
-## By day and by night
+## Each color once
 
-`dark` is the other side of the same look. The device says which of the two it is, also while the page is open. This one begins with both sides of the bones:
+In most looks, one color stands in many places: the blue of a button is also the ring around what has the focus, and at night both are another blue. `palette` gives each color a name, with the one for the day and the one for the night. So the look itself says everything once. This is a whole one for the small app, by day and at night:
 
 ```ts
-import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
-import { bones, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import { dress, palette } from "@fitzzero/quickdraw-ui/flesh";
 import Drawing from "./drawing";
 
-const start = asLook(withoutNames(bones));
+const { page, pane, ink, soft, line, brand, shadow } = palette({
+  //      by day      at night
+  page: [0xfaf9f6ff, 0x1c1d21ff],
+  pane: [0xffffffff, 0x2a2c32ff],
+  ink: [0x23262dff, 0xeceae5ff],
+  soft: [0x545a66ff, 0xb2b6bfff],
+  line: [0x8d887bff, 0x7b808cff],
+  brand: [0x2155c4ff, 0x3a6fe0ff],
+  shadow: [0x23262dff, 0x000000ff],
+});
 
 export default dress(Drawing, {
-  ...start,
-  name: "Kitchen",
-  behind: { fill: { from: 0xfff8edff, to: 0xf6e3c8ff } },
-  paper: { ...start.paper, ink: 0x33220fff, shadow: 0x33220fff, depths: [0] },
+  name: "Office",
+  words: { font: "system-ui, sans-serif", size: 15, weight: 400, line: 22 },
+  behind: { fill: page },
+  paper: { ink, hint: soft, ring: brand, mark: brand.at(25), shadow },
   kinds: {
-    ...start.kinds,
+    screen: { pad: 16, gap: 10 },
+    title: { words: { size: 20, weight: 700, line: 30 } },
     button: {
-      ...{ pad: [10, 16], high: 44, round: 22, fill: 0x9a3412ff, ink: 0xffffffff },
-      press: { fill: 0x7c2d12ff },
+      ...{ pad: [10, 16], high: 44, round: 8, fill: brand, ink: brand.on },
+      hover: { fill: brand.darker(12) },
+      press: { fill: brand.darker(26) },
     },
-    field: { ...start.kinds.field, round: 22, fill: 0xffffffff, edge: 0x8a6a48ff },
+    field: {
+      ...{ pad: [0, 14], high: 48, round: 8, line: 1, words: { size: 16 } },
+      ...{ fill: pane, edge: line },
+    },
   },
   boxes: {
-    Dish: { pad: [10, 14], round: 16, fill: 0xffffffff, shadow: { far: 2, soft: 8, strong: 0.15 } },
-    Votes: { ink: 0x9a3412ff, words: { weight: 700 } },
-  },
-  dark: {
-    behind: { fill: { from: 0x3b2a4dff, to: 0x15101eff } },
-    paper: {
-      ...{ ink: 0xf5edffff, hint: 0xb9a9cbff, names: 0xb9a9cbff },
-      ...{ ring: 0xffb454ff, mark: 0xffb45440, shade: 0x000000a0, shadow: 0x000000ff },
-      depths: [0],
-    },
-    kinds: {
-      ...start.dark?.kinds,
-      button: { fill: 0xffb454ff, ink: 0x2a1a05ff, press: { fill: 0xe0922eff } },
-      field: { fill: 0xffffff14, edge: 0xffffff66 },
-    },
-    boxes: {
-      Dish: { fill: 0xffffff14 },
-      Votes: { ink: 0xffd9a0ff },
-    },
+    Dish: { pad: [10, 14], gap: 12, round: 10, line: 1, fill: pane, edge: pane.mix(ink, 12) },
+    Votes: { ink: soft },
   },
 });
 ```
 
-- **`dark` has a `behind` and a `paper` of its own,** and both are whole.
-- **Of all others, it only has the colors that are other ones there:** `fill`, `edge`, `ink` and `light`, also inside of `hover`, `press`, `on` and `off`. So nothing moves when it gets dark. What `dark` doesn't name stays as it is by day.
-- **Without `dark`,** a page looks the same by day and by night.
+Whoever wants another blue changes one line. The ring, the marked words and the button below the mouse go along, and so do the words on it.
+
+| One says                                | And gets                                                                                                                                             |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `brand`                                 | Its color for the side that one sees                                                                                                                 |
+| `brand.at(25)`                          | A quarter of it: what lies below shines through                                                                                                      |
+| `pane.mix(ink, 4)`                      | 4 hundredths of the way to another color. With the color of the words, that's darker by day and lighter at night, so one line is right on both sides |
+| `brand.darker(12)`, `brand.lighter(12)` | So far on the way to black, or to white                                                                                                              |
+| `brand.on`                              | What one can read on it: white, or black where white has less than 4.5 to 1. So it's never less than that                                            |
+| `brand.day`, `brand.night`              | The two numbers, for code that draws                                                                                                                 |
+
+- **What comes out of a color is one as well.** So `page.mix(brand, 10).at(80)` works, and it can have a name of its own: `const thin = line.mix(page, 35)`.
+- **All shares are hundredths,** so a quarter is `25`. The compiler says so when somebody writes `0.25`. It also knows all names of your palette.
+- **With one number,** such as `brand: 0x2155c4ff`, a color is the same by day and at night. So is every number that stands in the look itself, and that works in all places.
+- **A color in there can be see-through,** such as `shade: [0x23262d47, 0x0a0b0d99]`. But `on` can't know what shines through then. So take it from the full color, and not from `brand.at(25)`.
+- **`palette` comes from `/flesh`,** also for a look whose [`dress` comes from `/solid`](#things-that-one-can-press).
+
+**For an app with two brands, a look is a function of the color.** That's plain code, and each brand gets a look of its own:
+
+```ts
+import { asLook, dress, palette, type Tone } from "@fitzzero/quickdraw-ui/flesh";
+import { bones, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import Drawing from "./drawing";
+
+const start = asLook(withoutNames(bones));
+const office = (name: string, brand: Tone) =>
+  dress(Drawing, {
+    ...{ ...start, name },
+    paper: { ...start.paper, ring: brand, mark: brand.at(25) },
+    kinds: {
+      ...start.kinds,
+      button: { pad: [10, 16], high: 44, round: 8, fill: brand, ink: brand.on },
+    },
+  });
+
+const { blue, green } = palette({
+  blue: [0x2155c4ff, 0x3a6fe0ff],
+  green: [0x0b6b4bff, 0x5fd3a6ff],
+});
+export const [lake, wood] = [office("Lake", blue), office("Wood", green)];
+```
+
+## By day and by night
+
+A look has two sides as soon as one of its colors has. The device says which of the two it is, also while the page is open. All colors of the bones have two as well, and `asLook` leaves them like that. So this look only says what is another one:
+
+```ts
+import { asLook, dress, palette } from "@fitzzero/quickdraw-ui/flesh";
+import { bones, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import Drawing from "./drawing";
+
+const start = asLook(withoutNames(bones));
+const { above, below, ink, soft, plate, rim, brand, shadow } = palette({
+  //       by day      at night
+  above: [0xfff8edff, 0x3b2a4dff],
+  below: [0xf6e3c8ff, 0x15101eff],
+  ink: [0x33220fff, 0xf5edffff],
+  soft: [0x6b5640ff, 0xb9a9cbff],
+  plate: [0xffffffff, 0xffffff14],
+  rim: [0x8a6a48ff, 0xffffff66],
+  brand: [0x9a3412ff, 0xffb454ff],
+  shadow: [0x33220fff, 0x000000ff],
+});
+
+export default dress(Drawing, {
+  ...start,
+  name: "Kitchen",
+  behind: { fill: { from: above, to: below } },
+  paper: { ink, hint: soft, ring: brand, mark: brand.at(25), shadow },
+  kinds: {
+    ...start.kinds,
+    button: { pad: [10, 16], high: 44, round: 22, fill: brand, ink: brand.on },
+    field: { ...start.kinds.field, round: 22, fill: plate, edge: rim },
+  },
+  boxes: {
+    Dish: { pad: [10, 14], round: 16, fill: plate, shadow: { far: 2, soft: 8, strong: 0.15 } },
+    Votes: { ink: brand, words: { weight: 700 } },
+  },
+  dark: { boxes: { Votes: { ink: 0xffd9a0ff } } },
+});
+```
+
+- **`dark` is only for what is special at night,** and says as little as you like, also in `paper` and `behind`. What it says counts more than the color that stands in the same place for both sides. What it doesn't say stays as it is.
+- **It only has colors:** `fill`, `edge`, `ink` and `light`, also inside of `hover`, `press`, `on`, `off` and `wrong`. So nothing moves when it gets dark.
 - **The page around it** gets its color from your HTML. In [the small app](../README.md#use-it-in-an-app), `light-dark(...)` says both.
 
 ## One look for several drawings
@@ -131,26 +208,28 @@ export const chats = dress(Chats, { ...evening, boxes: { Chat: { round: 16 } } }
 export const dinner = dress(Dinner, { ...evening, boxes: { Dish: { round: 16 } } });
 ```
 
-- **The next page brings its look along:** `page.show(next, { skin: chats })`.
+- **The next page brings its look along:** `page.show(next, { skin: chats })`. With [several pages](pages.md#all-of-them), `pages` can hand `{ chats, dinner }` to each `Page<Shared, "/chats", State, Look>`, whose `skin: (_now, look) => look.chats` picks its own, and `() => import("./evening")` loads a look only for whoever wears it.
 - **When one drawing has all pages in it,** one `dress` is enough.
 - **For what several drawings share,** such as a bar, `boxes` can begin with the same lines: `boxes: { ...bar, Chat: { round: 16 } }`.
 
 ## Where a look says something
 
 - **`name`** is what a switch between looks can call it.
-- **`words`** are the letters of the whole page: `font`, `size`, `weight`, and in `line` how high a line is. If you like, `track` for more room between two letters, and `caps: true` for capitals only. Nothing loads a font, so name some that devices have, and end with `sans-serif` or `serif`.
+- **`words`** are the letters of the whole page: `font`, `size`, `weight`, and in `line` how high a line is. If you like, `track` for more room between two letters, and `caps: true` for capitals only. Where `fonts` doesn't bring one along, name some that devices have, and end with `sans-serif` or `serif`.
+- **`fonts`** are the files of its letters, by the names that `words` gives them: `fonts: { Inter: inter }`, with `import inter from "./inter.woff2"`. Their letters come before an open page puts this look on, and [a finished page](pages.md#what-a-build-writes) asks only for those of the look that one sees.
 - **`names`** are the letters for the names of the boxes. Without it, none shows its name.
 - **`marks`** says how [some words of a text stand out](#words-that-stand-out).
-- **`behind`** is what the page lies on: a `fill`, and if you like `dots: { every: 32, size: 1, ink: 0x14281f40 }`. In `dark`, `dots` is only their color. With `far: { from: 0x5f8df52e, to: 0xb04cc824 }`, two soft lights stand far behind the page, one to the left and one to the right, as of a city at night.
-- **`paper`** has the colors that belong to no box: `ink` for words, `hint` in an empty field, also for a choice in which nothing is chosen, `ring` around what has the focus, `mark` over words that somebody marks, `shade` between a dialog and the page below it, `shadow` for all shadows, and `names` for the names of boxes. `depths` is the `fill` of boxes that say none themselves: the first color is for those right on the page, the next one for those inside of them. `depths: [0]` says that no box has one of its own. And it has [the colors for charts](#colors-for-charts).
-- **`kinds`** says how each kind of box looks: `screen`, `row`, `column`, `title`, `text`, `picture`, `button`, `link`, `field`, `choice`, `toggle`, and `box` for a plain one. Without a `choice`, it looks like your `field`.
+- **`behind`** is what the page lies on: a `fill`, and if you like `dots: { every: 32, size: 1, ink: 0x14281f40 }`. In `dark`, `dots` is only their color, and `0` takes them away. With `far: { from: 0x5f8df52e, to: 0xb04cc824 }`, two soft lights stand far behind the page, one to the left and one to the right, as of a city at night.
+- **`paper`** has the colors that belong to no box, and it needs five of them: `ink` for words, `hint` in an empty field, also for a choice in which nothing is chosen, `ring` around what has the focus, `mark` over words that somebody marks, and `shadow` for all shadows. Without `shade`, what lies between a dialog and the page below it is 40 hundredths of the shadow, and without `names`, the names of boxes look like hints. `depths` is the `fill` of boxes that say none themselves: the first color is for those right on the page, the next one for those inside of them. Without it, no box has one of its own, and `depths: [0]` says the same when a look begins with the bones. And it has [the colors for charts](#colors-for-charts).
+- **`kinds`** says how each kind of box looks: `screen`, `row`, `column`, `title`, `text`, `picture`, `button`, `link`, `field`, `choice`, `toggle`, `tick`, and `box` for a plain one. Without a `choice`, a closed one looks like your `field`, and without a `tick`, it takes its colors from `toggle`.
 - **`many`** is for one of many: each row of a list.
 - **`placed`** is for a word that [code gives a place](code.md#words-in-a-sketch), such as the name of a line in a chart. Several of them often stand right below each other, so it's small, and has no edge. It can also lie on something in a strong color, such as the roof of a tower in [a scene](scenes.md). With the color of the page as its `fill`, and `cc` at the end of that, one can still read it there.
 - **`low`** is for what holds others inside of a low row, where there's little room.
 - **`inOver`** is for what is inside of something that lies on top.
 - **`over`** is for what lies on top: a dialog, a menu, a note.
-- **`boxes`** is for a single box, by its name. When two boxes have the same one, say a bit more: `"Dinner.Dish"`.
-- **`dark`** is [the look at night](#by-day-and-by-night).
+- **`options`** is for the list of options that opens at a [choice that takes search](drawing.md#choosing). When a look says `options` (or `"Size.Options"` or `"Size.Option"` in `boxes`), a plain closed `choice` on a computer opens that list as well, in place of the browser's own; on a phone, the browser's own stays.
+- **`boxes`** is for a single box, by its name. When two boxes have the same one, say a bit more: `"Dinner.Dish"`. For an [open choice](drawing.md#choosing) such as `Size`, `"Size"` dresses the group or track around the answers, and `"Size.Option"` dresses each answer—as a bar of buttons when it gives them a box (`fill`, `pad`, `round`, `line`, `middle` or `on`), or else with its circle or tick. For a choice whose list opens on a press, `"Who.Options"` dresses that list and `"Who.Option"` each row in it.
+- **`dark`** is [what is special at night](#by-day-and-by-night).
 
 Where several of them fit a box, the one further down in this list counts, word by word. Three things are easy to miss:
 
@@ -160,7 +239,7 @@ Where several of them fit a box, the one further down in this list counts, word 
 
 ## What it says about a box
 
-All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much one sees of it, from `00` to `ff`, and `0` is no color.
+All sizes are pixels. A color is one [out of a palette](#each-color-once), or a number, `0xRRGGBBAA`. The last two digits say how much one sees of it, from `00` to `ff`, and `0` is no color.
 
 - **`pad`** is the room inside: `12`, or `[8, 16]` for above and below, and for the sides. **`gap`** is the room between the boxes in it.
 - **`apart`** is how far a menu stands from its button, when the drawing puts it there. Without it, that's `6`.
@@ -172,9 +251,9 @@ All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much 
 - **`glow`** is the same for light around it, and **`light`** is the color of that.
 - **`moves`** is for one of many: in so many milliseconds it glides to its new place when its list changes, or fades in or out when it comes or goes. Without it, that's `240`, and with `0` all of it is at once. In `many` it's for all lists, and in `boxes` for those of one.
 - **`crossed: true`** draws a cross from corner to corner, for a picture that isn't there yet.
-- **`hover` and `press`** say what is different while the mouse is on it, and while somebody holds it down: `fill`, `edge`, `ink`, `shadow`, `glow` or `light`. With `ms`, it takes so many milliseconds.
+- **`hover` and `press`** say what is different while the mouse is on it, and while somebody holds it down: `fill`, `edge`, `ink`, `shadow`, `glow` or `light`. With `ms`, it takes so many milliseconds. A field that [takes files](drawing.md#files-and-pictures) also looks like `hover` while somebody holds some over it.
 - **`on` and `off`** say the same for the one that somebody has chosen, such as the tab they are on, and for what nobody can use right now. Without `on`, that one looks as if somebody held it down. And a row of a list or of a table for which a look says neither has the color of marked words then, `mark`. The `ink` of both is also for the words of a `text` or a `title` in there, unless `boxes` gives these an `ink`, or they lie on a `fill` of their own.
-- **`wrong`** says it for a field, a choice or a switch with [something wrong](drawing.md#fields). Its edge is always thicker then, by a pixel or more, because not everybody can tell two colors apart. Without `wrong`, that edge has the color of `alarm`, or of the words of the page if `paper` has none.
+- **`wrong`** says it for a field, a choice, a slider or a switch with [something wrong](drawing.md#fields). Its edge is always thicker then, by a pixel or more, because not everybody can tell two colors apart. Without `wrong`, that edge has the color of `alarm`, or of the words of the page if `paper` has none.
 - **`thick`, `rises` and `leans`** make a thing of it: [Things that one can press](#things-that-one-can-press).
 - **`turned`** lets a panel stand at an angle. Only `boxes` knows that word: [Panels at an angle](#panels-at-an-angle).
 
@@ -203,9 +282,9 @@ const marks: WholeLook["marks"] = {
 - **`hover` is for a link that the mouse is on, or a finger:** another `ink`, a `fill`, and `under`. Nothing gets another size there.
 - **In `dark`,** it only has the colors: `ink` and `fill`, also in `hover`.
 
-### A switch
+### A switch and a tick
 
-A `toggle` has no box around it. So what a look says about its colors is about its track and its knob:
+A `toggle` and a `tick` have no box around them. What a look says about `toggle` is about its track and its knob, and `tick` uses the same colors for its square and its mark until `kinds.tick` says otherwise:
 
 ```ts
 import type { BoxLook } from "@fitzzero/quickdraw-ui/flesh";
@@ -224,6 +303,26 @@ const toggle: BoxLook = {
 - **`fill`** is its track, and **`edge`** the line around that, and also its knob.
 - **`on`** says what the two look like while it's on. **`press`** is for holding it down, and **`off`** for one that nobody can use, as everywhere. Of **`wrong`**, it only takes the edge, because one still has to see whether it's on.
 - **`ink`** is for the words beside it. A `shadow` and a `glow` go around the track.
+
+### A slider
+
+A `slider` has no box around it either: a line, a bar on that up to the knob, and the knob. As long as a look says nothing about it, it has what `toggle` says, and the bar and the knob have the color that a switch is filled with while it's on. Where one could hardly see that on the page, they have the color of its knob.
+
+```ts
+import type { BoxLook } from "@fitzzero/quickdraw-ui/flesh";
+
+const slider: BoxLook = {
+  pad: [0, 4],
+  fill: 0xdfe3eaff,
+  on: { fill: 0x0b6b4bff, edge: 0x084c35ff },
+  off: { fill: 0xeef0f4ff, edge: 0xb9bec7ff },
+};
+```
+
+- **`fill`** is the line, and **`edge`** goes around that, as thick as `line` says.
+- **`on`** says it for the two on it: its `fill` is the bar, and its `edge` is the knob. Without an `edge`, the knob has the color of the bar.
+- **`press`** is for the line while somebody pulls the knob. Of **`off`**, the bar and the knob take the edge. And of **`wrong`**, the knob does, and an edge around the line as well.
+- **`pad`** is the room at both ends, which one can press as well. The line is always 6 pixels high and the knob 20 large, however large the box is.
 
 ## Things that one can press
 
@@ -270,16 +369,25 @@ export default dress(Drawing, {
 
 ## Colors for charts
 
-What [code draws by itself](code.md#what-code-draws-by-itself) takes its colors from the look as well. They stand in `paper`, and `dark` has its own ones:
+What [code draws by itself](code.md#what-code-draws-by-itself) takes its colors from the look as well. They stand in `paper`, as numbers or [out of a palette](#each-color-once):
 
 ```ts
-import type { LookPaper } from "@fitzzero/quickdraw-ui/flesh";
+import { type LookPaper, palette } from "@fitzzero/quickdraw-ui/flesh";
 
+const { first, last, ink, alarm } = palette({
+  //       by day      at night
+  first: [0x4b2a78ff, 0xb4eaf7ff],
+  last: [0x6285bfff, 0x7b59adff],
+  ink: [0x23273dff, 0xc9d2f7ff],
+  alarm: [0xbf5b05ff, 0xfa9b58ff],
+});
 const colors: Partial<LookPaper> = {
-  things: { crane: 0x679bfeff, boat: 0x10b4acff, rest: 0x7a7a8aff },
-  order: [0xb4eaf7ff, 0x7b59adff],
-  sum: 0xc9d2f7ff,
-  alarm: 0xfa9b58ff,
+  things: palette({
+    crane: [0x3f55e4ff, 0x679bfeff],
+    boat: [0x046c59ff, 0x10b4acff],
+    rest: [0x7c7e96ff, 0x7a7a8aff],
+  }),
+  ...{ order: [first, last], sum: ink, alarm },
 };
 ```
 
@@ -333,4 +441,4 @@ Whoever presses again before all of it has arrived goes on from what one sees th
 
 `page.show(next, { skin })` brings another look along with the next page, in the same picture.
 
-`withFar(evening, { from, to })` from `/flesh` is the same look with another light far behind the page, such as one for the time of day. With `page.wear`, an open page glides there.
+`withFar(evening, { from, to })` from `/flesh` is the same look with another light far behind the page, such as one for the time of day. Both colors can come out of a palette. With `page.wear`, an open page glides there.

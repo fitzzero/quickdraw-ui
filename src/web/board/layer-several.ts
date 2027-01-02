@@ -1,8 +1,10 @@
-// What the editor shows of several at once: what all of them have in common. Where they differ, it says so, and whatever
-// somebody chooses is for all of them then.
+// What one can choose from in the editor. For several at once, that's what all of them have in common. Where they differ, it
+// says so, and whatever somebody chooses is for all of them then.
+import type { About } from "#board/about";
 import type { AboutAll } from "#board/about-all";
 import type { Could } from "#board/become";
 import type { AsPart } from "#web/board/layer";
+import type { Chip } from "#web/board/layer-chips";
 import type { Asked, Lines } from "#web/board/layer-lines";
 import type { Option } from "#web/board/popup";
 
@@ -25,6 +27,17 @@ export const optionsOf = (kinds: readonly Could[], { look, want }: Ways): readon
     onTry: (isThere) => look(isThere ? { do: "kind", kind } : undefined),
     onChoose: () => want({ do: "kind", kind }),
   }));
+/** The states of a part that a box shows. The first chip is for one that the app shows in the right state by itself. */
+export const chipsFor = (shows: About["shows"] = []): readonly Chip<string>[] => [
+  {
+    ...{ id: "", says: "As usual", isOn: !shows.some(({ isOn }) => isOn) },
+    means: "The app says in which state it is. Here, one sees what the part itself shows",
+  },
+  ...shows.map(({ state, isOn, isLost }) => ({
+    ...{ id: state, says: state, isOn },
+    means: isLost ? `Nothing in this part is only in "${state}"` : `Here, it's always "${state}"`,
+  })),
+];
 export function fillAll(
   lines: Lines,
   ways: Ways,

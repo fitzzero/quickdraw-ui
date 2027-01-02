@@ -16,6 +16,7 @@ import { type Page, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 import { larger } from "#skin/skin";
 import { colors, hands } from "#twin/colors";
+import { inLetters } from "#twin/ahead";
 import { sizes } from "#twin/css";
 import { SHOWS } from "#twin/shown";
 
@@ -272,4 +273,187 @@ it("lets a row go on in a new line with larger letters, and a height be only the
     expect(ruleIn(2, name), name).toContain("flex:none;max-width:100%;");
   }
   expect(ruleIn(2, "Side")).toContain("width:560px;max-width:min(100%,max(280px,100% - 56px))");
+});
+
+it("emits CSS Grid for uniform W wide, rest cards and lists, contents for flat tag lists, and flex-start for mixed rows", () => {
+  const tree = drawing({
+    Home: screen({
+      Mixed: row.wraps({
+        All: button("All"),
+        Tag: button.many,
+        Search: field("Find").wide(180).rest,
+      }),
+      Cards: row.wraps({
+        One: column.wide(300).rest({ A: text("One") }),
+        Two: column.wide(300).rest({ B: text("Two") }),
+      }),
+      Buttons: row.wraps({
+        First: button("First").wide(240).rest,
+        Second: button("Second").wide(240).rest,
+      }),
+      Titles: row.wraps({
+        Heading: title.wide(240).rest.many,
+      }),
+      InRow: row({
+        InnerDeck: row.wraps({
+          C: column.wide(150).rest({ T: text("One") }),
+          D: column.wide(150).rest({ U: text("Two") }),
+        }),
+        Side: button("Save"),
+      }),
+      AtLeft: row.wraps.at("left")({
+        LeftA: column.wide(150).rest({ LA: text("One") }),
+        LeftB: column.wide(150).rest({ LB: text("Two") }),
+      }),
+      SizedLeft: row.wraps.wide(400).at("left")({
+        SizedA: column.wide(150).rest({ SA: text("One") }),
+        SizedB: column.wide(150).rest({ SB: text("Two") }),
+      }),
+      Long: row.wraps.rest.scrolls({
+        Card: column
+          .wide(300)
+          .rest.high(220)
+          .many({ Title: title("Soup") }),
+      }),
+    }),
+  });
+  const normal = prepare(tree, "Home", bones);
+  const big = prepare(tree, "Home", larger(bones, 2));
+  const sheet = sizes(normal);
+  const idOf = (name: string): number =>
+    normal.cells.find(({ box: { name: own } }) => own === name)?.id ?? -1;
+
+  expect(ruleFor(normal, "Mixed")).toContain(
+    "display:flex;flex-direction:row;flex-wrap:wrap;align-content:flex-start;",
+  );
+  expect(sheet).toContain(`.b${idOf("Tag")}:not(:empty),.b${idOf("Tag")}>.r{display:contents}`);
+  expect(sheet).toContain(`.b${idOf("Tag")}:empty{display:none}`);
+  expect(ruleFor(normal, "Search")).toContain(
+    `min-width:min(100%,var(--qd-w${idOf("Search")},180px))`,
+  );
+
+  expect(ruleFor(normal, "Cards")).toContain(
+    `display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--qd-w${idOf("One")},300px)),1fr));grid-auto-rows:max-content;align-content:start;`,
+  );
+  expect(ruleFor(normal, "One")).toContain("width:100%;min-width:0;");
+  // Intrinsically-sized wrapping rows stay on Flexbox so natural width matches the engine; explicit-width ones use CSS Grid.
+  expect(ruleFor(normal, "InnerDeck")).toContain(
+    "display:flex;flex-direction:row;flex-wrap:wrap;align-content:flex-start;",
+  );
+  expect(ruleFor(normal, "AtLeft")).toContain(
+    "display:flex;flex-direction:row;flex-wrap:wrap;align-content:flex-start;",
+  );
+  expect(ruleFor(normal, "SizedLeft")).toContain(
+    "display:grid;grid-template-columns:repeat(auto-fit,",
+  );
+
+  expect(sheet).toContain(`.b${idOf("Long")}>.v{`);
+  expect(sheet).toContain("overflow:hidden auto;");
+  expect(sheet).toContain("scrollbar-gutter:stable");
+  expect(sheet).toContain(
+    `.b${idOf("Card")}:not(:empty),.b${idOf("Card")}[data-cols]{flex:1000000 1 0%;`,
+  );
+  expect(sheet).toContain(`.b${idOf("Card")}:empty:not([data-cols]){display:none}`);
+  expect(sheet).toContain(`.b${idOf("Card")}[data-cols]{display:block;position:relative}`);
+  expect(sheet).toContain(`.b${idOf("Card")}[data-cols]>.r{position:absolute;display:grid;`);
+
+  const ahead = inLetters(normal, big);
+  const headingTeller = normal.cells.find(({ box: { name } }) => name === "Heading")?.rows
+    ?.cells[0];
+  // Container 1em is USUAL (16px), so 240px = 15em for both button (15px words) and title (18px words) grids.
+  expect(ahead).toContain(
+    `.b${idOf("Buttons")}{--qd-w${idOf("First")}:max(240px,round(15em,1px))}`,
+  );
+  expect(ahead).toContain(
+    `.b${idOf("Heading")}{--qd-w${headingTeller?.id}:max(240px,round(15em,1px))}`,
+  );
+  expect(ahead).toContain(`--qd-w${idOf("Search")}:max(180px,`);
+});
+
+it("keeps lifted many overlays positioned on row.wraps boxes and scales ahead-of-time min-width on intrinsic wrapping lists", () => {
+  const tree = drawing({
+    Home: screen.row.wraps({
+      All: button("All"),
+      Tag: button.many,
+      Toast: row.many.over("Home").at("bottom")({ Note: text("Saved") }),
+      Cards: row.wraps({
+        One: column.wide(200).rest({ A: text("One") }),
+        Two: column.wide(200).rest({ B: text("Two") }),
+        CardToast: row.many.over("Cards").at("bottom")({ CardNote: text("Done") }),
+      }),
+      AtLeft: row.wraps.at("left")({
+        LeftTitle: title("Boat").wide(240).rest.many,
+        LeftAct: button("Launch").wide(200).rest.many,
+        LeftBox: column.wide(240).rest.many({ T: text("One") }),
+      }),
+      InRow: row({
+        InnerDeck: row.wraps({
+          InnerAct: button("Go").wide(200).rest.many,
+        }),
+        Side: button("Save"),
+      }),
+      Titles: row.wraps({
+        Heading: title.wide(240).rest.many,
+      }),
+    }),
+  });
+  const normal = prepare(tree, "Home", bones);
+  const big = prepare(tree, "Home", larger(bones, 2));
+  const sheet = sizes(normal);
+  const ahead = inLetters(normal, big);
+  const cellOf = (name: string) => normal.cells.find(({ box: { name: own } }) => own === name);
+  const idOf = (name: string): number => cellOf(name)?.id ?? -1;
+  const tellerOf = (name: string): number => cellOf(name)?.rows?.cells[0]?.id ?? -1;
+
+  // In-flow Tag flattens, while lifted many overlays on both Flex and Grid row.wraps keep their overlay rules.
+  expect(sheet).toContain(`.b${idOf("Tag")}:not(:empty),.b${idOf("Tag")}>.r{display:contents}`);
+  for (const name of ["Toast", "CardToast"]) {
+    const id = idOf(name);
+    expect(sheet, name).not.toContain(`.b${id}:not(:empty),.b${id}>.r{display:contents}`);
+    expect(ruleFor(normal, name), name).toContain(
+      "align-self:stretch;max-height:100%;flex:none;margin-top:auto",
+    );
+    expect(ruleFor(normal, name), name).toContain(
+      "isolation:isolate;display:flex;flex-direction:row",
+    );
+  }
+
+  // Intrinsic-width row.wraps stays on Flexbox and reads --qd-w<teller> on the list element.
+  expect(ruleFor(normal, "AtLeft")).toContain(
+    "display:flex;flex-direction:row;flex-wrap:wrap;align-content:flex-start;",
+  );
+  expect(sheet).toContain(
+    `.b${idOf("LeftTitle")}:not(:empty){flex:1000000 1 0%;min-width:min(100%,var(--qd-w${tellerOf("LeftTitle")},240px))`,
+  );
+  expect(sheet).toContain(
+    `.b${idOf("LeftAct")}:not(:empty){flex:1000000 1 0%;min-width:min(100%,var(--qd-w${tellerOf("LeftAct")},200px))`,
+  );
+  expect(sheet).toContain(
+    `.b${idOf("InnerAct")}:not(:empty){flex:1000000 1 0%;min-width:min(100%,var(--qd-w${tellerOf("InnerAct")},200px))`,
+  );
+
+  // List element defines --qd-w<teller> in container USUAL (16px) ems; teller uses its own word size ems (18px / 15px).
+  expect(ahead).toContain(
+    `.b${idOf("LeftTitle")}{--qd-w${tellerOf("LeftTitle")}:max(240px,round(15em,1px))}`,
+  );
+  expect(ahead).toContain(
+    `.b${tellerOf("LeftTitle")}{--qd-w${tellerOf("LeftTitle")}:max(240px,round(13.33334em,1px))}`,
+  );
+  expect(ahead).toContain(
+    `.b${idOf("LeftAct")}{--qd-w${tellerOf("LeftAct")}:max(200px,round(12.5em,1px))}`,
+  );
+  expect(ahead).toContain(
+    `.b${tellerOf("LeftAct")}{--qd-w${tellerOf("LeftAct")}:max(200px,round(13.33334em,1px))}`,
+  );
+  expect(ahead).toContain(
+    `.b${idOf("InnerAct")}{--qd-w${tellerOf("InnerAct")}:max(200px,round(12.5em,1px))}`,
+  );
+  // Container list does not widen with letters, so it emits no --qd-w.
+  expect(ahead).not.toContain(`--qd-w${tellerOf("LeftBox")}`);
+  // Grid list emits --qd-w once via gridTrackIn without duplicating its selector.
+  const headingId = idOf("Heading");
+  expect(ahead).toContain(
+    `.b${headingId}{--qd-w${tellerOf("Heading")}:max(240px,round(15em,1px))}`,
+  );
+  expect(ahead).not.toContain(`.b${headingId},.b${headingId}`);
 });

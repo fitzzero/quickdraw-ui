@@ -4,6 +4,7 @@ import { drawing, fill, screen, text } from "@fitzzero/quickdraw-ui/draw";
 import type { Setter } from "#engine/screen";
 import type { Values } from "#web/pages/address";
 import type { Develops, Entry } from "#web/pages/develops";
+import { PATIENCE } from "#web/pages/code-of";
 import type { Loose, Visit } from "#web/pages/visit";
 
 const Drawing = drawing({ Page: screen({ Says: text("Hello").example }) });
@@ -295,4 +296,80 @@ it("without a page that develops, and without a place to keep anything, all is a
   const page: Loose = { tab: "Dish", show: () => says("") };
   expect((await codeOf(() => Promise.resolve({ default: page }))).tab).toBe("Dish");
   expect((codeOf(page) as Loose).tab).toBe("Dish");
+});
+it("re-imports a lazy look when a file is saved, rolls back a broken look, and marks a wave", async () => {
+  const { bones, inDark, inLight } = await import("@fitzzero/quickdraw-ui/skin");
+  const [day, night] = [inLight(bones), inDark(bones)];
+  let current: unknown = day;
+  const loadLook = () => Promise.resolve({ default: current });
+  const { codeOf, goTo, takeIn } = await load({});
+  const { lookCodeOf, takeLookWave, tell } = await import("#web/pages/develops");
+  const home: Loose = { tab: "Home", show: () => says("Soup") };
+  tell(
+    {},
+    {
+      ways: [],
+      options: { nowhere: home, skin: () => loadLook },
+    },
+  );
+  await goTo(() => Promise.resolve({ default: home }));
+  expect(await lookCodeOf(loadLook)).toBe(day);
+  expect(lookCodeOf(loadLook)).toBe(day);
+  expect(takeLookWave()).toBe(false);
+
+  // Saving another look updates the cached value and flags a wave once.
+  current = night;
+  await takeIn();
+  expect(lookCodeOf(loadLook)).toBe(night);
+  expect([takeLookWave(), takeLookWave()]).toEqual([true, false]);
+
+  // Saving a broken look rejects during rehearsal and keeps the previous look in place.
+  current = undefined;
+  await expect(takeIn()).rejects.toThrow("no `export default`");
+  expect(lookCodeOf(loadLook)).toBe(night);
+  expect(codeOf(home)).toBeDefined();
+});
+it("times out hung page and look imports in dev mode and allows a fresh retry", async () => {
+  vi.useFakeTimers();
+  const unheard = vi.fn();
+  process.on("unhandledRejection", unheard);
+  try {
+    const { codeOf } = await load({});
+    const { lookCodeOf } = await import("#web/pages/develops");
+    let hangPage = true;
+    let pageCalls = 0;
+    const pageEntry: Entry = () => {
+      pageCalls += 1;
+      return hangPage
+        ? new Promise(() => {})
+        : Promise.resolve({ default: { tab: "Late", show: () => says("Late") } });
+    };
+    const pendingPage = codeOf(pageEntry);
+    const pageError = Promise.resolve(pendingPage).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(PATIENCE);
+    expect(String(await pageError)).toContain("Importing a module script timed out.");
+    hangPage = false;
+    const loadedPage = await codeOf(pageEntry);
+    expect(loadedPage.tab).toBe("Late");
+    expect(pageCalls).toBe(2);
+
+    let hangLook = true;
+    let lookCalls = 0;
+    const fakeLook = { kind: "look" };
+    const lookEntry = () => {
+      lookCalls += 1;
+      return hangLook ? new Promise(() => {}) : Promise.resolve({ default: fakeLook });
+    };
+    const pendingLook = lookCodeOf(lookEntry) as Promise<unknown>;
+    const lookError = pendingLook.catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(PATIENCE);
+    expect(String(await lookError)).toContain("Importing a module script timed out.");
+    hangLook = false;
+    expect(await lookCodeOf(lookEntry)).toBe(fakeLook);
+    expect(lookCalls).toBe(2);
+    expect(unheard).not.toHaveBeenCalled();
+  } finally {
+    process.off("unhandledRejection", unheard);
+    vi.useRealTimers();
+  }
 });

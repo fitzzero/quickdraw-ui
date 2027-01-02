@@ -4,6 +4,7 @@ import { meter } from "#chart/meter";
 import {
   bold,
   button,
+  choice,
   column,
   drawing,
   each,
@@ -14,10 +15,13 @@ import {
   picture,
   row,
   screen,
+  slider,
   text,
+  tick,
   toggle,
   words as mixed,
 } from "#draw/index";
+import { write } from "#twin/write";
 import { watcher } from "#engine/checks";
 import { newPart, rowsOf, take } from "#engine/given";
 import { type Id, List } from "#engine/list";
@@ -258,6 +262,132 @@ it("names a button of which nobody hears what it's for", () => {
   take(row1, { Name: "Ada", Toggle: { on: true, onToggle: nothing } });
   checks.part(row1);
   expect(said.slice(3)).toEqual([`Signs.Row.Toggle: ${why("Toggle")}`]);
+
+  // A closed choice that kept several example options falls back to its box name, and warns when that name says nothing.
+  const Closed = drawing({
+    Closed: screen({
+      Size: choice("Small", "Medium", "Large"),
+      "Choice 2": choice("Small", "Medium", "Large"),
+    }),
+  });
+  const closedSaid = watchedIn(prepare(Closed, "Closed", bones), [
+    fill(Closed, "Closed", {
+      Size: { value: null, options: ["Small", "Medium", "Large"], onChoose: nothing },
+      "Choice 2": { value: null, options: ["Small", "Medium", "Large"], onChoose: nothing },
+    }),
+  ]);
+  expect(closedSaid).toEqual([`Closed.Choice 2: ${why("Choice 2")}`]);
+
+  // Symbol-only options on an open choice warn until `called` names them, and `called` names empty inputs without placeholder words.
+  const Stars = drawing({
+    Stars: screen({
+      Rating: choice("★", "☆").row,
+      "Tick 2": tick,
+    }),
+  });
+  const starCells = prepare(Stars, "Stars", bones);
+  const starPage = newPart(starCells);
+  const starSaid: string[] = [];
+  const starChecks = watcher((what) => starSaid.push(what));
+  const checkStars = (options: readonly unknown[], tickGiven: object): readonly string[] => {
+    starSaid.length = 0;
+    take(starPage, {
+      Rating: { value: 1, options, onChoose: nothing },
+      "Tick 2": tickGiven,
+    });
+    starChecks.part(starPage);
+    const cell = starCells.cells.find((one) => one.rows);
+    const list = cell?.rows && new List(cell.rows);
+    for (const optionRow of (cell && list?.give(rowsOf(starPage, cell))) ?? []) {
+      take(optionRow, list?.valuesOf(optionRow));
+      starChecks.part(optionRow);
+    }
+    return [...starSaid];
+  };
+  expect(
+    checkStars(
+      [
+        { id: 1, says: "★" },
+        { id: 2, says: "☆" },
+      ],
+      { on: false, onToggle: nothing },
+    ),
+  ).toEqual([
+    "Stars.Tick 2: a tick needs words, because not everybody can see it",
+    `Stars.Rating.Option: ${why("Option")}`,
+  ]);
+  expect(
+    checkStars(
+      [
+        { id: 1, says: "★", called: "1 star" },
+        { id: 2, says: "☆", called: "2 stars" },
+      ],
+      { on: false, onToggle: nothing, called: "Accept terms" },
+    ),
+  ).toEqual([]);
+  const { body: starHtml } = write(
+    fill(Stars, "Stars", {
+      Rating: {
+        value: 1,
+        options: [
+          { id: 1, says: "★", called: "1 star" },
+          { id: 2, says: "☆", called: "2 stars" },
+        ],
+        onChoose: nothing,
+      },
+      "Tick 2": { on: false, onToggle: nothing, called: "Accept terms", says: "" },
+    }),
+    bones,
+  );
+  expect(starHtml).toContain('aria-label="1 star"');
+  expect(starHtml).toContain('aria-label="2 stars"');
+
+  // Searchable choices also thread `Option.called` onto `role="option"` elements.
+  const SearchStars = drawing({
+    Pick: screen({ Level: choice("Pick a level").takes("search") }),
+  });
+  const searchOpen = Object.defineProperty(
+    {
+      value: null,
+      options: [{ id: 1, says: "★", called: "1 star" }],
+      onChoose: nothing,
+    },
+    Symbol.for("quickdraw.choice-open"),
+    { value: true, enumerable: false },
+  );
+  const { body: searchHtml } = write(fill(SearchStars, "Pick", { Level: searchOpen }), bones);
+  expect(searchHtml).toContain('role="option" aria-selected="true" aria-label="1 star"');
+});
+
+it("names a slider of which nobody hears what it's for, because it never shows any words", () => {
+  const Sound = drawing({
+    Sound: screen({
+      Loudness: slider,
+      "Slider 2": slider,
+      "Third label": text("Bass").for("Slider 3"),
+      "Slider 3": slider,
+      "Slider 4": slider,
+    }),
+  });
+  const given = { value: 30, onChoose: nothing };
+  const all = {
+    ...{ Loudness: given, "Slider 2": given, "Slider 3": given },
+    "Slider 4": { ...given, says: "Treble" },
+  };
+  // A compiler asks for `says` there, and not everybody has one.
+  const said = watchedIn(prepare(Sound, "Sound", bones), [fill(Sound, "Sound", all as never)]);
+  expect(said).toEqual([
+    `Sound.Slider 2: whoever can't see it only hears "Slider 2". Call the box by what it does, such as "Open menu"`,
+  ]);
+});
+
+it("asks no number of a slider that is drawn off, also when its name comes from code", () => {
+  const Sound = drawing({
+    Sound: screen({ Loudness: slider.disabled, "Slider 2": slider.disabled, "Slider 3": slider }),
+  });
+  const given = { "Slider 2": { says: "Bass" }, "Slider 3": { says: "Treble" } };
+  const said = watchedIn(prepare(Sound, "Sound", bones), [fill(Sound, "Sound", given as never)]);
+  expect(said.map((one) => one.split(": ", 1)[0])).toEqual(["Sound.Slider 3"]);
 });
 
 it("names a dialog that nobody can close", () => {

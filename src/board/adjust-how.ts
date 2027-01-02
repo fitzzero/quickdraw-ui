@@ -6,6 +6,7 @@ import { whyNoRest } from "#bones/resolve";
 import { type Box, isSame, type Lines, mostOf } from "#bones/tree";
 import {
   aboutBox,
+  choiceOrderOf,
   columnOf,
   type Flag,
   isFlagged,
@@ -21,23 +22,64 @@ import { hasContent, type Kid, type Laid, rectOf } from "#board/lay";
 import { size } from "#board/rect";
 
 /** What is in it goes from left to right from now on, or from top to bottom, also when those are the rows of a table. */
+function choiceInOrder(path: string, box: Box, to: Order): readonly Change[] {
+  if (to === "table" || choiceOrderOf(box) === to) {
+    return [];
+  }
+  const draft = new Draft();
+  if (to === "list") {
+    draft.set(path, {}, [
+      "row",
+      "wraps",
+      "column",
+      ...(box.takes === "search" ? [] : (["several"] as const)),
+    ]);
+  } else {
+    draft.set(path, { [to]: true }, [
+      ...(to === "row" ? (["column"] as const) : (["row", "wraps"] as const)),
+      ...(box.takes === undefined ? [] : (["takes"] as const)),
+    ]);
+  }
+  return draft.changes;
+}
+/** What is in it goes from left to right from now on, or from top to bottom, also when those are the rows of a table. */
 export function inOrder(laid: Laid, path: string, to: Order): readonly Change[] {
-  const { cell, box } = thereIn(laid, path) ?? {};
-  const was = box && orderOf(box);
-  if (!cell || !box || was === to) {
+  const there = thereIn(laid, path);
+  const { cell, box } = there ?? {};
+  if (!there || !cell || !box) {
+    return [];
+  }
+  if (box.kind === "choice" && !cell.holds) {
+    return choiceInOrder(path, box, to);
+  }
+  const was = orderOf(box);
+  if (to === "list" || was === to) {
     return [];
   }
   const draft = new Draft();
   const [way, isOther] = [to === "row" ? 0 : 1, (was === "row") !== (to === "row")] as const;
   if (isOther) {
-    letGo(draft, path, box, SIZES[way]);
+    if (box.scrolls === undefined) {
+      letGo(draft, path, box, SIZES[way]);
+    } else {
+      draft.changes.push(...noRestIn(laid, path, there));
+    }
   }
-  draft.set(path, to === "column" ? {} : { [to]: true }, was === "column" ? [] : [was ?? "row"]);
+  draft.set(path, to === "column" ? {} : { [to]: true }, droppedOrder(was, box));
   if (isOther) {
-    const isEndless = hasNoEnd(laid, cell, way);
+    const isEndless = box.scrolls !== undefined || hasNoEnd(laid, cell, way);
     homeAt(laid, cell.at).kids.forEach((kid) => keepThere(draft, kid, way, isEndless));
   }
   return draft.changes;
+}
+function droppedOrder(was: Order | undefined, box: Box): readonly ("row" | "wraps" | "table")[] {
+  if (was === "column" || was === "list") {
+    return [];
+  }
+  if (was === "table") {
+    return ["table"];
+  }
+  return box.wraps ? ["row", "wraps"] : ["row"];
 }
 /**
  * One without a size of its own would be as good as gone. So those share the room, or stay as large as they are where that
@@ -113,11 +155,45 @@ export function flagged(laid: Laid, path: string, flag: Flag): readonly Change[]
       // Without that, it still scrolls.
       draft.set(path, { scrolls: isOn || "from the end" });
       return draft.changes;
+    case "wraps":
+      return toggleWraps(laid, path, there, isOn);
     default:
-      draft.changes.push(...(flag === "scrolls" && !isOn ? noRestIn(laid, path, there) : []));
-      draft.set(path, isOn ? {} : { [flag]: true }, isOn ? [flag] : []);
-      return draft.changes;
+      return togglePlainFlag(laid, path, there, flag, isOn);
   }
+}
+function toggleWraps(laid: Laid, path: string, there: There, isOn: boolean): readonly Change[] {
+  const draft = new Draft();
+  const { box } = there;
+  if (!isOn) {
+    draft.set(path, { wraps: true });
+    return draft.changes;
+  }
+  if (box.scrolls === undefined) {
+    for (const kid of box.inside ?? []) {
+      if (kid.rest && kid.wide !== undefined) {
+        draft.set(`${path}.${kid.name}`, {}, ["wide"]);
+      }
+    }
+  } else {
+    draft.changes.push(...noRestIn(laid, path, there));
+  }
+  draft.set(path, {}, ["wraps"]);
+  return draft.changes;
+}
+function togglePlainFlag(
+  laid: Laid,
+  path: string,
+  there: There,
+  flag: Exclude<Flag, "rest" | "over" | "from the end" | "wraps">,
+  isOn: boolean,
+): readonly Change[] {
+  const draft = new Draft();
+  const { box } = there;
+  if (flag === "scrolls" && !isOn && !(box.row && box.wraps)) {
+    draft.changes.push(...noRestIn(laid, path, there));
+  }
+  draft.set(path, isOn ? {} : { [flag]: true }, isOn ? [flag] : []);
+  return draft.changes;
 }
 /** In a table, the column of a box takes the rest. Where it can't follow from what is in it, it stays as wide as it is. */
 function columnRest(laid: Laid, path: string, { cell, box }: There): readonly Change[] {
@@ -139,9 +215,10 @@ function noRest(home: Home | undefined, kid: Kid | undefined): readonly Change[]
   if (!home || !kid) {
     return [];
   }
-  const { cell, path, rect } = kid;
+  const { box, cell, path, rect } = kid;
+  const hasSize = box[SIZES[home.along]] !== undefined;
   const now = { [SIZES[home.along]]: pixels(size(rect, home.along)) };
-  return [{ do: "set", box: path, facts: hasContent(cell) ? {} : now, not: ["rest"] }];
+  return [{ do: "set", box: path, facts: hasSize || hasContent(cell) ? {} : now, not: ["rest"] }];
 }
 /** In a box that scrolls, the room has no end. So nothing can take the rest of it. */
 function noRestIn(laid: Laid, path: string, { cell, box }: There): readonly Change[] {

@@ -10,7 +10,7 @@ import type { Change, Shot, Spot, Wave } from "#engine/flesh";
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import { PLACE, Places } from "#engine/places";
-import { BEAM, CROSSED, type Point, type Rect, SHAPE, Shapes } from "#engine/shape";
+import { BEAM, CHECK, CROSSED, type Point, type Rect, SHAPE, Shapes } from "#engine/shape";
 import { areAlike, putLight } from "#flesh/change-light";
 import { Index, numberOf, type Own, placeOf } from "#flesh/index-of";
 import {
@@ -203,9 +203,32 @@ export class Way implements Change {
     const [own, numbers] = [to.rectOf(shape), read(to.shapes, shape)];
     const twin = before?.boxes[to.nthOf(shape)];
     if (twin === undefined) {
-      put(shapes, moved(own, by), place, fadedBox(numbers, comes(part)));
+      if (kindOf(to.shapes, shape) === CHECK) {
+        this.check(moved(own, by), place, numbers, comes(part));
+      } else {
+        put(shapes, moved(own, by), place, fadedBox(numbers, comes(part)));
+      }
     } else {
       const rect = rectBetween(from.rectOf(twin), own, part);
+      const [wasCheck, isCheck] = [
+        kindOf(from.shapes, twin) === CHECK,
+        kindOf(to.shapes, shape) === CHECK,
+      ];
+      if (wasCheck || isCheck) {
+        const old = read(from.shapes, twin);
+        if (wasCheck && isCheck) {
+          this.check(rect, place, mix(old, numbers, part, true), 1);
+        } else if (isCheck) {
+          put(shapes, rect, place, fadedBox(old, goes(part)));
+          this.cross(rect, place, from.shapes, twin, goes(part));
+          this.check(rect, place, numbers, comes(part));
+        } else {
+          put(shapes, rect, place, fadedBox(numbers, comes(part)));
+          this.cross(rect, place, to.shapes, shape, comes(part));
+          this.check(rect, place, old, goes(part));
+        }
+        return;
+      }
       const isGround = kindOf(to.shapes, shape) === GROUND;
       if (isGround && this.wave) {
         this.flood(numbers, this.wave);
@@ -252,7 +275,11 @@ export class Way implements Change {
         putLight(shapes, [from.shapes, old], { ...way, seen: this.goes(part), part });
       } else if (way) {
         const rect = moved(from.rectOf(old), way.by);
-        put(shapes, rect, way.place, fadedBox(read(from.shapes, old), goes(part)));
+        if (kindOf(from.shapes, old) === CHECK) {
+          this.check(rect, way.place, read(from.shapes, old), goes(part));
+        } else {
+          put(shapes, rect, way.place, fadedBox(read(from.shapes, old), goes(part)));
+        }
       }
     }
     for (const old of part < 0.5 || after.words.length === 0 ? before.words : []) {
@@ -308,6 +335,14 @@ export class Way implements Change {
       const [line = 0, round = 0] = all.slice(16);
       const edge = faded(all[3] ?? 0, seen);
       this.shapes.box(rect, { place, fill: 0, edge, line, round, isCrossed: true });
+    }
+  }
+  /** The tick mark inside a checked square. */
+  private check(rect: Rect, place: number, all: Numbers, seen: number): void {
+    if (seen > 0) {
+      const [line = 0] = all.slice(16);
+      const edge = faded(all[3] ?? 0, seen);
+      this.shapes.box(rect, { place, fill: 0, edge, line, isCheck: true });
     }
   }
   /**

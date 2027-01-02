@@ -2,6 +2,7 @@
 import { short } from "#bones/address";
 import { FieldFinder } from "#bones/field-finder";
 import {
+  asOf,
   type Box,
   entries,
   isMistake,
@@ -47,7 +48,7 @@ function startWord(box: Box, way: "row" | "column" | undefined, shorten: Shorten
   if (box.kind === undefined) {
     return say(box.table ? "table" : (way ?? "box"));
   }
-  return say(box.kind, box.words);
+  return say(box.kind, box.words, ...(box.moreWords ?? []));
 }
 
 function wayWord(box: Box, way: "row" | "column" | undefined): Word[] {
@@ -59,16 +60,19 @@ function wayWord(box: Box, way: "row" | "column" | undefined): Word[] {
 }
 
 function chainOf(box: Box, shorten: Shorten): Word[] {
-  const way = box.row ? "row" : box.inside?.length ? "column" : undefined;
+  const way = box.row ? "row" : box.column || box.inside?.length ? "column" : undefined;
   const { near = [], turned } = box;
   const over = box.over === undefined ? undefined : shorten(box.over);
   const field = box.for === undefined ? undefined : shorten(box.for, false, box);
   return [
     startWord(box, way, shorten),
+    ...asOf(box).map((one) => say("as", one)),
     ...flag(box.example, "example"),
     ...fact(field, "for"),
     ...fact(box.takes, "takes"),
     ...wayWord(box, way),
+    ...flag(box.wraps, "wraps"),
+    ...flag(box.several, "several"),
     ...flag(box.rest, "rest"),
     ...flag(box.many, "many"),
     ...flag(box.scrolls, box.scrolls === true ? "scrolls" : "scrollsFromTheEnd"),
@@ -188,6 +192,9 @@ function layOut(chain: readonly Word[], room: number, pad: string, holds: boolea
   return { text, isDeep: false };
 }
 
+/** Where a file takes its words from, unless somebody says another place. */
+export const WORDS = "@fitzzero/quickdraw-ui/draw";
+
 /**
  * A drawing as a file of typed code. Its names begin with a capital letter there, also those that have a small one on a board, and
  * its arrows and places go along. For whatever else names a box, `addressInCode` says how it's called in the file. `from` is where
@@ -195,7 +202,7 @@ function layOut(chain: readonly Word[], room: number, pad: string, holds: boolea
  */
 export function writeCode(
   raw: Tree,
-  { from = "@fitzzero/quickdraw-ui/draw" }: { readonly from?: string | undefined } = {},
+  { from = WORDS }: { readonly from?: string | undefined } = {},
 ): string {
   const { tree } = named(raw);
   const [all, fields] = [

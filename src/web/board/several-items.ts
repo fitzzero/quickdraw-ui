@@ -3,6 +3,7 @@ import { aboutAll, countOf, type One } from "#board/about-all";
 import { idIn, isWords } from "#board/several";
 import { addingOf, type Doing, mainOf } from "#web/board/acts";
 import type { Groups, Item } from "#web/board/bar";
+import { canBring } from "#web/board/bring";
 import type { AboutSeveral } from "#web/board/layer-several";
 import { WIDE } from "#web/board/style";
 import { asPart } from "#web/board/parts";
@@ -72,22 +73,41 @@ const TAPS: readonly Hint[] = [
   ["Pull", "draws a frame around them"],
 ];
 const MORE: readonly Hint[] = [["Shift", "one more, or one less"]];
+/** What a mouse does with a look of a part. Not everybody can take it into a page, and not from everywhere. */
+const LOOK: readonly Hint[] = [
+  ["Click", "shows it in the part"],
+  ["Pull", "puts it into a page"],
+];
 /**
  * The line below the tools. Whoever has one thing selected needs no words for that, unless they have begun to pull something.
  * And without a keyboard, nobody has Shift.
  */
 export function hintsOf(surface: Surface): readonly Hint[] {
-  const { act, tools, isAdding, several, selected, pane, sheets, sentences } = surface;
+  const { act, tools, isAdding, library } = surface;
   if (!tools.isSelecting) {
     return tools.now.hints;
   }
   if (act || tools.now !== tools.chosen) {
     return act ? (act.hints ?? []) : tools.now.hints;
   }
-  const hasShift = pane.wide >= WIDE && matchMedia("(pointer: fine)").matches;
-  if (isAdding || !hasShift) {
-    return isAdding ? TAPS : [];
+  if (isAdding) {
+    return TAPS;
   }
+  const look = library?.hovered;
+  return look ? LOOK.slice(0, canBring(surface, look) ? 2 : 1) : withShift(surface);
+}
+function withShift({
+  tools,
+  several,
+  selected,
+  pane,
+  sheets,
+  sentences,
+}: Surface): readonly Hint[] {
+  const hasShift = pane.wide >= WIDE && matchMedia("(pointer: fine)").matches;
   const isEmpty = sheets.all.length + sentences.all.length === 0;
-  return several.length > 0 ? MORE : selected === undefined && !isEmpty ? tools.now.hints : [];
+  if (!hasShift || (several.length === 0 && (selected !== undefined || isEmpty))) {
+    return [];
+  }
+  return several.length > 0 ? MORE : tools.now.hints;
 }

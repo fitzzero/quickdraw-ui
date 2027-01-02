@@ -255,7 +255,8 @@ export class Board {
     const { text } = await this.kept();
     return text.split("\n").filter((line) => line.includes(" -> "));
   }
-  private async see(at: string): Promise<Rect | undefined> {
+  /** Where one sees a box right now, if one does. */
+  async see(at: string): Promise<Rect | undefined> {
     const rect = await this.frame.evaluate(
       (path) => (window as unknown as Lab).board.where(path),
       at,

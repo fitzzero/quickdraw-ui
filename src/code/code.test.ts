@@ -14,10 +14,13 @@ import { join, resolve as resolvePath } from "node:path";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { expect, it } from "vitest";
+import { entryAt } from "#bones/address";
 import { resolve } from "#bones/resolve";
+import { statesWithin } from "#bones/shown-as";
 import { TAKES } from "#bones/takes";
 import {
   type Arrow,
+  asOf,
   type Box,
   entries,
   equal,
@@ -143,6 +146,18 @@ const DOES = [
   "two  spaces",
 ] as const;
 
+/** The drawing without the states that a part doesn't know. A compiler would refuse those. */
+function known(tree: Tree): Tree {
+  const go = (list: readonly Box[]): readonly Box[] =>
+    list.map((box) => {
+      const { as: _as, ...others } = box;
+      const part = entryAt(tree, box.same ?? "")?.box;
+      const states = part && statesWithin(tree, part);
+      const own = asOf(box).every((state) => states?.has(state)) ? box : others;
+      return own.inside ? { ...own, inside: go(own.inside) } : own;
+    });
+  return { ...tree, boxes: go(tree.boxes) };
+}
 function makeGenerator(seed: number): () => Tree {
   const next = mulberry(seed);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
@@ -156,6 +171,14 @@ function makeGenerator(seed: number): () => Tree {
     ...(chance(0.6) && { lines: randomLines() }),
     ...(chance(0.5) && { takes: pick(TAKES) }),
   });
+  const randomChoice = (out: Record<string, unknown>): void => {
+    if (chance(0.25)) {
+      out["several"] = true;
+    }
+    if (!out["row"] && chance(0.25)) {
+      out["takes"] = "search";
+    }
+  };
   const randomFacts = (depth: number): Omit<Box, "name"> => {
     const out: Record<string, unknown> = {};
     if (chance(0.6)) {
@@ -180,6 +203,8 @@ function makeGenerator(seed: number): () => Tree {
     }
     if (out["kind"] === "field") {
       Object.assign(out, randomTyping());
+    } else if (out["kind"] === "choice") {
+      randomChoice(out);
     }
     if (chance(0.15)) {
       out["at"] = pick(PLACES);
@@ -222,6 +247,12 @@ function makeGenerator(seed: number): () => Tree {
       list.map((box) => {
         const path = before + box.name;
         const others = paths.filter((one) => one !== path && !one.startsWith(`${path}.`));
+        const again = (): Pick<Box, "same" | "as"> => {
+          const same = pick(others);
+          const states = [...statesWithin(raw, entryAt(raw, same)?.box ?? { name: same })];
+          const as = states.length > 0 && chance(0.7) && [...new Set([pick(states), pick(states)])];
+          return { same, ...(as && { as }) };
+        };
         const near = (): NonNullable<Box["near"]> =>
           Array.from({ length: upTo(2) }, () => ({
             side: pick(SIDES),
@@ -234,7 +265,7 @@ function makeGenerator(seed: number): () => Tree {
             : {
                 ...(chance(0.1) ? { over: pick(others) } : {}),
                 ...(chance(0.1) ? { near: near() } : {}),
-                ...(!box.kind && !box.inside && chance(0.35) ? { same: pick(others) } : {}),
+                ...(!box.kind && !box.inside && chance(0.35) ? again() : {}),
               };
         const isFor = box.kind === "text" && fields.length > 0 && chance(0.7);
         const text = isFor
@@ -256,7 +287,7 @@ function makeGenerator(seed: number): () => Tree {
   return (): Tree => {
     while (true) {
       const candidate = addPointers({ boxes: randomBoxes(0, upTo(3)), arrows: [] });
-      const { tree } = resolve(resolve(candidate).tree);
+      const { tree } = resolve(known(resolve(resolve(candidate).tree).tree));
       if (tree.boxes.length > 0) {
         return tree;
       }
@@ -382,7 +413,11 @@ it("writes files that compile and need no more than the formatter", { timeout: 3
     // As in an app, which gets to the package by its name, and to nothing in there that hasn't got one.
     mkdirSync(join(dir, "node_modules/@fitzzero"), { recursive: true });
     symlinkSync(resolvePath("."), join(dir, "node_modules/@fitzzero/quickdraw-ui"), "dir");
-    const trees = Array.from({ length: 40 }, () => nextTree());
+    const all = Array.from({ length: 400 }, () => nextTree());
+    // Few of them show a part always in one state.
+    const always = all.filter((tree) => entries(tree).some(({ box }) => box.as !== undefined));
+    const trees = [...all.slice(0, 40), ...always.slice(0, 12)];
+    expect(trees).toHaveLength(52);
     const paths = trees.map((tree, index) => {
       const path = join(dir, `d${index}.ts`);
       writeFileSync(path, writeCode(tree));
@@ -492,8 +527,8 @@ const badCases: readonly BadCase[] = [
   ],
   [
     "wrong values in brackets",
-    `export default drawing({\n  A: row.high("56"),\n  B: box.wide(),\n  C: box.turned(30),\n  D: box.at("midle"),\n});`,
-    [2, 3, 4, 5],
+    `export default drawing({\n  A: row.high("56"),\n  B: box.wide(),\n  C: box.turned(30),\n  D: box.at("midle"),\n  E: same("A").as(5),\n});`,
+    [2, 3, 4, 5, 6],
     /can't take/,
   ],
   [
@@ -527,6 +562,20 @@ it.each(badCases)("reports %s with its exact line", (_, code, expectedLines, mat
   expect(wrong.map(({ line }) => line)).toEqual(expectedLines);
   expect(wrong.some(({ what }) => match.test(what))).toBe(true);
   expect(resolve(tree).wrong).toEqual([]);
+});
+
+it("keeps a state that nobody has drawn yet, and says so with its line", () => {
+  const { tree, wrong } = readCode(
+    ts,
+    `export default drawing({\n  Home: screen({\n    Side: same("Side").as("signed of"),\n  }),\n  Side: row({ Go: button.onlyIn("signed out") }),\n});`,
+  );
+  expect(wrong).toEqual([
+    {
+      ...{ line: 3, isHint: true },
+      what: 'nothing in "Side" is only in "signed of". Did you mean "signed out"?',
+    },
+  ]);
+  expect(tree.boxes[0]?.inside).toEqual([{ name: "Side", same: "Side", as: "signed of" }]);
 });
 
 it("keeps reading valid siblings when another box in the file is broken", () => {
@@ -607,4 +656,52 @@ it("keeps typescript out of the runtime code of src/code", () => {
       expect(line.startsWith("import type ")).toBe(true);
     }
   }
+});
+
+it("reads and writes a slider, and leaves out words that nobody would see on it", () => {
+  const tree = drawWords.drawing({
+    Sound: drawWords.screen({
+      "Loud label": drawWords.text("Loudness").for("Loud"),
+      Loud: drawWords.slider.wide(200),
+      Dead: drawWords.slider.disabled,
+    }),
+  });
+  const code = writeCode(tree);
+  expect(code).toMatch(/import \{[^}]*\bslider\b/);
+  expect(code).toContain("Loud: slider.wide(200)");
+  expect(code).toContain("Dead: slider.disabled");
+  const read = readCode(ts, code);
+  expect(read.wrong).toEqual([]);
+  expect(equal(read.tree, tree)).toBe(true);
+  const [first, ...others] = readCode(
+    ts,
+    code.replace("slider.wide(200)", 'slider("Loudness").wide(200)'),
+  ).wrong;
+  expect(first?.what).toContain("a slider shows no words");
+  expect(others).toEqual([]);
+});
+
+it("reads and writes open choices with example options and ticks byte for byte", () => {
+  const tree = drawWords.drawing({
+    Booking: drawWords.screen({
+      Size: drawWords.choice("Small", "Medium", "Large").row,
+      Extras: drawWords.choice("Breakfast", "Parking").column.several,
+      Tags: drawWords.choice.several,
+      Who: drawWords.choice("A name").takes("search"),
+      Guests: drawWords.choice("Names", "Ada", "Ben").takes("search").several,
+      Packed: drawWords.tick("Packed").on,
+      Locked: drawWords.tick.disabled,
+    }),
+  });
+  const code = writeCode(tree);
+  expect(code).toContain('Size: choice("Small", "Medium", "Large").row');
+  expect(code).toContain('Extras: choice("Breakfast", "Parking").column.several');
+  expect(code).toContain("Tags: choice.several");
+  expect(code).toContain('Who: choice("A name").takes("search")');
+  expect(code).toContain('Guests: choice("Names", "Ada", "Ben").takes("search").several');
+  expect(code).toContain('Packed: tick("Packed").on');
+  const read = readCode(ts, code);
+  expect(read.wrong).toEqual([]);
+  expect(equal(read.tree, tree)).toBe(true);
+  expect(writeCode(read.tree)).toBe(code);
 });

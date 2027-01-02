@@ -44,9 +44,18 @@ for (const [what, asked] of [
   ["300 random screens with words that stand out", "screens=300&menus=60&tables=0&marks"],
   ["the same in letters twice as large", "screens=300&menus=30&tables=0&letters=2&marks"],
   ["150 random tables with words that stand out", "screens=0&menus=0&tables=150&marks"],
-  // A label is another element than other texts, and what is wrong with a field comes and goes by itself.
-  ["300 random screens with labels and mistakes", "screens=300&menus=30&tables=0&fields"],
+  // A label is another element than other texts, and what is wrong with a field comes and goes by itself. In the last two, a color takes
+  // the rest where there is no more room than it needs. A browser gives it a height of its own, so there one sees that.
+  [
+    "300 random screens with labels and mistakes, and two more",
+    "screens=300&also=1052,1742&menus=30&tables=0&fields",
+  ],
   ["150 random tables with labels and mistakes", "screens=0&menus=0&tables=150&fields"],
+  ["300 random screens with rows that wrap", "screens=300&menus=30&tables=0&wraps"],
+  [
+    "200 random screens with rows that wrap in letters twice as large",
+    "screens=200&menus=20&tables=0&letters=2&wraps",
+  ],
 ] as const) {
   test(`both lay out ${what} the same way`, async ({ page, browserName }) => {
     await page.goto(`/same/index.html?${asked}`);
@@ -154,4 +163,85 @@ test("a list that goes on beyond the window has no round corner at the edge of i
   expect(above).not.toBe(paper);
   expect(last).toBe(above);
   await expectSame(page, info, photos);
+});
+
+test("a list that another list cuts off has no round corner at the cut", async ({ page }, info) => {
+  const twoDeep = `Home: screen, 390 x 260
+  Strip: row, scrolls
+    One: column, 300 wide, scrolls
+      Dark: button "On", on, 600 high
+    Two: column, 300 wide, scrolls
+      Dark: button "On", on, 600 high
+`;
+  await openText(page, twoDeep, [390, 260]);
+  const [cut, top, bottom] = await page.locator(".qd .v").evaluateAll(async (lists) => {
+    const columns = lists.slice(1);
+    await Promise.all(
+      columns.map(
+        (list) =>
+          new Promise<void>((then) => {
+            list.addEventListener("scroll", () => then(), { once: true });
+            list.scrollTop = 40;
+          }),
+      ),
+    );
+    const strip = (lists[0] as HTMLElement).getBoundingClientRect();
+    const two = (columns[1] as HTMLElement).getBoundingClientRect();
+    return [
+      Math.floor(strip.left + (lists[0] as HTMLElement).clientWidth),
+      Math.ceil(two.top),
+      Math.floor(two.top + (columns[1] as HTMLElement).clientHeight),
+    ] as const;
+  });
+  expect(cut).toBe(378);
+  const photos = await photosOf(page);
+  const [topCorner, bottomCorner, middle, paper] = await colorsAt(page, photos.engine, [
+    [cut - 2, top + 2],
+    [cut - 2, bottom - 2],
+    [cut - 2, Math.round((top + bottom) / 2)],
+    [388, 5],
+  ]);
+  expect(middle).not.toBe(paper);
+  expect(topCorner).toBe(middle);
+  expect(bottomCorner).toBe(middle);
+  await expectSame(page, info, photos);
+
+  // Three nested scrolling lists: the outermost still cuts off the innermost straight across.
+  const threeDeep = `Home: screen, 390 x 260
+  Outer: row, scrolls
+    One: column, 260 wide, scrolls
+      Dark: button "On", on, 600 high
+    Middle: row, 300 wide, scrolls
+      Inner: column, 300 wide, scrolls
+        Dark: button "On", on, 600 high
+`;
+  await openText(page, threeDeep, [390, 260]);
+  const [outerCut, innerTop, innerBottom] = await page
+    .locator(".qd .v")
+    .evaluateAll(async (lists) => {
+      const inner = lists.at(-1) as HTMLElement;
+      await new Promise<void>((then) => {
+        inner.addEventListener("scroll", () => then(), { once: true });
+        inner.scrollTop = 40;
+      });
+      const outer = lists[0] as HTMLElement;
+      const outerRect = outer.getBoundingClientRect();
+      const innerRect = inner.getBoundingClientRect();
+      return [
+        Math.floor(outerRect.left + outer.clientWidth),
+        Math.ceil(innerRect.top),
+        Math.floor(innerRect.top + inner.clientHeight),
+      ] as const;
+    });
+  const nestedPhotos = await photosOf(page);
+  const [nTop, nBottom, nMid, nPaper] = await colorsAt(page, nestedPhotos.engine, [
+    [outerCut - 2, innerTop + 2],
+    [outerCut - 2, innerBottom - 2],
+    [outerCut - 2, Math.round((innerTop + innerBottom) / 2)],
+    [388, 5],
+  ]);
+  expect(nMid).not.toBe(nPaper);
+  expect(nTop).toBe(nMid);
+  expect(nBottom).toBe(nMid);
+  await expectSame(page, info, nestedPhotos);
 });

@@ -13,14 +13,17 @@ import {
   row,
   screen,
   text,
+  tick,
 } from "#draw/index";
 import { newPart, take } from "#engine/given";
+import { openChoiceSample } from "#engine/options";
 import { prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 import { inDark, withoutNames } from "#skin/skin";
 import { contrast } from "#twin/contrast";
 import { colors, hands } from "#twin/colors";
 import { sizes } from "#twin/css";
+import { Trial } from "#twin/trial";
 import { pageHtml } from "#twin/html";
 import { write } from "#twin/write";
 
@@ -219,4 +222,151 @@ it("grows with the letters that somebody has set, before any code comes", () => 
   // Its words, and the sign beside them.
   expect(head).toMatch(/\.b2>\.in,\.b2>\.e\{font-size:1em;line-height:round\(/);
   expect(head).toMatch(/\.b2\{height:max\(50px,/);
+});
+
+it("writes native radio and checkbox groups for open choices and ticks, without <label for> on the group", () => {
+  const Form = drawing({
+    Form: screen({
+      "Size label": text("Shirt size").for("Size"),
+      Size: choice("Small", "Medium").row,
+      "Size mistake": text("Pick one").for("Size").onlyIn("wrong"),
+      Extras: choice("Bag", "Tag").several,
+      "Terms label": text("Rules").for("Terms"),
+      Terms: tick("I agree"),
+    }),
+  });
+  const { body } = write(
+    fill(Form, "Form", {
+      Size: {
+        value: "m",
+        options: [
+          { id: "s", says: "Small" },
+          { id: "m", says: "Medium" },
+        ],
+        onChoose: go,
+        wrong: true,
+      },
+      Extras: { value: ["Tag"], options: ["Bag", "Tag"], onChoose: go },
+      Terms: { on: true, onToggle: go },
+    }),
+    skin,
+  );
+  // The group label has an id for aria-labelledby, and no `for` attribute that would target Option 1.
+  expect(body).toMatch(
+    /<label class="b\d+" id="([^"]+)">Shirt size<\/label>.*aria-labelledby="\1"/,
+  );
+  expect(body).toContain('role="radiogroup"');
+  expect(body).toContain('aria-invalid="true"');
+  expect(body).toMatch(
+    /<label class="b\d+"><span class="in">Medium<\/span><input class="e" type="radio" name="[^"]+" aria-invalid="true" checked><\/label>/,
+  );
+  expect(body).toContain('role="group" aria-label="Extras"');
+  expect(body).toMatch(
+    /<label class="b\d+"><span class="in">Tag<\/span><input class="e" type="checkbox" checked><\/label>/,
+  );
+  // A tick's external label still uses `<label for>` to toggle its checkbox.
+  expect(body).toMatch(/<label class="b\d+" id="[^"]+" for="([^"]+)">Rules<\/label>.*id="\1"/);
+});
+
+it("treats several words on a closed choice as example options, not as its hint or aria-label", () => {
+  const Closed = drawing({
+    Closed: screen({
+      Size: choice("Small", "Medium", "Large"),
+      "Fit label": text("Shirt fit").for("Choice 2"),
+      "Choice 2": choice("Slim", "Wide"),
+    }),
+  });
+  const { body } = write(
+    fill(Closed, "Closed", {
+      Size: { value: null, options: ["Small", "Medium", "Large"], onChoose: go },
+      "Choice 2": { value: null, options: ["Slim", "Wide"], onChoose: go },
+    }),
+    skin,
+  );
+  // Unlabelled `Size` uses its box name for both aria-label and empty placeholder, never "Small".
+  expect(body).toContain(
+    ` aria-label="Size">${hint("Size")}<option value="1">Small</option><option value="2">Medium</option><option value="3">Large</option>`,
+  );
+  // Labelled `Choice 2` has an empty placeholder instead of repeating "Slim".
+  expect(body).toContain(
+    `>${hint("")}<option value="1">Slim</option><option value="2">Wide</option>`,
+  );
+});
+
+it("writes combobox inputs, removable chips, listbox options, and high-contrast rules for search choices", () => {
+  const Invite = drawing({
+    Invite: screen({
+      "Who label": text("Who comes along?").for("Who"),
+      Who: choice("A name").takes("search"),
+      Guests: choice("Names").takes("search").several,
+    }),
+  });
+  const { body, head } = write(
+    fill(Invite, "Invite", {
+      Who: openChoiceSample({
+        value: "ada",
+        options: [
+          { id: "ada", says: "Ada" },
+          { id: "ben", says: "Ben" },
+        ],
+        onChoose: go,
+      }),
+      Guests: {
+        value: ["ada", "cleo"],
+        options: [
+          { id: "ada", says: "Ada" },
+          { id: "cleo", says: "Cleo" },
+        ],
+        onChoose: go,
+        wrong: true,
+      },
+    }),
+    skin,
+  );
+  expect(body).not.toContain('type="search"');
+  expect(body).toMatch(
+    /<label class="b\d+" id="[^"]+" for="([^"]+)">Who comes along\?<\/label>.*<input class="in" type="text" size="1" autocomplete="off" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="true" aria-controls="([^"]+)" aria-activedescendant="\2-0" placeholder="A name" id="\1" value="Ada">/,
+  );
+  expect(body).toContain('role="listbox" tabindex="-1" aria-label="Who comes along?"');
+  expect(body).toContain('role="option" aria-selected="true"');
+  expect(body).toContain('role="option" aria-selected="false"');
+  expect(body).toContain(
+    '<span class="c" data-chip="0"><span class="cs">Ada</span><button type="button" class="cx" tabindex="-1" aria-label="Remove Ada">✕</button></span>',
+  );
+  expect(body).toContain('aria-label="Remove Cleo"');
+  expect(head).toContain(".qd span.c{background:Canvas!important;outline:1px solid CanvasText");
+  expect(head).toContain(".qd [role=option][aria-selected=true]");
+});
+
+it("keeps search preview state independent from wrong state in Trial", () => {
+  const Invite = drawing({
+    Invite: screen({
+      "Who label": text("Who comes along?").for("Who"),
+      Who: choice("A name").takes("search"),
+      "Who mistake": text("Pick somebody").for("Who").onlyIn("wrong"),
+    }),
+  });
+  const trial = new Trial({
+    tree: Invite,
+    page: "Invite",
+    onChange: go,
+    onSay: go,
+  });
+  const whoLooks = () => trial.looks.filter(({ name }) => name === "Who");
+  expect(whoLooks()).toHaveLength(2);
+  const openLook = () => whoLooks()[0]?.all.find(({ says }) => says === "open");
+  const wrongLook = () => whoLooks()[1]?.all.find(({ says }) => says === "wrong");
+
+  openLook()?.choose();
+  wrongLook()?.choose();
+  expect([openLook()?.isOn, wrongLook()?.isOn]).toEqual([true, true]);
+  const bothValues = (trial.filled().values as { Who: { wrong?: boolean } }).Who;
+  expect(bothValues.wrong).toBe(true);
+  expect(write(trial.filled(), skin).body).toContain('aria-expanded="true"');
+  expect(write(trial.filled(), skin).body).toContain('aria-invalid="true"');
+
+  openLook()?.choose();
+  expect([openLook()?.isOn, wrongLook()?.isOn]).toEqual([false, true]);
+  expect(write(trial.filled(), skin).body).toContain('aria-expanded="false"');
+  expect(write(trial.filled(), skin).body).toContain('aria-invalid="true"');
 });

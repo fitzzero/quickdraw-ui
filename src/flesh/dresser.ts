@@ -1,13 +1,14 @@
 // Draws the boxes of a page with flesh, and knows which of them the mouse is on. A box glides from one state to the
 // next, and it can turn around on its way. There's no clock in here: the player says what time it is.
 import { isFilled } from "#bones/tree";
-import type { Dresser, Spot, Switch } from "#engine/flesh";
+import type { Dresser, Slide, Spot, Switch } from "#engine/flesh";
 import { isOff, isOn, isWrong, type Part } from "#engine/given";
 import { type Cell, isScroller } from "#engine/page";
 import type { Rect, Shapes } from "#engine/shape";
 import {
   canGlide,
   canSee,
+  flatOf,
   GROUND,
   groundOf,
   mix,
@@ -15,10 +16,11 @@ import {
   numbersOf,
   LINE,
   put,
+  ROUND,
   THICK,
 } from "#flesh/numbers";
 import { mixColor } from "#skin/mix";
-import { type Color, type Paper, type Settled, SWITCH } from "#skin/skin";
+import { type Color, type Paper, RADIO, type Settled, SWITCH, TICK } from "#skin/skin";
 
 /** A box and the state that it goes to, or has reached. */
 interface Glide {
@@ -30,6 +32,7 @@ interface Glide {
 }
 /** Quick at first, and slower towards the end. In CSS it's `cubic-bezier(1/3, 2/3, 2/3, 1)`. */
 const ease = (part: number): number => (part >= 1 ? 1 : part * (2 - part));
+const canBeWrong = ({ rows, holds, box }: Cell): boolean => !rows && !holds && isFilled(box.kind);
 
 export class Tailor implements Dresser {
   private readonly ground: Numbers | undefined;
@@ -64,7 +67,7 @@ export class Tailor implements Dresser {
       ...[this.held, held].filter((one) => one !== undefined),
     ];
     const states = (): readonly (Settled | undefined)[] =>
-      spots.map(({ part, at }) => this.stateOf(part, part.list.cells[at] as Cell));
+      spots.map(({ part, at }) => this.stateOf(part, seenIn(part.list.cells[at] as Cell)));
     const before = states();
     [this.hovered, this.held] = [hovered, held];
     const after = states();
@@ -110,6 +113,63 @@ export class Tailor implements Dresser {
     this.knob(cell, knob, to, all, shapes);
     return ink;
   }
+  sign(part: Part, cell: Cell, outer: Rect, shapes: Shapes): Color {
+    const { at, look, place, sign } = cell;
+    const to = this.stateOf(part, cell);
+    if (!to) {
+      return look.ink;
+    }
+    const round = sign === "radio" ? RADIO.size / 2 : TICK.round;
+    const made = { ...look, line: 1, round };
+    const [all, ink] = this.glide(part, { ...cell, look: made }, to);
+    const { line, wrong, states } = look;
+    const thin = (one: number): number =>
+      line + ((one - 1) * (wrong.line - line)) / (wrong.line - 1);
+    const flat = all.map((one, k) => (k === LINE ? thin(one) : k === THICK ? 0 : one));
+    if (this.isWhole || canSee(flat)) {
+      put(shapes, outer, place, flat);
+    }
+    const given = part.given[at];
+    if (isOn(cell, given)) {
+      const mark = flatOf(
+        isOff(cell, given)
+          ? (states?.off.edge ?? look.off.edge)
+          : (states?.on.edge ?? look.on.edge),
+      );
+      if (sign === "radio") {
+        const inset = (RADIO.size - RADIO.dot) / 2;
+        const dot = { x: outer.x + inset, y: outer.y + inset, wide: RADIO.dot, high: RADIO.dot };
+        shapes.box(dot, { place, fill: mark, round: RADIO.dot / 2 });
+      } else {
+        shapes.box(outer, { place, fill: 0, edge: mark, line: 2, isCheck: true });
+      }
+    }
+    return ink;
+  }
+  /** Its line glides from one state to the next, and its knob comes toward the hand and goes back as that of a switch does. */
+  slider(part: Part, cell: Cell, { line, bar, knob }: Slide, shapes: Shapes): void {
+    const own = seenIn(cell);
+    const { look, place } = own;
+    const to = this.stateOf(part, own);
+    if (!to || !look.states) {
+      return;
+    }
+    const { on, off, wrong } = look.states;
+    const [all] = this.glide(part, own, to);
+    const round = line.high / 2;
+    put(
+      shapes,
+      ...([line, place] as const),
+      all.map((one, k) => (k === ROUND ? round : k === THICK ? 0 : one)),
+    );
+    if (bar && knob) {
+      const edge = flatOf(to.edge);
+      const fill = to === off ? edge : flatOf(on.fill);
+      shapes.box(bar, { place, fill, round: bar.high / 2 });
+      const ink = to === off || to === wrong ? edge : flatOf(on.edge);
+      this.knob(own, knob, to, dyed(all, ink), shapes);
+    }
+  }
   edge(part: Part, cell: Cell, rect: Rect, shapes: Shapes): void {
     const { look, place } = cell;
     const state = this.stateOf(part, cell);
@@ -150,7 +210,7 @@ export class Tailor implements Dresser {
     }
     // Whatever somebody has chosen stays like that, also under the mouse. And so does what is wrong.
     const isTurned = isOn(cell, part.given[at]);
-    if (isFilled(cell.box.kind) && isWrong(part.given[at])) {
+    if (canBeWrong(cell) && isWrong(part.given[at])) {
       return isTurned ? states.wrongOn : states.wrong;
     }
     if (isTurned) {
@@ -195,9 +255,14 @@ export class Tailor implements Dresser {
     return ms === 0 ? 1 : Math.min(1, Math.max(0, (this.time - start) / ms));
   }
 }
+/** The box of a slider shows nothing itself. So this is one with the look of what one sees in there. */
+const seenIn = (cell: Cell): Cell => (cell.slide ? { ...cell, look: cell.slide } : cell);
 /** The middle color of an edge. */
 const VIA = 4;
-const withoutEdge = (all: Numbers): Numbers => all.map((one, k) => (k > 2 && k < 6 ? 0 : one));
+/** With another color for its edge. */
+const dyed = (all: Numbers, edge: Color): Numbers =>
+  all.map((one, k) => (k > 2 && k < 6 ? edge : one));
+const withoutEdge = (all: Numbers): Numbers => dyed(all, 0);
 /** Only its shadow and its light. */
 const onlyAround = (all: Numbers): Numbers => all.map((one, k) => (k < 6 ? 0 : one));
 /** Only its edge: no fill, no shadow, no light and no side. */

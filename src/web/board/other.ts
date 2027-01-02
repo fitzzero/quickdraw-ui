@@ -7,9 +7,9 @@ import type { Hand, Who } from "#board/wire";
 import type { Color } from "#skin/skin";
 import { css } from "#twin/color";
 import { nameAgain } from "#web/board/mark-picked";
-import type { Over } from "#web/board/over";
+import type { PenFor } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
-import { cornerSeen, seenRect } from "#web/board/where-seen";
+import { cornerSeen, pointSeen, seenRect } from "#web/board/where-seen";
 
 /** After so long without a word, nobody knows any more where somebody points. In milliseconds. */
 export const QUIET = 30_000;
@@ -53,10 +53,13 @@ export class Other {
   }
   /** Somebody has given a box another name, or moved it. */
   follow(to: Follow): void {
-    const { box } = this.hand;
-    if (box !== undefined) {
-      this.hand = { ...this.hand, box: to(box) };
-    }
+    const { box, on } = this.hand;
+    this.hand = {
+      ...this.hand,
+      ...(box !== undefined && { box: to(box) }),
+      // "" is the board itself, and that has no name.
+      ...(on && { on: to(on) }),
+    };
   }
   /** Why one can't change this box right now. */
   whyHeld(path: string): string | undefined {
@@ -82,6 +85,11 @@ export class Other {
     const { shownBox } = this;
     return shownBox === undefined ? undefined : seenRect(this.surface, shownBox);
   }
+  /** Where one sees that they point. When one watches an agent draw, its hand says nothing about that. */
+  private get point(): Point | undefined {
+    const { at, hand, pen, surface } = this;
+    return at && pointSeen(surface, at, pen ? undefined : hand.on);
+  }
   /** Where one sees the corner of what they have selected. */
   private get corner(): Point | undefined {
     const { shownBox } = this;
@@ -89,7 +97,7 @@ export class Other {
   }
   /** Brings the names to where they belong in the window, stepping aside when another name already stands there. */
   place(color: Color, tags: Rect[] = []): void {
-    const { by, hand, at, surface, tag } = this;
+    const { by, hand, at, tag } = this;
     // An agent that waits points at nothing.
     const isResting = by.isAgent && (hand.does === "waits" || hand.does === "thinks");
     const isFresh = !isResting && performance.now() - this.when < QUIET;
@@ -101,20 +109,24 @@ export class Other {
     if (words && words.textContent !== says) {
       words.textContent = says;
     }
-    put(this.pointer, at && isPointing ? surface.seen(at) : undefined, color);
+    put(this.pointer, isPointing ? this.point : undefined, color);
     const corner = isNamed ? this.corner : undefined;
     put(tag, corner && freeTag(tag, corner, tags), color);
   }
   /** Paints what they have selected, and what they are pulling. */
-  mark(over: Over, color: Color): void {
+  mark(penFor: PenFor, color: Color): void {
     const { rect, draft, hand, shownBox, surface } = this;
-    if (rect) {
+    if (rect && shownBox !== undefined) {
+      const over = penFor(shownBox);
       // Around one's own ring, in case both have selected the same box.
       over.box(rect, { edge: color, line: 2, out: 6, round: 8 * over.view.zoom + 6 });
-      nameAgain(over, surface, shownBox ?? "");
+      nameAgain(penFor, surface, shownBox);
     }
+    const [x = 0, y = 0, wide = 0, high = 0] = draft ?? [];
+    // Whoever draws a new box in a page has none yet.
+    const page = draft && surface.sheetAt([x + wide / 2, y + high / 2])?.name;
+    const over = penFor(shownBox ?? page);
     if (draft) {
-      const [x, y, wide, high] = draft;
       const look = { edge: color, fill: (color & 0xffffff00) | 0x1a, line: 1.5, round: 6 };
       over.box({ x, y, wide, high }, look);
     }

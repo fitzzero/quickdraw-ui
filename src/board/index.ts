@@ -26,6 +26,8 @@ export type { Moved, Spot } from "#board/stroke";
 export { isNewer, type Newer, NewerBoard } from "#board/stored";
 export { TalkRoom } from "#board/talk-room";
 export { type Step, stepsOf } from "#board/walk";
+export { writeSteps } from "#board/walk-lines";
+export { WALK_PAGE } from "#board/walk-page";
 export {
   type Alone,
   alone,

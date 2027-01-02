@@ -37,6 +37,8 @@ export function onDesk(now: Now, acts: Acts): Filled {
   return fill(Lab, "Lab", {
     ...{ ...list, ...headOf(now) },
     Nav: is,
+    Main: now.asks === "" ? null : "asks",
+    "Asks for": now.asks || undefined,
     Head: [
       ...(now.look ? ["alone" as const] : []),
       ...(pages === undefined ? [] : ["a part" as const]),
@@ -50,9 +52,14 @@ export function onDesk(now: Now, acts: Acts): Filled {
 export function onPhone(now: Now, acts: Acts): Filled {
   const pages = shownOn(now);
   const turn = turner(now, acts);
+  const states = [
+    ...(now.look ? ["alone" as const] : []),
+    ...(now.asks === "" ? [] : ["asks" as const]),
+  ];
   return fill(Lab, "Lab phone", {
     ...headOf(now),
-    is: now.look ? "alone" : null,
+    is: states,
+    "Asks for": now.asks || undefined,
     Open: { says: "All parts and pages", onPress: turn("pieces") },
     More: { says: "How one looks at it", onPress: turn("choices") },
     Nav: now.open === "pieces" ? { ...listOf(now, acts), onClose: turn("pieces") } : null,

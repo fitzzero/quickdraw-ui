@@ -1,13 +1,19 @@
 // From page to page without loading: there, back and forward. Whatever a browser would do by itself has to be right here as well.
 import type { Setter } from "#engine/screen";
 import { inSite, type Values, type Way, wayOf, wordsIn } from "#web/pages/address";
-import type { On } from "#web/pages/around";
-import { codeFor, codeOf, type Entry, load, type Wish } from "#web/pages/code";
+import type { Around, On } from "#web/pages/around";
+import { codeFor, codeOf, type Entry, leaves, load, type Wish } from "#web/pages/code";
+import {
+  keepInStorage,
+  type KeepsMap,
+  keptFromStorage,
+  keyFor,
+  storageNow,
+} from "#web/pages/device";
 import type { Coming } from "#web/pages/kept";
 import { type Find, handsIn, pressesIn, toStart } from "#web/pages/links";
-import type { How } from "#web/pages/stage";
-import { type Options, type Turns, turnsIn } from "#web/pages/turns";
-import { safely } from "#web/pages/visit";
+import { type How, type Options, type Turns, turnsIn } from "#web/pages/turns";
+import { type Loose, safely } from "#web/pages/visit";
 import type { Playing } from "#web/start";
 
 export interface Going {
@@ -31,94 +37,140 @@ const listener =
   };
 /** Whoever waits longer than this for the next page wonders. */
 const LATE = 1000;
-interface Arrivals {
-  /** Shows the page of this address as soon as its code is there. Only the last address counts. */
-  readonly arrive: (href: string, coming?: Coming) => Promise<void>;
-  /** They stay on the page that is there. */
-  readonly stay: () => void;
-  /** Loads for real wherever somebody is, or goes from now on. */
-  readonly reload: () => void;
-  /** Whether somebody has gone anywhere yet. */
-  readonly hasBegun: () => boolean;
-  readonly end: () => void;
-}
-function arrivals(find: Find, lost: Way<Entry>, { around, hasBegun, open }: Turns): Arrivals {
+type Arrivals = readonly [
+  arrive: (href: string, coming?: Coming) => Promise<void>,
+  stay: () => void,
+  reload: () => void,
+  hasBegun: () => boolean,
+  end: () => void,
+];
+const isThenable = (value: unknown): value is Promise<unknown> =>
+  typeof value === "object" && value !== null && "then" in value;
+function arrivals(find: Find, lost: Way<Entry>, turns: Turns): Arrivals {
+  const { around, entries, hasBegun, prepare, open } = turns;
   let turn = 0;
-  /** The address that somebody is on the way to. */
   let onWay: readonly [href: string, coming?: Coming] | undefined;
-  /** Nothing that this tab has of the app counts any more. */
   let isOld = false;
-  const wishFor = (href: string, coming: Coming = "is there"): Wish => {
+  const wishFor = (address: URL, coming: Coming = "is there"): Wish => {
     const own = ++turn;
-    onWay = [href, coming];
+    onWay = [address.href, coming];
     around.wait();
-    const { pathname, search } = new URL(href);
     const isWanted = (): boolean => own === turn;
     const waits = (is: boolean): void => {
       if (isWanted()) {
         onWay = is ? onWay : undefined;
-        around.wait(is ? inSite(pathname) + search : undefined);
+        around.wait(is ? inSite(address.pathname) + address.search : undefined);
       }
     };
-    return { href, coming, isWanted, waits };
+    return { href: address.href, coming, isWanted, waits };
   };
-  const arrive: Arrivals["arrive"] = async (href, coming) => {
-    const wish = wishFor(href, coming);
+  const arrive: Arrivals[0] = async (href, coming) => {
+    const address = new URL(href);
+    const wish = wishFor(address, coming);
     const late = setTimeout(wish.waits, LATE, true);
     try {
-      const address = new URL(href);
+      if (isOld) {
+        await load(wish);
+        return;
+      }
       const next = find(address) ?? lost;
-      const code = isOld ? load(wish) : codeOf(next.entry);
+      const isFirst = !hasBegun();
+      const code = codeOf(next.entry);
       // Without a promise in between, the next page is there before a press is over.
-      const page = "then" in code ? await codeFor(wish, code, !hasBegun()) : code;
+      const page: Loose | undefined = "then" in code ? await codeFor(wish, code, isFirst) : code;
       if (page && wish.isWanted()) {
-        onWay = undefined;
-        open(next, page, address, wish.coming);
+        const skin = prepare(next, page, address);
+        const ready = isThenable(skin)
+          ? await codeFor(
+              wish,
+              skin.then(() => page),
+              isFirst,
+            )
+          : page;
+        if (ready && wish.isWanted()) {
+          onWay = undefined;
+          open(next, ready, address, wish.coming);
+        }
       }
     } catch (error) {
-      // The page before is still there, and nobody waits for this one any more.
       wish.waits(false);
+      if (wish.isWanted() && hasBegun()) {
+        entries.restore();
+      }
       throw error;
     } finally {
       clearTimeout(late);
     }
   };
-  /** Whoever is on the way to another page gets that one. */
   const anew = (): void => void arrive(...(onWay ?? [location.href]));
-  return {
+  return [
     arrive,
-    stay: () => {
-      wishFor(location.href).waits(false);
+    () => {
+      wishFor(new URL(location.href)).waits(false);
       if (isOld) {
         anew();
       }
     },
-    reload: () => {
+    () => {
       isOld = true;
       anew();
     },
-    hasBegun: () => turn > 0,
-    end: () => {
+    () => turn > 0,
+    () => {
       turn += 1;
     },
-  };
+  ];
+}
+
+export interface Device {
+  readonly scope: string;
+  readonly initial: Values;
+}
+
+function listenStorage(on: On, keeps: KeepsMap | undefined, device: Device, around: Around): void {
+  if (!keeps) {
+    return;
+  }
+  const names = Object.entries(keeps).flatMap(([name, allowed]) => (allowed ? [name] : []));
+  const keys = new Set(names.map((name) => keyFor(device.scope, name)));
+  on(window, "storage", (raw) => {
+    const { key, storageArea } = raw as StorageEvent;
+    if ((storageArea && storageArea !== storageNow()) || (key !== null && !keys.has(key))) {
+      return;
+    }
+    const [kept, now] = [keptFromStorage(keeps, device.scope), around.now()];
+    const diff: Record<string, unknown> = {};
+    for (const name of names) {
+      const next = name in kept ? kept[name] : device.initial[name];
+      if (!Object.is(now[name], next)) {
+        diff[name] = next;
+      }
+    }
+    if (Object.keys(diff).length > 0) {
+      around.share(() => diff);
+    }
+  });
 }
 
 export function goIn(
   ways: readonly Way<Entry>[],
   options: Options,
   shared: Values,
+  device: Device,
   root: HTMLElement,
   how: How,
 ): Going {
   const over = new AbortController();
   const on = listener(over.signal);
   const find: Find = (address) => ways.find((way) => wordsIn(way, address));
-  const turns = turnsIn(root, options, shared, how, on);
+  const turns = turnsIn(root, options, shared, device.initial, how, on);
   const { around, entries, stage } = turns;
-  const arriving = arrivals(find, wayOf("", options.nowhere), turns);
-  const { arrive } = arriving;
+  const [arrive, stay, reload, hasBegun, end] = arrivals(find, wayOf("", options.nowhere), turns);
   let stop: ReturnType<NonNullable<Options["follow"]>>;
+  const share: Setter<Values> = (change) => {
+    around.share(change);
+    keepInStorage(options.keeps, device.scope, device.initial, around.now());
+  };
   const go = (address: string, coming: Coming, link: Element | null = null): void => {
     const { href, pathname } = new URL(address, location.href);
     const isHere = pathname === location.pathname;
@@ -128,47 +180,40 @@ export function goIn(
     }
   };
 
+  listenStorage(on, options.keeps, device, around);
   on(window, "popstate", () => {
     if (entries.isBack()) {
-      // Somebody else had an entry above ours, or one is back before the other page has come.
-      arriving.stay();
+      stay();
+      entries.changed();
     } else if (entries.isOurs() || find(location)) {
       void arrive(location.href);
     } else {
-      // Another app has made this entry, before somebody changed over to this one.
       location.reload();
     }
   });
-  // For a reload, only the first of these comes early enough. Safari on a phone doesn't know that one, and may say nothing after the last.
   on(window, "beforeunload pagehide", entries.leave);
+  on(window, "beforeunload", leaves);
   on(document, "visibilitychange", () => document.hidden && entries.leave());
-  // A browser can bring all of this back as it was, and by then nobody waits for the page that they have been to.
   on(window, "pagehide", () => around.wait());
   on(root, "scroll focusin", entries.soon);
-  // The code of a page can be there by the time that somebody presses.
   handsIn(root, on, find, ({ entry }) => void codeOf(entry));
   return {
     begin: () => {
       const { first } = stage;
-      // The player hears of a press before this does. Afterwards, there can be another page.
       void first.then(() =>
         pressesIn(root, on, find, (link) => go(link.href, "goes", link), entries.write),
       );
-      stop = safely(() => options.follow?.(around.share));
-      // That can have sent somebody elsewhere, such as to a sign-in. Then nobody asks for the page of the address. And whoever is sent
-      // elsewhere right after this sees that page first.
-      return arriving.hasBegun()
-        ? first
-        : Promise.race([first, arrive(location.href).then(() => first)]);
+      stop = safely(() => options.follow?.(share));
+      return hasBegun() ? first : Promise.race([first, arrive(location.href).then(() => first)]);
     },
-    share: around.share,
+    share,
     go,
     wear: stage.wear,
     back: entries.back,
-    reload: arriving.reload,
+    reload,
     close: () => {
       over.abort();
-      arriving.end();
+      end();
       safely(() => stop?.());
       turns.close();
     },

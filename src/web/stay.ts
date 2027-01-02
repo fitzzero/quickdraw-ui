@@ -1,7 +1,15 @@
 // What stays of an open page when its drawing is another one: the element of each box that is still there. So whoever
 // types, scrolls or holds down a button in that moment goes on with it, and nobody has to put anything back.
-import type { Cells, Page } from "#engine/page";
-import { focusedIn, focusFirst, isField, moveBefore } from "#web/focus";
+import type { Cell, Cells, Page } from "#engine/page";
+import {
+  focusedIn,
+  focusFirst,
+  isField,
+  isRange,
+  moveBefore,
+  setCursor,
+  unheard,
+} from "#web/focus";
 import { Sight } from "#web/still";
 import { Twin } from "#web/twin";
 import { OURS } from "#web/words";
@@ -25,7 +33,7 @@ export function stay(twin: Twin, page: Page, values: unknown, to: Follow): (now:
       namesOf(page, (path) => path),
     ),
   ];
-  match(before, after, () => goOnIn(focused, before, after));
+  match(before, after, focused, () => goOnIn(focused, before, after));
   return (now) => {
     sight.hold();
     if (focused && focusedIn(root) !== focused && root.contains(focused)) {
@@ -47,29 +55,72 @@ function goOnIn(focused: Element | null, before: Keys, after: Keys): void {
   if (key !== undefined && field && field.tagName !== focused.tagName) {
     const { selectionStart, selectionEnd } = focused;
     focusFirst([field]);
-    field.setSelectionRange(selectionStart, selectionEnd);
+    setCursor(field, selectionStart, selectionEnd);
   }
 }
 
+const pathIn = (cells: readonly Cell[], home: string, at: number): string => {
+  const { within = -1, box } = cells[at] ?? {};
+  return within < 0 || !box ? home : `${pathIn(cells, home, within)}.${box.name}`;
+};
+
 /** The boxes of a page by the class of their elements, each with its address there. */
-function namesOf(page: Page, to: Follow): ReadonlyMap<string, string> {
+export function namesOf(page: Page, to: Follow): ReadonlyMap<string, string> {
   const names = new Map<string, string>();
-  const walk = ({ cells }: Cells, home: string): void => {
-    const pathOf = (at: number): string => {
-      const { within = -1, box } = cells[at] ?? {};
-      return within < 0 || !box ? home : `${pathOf(within)}.${box.name}`;
+  const walk = ({ cells }: Cells, home: string, isMapped = false): void => {
+    const rawPathOf = (at: number): string => pathIn(cells, home, at);
+    const mappedPathOf = (at: number): string => {
+      if (isMapped) {
+        return rawPathOf(at);
+      }
+      const cell = cells[at];
+      if (!cell) {
+        return to(home);
+      }
+      if (cell.isOptions) {
+        return `${optionsOwnerPath(cells, cell, to, home)}.${cell.box.name}`;
+      }
+      const { within = -1, box } = cell;
+      return within >= 0 && cells[within]?.isOptions
+        ? `${mappedPathOf(within)}.${box.name}`
+        : to(rawPathOf(at));
     };
-    for (const { id, at, rows } of cells) {
-      const path = pathOf(at);
+    for (const cell of cells) {
+      const { id, at, rows } = cell;
+      const mapped = mappedPathOf(at);
       // A list has the address of the box that it has many of.
-      names.set(`b${id}`, rows ? `${to(path)} many` : to(path));
+      names.set(`b${id}`, rows ? `${mapped} many` : mapped);
       if (rows) {
-        walk(rows, path);
+        const inOptions = isMapped || (cell.within >= 0 && cells[cell.within]?.isOptions === true);
+        walk(rows, inOptions ? mapped : rawPathOf(at), inOptions);
       }
     }
   };
   walk(page, page.screen);
   return names;
+}
+function optionsOwnerPath(
+  cells: readonly Cell[],
+  cell: Cell,
+  to: Follow,
+  fallback: string,
+): string {
+  if (cell.choiceAt !== undefined) {
+    return to(pathIn(cells, fallback, cell.choiceAt));
+  }
+  if (!cell.rowChoice) {
+    return to(fallback);
+  }
+  let raw = pathIn(cells, fallback, cell.rowChoice[0]);
+  let current: Cell | undefined = cells[cell.rowChoice[0]];
+  for (const step of cell.rowChoice.slice(1)) {
+    const rows: Cells | undefined = current?.rows;
+    if (rows) {
+      raw = pathIn(rows.cells, raw, step);
+      current = rows.cells[step];
+    }
+  }
+  return to(raw);
 }
 /** What stands in an element, but for the words that stand out in a text. Those belong to the words around them. */
 const kidsOf = (element: Element): readonly Element[] =>
@@ -104,7 +155,7 @@ function keysOf(main: Element, names: ReadonlyMap<string, string>): Keys {
  * Makes the first page the second one, out of as many of its own elements as possible. `onSwap` comes while those that go
  * are still there, beside the new ones.
  */
-function match(before: Keys, after: Keys, onSwap: () => void): void {
+function match(before: Keys, after: Keys, focused: Element | null, onSwap: () => void): void {
   const known = new Map([...before].map(([element, key]) => [key, element]));
   const ownOf = (made: Element): Element => {
     const own = known.get(after.get(made) ?? "");
@@ -117,7 +168,9 @@ function match(before: Keys, after: Keys, onSwap: () => void): void {
     used.add(own);
     if (own !== made) {
       const { innerHTML } = made;
-      dress(own, made);
+      if (!isInHand(own)) {
+        dress(own, made, focused);
+      }
       words.push(() => say(own, kids.length === 0 ? innerHTML : null));
     }
     put(
@@ -148,12 +201,34 @@ function match(before: Keys, after: Keys, onSwap: () => void): void {
     write();
   }
 }
-/** Whether one can become the other. Which title is the main one, the next twin says in `aria-level`. */
+/**
+ * Whether one can become the other. Which title is the main one, the next twin says in `aria-level`. But where a field comes in the place of
+ * a slider, nobody holds a knob any more, and its number would be the words in there.
+ */
 const isAlike = (own: Element, made: Element): boolean =>
-  own.tagName === made.tagName || (own.matches(TITLE) && made.matches(TITLE));
+  (own.tagName === made.tagName && isRange(own) === isRange(made)) ||
+  (own.matches(TITLE) && made.matches(TITLE));
 const TITLE = "h1,h2";
-/** Gives an element all that the other one says about itself. */
-function dress(own: Element, made: Element): void {
+/** What one sees of a slider lies right behind its element. As long as somebody pulls that one, the knob stays where their hand has it. */
+const isInHand = (one: Element): boolean =>
+  one.matches(".t") && unheard.has(one.previousElementSibling as Element);
+function isFocusedOpenCombobox(own: Element, made: Element, focused: Element | null): boolean {
+  return (
+    own === focused &&
+    own.getAttribute("role") === "combobox" &&
+    own.getAttribute("aria-expanded") === "true" &&
+    made.getAttribute("role") === "combobox" &&
+    !made.hasAttribute("disabled") &&
+    made.getAttribute("aria-disabled") !== "true"
+  );
+}
+/**
+ * Gives an element all that the other one says about itself. The number of a slider stays in its element, whatever the attributes say, and
+ * in a row nobody writes it again after this.
+ */
+function dress(own: Element, made: Element, focused: Element | null): void {
+  const keepOpen = isFocusedOpenCombobox(own, made, focused);
+  const prevActive = keepOpen ? own.getAttribute("aria-activedescendant") : null;
   for (const { name } of [...own.attributes]) {
     if (!made.hasAttribute(name)) {
       own.removeAttribute(name);
@@ -163,6 +238,15 @@ function dress(own: Element, made: Element): void {
     if (own.getAttribute(name) !== value) {
       own.setAttribute(name, value);
     }
+  }
+  if (keepOpen) {
+    own.setAttribute("aria-expanded", "true");
+    if (prevActive && !made.hasAttribute("aria-activedescendant")) {
+      own.setAttribute("aria-activedescendant", prevActive);
+    }
+  }
+  if (isRange(own) && !unheard.has(own)) {
+    own.value = (made as HTMLInputElement).value;
   }
 }
 /** Its words as HTML, or none where it holds other boxes. What stands in a field is no part of the drawing. */

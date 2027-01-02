@@ -10,6 +10,7 @@ import {
   type Box,
   entries,
   entriesOf,
+  hasOwnSize,
   isForPages,
   isPart,
   type Kind,
@@ -33,7 +34,8 @@ export interface Could {
   readonly isOff: boolean;
 }
 const ON_SCREEN: readonly Kind[] = [
-  ...(["title", "text", "button", "field", "choice", "toggle", "link", "picture"] as const),
+  ...(["title", "text", "button", "field", "choice", "toggle", "tick", "slider"] as const),
+  ...(["link", "picture"] as const),
 ];
 
 /** What a box could be where it is: something on a screen, a part of a back end, or a page. */
@@ -56,9 +58,9 @@ const isShown = (tree: Tree, part: Box): boolean =>
   isForPages(part) &&
   (entries(tree).some(({ box }) => box.same === part.name) ||
     entriesOf(part).some(({ box: { kind } }) => ON_SCREEN.some((one) => one === kind)));
-/** With others in it, a box can't say anything itself. */
+/** With others in it, a box can't say anything itself. And in a slider, nothing can stand. */
 const canBe = ({ inside }: Box, kind: Kind | undefined): boolean =>
-  inside === undefined || !speaks(kind);
+  inside === undefined || !hasOwnSize(kind);
 
 /** The changes, or none when it's that already, or can't be. Without a kind, it's a plain box again. */
 export function become(tree: Tree, path: string, kind: Kind | undefined): readonly Change[] {
@@ -66,9 +68,10 @@ export function become(tree: Tree, path: string, kind: Kind | undefined): readon
   if (!box || box.kind === kind || !canBe(box, kind) || (kind === "screen" && parent)) {
     return [];
   }
-  const said = speaks(kind)
-    ? { words: wordsOf(box), ...asHighAsWords(box, parent?.box) }
-    : { words: undefined, ...(parent ? staysInRow(box, kind, parent.box) : sizeOfPage(box, kind)) };
+  const said = {
+    words: speaks(kind) ? wordsOf(box) : undefined,
+    ...roomOf(box, kind, parent?.box),
+  };
   const after = withFacts(box, { ...said, kind });
   const news = ["kind", ...Object.keys(said)].filter(
     (fact) => box[fact as keyof Box] !== after[fact as keyof Box],
@@ -82,6 +85,13 @@ export function become(tree: Tree, path: string, kind: Kind | undefined): readon
     ...(name === box.name ? [] : [{ do: "rename", box: path, name } as const]),
   ];
 }
+/** What becomes of its size and its place. */
+const roomOf = (box: Box, kind: Kind | undefined, home: Box | undefined): Changed =>
+  hasOwnSize(kind)
+    ? asHighAsItself(box, home)
+    : home
+      ? staysInRow(box, kind, home)
+      : sizeOfPage(box, kind);
 /** How something is that somebody can use: on, or disabled. Each of them is there or not. */
 export type State = "on" | "disabled";
 export interface CouldBe {
@@ -112,8 +122,8 @@ export function turn(box: Box, path: string, state: State): Change {
 const wordsOf = (box: Box): string | undefined =>
   box.words?.trim() ? box.words : isGiven(box) ? undefined : box.name;
 
-/** What is in the way when a box is only as high as its words. */
-function asHighAsWords({ at, high, over, kind }: Box, home: Box | undefined): Changed {
+/** What is in the way when a box is only as high as its words, or as a knob. */
+function asHighAsItself({ at, high, over, kind }: Box, home: Box | undefined): Changed {
   const plain = { high: undefined, row: undefined, scrolls: undefined };
   if (!home?.row && over === undefined) {
     // In a column, the rest is a height.

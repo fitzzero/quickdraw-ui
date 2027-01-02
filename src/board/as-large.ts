@@ -1,7 +1,7 @@
 // How large a box can get that somebody pulls: as large as one beside it, as all of its room, half of that or a third, or as
 // large as a finger needs it. Any other size is one in small steps.
 import { columnOf, edgesOf } from "#board/columns";
-import { hasNoEnd, homeAt } from "#board/home";
+import { hasNoEnd, type Home, homeAt, linesOfKids } from "#board/home";
 import { briefly, type Guide, sizeGuide } from "#board/in-line";
 import { cellAt, isOnlyWords, type Laid, numberOf, pathOf } from "#board/lay";
 import type { Reading } from "#board/reading";
@@ -42,9 +42,11 @@ export function sizesFor(laid: Laid, path: string, way: Way): readonly Large[] {
   // Two halves have room beside each other, and so do three thirds.
   const { inner, gap } = homeAt(laid, up, way);
   const part = (count: number): number => Math.floor((inner.wide - gap * (count - 1)) / count);
+  const lineGoal = way === 0 && kid ? lineRestFor(home, kid, all) : undefined;
   return [
     ...(all === undefined ? [] : [{ at: all, key: ALL }]),
-    ...likeOf(laid, at, way),
+    ...(lineGoal ? [lineGoal] : []),
+    ...likeOf(laid, at, way, home),
     { at: FINGER, key: "finger" },
     ...(hasEnd && way === 0
       ? [
@@ -54,16 +56,45 @@ export function sizesFor(laid: Laid, path: string, way: Way): readonly Large[] {
       : []),
   ];
 }
+function lineRestFor(
+  home: Home,
+  kid: Home["kids"][number],
+  all: number | undefined,
+): Large | undefined {
+  if (!home.cell.wraps || home.isEndless) {
+    return undefined;
+  }
+  const line = linesOfKids(home.kids).find((one) => one.kids.includes(kid));
+  const others = (line?.kids ?? []).filter((one) => one !== kid);
+  if (others.length === 0 || others.some(({ box }) => box.rest)) {
+    return undefined;
+  }
+  const left = Math.floor(
+    home.inner.wide - others.reduce((sum, one) => sum + size(one.rect, 0) + home.gap, 0),
+  );
+  return left >= FINGER && (all === undefined || left < all - 1)
+    ? { at: left, key: "line", says: "· line" }
+    : undefined;
+}
 /** As large as another box there, the nearest one first. In a table, that's as wide as another column. */
-function likeOf(laid: Laid, at: number, way: Way): readonly Large[] {
+function likeOf(laid: Laid, at: number, way: Way, home: Home): readonly Large[] {
   const { page } = laid;
   const [own, { up }] = [edgesOf(laid, at), cellAt(page, at)];
   const isRest = (cell: Cell): boolean =>
     cell.column ? columnOf(laid, cell)?.says === "rest" : cell.box.rest === true;
+  const line =
+    home.cell.wraps && way === 0
+      ? linesOfKids(home.kids).find((one) => one.kids.some(({ cell }) => cell.at === at))
+      : undefined;
+  const sameLine = (cell: Cell): boolean =>
+    line ? line.kids.some((kid) => kid.cell.at === cell.at) : cell.up === up;
   return (
     besideOf(laid, at)
       // What takes the rest beside it gets smaller as this one gets larger.
-      .filter((cell) => !(cell.up === up && cellAt(page, up).along === way && isRest(cell)))
+      .filter(
+        (cell) =>
+          !(cell.up === up && cellAt(page, up).along === way && sameLine(cell) && isRest(cell)),
+      )
       .map((cell) => ({ cell, rect: edgesOf(laid, cell.at) }))
       .sort((one, two) => distance(one.rect, own) - distance(two.rect, own))
       .map(({ cell, rect }) => {

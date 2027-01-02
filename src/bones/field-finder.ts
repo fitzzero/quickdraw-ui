@@ -1,9 +1,9 @@
-// Which field, which choice or which switch a text is for, and why it can't be for one: `Email label: text "E-mail address", for
-// Email`.
+// Which field, which choice, which slider or which switch a text is for, and why it can't be for one: `Email label: text
+// "E-mail address", for Email`.
 import { entryAt, fits, isIn, outerOf, seek, short } from "#bones/address";
 import { canHaveLabel } from "#bones/fields";
 import { onPage } from "#bones/on-page";
-import type { Box, Entry, Tree } from "#bones/tree";
+import { type Box, type Entry, topOf, type Tree } from "#bones/tree";
 
 /** A box, and each part that it repeats. While somebody reads a drawing, that can still lead nowhere, or to itself. */
 function partsOf(tree: Tree, box: Box): readonly Box[] {
@@ -27,14 +27,6 @@ function rowOf(tree: Tree, entry: Entry): Entry | undefined {
   }
   return one;
 }
-/** The page that a box stands on, or that it is. */
-function topOf(entry: Entry): Entry {
-  let top = entry;
-  while (top.parent) {
-    top = top.parent;
-  }
-  return top;
-}
 
 /** So many of them are named at most. */
 const FEW = 6;
@@ -57,9 +49,9 @@ export class FieldFinder {
   }
 
   /**
-   * The field, the choice or the switch that a text is for by this address. A whole one means the box there. Any other one means the
-   * nearest that is called so, because on two pages there can be a field with the same name. Nothing else can be meant, so nobody has to say which
-   * of them it is. Nothing comes back when there is none, and a sentence when two are equally near.
+   * The field, the choice, the slider or the switch that a text is for by this address. A whole one means the box there. Any other one
+   * means the nearest that is called so, because on two pages there can be a field with the same name. Nothing else can be meant, so
+   * nobody has to say which of them it is. Nothing comes back when there is none, and a sentence when two are equally near.
    */
   find(address: string, from: Entry): Entry | string | undefined {
     const exact = entryAt(this.tree, address);
@@ -117,7 +109,7 @@ export class FieldFinder {
     return tries.find((address) => isIt(this.find(address, from))) ?? path;
   }
 
-  /** Which fields, choices and switches there are on the page of a text, for whoever has named none of them. */
+  /** Which fields, choices, sliders and switches there are on the page of a text, for whoever has named none of them. */
   beside(from: Entry): string {
     const { box: page } = topOf(from);
     const known = this.known.get(page) ?? this.listed(page);
@@ -129,15 +121,15 @@ export class FieldFinder {
     const names = all.slice(0, FEW).map(({ path }) => short(this.tree, path));
     const more = all.length > FEW ? ` and ${all.length - FEW} more` : "";
     return names.length === 0
-      ? "There's no field, no choice and no switch on this page"
-      : `The fields, choices and switches on this page: ${names.join(", ")}${more}`;
+      ? "There's no field, no choice, no slider and no switch on this page"
+      : `The fields, choices, sliders and switches on this page: ${names.join(", ")}${more}`;
   }
 
   /** Why a text can't be for this box, if it can't. */
   whyNot(from: Entry, other: Entry): string | undefined {
     const { tree } = this;
     if (!canBeMeant(tree, other.box)) {
-      return `"${other.box.name}" is no field, no choice and no switch. ${this.beside(from)}`;
+      return `"${other.box.name}" is no field, no choice, no slider and no switch. ${this.beside(from)}`;
     }
     const isOne = !isIn(other.path, topOf(from).path) || rowOf(tree, from) === rowOf(tree, other);
     return isOne

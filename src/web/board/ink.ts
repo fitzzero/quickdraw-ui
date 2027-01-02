@@ -1,12 +1,21 @@
 // The pen of a board. Lines end where the board's own ruler ends them, because there is no HTML. From afar,
 // the board painter turns small lines into gray bars, and then nothing.
-import { canWrap, labelOf, type Lettering, linesOn, ROOM, slabFor } from "#board/labels";
-import type { BoardRuler, Line } from "#board/letters";
-import { type Part, rectOf } from "#engine/given";
-import { type Cell, isChoice, isEntry } from "#engine/page";
-import type { Pen } from "#engine/part";
+import {
+  type BoardRuler,
+  canWrap,
+  labelOf,
+  type Lettering,
+  type Line,
+  linesOn,
+  ROOM,
+  slabFor,
+} from "#board/labels";
+import type { Part } from "#engine/given";
+import { type Cell, isEntry } from "#engine/page";
+import { type Pen, putSwatch, signAt } from "#engine/part";
 import type { Rect, Shapes } from "#engine/shape";
-import { type Color, SIGN, type Skin } from "#skin/skin";
+import { putSlide, slideIn } from "#engine/slider";
+import { type Color, signFor, type Skin } from "#skin/skin";
 import { hasSides, type Light, putLight, putLitSign, putSides } from "#web/board/sides";
 import { inContext } from "#web/context";
 import type { Letters } from "#web/letters/letters";
@@ -35,6 +44,8 @@ export class Ink implements Pen {
   isHeld = false;
   /** It says neither the names of boxes nor their states. */
   isQuiet = false;
+  /** It leaves out what stands at the edges. A box that shows nothing but its name still does that. */
+  isWalk = false;
   private readonly ruler: BoardRuler;
   readonly store: Letters;
   readonly skin: Skin;
@@ -76,50 +87,63 @@ export class Ink implements Pen {
   isDotted({ box }: Cell): boolean {
     return box.same !== undefined;
   }
+  private goalFor(part: Part): Part {
+    return this.goal?.list === part.list ? this.goal : part;
+  }
   write(part: Part, cell: Cell, ink: Color, shapes: Shapes): void {
+    if (cell.slide) {
+      // A drawing says no number. So its knob stands in the middle.
+      putSlide(part, cell, slideIn(part, cell, 0.5), shapes);
+      return;
+    }
     const { at, look, box, place, rolls = place } = cell;
     const { kind } = box;
     const words = part.words[at] ?? "";
-    const isList = isChoice(cell);
-    if (isList) {
-      this.putSign(part, cell, ink, shapes);
+    const hasSign = look.tail > 0;
+    if (hasSign) {
+      this.end(part, cell, ink, shapes);
     }
     if (words === "" || kind === "picture" || kind === "model") {
       return;
     }
     const { padX, tail, words: letters } = look;
     const whole: Line = { from: 0, to: words.length, wide: (part.w[at] ?? 0) - padX * 2 - tail };
-    const lines = canWrap(cell) ? this.ruler.linesOf(this.goal ?? part, at) : [whole];
+    const lines = canWrap(cell) ? this.ruler.linesOf(this.goalFor(part), at) : [whole];
     // A field shows what it asks for, and so does a choice. When nobody can use it, that's as gray as everything else.
     const color = isEntry(cell) && ink === look.ink ? this.skin.paper.hint : ink;
     for (const [k, { x, y }] of linesOn(part, cell, lines).entries()) {
       const { from, to } = lines[k] ?? whole;
       const said = inContext(words, from, to, false);
       // They never run into the sign.
-      const spot = { x, y, place: rolls, ...(isList && { room: whole.wide }) };
+      const spot = { x, y, place: rolls, ...(hasSign && { room: whole.wide }) };
       this.store.put({ words: said, letters, ink: color }, spot, shapes);
     }
   }
-  /** What a choice has at its end, as on a page that runs. */
-  private putSign(part: Part, { at, look, place }: Cell, ink: Color, shapes: Shapes): void {
-    const { padX, words: letters } = look;
-    const { x, y, wide, high } = rectOf(part, at);
-    const middle = x + wide - padX - SIGN.wide / 2;
-    const left = middle - this.store.wideOf(SIGN.says, letters) / 2;
-    const spot = { x: left, y: y + (high - letters.line) / 2, place };
-    this.store.put({ words: SIGN.says, letters, ink }, spot, shapes);
+  /** As on a page that runs: at the end, one sees that a press opens something. */
+  private end(part: Part, cell: Cell, ink: Color, shapes: Shapes): void {
+    if (cell.picks === "color") {
+      putSwatch(part, cell, { ink, chosen: 0 }, shapes);
+      return;
+    }
+    const { look, picks } = cell;
+    const says = signFor(picks);
+    const spot = signAt(part, cell, this.store.wideOf(says, look.words));
+    this.store.put({ words: says, letters: look.words, ink }, spot, shapes);
   }
   slab(part: Part, cell: Cell): Rect {
-    return slabFor(part, cell, this.ruler, this.goal);
+    return slabFor(part, cell, this.ruler, this.goalFor(part));
+  }
+  rows(part: Part, cell: Cell): readonly Part[] {
+    return this.ruler.rows(this.goalFor(part), cell.at) as readonly Part[];
   }
   /** Whatever stands at the edge of a box: its name, and its states or the sign of a part that is used again. */
   name(part: Part, cell: Cell, shapes: Shapes): void {
-    if (this.isQuiet) {
+    const { place, named } = cell;
+    if (this.isQuiet || (this.isWalk && named !== "middle")) {
       return;
     }
     const lettering = { ...this.lettering, isHeld: this.isHeld };
     const label = labelOf(part, cell, lettering);
-    const { place, named } = cell;
     const { isLabel } = shapes;
     if (label) {
       const { words, letters, rect } = label;
@@ -132,7 +156,9 @@ export class Ink implements Pen {
       this.store.put(line, { x: x + ROOM, y, place }, shapes);
       shapes.isLabel = isLabel;
     }
-    putSides(part, cell, shapes, { ...this, lettering });
+    if (!this.isWalk) {
+      putSides(part, cell, shapes, { ...this, lettering });
+    }
   }
   light(part: Part, cell: Cell, light: Light, shapes: Shapes): void {
     putLight(part, cell, shapes, light, this);
@@ -141,6 +167,6 @@ export class Ink implements Pen {
     putLitSign(part, cell, shapes, this);
   }
   hasMore(part: Part, cell: Cell): boolean {
-    return !this.isQuiet && hasSides(part, cell);
+    return !this.isQuiet && !this.isWalk && hasSides(part, cell);
   }
 }

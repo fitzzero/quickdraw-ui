@@ -8,7 +8,8 @@ import { FRONT, TURNS } from "#board/turn";
 import { ALL, type Moment, momentAt, type Step, stepsOf } from "#board/walk";
 import type { Beside } from "#board/wire";
 import type { Change } from "#bones/act";
-import { writtenIn } from "#bones/address";
+import { arrowName } from "#bones/address";
+import { writtenIn } from "#bones/shown-as";
 import { entries } from "#bones/tree";
 import type { Surface } from "#web/board/surface";
 import { clock, newWindow, type Places, type Walked, walkOn, WHEEL } from "#web/board/walk-fixture";
@@ -161,6 +162,8 @@ function wrongIn(walked: Walked): readonly string[] {
     "another tool": (tools.now.does === "walk") !== walk.isOn,
     "other states": moment !== undefined && !isAlike([...moment.states], [...surface.states]),
     "out of sight": moment !== undefined && isOutOfSight(walked, moment),
+    "no whole ring": moment?.marks !== undefined && walk.ring < 1,
+    "half an arrow": copy.shown.arrows.some((one) => walk.drawnOf(arrowName(one)) < 1),
     "it goes on without a reason": pass() > 0,
   };
   const wrong = Object.entries(has).flatMap(([what, isWrong]) => (isWrong ? [what] : []));

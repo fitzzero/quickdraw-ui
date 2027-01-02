@@ -168,7 +168,7 @@ export class Picture implements Scene {
     // A row that has just come can have made a column wider.
     if (this.isLaidOut && !twin.fields.tables?.hasMoved()) {
       // Something may have been scrolled, and an open menu goes along with its button.
-      layOutStanding(twin.part, own.ruler);
+      layOutStanding(twin.part, own.ruler, now.seen);
     } else {
       this.layOut(now);
     }
@@ -372,8 +372,8 @@ export class Picture implements Scene {
     if (!list?.isLong) {
       return list ? this.gliding.inOrder(list, list.rows) : [];
     }
-    const { seen, pitch, cells } = list;
-    const near = list.around(this.isWhole ? seen.length : Math.ceil(cells.reach / pitch));
+    const { seen, pitch, across, cells } = list;
+    const near = list.around(this.isWhole ? seen.length : Math.ceil(cells.reach / pitch) * across);
     const rows = this.gliding.inOrder(list, near);
     for (const row of rows) {
       // One that is gone still looks as it did.

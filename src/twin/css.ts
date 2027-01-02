@@ -6,26 +6,30 @@
 // it's as big as what is inside. In a row, a button and its like stand in the middle instead, which
 // `sits` says already. A size, `rest` or a place says otherwise. The browser follows it
 // here, and the engine follows the same rule by itself.
-import { looksLikeField } from "#bones/tree";
+import { isInput, isOpenChoice } from "#bones/tree";
 import { letteringOf } from "#engine/face";
-import { choiceKit, tableKit } from "#engine/kits";
+import { choiceKit, sliderKit, tableKit } from "#engine/kits";
 import { highWith } from "#engine/lines";
 import {
   type Cell,
   type Cells,
+  hasCheck,
   isBlock,
   isChoice,
   isFace,
   isHanging,
   isHollow,
   isRolling,
+  isRowList,
   isScroller,
+  isSlider,
   type Page,
   scrollWay,
 } from "#engine/page";
-import { type Letters, type Skin, SWITCH } from "#skin/skin";
+import { type Letters, RADIO, type Sign, type Skin, SWITCH, TICK } from "#skin/skin";
 import { standRules } from "#twin/beside";
-import { longRow, placeIn } from "#twin/room";
+import { ownRules, PICKED } from "#twin/picked";
+import { gridFlow, isFlatRowList, longRow, placeIn } from "#twin/room";
 import { HIGH, SHOWS } from "#twin/shown";
 
 const px = (size: number): string => `${size}px`;
@@ -56,9 +60,15 @@ export function* cellsOf(
 
 /** Whether code can give a picture to one of its boxes. */
 export const hasFaces = (page: Page): boolean => [...cellsOf(page)].some(([cell]) => isFace(cell));
+const hasChecks = (page: Page): boolean => [...cellsOf(page)].some(([cell]) => hasCheck(cell));
+/** Whether somebody can choose a day, a time or a color on it. */
+export const hasPicked = (page: Page): boolean => [...cellsOf(page)].some(([{ picks }]) => picks);
 /** What only a choice needs in a style sheet, for a page that has one. */
 export const choicesOf = (page: Page): ReturnType<typeof choiceKit>["twin"] =>
   [...cellsOf(page)].some(([cell]) => isChoice(cell)) ? choiceKit().twin : undefined;
+/** And what only a slider does. */
+export const slidersOf = (page: Page): ReturnType<typeof sliderKit>["twin"] =>
+  [...cellsOf(page)].some(([cell]) => isSlider(cell)) ? sliderKit().twin : undefined;
 
 export const sheetOf = (all: readonly (string | undefined)[]): string =>
   all.filter(Boolean).join("\n");
@@ -66,17 +76,28 @@ export const sheetOf = (all: readonly (string | undefined)[]): string =>
 export const sizes = (page: Page): string =>
   sheetOf([
     ...BASE,
+    ...(hasChecks(page) ? CHECKS : []),
     ...namesOf(page.skin),
     ...(hasFaces(page) ? FACES : []),
     ...(choicesOf(page)?.RULES ?? []),
+    ...(slidersOf(page)?.RULES ?? []),
+    ...(hasPicked(page) ? PICKED : []),
     ...[...cellsOf(page)].map(
       ([cell, around, list]) =>
-        sizesOf(cell, around) +
+        sizesOf(cell, around, list) +
         (tableKit().sheet?.rulesOf(list, cell) ?? "") +
         (cell.stands ? standRules(`.b${cell.id}`, list, cell) : "") +
         nameRule(`.b${cell.id}`, cell, page.skin),
     ),
   ]);
+
+const CHECKS = [
+  ".qd label>.in{display:block}",
+  ".qd label>.e{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:inherit;pointer-events:auto}",
+  ".qd label:has(>.e:focus-visible){outline:2px solid;outline-offset:2px}",
+  ".qd :is(.v,.w) label:has(>.e:focus-visible){outline-offset:-2px}",
+  ".qd label>.e:focus-visible{outline:none}",
+];
 
 const BASE = [
   // Its own layers: nothing on the page around it can come between them. And without `will-change`,
@@ -197,22 +218,26 @@ function nameRule(me: string, cell: Cell, { words, names }: Skin): string {
   return rule(`${me}::before`, [`margin:${px(top)} 0 0 ${px(8 - padX)}`]);
 }
 
-function sizesOf(cell: Cell, around: Cell | undefined): string {
+const isPlacedCell = (cell: Cell): boolean =>
+  !cell.stands && (cell.carries || isFace(cell) || hasCheck(cell));
+const extraSizesOf = (me: string, cell: Cell): string =>
+  (isFace(cell) ? faceRules(me, cell) : "") + (cell.sign ? signSizes(me, cell, cell.sign) : "");
+
+function sizesOf(cell: Cell, around: Cell | undefined, list: Cells): string {
   const { id, look, rows, lined } = cell;
   const me = `.b${id}`;
-  const isPlaced = cell.carries || isFace(cell);
   const place = around
-    ? [...(isPlaced ? ["position:relative"] : []), ...placeIn(cell, around)]
+    ? [...(isPlacedCell(cell) ? ["position:relative"] : []), ...placeIn(cell, around, list)]
     : ["position:absolute", "inset:0"];
   // The corners stand here and not among the colors, because the ring around the focus follows them.
   const outside = [...place, ...(look.round > 0 ? [`border-radius:${px(look.round)}`] : [])];
   if (rows) {
-    return listRules(me, cell, outside);
+    return listRules(me, cell, outside, around);
   }
   if (lined) {
     return rule(me, [...outside, ...(tableKit().sheet?.flowInRow(cell) ?? [])]);
   }
-  const inside = [...(cell.holds ? flowOf(cell) : wordsOf(cell)), ...roomOf(cell)];
+  const inside = [...(cell.holds ? flowOf(cell, list) : wordsOf(cell)), ...roomOf(cell)];
   const gaps = cell.holds && look.gap > 0 ? spacerRule(insideOf(me, cell), cell) : "";
   if (isScroller(cell)) {
     return scrollerRules(me, cell, outside, inside) + gaps;
@@ -220,7 +245,49 @@ function sizesOf(cell: Cell, around: Cell | undefined): string {
   const own = isHollow(cell)
     ? hollowRules(me, cell, outside, inside)
     : rule(me, [...outside, ...inside]);
-  return own + gaps + (isFace(cell) ? faceRules(me, cell) : "");
+  return own + gaps + extraSizesOf(me, cell);
+}
+const CHECK_SVG =
+  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'>" +
+  "<path d='M4.32 9.54L7.74 12.96L13.86 5.58' fill='none' stroke='#000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>" +
+  "</svg>";
+const CHECK_MASK = `url("data:image/svg+xml,${CHECK_SVG.replace(/[<>#]/g, encodeURIComponent)}") center/100% 100% no-repeat`;
+function signSizes(me: string, { look: { padX } }: Cell, sign: Sign): string {
+  if (sign === "radio") {
+    const inset = (RADIO.size - RADIO.dot) / 2;
+    return (
+      rule(`${me}::before`, [
+        'content:""',
+        "position:absolute",
+        `left:${px(padX)}`,
+        `top:calc(50% - ${px(RADIO.size / 2)})`,
+        `width:${px(RADIO.size)}`,
+        `height:${px(RADIO.size)}`,
+        "border-radius:50%",
+      ]) +
+      rule(`${me}::after`, [
+        'content:""',
+        "position:absolute",
+        `left:${px(padX + inset)}`,
+        `top:calc(50% - ${px(RADIO.dot / 2)})`,
+        `width:${px(RADIO.dot)}`,
+        `height:${px(RADIO.dot)}`,
+        "border-radius:50%",
+      ])
+    );
+  }
+  const box = [
+    'content:""',
+    "position:absolute",
+    `left:${px(padX)}`,
+    `top:calc(50% - ${px(TICK.size / 2)})`,
+    `width:${px(TICK.size)}`,
+    `height:${px(TICK.size)}`,
+  ];
+  return (
+    rule(`${me}::before`, [...box, `border-radius:${px(TICK.round)}`]) +
+    rule(`${me}::after`, [...box, `mask:${CHECK_MASK}`])
+  );
 }
 /**
  * The padding stands one step further in. A browser gives a box at least its padding, and several boxes that share the rest would
@@ -232,7 +299,7 @@ function hollowRules(
   outside: readonly string[],
   inside: readonly string[],
 ): string {
-  const isField = looksLikeField(cell.box.kind);
+  const isField = isInput(cell.box.kind);
   const own = [
     // Safari doesn't hear of a list that it has no width at all, and would make it as wide as its widest option.
     ...(isField ? [isChoice(cell) ? "width:1px" : "width:0"] : []),
@@ -246,6 +313,8 @@ function hollowRules(
     rule(me, [...outside, "display:flex"]),
     rule(where, [flex, "min-width:0", ...own, ...inside]),
     isChoice(cell) ? choiceKit().twin?.ownRules(me, cell) : "",
+    isSlider(cell) ? sliderKit().twin?.ownRules(me, cell) : "",
+    cell.picks ? ownRules(me, cell, fontOf(cell.look.words)) : "",
     growRules(where, cell),
     paperRules(me, cell),
   ].join("");
@@ -268,13 +337,19 @@ export const insideOf = (me: string, cell: Cell): string =>
   isScroller(cell) ? `${me}>.${viewOf(cell)}>.in` : isHollow(cell) ? `${me}>.in` : me;
 
 /** How the boxes in it follow each other. */
-const flowOf = (cell: Cell): string[] => [
-  "display:flex",
-  directionOf(cell),
-  ...(cell.look.gap > 0 ? [`gap:${px(cell.look.gap)}`] : []),
-];
-const directionOf = ({ along, wraps }: Cell): string =>
-  `flex-direction:${along === 0 ? "row" : "column"}${wraps ? ";flex-wrap:wrap" : ""}`;
+function flowOf(cell: Cell, list: Cells): readonly string[] {
+  const grid = gridFlow(cell, list);
+  if (grid) {
+    return grid;
+  }
+  return [
+    "display:flex",
+    directionOf(cell),
+    ...(cell.look.gap > 0 ? [`gap:${px(cell.look.gap)}`] : []),
+  ];
+}
+const directionOf = ({ along, wraps, box }: Cell): string =>
+  `flex-direction:${along === 0 ? "row" : "column"}${wraps ? `;flex-wrap:wrap${box.wraps ? ";align-content:flex-start" : ""}` : ""}`;
 const roomOf = ({ look: { padY, padX, lead, tail }, foot = 0 }: Cell): string[] => [
   `padding:${px(padY)} ${px(padX + tail)}${lead + tail > 0 || foot !== 0 ? ` ${px(padY + foot)} ${px(padX + lead)}` : ""}`,
 ];
@@ -353,16 +428,40 @@ function scrollerRules(
  * A list. Down, its rows are plain blocks: a browser finds out faster where those stand. On its way, one of them lies over
  * the others, but never over what comes after the list.
  */
-function listRules(me: string, cell: Cell, around: readonly string[]): string {
+function listRules(
+  me: string,
+  cell: Cell,
+  around: readonly string[],
+  parent: Cell | undefined,
+): string {
   const { look } = cell;
+  if (isFlatRowList(cell, parent)) {
+    return (
+      rule(`${me}:not(:empty),${me}>.r`, ["display:contents"]) +
+      rule(`${me}:empty`, ["display:none"]) +
+      rule(`${me}>.r>*`, ["isolation:isolate"])
+    );
+  }
   const outside = [...around, "isolation:isolate"];
+  const grid = gridFlow(cell);
+  if (grid) {
+    return gridListRules(me, cell, outside, grid);
+  }
   if (!isBlock(cell)) {
     // In a row of a table, each of its rows has a column of that.
-    const flow = cell.column
-      ? ["display:grid", "grid:minmax(0,1fr)/subgrid"]
-      : ["display:flex", directionOf(cell), `gap:${px(look.gap)}`];
+    const flow =
+      cell.column && isRowList(cell)
+        ? ["display:grid", "grid:minmax(0,1fr)/subgrid"]
+        : [
+            "display:flex",
+            directionOf(cell),
+            `gap:${px(look.gap)}`,
+            ...(isOpenChoice(cell.box) ? roomOf(cell) : []),
+          ];
+    const hidesEmpty = isRowList(cell) && cell.box.wraps === true;
     return (
-      rule(me, [...outside, ...flow]) +
+      rule(hidesEmpty ? `${me}:not(:empty)` : me, [...outside, ...flow]) +
+      (hidesEmpty ? rule(`${me}:empty`, ["display:none"]) : "") +
       rule(`${me}>.r`, ["display:contents"]) +
       // Every row is a thing of its own, as the others are by `contain`.
       rule(`${me}>.r>*`, ["isolation:isolate"]) +
@@ -384,5 +483,32 @@ function listRules(me: string, cell: Cell, around: readonly string[]): string {
     ]) +
     // Only the rows of a long list say which one they are. There, all of them are equally high.
     rule(`${me}>.r[aria-posinset]>*`, longRow(cell))
+  );
+}
+function gridListRules(
+  me: string,
+  cell: Cell,
+  outside: readonly string[],
+  grid: readonly string[],
+): string {
+  const virtual =
+    cell.pitch === undefined
+      ? ""
+      : rule(`${me}[data-cols]`, ["display:block", "position:relative"]) +
+        rule(`${me}[data-cols]>.r`, [
+          "position:absolute",
+          "display:grid",
+          "grid:1fr/minmax(0,1fr)",
+          `height:${px(cell.pitch - cell.look.gap)}`,
+          "contain:layout style",
+        ]) +
+        rule(`${me}>.r[aria-posinset]>*`, longRow(cell)) +
+        `@media print{${rule(`${me}[data-cols]`, ["display:grid!important", "height:auto!important"])}${rule(`${me}[data-cols]>.r`, ["display:contents!important"])}}`;
+  return (
+    rule(`${me}:not(:empty),${me}[data-cols]`, [...outside, ...grid]) +
+    rule(`${me}:empty:not([data-cols])`, ["display:none"]) +
+    rule(`${me}:not([data-cols])>.r`, ["display:contents"]) +
+    rule(`${me}>.r>*`, ["isolation:isolate"]) +
+    virtual
   );
 }

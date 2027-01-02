@@ -174,8 +174,7 @@ class BoardPainterEngine {
     if (!this.planner.spare(budgetMs)) {
       return false;
     }
-    const pages = this.shown.filter((_, k) => this.layers[k]?.isPage);
-    return this.prepareAside().prepare(pages, this.blocks.builder, budgetMs);
+    return this.prepareAside().prepare(this.layers, this.shown, this.blocks.builder, budgetMs);
   }
   /** Most people only look from the front. So it's made when there is nothing else to do, and then it's there at once. */
   private prepareAside(): AsidePainter {

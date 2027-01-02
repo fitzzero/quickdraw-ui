@@ -2,9 +2,9 @@
 // exact phases at rest, unhinted size steps while moving, and small base pictures during idle time).
 import { PLACE, type Places, TIE } from "#engine/places";
 import type { CompiledLine } from "#web/letters/compile";
-import { isLineVisible, type SeenChunk } from "#web/letters/gl";
+import { clipOfRow, isLineVisible, type SeenChunk } from "#web/letters/gl";
 import type { Letters } from "#web/letters/letters";
-import { type Glyph, type GlyphStore, RUNGS, rungOf } from "#web/letters/store";
+import { type Glyph, type GlyphStore, RUNGS, rungOf, SIZES, type Want } from "#web/letters/store";
 import type { Table } from "#web/letters/table";
 
 const TINY_PX = 7;
@@ -30,10 +30,15 @@ export class GlyphPlanner {
   private readonly letters: Letters;
   private readonly store: GlyphStore;
   private readonly instances: Table;
-  private readonly singleGlyph = new Uint32Array(1);
 
-  private glyphStamp = new Int32Array(4096);
-  private exactStamp = new Int32Array(16_384);
+  /** In which picture each step of each letter was asked for the last time. */
+  private stepStamp = new Int32Array(4096 * RUNGS);
+  /** What this picture has asked for already: which place it gets, and its size. */
+  private readonly asked = new Map<number, number>();
+  /** The steps that this picture has only asked for ahead of time. */
+  private readonly ahead = new Map<number, Want>();
+  /** All that this picture shows with letters, from the largest scale to the smallest. */
+  private lettered: readonly { readonly glyphs: Uint32Array; readonly scale: number }[] = [];
   private knownGlyphs = 0;
   private spareRung = -1;
   private spareAt = 0;
@@ -59,13 +64,12 @@ export class GlyphPlanner {
         this.primeAt = 0;
       }
     }
-    if (total >= this.glyphStamp.length) {
-      let size = this.glyphStamp.length;
-      while (size <= total) {
+    if (total * RUNGS > this.stepStamp.length) {
+      let size = this.stepStamp.length;
+      while (size < total * RUNGS) {
         size *= 2;
       }
-      this.glyphStamp = new Int32Array(size);
-      this.exactStamp = new Int32Array(size * 4);
+      this.stepStamp = new Int32Array(size);
     }
   }
 
@@ -78,11 +82,16 @@ export class GlyphPlanner {
     barThreshold: number,
   ): void {
     this.finer = isAside ? FINER : 1;
+    this.asked.clear();
+    this.ahead.clear();
+    const scaleOf = ({ row }: SeenChunk): number => Math.abs(data[row * PLACE + 3] ?? 1);
     // Far away, most letters are only bars, and those need no pictures.
-    const lettered = visibleChunks.filter(({ chunk, row }) => {
-      const scale = Math.abs(data[row * PLACE + 3] ?? 1);
-      return chunk.lines.length > 0 && chunk.size * scale >= barThreshold;
-    });
+    const lettered = visibleChunks.filter(
+      (seen) => seen.chunk.lines.length > 0 && seen.chunk.size * scaleOf(seen) >= barThreshold,
+    );
+    // With more sizes than a letter has places, the smallest go without.
+    lettered.sort((one, other) => scaleOf(other) - scaleOf(one));
+    this.lettered = lettered.map((seen) => ({ glyphs: seen.chunk.glyphs, scale: scaleOf(seen) }));
     for (const seen of lettered) {
       if (!movingNow) {
         this.queueChunkExact(seen, data, wide, high, barThreshold);
@@ -138,8 +147,7 @@ export class GlyphPlanner {
     const base = row * PLACE;
     const scale = Math.abs(data[base + 3] ?? 1);
     const panX = Math.floor((data[base] ?? 0) + HALF);
-    const clipLeft = Math.max(0, data[base + 4] ?? 0);
-    const clipRight = Math.min(wide, data[base + 6] ?? wide);
+    const [clipLeft, , clipRight] = clipOfRow(data, row, wide, high);
     for (const line of chunk.lines) {
       if (isLineVisible(line, data, base, wide, high)) {
         this.queueExactLine(line, panX, scale, clipLeft, clipRight, barThreshold);
@@ -158,8 +166,7 @@ export class GlyphPlanner {
     const base = row * PLACE;
     const scale = Math.abs(data[base + 3] ?? 1);
     const panX = data[base] ?? 0;
-    const clipLeft = Math.max(0, data[base + 4] ?? 0);
-    const clipRight = Math.min(wide, data[base + 6] ?? wide);
+    const [clipLeft, , clipRight] = clipOfRow(data, row, wide, high);
     for (const line of chunk.lines) {
       if (isLineVisible(line, data, base, wide, high)) {
         this.queueMovingLine(line, panX, scale, clipLeft, clipRight, dir, barThreshold);
@@ -167,37 +174,51 @@ export class GlyphPlanner {
     }
   }
 
-  private queueSteps(set: Uint32Array, scale: number, dir: number, barThreshold = 0): void {
-    const frameId = this.store.atlas.frame;
-    for (let idx = 0; idx < set.length; idx++) {
-      const id = set[idx] as number;
-      if (this.glyphStamp[id] === frameId) {
-        continue;
+  private queueSteps(set: Uint32Array, scale: number, dir: number, barThreshold: number): void {
+    let [size, step] = [0, 0];
+    for (const id of set) {
+      const { style } = this.letters.glyphs[id] as Glyph;
+      if (style.size !== size) {
+        [size, step] = [style.size, this.stepFor(style.size * scale)];
       }
-      this.glyphStamp[id] = frameId;
-      const glyph = this.letters.glyphs[id] as Glyph;
-      const wantPx = glyph.style.size * scale;
-      if (barThreshold > 0 && wantPx < barThreshold) {
-        continue;
+      if (size * scale >= barThreshold) {
+        this.queueStep(id, size * scale, step, dir);
       }
-      const r = rungOf(wantPx * this.finer);
-      const existing = glyph.rungs[r];
-      if (existing) {
-        existing.pg.used = frameId;
-      } else {
-        this.store.queue.push({
-          glyph,
-          rung: r,
-          px: 2 ** (r + 1),
-          phase: 0,
-          exactAt: -1,
-          priority: 0,
-          neededPx: wantPx,
-        });
-      }
-      if (dir !== 0) {
-        this.prefetchNextRung(glyph, r + dir, dir, wantPx);
-      }
+    }
+  }
+
+  private stepFor(wantPx: number): number {
+    return rungOf(wantPx * this.finer);
+  }
+
+  private queueStep(id: number, wantPx: number, rung: number, dir: number): void {
+    const [at, { frame }] = [id * RUNGS + rung, this.store.atlas];
+    if (this.stepStamp[at] === frame) {
+      return;
+    }
+    this.stepStamp[at] = frame;
+    const glyph = this.letters.glyphs[id] as Glyph;
+    const existing = glyph.rungs[rung];
+    const ahead = this.ahead.get(at);
+    if (existing) {
+      existing.pg.used = frame;
+    } else if (ahead) {
+      // A larger size has asked for it ahead of time, and this one needs it now.
+      ahead.priority = 0;
+      ahead.neededPx = wantPx;
+    } else {
+      this.store.queue.push({
+        glyph,
+        rung,
+        px: 2 ** (rung + 1),
+        phase: 0,
+        exactAt: -1,
+        priority: 0,
+        neededPx: wantPx,
+      });
+    }
+    if (dir !== 0) {
+      this.prefetchNextRung(glyph, rung + dir, dir, wantPx);
     }
   }
 
@@ -207,8 +228,9 @@ export class GlyphPlanner {
     }
     const frac = ((Math.log2(Math.max(1e-3, wantPx)) % 1) + 1) % 1;
     const isApproaching = dir > 0 ? frac > 0.45 : frac < 0.55;
-    if (isApproaching) {
-      this.store.queue.push({
+    const at = glyph.id * RUNGS + nextR;
+    if (isApproaching && this.stepStamp[at] !== this.store.atlas.frame) {
+      const want: Want = {
         glyph,
         rung: nextR,
         px: 2 ** (nextR + 1),
@@ -216,7 +238,9 @@ export class GlyphPlanner {
         exactAt: -1,
         priority: 1,
         neededPx: wantPx,
-      });
+      };
+      this.ahead.set(at, want);
+      this.store.queue.push(want);
     }
   }
 
@@ -233,15 +257,15 @@ export class GlyphPlanner {
     if (barThreshold > 0 && margin < barThreshold) {
       return;
     }
+    // All letters of a line are as large as each other.
+    const step = this.stepFor(margin);
     const { f32, u32 } = this.instances;
     const end = line.start + line.count;
     for (let at = line.start; at < end; at++) {
       const x = panX + (f32[at * 4] ?? 0) * scale;
-      if (x > viewRight + margin || x < viewLeft - margin * 6) {
-        continue;
+      if (x <= viewRight + margin && x >= viewLeft - margin * 6) {
+        this.queueStep((u32[at * 4 + 2] ?? 0) & 0xfffff, margin, step, dir);
       }
-      this.singleGlyph[0] = (u32[at * 4 + 2] ?? 0) & 0xfffff;
-      this.queueSteps(this.singleGlyph, scale, dir, barThreshold);
     }
   }
 
@@ -278,7 +302,7 @@ export class GlyphPlanner {
         continue;
       }
       const glyphId = (u32[at * 4 + 2] ?? 0) & 0xfffff;
-      this.queueExactGlyph(line, glyphId, x, scale, wantPx, isNativeZoom);
+      this.queueExactGlyph(line, glyphId, x, wantPx, isNativeZoom);
     }
   }
 
@@ -286,37 +310,45 @@ export class GlyphPlanner {
     line: CompiledLine,
     glyphId: number,
     x: number,
-    scale: number,
     wantPx: number,
     isNativeZoom: boolean,
   ): void {
     const glyph = this.letters.glyphs[glyphId] as Glyph;
-    if (glyph.isColor && !isNativeZoom) {
-      this.singleGlyph[0] = glyphId;
-      this.queueSteps(this.singleGlyph, scale, 0);
+    if (!this.canBeExact(glyph, wantPx, isNativeZoom)) {
+      this.queueStepOf(line, glyph, wantPx);
       return;
     }
     const { atlas } = this.store;
-    const frameId = atlas.frame;
     const phase = Math.floor(x * 4 + 0.5) & 3;
-    const exactAt = glyphId * 4 + phase;
-    const existing = atlas.exactSlots[exactAt];
-    if (existing?.token === atlas.token) {
-      if (Math.abs(existing.px - wantPx) <= 0.05) {
-        existing.pg.used = frameId;
+    const first = (glyphId * 4 + phase) * SIZES;
+    let exactAt = -1;
+    for (let at = first; at < first + SIZES; at++) {
+      const slot = atlas.exactSlots[at];
+      const made = slot?.token === atlas.token ? slot : undefined;
+      // Where a smaller size has to go, its picture is still there until the new one is made.
+      const px = this.asked.get(at) ?? made?.px;
+      if (px === undefined) {
+        exactAt = exactAt < 0 ? at : exactAt;
+      } else if (Math.abs(px - wantPx) <= 0.05) {
+        if (made && !this.asked.has(at)) {
+          made.pg.used = atlas.frame;
+        } else {
+          line.seen = 0;
+        }
         return;
       }
-      if (existing.pg.used === frameId) {
-        this.singleGlyph[0] = glyphId;
-        this.queueSteps(this.singleGlyph, scale, 0);
+    }
+    if (exactAt < 0) {
+      exactAt = this.smallestBelow(wantPx, glyph, first);
+      if (exactAt < 0) {
+        this.queueStepOf(line, glyph, wantPx);
         return;
       }
+      // Lines that had this place believe that all their letters are there. Now they ask again.
+      atlas.epoch++;
     }
     line.seen = 0;
-    if (this.exactStamp[exactAt] === frameId) {
-      return;
-    }
-    this.exactStamp[exactAt] = frameId;
+    this.asked.set(exactAt, wantPx);
     this.store.queue.push({
       glyph,
       rung: -1,
@@ -326,6 +358,49 @@ export class GlyphPlanner {
       priority: 0,
       neededPx: wantPx,
     });
+  }
+
+  /**
+   * Whether a letter can have a picture of exactly this size. Where no sheet has room for that, a smaller picture would never
+   * count as this size, and we would ask for it without end.
+   */
+  private canBeExact(glyph: Glyph, wantPx: number, isNativeZoom: boolean): boolean {
+    return (!glyph.isColor || isNativeZoom) && this.store.largestPx(glyph, wantPx) >= wantPx - 0.05;
+  }
+
+  /**
+   * Which of a letter's places, all taken, a larger size gets: that of the smallest one which nobody sees now, or else of
+   * the smallest. Larger sizes come first in each picture, so whatever is smaller has not had its turn yet.
+   */
+  private smallestBelow(wantPx: number, glyph: Glyph, first: number): number {
+    let [best, bestPx, isBestSeen] = [-1, wantPx - 0.05, true];
+    for (let at = first; at < first + SIZES; at++) {
+      const px = this.asked.get(at) ?? this.store.atlas.exactSlots[at]?.px ?? wantPx;
+      if (px >= wantPx - 0.05) {
+        continue;
+      }
+      const isSeen = this.isSeen(glyph, px);
+      if (isSeen === isBestSeen ? px < bestPx : isBestSeen) {
+        [best, bestPx, isBestSeen] = [at, px, isSeen];
+      }
+    }
+    return best;
+  }
+
+  /** Whether this picture shows a letter in this size. */
+  private isSeen({ id, style }: Glyph, px: number): boolean {
+    return this.lettered.some(
+      ({ glyphs, scale }) => Math.abs(style.size * scale - px) <= 0.05 && glyphs.includes(id),
+    );
+  }
+
+  /** A step for a letter at rest. Until it's there, its line asks again in each picture. */
+  private queueStepOf(line: CompiledLine, glyph: Glyph, wantPx: number): void {
+    const rung = this.stepFor(wantPx);
+    this.queueStep(glyph.id, wantPx, rung, 0);
+    if (!glyph.rungs[rung]) {
+      line.seen = 0;
+    }
   }
 
   private advanceSpareCursor(all: readonly Glyph[]): void {

@@ -1,6 +1,8 @@
 // What somebody does with a choice, and what code hears of it. The list is the browser's own, so its hands and its keys are, too.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { App, State } from "./choice-app";
+import { registerSearchChoiceTests } from "./choice-search-tests";
+import { registerChoiceFollowUpTests } from "./choice-stay-tests";
 import { runApp } from "./run-app";
 import { focus, quiet } from "./waits";
 
@@ -394,3 +396,139 @@ always("whatever a server sends for an option is only text", async (page) => {
   await size.selectOption("b");
   expect(await heard(page)).toEqual(['size "b"']);
 });
+
+always(
+  "an open choice is one stop for Tab, roves with arrows, ignores a click on its group label, and reverts when refused",
+  async (page, browserName) => {
+    await set(page, { mode: "cabin" });
+    const deck = page.getByRole("radiogroup", { name: "Deck" });
+    const [lower, main, upper] = ["Lower", "Main", "Upper"].map((name) =>
+      deck.getByRole("radio", { name }),
+    ) as [Locator, Locator, Locator];
+    await expect(lower).not.toBeChecked();
+    await expect(main).not.toBeChecked();
+    // Clicking the group's external `.for` label must not choose the first radio by mistake.
+    await page.getByText("Deck", { exact: true }).click();
+    await expect(lower).not.toBeChecked();
+    expect(await heard(page)).toEqual([]);
+    // Tab enters the radiogroup as one stop, and Tab again leaves it without stopping on sibling radios.
+    if (browserName !== "webkit") {
+      await focus(list(page, SIZE));
+      await page.keyboard.press("Tab");
+      await expect(lower).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("checkbox", { name: "Bag" })).toBeFocused();
+    }
+    await main.click();
+    await expect(main).toBeChecked();
+    expect(await heard(page)).toEqual(['deck "main"']);
+    await focus(main);
+    await page.keyboard.press("ArrowRight");
+    await expect(upper).toBeChecked();
+    await expect(upper).toBeFocused();
+    expect(await heard(page)).toEqual(['deck "up"']);
+    // Controlled rejection restores the radio that code still says is chosen.
+    await set(page, { does: "refuse" });
+    await lower.click();
+    expect(await heard(page)).toEqual(['deck "low"']);
+    await expect(upper).toBeChecked();
+    await expect(lower).not.toBeChecked();
+    // Mistakes and disabling reach both the group and its radios.
+    await set(page, { does: "take", deckWrong: "Sold out on upper deck" });
+    await expect(deck).toHaveAttribute("aria-invalid", "true");
+    await expect(deck).toHaveAccessibleDescription("Sold out on upper deck");
+    await set(page, { does: "forget" });
+    await expect(upper).toBeDisabled();
+  },
+);
+
+always(
+  "several options can be ticked by hand or Space, and a tick turns with its label and reverts when refused",
+  async (page) => {
+    await set(page, { mode: "cabin" });
+    const extras = page.getByRole("group", { name: "Extras" });
+    const [bag, tag, map] = ["Bag", "Tag", "Map"].map((name) =>
+      extras.getByRole("checkbox", { name }),
+    ) as [Locator, Locator, Locator];
+    await map.click();
+    await expect(map).toBeChecked();
+    expect(await heard(page)).toEqual(['extras ["Map"]']);
+    await focus(bag);
+    await page.keyboard.press("Space");
+    await expect(bag).toBeChecked();
+    // Chosen ids stay in the order of `options`.
+    expect(await heard(page)).toEqual(['extras ["Bag","Map"]']);
+    await bag.click();
+    await expect(bag).not.toBeChecked();
+    expect(await heard(page)).toEqual(['extras ["Map"]']);
+    await expect(tag).not.toBeChecked();
+
+    const packed = page.getByRole("checkbox", { name: /Pack it|Packed/ });
+    await expect(packed).not.toBeChecked();
+    // Pressing the external `.for` label of a tick turns and focuses it.
+    await page.getByText("Pack it", { exact: true }).click();
+    await expect(packed).toBeChecked();
+    expect(await heard(page)).toEqual(["packed true"]);
+    await set(page, { does: "refuse" });
+    await packed.click();
+    expect(await heard(page)).toEqual(["packed false"]);
+    await expect(packed).toBeChecked();
+  },
+);
+
+always(
+  "Escape closes a dialog from an open choice or a tick, and turning screens keeps the focus and choice",
+  async (page) => {
+    await set(page, { mode: "cabin" });
+    await button(page, "Ask").click();
+    const aisle = page.getByRole("radio", { name: "Aisle" });
+    await aisle.click();
+    await expect(aisle).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(aisle).toBeHidden();
+    expect(await heard(page)).toEqual(['seat "Aisle"', "closed"]);
+
+    await button(page, "Ask").click();
+    const confirm = page.getByRole("checkbox", { name: "I'm sure" });
+    await confirm.click();
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(confirm).toBeHidden();
+    expect(await heard(page)).toEqual(["confirm true", "closed"]);
+
+    // Desktop open `choice.row` <-> phone closed `choice` sharing the name `Deck`.
+    const main = page.getByRole("radio", { name: "Main" });
+    await main.click();
+    await focus(main);
+    expect(await heard(page)).toEqual(['deck "main"']);
+    await set(page, { mode: "phone" });
+    const phoneDeck = list(page, "Deck");
+    await expectWords(phoneDeck, "Main");
+    await expect(phoneDeck).toBeFocused();
+    await set(page, { mode: "cabin" });
+    await expect(page.getByRole("radio", { name: "Main" })).toBeChecked();
+    await expect(page.getByRole("radio", { name: "Main" })).toBeFocused();
+  },
+);
+
+always(
+  "a tick that removes its row hands the focus to the same tick in the next row, past a closed choice",
+  async (page) => {
+    await set(page, { mode: "cabin", tasks: ["First", "Second"] });
+    const rows = page.locator(".r").filter({ hasText: /First|Second/ });
+    await expect(rows).toHaveCount(2);
+    const clearFirst = rows.nth(0).getByRole("checkbox", { name: "Clear" });
+    await focus(clearFirst);
+    await page.keyboard.press("Space");
+    expect(await heard(page)).toEqual(['cleared "First"']);
+    await expect(rows).toHaveCount(1);
+    const clearSecond = rows.nth(0).getByRole("checkbox", { name: "Clear" });
+    await expect(clearSecond).toBeFocused();
+    await page.keyboard.press("Space");
+    expect(await heard(page)).toEqual(['cleared "Second"']);
+    await expect(rows).toHaveCount(0);
+  },
+);
+
+registerSearchChoiceTests(always);
+registerChoiceFollowUpTests(always);

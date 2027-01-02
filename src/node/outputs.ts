@@ -2,7 +2,7 @@
 import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { BuildResult } from "esbuild";
-import { nameOf } from "#node/esbuild";
+import { FILE, nameOf, type Values } from "#node/esbuild";
 
 /** A file that esbuild has made. */
 export interface Output {
@@ -35,6 +35,16 @@ export function outputsOf(
     }),
   );
 }
+/** Where a browser finds what goes out as it is, such as a picture that the code imports, each by its own file. */
+export const addressesIn = (
+  { metafile }: Pick<BuildResult<{ metafile: true }>, "metafile">,
+  to: string,
+): Values =>
+  Object.fromEntries(
+    Object.entries(metafile.outputs).flatMap(([path, { inputs }]) =>
+      FILE.test(path) ? Object.keys(inputs).map((file) => [file, path.slice(to.length)]) : [],
+    ),
+  );
 /** The app's own files whose code only comes later. A package can have some as well, and what draws a page is one of ours. */
 export const laterIn = (outputs: Outputs): readonly string[] => {
   const later = new Set([...outputs.values()].flatMap((one) => one.later));

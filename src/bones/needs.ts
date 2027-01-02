@@ -1,14 +1,19 @@
 // What code has to give to a drawing, for running code. The types in draw/needs.ts say the same
 // to the compiler, and a test holds the two together.
 import { find, whole } from "#bones/address";
+import { isPlainName } from "#bones/names";
+import { asIn, insideAs } from "#bones/shown-as";
+import { filesOf } from "#bones/takes";
 import {
   type Box,
   type Entry,
   isMistake,
+  isOpenChoice,
   type Kind,
   speaks,
-  statesOf,
+  statesIn,
   type Tree,
+  WRONG,
 } from "#bones/tree";
 
 /** A value that a box needs itself, under the name that `fill` gives it. */
@@ -17,6 +22,7 @@ export type Own =
   | "onPress"
   | "to"
   | ("value" | "onType")
+  | "onFiles"
   | ("options" | "onChoose")
   | ("on" | "onToggle");
 
@@ -35,6 +41,8 @@ export interface Needed {
   readonly own: readonly Own[];
   /** The states that the boxes in it know. Code says as `is` which one it's in. */
   readonly states: readonly string[];
+  /** The states in which one always sees the box around it here. Nobody asks code for those. */
+  readonly always?: readonly string[];
   /** Only a state shows it, so its value may be `undefined`. */
   readonly isMaybe: boolean;
   /**
@@ -64,16 +72,22 @@ export function needs(tree: Tree, address: string): Needed {
   const entry = find(tree, address);
   const before = worked.get(tree) ?? new Map<string, Needed>();
   worked.set(tree, before);
-  const found = before.get(entry.path) ?? inObject(tree, entry, false, { left: MOST });
+  const start = { as: asIn(whole(tree, entry.box), []), room: { left: MOST } };
+  const found = before.get(entry.path) ?? inObject(tree, entry, false, start);
   before.set(entry.path, found);
   return found;
 }
 
+/** What counts in a box: the states in which one always sees it, whatever code says, and how many boxes are left. */
+interface Around {
+  readonly as: readonly string[];
+  readonly room: Room;
+}
 /** What a box needs together with everything inside it. */
-function inObject(tree: Tree, entry: Entry, isMaybe: boolean, room: Room): Needed {
+function inObject(tree: Tree, entry: Entry, isMaybe: boolean, around: Around): Needed {
   const part = parts(tree, entry).at(-1) ?? entry;
-  const inside = named(shared(tree, part, false, room).filter(isNeeded), part);
-  const needed = { ...alone(tree, entry, isMaybe), inside };
+  const inside = named(shared(tree, part, false, around).filter(isNeeded), part);
+  const needed = { ...alone(tree, entry, isMaybe, around), inside };
   const { group, box } = needed;
   const isMine =
     group === "on top"
@@ -97,35 +111,45 @@ function named(found: readonly Needed[], { path }: Entry): readonly Needed[] {
   return all.filter((one) => !isPictures(one) || count(others, one.key) === 0);
 }
 /** What the boxes inside another one put into the object around them, however deep they are. */
-function shared(tree: Tree, { box, path }: Entry, isMaybe: boolean, room: Room): readonly Needed[] {
-  return (box.inside ?? []).flatMap((kid) => {
+function shared(
+  tree: Tree,
+  { box, path }: Entry,
+  isMaybe: boolean,
+  { as, room }: Around,
+): readonly Needed[] {
+  const { all, now } = insideAs(tree, box, as);
+  return all.flatMap(({ box: kid, whole: own, as: inner }) => {
     if (room.left <= 0) {
       return [];
     }
     room.left -= 1;
     const entry = find(tree, `${path}.${kid.name}`);
-    const all = whole(tree, kid);
-    const maybe = isMaybe || all.onlyIn !== undefined;
-    return groupOf(all) === undefined
-      ? [alone(tree, entry, maybe), ...shared(tree, entry, maybe, room)]
-      : [inObject(tree, entry, maybe, room)];
+    const maybe = isMaybe || own.onlyIn !== undefined;
+    const around = { as: inner, room };
+    return groupOf(own) === undefined
+      ? [alone(tree, entry, maybe, around), ...shared(tree, entry, maybe, around)]
+      : [{ ...inObject(tree, entry, maybe, around), ...(now.length > 0 && { always: now }) }];
   });
 }
 /** What a box needs without the boxes inside it. */
-function alone(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
+function alone(tree: Tree, entry: Entry, isMaybe: boolean, { as }: Around): Needed {
   const all = parts(tree, entry);
   const { box } = all.at(-1) ?? entry;
   const isStart = all.some(({ path }) => tree.arrows.some(({ from }) => from === path));
-  const states = new Set((box.inside ?? []).flatMap((kid) => statesOf(whole(tree, kid))));
   const group = groupOf(whole(tree, entry.box));
   const needed = {
     key: entry.box.name,
     entry,
     box,
     // An arrow from a whole screen is no press. But a small one inside another page can be pressed.
-    own: entry.box.kind === "screen" ? [] : ownOf(box, isStart, hasText(tree, entry)),
-    ...(textsIn(tree).wrong.has(entry.path) && { canBeWrong: true as const }),
-    states: [...states],
+    own:
+      entry.box.kind === "screen"
+        ? []
+        : ownOf(whole(tree, entry.box), isStart, hasText(tree, entry)),
+    // One that is always wrong isn't so because of code.
+    ...(textsIn(tree).wrong.has(entry.path) &&
+      !as.includes(WRONG) && { canBeWrong: true as const }),
+    states: statesIn(insideAs(tree, box, as).all.map((one) => one.whole)),
     isMaybe,
     ...(group && { group }),
     inside: [],
@@ -153,20 +177,27 @@ const USED: Readonly<Partial<Record<Kind, readonly Own[]>>> = {
   field: ["value", "onType"],
   choice: ["value", "options", "onChoose"],
   toggle: ["on", "onToggle"],
+  tick: ["on", "onToggle"],
+  slider: ["value", "onChoose"],
 };
 /**
  * Any other box can be pressed when an arrow starts from it. Words that aren't drawn come from code, and so do those that
- * are only an example. What is wrong with a field, code says there. And one that has a text says what it's for by that.
+ * are only an example. What is wrong with a field, code says there. And one that has a text says what it's for by that. A slider shows
+ * no words, and an open choice only those of its options. So they are called like their box, when its name says what it's for.
  */
 function ownOf(box: Box, isStart: boolean, hasLabel: boolean): readonly Own[] {
-  const { kind, words, example, disabled } = box;
-  const own = disabled ? [] : ((kind && USED[kind]) ?? (isStart ? ["onPress"] : []));
-  const isSaid = (words !== undefined && !example) || hasLabel || isMistake(box);
-  return speaks(kind) && !isSaid ? [...own, "says"] : own;
+  const { name, kind, takes, words, example, disabled } = box;
+  // Nobody types into a field for files, and it shows none of them.
+  const used = filesOf(takes) ? (["onFiles"] as const) : kind && USED[kind];
+  const own = disabled ? [] : (used ?? (isStart ? ["onPress"] : []));
+  const isSlider = kind === "slider";
+  const isNamed = (isOpenChoice(box) || isSlider) && !isPlainName(name);
+  const isSaid = (words !== undefined && !example) || hasLabel || isMistake(box) || isNamed;
+  return (speaks(kind) || isSlider) && !isSaid ? [...own, "says"] : own;
 }
 /**
- * The addresses of all fields, choices and switches that have a text, such as a label, and of those that have one for what can be
- * wrong.
+ * The addresses of all fields, choices, sliders and switches that have a text, such as a label, and of those that have one for what
+ * can be wrong.
  */
 interface Texts {
   readonly said: ReadonlySet<string>;

@@ -1,9 +1,10 @@
 // The same as `dress` in src/flesh, for a look in which things have a thickness, or panels stand at an angle. The compiler
 // holds it against the drawing in the same way, and it knows four words more.
-import { find, whole } from "#bones/address";
+import { findForLook, whole } from "#bones/address";
 import type { Drawing } from "#draw/check";
 import type { Flesh } from "#engine/flesh";
-import { dressBy, flesh, type Refused } from "#flesh/dress";
+import { dressBy, type Refused } from "#flesh/dress";
+import { flesh } from "#flesh/flesh";
 import type { Skin, Turned, WholeLook } from "#skin/skin";
 import { CSS } from "#solid/css";
 import { Carpenter } from "#solid/dresser";
@@ -32,7 +33,7 @@ export function dress<D, const L extends WholeLook>(
 }
 /** What the compiler can't see. */
 function whyNotTurned(drawing: Drawing, address: string, turned: Turned): string | undefined {
-  const { box } = find(drawing, address);
+  const { box } = findForLook(drawing, address);
   const { kind, over } = whole(drawing, box);
   if (kind === "screen" || over !== undefined) {
     return ": a whole page and what lies on top of one are always flat";

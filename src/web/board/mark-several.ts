@@ -26,7 +26,7 @@ function rectWithName(surface: Surface, name: string): Rect | undefined {
   return rect && { ...rect, y: rect.y - above, high: rect.high + above };
 }
 export function markSeveral(over: Over, surface: Surface): void {
-  const { several, act, marked } = surface;
+  const { several, act } = surface;
   const { hand } = over.tint;
   // A hand that does something shows that itself, unless it pulls a frame around some.
   const all = act ? (act.takes ?? []) : several;
@@ -35,11 +35,16 @@ export function markSeveral(over: Over, surface: Surface): void {
     const rect = isWords(name) ? undefined : seenRect(surface, name);
     if (rect) {
       over.box(rect, { edge: hand, line: 2, out: OUT, round: 8 * over.view.zoom + OUT });
-      nameAgain(over, surface, name);
+      nameAgain(() => over, surface, name);
     }
   }
+  markAround(over, surface);
+}
+/** The line around all of them, while no hand does something with them. */
+export function markAround(over: Over, surface: Surface): void {
+  const { act, marked } = surface;
   const rects = act ? [] : marked.flatMap((name) => rectWithName(surface, name) ?? []);
   if (rects.length > 1) {
-    over.box(spanOf(rects), { edge: faded(hand, 0.55), line: 1, out: AROUND });
+    over.box(spanOf(rects), { edge: faded(over.tint.hand, 0.55), line: 1, out: AROUND });
   }
 }

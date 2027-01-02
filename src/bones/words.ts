@@ -2,8 +2,10 @@
 // and what writes stand here together, and a test sends every word there and back.
 import { saidAs } from "#bones/names";
 import {
+  asOf,
   type Facts,
   isSame,
+  isSwitch,
   type Kind,
   KINDS,
   packedStates,
@@ -37,11 +39,13 @@ const beside = (side: Side): readonly (readonly [says: string, means: Means])[] 
 const SIZES = ["wide", "high", "thick"] as const;
 /** These are there or not. */
 const FLAGS = [
-  ...(["row", "table", "rest", "many"] as const),
+  ...(["row", "wraps", "column", "several", "table", "rest", "many"] as const),
   ...(["scrolls", "on", "disabled", "placed"] as const),
 ] as const;
 /** One of them can be there in another way as well. */
 export const FROM_THE_END = "scrolls from the end";
+/** In which state one always sees a part. It's so short that it would be near to many a slip: "a button" means a button. */
+const AS = "as @";
 /** Every word but the kinds, the places and what a field takes. # is a number, @ the name of a state or an address. */
 const WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["same as @", (same) => ({ same })],
@@ -58,6 +62,7 @@ const WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["turned # left", (turned) => ({ turned: Number(turned) })],
   ["turned # right", (turned) => ({ turned: -Number(turned) })],
   ["only in @", (onlyIn) => ({ onlyIn })],
+  [AS, (as) => ({ as })],
 ];
 /** Other ways chats write these. Read as the board's own words, and never suggested for typos. */
 const OTHER_WORDS: readonly (readonly [says: string, means: Means])[] = [
@@ -93,9 +98,10 @@ export const bare = (address: string): string => address.replaceAll('"', "");
 /** These say that something isn't so. No drawing needs them, but whoever writes may say it all the same. */
 const WITHOUT = new Map<string, Said>([
   // A table puts its rows below each other as well, but a column is none.
-  ["column", { row: undefined, table: undefined }],
+  ["column", { row: undefined, wraps: undefined, table: undefined }],
   ["off", { on: undefined }],
   ["enabled", { disabled: undefined }],
+  ["as usual", { as: undefined }],
 ]);
 /** What somebody types into a field, said with a word before it as well: "takes an email". */
 const TAKING = /^takes (?:an? |the )?(.+)$/;
@@ -124,7 +130,8 @@ export function readFact(text: string): Said | undefined {
   if (at) {
     return { at };
   }
-  const takes = takenAs(TAKING.exec(text)?.[1] ?? "");
+  const [, taken] = TAKING.exec(text) ?? [];
+  const takes = taken === undefined ? undefined : takenAs(taken);
   return takes ? { takes } : byPattern(text);
 }
 /** A word with a number, a name or an address in it. */
@@ -175,8 +182,18 @@ const saySize: Say = (box, short) =>
 /** Everything that a line can say about its box, always in this order. "" when it doesn't. */
 const SAYS: readonly Say[] = [
   ({ same }, short) => (same === undefined ? "" : `same as ${short(same, true)}`),
-  ({ kind, words }) =>
-    [kind ? nameOf(kind) : [], words === undefined ? [] : JSON.stringify(words)].flat().join(" "),
+  (box) =>
+    asOf(box)
+      .map((one) => `as ${saidAs(one)}`)
+      .join(", "),
+  ({ kind, words, moreWords = [] }) => {
+    const first = [kind ? nameOf(kind) : [], words === undefined ? [] : JSON.stringify(words)]
+      .flat()
+      .join(" ");
+    return [first, ...moreWords.map((one) => JSON.stringify(one))]
+      .filter((one) => one !== "")
+      .join(", ");
+  },
   ({ example }) => (example ? "example" : ""),
   ({ for: field }, short) => (field === undefined ? "" : `for ${short(field, false, true)}`),
   ({ takes }) => (takes === undefined ? "" : `takes ${takes}`),
@@ -242,14 +259,16 @@ export function readPieces(
   fail: (what: string) => void,
   was: Facts = {},
 ): readonly Piece[] {
+  const ofKind = kindIn(parts, was);
+  const isChoice = ofKind === "choice";
   const before = new Map<string, unknown>();
   const isOther = ([slot, value]: readonly [string, unknown]): boolean =>
     before.has(slot) && !isSame(before.get(slot), value);
   let isState = false;
   const pieces = parts.flatMap((text) => {
-    const said = readFact(text);
+    const said = readOwnFact(text, ofKind, before) ?? readFact(text);
     isState = said ? said.onlyIn !== undefined : isState;
-    const slots = slotsOf(said ?? {});
+    const slots = slotsOf(said ?? {}, isChoice);
     if (!said || slots.some(isOther)) {
       const why = "it contradicts what this line says before";
       fail(said ? leftOut(text, why) : unknown(text, isState));
@@ -258,34 +277,81 @@ export function readPieces(
     for (const [slot, value] of slots) {
       before.set(slot, value);
     }
+    if (said.moreWords !== undefined) {
+      before.set("moreWords", said.moreWords);
+    }
     return [{ text, said }];
   });
   const { kind = was.kind } = together(pieces);
   // A switch is off, or a tab that was on. Whoever says it about something else means that it's dead.
-  const isLost = ({ text }: Piece): boolean => text === "off" && kind !== "toggle" && !was.on;
+  const isLost = ({ text }: Piece): boolean => text === "off" && !isSwitch(kind) && !was.on;
   if (pieces.some(isLost)) {
     fail(leftOut("off", "it isn't on. What is there but can't be used is `disabled`"));
   }
   return pieces.filter((one) => !isLost(one));
 }
+/** What kind the line makes of its box, before any other parts are weighed against it. */
+function kindIn(parts: readonly string[], was: Facts): Kind | undefined {
+  for (const text of parts) {
+    const said = readFact(text);
+    if (said && "kind" in said) {
+      return said.kind;
+    }
+  }
+  return was.kind;
+}
+/**
+ * On a choice, `column` opens its options downwards, and further quoted words are its other example options. Elsewhere, a column is what each
+ * box is anyway. But nothing stands in a slider, so there it's a mistake (`wrongSlider` in src/bones/resolve.ts).
+ */
+function readOwnFact(
+  text: string,
+  kind: Kind | undefined,
+  before: ReadonlyMap<string, unknown>,
+): Said | undefined {
+  if (text === "column" && (kind === "choice" || kind === "slider")) {
+    return { column: true };
+  }
+  if (kind !== "choice") {
+    return undefined;
+  }
+  const [, word = text, quoted] = QUOTED.exec(text) ?? [];
+  if (quoted === undefined) {
+    return undefined;
+  }
+  if (!before.has("words")) {
+    const base = readFact(text);
+    return base && "words" in base ? { ...base, moreWords: undefined } : undefined;
+  }
+  if (word !== "") {
+    return undefined;
+  }
+  const prior = (before.get("moreWords") as readonly string[] | undefined) ?? [];
+  return { moreWords: [...prior, unquote(quoted)] };
+}
 /** All that is said once. Every side is a slot of its own, so a box can stand between two others. */
-const slotsOf = ({
-  near = [],
-  onlyIn,
-  ...facts
-}: Said): readonly (readonly [string, unknown])[] => [
-  ...Object.entries(facts),
+const slotsOf = (
+  { near = [], onlyIn, as, ...facts }: Said,
+  isChoice = false,
+): readonly (readonly [string, unknown])[] => [
+  ...Object.entries(facts).filter(([key]) => !(isChoice && key === "moreWords")),
+  ...(isChoice && (facts.row || facts.column)
+    ? [["way", facts.row ? "row" : "column"] as const]
+    : []),
   ...saidStates({ onlyIn }).map((one) => [`only in ${one}`, one] as const),
+  ...asOf({ as }).map((one) => [`as ${one}`, one] as const),
   ...near.map((one) => [one.side, one] as const),
 ];
 /** What several parts of a line say. */
 export function together(pieces: readonly Piece[]): Said {
   const near = new Map(pieces.flatMap(({ said }) => said.near ?? []).map((one) => [one.side, one]));
   const states = packedStates(pieces.flatMap(({ said }) => saidStates(said)));
+  const as = packedStates(pieces.flatMap(({ said }) => asOf(said)));
   const all = Object.fromEntries(pieces.flatMap(({ said }) => Object.entries(said))) as Said;
   return {
     ...all,
     ...(states !== undefined && { onlyIn: states }),
+    ...(as !== undefined && { as }),
     ...(near.size > 0 && { near: [...near.values()] }),
   };
 }
@@ -315,9 +381,9 @@ const nearTaking = (word: string): string | undefined => {
 function nearest(text: string): string | undefined {
   const [, plain = text, quoted = ""] = QUOTED.exec(text) ?? [];
   const name = plain.split(" ").at(-1) ?? "";
-  const says = WORDS.map(([one]) => {
+  const says = WORDS.flatMap(([one]) => {
     const numbers = plain.match(/\d+/g) ?? [];
-    return one.replace("@", name).replaceAll("#", () => numbers.shift() ?? "9");
+    return one === AS ? [] : one.replace("@", name).replaceAll("#", () => numbers.shift() ?? "9");
   });
   const takes = TAKES.map((one) => `takes ${one}`);
   const best = nearestOf(plain, [...KINDS.map(nameOf), ...PLACES, ...takes, ...says]);

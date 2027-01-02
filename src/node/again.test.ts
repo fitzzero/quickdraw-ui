@@ -2,7 +2,7 @@
 import { webcrypto } from "node:crypto";
 import * as esbuild from "esbuild";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { againWith, policyFor, refuseStopped } from "#node/again";
+import { againWith, firstWith, policyFor, refuseStopped } from "#node/again";
 import { lineFor } from "#node/esbuild";
 import { MADE_IN } from "#node/found";
 import { guarded } from "#node/html";
@@ -17,33 +17,46 @@ async function hashOf(script: string): Promise<string> {
   return `'sha256-${btoa(String.fromCharCode(...new Uint8Array(sum)))}'`;
 }
 
+it("both scripts are small, and nothing in them ends the element that they stand in", async () => {
+  const first = await firstWith(esbuild);
+  expect([again.length < 1100, first.length < 6500]).toEqual([true, true]);
+  for (const lines of [again, first]) {
+    expect(lines).not.toMatch(/<\/script|<!--/i);
+  }
+});
+
 describe("a page that lacks a file", () => {
   const SITE = "https://app.test";
   const MAIN = `${SITE}/${MADE_IN}/main-1.js`;
   const html = (...files: readonly string[]): string =>
-    files.map((file) => `<script src="/${MADE_IN}/${file}"></script>`).join("");
+    files.map((file) => `<script type="module" src="/${MADE_IN}/${file}"></script>`).join("");
   /** What a server says to each question for an address, one after the other. The last one stays. Without any, it's away. */
   type Says = readonly (readonly [status: number, body?: string, type?: string] | "away")[];
-  /** Runs the lines in a window that is made by hand. */
-  function open(says: Readonly<Record<string, Says>>) {
+  /** Runs the lines in a window that is made by hand. Each answer takes so many seconds. */
+  function open(says: Readonly<Record<string, Says>>, takes = 0) {
     vi.useFakeTimers();
     const [asked, loads]: [string[], number[]] = [[], []];
     const left = new Map(Object.entries(says).map(([path, all]) => [path, [...all]]));
     const begun = Date.now();
-    let hears: (event: object) => void = () => undefined;
+    const hears = new Map<string, (event: object) => void>();
     const window = {
       location: {
         ...{ href: `${SITE}/dish/7`, origin: SITE },
         reload: () => loads.push((Date.now() - begun) / 1000),
       },
-      addEventListener: (what: string, then: typeof hears, isOnItsWayDown?: boolean) => {
+      addEventListener: (what: string, then: (event: object) => void, isOnItsWayDown = false) => {
         // The error of a script never comes up to the window.
-        expect([what, isOnItsWayDown]).toEqual(["error", true]);
-        hears = then;
+        expect(isOnItsWayDown).toBe(what === "error");
+        hears.set(what, then);
       },
       fetch: async (address: string, { cache }: RequestInit) => {
         const path = address.replace(SITE, "");
         asked.push(`${path} ${cache}`);
+        if (takes > 0) {
+          await new Promise((then) => {
+            setTimeout(then, takes * 1000);
+          });
+        }
         const all = left.get(path) ?? [];
         const answer = all.length > 1 ? all.shift() : all[0];
         if (answer === undefined || answer === "away") {
@@ -61,9 +74,10 @@ describe("a page that lacks a file", () => {
     };
     // oxlint-disable-next-line no-new-func -- These lines stand in an HTML, and never in a module.
     new Function(...Object.keys(window), again)(...Object.values(window));
+    const heard = (target: object): void => hears.get("error")?.({ target });
     const fails = (nodeName: string, address: Readonly<Record<string, string>>): void =>
-      hears({ target: { nodeName, ...address } });
-    return { asked, loads, fails, hears: (target: object) => hears({ target }) };
+      heard({ nodeName, ...address });
+    return { asked, loads, fails, hears: heard, leaves: () => hears.get("beforeunload")?.({}) };
   }
   const wait = (seconds: number): Promise<unknown> => vi.advanceTimersByTimeAsync(seconds * 1000);
 
@@ -89,6 +103,17 @@ describe("a page that lacks a file", () => {
     expect(loads).toEqual([10]);
     expect(asked.slice(6)).toEqual(["/dish/7 reload", `/${MADE_IN}/chunk-1.js reload`]);
   });
+  it("doesn't wait for a picture on the page, because that runs without it as well", async () => {
+    const picture = `<img alt="" src="/${MADE_IN}/soup-1.png">`;
+    const { asked, loads, fails } = open({
+      "/dish/7": [[200, `${html("main-1.js")}${picture}`, "text/html"]],
+      [`/${MADE_IN}/main-1.js`]: [[200]],
+      [`/${MADE_IN}/soup-1.png`]: [[404]],
+    });
+    fails("SCRIPT", { src: MAIN });
+    await wait(60);
+    expect([loads, asked.length]).toEqual([[2], 2]);
+  });
   it("goes by the files of the new version, once the page has another one", async () => {
     const { loads, fails } = open({
       "/dish/7": [
@@ -102,6 +127,19 @@ describe("a page that lacks a file", () => {
     await wait(3);
     expect(loads).toEqual([]);
     // "Not found" is a page as well.
+    await wait(60);
+    expect(loads).toEqual([4]);
+  });
+  it("waits for a choice sheet named only in the page's data as well", async () => {
+    const pageHtml = `${html("main-1.js")}<script id="quickdraw-ui-first" type="application/json">{"files":["look-1.css"]}</script>`;
+    const { loads, fails } = open({
+      "/dish/7": [[200, pageHtml, "text/html"]],
+      [`/${MADE_IN}/main-1.js`]: [[200]],
+      [`/${MADE_IN}/look-1.css`]: [[404], [200, ".a{}", "text/css"]],
+    });
+    fails("LINK", { href: `${SITE}/${MADE_IN}/look-1.css` });
+    await wait(3);
+    expect(loads).toEqual([]);
     await wait(60);
     expect(loads).toEqual([4]);
   });
@@ -123,6 +161,32 @@ describe("a page that lacks a file", () => {
     fails("LINK", { href: `${SITE}/${MADE_IN}/board-1.css` });
     await wait(60);
     expect(loads).toEqual([2]);
+  });
+  it("nobody who is on their way to another page is held up, however long that takes", async () => {
+    const says = {
+      "/dish/7": [[200, html("main-1.js"), "text/html"]],
+      [`/${MADE_IN}/main-1.js`]: [[404], [200]],
+    } satisfies Parameters<typeof open>[0];
+    // Firefox stops what is still on its way then, and says that it isn't there.
+    const one = open(says);
+    one.leaves();
+    one.fails("SCRIPT", { src: MAIN });
+    await wait(29);
+    // Nothing of this page takes any room on their line either.
+    expect([one.asked, one.loads]).toEqual([[], []]);
+    // By then, they are there, or they have stayed.
+    await wait(60);
+    expect(one.loads).toEqual([32]);
+    // It can also be that they go in the moment in which all of it is there.
+    const other = open(says, 0.5);
+    other.fails("SCRIPT", { src: MAIN });
+    await wait(5.7);
+    expect(other.asked).toHaveLength(4);
+    other.leaves();
+    await wait(29);
+    expect(other.loads).toEqual([]);
+    await wait(60);
+    expect(other.loads).toHaveLength(1);
   });
   it("nothing else brings a page to load", async () => {
     const { asked, loads, fails, hears } = open({ "/dish/7": [[200]] });
@@ -173,6 +237,14 @@ describe("the policy", () => {
     expect(policyFor(all)).toBe(
       `script-src 'self' ${await hashOf(again)} ${await hashOf("own()")}; object-src 'none'; base-uri 'none'`,
     );
+    // Those for its first picture come right behind them, in that order.
+    const more = [`<script id="a" type="application/json">{}</script>`, "<script>b()</script>"];
+    const shown = guarded(html, again, more);
+    expect(shown).toContain(`<script>${again}</script>
+    ${more.join("\n    ")}
+    <title>`);
+    const hashes = await Promise.all([again, "b()", "own()"].map(hashOf));
+    expect(policyFor(shown)).toContain(`script-src 'self' ${hashes.join(" ")};`);
     // Without that, it's as far in front as can be.
     for (const begin of [
       "<!doctype html><html><head>",

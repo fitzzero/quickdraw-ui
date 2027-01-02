@@ -72,8 +72,11 @@ export class Painting {
     ) as [number, number];
     painter.paint({ ...frame, shapes, places, wide, high, ground: tint.ground });
   }
-  private begin({ view, isZooming, goal, sheets, share = 1 }: Seen): void {
-    if (this.ink.setZoom(view.zoom / share, isZooming, goal && goal / share)) {
+  private begin({ view, isZooming, goal, sheets, share = 1, isWalk = false }: Seen): void {
+    const { ink } = this;
+    const isOther = isWalk !== ink.isWalk;
+    ink.isWalk = isWalk;
+    if (ink.setZoom(view.zoom / share, isZooming, goal && goal / share) || isOther) {
       for (const { drawn, picture } of sheets) {
         // The names of boxes are as large from everywhere. A picture of a part has none, so it stays as it is.
         drawn.moves = picture ? drawn.moves : -1;

@@ -263,6 +263,32 @@ test.describe("a part of each shape", () => {
   });
 });
 
+test("a field that is a part shows by itself what is wrong with it", async ({ page }) => {
+  await runApp(page, "lab-fields.ts", [1500, 900], true);
+  await expect(looks(page)).toHaveText(["as usual", "wrong"]);
+  const [post, reply] = ["No post gets there", "Nobody can answer that"] as const;
+  const usual = look(page, "as usual");
+  const wrong = look(page, "wrong");
+  for (const says of [post, reply]) {
+    await expect(wrong.getByText(says)).toBeVisible();
+    await expect(usual.getByText(says)).toBeHidden();
+  }
+  await expect(wrong.locator("[aria-invalid=true]")).toHaveCount(2);
+  await expect(usual.locator("[aria-invalid=true]")).toHaveCount(0);
+  // Alone, both of them begin like that, and one lets go of each by itself.
+  await link(page, "wrong").click();
+  await isAt(page, "#app/Join?state=wrong");
+  const alone = page.locator(".alone");
+  await expect(alone.locator("[aria-invalid=true]")).toHaveCount(2);
+  await alone.getByRole("button", { name: "What else there is to see" }).click();
+  const choice = alone.getByRole("group", { name: "Post" }).getByRole("button", { name: "wrong" });
+  await expect(choice).toHaveAttribute("aria-pressed", "true");
+  await choice.click();
+  await expect(alone.getByText(post)).toBeHidden();
+  await expect(alone.getByText(reply)).toBeVisible();
+  await expect(alone.locator("[aria-invalid=true]")).toHaveCount(1);
+});
+
 test("with keys alone, one gets to a look, works with it, and is back where one was", async ({
   page,
 }) => {
@@ -359,6 +385,13 @@ test("an app with a look for each drawing gives a function, and gets its page ba
     page.evaluate((which) => (window as unknown as { asked: string[] }).asked.join(which), name);
   expect(await ground(" ")).toContain("zoo");
   await expect(link(page, "Back to the app")).toHaveAttribute("href", "/home");
+  await link(page, "back, 2 states").click();
+  await expect(looks(page)).toHaveText(["as usual", "signed out"]);
+  await expect(look(page, "as usual").getByText("Signed in").first()).toBeVisible();
+  await expect(look(page, "signed out").getByText("Signed out").first()).toBeVisible();
+  await link(page, "signed out").click();
+  await expect(canvas(page)).toBeVisible();
+  await expect(page.locator(".alone").getByText("Signed out").first()).toBeVisible();
   await page.evaluate(() => (window as unknown as { lab: { close(): void } }).lab.close());
   await expect(page.locator("#app > *")).toHaveCount(0);
 });
@@ -402,4 +435,50 @@ test("in a subfolder, the chats and the garden still load their faces and logo",
 
   await page.goto("/experimental/lab/garden/index.html");
   await expect(page.locator('[data-picture="there"]')).toHaveCount(1);
+});
+
+test("Every input shows its summary above the shelf and runs its recipes in Try", async ({
+  page,
+}) => {
+  await open(page, "#every-input/Every+input");
+  await expect(title(page)).toHaveText("Every input");
+  // Summary of active inputs stands above the shelf.
+  await expect(page.getByText(/E-mail address: email, can be wrong/)).toBeVisible();
+  await expect(page.getByText(/Shirt size: one out of a list, can be wrong/)).toBeVisible();
+  await expect(looks(page)).toContainText(["as usual", "wrong"]);
+
+  // Open Try and exercise the interactive recipes.
+  await link(page, "as usual").click();
+  await isAt(page, "#every-input/Every+input?state=usual");
+  await expect(canvas(page)).toBeVisible();
+  const alone = page.locator(".alone");
+
+  // Stars: accessible names ("1 star".."5 stars") and live selection.
+  const threeStars = alone.getByRole("radio", { name: "3 stars" });
+  await threeStars.click();
+  await expect(threeStars).toBeChecked();
+
+  // Number with − and +: steps the sibling takes("number") field.
+  const guests = alone.getByRole("textbox", { name: "Guests" });
+  await alone.getByRole("button", { name: "One more" }).click();
+  await expect(guests).toHaveValue("3");
+  await alone.getByRole("button", { name: "One less" }).click();
+  await expect(guests).toHaveValue("2");
+
+  // "Other: …": reveals the sibling "Where?" field when "Other" is chosen and hides it again otherwise.
+  const otherField = alone.getByRole("textbox", { name: "Where?" });
+  await expect(otherField).toBeHidden();
+  await alone.getByRole("radio", { name: "Other" }).click();
+  await expect(otherField).toBeVisible();
+  await alone.getByRole("radio", { name: "A friend" }).click();
+  await expect(otherField).toBeHidden();
+
+  // Cards to choose from: first card starts pressed, pressing another moves selection there.
+  const berthCards = alone.getByRole("button", { name: /Inner harbour/ });
+  expect(await berthCards.count()).toBeGreaterThanOrEqual(3);
+  await expect(berthCards.nth(0)).toHaveAttribute("aria-pressed", "true");
+  await expect(berthCards.nth(1)).not.toHaveAttribute("aria-pressed", "true");
+  await berthCards.nth(1).click();
+  await expect(berthCards.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(berthCards.nth(0)).not.toHaveAttribute("aria-pressed", "true");
 });

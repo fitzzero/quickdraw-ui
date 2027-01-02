@@ -1,5 +1,5 @@
 // What a hand does with a link. Only what a browser takes for "open it here" is ours, and only for a page of this app.
-import { type Way, withoutHash } from "#web/pages/address";
+import type { Way } from "#web/pages/address";
 import type { On } from "#web/pages/around";
 import type { Entry } from "#web/pages/code";
 
@@ -15,10 +15,13 @@ const wayTo = (link: HTMLAnchorElement | null, find: Find): Way<Entry> | undefin
     : undefined;
 
 /** With only another #, a browser stays on the page by itself. */
-function isPlain(event: MouseEvent, { href }: HTMLAnchorElement): boolean {
+function isPlain(event: MouseEvent, { href, pathname, search }: HTMLAnchorElement): boolean {
   const { button, ctrlKey, metaKey, shiftKey, altKey, defaultPrevented } = event;
   const isOther = button !== 0 || ctrlKey || metaKey || shiftKey || altKey || defaultPrevented;
-  return !isOther && !(href.includes("#") && withoutHash(href) === withoutHash(location.href));
+  return (
+    !isOther &&
+    !(href.includes("#") && pathname === location.pathname && search === location.search)
+  );
 }
 /**
  * As after a load, the main part of the page begins at its start. A list that has the same rows as before would stay where it is. What

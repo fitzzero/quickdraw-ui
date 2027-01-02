@@ -29,29 +29,31 @@ export default drawing({
 
 Every box has a name, and then one of these words. All others follow with a dot, in any order: `row.many.high(72)`.
 
-| Word                                                       | What it is                                                                                                                                  |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `screen({ ... })`                                          | A page. It stands at the top of the drawing, and what is in it goes from top to bottom. With `screen.row`, it goes from left to right.      |
-| `row({ ... })`, `column({ ... })`                          | They hold other boxes, side by side or below each other.                                                                                    |
-| `table({ ... })`                                           | It holds rows, and all of them line up, column by column: [Tables](#tables).                                                                |
-| `box`                                                      | A plain box that holds nothing.                                                                                                             |
-| `title("Letters")`, `text("Monday")`                       | Words to read.                                                                                                                              |
-| `button("Write")`, `link("Home")`                          | Something to press. A link leads to another page, and code says to which address.                                                           |
-| `field("Your name")`                                       | [Something to type into](#fields), one line high, or [as many as you say](#fields-with-many-lines). Its words stand there while it's empty. |
-| `choice("Choose a size")`                                  | [One out of a list](#choosing), which code gives. Its words stand there as long as nothing is chosen.                                       |
-| `toggle("Mute")`                                           | A switch. `toggle("Mute").on` is one that is on.                                                                                            |
-| `picture`                                                  | A photo, a face, an icon. Code says which one, and until then it's a cross.                                                                 |
-| `same("Letters.Head")`                                     | The same part once more, by its address. Whoever changes the part changes it everywhere.                                                    |
-| `model`                                                    | Something solid, in 3D. A page only shows its room so far.                                                                                  |
-| `service`, `database`, `files`, `queue`, `job`, `external` | The parts of a back end, for a board. No page shows them.                                                                                   |
+| Word                                                       | What it is                                                                                                                                       |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `screen({ ... })`                                          | A page. It stands at the top of the drawing, and what is in it goes from top to bottom. With `screen.row`, it goes from left to right.           |
+| `row({ ... })`, `column({ ... })`                          | They hold other boxes, side by side or below each other. With `row.wraps({ ... })`, whatever doesn't fit beside the others begins the next line. |
+| `table({ ... })`                                           | It holds rows, and all of them line up, column by column: [Tables](#tables).                                                                     |
+| `box`                                                      | A plain box that holds nothing.                                                                                                                  |
+| `title("Letters")`, `text("Monday")`                       | Words to read.                                                                                                                                   |
+| `button("Write")`, `link("Home")`                          | Something to press. A link leads to another page, and code says to which address.                                                                |
+| `field("Your name")`                                       | [Something to type into](#fields), one line high, or [as many as you say](#fields-with-many-lines). Its words stand there while it's empty.      |
+| `choice("Choose a size")`                                  | [One or several out of a list](#choosing), which code gives: closed, or open on the page with `.row`, `.row.wraps`, `.column` and `.several`.    |
+| `toggle("Mute")`, `tick("Packed")`                         | A switch, or a small box to check. `toggle("Mute").on` and `tick("Packed").on` are on.                                                           |
+| `slider`                                                   | [A knob on a line](#sliders) that one pulls, for a number such as how loud. It shows no words.                                                   |
+| `picture`                                                  | A photo, a face, an icon. Code says which one, and until then it's a cross.                                                                      |
+| `same("Letters.Head")`                                     | The same part once more, by its address. Whoever changes the part changes it everywhere.                                                         |
+| `model`                                                    | Something solid, in 3D. A page only shows its room so far.                                                                                       |
+| `service`, `database`, `files`, `queue`, `job`, `external` | The parts of a back end, for a board. No page shows them.                                                                                        |
 
-- **Each word goes once with a box.** Only `.onlyIn` and `.to` can come more often.
+- **Each word goes once with a box.** Only `.onlyIn`, `.as` and `.to` can come more often.
 - **Words in the brackets are what the page says.** Without any, code gives them: `Name: text`.
 - **What only the app knows is an example,** and that word stands behind the others: `text("Ada").example`, and in the same way `title("Your trips").example` or `link("Lisbon").example`. So you can judge a list on a board, and the compiler asks code for the real names. In a page that runs, nobody ever sees the example.
-- **A button, a link, a field, a choice and a toggle always say something,** because not everybody can see them. If the drawing leaves that open, the compiler asks code for it. Only a field, a choice and a toggle [with a label](#fields) need nothing more.
+- **A button, a link, a field, a choice, a toggle and a tick always say something,** because not everybody can see them. If the drawing leaves that open, the compiler asks code for it. Only a field, a choice, a toggle and a tick [with a label](#fields) need nothing more. A slider shows no words, so it's called like its label, or else like its box.
 - **`button("Mine").on`** is the button or the link that somebody has chosen, such as the tab they are on. **`button("Send").disabled`** is there, but nobody can use it.
 - **A button can hold others:** `button.row({ Face: picture, Name: text })`.
-- **For solid things,** there are also `.thick(12)`, `.turned(30, "left")`, `.behind("Letters", 400)` and `.inFrontOf("Letters")`. No page shows them yet.
+- **For depth,** there are `.thick(12)`, `.inFrontOf("Letters")` and `.behind("Letters", 400)`. The number says how far, and without one it's just clear of the other one. One sees that [from the side of a board](by-hand.md#look-around): on the same page, the box in front stands above everything that is in the other one, and a whole page floats above the board or lies below it. From the front, and in an app, nothing looks different.
+- **`.turned(30, "left")`** turns a box or a page by so many degrees, around the line through its middle from top to bottom, and all that is in it turns along. With `"left"`, its front looks to one's left. One sees that from the side of a board as well, and only there.
 
 ## How large it is
 
@@ -61,7 +63,7 @@ Three sentences are the whole rule:
 2. **`.wide(280)` and `.high(64)`** say it in pixels. In a column, no box gets wider than the column. In a row, it keeps its width, also where there is no room for it.
 3. **`.rest`** takes all the room that the others leave. Several of them share it.
 
-**In a row, whatever one reads or uses stands in the middle by itself:** words, a button, a link, a field, a choice, a toggle, and a picture with a height. A box that holds others gets as high as the row, and what is in it begins at the top. One more column puts that into the middle, too: `Column: column.rest({ "Column 2": column.at("left middle")({ ... }) })`.
+**In a row, whatever one reads or uses stands in the middle by itself:** words, a button, a link, a field, a choice, a toggle, a tick, a slider, and a picture with a height. A box that holds others gets as high as the row, and what is in it begins at the top. One more column puts that into the middle, too: `Column: column.rest({ "Column 2": column.at("left middle")({ ... }) })`.
 
 <img src="pictures/sizes.webp" width="414" alt="Three rows and a column: one as large as its content, one with a size, one in which the words take the rest, and a column that takes what is left below." />
 
@@ -78,7 +80,8 @@ export default drawing({
 });
 ```
 
-- **`.rest` only goes with the direction in which the boxes follow each other:** across in a row, and down in a column. There, the box can't have a size or a place as well. And in a box that scrolls nothing takes the rest, because there is no end to the room.
+- **`.rest` only goes with the direction in which the boxes follow each other:** across in a row, and down in a column. There, the box can't have a size or a place as well, and in a box that scrolls nothing takes the rest, because there is no end to the room. Only in `row.wraps`, both go: `row.wraps.scrolls` scrolls from top to bottom so each line has an end, and `.wide(300).rest` is at least 300 pixels wide and shares what is left of its line.
+- **In `row.wraps`, whatever has no room left begins the next line,** with the same gap between lines as between boxes. When all cards say the same width and `.rest`, such as `Recipe: column.wide(300).rest.many({ ... })` in `Recipes: row.wraps.rest.scrolls({ ... })`, a shorter last line keeps the width of the cards above it, while one or two cards alone still share the whole line. Tags of any width, such as `Tag: button.many`, stand right beside buttons of their own such as `All: button("All")`.
 - **A row with a height doesn't grow with its words,** unless [somebody has larger letters](accessibility.md#larger-letters-other-colors-another-language). With `.high(64)`, a long name that takes two lines runs over what is below it. So leave the height out, or make it large enough for the longest words. A list of more than 200 rows [needs one](speed.md#long-lists).
 - **A text in a row is as high as the row,** with its words in the middle. One only sees that when a look gives it a `fill`, such as a small sign with a number on it. With a place across the row, it's only as high as its words: `Count: text("3").example.at("middle")`.
 - **The room in a box and between boxes is a matter of the look.** No drawing says it.
@@ -150,6 +153,15 @@ export default drawing({
 });
 ```
 
+**A page can show a part always in one state:** `same("Sidebar").as("signed out")`, for instance where one signs in. Everything in the part that knows this state is in it, however deep, also in the parts that it shows itself. So code says nothing about it any more.
+
+<img src="pictures/in-two-states.webp" width="824" alt="Two pages with the same sidebar. On the one with a list of plants, somebody is signed in, and their name stands at the lower end. On the other one, the sidebar always says &quot;Sign in&quot; there." />
+
+- **Said twice, both hold:** `.as("signed out").as("loading")`. And what needs two states at once, such as the words "The server is slow", brings along the other one.
+- **With `.as("wrong")`, a form shows its mistakes:** each [text for one](#fields) is there, and its field looks like that.
+- **A menu goes with its button.** When a page never shows the button, the menu isn't there either.
+- **When nothing in there knows such a state,** one sees the part as usual, and the compiler names the box.
+
 ## Fields
 
 Three small words, and a form is one for everybody: `.for("Email")` says which field a text belongs to, `.takes("email")` what somebody types there, and `.onlyIn("wrong")` that a text is about a mistake.
@@ -192,6 +204,8 @@ export default drawing({
 - **`.for("Email")` means the nearest field with that name,** so each page can have its own `Email`. And in the rows of a list, a text is for the field in its own row.
 - **With `.takes("email")`, a phone shows the right keys,** and the browser offers what it knows: an address, a name, a saved password, or the code from a message. Without it, a browser fills in nothing.
 - **Nobody sees a password.** There's a dot for each letter, until [code shows it](code.md#fields). It always has one line.
+- **For a day, a time or a color, a press opens what the device has for that,** such as its calendar: [A day, a time and a color](#a-day-a-time-and-a-color).
+- **For files and pictures, a press opens the files of the device,** and one can also drop some on the field: [Files and pictures](#files-and-pictures).
 
 None of these words is only ours. Each has its place in [the list of HTML](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#autofill) that browsers, phones and password managers read, and most of them have a name on [schema.org](https://schema.org/):
 
@@ -216,12 +230,98 @@ None of these words is only ours. Each has its place in [the list of HTML](https
 | `"job title"`    | `organization-title`                                            | Each word begins with a capital letter           | `jobTitle`        |
 | `"number"`       | `off`                                                           | Digits, and a sign for parts of one              | `value`           |
 | `"search"`       | `off`                                                           | Enter says "Search"                              | `query`           |
+| `"date"`         | `off`                                                           | Its calendar                                     | `startDate`       |
+| `"birthday"`     | `bday`                                                          | Its calendar                                     | `birthDate`       |
+| `"time"`         | `off`                                                           | Its clock                                        | `startTime`       |
+| `"color"`        | `off`                                                           | Its palette                                      | `color`           |
+| `"files"`        | `off`                                                           | Its files, its pictures and its camera           | `associatedMedia` |
+| `"picture"`      | `off`                                                           | Its pictures and its camera                      | `image`           |
 
 - **A contract with your server is easiest to read when its columns have the names of the last one:** `givenName`, `postalCode`, `telephone`. Whoever reads it knows them already.
 - **An `"email"` right before a `"password"` is a `username` for the browser,** because it wants to know who has that password.
 - **There's no word for the number of a credit card.** That belongs into the form of whoever takes the money, and not into yours.
+- **For the last day or time of something,** schema.org says `endDate` and `endTime`.
 
 [Something new](parts.md#something-new) is a dialog with such a field, to take with the code behind it.
+
+### A day, a time and a color
+
+Every device has something of its own for these: a calendar, a clock, a palette. A press anywhere in the field opens that. So everybody knows their way in it, and nobody has to guess in which order to write a date.
+
+<img src="pictures/days.webp" width="824" alt="The same page twice: a form with two days beside each other, a time and a color. At first, each field says what it's for, with a small triangle at the right end of the days and the time, and an empty round at the end of the color. Then they say 12 March 2027, 2 March 2027, 18:30, and a blue whose round is filled. The second day has a thick edge, and below it stands: That's before you leave." />
+
+```ts
+import {
+  button,
+  column,
+  drawing,
+  field,
+  row,
+  screen,
+  text,
+  title,
+} from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Away: screen.wide(390).high(400)({
+    Heading: title("While you're away"),
+    Row: row({
+      Column: column.rest({
+        "From label": text("From").for("From"),
+        From: field("Choose a day").takes("date"),
+      }),
+      "Column 2": column.rest({
+        "To label": text("To").for("To"),
+        To: field("Choose a day").takes("date"),
+      }),
+    }),
+    "To mistake": text("That's before you leave.").for("To").onlyIn("wrong"),
+    "Quiet label": text("When does your day end?").for("Quiet"),
+    Quiet: field("Choose a time").takes("time"),
+    "Ink label": text("Your color in the calendar").for("Ink"),
+    Ink: field("Choose a color").takes("color"),
+    Save: button("Save"),
+  }),
+});
+```
+
+- **One reads a day as one writes it oneself:** "12 March 2027", "12. März 2027" or "2027年3月12日", whatever language the page has. Where that has no room, it has fewer letters: "12 Mar 2027", and then "12/03/2027".
+- **Your code always gets the same,** such as `"2027-03-12"`: [what it gets, and what it can ask for](code.md#a-day-a-time-and-a-color).
+- **On a computer, one can also type it.** With the focus, the field shows the parts of a date for that, as the browser has them, and Space opens the calendar.
+- **It says at its end that something opens there:** a day and a time with the triangle that [a choice](#choosing) has, and a color with itself, in a round.
+- **Its hint goes as soon as something is chosen,** as in every field. So give it a label when there are several, or nobody knows any more which day is which.
+- **These always have one line,** however high you draw them.
+- **For a day and a time,** and for the first and the last day of something, take two fields beside each other. On a phone, that's easier than one for both.
+
+### Files and pictures
+
+Nobody types in such a field. A press anywhere in it opens the window in which a device shows somebody's files, and on a phone, one can also take a photo there. On a computer, one can drop files on the field as well.
+
+<img src="pictures/files.webp" width="824" alt="The same page twice: a form with a high field for a photo and a lower one for papers, each with a plus at its right end. At first, they say: Choose a picture, or drop one here. Add papers. Then the high field has a thick edge, and below it stands: That's larger than 10 MB. And above the lower one stand two rows, Insurance.pdf and Plan of the deck.png, each with a button that says Remove. Both fields still say the same." />
+
+```ts
+import { button, drawing, field, row, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Boat: screen.wide(390).high(490)({
+    Heading: title("Your boat"),
+    "Photo label": text("Photo").for("Photo"),
+    Photo: field("Choose a picture, or drop one here").takes("picture").high(80),
+    "Photo mistake": text("That's larger than 10 MB.").for("Photo").onlyIn("wrong"),
+    "Papers label": text("Papers").for("Papers"),
+    Paper: row.many({ Name: text.rest, Drop: button("Remove") }),
+    Papers: field("Add papers").takes("files"),
+    Save: button("Save"),
+  }),
+});
+```
+
+- **`"files"` takes anything, and `"picture"` only pictures.** A device shows nothing else for that, and whatever else somebody drops there does nothing.
+- **The field always says the same,** and never what somebody has given to it. That stands where you draw it: the papers above are rows, and a photo can be [a picture](code.md#pictures). So one can always give the next one, or the same one again.
+- **It has a plus at its end,** because something comes in there.
+- **A high field is easier to hit** with a file. It still has one line, in its middle.
+- **While somebody holds a file over it, it looks as it does below the mouse,** when [the look](looks.md#what-it-says-about-a-box) has a color for that.
+- **How many it can be at once, [your code](code.md#files-and-pictures) says,** and also what is wrong with one.
 
 ## Choosing
 
@@ -243,11 +343,14 @@ export default drawing({
 });
 ```
 
-- **What there is to choose from never stands in the drawing,** because only the app knows it: [code gives it](code.md#choices). On a board, in the lab and in "Try", it's "First", "Second" and "Third".
-- **It's always exactly one.** For yes or no, there is a `toggle`.
+- **What there is to choose from comes from code:** [Choices](code.md#choices). On a board, in the lab and in "Try", it's "First", "Second" and "Third", unless the drawing gives example options such as `choice("Small", "Medium", "Large").row`.
+- **With `.takes("search")`, one types a few letters and picks out of hundreds or thousands:** `Who: choice("A name").takes("search")`, and with `.several`, each chosen answer stands as a removable chip in the field (`Guests: choice("Names").takes("search").several`) and wraps onto the next line when the field fills up.
+- **With `.row` or `.column`, all answers lie open on the page,** side by side or below each other, so one sees them at once and takes one with a single press. With `.row.wraps`, answers that don't fit beside each other go on in the next line, such as `Tags: choice("Wood", "Sail", "Oars").row.wraps.several`. On a wide screen a choice can lie open as `.row`, and on a phone the same `Size` can stay closed without changing a line of code.
+- **With `.several`, one can take any number of them,** or none at all: `Extras: choice("Bag", "Tag").several`. Without `.row`, they stand in a column, each with a tick before its words.
+- **For a single box to check,** such as "I have read the rules" or a row in a list, there is `tick("I've read the rules")`. It works like a `toggle` and takes the same `{ on, onToggle }` from code, with a tick in a square instead of a track and knob.
 - **A label, a hint and a mistake belong to it as to [a field](#fields).**
-- **It's as wide as a field would be there,** and never as wide as the longest of all that is in it. So nothing moves when somebody chooses something else. Words that have no room end before the triangle.
-- **It looks like the fields of [your look](looks.md),** until that says something else about a `choice`.
+- **A closed choice is as wide as a field would be there,** and never as wide as the longest of all that is in it. So nothing moves when somebody chooses something else. Words that have no room end before the triangle.
+- **A closed choice looks like the fields of [your look](looks.md),** until that says something else about a `choice`. An open one draws a circle or a tick before each answer, or [a bar of buttons](looks.md#where-a-look-says-something) when the look dresses `Size.Option`.
 
 What somebody chooses often has a name in a standard already. Then take that as its `id`, and nobody has to translate it, on your server or anywhere else:
 
@@ -259,6 +362,35 @@ What somebody chooses often has a name in a standard already. Then take that as 
 | A day of the week     | `"Friday"` | schema.org            | `dayOfWeek`      |
 
 A list of your own, such as the sizes of a shirt, is an [`Enumeration`](https://schema.org/Enumeration) there.
+
+## Sliders
+
+How loud, how bright, how much: nobody types that as a number. With a `slider`, one pulls a knob along a line, or presses the line where the knob should be.
+
+<img src="pictures/sliders.webp" width="824" alt="The same page twice: under the word Loudness a line with a knob on it, and below that two lamps, each with a line of its own. At first, the knob for the loudness stands at a third of its line, the one of the kitchen near the end, and the line of the hall has none. Then the loudness is much further to the right, its line has a thick edge, and below it stands: The neighbors are asleep." />
+
+```ts
+import { button, drawing, row, screen, slider, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Evening: screen.wide(390).high(360)({
+    Heading: title("A quiet evening"),
+    "Loud label": text("Loudness").for("Loud"),
+    Loud: slider,
+    "Loud mistake": text("The neighbors are asleep.").for("Loud").onlyIn("wrong"),
+    Lamp: row.many({ Name: text("Kitchen").example.wide(90), Bright: slider.rest }),
+    Save: button("Save"),
+  }),
+});
+```
+
+- **From where to where it goes, [your code](code.md#sliders) says,** and how far it is from one number to the next. On a board, in the lab and in "Try", it's from 0 to 100, and the knob begins in the middle. In a list, the lab and "Try" also show it at the first number, and without any number.
+- **It shows no words,** and the brackets behind it stay away. A text before it says what it's for, as for [a field](#fields), and there can be a hint and a mistake as well. Without such a label, whoever can't see it hears the name of its box, such as "Loud". Only one that is called `Slider` or `Slider 2` has to get a better name from code.
+- **A press on the line brings the knob there,** and one can go on pulling. With the keys, an arrow is one step, Page Up and Page Down are several, and Home and End are both ends. Escape takes back what one is just pulling.
+- **A finger that goes up or down scrolls the page,** also when it has begun on a slider. Only to the side, it pulls the knob.
+- **Nobody sees the number.** Where it matters, a text beside the slider says it, and code can write it there [while somebody pulls](code.md#sliders). And where somebody wants to say exactly 37, take a field that `.takes("number")`.
+- **In a row, it's 120 pixels wide,** unless you say `.wide(200)` or `.rest`. In a column, it's as wide as that.
+- **It looks like the switches of [your look](looks.md#a-slider),** until that says something about a `slider`.
 
 ## Tables
 

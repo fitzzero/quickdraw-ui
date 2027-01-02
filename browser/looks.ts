@@ -90,7 +90,7 @@ export async function openLook(page: Page, asked: Asked, isPlain: boolean): Prom
     // Without the first, whatever glides would have to arrive before a picture. And the ring around the focus always is
     // HTML, so it lies over everything that the engine draws.
     const content =
-      "*,::before,::after{transition:none!important}#app :focus-visible{outline-color:transparent!important}";
+      "*,::before,::after{transition:none!important}#app :focus-visible,#app label:has(>.e:focus-visible){outline-color:transparent!important}";
     await page.addStyleTag({ content });
   }
   await page.evaluate(
@@ -267,6 +267,7 @@ export async function wrongNow(page: Page, looked: Looked): Promise<readonly Wro
       },
       [picture, words] as const,
     );
+    // A slider is one of them, too.
     for (const { id, by, ink, behind } of switches.filter((one) => one.by < SHAPE)) {
       const name = names[id] ?? id;
       const says = `the switch of "${name}" is ${by} to 1 against what is behind it, and it needs ${SHAPE}: ${ink} on ${behind}`;

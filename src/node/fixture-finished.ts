@@ -32,6 +32,11 @@ export class Finished extends App {
   titleOf(html: string): string | undefined {
     return /<title[^>]*>(.*?)<\/title>/.exec(this.text(html))?.[1];
   }
+  /** All that one sees and hears of a page before any script runs. */
+  shownBy(html: string): string {
+    const [, shown = ""] = /<div id="app"[^>]*>([\s\S]*)<\/div>\n/.exec(this.text(html)) ?? [];
+    return shown.replaceAll(/<[^>]*>/g, "").trim();
+  }
   /** What a page asks for, and in which kind of element. */
   askedBy(html: string): readonly string[] {
     return Array.from(

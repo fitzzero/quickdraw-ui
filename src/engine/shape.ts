@@ -22,16 +22,18 @@ export const CROSSED = 2;
 export const SOFT = 3;
 /** A box full of dots. Only a board has those. */
 export const DOTS = 4;
+/** The tick inside a checked square, as thick as `line`. */
+export const CHECK = 5;
 /** It draws nothing. What the shape before it still has to say stands here. */
 export const MORE = 6;
 /** From here on, a shape is light or glass, and has a program of its own (src/engine/light-shader.ts). This goes from point to point. */
-export const BEAM = 10;
+export const BEAM = 11;
 /** It lies between two edges. One reaches from its first two points to those of the shape behind it. */
-export const SHEET = 11;
+export const SHEET = 12;
 /** A piece of a line, which knows the points before and after it. */
-export const LINK = 12;
+export const LINK = 13;
 /** All that shines around something from point to point. */
-export const GLOW = 13;
+export const GLOW = 14;
 /** Corners and edges are kept in sixteenths of a pixel. */
 export const PARTS = 16;
 /**
@@ -71,6 +73,7 @@ export interface Paint {
   readonly line?: number;
   readonly round?: number;
   readonly isCrossed?: boolean;
+  readonly isCheck?: boolean;
   /** Its edge is a dotted line. */
   readonly isDotted?: boolean;
   /** It has no edge. Over so many pixels as `line` says, its color gets weaker until there is nothing left of it. */
@@ -221,8 +224,8 @@ export function runAt(
   }
   return [to, isLight];
 }
-const kindOf = ({ isCrossed, isSoft }: Paint): number =>
-  isSoft ? SOFT : isCrossed ? CROSSED : BOX;
+const kindOf = ({ isCrossed, isCheck, isSoft }: Paint): number =>
+  isSoft ? SOFT : isCheck ? CHECK : isCrossed ? CROSSED : BOX;
 /** Two whole numbers below 65,536 in one. */
 export const pair = (low: number, high: number): number => ((low & 0xffff) | (high << 16)) >>> 0;
 /** All dots that stand in this box, as one shape. Only a board has those, so no other page loads this. */

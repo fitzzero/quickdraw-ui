@@ -257,7 +257,7 @@ test("a hand on the die closes a list that is open, as one on the board does, an
   expect(board.errors).toEqual([]);
 });
 
-test("an open question is only there from the front, and a mouse at rest means what is below it", async ({
+test("an open question is there from each side, and a mouse at rest means what is below it", async ({
   page,
 }) => {
   // With so much room around it, the page stays as large as it is, whatever the side. So nothing else asks for a picture.
@@ -275,7 +275,7 @@ test("an open question is only there from the front, and a mouse at rest means w
   for (const face of [4, 2, 3, 4] as const) {
     await page.keyboard.press(String(face));
     await board.rest();
-    await expect(question).toBeHidden({ timeout: 1 });
+    await expect(question).toBeVisible({ timeout: 1 });
     expect(await cursor()).toBe("grab");
     await page.keyboard.press("1");
     await board.rest();

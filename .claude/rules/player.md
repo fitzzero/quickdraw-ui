@@ -19,7 +19,7 @@ The HTML on top of the picture has rules of its own, with the focus, fields and 
 
 - What code draws, and what lies behind a page (`src/web/{kit,sketched,behind}.ts`): [charts.md](charts.md)
 - What leans or stands at an angle (`src/web/{leaning,angles}.ts`): [looks.md](looks.md)
-- `src/web/try.ts`: [board.md](board.md), `src/web/again.ts`: [apps.md](apps.md), and `src/web/checks.ts`: [engine.md](engine.md)
+- `src/web/try.ts`: [board.md](board.md), `src/web/{again,early,first}.ts`: [apps.md](apps.md), and `src/web/checks.ts`: [engine.md](engine.md)
 
 - **After a press, the HTML is right before the event is over.** An iPhone opens its keyboard only then. So nothing between a press and the HTML waits for a frame or a promise. The picture may come with the next frame.
 - **Nothing runs while nothing changes,** and one change is one picture. Only rows that glide take as many as fit into their time, and then it's quiet again. `browser/counts.spec.ts` counts.
@@ -27,6 +27,7 @@ The HTML on top of the picture has rules of its own, with the focus, fields and 
 - **Whoever asks the browser where a box is asks while it's at rest.** Rows glide, things lean toward a hand, panels stand at an angle, and each element goes along, or one would press what isn't there. So one asks inside of `atRest`, or of `flat` when a row that glides has to stay where one sees it. Both are in `src/web/play.ts`. Where nobody has these, `lying` lays the panels flat (`src/web/angles.ts`).
 - **Whatever is new over a page has to be something that `isCovered` finds** (`src/web/behind.ts`). Otherwise a hand gets through it to what lies behind the page.
 - **What somebody types is there at once, with all that it moves** (`grow` in `src/web/play.ts`), and only then code hears of it. So nothing glides behind a new line.
+- **A slider is an `input`, and no field.** So whoever looks for one in which somebody types leaves `[type=range]` out, as `isField` does (`src/web/focus.ts`). Its keys belong to the browser, and what a hand does there, only `src/web/sliders.ts` says. How far its knob is, `--at` on what lies on it says, for the style sheets and for the engine.
 
 ## Rows that glide
 

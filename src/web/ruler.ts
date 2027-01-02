@@ -2,7 +2,7 @@
 // again would only be a second opinion.
 import type { Part } from "#engine/given";
 import type { Ruler } from "#engine/layout";
-import { scrollerOf } from "#engine/page";
+import { scrollerOf, showsWords } from "#engine/page";
 import type { Sign } from "#twin/table";
 import { barOf } from "#web/bar";
 import { inContext, RIGHT_TO_LEFT } from "#web/context";
@@ -49,6 +49,8 @@ interface Known {
   lines?: Lines;
   /** The room that they had when the browser broke them into these lines. */
   room?: number;
+  /** In which layout `lines` was read before `room` was known. */
+  seen?: number;
 }
 export interface WebRuler extends Ruler {
   /** The lines that `layOut` has asked about. */
@@ -65,6 +67,7 @@ type Flat = <T>(then: () => T) => T;
 export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
   const all = new WeakMap<Part, Known[]>();
   let isRoundedUp: boolean | undefined;
+  let turn = 0;
   const knownOf = (part: Part, at: number): Known => {
     const list = all.get(part) ?? [];
     all.set(part, list);
@@ -79,16 +82,30 @@ export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
       ? playerOf(marks).read(marks, homeOf(element) as HTMLElement, twin.zoom, readText)
       : readLines(element, twin.zoom);
   };
-  const linesOf = (part: Part, at: number): Lines =>
-    (knownOf(part, at).lines ??= flat(() => read(part, at)));
-  const wideOf = (part: Part, at: number): number => {
-    const { lines, isBroken } = linesOf(part, at);
-    // They are in several lines right now, because there isn't enough room.
-    const whole = (): Lines =>
-      inOnePiece(twin.elementAt(part, at), twin.zoom, () => read(part, at));
-    const wide = widest(isBroken ? flat(whole).lines : lines);
+  const readIn = (part: Part, at: number, known: Known): Lines => {
+    if (known.room === undefined && known.seen !== turn) {
+      known.lines = undefined;
+    }
+    return (known.lines ??= ((known.seen = turn), read(part, at)));
+  };
+  const linesOf = (part: Part, at: number): Lines => {
+    const known = knownOf(part, at);
+    return known.lines && (known.room !== undefined || known.seen === turn)
+      ? known.lines
+      : flat(() => readIn(part, at, known));
+  };
+  const round = (wide: number): number => {
     isRoundedUp ??= roundsUp(twin.root);
     return isRoundedUp ? Math.ceil(wide * 64 - 0.01) / 64 : wide;
+  };
+  const wideOf = (part: Part, at: number): number => {
+    const known = knownOf(part, at);
+    const { lines, isBroken } = linesOf(part, at);
+    if (!isBroken) {
+      return round(widest(lines));
+    }
+    flat(() => wideAll(twin, part, at, knownOf, read, readIn, round));
+    return known.wide ?? 0;
   };
   return {
     linesOf: (part, at) => {
@@ -105,15 +122,19 @@ export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
       if (known.room !== undefined && known.room !== room) {
         known.lines = undefined;
       }
+      const count = linesOf(part, at).lines.length;
       known.room = room;
-      return Math.max(1, linesOf(part, at).lines.length);
+      return Math.max(1, count);
     },
     typed: (part, at) => twin.fields.linesAt(part, at),
     rows: (part, at) => {
       const list = twin.listAt(part, at);
       return list?.isLong ? list.count : (list?.rows ?? []);
     },
-    bar: () => barOf(twin),
+    bar: () => {
+      turn++;
+      return barOf(twin);
+    },
     columns: (part, at) => twin.fields.tables?.measured(part, at),
     scrolled: (part, at) => twin.scrolledTo(part, at),
     stays: (part, at) => hasCursor(twin.root, twin.elementAt(part, at)),
@@ -157,18 +178,97 @@ function roundsUp(root: HTMLElement): boolean {
   probe.remove();
   return isWider;
 }
+/** One box whose words wrap right now, with what it needs to be asked in one piece and put back. */
+type Broken = readonly [
+  part: Part,
+  at: number,
+  known: Known,
+  element: HTMLElement,
+  before: string,
+  height: number,
+];
 /**
- * Lets go of the twin's width for a moment, so that only the words themselves say where lines end. The box keeps its
- * height. Or a list around it would get shorter meanwhile, and whoever is at the far end of that would be pushed.
+ * Asks for every broken text on the page and in its lists in one go: write into all, ask all, write back all.
+ * That's two browser layouts for the whole list, however many rows it has.
  */
-function inOnePiece(element: HTMLElement, zoom: number, read: () => Lines): Lines {
-  const { style } = element;
-  const { cssText: before } = style;
-  const { height } = element.getBoundingClientRect();
-  style.cssText = `${before};white-space:pre;min-height:${height / zoom}px`;
-  const lines = read();
-  style.cssText = before;
-  return lines;
+function wideAll(
+  twin: Twin,
+  first: Part,
+  firstAt: number,
+  knownOf: (part: Part, at: number) => Known,
+  read: (part: Part, at: number) => Lines,
+  readIn: (part: Part, at: number, known: Known) => Lines,
+  round: (wide: number) => number,
+): void {
+  const plain: [Known, number][] = [];
+  const broken: Broken[] = [];
+  let isSeen = false;
+  const look = (part: Part, at: number): void => {
+    isSeen ||= part === first && at === firstAt;
+    const known = knownOf(part, at);
+    if (known.wide !== undefined) {
+      return;
+    }
+    const { lines, isBroken } = readIn(part, at, known);
+    if (isBroken) {
+      const element = twin.elementAt(part, at);
+      broken.push([
+        part,
+        at,
+        known,
+        element,
+        element.style.cssText,
+        element.getBoundingClientRect().height,
+      ]);
+    } else {
+      plain.push([known, widest(lines)]);
+    }
+  };
+  walkTexts(twin, twin.part, look);
+  if (!isSeen) {
+    look(first, firstAt);
+  }
+  const widths = inOnePiece(broken, twin.zoom, read);
+  for (const [known, wide] of plain) {
+    known.wide = round(wide);
+  }
+  for (const [k, [, , known]] of broken.entries()) {
+    known.wide = round(widths[k] ?? 0);
+  }
+}
+/**
+ * Lets go of the twin's width for all of these at once, so that only the words themselves say where lines end. Each box
+ * keeps its height meanwhile. Or a list around it would get shorter, and whoever is at the far end of that would be pushed.
+ */
+function inOnePiece(
+  all: readonly Broken[],
+  zoom: number,
+  read: (part: Part, at: number) => Lines,
+): readonly number[] {
+  for (const [, , , element, before, height] of all) {
+    element.style.cssText = `${before};white-space:pre;min-height:${height / zoom}px`;
+  }
+  const widths = all.map(([part, at]) => widest(read(part, at).lines));
+  for (const [, , , element, before] of all) {
+    element.style.cssText = before;
+  }
+  return widths;
+}
+/** Visits every box on the page and in its rows that shows words right now. */
+function walkTexts(twin: Twin, part: Part, visit: (part: Part, at: number) => void): void {
+  for (const cell of part.list.cells) {
+    const { at } = cell;
+    if (!part.isThere[at]) {
+      continue;
+    }
+    if (cell.rows) {
+      for (const row of twin.rowsAt(part, at)) {
+        walkTexts(twin, row, visit);
+      }
+    } else if (showsWords(cell) && part.words[at] !== "" && (cell.size[0] < 0 || cell.box.rest)) {
+      visit(part, at);
+    }
+  }
 }
 /** Only made with the first line, because a server loads this file too, and has no document. */
 let range: Range | undefined;

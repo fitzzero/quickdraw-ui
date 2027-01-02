@@ -138,6 +138,85 @@ it("keeps nothing for somebody who sees what everybody sees", () => {
   expect(seen(looking(tree, states))).toEqual(["Page", "Name", "Taken"]);
   expect(choose(tree, states, "Page", undefined)).toEqual(NO_STATES);
 });
+it("keeps a switch with states of its own and a mistake out of wrong by default", () => {
+  const tree = treeOf(`Page: screen, 390 x 844
+  Agree: switch "Agree"
+    Label: text "Yes"
+    Wait: text "Saving...", only in loading
+    Slow: text "Still saving...", only in loading, only in slow
+  Mistake: text "Pick this", for Agree, only in wrong`);
+  const laid = looking(tree, NO_STATES);
+  expect(seen(laid)).toEqual(["Page", "Agree", "Label"]);
+  expect(statesAt(laid.part, numberOf(laid.page, "Page.Agree"))).toEqual({
+    is: undefined,
+    states: ["loading", "slow", "wrong"],
+    canBeNone: true,
+  });
+  expect(hiddenBy(tree, NO_STATES, "Page.Mistake")).toEqual({ path: "Page.Agree", to: "wrong" });
+  expect(seen(looking(tree, choose(tree, NO_STATES, "Page.Agree", "loading")))).toEqual([
+    "Page",
+    "Agree",
+    "Label",
+    "Wait",
+  ]);
+  expect(seen(looking(tree, choose(tree, NO_STATES, "Page.Agree", "slow")))).toEqual([
+    "Page",
+    "Agree",
+    "Label",
+    "Wait",
+    "Slow",
+  ]);
+  const wrong = choose(tree, NO_STATES, "Page.Agree", "wrong");
+  expect(seen(looking(tree, wrong))).toEqual(["Page", "Agree", "Label", "Mistake"]);
+  expect(choose(tree, wrong, "Page.Agree", undefined)).toEqual(NO_STATES);
+
+  // When every drawn child has onlyIn, usualIn picks the first drawn state rather than wrong.
+  const onlyStates = treeOf(`Page: screen, 390 x 844
+  Agree: switch "Agree"
+    Wait: text "Saving...", only in loading
+    Slow: text "Still saving...", only in loading, only in slow
+  Mistake: text "Pick this", for Agree, only in wrong`);
+  expect(seen(looking(onlyStates, NO_STATES))).toEqual(["Page", "Agree", "Wait"]);
+  expect(seen(looking(onlyStates, choose(onlyStates, NO_STATES, "Page.Agree", "wrong")))).toEqual([
+    "Page",
+    "Agree",
+    "Mistake",
+  ]);
+
+  // A single non-message state beside always-there content stays an addition even with a mistake.
+  const addition = treeOf(`Page: screen, 390 x 844
+  Agree: switch "Agree"
+    Label: text "Yes"
+    Icon: picture, 16 x 16, only in loading
+  Mistake: text "Pick this", for Agree, only in wrong`);
+  const added = looking(addition, NO_STATES);
+  expect(seen(added)).toEqual(["Page", "Agree", "Label"]);
+  expect(statesAt(added.part, numberOf(added.page, "Page.Agree"))).toEqual({
+    is: undefined,
+    states: ["loading", "wrong"],
+    canBeNone: true,
+  });
+
+  // A shared switch with states of its own starts out of wrong and enters wrong per instance.
+  const shared = treeOf(`Page: screen, 390 x 844
+  First: same as Toggle
+  First mistake: text "First is wrong", for First, only in wrong
+  Second: same as Toggle
+  Second mistake: text "Second is wrong", for Second, only in wrong
+Toggle: switch "Toggle"
+  Label: text "Yes"
+  Wait: text "Saving...", only in loading
+  Slow: text "Still saving...", only in loading, only in slow`);
+  expect(seen(looking(shared, NO_STATES))).toEqual(["Page", "First", "Label", "Second", "Label"]);
+  expect(seen(looking(shared, choose(shared, NO_STATES, "Page.First", "wrong")))).toEqual([
+    "Page",
+    "First",
+    "Label",
+    "First mistake",
+    "Second",
+    "Label",
+  ]);
+});
 it("knows a new state until somebody turns to another box", () => {
   const tree = treeOf(STATES);
   const of = (states: States): unknown =>
@@ -335,6 +414,80 @@ Page: screen
   const states = seeing(tree, NO_STATES, "Phone.Column.Gone");
   expect(seen(looking(tree, states))).toEqual(["Phone", "Column", "Gone"]);
 });
+
+// --- a part that a page always shows in one state
+
+const SIDE = `Welcome: screen
+  Side: same as Side, as signed out
+Home: screen
+  Side: same as Side
+Side
+  User
+    Me: button, only in signed in
+    Sign in: link, only in signed out
+    Wait: text, only in loading
+  Chats
+    Chat: link, only in filled
+    Hint: text, only in empty
+`;
+it("goes on showing it like that, whatever somebody looks at in the part itself", () => {
+  const tree = treeOf(SIDE);
+  const isAsEver = (states: States): void => {
+    const { page, part } = looking(tree, states);
+    expect(seen({ page, part } as Laid).slice(0, 4)).toEqual([
+      "Welcome",
+      "Side",
+      "User",
+      "Sign in",
+    ]);
+    // There is nothing to choose, so no word for a state stands at that box either.
+    expect(statesAt(part, numberOf(page, "Welcome.Side.User"))).toBeUndefined();
+  };
+  isAsEver(NO_STATES);
+  expect(seen(looking(tree, NO_STATES, "Home"))).toContain("Me");
+  for (const state of ["signed in", "loading", "in a new one"]) {
+    const states = choose(tree, NO_STATES, "Side.User", state);
+    isAsEver(states);
+    expect(seen(looking(tree, states, "Home"))).not.toContain("Sign in");
+  }
+  // All else in there still does as one looks at it.
+  const states = choose(tree, NO_STATES, "Side.Chats", "empty");
+  expect(seen(looking(tree, states))).toEqual([
+    ...["Welcome", "Side", "User", "Sign in", "Chats", "Hint"],
+  ]);
+});
+it("shows it as usual once nobody draws that state any more, and like before after a step back", () => {
+  const tree = treeOf(SIDE);
+  const { tree: after, did } = change(tree, [{ do: "remove", box: "Side.User.Sign in" }]);
+  expect(seen(looking(after, NO_STATES))).toEqual([
+    ...["Welcome", "Side", "User", "Me", "Chats", "Chat"],
+  ]);
+  expect(statesAt(looking(after, NO_STATES).part, 2)).toMatchObject({ is: "signed in" });
+  const { tree: back } = change(after, did[0]?.back ?? []);
+  expect(back).toEqual(tree);
+  expect(seen(looking(back, NO_STATES))).toContain("Sign in");
+});
+it("opens what is only there on top in that state", () => {
+  const tree = treeOf(`Page: screen
+  Part: same as Part, as offline
+Part
+  One: only in filled
+  Note: text "Connection lost", over Part, bottom, only in offline
+  Menu: over Part, middle
+Both: screen
+  Part: same as Slow, as offline
+Slow
+  Wait: text, only in offline
+  Note: text "Connection lost", over Slow, bottom, only in offline`);
+  expect(seen(looking(tree, NO_STATES))).toEqual(["Page", "Part", "Note"]);
+  // Where something else says it as well, one opens it to see it, as in the part itself.
+  expect(seen(looking(tree, NO_STATES, "Both"))).toEqual(["Both", "Part", "Wait"]);
+  const states = choose(tree, NO_STATES, "Slow", "offline");
+  expect(seen(looking(tree, states, "Slow"))).toEqual(["Slow", "Wait"]);
+});
+
+// --- other addresses
+
 it("goes along when a box gets another address", () => {
   const tree = treeOf(STATES);
   const states = choose(tree, NO_STATES, "Page.List", "empty");

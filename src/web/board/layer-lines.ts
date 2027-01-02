@@ -46,6 +46,8 @@ export class Lines {
   readonly order: ChipsPart<Order>;
   readonly looks: ChipsPart<string>;
   readonly newLook: FieldPart;
+  /** In which states one always sees the part that it shows. "" is as usual. */
+  readonly shows: ChipsPart<string>;
   readonly sizes: readonly [wide: NumberPart, high: NumberPart];
   readonly count: CountPart;
   /** For a field: what somebody types there, and the texts for it that nobody has drawn yet. */
@@ -88,6 +90,11 @@ export class Lines {
       this.asks((at) => ({ do: "look", at })),
     );
     this.newLook = new FieldPart("New state", asked.addState);
+    this.shows = new ChipsPart(
+      "Shows it",
+      "chips",
+      this.asks((state) => ({ do: "as", state })),
+    );
     const number = (letter: string, says: string, way: 0 | 1): NumberPart =>
       new NumberPart(
         { letter, says },
@@ -139,6 +146,7 @@ export class Lines {
     const stands = make("div", "stands", places.element, make("div", "", fills, others));
     return [
       ["part", line("Same as", this.part)],
+      ["shows", line("Shows it", this.shows.element)],
       ["kind", line("What it is", this.kind.element)],
       ["words", line("Says", make("div", "says", words.element, example.element))],
       ["order", line("Its boxes", this.order.element)],

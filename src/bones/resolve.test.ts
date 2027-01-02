@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { find } from "#bones/address";
-import { resolve } from "#bones/resolve";
+import { resolve, SHOWS_NO_WORDS } from "#bones/resolve";
 import { type Box, entries, type Tree } from "#bones/tree";
 
 /** Two screens. The boxes stand in the first one. */
@@ -394,4 +394,115 @@ it("knows when a box can take the rest", () => {
   expect(wrongIn({ scrolls: true }, {})).toEqual([
     `"Main" can't take the rest: in a box that scrolls, there is no end to the room`,
   ]);
+  // In a row that wraps, lines scroll down and each line has an end, so `rest` and `wide + rest` both go.
+  const inWrap = { row: true, wraps: true } as const;
+  expect(wrongIn({ ...inWrap, scrolls: true }, { wide: 300 })).toEqual([]);
+  expect(wrongIn(inWrap, { wide: 300, high: 40, at: "top" })).toEqual([]);
+  expect(wrongIn(inWrap, { wide: 300, at: "left" })).toHaveLength(1);
+});
+
+it("only lets a row wrap, and drops wraps on a table or a plain slider with one message", () => {
+  expect(resolve(home({ name: "Col", wraps: true, inside: [save] })).wrong).toEqual([
+    { box: "Home.Col", what: "only a row can wrap, like row, wraps" },
+  ]);
+  const onChoice = resolve(home({ name: "Size", kind: "choice", wraps: true }));
+  expect(onChoice.wrong).toEqual([
+    { box: "Home.Size", what: "only a row can wrap, like row, wraps" },
+  ]);
+  expect(resolve(home({ name: "Size", kind: "choice", row: true, wraps: true })).wrong).toEqual([]);
+  const onTable = resolve(home({ name: "Grid", table: true, row: true, wraps: true }));
+  expect(onTable.wrong).toHaveLength(1);
+  expect(onTable.tree.boxes[0]?.inside?.[0]).toEqual({ name: "Grid", table: true });
+  const onSlider = resolve({ boxes: [{ name: "Loud", kind: "slider", wraps: true }], arrows: [] });
+  expect(onSlider.wrong).toEqual([{ box: "Loud", what: SHOWS_NO_WORDS }]);
+  expect(onSlider.tree.boxes).toEqual([{ name: "Loud", kind: "slider" }]);
+});
+
+it("keeps what somebody has put in a slider, but then it's a plain box", () => {
+  const slider: Box = { name: "Loud", kind: "slider", disabled: true, row: true, inside: [save] };
+  const { tree, wrong } = resolve({ boxes: [slider], arrows: [] });
+  expect(wrong).toEqual([{ box: "Loud", what: '"Loud" is a slider, so nothing can stand in it' }]);
+  expect(tree.boxes).toEqual([{ name: "Loud", row: true, inside: [save] }]);
+  // And without anything in it, only its words go.
+  const said: Box = { name: "Loud", kind: "slider", words: "Loudness", example: true, wide: 200 };
+  expect(resolve({ boxes: [said], arrows: [] })).toEqual({
+    tree: { boxes: [{ name: "Loud", kind: "slider", wide: 200 }], arrows: [] },
+    wrong: [{ box: "Loud", what: SHOWS_NO_WORDS }],
+  });
+  // As a row or a column, it would hold something as well.
+  for (const way of [{ row: true }, { column: true }] as const) {
+    expect(resolve({ boxes: [{ name: "Loud", kind: "slider", ...way }], arrows: [] })).toEqual({
+      tree: { boxes: [{ name: "Loud", kind: "slider" }], arrows: [] },
+      wrong: [{ box: "Loud", what: SHOWS_NO_WORDS }],
+    });
+  }
+});
+
+it("refuses pointers to a choice's Option and lets a real Option box stand beside choices", () => {
+  const { tree, wrong } = resolve({
+    boxes: [
+      {
+        name: "Home",
+        kind: "screen",
+        inside: [
+          { name: "Size", kind: "choice", row: true },
+          { name: "Again", same: "Size.Option" },
+          { name: "Label", kind: "text", words: "Pick", for: "Size.Option" },
+          { name: "Below", near: [{ side: "below", to: "Size.Option" }] },
+          { name: "Cover", over: "Size.Option" },
+          save,
+        ],
+      },
+      { name: "Shop", kind: "screen", inside: [{ name: "Option", kind: "button" }] },
+    ],
+    arrows: [
+      { from: "Save", to: "Size.Option", does: "" },
+      { from: "Save", to: "Option", does: "picks" },
+    ],
+  });
+  expect(wrong.map(({ box, what }) => `${box}: ${what}`)).toEqual([
+    'Home.Again: no box is called "Size.Option"',
+    'Home.Label: no box is called "Size.Option". The fields, choices, sliders and switches on this page: Size',
+    'Home.Below: no box is called "Size.Option"',
+    'Home.Cover: no box is called "Size.Option"',
+    'Home.Save: no box is called "Size.Option"',
+  ]);
+  expect(tree.arrows).toEqual([{ from: "Home.Save", to: "Shop.Option", does: "picks" }]);
+  const withOptions = resolve({
+    boxes: [
+      {
+        name: "Home",
+        kind: "screen",
+        inside: [
+          { name: "Who", kind: "choice", words: "A name", takes: "search" },
+          { name: "Again", same: "Who.Options" },
+        ],
+      },
+      { name: "Shop", kind: "screen", inside: [{ name: "Options", kind: "button" }] },
+    ],
+    arrows: [{ from: "Home.Who", to: "Options", does: "picks" }],
+  });
+  expect(withOptions.wrong).toEqual([
+    { box: "Home.Again", what: 'no box is called "Who.Options"' },
+  ]);
+  expect(withOptions.tree.arrows).toEqual([
+    { from: "Home.Who", to: "Shop.Options", does: "picks" },
+  ]);
+});
+
+it("refuses row or column on a choice that takes search", () => {
+  for (const way of [{ row: true, wraps: true }, { column: true }] as const) {
+    const { tree, wrong } = resolve(
+      home({ name: "Who", kind: "choice", words: "A name", takes: "search", ...way }),
+    );
+    expect(wrong).toEqual([
+      {
+        box: "Home.Who",
+        what: "a choice that takes search opens its list on a press, so it can't be a row or a column",
+      },
+    ]);
+    expect(tree.boxes[0]?.inside).toEqual([
+      { name: "Who", kind: "choice", words: "A name", takes: "search" },
+    ]);
+  }
 });

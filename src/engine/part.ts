@@ -1,13 +1,14 @@
 // A page or a row becomes shapes. That happens again only when something in it changed. Otherwise the
 // next frame copies them.
-import { canSee, colorsOf } from "#engine/colors";
+import { canSee, colorsOf, hasBox } from "#engine/colors";
 import { faceOf } from "#engine/face";
 import type { Dresser } from "#engine/flesh";
-import { isOff, isOn, isWrong, type Part } from "#engine/given";
+import { isOff, isOn, isWrong, type Part, rectOf } from "#engine/given";
 import { type Heights, STEP } from "#engine/heights";
-import { type Cell, isLifted, isRaised, isScroller } from "#engine/page";
+import { type Cell, isLifted, isRaised, isRowList, isScroller, isToggle } from "#engine/page";
 import { type Paint, type Rect, Shapes } from "#engine/shape";
-import { type Color, type Paper, SWITCH } from "#skin/skin";
+import { faded } from "#skin/mix";
+import { type Color, type Paper, RADIO, SIGN, SWATCH, SWITCH, TICK } from "#skin/skin";
 
 /**
  * The one place that knows how letters become shapes. Today that's a picture of each line. Another
@@ -30,6 +31,8 @@ export interface Pen {
   readonly isDotted?: (cell: Cell) => boolean;
   /** What of a box stands out from the side when nobody sees more of it than words. Without this, it's all of it. */
   readonly slab?: (part: Part, cell: Cell) => Rect;
+  /** The rows that stand in a box right now, when nobody else puts a frame together. */
+  readonly rows?: (part: Part, cell: Cell) => readonly Part[];
   /** From here on, `oldest` watches which pictures of letters are used. */
   readonly begin: () => void;
   readonly oldest: () => number;
@@ -153,7 +156,11 @@ class Drawing {
   private now(cell: Cell, { edges, names }: Later): void {
     const { shapes, cuts } = this.drawn;
     if (cell.rows) {
-      cuts.push({ before: shapes.count, at: cell.at });
+      if (isRowList(cell)) {
+        cuts.push({ before: shapes.count, at: cell.at });
+      } else {
+        this.openChoice(cell, names);
+      }
       return;
     }
     this.tag(cell);
@@ -167,14 +174,56 @@ class Drawing {
     if (isScroller(cell) && cell.look.line > 0) {
       edges.push(cell);
     }
+    this.noteName(cell, names);
+  }
+  private openChoice(cell: Cell, names: Cell[]): void {
+    const { shapes, cuts } = this.drawn;
+    this.tag(cell);
+    shapes.height = this.heights.foot[cell.at] ?? 0;
+    this.pen.behind?.(this.part, cell, shapes, this.heights);
+    this.box(cell);
+    this.noteName(cell, names);
+    if (this.pen.rows) {
+      this.options(cell, this.pen.rows(this.part, cell));
+    } else {
+      cuts.push({ before: shapes.count, at: cell.at });
+    }
+  }
+  private noteName(cell: Cell, names: Cell[]): void {
     const isNamed = cell.named && !faceOf(this.part, cell);
     if (isNamed || this.pen.hasMore?.(this.part, cell)) {
       names.push(cell);
     }
   }
-  /** Only for somebody who compares two lists of shapes. */
+  /** For somebody who compares two lists of shapes. And from the side, one sees on which turned box they stand. */
   private tag({ at }: Cell): void {
-    this.drawn.shapes.tag = this.pen.dresser ? at : 0;
+    this.drawn.shapes.tag = this.pen.dresser ? at : (this.heights.on?.[at] ?? 0);
+  }
+  /** The example options of an open choice on a board, where no composer puts rows between cuts. */
+  private options(cell: Cell, rows: readonly Part[]): void {
+    const [x, y] = [this.part.x[cell.at] ?? 0, this.part.y[cell.at] ?? 0];
+    const foot = this.heights.foot[cell.at] ?? 0;
+    const thick = this.heights.thick[cell.at] ?? 0;
+    const hasTrack = hasBox(this.part, cell);
+    const heights: Heights = {
+      foot: [hasTrack ? foot + thick : foot],
+      thick: [hasTrack ? 0 : thick],
+      top: foot + thick,
+      on: [this.heights.on?.[cell.at] ?? 0],
+    };
+    const paper = { ...this.paper, ground: this.below(cell) };
+    for (const row of rows) {
+      const option = row.list.cells[0];
+      if (!option) {
+        continue;
+      }
+      const list =
+        option.place === cell.place
+          ? row.list
+          : { ...row.list, cells: [{ ...option, place: cell.place }] };
+      const placed: Part = { ...row, list, x: [x + row.left], y: [y + row.top] };
+      new Drawing(placed, paper, this.pen, this.drawn, -1, heights).draw(0, 1);
+    }
   }
   private finish({ edges, names, lifted }: Later): void {
     const { shapes } = this.drawn;
@@ -218,7 +267,7 @@ class Drawing {
   private box(cell: Cell): void {
     const { part, pen, paper } = this;
     const { shapes } = this.drawn;
-    const { at, look, box, holds, place } = cell;
+    const { at, look, holds, place } = cell;
     if (cell.isDialog) {
       // It lies between the dialog and all that is on the page.
       shapes.height = Math.max(0, (this.heights.foot[at] ?? 0) - STEP);
@@ -232,7 +281,9 @@ class Drawing {
     }
     const { fill: own, edge, ink: flat, line: thin } = colorsOf(part, cell);
     let ink = flat;
-    if (box.kind === "toggle" && !holds) {
+    if (cell.sign) {
+      ink = this.sign(cell, flat);
+    } else if (isToggle(cell)) {
       ink = this.toggle(cell, flat);
     } else if (pen.dresser && !look.crossed) {
       ink = pen.dresser.box(part, cell, this.rectOf(at), shapes);
@@ -249,7 +300,7 @@ class Drawing {
     this.end(at);
     if (holds) {
       this.inks.set(at, ink);
-    } else {
+    } else if (!cell.rows) {
       pen.write(part, cell, this.inkAround(cell) ?? ink, shapes);
     }
   }
@@ -350,6 +401,85 @@ class Drawing {
     shapes.height = this.heights.foot[at] ?? 0;
     return ink;
   }
+  /** Its circle or tick square. */
+  private sign(cell: Cell, ink: Color): Color {
+    const { at, look, place, sign } = cell;
+    const { x, y, high } = this.rectOf(at);
+    const { shapes } = this.drawn;
+    const { dresser } = this.pen;
+    const size = sign === "radio" ? RADIO.size : TICK.size;
+    const outer = { x: x + look.padX, y: y + (high - size) / 2, wide: size, high: size };
+    if (dresser) {
+      const own = dresser.sign(this.part, cell, outer, shapes);
+      shapes.height = this.heights.foot[at] ?? 0;
+      return own;
+    }
+    const given = this.part.given[at];
+    const isTurned = isOn(cell, given);
+    const isDead = isOff(cell, given);
+    this.slab(
+      cell,
+      outer,
+      flatSignPaint(look, place, sign, { isTurned, isDead, isBad: isWrong(given) }),
+    );
+    if (isTurned) {
+      drawSignMark(shapes, outer, place, sign, isDead ? look.off.edge : look.on.edge);
+    }
+    shapes.height = this.heights.foot[at] ?? 0;
+    return ink;
+  }
+}
+function flatSignPaint(
+  look: Cell["look"],
+  place: number,
+  sign: Cell["sign"],
+  { isTurned, isDead, isBad }: { isTurned: boolean; isDead: boolean; isBad: boolean },
+): Paint {
+  const { fill: empty, edge: own } = isDead ? look.off : isTurned && look.states ? look.on : look;
+  const fill = isTurned && !isDead && !look.states ? look.pressed : empty;
+  const { edge, line } = !isDead && isBad ? look.wrong : { edge: own, line: look.line };
+  return { place, fill, edge, line, round: sign === "radio" ? RADIO.size / 2 : TICK.round };
+}
+function drawSignMark(
+  shapes: Shapes,
+  outer: Rect,
+  place: number,
+  sign: Cell["sign"],
+  mark: Color,
+): void {
+  if (sign === "radio") {
+    const inset = (RADIO.size - RADIO.dot) / 2;
+    const dot = { x: outer.x + inset, y: outer.y + inset, wide: RADIO.dot, high: RADIO.dot };
+    shapes.box(dot, { place, fill: mark, round: RADIO.dot / 2 });
+  } else {
+    shapes.box(outer, { place, fill: 0, edge: mark, line: 2, isCheck: true });
+  }
+}
+/** Where the sign stands at the end of a choice, a day or a time, when it's so wide in its letters. */
+export function signAt(
+  part: Part,
+  { at, place, look: { padX, words } }: Cell,
+  own: number,
+): { readonly x: number; readonly y: number; readonly place: number } {
+  const { x, y, wide, high } = rectOf(part, at);
+  return {
+    x: x + wide - padX - (SIGN.wide + own) / 2,
+    y: y + (high - words.line) / 2,
+    place,
+  };
+}
+/** The round at the end of a color, in the `chosen` one. As long as that's nothing, one only sees its edge. */
+export function putSwatch(
+  part: Part,
+  { at, place, look: { padX } }: Cell,
+  { ink, chosen }: Readonly<Record<"ink" | "chosen", Color>>,
+  shapes: Shapes,
+): void {
+  const { x, y, wide, high } = rectOf(part, at);
+  const { size, edge } = SWATCH;
+  const rect = { x: x + wide - padX - size, y: y + (high - size) / 2, wide: size, high: size };
+  const paint = { fill: chosen, edge: faded(ink, edge), line: 1, round: size / 2 };
+  shapes.box(rect, { place, ...paint });
 }
 /** The room around the knob of a switch. */
 const KNOB = 3;

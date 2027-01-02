@@ -1,6 +1,6 @@
 // TypeScript as an editor runs it, with one file in front of it. That file can be one that is only here: the
 // compiler sees it beside the real ones.
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import ts from "typescript";
 
 export interface Said {
@@ -28,6 +28,12 @@ export class Compiler {
   ) {
     this.file = resolve(file);
     const others = new Map(Object.entries(beside).map(([path, code]) => [resolve(path), code]));
+    const dirs = new Set<string>();
+    for (const path of others.keys()) {
+      for (let dir = dirname(path); !dirs.has(dir); dir = dirname(dir)) {
+        dirs.add(dir);
+      }
+    }
     // A file with the same path can really be there, and all compilers share what they have read.
     const own = `only here ${++texts}`;
     const read = (name: string): string | undefined =>
@@ -49,6 +55,7 @@ export class Compiler {
       getCurrentDirectory: () => resolve("."),
       getDefaultLibFileName: ts.getDefaultLibFilePath,
       fileExists: (name) => name === this.file || others.has(name) || ts.sys.fileExists(name),
+      directoryExists: (name) => dirs.has(resolve(name)) || ts.sys.directoryExists(name),
       readFile: read,
     };
     this.editor = ts.createLanguageService(host, KNOWN);

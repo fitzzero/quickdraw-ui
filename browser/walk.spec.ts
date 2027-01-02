@@ -2,8 +2,12 @@
 // through where a message goes, in nine steps.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import { WALK } from "../demo/board/walk";
+import { bones } from "#skin/bones";
+import { css } from "#twin/color";
+import { tintOf } from "#web/board/tint";
 import { Board, middleOf, openDrawn } from "./board";
 import { countIn, type Counts, now, PICTURE } from "./counts";
+import { findColor, photoOf } from "./pictures";
 import { enter, nothingFor } from "./waits";
 
 interface Rect {
@@ -25,6 +29,8 @@ const start = (page: Page): Locator => page.getByRole("button", { name: BEGIN })
 /** "3 of 9", or the way back to that step. */
 const count = (page: Page): Locator => page.locator(".walk .count");
 const words = (page: Page): Locator => page.locator(".walk .now");
+/** What a screen reader says at a step. */
+const heard = (page: Page): Locator => page.getByRole("status").filter({ hasText: / of 9/ });
 const press = (page: Page, name: string): Promise<void> =>
   page.getByRole("region", { name: "Steps" }).getByRole("button", { name, exact: true }).click();
 /** The board as somebody finds it, or at a step. */
@@ -67,6 +73,8 @@ test("keys alone go through a drawing, back, and to the board again", async ({ p
   await enter(start(page));
   await expect(count(page)).toHaveText("1 of 9");
   await expect(words(page)).toHaveText(/^Ada and Ben have the same chat open/);
+  // Whoever hears it hears the same, and later also what has come.
+  await expect(heard(page)).toHaveText(/^1 of 9. Ada and Ben have .* on their own phone.$/);
   // Nothing else is around the board.
   await expect(page.getByRole("toolbar")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Threads" })).toHaveCount(0);
@@ -75,6 +83,7 @@ test("keys alone go through a drawing, back, and to the board again", async ({ p
     await page.keyboard.press(key);
     await expect(count(page), key).toHaveText(`${k + 2} of 9`);
   }
+  await expect(heard(page)).toHaveText(/^6 of 9. The server writes .* Now there: Database.$/);
   for (const [k, key] of ["ArrowLeft", "PageUp", "Shift+ ", "Backspace", "ArrowUp"].entries()) {
     await page.keyboard.press(key);
     await expect(count(page), key).toHaveText(`${5 - k} of 9`);
@@ -302,6 +311,75 @@ test("a board opens at a step, and the app hears where somebody is", async ({ pa
   await expect(start(page)).toBeVisible();
 });
 
+/** The colors of the ring and of an arrow, as the pixels have them. */
+const [RING, ARROW] = (({ hand, arrows }) => [css(hand), css(arrows)] as const)(
+  tintOf(bones, false),
+);
+/** Where one sees a box right now, on a page whose clock stands still. */
+const seenAt = (page: Page, at: string): Promise<Rect> =>
+  page.evaluate((path) => (window as unknown as Lab).board.where(path) as Rect, at);
+/** So much of this color there is in a part of the window, from corner to corner. */
+async function colored(page: Page, color: string, part: Rect): ReturnType<typeof findColor> {
+  const { x, y, wide: width, high: height } = part;
+  return findColor(page, await photoOf(page, { clip: { x, y, width, height } }), color);
+}
+
+test("a ring stands around the box that a step looks at, and an arrow draws itself", async ({
+  page,
+}) => {
+  await page.clock.install({ time: 0 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await open(page, 1);
+  await page.clock.pauseAt(60_000);
+  await page.clock.runFor(2000);
+  const ringOf = async (at: string): Promise<readonly number[]> => {
+    const { x, y, wide, high } = await seenAt(page, at);
+    const [left, top] = [Math.floor(x) - 20, Math.floor(y) - 20];
+    const part = { x: left, y: top, wide: Math.ceil(wide) + 40, high: Math.ceil(high) + 40 };
+    const ring = await colored(page, RING, part);
+    // So far it stands away from each edge of the box.
+    return [
+      ...[x - left - ring.x, y - top - ring.y],
+      ...[ring.x + ring.wide + left - x - wide, ring.y + ring.high + top - y - high],
+    ];
+  };
+  for (const [step, at] of [
+    [2, "Ada.Write"],
+    [4, "Server.Door"],
+  ] as const) {
+    await walk(page, step);
+    await page.clock.runFor(3000);
+    for (const away of await ringOf(at)) {
+      expect(Math.abs(away - 5), at).toBeLessThan(1.5);
+    }
+  }
+  /** How high it is, beside Ben's phone. Between that and the server there is nothing but this arrow. */
+  const arrow = async (): Promise<number> => {
+    const [server, ben] = [await seenAt(page, "Server"), await seenAt(page, "Ben")];
+    const [left, top] = [Math.ceil(server.x + server.wide) + 6, Math.ceil(ben.y)];
+    const part = { x: left, y: top, wide: Math.floor(ben.x) - 6 - left, high: 420 };
+    return Math.max(0, (await colored(page, ARROW, part)).high) / ben.high;
+  };
+  await walk(page, 6);
+  await page.clock.runFor(3000);
+  await page.keyboard.press("ArrowRight");
+  // First the view gets there, and the box opens where it begins.
+  await page.clock.runFor(480);
+  const first = await arrow();
+  const shares: number[] = [];
+  for (let k = 0; k < 20; k++) {
+    await page.clock.runFor(30);
+    shares.push(await arrow());
+  }
+  await page.clock.runFor(2000);
+  const all = await arrow();
+  expect([first, all]).toEqual([0, expect.closeTo(0.27, 1)]);
+  // One sees it on its way, in several pictures, and each time there is more of it.
+  const half = shares.filter((share) => share > 0 && share < all * 0.9);
+  expect(half.length).toBeGreaterThan(3);
+  expect(half).toEqual([...half].sort((one, two) => one - two));
+});
+
 test("a step costs nothing at rest, and with less motion it's one picture", async ({ page }) => {
   // The painter makes letters for a few milliseconds in each picture. With a clock that stands still, that's always enough,
   // and the numbers are the same on every machine.
@@ -378,6 +456,37 @@ for (const [name, [wide, high]] of Object.entries(WINDOWS)) {
     }
   });
 }
+
+test("on a phone on its side, the tools are free until a walk begins, and its words stand beside the buttons", async ({
+  page,
+}) => {
+  const [width, height] = WINDOWS["phone on its side"];
+  await page.setViewportSize({ width, height });
+  await open(page);
+  const bar = page.getByRole("region", { name: "Steps" });
+  const tool = (name: string): Locator => page.getByRole("button", { name, exact: true });
+  await expect(bar).toHaveCount(0);
+  // Nothing else that is hidden shows there either.
+  await expect(page.locator(".board [hidden]").filter({ visible: true })).toHaveCount(0);
+  // A click only gets to a tool that nothing covers.
+  await tool("Hand").click();
+  await expect(tool("Hand")).toHaveAttribute("aria-pressed", "true");
+  await start(page).click();
+  await expect(bar).toBeVisible();
+  const told = await page.locator(".walk .told").boundingBox();
+  const turns = await page.locator(".walk .turns").boundingBox();
+  if (!told || !turns) {
+    throw new Error("The bar has no words or no buttons.");
+  }
+  expect(told.width).toBeGreaterThan(0);
+  expect(told.x + told.width).toBeLessThanOrEqual(turns.x);
+  expect(Math.abs(told.y + told.height / 2 - turns.y - turns.height / 2)).toBeLessThan(1);
+  // After the walk, the tools are free again.
+  await press(page, "Close");
+  await expect(bar).toHaveCount(0);
+  await tool("Select").click();
+  await expect(tool("Select")).toHaveAttribute("aria-pressed", "true");
+});
 
 test("long words leave more than half of the window to the drawing", async ({ page }) => {
   const says = "This is where it all begins, and there is a lot to say about it. ".repeat(20);

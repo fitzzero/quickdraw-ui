@@ -1,8 +1,32 @@
 // How things look. A skin is plain data, one typed object for a whole app. It never says what is
 // there, so a page in another skin is the same page. The twin's CSS and the engine's own layout
 // both read it, so no distance is written down twice.
-import type { Box, Kind } from "#bones/tree";
+import { type Box, isOpenChoice, type Kind, type Picks } from "#bones/tree";
 import type { Flesh } from "#engine/flesh";
+import { sliderKit } from "#engine/slider-kit";
+import {
+  type Behind,
+  type Far,
+  optionsLooksOf,
+  type Paint,
+  partOfLook,
+  type Run,
+} from "#skin/paint";
+
+export {
+  type Behind,
+  dyed,
+  type Far,
+  inDark,
+  inLight,
+  larger,
+  type Paint,
+  type Run,
+  type Side,
+  skinWantsOptions,
+  type Tone,
+  withoutNames,
+} from "#skin/paint";
 
 /** 0xRRGGBBAA */
 export type Color = number;
@@ -21,29 +45,29 @@ export interface Letters {
 }
 
 /** How words look that stand out in a text. What a look doesn't say about them is as in the text around them. */
-export interface Mark {
+export interface Mark<C = Color> {
   readonly font?: string;
   /** As large as beside the words of the page. In a larger title, they are as much larger. */
   readonly size?: number;
   readonly weight?: number;
-  readonly ink?: Color;
+  readonly ink?: C;
   /** What they lie on, how round its corners are, and so many pixels it has more than the words on both sides. */
-  readonly fill?: Color;
+  readonly fill?: C;
   readonly round?: number;
   readonly pad?: number;
 }
 /** What a link in a text looks like. Without a word about it, it has the color of the words around it. */
-export interface LinkMark extends Mark {
+export interface LinkMark<C = Color> extends Mark<C> {
   /** Whether there is a line below its words. It's there unless a look says `false`, because not everybody can tell two colors apart. */
   readonly under?: boolean;
   /** While the mouse is on it, or a finger. */
-  readonly hover?: Pick<Mark, "ink" | "fill"> & Pick<LinkMark, "under">;
+  readonly hover?: Pick<Mark<C>, "ink" | "fill"> & Pick<LinkMark, "under">;
 }
 /** The words of a text that code lets stand out. Without a word about them, bold ones are bold, and code lies on a quiet ground. */
-export interface Marks {
-  readonly bold?: Mark;
-  readonly code?: Mark;
-  readonly link?: LinkMark;
+export interface Marks<C = Color> {
+  readonly bold?: Mark<C>;
+  readonly code?: Mark<C>;
+  readonly link?: LinkMark<C>;
 }
 
 /** The colors of a box in another state. */
@@ -58,11 +82,14 @@ export interface Colors {
   readonly edge?: Color;
   /** Its words. */
   readonly ink?: Color;
-  /** Its fill while somebody holds it down. For a toggle, the fill of its switch while it's on. */
+  /** Its fill while somebody holds it down. For a toggle, the fill of its switch while it's on, and for a slider, that of its line. */
   readonly pressed?: Color;
   /** Nobody can use it right now. */
   readonly off?: Off;
-  /** It's the button or the link that somebody has chosen, such as the tab one is on. */
+  /**
+   * It's the button or the link that somebody has chosen, such as the tab one is on. For a slider, the edge is the color of its knob, and
+   * the fill that of the line up to there.
+   */
   readonly on?: Off;
   /**
    * Something is wrong with what somebody has typed there. Its edge is always thicker then, so nobody has to tell colors apart for
@@ -116,6 +143,8 @@ export interface Looks<L> {
   readonly inOver?: L;
   /** What lies over something. */
   readonly over?: L;
+  /** The list of options that opens at a choice. */
+  readonly options?: L;
   /** A single box, by its whole address. */
   readonly boxes?: Readonly<Record<string, L>>;
 }
@@ -132,43 +161,45 @@ export interface Ground {
   readonly arrows?: Color;
 }
 /** The colors of a page that belong to no box. */
-export interface Paper {
+export interface Paper<C = Color> {
   /** What lies behind the page. */
-  readonly ground: Color;
+  readonly ground: C;
   /** Without it, a board takes the colors of its pages for that. */
   readonly board?: Ground;
   /** What lies between a dialog and the page below it. */
-  readonly shade: Color;
-  readonly ink: Color;
+  readonly shade: C;
+  readonly ink: C;
   /** What a field says while it's empty. */
-  readonly hint: Color;
+  readonly hint: C;
   /** The ring around whatever has the focus. */
-  readonly ring: Color;
+  readonly ring: C;
   /** What lies over marked words, so it has to be see-through. */
-  readonly mark: Color;
+  readonly mark: C;
   /** The names of boxes. */
-  readonly names: Color;
+  readonly names: C;
   /** The fill of a box that has none of its own: how many boxes lie around it says which. */
-  readonly depths: readonly Color[];
+  readonly depths: readonly C[];
   /**
    * For whatever code draws: which color each kind of things has, by the name that an app gives it. `rest` is for all others.
    * A test holds the looks in `garden/` against what everybody can tell apart (`src/skin/apart.ts`).
    */
-  readonly things?: Readonly<Record<string, Color>>;
+  readonly things?: Readonly<Record<string, C>>;
   /** For what has an order, such as days: the first color, the last one, and any number between them. */
-  readonly order?: readonly Color[];
+  readonly order?: readonly C[];
   /** All of it together. Without it, that's the color of the words. */
-  readonly sum?: Color;
+  readonly sum?: C;
   /** Somebody should look at this. Nothing else has this color. */
-  readonly alarm?: Color;
+  readonly alarm?: C;
   /** The same as `ground`, and the color of all shadows, for a skin that is dressed. */
-  readonly behind?: Behind;
-  readonly shadow?: Color;
+  readonly behind?: Behind<C>;
+  readonly shadow?: C;
 }
 export interface Skin extends Looks<Look> {
   readonly name: string;
   readonly paper: Paper;
   readonly words: Letters;
+  /** Where a browser finds the letters that it doesn't have itself, each by its family. */
+  readonly fonts?: Readonly<Record<string, string>>;
   /** Every box shows its name, in these letters. Without them, none does. */
   readonly names?: Partial<Letters>;
   /** Words that stand out in a text. */
@@ -189,15 +220,6 @@ export interface Skin extends Looks<Look> {
 
 // --- what a look can say on top of that. `dress` in src/flesh takes it, and holds it against the drawing.
 
-/** Two or three colors that run into each other. */
-export interface Run {
-  readonly from: Color;
-  /** The one in the middle. */
-  readonly via?: Color;
-  readonly to: Color;
-  /** Which way it goes. Without it, that's down. */
-  readonly goes?: "down" | "right" | "down right" | "up right";
-}
 /** A shadow, or light around something. */
 export interface Halo {
   /** A shadow falls so far down. Light reaches so far on all sides before it gets weaker. */
@@ -208,19 +230,19 @@ export interface Halo {
   readonly strong: number;
 }
 /** What a box can change while it stays in its place. */
-export interface StateLook {
-  readonly fill?: Color | Run;
-  readonly edge?: Color | Run;
+export interface StateLook<C = Paint> {
+  readonly fill?: C | Run<C>;
+  readonly edge?: C | Run<C>;
   /** Its words. */
-  readonly ink?: Color;
+  readonly ink?: C;
   readonly shadow?: Halo | "none";
   /** Light that it gives to what is around it. */
   readonly glow?: Halo | "none";
   /** The color of that light. Without it, the light has the color of the edge, or else of the fill. */
-  readonly light?: Color;
+  readonly light?: C;
 }
 /** What is different for a while. */
-export interface TouchLook extends StateLook {
+export interface TouchLook<C = Paint> extends StateLook<C> {
   /** In so many milliseconds it gets there. */
   readonly ms?: number;
   /** So far it comes toward the hand, in pixels. Below zero, it goes into the page. */
@@ -229,25 +251,26 @@ export interface TouchLook extends StateLook {
   readonly leans?: number;
 }
 /** What is different while nobody can use it. It never leans, because no hand can press it. */
-export interface OffLook extends StateLook {
+export interface OffLook<C = Paint> extends StateLook<C> {
   /** So far it lies lower than at rest: in pixels, and below zero. As soon as one can use it, it comes up by itself. */
   readonly rises?: number;
 }
 /** What `dress` keeps for whoever draws more than flat colors. */
-export interface More extends StateLook {
+export interface More<C = Color> extends StateLook<C> {
   /** While the mouse is on it. */
-  readonly hover?: TouchLook;
+  readonly hover?: TouchLook<C>;
   /** While somebody holds it down. */
-  readonly press?: TouchLook;
+  readonly press?: TouchLook<C>;
   /** While nobody can use it. */
-  readonly off?: OffLook;
+  readonly off?: OffLook<C>;
   /** It's the button or the link that somebody has chosen, such as the place one is at. */
-  readonly on?: StateLook;
+  readonly on?: StateLook<C>;
   /** Something is wrong with what somebody has typed there. Its edge is always thicker then. */
-  readonly wrong?: StateLook;
+  readonly wrong?: StateLook<C>;
 }
 /** How one kind of box looks, with everything that a look can say. */
-export interface BoxLook extends Omit<Look, keyof Colors | "more">, More {
+export interface BoxLook<C = Paint> extends Omit<Look, keyof Colors | "more" | "marks">, More<C> {
+  readonly marks?: Marks<C>;
   /** So many pixels one sees of its side, below its lower edge. */
   readonly thick?: number;
 }
@@ -264,63 +287,58 @@ export const STEEP = 4;
 export const isSteep = ({ turned = {} }: { readonly turned?: Turned | undefined }): boolean =>
   Object.values(turned).some((degrees) => degrees >= STEEP);
 /** What a look can only say about a single box, by its address. */
-export interface OwnLook extends BoxLook {
+export interface OwnLook<C = Paint> extends BoxLook<C> {
   /** Everything on it goes along. On a phone, on paper, and for whoever wants less motion, it lies flat. */
   readonly turned?: Turned;
 }
-type DarkMark = Pick<Mark, "ink" | "fill">;
+type DarkMark<C> = Pick<Mark<C>, "ink" | "fill">;
 /** Words that stand out, in the dark. */
-export interface DarkMarks {
-  readonly bold?: DarkMark;
-  readonly code?: DarkMark;
-  readonly link?: DarkMark & { readonly hover?: DarkMark };
+export interface DarkMarks<C = Paint> {
+  readonly bold?: DarkMark<C>;
+  readonly code?: DarkMark<C>;
+  readonly link?: DarkMark<C> & { readonly hover?: DarkMark<C> };
 }
 /** The same in the dark, where nothing but colors is another one. */
-export interface DarkLook extends DarkState {
-  readonly marks?: DarkMarks;
-  readonly hover?: DarkState;
-  readonly press?: DarkState;
-  readonly off?: DarkState;
-  readonly on?: DarkState;
-  readonly wrong?: DarkState;
+export interface DarkLook<C = Paint> extends DarkState<C> {
+  readonly marks?: DarkMarks<C>;
+  readonly hover?: DarkState<C>;
+  readonly press?: DarkState<C>;
+  readonly off?: DarkState<C>;
+  readonly on?: DarkState<C>;
+  readonly wrong?: DarkState<C>;
 }
-type DarkState = Pick<StateLook, "fill" | "edge" | "ink" | "light">;
+type DarkState<C> = Pick<StateLook<C>, "fill" | "edge" | "ink" | "light">;
 
-/** What the page lies on. */
-export interface Behind {
-  readonly fill: Color | Run;
-  /** One every so many pixels, and so large from its middle to its edge. */
-  readonly dots?: { readonly every: number; readonly size: number; readonly ink: Color };
-  readonly far?: Far;
-}
 /**
- * Two soft lights far behind the page, as of a city at night: one a bit to the left of its middle, and one a bit to the right.
- * How much one sees of a color says how strong its light is.
+ * The colors of a page that belong to no box. `behind` is the ground, and all shadows have one color. Without `names`, the names of boxes
+ * look like hints, without `shade`, a page below a dialog lies in the shadow, and without `depths`, no box has a fill of its own.
  */
-export interface Far {
-  readonly from: Color;
-  readonly to: Color;
-}
-/** The colors of a page that belong to no box. `behind` is the ground, and all shadows have one color. */
-export type LookPaper = Omit<Paper, "ground" | "board" | "behind" | "shadow"> & {
-  readonly shadow: Color;
-};
+export type LookPaper<C = Paint> = Omit<
+  Paper<C>,
+  "ground" | "board" | "behind" | "shadow" | Silent
+> &
+  Partial<Pick<Paper<C>, Silent>> & { readonly shadow: C };
+/** What a look needn't say about its paper, because `dress` knows what that is then. */
+type Silent = "shade" | "names" | "depths";
 /** A whole look: one file, and nothing in it says what is there. */
-export interface WholeLook extends Looks<BoxLook> {
+export interface WholeLook<C = Paint> extends Looks<BoxLook<C>> {
   /** A single box, by its address. */
-  readonly boxes?: Readonly<Record<string, OwnLook>>;
+  readonly boxes?: Readonly<Record<string, OwnLook<C>>>;
   readonly name: string;
-  readonly paper: LookPaper;
-  readonly behind: Behind;
+  readonly paper: LookPaper<C>;
+  readonly behind: Behind<C>;
   readonly words: Letters;
+  /** Where a browser finds the letters that it doesn't have itself, each by its family. */
+  readonly fonts?: Readonly<Record<string, string>>;
   /** With it, every box shows its name, in these letters. */
   readonly names?: Partial<Letters>;
   /** Words that stand out in a text. */
-  readonly marks?: Marks;
-  readonly dark?: Partial<Looks<DarkLook>> & {
-    readonly marks?: DarkMarks;
-    readonly paper: LookPaper;
-    readonly behind: { readonly fill: Color | Run; readonly dots?: Color; readonly far?: Far };
+  readonly marks?: Marks<C>;
+  /** Only what is special at night. With pairs of colors, all else is said already. */
+  readonly dark?: Partial<Looks<DarkLook<C>>> & {
+    readonly marks?: DarkMarks<C>;
+    readonly paper?: Partial<LookPaper<C>>;
+    readonly behind?: { readonly fill?: C | Run<C>; readonly dots?: C; readonly far?: Far<C> };
   };
 }
 
@@ -330,7 +348,7 @@ export interface Full {
   readonly padX: number;
   /** Room before its words: a toggle draws its switch there. */
   readonly lead: number;
-  /** And behind them: there, a choice has the sign by which one sees that it opens something. */
+  /** And behind them: there, a choice or a day has the sign by which one sees that it opens something, and a color shows itself. */
   readonly tail: number;
   readonly gap: number;
   readonly apart: number;
@@ -369,8 +387,8 @@ export interface Shine {
 }
 /** What a box looks like in one state, with nothing left open. */
 export interface Settled {
-  readonly fill: Color | Run;
-  readonly edge: Color | Run;
+  readonly fill: Color | Run<Color>;
+  readonly edge: Color | Run<Color>;
   readonly ink: Color;
   readonly shadow: Shine;
   readonly glow: Shine;
@@ -407,39 +425,97 @@ export interface Seen {
   readonly depth: number;
   readonly isInLow: boolean;
   readonly isInOver: boolean;
+  /** It's one of the options of a choice that lies open on the page. */
+  readonly isOption?: boolean | undefined;
+  /** It's the list of options that opens at a choice. */
+  readonly isOptions?: boolean | undefined;
+  /** It's one row in that list of options. */
+  readonly isListOption?: boolean | undefined;
+  /** What the device opens for this field. */
+  readonly picks?: Picks | undefined;
 }
 
 /** The switch of a toggle, and the room between it and the words. */
 export const SWITCH = { wide: 36, high: 20, gap: 8 } as const;
-/** The sign at the end of a choice, in the same letters, and the room between its words and that. */
+/** The circle of one out of a few, and the room between it and the words. */
+export const RADIO = { size: 18, dot: 8, gap: 8 } as const;
+/** The square of a tick, and the room between it and the words. */
+export const TICK = { size: 18, round: 4, gap: 8 } as const;
+export type Sign = "radio" | "tick";
+/** The sign at the end of a choice, a day or a time, in the same letters, and the room between its words and that. */
 export const SIGN = { says: "▾", wide: 12, gap: 6 } as const;
+/** What stands there. A field for files never shows what somebody has chosen, as a list would. So it says that one more can come. */
+export const signFor = (picks: Picks | undefined): string => (picks === "file" ? "+" : SIGN.says);
+/** The round at the end of a color, and the room between its words and that. So much one sees of the ink of the words in its edge. */
+export const SWATCH = { size: 18, gap: 8, edge: 0.4 } as const;
 
+const BAR_KEYS = ["pad", "round", "fill", "line", "middle", "on"] as const;
+const BAR_OPTION: Look = { pad: [6, 12], high: 36, round: 7, fill: 0 };
+/** Whether a look dresses the options of an open choice as boxes, such as the pieces of one bar. */
+function isBarOption({ boxes }: Skin, { box, addresses, isOption }: Seen): boolean {
+  if (!isOption || !boxes) {
+    return false;
+  }
+  const own = addresses.map((address) => boxes[address]).filter((one) => one !== undefined);
+  return box.kind === "tick"
+    ? own.some((look) => look.middle === true)
+    : own.some((look) =>
+        BAR_KEYS.some((key) => key in look || (look.more !== undefined && key in look.more)),
+      );
+}
+/** Which sign stands before the words of a box, when it isn't a toggle switch or a dressed bar option. */
+export function signOf(skin: Skin, seen: Seen): Sign | undefined {
+  const { box, holds, isOption } = seen;
+  if (holds) {
+    return undefined;
+  }
+  if (isOption) {
+    return isBarOption(skin, seen) ? undefined : box.kind === "tick" ? "tick" : "radio";
+  }
+  return box.kind === "tick" ? "tick" : undefined;
+}
+
+const fallbackOf = (kinds: Skin["kinds"], kind: Kind | undefined): Look | undefined =>
+  kind === "choice" ? kinds.field : kind === "tick" ? kinds.toggle : undefined;
+const optionLook = (skin: Skin, seen: Seen): Look | undefined =>
+  isBarOption(skin, seen)
+    ? BAR_OPTION
+    : seen.box.kind === "tick"
+      ? (skin.kinds.tick ?? skin.kinds.toggle)
+      : skin.kinds.toggle;
+/** Some look like no other kind: an option of an open choice, that choice itself, and a slider. */
+function looksApart(skin: Skin, seen: Seen): readonly (Look | undefined)[] | undefined {
+  const { box, holds, isOption } = seen;
+  if (isOption) {
+    return [optionLook(skin, seen)];
+  }
+  if (isOpenChoice(box) && !holds) {
+    return [{ fill: 0, gap: box.row ? 10 : 4 }];
+  }
+  return box.kind === "slider" ? sliderKit().looks?.looksIn(skin) : undefined;
+}
 /** What a kind says. A button that holds others has the room of a row or a column, and its own colors. */
 function looksOfKind({ kinds }: Skin, { box, holds }: Seen): readonly (Look | undefined)[] {
-  // As long as a skin says nothing about a choice, that looks like its fields.
-  const own = box.kind && (kinds[box.kind] ?? (box.kind === "choice" ? kinds.field : undefined));
+  // As long as a skin says nothing about a choice, that looks like its fields. And a tick looks like a switch.
+  const own = box.kind && (kinds[box.kind] ?? fallbackOf(kinds, box.kind));
   if (own && (!holds || box.kind === "screen")) {
     return [own];
   }
   const plain = kinds[holds ? (box.row ? "row" : "column") : "box"];
-  return [plain, own && partOf(own, true)];
+  return [plain, own && partOfLook(own, true)];
 }
-const COLORS: Record<keyof Colors | "more", 1> = {
-  ...{ fill: 1, edge: 1, ink: 1, pressed: 1, off: 1, on: 1, wrong: 1 },
-  more: 1,
-};
-/** Only the colors of a look, or everything but them. */
-const partOf = (look: Look, isColor: boolean): Look =>
-  Object.fromEntries(Object.entries(look).filter(([name]) => name in COLORS === isColor));
-
 /** What fits a box, the strongest last. */
 function looksOf(skin: Skin, seen: Seen): readonly Look[] {
+  const custom = optionsLooksOf(skin, seen);
+  if (custom) {
+    return custom;
+  }
   const { box, addresses, holds, isBare, isInLow, isInOver } = seen;
   // Whatever can be pressed keeps its own colors, wherever it is.
   const isPressed = box.kind === "button" || box.kind === "link";
   return [
-    ...looksOfKind(skin, seen),
-    box.many && skin.many,
+    ...(looksApart(skin, seen) ?? looksOfKind(skin, seen)),
+    !seen.isOption && box.many && skin.many,
     box.placed && !holds && skin.placed,
     isInLow && holds && skin.low,
     isBare && { pad: 0, line: 0, fill: 0 },
@@ -471,7 +547,9 @@ export function lookOf(skin: Skin, seen: Seen): Full {
   return (looks[sortOf(skin, seen)] ??= newLook(skin, seen));
 }
 /** Everything that a look depends on beside the kind, as one number. */
-function sortOf({ paper }: Skin, { box, holds, isBare, depth, isInLow, isInOver }: Seen): number {
+function sortOf({ paper }: Skin, seen: Seen): number {
+  const { box, holds, isBare, depth, isInLow, isInOver, isOption, isOptions, isListOption, picks } =
+    seen;
   const marks =
     bit(holds, 1) +
     bit(box.row, 2) +
@@ -480,8 +558,14 @@ function sortOf({ paper }: Skin, { box, holds, isBare, depth, isInLow, isInOver 
     bit(isInLow, 16) +
     bit(isInOver, 32) +
     bit(isBare, 64) +
-    bit(box.placed, 128);
-  return marks + 256 * Math.min(depth, paper.depths.length);
+    bit(box.placed, 128) +
+    bit(isOpenChoice(box), 256) +
+    bit(isOption, 512) +
+    bit(picks !== undefined, 1024) +
+    bit(picks === "color", 2048) +
+    bit(isOptions, 4096) +
+    bit(isListOption, 8192);
+  return marks + 16384 * Math.min(depth, paper.depths.length);
 }
 const bit = (is: boolean | undefined, value: number): number => (is ? value : 0);
 /** So thick the edge of a field is at least while something is wrong, and always thicker than at rest. */
@@ -494,15 +578,35 @@ const wrongOf = (
   line: Math.max(WRONG, line + 1),
 });
 /** The room that it takes to draw something beside the words of a box. */
-const besideWords = ({ box: { kind }, holds }: Seen): Pick<Full, "lead" | "tail"> => ({
-  lead: kind === "toggle" && !holds ? SWITCH.wide + SWITCH.gap : 0,
-  tail: kind === "choice" && !holds ? SIGN.wide + SIGN.gap : 0,
-});
+function besideWords(skin: Skin, seen: Seen): Pick<Full, "lead" | "tail"> {
+  const { box, holds, isOption } = seen;
+  const sign = signOf(skin, seen);
+  const lead =
+    sign === "radio"
+      ? RADIO.size + RADIO.gap
+      : sign === "tick"
+        ? TICK.size + TICK.gap
+        : box.kind === "toggle" && !holds && !isOption
+          ? SWITCH.wide + SWITCH.gap
+          : 0;
+  return { lead, tail: tailOf(seen) };
+}
+function tailOf({ box, holds, picks }: Seen): number {
+  const isClosed = box.kind === "choice" && !isOpenChoice(box) && !holds;
+  return picks === "color"
+    ? SWATCH.size + SWATCH.gap
+    : picks || isClosed
+      ? SIGN.wide + SIGN.gap
+      : 0;
+}
 function newLook(skin: Skin, seen: Seen): Full {
   const { box, depth } = seen;
   const { ink, depths, mark } = skin.paper;
   // Somebody can choose one of these, and one has to see that. When a skin says nothing about it, it has the color of marked words.
-  const isRow = box.many === true && box.kind === undefined;
+  const isRow =
+    (box.many === true && box.kind === undefined) ||
+    seen.isListOption === true ||
+    isBarOption(skin, seen);
   const looks = looksOf(skin, seen);
   const start = { ...PLAIN, ink, fill: depths[Math.min(depth, depths.length - 1)] ?? 0 };
   const { pad, more: _more, marks: _marks, ...look } = Object.assign(start, ...looks) as Said;
@@ -512,7 +616,7 @@ function newLook(skin: Skin, seen: Seen): Full {
     ...look,
     padY,
     padX,
-    ...besideWords(seen),
+    ...besideWords(skin, seen),
     words: Object.assign({}, skin.words, ...looks.map(({ words }) => words)) as Letters,
     // With larger letters, theirs are as much larger, so nobody has to touch what a look says about them.
     ...(marks.length > 0 && {
@@ -527,81 +631,4 @@ function newLook(skin: Skin, seen: Seen): Full {
     wrong: wrongOf(look, skin.paper),
   };
   return skin.flesh?.settle(full, looks, skin.paper, isRow) ?? full;
-}
-
-type Named<T> = Readonly<Record<string, T | undefined>>;
-/** Each look with these colors. With `isAnew`, whatever they speak about has no other ones. */
-function dye(
-  looks: Named<Look> = {},
-  colors: Named<Colors> = {},
-  isAnew = false,
-): Readonly<Record<string, Look>> {
-  const names = new Set([...Object.keys(looks), ...Object.keys(colors)]);
-  return Object.fromEntries(
-    [...names].map((name) => {
-      const [look = {}, own] = [looks[name], colors[name]];
-      return [name, { ...(isAnew && own ? partOf(look, false) : look), ...own }];
-    }),
-  );
-}
-/** All colors of a skin, for the day or for the night. */
-export type Side = NonNullable<Skin["dark"]>;
-/** A skin with these colors. All of its sizes stay, and all colors that these say nothing about. */
-export function dyed(skin: Omit<Skin, "paper" | "dark">, side: Side, isAnew = false): Skin {
-  const {
-    kinds,
-    boxes,
-    many = {},
-    placed = {},
-    low = {},
-    inOver = {},
-    over = {},
-    ...others
-  } = skin;
-  const { paper, marks, kinds: ownKinds, boxes: ownBoxes, ...layers } = side;
-  return {
-    ...others,
-    ...(marks && { marks }),
-    paper,
-    ...dye({ many, placed, low, inOver, over }, { ...layers }, isAnew),
-    kinds: dye(kinds, ownKinds, isAnew),
-    // Whoever lays out a page looks for the addresses of all boxes when there are any of these.
-    ...((boxes ?? ownBoxes) && { boxes: dye(boxes, ownBoxes) }),
-  };
-}
-/** The skin as it is in the dark, whatever the device says. */
-export function inDark(skin: Skin): Skin {
-  const { dark, ...light } = skin;
-  return dark ? dyed(light, dark) : skin;
-}
-/** The skin as it is in the light, whatever the device says. */
-export const inLight = ({ dark: _dark, ...light }: Skin): Skin => light;
-/** The skin without the names of boxes. */
-export const withoutNames = ({ names: _names, ...skin }: Skin): Skin => skin;
-/**
- * The skin with larger words, for whoever has told their device that they want them. A box that holds words grows
- * with them, also where the drawing says how high it is.
- */
-export function larger(skin: Skin, by: number): Skin {
-  const grow = <L extends Partial<Letters>>(letters: L): L => {
-    const { size, line, track } = letters;
-    return {
-      ...letters,
-      ...(size !== undefined && { size: size * by }),
-      ...(line !== undefined && { line: Math.round(line * by) }),
-      ...(track !== undefined && { track: track * by }),
-    };
-  };
-  const all = (looks: Named<Look> = {}): Readonly<Record<string, Look>> =>
-    Object.fromEntries(
-      Object.entries(looks).flatMap(([name, look]) => (look ? [[name, own(look)]] : [])),
-    );
-  const own = (look: Look): Look => (look.words ? { ...look, words: grow(look.words) } : look);
-  const { words, names, kinds, boxes, ...others } = skin;
-  const { many = {}, placed = {}, low = {}, inOver = {}, over = {} } = others;
-  return {
-    ...{ ...skin, words: grow(words), larger: (skin.larger ?? 1) * by },
-    ...(names && { names: grow({ ...words, ...names }) }),
-    ...{ kinds: all(kinds), boxes: all(boxes), ...all({ many, placed, low, inOver, over }) },
-  };
 }

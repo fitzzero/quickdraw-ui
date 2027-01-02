@@ -26,7 +26,7 @@ const FACTS: readonly Facts[] = [
   ...[{ rest: true as const }, { on: true as const }, { high: 70 }, { wide: 120 }],
   ...[{ at: "right" as const }, { words: "Something else" }, { over: PAGE }],
   ...[{ onlyIn: "one" }, { onlyIn: "two" }, { kind: "field" as const }, { kind: "text" as const }],
-  ...[{ table: true as const }],
+  ...[{ table: true as const }, { kind: "slider" as const }],
   ...[
     { kind: "field" as const, lines: 3 },
     { kind: "field" as const, lines: { upTo: 4 } },

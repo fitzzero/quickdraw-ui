@@ -6,7 +6,7 @@ import type { Letters } from "#skin/skin";
 import { ringRect, seenRect } from "#web/board/aim";
 import { type Grip, gripsFor, hasGrip } from "#web/board/grips";
 import { markStates } from "#web/board/mark-states";
-import type { Over } from "#web/board/over";
+import type { Over, PenFor } from "#web/board/over";
 import { hasSides } from "#web/board/sides";
 import type { Surface } from "#web/board/surface";
 
@@ -18,6 +18,7 @@ export function markPicked(
   inRing: (what: "spring" | "number") => void,
 ): void {
   const { picked, act } = surface;
+  const penFor = (): Over => over;
   // A hand that does something shows that itself.
   const rect = act || picked === undefined ? undefined : ringRect(surface, picked);
   if (picked !== undefined && rect) {
@@ -27,40 +28,47 @@ export function markPicked(
       markGrip(over, rect, grip);
     }
     inRing("number");
-    nameAgain(over, surface, picked);
+    nameAgain(penFor, surface, picked);
   }
-  markOthers(over, surface);
+  markBeside(penFor, surface, words);
+}
+/** What else is marked at boxes, whatever is selected: what the board asks about, and what a press on an edge does. */
+export function markBeside(penFor: PenFor, surface: Surface, words: Letters): void {
+  markOthers(penFor, surface);
   // They stand on edges as well, so the ring could lie over them.
-  markStates(over, surface, words);
-  const { sign = "" } = surface;
-  const [sheet, at] = [surface.sheetNamed(sign.split(".")[0]), sign];
-  const number = sheet && !act ? sheet.glide.numberOf(at) : -1;
+  markStates(penFor, surface, words);
+  const { sign = "", act } = surface;
+  const sheet = surface.sheetNamed(sign.split(".")[0]);
+  const number = sheet && !act ? sheet.glide.numberOf(sign) : -1;
   if (sheet && number >= 0) {
-    over.sign(sheet, cellAt(sheet.glide.goal.page, number));
+    penFor(sign).sign(sheet, cellAt(sheet.glide.goal.page, number));
   }
 }
 /** So much one sees of a ring around something that isn't selected. */
 const PALE = 0x8c;
 /** What the board asks about, and the box to which somebody has gone from its part. They have a thinner ring. */
-function markOthers(over: Over, surface: Surface): void {
-  const edge = ((over.tint.hand & 0xffffff00) | PALE) >>> 0;
+function markOthers(penFor: PenFor, surface: Surface): void {
   for (const path of [...surface.asked(), surface.visited ?? ""]) {
     const rect = seenRect(surface, path);
     if (rect) {
+      const over = penFor(path);
+      const edge = ((over.tint.hand & 0xffffff00) | PALE) >>> 0;
       over.box(rect, { edge, line: 1.5, out: 3, round: 8 * over.view.zoom + 3 });
-      nameAgain(over, surface, path);
+      nameAgain(penFor, surface, path);
     }
   }
 }
 /** A ring lies over what stands on the edges there: that of its own box, and that of the one around it. */
-export function nameAgain(over: Over, surface: Surface, box: string): void {
+export function nameAgain(penFor: PenFor, surface: Surface, box: string): void {
   const sheet = surface.sheetNamed(box.split(".")[0]);
+  const over = penFor(box);
   for (const path of [box, around(box)]) {
     const page = sheet?.glide.goal.page;
     // The name of a page stands above it. But one that repeats another one has a sign on its edge.
     const at = sheet && path !== "" ? sheet.glide.numberOf(path) : -1;
     const cell = page && at >= 0 ? cellAt(page, at) : undefined;
-    if (!sheet || !cell || cell.named === "top") {
+    // From the side, the box covers what stands at the edge of a lower one, and so does its ring.
+    if (!sheet || !cell || cell.named === "top" || penFor(path) !== over) {
       continue;
     }
     if (cell.named === "edge" || hasSides(sheet.glide.part, cell)) {

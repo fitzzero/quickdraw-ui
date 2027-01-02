@@ -1,7 +1,7 @@
 // What an app can import is a promise. So whoever changes that hears of it here, and says that they mean it.
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
-import { changesIn, namesNow, namesOn, PAGE, withNames } from "./names/doors";
+import { changesIn, doorsIn, namesNow, namesOn, PAGE, withNames } from "./names/doors";
 
 // The compiler reads all of src.
 vi.setConfig({ testTimeout: 60_000 });
@@ -10,6 +10,14 @@ const HOW = `Each name in ${PAGE} is a promise to every app: is that what you wa
 
 it("every name of every door stands in docs/names.md", () => {
   expect(changesIn(namesOn(readFileSync(PAGE, "utf8")), namesNow()), HOW).toEqual([]);
+});
+it("no door hands on values with a star", () => {
+  // In an app that loads some of its code later, esbuild can lose one of them, and it's undefined then:
+  // https://github.com/evanw/esbuild/issues/4601. Nothing says so, so each door names what it has.
+  const withStar = doorsIn("package.json").filter(([, file]) =>
+    /^export \* from/m.test(readFileSync(file, "utf8")),
+  );
+  expect(withStar).toEqual([]);
 });
 it("tells a new name, one that is gone, and one with another door", () => {
   const known = ["/draw each function", "/draw fill function", "/skin ink function"];

@@ -8,7 +8,7 @@ import { center, end, type Point, type Rect, start, type Way } from "#board/rect
 import { sizeOf, type Thing } from "#board/thing";
 import { around, entryAt, nameIn } from "#bones/address";
 import { isUndrawn } from "#bones/names";
-import { isPart, speaks, type Tree } from "#bones/tree";
+import { hasOwnSize, isPart, type Tree } from "#bones/tree";
 
 /** Whoever only presses means that point. It's as if they had pulled something of the right size around it. */
 export function pullAround(laid: Laid, [x, y]: Point, thing: Thing, slack: number): Pull {
@@ -97,6 +97,6 @@ function sizeIn(inner: Rect, along: Way, thing: Thing): Pick<Rect, "wide" | "hig
   }
   const isPlain = thing === undefined || isPart(thing);
   const low = isPlain ? inner.high : Math.min(high, inner.high);
-  const share = speaks(thing) || isPlain ? 1 : low / high;
+  const share = hasOwnSize(thing) || isPlain ? 1 : low / high;
   return { wide: Math.min(wide * share, inner.wide), high: low };
 }

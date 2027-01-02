@@ -25,7 +25,7 @@ test("one says what somebody types into a field, sees a choice before it's made,
   await expect(takes).toHaveAccessibleName("What somebody types there: anything");
   await takes.click();
   // All that there is, with "anything" first.
-  await expect(board.part("popup").getByRole("option")).toHaveCount(20);
+  await expect(board.part("popup").getByRole("option")).toHaveCount(26);
   await option(board, "postcode").hover();
   // Nobody has chosen it yet.
   expect(await lineOf(board, "Mail")).toBe('Mail: field "you@example.com"');

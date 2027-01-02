@@ -11,6 +11,7 @@ import {
   MASK_WIDE,
   RUNGS,
   rungOf,
+  SIZES,
   type Slot,
 } from "#web/letters/atlas";
 import { type FontStyle, setContextFont } from "#web/letters/units";
@@ -25,6 +26,7 @@ export {
   MASK_WIDE,
   RUNGS,
   rungOf,
+  SIZES,
   type Slot,
 };
 
@@ -38,8 +40,9 @@ export interface Want {
   readonly px: number;
   readonly phase: number;
   readonly exactAt: number;
-  readonly priority: 0 | 1 | 2;
-  readonly neededPx: number;
+  /** 0: needed in this picture, 1: soon, 2: some day. */
+  priority: 0 | 1 | 2;
+  neededPx: number;
 }
 
 interface RowBatch {
@@ -260,21 +263,23 @@ export class GlyphStore {
     return { rows, jobs, cost };
   }
 
+  /** How large a picture of this letter can really be, when somebody wants it in `wantPx`: no larger than its sheet. */
+  largestPx(glyph: Glyph, wantPx: number): number {
+    const { isColor } = glyph;
+    const maxWide = (isColor ? COLOR_WIDE : SHEET_WIDE) - 8;
+    const maxHigh = (isColor ? COLOR_HIGH : SHEET_HIGH) - 8;
+    const [left, right, ascent, descent] = this.boundsOf(glyph);
+    const most = Math.min(maxWide / (left + right), maxHigh / (ascent + descent));
+    return Math.min(wantPx, most, isColor ? 128 : most);
+  }
+
   private sizeSlot(
     want: Want,
     mode: SurfaceMode,
   ): Pick<Slot, "wide" | "high" | "ox" | "oy" | "px" | "kind"> {
-    const isColor = mode === 1;
-    const maxWide = isColor ? COLOR_WIDE : SHEET_WIDE;
-    const maxHigh = (isColor ? COLOR_HIGH : SHEET_HIGH) - 8;
+    const maxWide = mode === 1 ? COLOR_WIDE : SHEET_WIDE;
     const box = this.boundsOf(want.glyph);
-    let px = isColor && want.px > 128 ? 128 : want.px;
-    if ((box[0] + box[1]) * px > maxWide - 8) {
-      px = (maxWide - 8) / (box[0] + box[1]);
-    }
-    if ((box[2] + box[3]) * px > maxHigh) {
-      px = maxHigh / (box[2] + box[3]);
-    }
+    const px = this.largestPx(want.glyph, want.px);
     const ox = Math.floor(-box[0] * px) - 1;
     const oy = -Math.ceil(box[2] * px) - 1;
     const wide = Math.min(maxWide, Math.ceil((box[0] + box[1]) * px) + 4);

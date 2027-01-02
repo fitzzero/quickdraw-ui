@@ -11,7 +11,7 @@ import type { Tree } from "#bones/tree";
  * Goes up by one with each change after which a stored board or a stroke can say something that it couldn't before: a word,
  * a kind of change, or something beside the drawing. `kept/README.md` says how, and a test asks for it.
  */
-export const KNOWS = 4;
+export const KNOWS = 11;
 
 /** What somebody reads whose page is too old for its board, or whose server is. */
 export const LOAD_AGAIN = "A newer version has drawn this board. Load this page again.";
@@ -92,7 +92,9 @@ export function readStored(start: Start): Read {
   }
   const { text, beside } = start;
   const { tree, wrong: lines } = treeIn(start);
-  const wrong = [...unknownBeside(beside).map((what) => ({ line: 0, what })), ...lines];
+  // A hint is about something that is there, so this board has lost nothing.
+  const lost = lines.filter(({ isHint }) => !isHint);
+  const wrong = [...unknownBeside(beside).map((what) => ({ line: 0, what })), ...lost];
   // The first one stays until somebody takes it out, also when somebody makes another slip meanwhile.
   const original = start.original ?? (wrong.length > 0 ? { text, beside } : undefined);
   return { tree, wrong, ...(original && { original }) };

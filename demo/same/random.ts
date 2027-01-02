@@ -22,8 +22,11 @@ import {
 import { isMarked } from "#engine/given";
 import { cut } from "#marks/fixture";
 import { bringThem } from "#web/kits";
+import { buildRandomWraps, wrapping, wrapWindowOf } from "./wraps";
 
-/** These drawings are no code, so no word in them has brought along what a table or a choice needs. */
+export { wrapWindowOf };
+
+/** These drawings are no code, so no word in them has brought along what a table, a choice or a slider needs. */
 bringThem();
 
 /** The same numbers for the same seed, on every machine. */
@@ -54,10 +57,18 @@ const KINDS: readonly (Kind | undefined)[] = [
   ...(["title", "text", "text", "text", "button", "button"] as const),
   ...(["link", "field", "toggle", "picture", "service", undefined] as const),
 ];
-const SPEAKS = new Set<Kind | undefined>(["title", "text", "button", "link", "field", "toggle"]);
+const SPEAKS = new Set<Kind | undefined>([
+  "title",
+  "text",
+  "button",
+  "link",
+  "field",
+  "toggle",
+  "tick",
+]);
 /** What can be on, and what can be there without being of any use. */
-const TURNS = new Set<Kind | undefined>(["button", "link", "toggle"]);
-const USED = new Set<Kind | undefined>([...TURNS, "field"]);
+const TURNS = new Set<Kind | undefined>(["button", "link", "toggle", "tick"]);
+const USED = new Set<Kind | undefined>([...TURNS, "field", "choice", "slider"]);
 /** So many lines a field has now and then, whatever else is said about it. */
 const LINES: readonly Lines[] = [2, 4, { upTo: 3 }, { upTo: 6 }];
 /** How deep boxes stand in each other. */
@@ -68,11 +79,13 @@ class Dice {
   /** These have numbers of their own. So all pages stay as they were before there were any. */
   private readonly nextLines: () => number;
   private readonly nextChoice: () => number;
+  private readonly nextSlider: () => number;
   private readonly hasLists: boolean;
   private count = 0;
   constructor(seed: number, hasLists: boolean) {
     [this.next, this.nextLines] = [numbers(seed), numbers(seed + 2_000_000)];
     this.nextChoice = numbers(seed + 6_000_000);
+    this.nextSlider = numbers(seed + 8_000_000);
     this.hasLists = hasLists;
   }
   is(chance: number): boolean {
@@ -125,15 +138,42 @@ class Dice {
     const on = TURNS.has(kind) && this.is(0.4) && { on: true as const };
     const disabled = USED.has(kind) && this.is(0.25) && { disabled: true as const };
     const size = this.size([30, 20], [260, 90]);
-    return { ...about, ...this.as(kind, size.high), ...words, ...on, ...disabled, ...size };
+    const own = { ...this.as(kind, size.high), ...words, ...on };
+    return { ...about, ...this.orSlider(kind, own), ...disabled, ...size };
+  }
+  /** Some switches are a slider instead, and that shows no words and is never on. */
+  private orSlider(kind: Kind | undefined, own: Facts): Facts {
+    return kind === "toggle" && this.nextSlider() < 0.4 ? { kind: "slider" } : own;
   }
   /** Some fields are a choice instead, and that has no lines. */
-  private as(kind: Kind | undefined, high: number | undefined): Pick<Facts, "kind" | "lines"> {
+  private as(
+    kind: Kind | undefined,
+    high: number | undefined,
+  ): Pick<Facts, "kind" | "lines" | "row" | "column" | "several"> {
+    if (kind === "toggle") {
+      return { kind: this.nextChoice() < 0.45 ? "tick" : "toggle" };
+    }
     if (kind !== "field") {
       return kind ? { kind } : {};
     }
     const lines = this.lines(high);
-    return this.nextChoice() < 0.4 ? { kind: "choice" } : { kind, ...lines };
+    if (this.nextChoice() >= 0.4) {
+      return { kind, ...lines };
+    }
+    const form = this.nextChoice();
+    if (form < 0.45) {
+      return { kind: "choice" };
+    }
+    if (form < 0.62) {
+      return { kind: "choice", row: true };
+    }
+    if (form < 0.78) {
+      return { kind: "choice", column: true };
+    }
+    if (form < 0.9) {
+      return { kind: "choice", column: true, several: true };
+    }
+    return { kind: "choice", row: true, several: true };
   }
   /** There is no other height beside them. */
   private lines(high: number | undefined): Pick<Facts, "lines"> {
@@ -214,6 +254,12 @@ export function randomMenu(seed: number, hasLists = false): Tree {
   return { boxes: [{ ...page, inside }], arrows };
 }
 
+export const randomWraps = (seed: number, hasLists = false): Tree =>
+  buildRandomWraps(seed, hasLists, randomTree, numbers(seed + 10_000_000));
+
+export const randomWrappedMenu = (seed: number, hasLists = false): Tree =>
+  wrapping(randomMenu(seed, hasLists), numbers(seed + 10_500_000));
+
 /**
  * A page with a table on it, wherever that is. It has a head or none, rows that are always there and lists of them, in boxes
  * around some of them or not. In a row stands anything, also a list whose rows are columns.
@@ -279,15 +325,32 @@ export function randomTable(seed: number): Tree {
   return wrong.length > 0 ? resolve(tree).tree : tree;
 }
 
+/** What a field can take that the device has something of its own for, and what stands in there then. Of files, nobody sees any. */
+const PICKED = {
+  ...{ date: "2027-09-30", birthday: "1815-12-10", time: "18:30", color: "#2155c4" },
+  ...{ files: "", picture: "" },
+};
+type PickedOnly = keyof typeof PICKED;
+/** Some fields of a page take one of these. A field for many lines never can. */
+function picking(tree: Tree, seed: number): Tree {
+  const next = numbers(seed + 7_000_000);
+  const kinds = Object.keys(PICKED) as readonly PickedOnly[];
+  const changes = entries(tree).flatMap(({ box, path }) => {
+    const takes = kinds[Math.floor(next() * kinds.length * 2)];
+    const isIt = takes && box.kind === "field" && box.lines === undefined && !box.inside;
+    return isIt ? [{ do: "set", box: path, facts: { takes } } as const] : [];
+  });
+  return withChanges(tree, changes).tree;
+}
 /**
- * The same page, but most texts on it are for one of its fields or switches: a label, a hint, or what is wrong with it. These have
- * numbers of their own, too.
+ * The same page, but most texts on it are for one of its fields or switches: a label, a hint, or what is wrong with it. And the device
+ * opens something for some of the fields. These have numbers of their own, too.
  */
 export function forming(tree: Tree, seed: number): Tree {
   const next = numbers(seed + 5_000_000);
   const fields = entries(tree).filter(({ box }) => isFilled(box.kind));
   const texts = entries(tree).filter(({ box }) => box.kind === "text");
-  let now = tree;
+  let now = picking(tree, seed);
   for (const { path } of fields.length > 0 ? texts : []) {
     const field = fields[Math.floor(next() * fields.length)]?.path ?? "";
     const facts: Facts = { for: field, ...(next() < 0.4 && { onlyIn: "wrong" }) };
@@ -304,7 +367,7 @@ export function forming(tree: Tree, seed: number): Tree {
  */
 export function scrolling({ boxes, arrows }: Tree): Tree {
   const change = (box: Box, isPage = false): Box => {
-    const isLong = !box.row && box.inside && (isPage || (box.rest && !box.many));
+    const isLong = (!box.row || box.wraps) && box.inside && (isPage || (box.rest && !box.many));
     return {
       ...box,
       ...(isLong && { scrolls: box.scrolls ?? true }),
@@ -347,19 +410,44 @@ export function randomValues(tree: Tree, screen: string, seed: number, sayIt = a
   const one = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
   const [nextTyped, nextSorted] = [numbers(seed + 2_000_000), numbers(seed + 4_000_000)];
   const [nextWrong, nextChosen] = [numbers(seed + 5_000_000), numbers(seed + 6_000_000)];
+  const nextPulled = numbers(seed + 8_000_000);
   /** What stands in a field: mostly nothing, and only in one for many lines some of them. */
-  const typedIn = ({ lines }: Box): string => {
+  const typedIn = ({ lines, takes }: Box): string => {
     const typed = SAYS[Math.floor(nextTyped() * SAYS.length * 2)] ?? "";
+    if (takes) {
+      return typed && PICKED[takes as PickedOnly];
+    }
     return lines === undefined ? typed.replaceAll("\n", " ") : typed.repeat(3);
   };
   /** In one out of three choices, nothing is chosen. And now and then, there is nothing to choose from. */
-  const chosenIn = (): object => {
+  const chosenIn = (box: Box): object => {
     const at = Math.floor(nextChosen() * OPTIONS.length * 1.5);
-    return { value: OPTIONS[at]?.id ?? null, options: nextChosen() < 0.1 ? undefined : OPTIONS };
+    const options = nextChosen() < 0.1 ? undefined : OPTIONS;
+    if (box.several) {
+      const first = OPTIONS[at]?.id;
+      const second = OPTIONS[at + 1]?.id;
+      const value =
+        first === undefined
+          ? []
+          : second !== undefined && nextChosen() < 0.4
+            ? [first, second]
+            : [first];
+      return { value, options };
+    }
+    return { value: OPTIONS[at]?.id ?? null, options };
+  };
+  /** Some have no number yet, and some have one that no step leads to, or that is beyond their ends. */
+  const pulledIn = (): object => {
+    const value = nextPulled() < 0.25 ? null : Math.round(nextPulled() * 1400 - 200) / 10;
+    const range = [{}, {}, { least: -50, most: 50, step: 5 }, { most: 7 }, { least: 3, step: 0.1 }];
+    return { value, ...range[Math.floor(nextPulled() * range.length)] };
   };
   const ownOf = (name: string, box: Box): unknown => {
     if (name === "says") {
       return sayIt(one(SAYS), box);
+    }
+    if (box.kind === "slider") {
+      return nothing;
     }
     return name === "value" ? typedIn(box) : ({ to: "/there", on: true }[name] ?? nothing);
   };
@@ -380,7 +468,7 @@ export function randomValues(tree: Tree, screen: string, seed: number, sayIt = a
     ...(others.canBeWrong && wrongIn()),
     ...sortedOf({ box, own, states, inside, ...others }),
     ...Object.fromEntries(own.map((name) => [name, ownOf(name, box)])),
-    ...(own.includes("onChoose") && chosenIn()),
+    ...(own.includes("onChoose") && (box.kind === "slider" ? pulledIn() : chosenIn(box))),
     ...Object.fromEntries(inside.map((kid) => [kid.key, valueOf(kid)])),
     ...(states.length > 0 && { is: next() < 0.2 ? null : one(states) }),
   });

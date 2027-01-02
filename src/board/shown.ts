@@ -2,6 +2,7 @@
 // say. That depends on what somebody looks at: which state each box shows, and what lies on top.
 import { isIn, join, nameIn, partAt } from "#bones/address";
 import { type Box, isMistake, packedStates, speaks, statesOf, type Tree, WRONG } from "#bones/tree";
+import { bringThem } from "#board/kits";
 import type { Rect } from "#board/rect";
 import {
   type Given,
@@ -15,8 +16,7 @@ import {
 import { type Says, saysOf as saidIn, startOf } from "#engine/columns";
 import { isWrong, newPart, type Part } from "#engine/given";
 import { type Cell, isLifted, type Page, prepareFor, wordsOf } from "#engine/page";
-import * as boxes from "#engine/table";
-import { bringTables, type Table } from "#engine/table-kit";
+import type { Table } from "#engine/table-kit";
 import type { Skin } from "#skin/skin";
 
 // --- the boxes, by their numbers
@@ -87,8 +87,7 @@ export function shownOn(
   top: Box,
   { skin, over, states = NO_STATES }: Looking & { readonly skin: Skin },
 ): readonly [page: Page, part: Part] {
-  // A drawing on a board is no code, so no word in it has brought this along.
-  bringTables({ boxes });
+  bringThem();
   const all = prepareFor(tree, top.name, skin, null, { box: top, path: top.name });
   const given = givenOn(tree, all, states);
   const page = withRoom(all, given);
@@ -99,16 +98,25 @@ export function shownOn(
 
 // --- which states the boxes show
 
-/** What the board knows about the states of a box. Nothing comes back for one that has none. */
-export const statesAt = ({ given }: Pick<Part, "given">, at: number): Given | undefined =>
-  given[at] as Given | undefined;
+/** What a field gets with which something is always wrong here. Nobody chooses that, so it says no states. */
+interface WrongHere {
+  readonly wrong: true;
+  readonly states?: undefined;
+}
+const WRONG_HERE: WrongHere = { wrong: true };
+type Gives = Given | WrongHere | undefined;
+/** What the board knows about the states of a box. Nothing comes back for one that has none, or for which nobody can choose any. */
+export function statesAt({ given }: Pick<Part, "given">, at: number): Given | undefined {
+  const own = given[at] as Gives;
+  return own?.states && own;
+}
 /** The state that a box shows, if it shows one, or all that hold there at once. For a new box in there, that's what it says. */
 export function stateAt(part: Pick<Part, "given">, at: number): Box["onlyIn"] {
   const { is, with: others = [] } = statesAt(part, at) ?? {};
   return is === undefined ? undefined : packedStates([...others, is]);
 }
 
-function givenOn(tree: Tree, page: Page, states: States): (Given | undefined)[] {
+function givenOn(tree: Tree, page: Page, states: States): Gives[] {
   const paths: string[] = [];
   // What stands in a part used again is written only there. So there it has its state, too.
   const writtenAt = (at: number): string =>
@@ -119,9 +127,14 @@ function givenOn(tree: Tree, page: Page, states: States): (Given | undefined)[] 
   };
   // A hand that looks for a place asks for this again and again. Most boxes have no states.
   const inside: Box[][] = [];
-  for (const { within, box } of page.cells) {
+  // Where one always sees a part in the same state, it doesn't matter what somebody looks at in the part itself.
+  const set = new Set<number>();
+  for (const { within, box, always } of page.cells) {
     if (within >= 0) {
       (inside[within] ??= []).push(box);
+    }
+    if (always) {
+      set.add(within);
     }
   }
   const givenTo = ({ at, within, texts = [] }: Cell): Given | undefined => {
@@ -129,7 +142,7 @@ function givenOn(tree: Tree, page: Page, states: States): (Given | undefined)[] 
     const all = [...(inside[at] ?? []), ...faults];
     // What is wrong with a field is said beside it, and not in the part that it can be.
     const [path, home] = faults.length > 0 ? [pathIn, within] : [writtenAt, at];
-    const shown = states.size > 0 ? states.get(path(at)) : undefined;
+    const shown = states.size > 0 && !set.has(at) ? states.get(path(at)) : undefined;
     const own = shown || all.some(({ onlyIn }) => onlyIn) ? givenFor(all, shown) : undefined;
     const isNow = own !== undefined && faults.length > 0 && hasState(own, WRONG);
     return (
@@ -140,9 +153,9 @@ function givenOn(tree: Tree, page: Page, states: States): (Given | undefined)[] 
       }
     );
   };
-  const given: (Given | undefined)[] = [];
+  const given: Gives[] = [];
   for (const cell of page.cells) {
-    const own = givenTo(cell);
+    const own = cell.isWrong ? WRONG_HERE : givenTo(cell);
     if (own) {
       given[cell.at] = own;
     }
@@ -156,9 +169,9 @@ export const isAgain = (page: Page, at: number): boolean =>
 /** Nobody could draw in a box that is only as high as its padding. */
 const ROOMY = 72;
 /** A box can have a state in which nothing is yet. It keeps some room then, for the first thing in there. */
-function withRoom(page: Page, given: readonly (Given | undefined)[]): Page {
+function withRoom(page: Page, given: Gives[]): Page {
   const isEmptied = ({ at, holds }: Cell): boolean => {
-    const now = given[at];
+    const now = statesAt({ given }, at);
     return (
       holds &&
       now?.is !== undefined &&
@@ -211,14 +224,16 @@ function topsFor(page: Page, over: string | undefined): readonly string[] {
   return paths;
 }
 /** A state can be nothing but something on top, such as "Connection lost". Then that's what one sees of it. */
-const isAllOfState = (page: Page, part: Part, { within, box }: Cell): boolean => {
-  const states = statesOf(box);
-  const isOfIt = (kid: Cell): boolean => states.every((one) => statesOf(kid.box).includes(one));
+const isAllOfState = (page: Page, part: Part, cell: Cell): boolean => {
+  const states = drawnFor(cell);
+  const isOfIt = (kid: Cell): boolean => states.every((one) => drawnFor(kid).includes(one));
   return (
     states.length > 0 &&
-    isThereIn(statesAt(part, within) ?? {}, box) &&
-    !insideOf(page, within).some(isOfIt)
+    isThereIn(statesAt(part, cell.within) ?? {}, cell.box) &&
+    !insideOf(page, cell.within).some(isOfIt)
   );
 };
+/** The states for which somebody has drawn a box. This page can always show it in them, and then its own box says none. */
+const drawnFor = ({ box, always = [] }: Cell): readonly string[] => [...statesOf(box), ...always];
 
 const saysOf = (box: Box): string => box.words ?? (speaks(box.kind) ? box.name : wordsOf(box));

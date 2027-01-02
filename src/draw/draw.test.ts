@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { expect, it } from "vitest";
 import { entries, type Place, PLACES, type Tree } from "#bones/tree";
 import {
+  type Address,
   box,
   button,
   choice,
@@ -17,8 +18,10 @@ import {
   same,
   screen,
   service,
+  slider,
   table,
   text,
+  tick,
   title,
   toggle,
 } from "#draw/index";
@@ -157,6 +160,30 @@ it("counts both states when onlyIn is said twice or inside states", () => {
   ]);
 });
 
+it("shows a part always in one state, or in several", () => {
+  const { boxes } = drawing({
+    Home: screen({
+      One: same("Side").wide(200).as("signed out"),
+      Two: same("Side").as("signed out").as("empty").as("empty"),
+    }),
+    Side: column({
+      List: column.states({ filled: { Bed: text }, empty: { Hint: text } }),
+      Go: button.onlyIn("signed out"),
+    }),
+  });
+  expect(boxes[0]?.inside).toEqual([
+    { name: "One", same: "Side", as: "signed out", wide: 200 },
+    { name: "Two", same: "Side", as: ["signed out", "empty"] },
+  ]);
+  // Somebody on a board can take away the last box of a state. That stops no app, and the compiler says where it is.
+  const { boxes: later } = drawing({
+    // @ts-expect-error: nothing in that part is only in signed of
+    Home: screen({ One: same("Side").as("signed of") }),
+    Side: row,
+  });
+  expect(later[0]?.inside).toEqual([{ name: "One", same: "Side", as: "signed of" }]);
+});
+
 /** What the running code says about one box in a drawing. */
 function saidOf(one: Drawn): string {
   try {
@@ -199,6 +226,15 @@ it("says which box it is when words don't go together", () => {
     // @ts-expect-error: what there is to choose from, only code knows
     choice({ Small: text }),
     holdsNothing,
+  );
+  refuse(
+    // @ts-expect-error: what a box shows of itself is up to its own boxes
+    row.as("signed out"),
+    "only a part used again can say how one sees it, like same as Sidebar, as signed out",
+  );
+  refuse(
+    same("Menu").as("usual"),
+    "`as usual` takes a state away again, so none can be called that here",
   );
   // @ts-expect-error: so nothing in there goes from left to right
   refuse(choice.row({ Small: text }), holdsNothing);
@@ -250,12 +286,22 @@ it("says which box it is when words don't go together", () => {
     box.disabled.on.lines(3),
     "only a field can say how many lines it has",
     "only a button, a link or a switch can be on",
-    "only a button, a link, a field, a choice or a switch can be disabled",
+    "only a button, a link, a field, a choice, a slider or a switch can be disabled",
   );
   refuse(
     // @ts-expect-error: two boxes have one name
     column.states({ empty: { Hint: text }, failed: { Hint: text } }),
     '"Hint" is in another state too, give one of them another name',
+  );
+  refuse(
+    // @ts-expect-error: a slider shows no words
+    slider("Loudness"),
+    'a slider shows no words and holds nothing. A text says what it\'s for, like text "Loudness", for Loud',
+  );
+  refuse(
+    // @ts-expect-error: and nothing stands in it
+    slider({ Hint: text("Loud") }),
+    '"Save" is a slider, so nothing can stand in it',
   );
   // Several at once, and nothing about the boxes in it, which are there all the same.
   const both = row.high(10).high(20).wide(5).wide(6)({ Hint: text("Hi") });
@@ -316,4 +362,164 @@ it("says what stands there that is no box, such as a link that knows where it le
 it.each(readdirSync("drawings"))("loads drawings/%s", async (file) => {
   const { default: tree } = (await import(resolve("drawings", file))) as { default: Tree };
   expect(entries(tree).length).toBeGreaterThan(5);
+});
+
+it("draws open choices with variadic options, several, and ticks, and refuses row with column", () => {
+  const { boxes } = drawing({
+    Booking: screen({
+      Size: choice("Small", "Medium", "Large").row,
+      Extras: choice("Bag", "Tag").column.several,
+      Packed: tick("Packed").on,
+    }),
+  });
+  expect(boxes[0]?.inside).toEqual([
+    { name: "Size", kind: "choice", words: "Small", moreWords: ["Medium", "Large"], row: true },
+    {
+      name: "Extras",
+      kind: "choice",
+      words: "Bag",
+      moreWords: ["Tag"],
+      column: true,
+      several: true,
+    },
+    { name: "Packed", kind: "tick", words: "Packed", on: true },
+  ]);
+  // @ts-expect-error: a choice is either a row or a column
+  const bad = (): Tree => drawing({ Booking: screen({ Size: choice("S", "M").row.column }) });
+  expect(bad).toThrow("Booking.Size: a box is a row or a column, not both");
+});
+
+it("keeps <Choice>.Option for looks only and never collides with a real Option box", () => {
+  const withReal = drawing({
+    Booking: screen({
+      Size: choice("Small", "Medium").row,
+      Go: button("Go").to("Option"),
+    }),
+    Other: screen({ Option: text("Real option") }),
+  });
+  expect(withReal.arrows).toEqual([{ from: "Booking.Go", to: "Other.Option", does: "" }]);
+  const lookPath: Address<typeof withReal> = "Booking.Size.Option";
+  const listLookPath: Address<typeof withReal> = "Booking.Size.Options";
+  expect([lookPath, listLookPath]).toEqual(["Booking.Size.Option", "Booking.Size.Options"]);
+
+  const refusePointer = (build: () => Tree): void =>
+    expect(build).toThrow('no box is called "Size.Option"');
+  refusePointer(() =>
+    // @ts-expect-error: Size.Option is not a box that same() can repeat
+    drawing({ Home: screen({ Size: choice("S", "M").row, Again: same("Size.Option") }) }),
+  );
+  refusePointer(() =>
+    drawing({
+      // @ts-expect-error: Size.Option is not a field that text.for() can target
+      Home: screen({ Size: choice("S", "M").row, Label: text("Size").for("Size.Option") }),
+    }),
+  );
+  refusePointer(() =>
+    // @ts-expect-error: Size.Option is not a box that near can stand beside
+    drawing({ Home: screen({ Size: choice("S", "M").row, Tip: text("Hi").below("Size.Option") }) }),
+  );
+  refusePointer(() =>
+    // @ts-expect-error: Size.Option is not a box that over can cover
+    drawing({ Home: screen({ Size: choice("S", "M").row, Cover: column.over("Size.Option") }) }),
+  );
+  refusePointer(() =>
+    // @ts-expect-error: Size.Option is not a box that an arrow can point to
+    drawing({ Home: screen({ Size: choice("S", "M").row, Go: button("Go").to("Size.Option") }) }),
+  );
+  expect(() =>
+    // @ts-expect-error: Size.Options is also for looks only
+    drawing({ Home: screen({ Size: choice("A").takes("search"), Again: same("Size.Options") }) }),
+  ).toThrow('no box is called "Size.Options"');
+});
+
+it("draws search choices with one or several values, and refuses other takes or open layouts", () => {
+  const { boxes } = drawing({
+    Invite: screen({
+      Who: choice("A name").takes("search"),
+      Guests: choice("Names", "Ada", "Ben").takes("search").several,
+      Tags: choice("Tags").several.takes("search"),
+    }),
+  });
+  expect(boxes[0]?.inside).toEqual([
+    { name: "Who", kind: "choice", words: "A name", takes: "search" },
+    {
+      name: "Guests",
+      kind: "choice",
+      words: "Names",
+      moreWords: ["Ada", "Ben"],
+      takes: "search",
+      several: true,
+    },
+    { name: "Tags", kind: "choice", words: "Tags", takes: "search", several: true },
+  ]);
+  expect(() =>
+    // @ts-expect-error: a choice only takes search
+    drawing({ Invite: screen({ Who: choice("A name").takes("email") }) }),
+  ).toThrow('Invite.Who: a choice only takes search, like choice "A name", takes search');
+  const badRow = (): Tree =>
+    drawing({
+      Invite: screen({
+        // @ts-expect-error: a search choice opens its list on a press
+        Who: choice("A name").takes("search").row,
+      }),
+    });
+  expect(badRow).toThrow(
+    "Invite.Who: a choice that takes search opens its list on a press, so it can't be a row or a column",
+  );
+});
+
+it("draws wrapping rows, wrapping open choices, and wide + rest cards inside row.wraps.scrolls", () => {
+  const { boxes } = drawing({
+    Home: screen.row.wraps({
+      Tags: row.wraps({
+        All: button("All").on,
+        Chip: button.row.wraps({ Label: text("Sail") }),
+        Pick: choice("Wood", "Sail", "Oars").row.wraps.several,
+      }),
+      Recipes: row.wraps.rest.scrolls({
+        Recipe: column
+          .wide(300)
+          .rest.high(220)
+          .many({ Heading: title("Soup") }),
+      }),
+    }),
+  });
+  expect(boxes[0]).toMatchObject({
+    name: "Home",
+    kind: "screen",
+    row: true,
+    wraps: true,
+    inside: [
+      {
+        name: "Tags",
+        row: true,
+        wraps: true,
+        inside: [
+          { name: "All", kind: "button", words: "All", on: true },
+          { name: "Chip", kind: "button", row: true, wraps: true },
+          {
+            name: "Pick",
+            kind: "choice",
+            words: "Wood",
+            moreWords: ["Sail", "Oars"],
+            row: true,
+            wraps: true,
+            several: true,
+          },
+        ],
+      },
+      {
+        name: "Recipes",
+        row: true,
+        wraps: true,
+        rest: true,
+        scrolls: true,
+        inside: [{ name: "Recipe", wide: 300, rest: true, high: 220, many: true }],
+      },
+    ],
+  });
+  const badPlace = (): Tree =>
+    // @ts-expect-error: horizontal place still contradicts rest in a wrapping row
+    drawing({ Home: screen({ Row: row.wraps({ A: text("a").at("left").rest }) }) });
+  expect(badPlace).toThrow("can't take the rest and sit at the left");
 });

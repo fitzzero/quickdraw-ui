@@ -22,8 +22,8 @@ Whatever you select has all of it at the left: what it is, what it says and whet
 - **"Many" says that it can be there any number of times.**
 - **"Table" stands beside "Row" and "Column",** and lets all rows in a box line up. How wide a column is, [its head says](drawing.md#tables). So a pull on the edge of a box in any row changes the whole column, and so does a press on the line below it. A box that has a width of its own only changes itself, until you press "as its column".
 - **"Lines" is for a field:** a number says how many lines high it is. With "Up to", it has one line at first, and grows up to so many while somebody writes.
-- **"Takes" says what somebody types there,** such as an email address or a new password. In the app, a phone shows the right keys for that, and the browser can fill it in.
-- **"Add a label" and "Add a mistake"** put a text above the field or below it that is [for that field](drawing.md#fields) already, and you can write it at once. When the field stands in a row, beside a button, they go above and below that row. What a field looks like with its mistake is one of its states, and a choice and a switch can have both texts as well.
+- **"Takes" says what somebody types there,** such as an email address or a new password. In the app, a phone shows the right keys for that, and the browser can fill it in. For a date, a birthday, a time or a color, a press opens what the device has for that, and for files or a picture, it opens somebody's own files.
+- **"Add a label" and "Add a mistake"** put a text above the field or below it that is [for that field](drawing.md#fields) already, and you can write it at once. When the field stands in a row, beside a button, they go above and below that row. What a field looks like with its mistake is one of its states, and a choice, a slider and a switch can have both texts as well.
 - **A selected row or column shows how it works:** a plain line beside a box that is as large as its content, a number beside one that has one, and a spring beside whatever takes the rest. The mouse on such a line says what a press makes of it, and the page shows it.
 
 ## Several at once
@@ -34,7 +34,7 @@ With Shift you take several pages, sentences or boxes one after another, or you 
 
 "Make a part", in the menu of a right click and at the left, takes a box out of its page. From then on it lies on the board itself, under "Parts" below all pages, and its page shows it from there. Nothing looks any different, and what you change in the part, every page shows.
 
-- **When other pages have the same box, the board says so.** One more press lets them show the part, too. The same means the same content, and a press in there leads to the same. Each page keeps its own name, size and place for it.
+- **When other pages have the same box, the board says so.** One more press lets them show the part, too. The same means the same content, and a press in there leads to the same. A box stays as it is when any press, on any page, would lead elsewhere after that. Each page keeps its own name, size and place for it.
 - **A small sign at its corner says that a box shows a part.** A press on that leads there. At the left, the part says on how many pages it is, and each press shows the next one.
 - **A part is as large as on the first page that shows it,** until you pull its edge. Then all pages have that size, unless they say another one.
 
@@ -43,6 +43,8 @@ With Shift you take several pages, sentences or boxes one after another, or you 
 <img src="pictures/looks-of-a-part.webp" width="520" alt="The sidebar of a garden on a board. Beside it stand four smaller pictures of it: as usual, loading, failed, and signed out. That one has a ring around it, and the sidebar itself shows it: at its lower end stands &quot;Sign in&quot;." />
 
 - **A press on one of them shows it in the part itself,** so you can draw in that state. That's only in your own window, as with every state.
+- **Pull one of them into a page, and that page always shows the part like that:** the sidebar signed out, on the page where one signs in. A sidebar or a bar goes to the side of the page that it covers, and what is there makes room. A box that shows the part already is only in another state then. A menu that lies open in one of them is closed there. Whatever you look at in the part itself, such a page stays as it is.
+- **"Shows it" in the editor says the same** for a box that shows a part, with all states that the part knows. "As usual" leaves it to the app again. In [short text](short-text.md), it's `Sidebar: same as Sidebar, as signed out`, and you can paste `set Welcome.Sidebar: as signed out` onto the board as well. That takes a state that is drawn in the part already, or the board only says that it knows none like that.
 - **They never lie on anything, and nothing makes room for them.** With a page in the way, they go below the part. Where there is no room either, "9 states" stands beside its name, and each press on that shows the next one.
 - **"States of the parts" behind the three dots at the lower left** turns them off, for you alone.
 
@@ -52,16 +54,17 @@ An arrow has a tool of its own (`A`), and also comes out of the dot beside a sel
 
 ## Try it
 
-With "Try" (`G`), a press on a page makes it fill the window, and it works like an app: a button follows its arrow, a field can be typed in, a choice opens its list, a switch turns, and a list scrolls. Whatever others draw meanwhile is there at once, and nothing that you do there changes the drawing. The small button at the right edge leads back to the board, and so do Escape and the back button of a phone.
+With "Try" (`G`), a press on a page makes it fill the window, and it works like an app: a button follows its arrow, a field can be typed in, a choice opens its list, one can pull a slider, a switch turns, and a list scrolls. Whatever others draw meanwhile is there at once, and nothing that you do there changes the drawing. The small button at the right edge leads back to the board, and so do Escape and the back button of a phone.
 
 ## Walk through it
 
-Some boards have steps, like a talk: a few words for each, and what they are about. Today an app writes them [beside the drawing](board.md#steps-to-walk-through). Then there is a button at the lower left, "Walk through it". All bars go away, the words stand at the lower edge, and what comes later isn't there yet.
+Some boards have steps, like a talk: a few words for each, and what they are about. [An agent writes them](#copy-paste-and-an-agent), one line for each, or an app puts them [beside the drawing](board.md#steps-to-walk-through). Then there is a button at the lower left, "Walk through it". All bars go away, the words stand at the lower edge, and what comes later isn't there yet.
 
-<img src="pictures/walk.webp" width="830" alt="The sixth of nine steps on a board. One sees a server with a door and a database, and the place for a third box is still empty. Below that stand the words of the step, &quot;The server writes it down first. Only then anybody else hears of it.&quot;, with a button to go back, &quot;6 of 9&quot;, and one to go on." />
+<img src="pictures/walk.webp" width="830" alt="The fourth of nine steps on a board. An arrow leads to a box called Door in a server, and a ring stands around that box. The places for two more boxes are still empty. Below that stand the words of the step, &quot;It goes to the server. At the door somebody asks: is it really Ada, and is she in this chat?&quot;, with a button to go back, &quot;4 of 9&quot;, and one to go on." />
 
 - **A click goes on,** and so do →, Space, Enter and a clicker for talks. ← goes back, and Escape or the cross ends it. With a finger, a tap goes on and a swipe goes both ways.
 - **The view flies to what the step is about.** Whoever presses three times flies once. With less motion in the settings of your computer or phone, it's simply there.
+- **A ring closes around the box that is meant** among all others, and an arrow that comes with a step draws itself. What stands at the edges of boxes is for whoever draws, so it's away meanwhile.
 - **Look around whenever you like,** with a pull, the wheel or two fingers. "3 of 9" becomes "Back to step 3" then, and the next step goes on from there.
 - **Afterwards everything is as it was:** the tool that you had, the states that you looked at, and the threads. The button goes on at the step where you were.
 
@@ -70,14 +73,17 @@ Nobody can draw while they walk. But whatever others draw meanwhile is there at 
 ## Look around
 
 - **The die in the lower right corner turns the board:** press one of its four faces, pull it, or use the keys `1` to `4`. From the side, the layers of a page come apart, so one sees what lies in what.
+- **Whatever you see from there, you can press:** a box down to its sides, an arrow, a sentence, and the small words for states at the corner of a box. A question stands beside its box from each side. A pull turns the board further, and as soon as you draw or type, you are back at the front.
+- **What is in front and what is behind,** you see from there as well, when [the drawing says it](drawing.md#what-a-box-is). A box in front of another one stands above it. A page in front of another one floats above the board, with its shadow below it. One that is behind lies below the board, and you see through the board to it.
+- **A page or a box that is `turned`** stands there at an angle, with all that is in it. You can press everything on it where you see it. When you look at its back, there is nothing on that, and a press takes the box itself.
 - **With more than three pages,** "Pages" at the lower left or Ctrl+K finds one by its name.
-- **Whoever else is there** has a round sign at the upper right edge. A press on it follows them, until you move the board yourself.
+- **Whoever else is there** has a round sign at the upper right edge. A press on it follows them, until you move the board yourself. When they look from the side, you do, too.
 
 ## Copy, paste, and an agent
 
 Ctrl+C, Ctrl+X and Ctrl+V are for the board while it has the focus and nobody types. They take a page or a box to another board, or into a chat and back, and several at once stay as they lie to each other.
 
-**Any agent can draw here without a connection.** "Copy for an agent", behind the three dots at the lower left, copies the whole board along with its language. Paste that into its chat, say what you want, and press Ctrl+V on the board with its answer.
+**Any agent can draw here without a connection.** "Copy for an agent", behind the three dots at the lower left, copies the whole board along with its language. Paste that into its chat, say what you want, and press Ctrl+V on the board with its answer. Ask it for a walk through its plan, and it writes a line for each step. Then you [walk through that](#walk-through-it) in the place of reading it.
 
 ## The ink
 

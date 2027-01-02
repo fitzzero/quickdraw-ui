@@ -8,6 +8,7 @@ import { TAKES } from "#bones/takes";
 import { readText, writeText } from "#bones/text";
 import { isMistake, type Tree } from "#bones/tree";
 import { aboutBox } from "#board/about";
+import { inOrder } from "#board/adjust-how";
 import { changesFor, type Want } from "#board/adjust";
 import { aboutField, addedBy } from "#board/adjust-field";
 import { away } from "#board/away";
@@ -94,6 +95,26 @@ describe("the editor", () => {
   });
   it("says of a text which field it's for", () => {
     expect(aboutBox(laid(TREE), "Join.Email label")?.others).toEqual(["for Email"]);
+  });
+  it("drops takes search when turning a choice into a row or column, and keeps several on a search list", () => {
+    const invite = read(
+      `Invite: screen\n  Guests: choice "Names", takes search, several\n  Open: choice "One", row, several\n`,
+    );
+    const asRow = after(invite, inOrder(laid(invite, NO_STATES, "Invite"), "Invite.Guests", "row"));
+    expect(find(asRow, "Invite.Guests").box).toEqual({
+      name: "Guests",
+      kind: "choice",
+      words: "Names",
+      row: true,
+      several: true,
+    });
+    expect(inOrder(laid(invite, NO_STATES, "Invite"), "Invite.Guests", "list")).toEqual([]);
+    const asList = after(invite, inOrder(laid(invite, NO_STATES, "Invite"), "Invite.Open", "list"));
+    expect(find(asList, "Invite.Open").box).toEqual({
+      name: "Open",
+      kind: "choice",
+      words: "One",
+    });
   });
   it("leaves a part used again to itself, because that says what one types there", () => {
     const tree = read(`Join: screen
@@ -340,6 +361,13 @@ describe("the clipboard", () => {
     const next = paste(clipHere(TREE, "Join"), TREE);
     expect(entryAt(next, "Join 2.Email label")?.box.for).toBe("Join 2.Email");
     expect(entryAt(next, "Join.Email label")?.box.for).toBe("Join.Email");
+  });
+  it("lets a text that comes alone be about a field that is on the board", () => {
+    // In the text itself, there is no such field. And until it has one, nobody knows whether anything can be wrong with that.
+    const next = paste('Too long: text "Too long", for Notes, only in wrong\n', TREE, "Join");
+    expect(entryAt(next, "Join.Too long")?.box).toMatchObject({
+      ...{ for: "Join.Notes", onlyIn: "wrong" },
+    });
   });
 });
 

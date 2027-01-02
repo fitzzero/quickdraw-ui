@@ -1,5 +1,5 @@
 // What a box gets from those around it, and whether it scrolls as a whole because of them.
-import { isUsed, statesOf } from "#bones/tree";
+import { type Box, isUsed, statesOf } from "#bones/tree";
 import { isLarge } from "#engine/grow";
 import { isList, type Node } from "#engine/nodes";
 import type { Cell } from "#engine/page";
@@ -83,7 +83,7 @@ export const aroundIn = (
   isInOver: isInOver || cell.box.over !== undefined,
   isInLow: (isInLow || isLow(cell)) && !cell.box.scrolls,
   isShared: false,
-  isWide: isWide || cell.size[0] >= 0,
+  isWide,
   isInRow: cell.along === 0,
   // A row of a table gets as wide as its columns need, and takes nothing from any box.
   isTaking:
@@ -120,7 +120,10 @@ export const isKeeping = (
   { along, box, scrolls, table }: Cell,
   { isKept }: Around,
 ): boolean =>
-  isLarge(skin) && along === 1 && box.scrolls === undefined && ((scrolls && !table) || isKept);
+  isLarge(skin) &&
+  (along === 1 || box.wraps === true) &&
+  box.scrolls === undefined &&
+  ((scrolls && !table) || isKept);
 
 /**
  * Whether a box scrolls, and whether it gets lower when there's too little room. Without a box in it that scrolls, an overlay
@@ -144,14 +147,15 @@ export function movesOf(
     ? keepsAll(node, isOver && sits[1] !== "fill")
     : !hasDownScroller(node);
   const scrolls = isOwn || (isWhole && !isList(node) && inside.length > 0 && isFree);
-  return { scrolls, shrinks: (isOwn && !whole.row) || (isHeld && scrolls) };
+  return { scrolls, shrinks: (isOwn && goesDown(whole)) || (isHeld && scrolls) };
 }
+const goesDown = (box: Pick<Box, "row" | "wraps">): boolean => !box.row || box.wraps === true;
 /** Whether a box inside of it already scrolls from top to bottom. */
 const hasDownScroller = ({ inside }: Node): boolean => inside.some(scrollsDown);
 const scrollsDown = (node: Node): boolean =>
   !isList(node) && (isDownScroller(node) || hasDownScroller(node));
 const isDownScroller = ({ whole, inside, over }: Node): boolean =>
-  whole.scrolls !== undefined && !whole.row && inside.length + over.length > 0;
+  whole.scrolls !== undefined && goesDown(whole) && inside.length + over.length > 0;
 /**
  * Whether all that scrolls in this column can keep some room: it has a height of its own, or takes the rest. With `isLoose`, the
  * column is only as high as what is in it, so there is no rest.
@@ -159,9 +163,15 @@ const isDownScroller = ({ whole, inside, over }: Node): boolean =>
 const keepsAll = ({ whole, inside }: Node, isLoose: boolean): boolean => {
   const scrolling = inside.filter(scrollsDown);
   const keeps = (kid: Node): boolean => {
-    const { high, rest, row } = kid.whole;
+    const { high, rest, row, wraps } = kid.whole;
     const hasRoom = high !== undefined || (rest === true && !isLoose);
-    return isDownScroller(kid) || row === true ? hasRoom : keepsAll(kid, !hasRoom);
+    return isDownScroller(kid)
+      ? hasRoom
+      : row === true
+        ? wraps
+          ? keepsAll(kid, true)
+          : hasRoom
+        : keepsAll(kid, !hasRoom);
   };
-  return scrolling.length === 0 || (!whole.row && scrolling.every(keeps));
+  return scrolling.length === 0 || (goesDown(whole) && scrolling.every(keeps));
 };

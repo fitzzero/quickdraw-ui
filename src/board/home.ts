@@ -31,7 +31,7 @@ import {
   start,
 } from "#board/rect";
 import type { Slot } from "#board/size";
-import type { Cell } from "#engine/page";
+import { type Cell, scrollWay } from "#engine/page";
 import { type Full, lookOf } from "#skin/skin";
 
 /** A box that others can go into. */
@@ -77,7 +77,7 @@ export function homeAt(laid: Laid, at: number, way = cellAt(laid.page, at).along
 }
 /** Whether its room has no end in this direction. Then nobody in it can take the rest of that. */
 export const hasNoEnd = (laid: Laid, cell: Cell, way: Way): boolean =>
-  cell.box.scrolls !== undefined || grows(laid, cell, way);
+  (cell.box.scrolls !== undefined && scrollWay(cell) === way) || grows(laid, cell, way);
 /**
  * Whether it's only as big in this direction as what is in it. In a row, a box is as high as the row. So that
  * depends on the row, and on whether somebody else in there holds it that high.
@@ -127,6 +127,62 @@ function lookFor(
   const around = { addresses: [], depth: 1, isInLow: false, isInOver: false };
   return lookOf(skin, { box: next, holds: true, isBare: isUndrawn(box), ...around });
 }
+/** The boxes of a wrapping row grouped into visual lines, from top to bottom. */
+export interface VisualLine {
+  readonly kids: readonly Kid[];
+  readonly top: number;
+  readonly bottom: number;
+}
+export function linesOfKids(kids: readonly Kid[]): readonly VisualLine[] {
+  const lines: { kids: Kid[]; top: number; bottom: number }[] = [];
+  let prevRight = Number.NEGATIVE_INFINITY;
+  for (const kid of kids) {
+    const [left, right] = [start(kid.rect, 0), end(kid.rect, 0)];
+    const [top, bottom] = [start(kid.rect, 1), end(kid.rect, 1)];
+    const current = lines.at(-1);
+    if (!current || left < prevRight - 1 || top >= current.bottom - 1) {
+      lines.push({ kids: [kid], top, bottom });
+    } else {
+      current.kids.push(kid);
+      current.top = Math.min(current.top, top);
+      current.bottom = Math.max(current.bottom, bottom);
+    }
+    prevRight = right;
+  }
+  return lines;
+}
+/** The room between two boxes on a single visual line of a wrapping row. */
+export function lineSlotIn(
+  home: Home,
+  line: VisualLine | undefined,
+  before?: Kid,
+  after?: Kid,
+  but: readonly Kid[] = [],
+): Slot {
+  const { inner, along, gap, isEndless, over, kids } = home;
+  const last = line ? undefined : linesOfKids(kids).at(-1);
+  const top = line ? line.top : last ? last.bottom + gap : inner.y;
+  const high = line
+    ? Math.max(0, line.bottom - line.top)
+    : last
+      ? Math.max(last.bottom - last.top, end(inner, 1) - top)
+      : inner.high;
+  const isTaken = line
+    ? line.kids.some((kid) => kid.cell.box.rest === true && !but.includes(kid))
+    : false;
+  return {
+    inner: { ...inner, y: top, high },
+    along,
+    gap,
+    before,
+    after,
+    isTaken,
+    isEndless,
+    isLined: false,
+    over,
+    canGrow: true,
+  };
+}
 /** The room between two boxes in there. `but` are those that are about to leave. */
 export function slotIn(
   { cell, inner, along, gap, isEndless, over, kids, canGrow }: Home,
@@ -154,7 +210,8 @@ export function stateIn(
 }
 
 const NEVER = new Set<Kind | undefined>([
-  ...(["title", "text", "picture", "field", "choice", "toggle", "model"] as const),
+  ...(["title", "text", "picture", "field", "choice", "toggle", "tick", "slider"] as const),
+  "model",
 ]);
 /** Whether others can stand in a box: in whatever says nothing itself. A card can be a button and hold some. */
 export function canHold({
@@ -286,9 +343,11 @@ function reachOf({ page, part }: Laid, at: number): Rect {
   if (up < 0) {
     return { x, y, wide, high };
   }
-  const { along, look } = cellAt(page, up);
+  const parent = cellAt(page, up);
+  const { along, look } = parent;
+  const padY = parent.wraps ? Math.min(look.padY, look.gap / 2) : look.padY;
   return along === 0
-    ? { x, wide, y: y - look.padY, high: high + look.padY * 2 }
+    ? { x, wide, y: y - padY, high: high + padY * 2 }
     : { y, high, x: x - look.padX, wide: wide + look.padX * 2 };
 }
 function edgeUnder(laid: Laid, at: number, carry: Carry): Edge | undefined {

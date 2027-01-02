@@ -26,16 +26,17 @@ import {
   together,
   toggled,
   type Turned,
+  showing,
   wordsCalled,
 } from "#board/at-once";
 import { type Follow, Strokes } from "#board/strokes";
-import { arrowAt, arrowNow, entryAt, nameIn, repeatedOn } from "#bones/address";
+import { arrowAt, arrowNow, entryAt, nameIn } from "#bones/address";
 import type { Act, Choice, Drawn, Rule } from "#web/board/act";
 import type { Library } from "#web/board/library";
 import { type Looks, Sentences } from "#web/board/sentences";
 import { rectOn, saysSame, type Sheet, sheetIn, Sheets } from "#web/board/sheets";
 import { Tools } from "#web/board/tools";
-import { Turning } from "#web/board/turning";
+import { type Camera, type High, Turning } from "#web/board/turning";
 
 /** Whoever shows the board. */
 export interface Ears {
@@ -93,6 +94,15 @@ export interface Playing {
   /** What this step brings, and all that comes with a later one: boxes and arrows, by address and by name. */
   readonly news: readonly string[];
   readonly later: ReadonlySet<string>;
+  /** The one box that it's about, among all others. */
+  readonly marks: string | undefined;
+}
+/** What leads the eye to that, in this very picture: from 0, when it hasn't begun yet, to 1. */
+interface Leading {
+  /** So far the ring has closed around that box. */
+  readonly ring: number;
+  /** So much of this arrow is drawn, from its beginning. */
+  readonly drawnOf: (arrow: string) => number;
 }
 /** Where the view is after so many milliseconds, and how fast. At the end, it's `to` itself. */
 interface Flying {
@@ -141,6 +151,8 @@ export class Surface {
   isAdding = false;
   /** What is below the mouse, by the same names. Or a word for a state, and what a press on it shows. */
   hovered: string | undefined;
+  /** It's by its name that a page is below the mouse. That lies on the board, however high the page is. */
+  isByName = false;
   turning: Turned | undefined;
   /** The box whose small sign is below the mouse. */
   sign: string | undefined;
@@ -171,6 +183,7 @@ export class Surface {
   mayDraw = true;
   /** The step that one is at in the walk through the drawing. Without one, one is on the board. */
   playing: Playing | undefined;
+  leading: Leading = { ring: 1, drawnOf: () => 1 };
   /** An app can have none. */
   talk: Talking | undefined;
   /** How everything looks right now, and how wide words are. */
@@ -351,9 +364,7 @@ export class Surface {
     // One always sees what is selected, also when somebody else has put that into another state. And what lies on top of a
     // page shows only while it, or something in it, is selected.
     // Whoever goes from a part to a page sees it there, also in a dialog, for as long as that box shows the part.
-    const use = entryAt(shown, this.visited ?? "");
-    const isUse = use && repeatedOn(shown, use.box).some(({ path }) => path === this.picked);
-    const visited = isUse ? [use.path] : [];
+    const visited = showing(shown, this.visited, picked);
     [this.visited] = visited;
     const { names, over, states: now } = seenAtOnce(shown, before, [...this.names, ...visited]);
     this.hold(names.filter((name) => !visited.includes(name)));
@@ -499,19 +510,22 @@ export class Surface {
   }
   /**
    * Which point of the board is below this one of the window. From the side, a layer so high above the board has another
-   * one there, in pixels of the board.
+   * one there, in pixels of the board. On a box that stands turned, it's the point as if that box lay flat.
    */
-  pointAt(at: Point, height = 0): Point {
-    return onBoard(this.view, this.pane, this.flat(at, height));
+  pointAt(at: Point, high: High = 0): Point {
+    return onBoard(this.view, this.pane, this.flat(at, high));
   }
   /** Where in the window one sees this point of the board, or of a layer so high above it. */
-  seen(point: Point, height = 0): Point {
+  seen(point: Point, high: High = 0): Point {
     const { view, pane, angle } = this;
-    return angle.seenIn(pane, onPane(view, pane, point), height * view.zoom);
+    const { camera, height } = angle.through(pane, view, high);
+    return angle.seenIn(pane, onPane(view, pane, point), height, camera);
   }
   /** Where this point of the window would be if one looked from the front. */
-  flat(at: Point, height = 0): Point {
-    return this.angle.flatIn(this.pane, at, height * this.view.zoom);
+  flat(at: Point, high: High = 0): Point {
+    const { view, pane, angle } = this;
+    const { camera, height } = angle.through(pane, view, high);
+    return angle.flatIn(pane, at, height, camera);
   }
 
   // --- the view
@@ -549,7 +563,7 @@ export class Surface {
     this.ears.wake();
   }
   /** What looking from the side does to each point. From the front, it's nothing. */
-  get camera(): ReturnType<Turning["cameraIn"]> {
+  get camera(): Camera | undefined {
     return this.angle.cameraIn(this.pane);
   }
   /** Does something as if the window was this one. */

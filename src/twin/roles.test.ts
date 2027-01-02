@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   button,
+  choice,
   column,
   drawing,
   each,
@@ -13,6 +14,7 @@ import {
   screen,
   table,
   text,
+  tick,
   title,
 } from "#draw/index";
 import { bones } from "#skin/bones";
@@ -181,5 +183,54 @@ describe("a table", () => {
     ]);
     // It's the same in any other list.
     expect(said.filter((one) => /aria-current/.test(one))).toHaveLength(1);
+  });
+  it("wraps an open choice and a tick in a cell of their own", () => {
+    const Roster = drawing({
+      Roster: screen({
+        Crew: table({
+          Head: row({
+            Who: text("Who"),
+            Shift: text("Shift"),
+            Gear: text("Gear"),
+            Ready: text("Ready"),
+          }),
+          Sailor: row({
+            Name: text("Ada"),
+            Watch: choice("Day", "Night").row,
+            Kit: choice("Lamp", "Rope").column.several,
+            Here: tick("Here"),
+          }),
+        }),
+      }),
+    });
+    const page = fill(Roster, "Roster", {
+      Watch: { value: "Day", options: ["Day", "Night"], onChoose: nothing },
+      Kit: { value: ["Lamp"], options: ["Lamp", "Rope"], onChoose: nothing },
+      Here: { on: true, onToggle: nothing },
+    });
+    expect(heard(page)).toEqual([
+      'table aria-label="Crew"',
+      "row",
+      "columnheader",
+      "'Who'",
+      "columnheader",
+      "'Shift'",
+      "columnheader",
+      "'Gear'",
+      "columnheader",
+      "'Ready'",
+      "row",
+      "cell 'Ada'",
+      "cell",
+      'radiogroup aria-label="Watch"',
+      "'Day'",
+      "'Night'",
+      "cell",
+      'group aria-label="Kit"',
+      "'Lamp'",
+      "'Rope'",
+      "cell",
+      "'Here'",
+    ]);
   });
 });

@@ -103,18 +103,20 @@ export const isAboutGone = (what: string): boolean => /no box is called/.test(wh
 
 function cleanBoxPointers(box: Box): Box {
   const over = isGone(box.over) ? undefined : box.over;
-  const same = isGone(box.same) ? undefined : box.same;
+  // In which state one sees a part goes with that part.
+  const { same, as }: Pick<Box, "same" | "as"> = isGone(box.same) ? {} : box;
   const near = box.near?.filter((one) => !isGone(one.to));
   const inside = box.inside?.map(cleanBoxPointers);
   // What is wrong with a field is no state of the box around the text. So that goes with the field.
   const { for: field, onlyIn } = isGone(box.for) ? { onlyIn: packedStates(statesOf(box)) } : box;
-  const { over: _o, same: _s, near: _n, inside: _i, for: _f, onlyIn: _l, ...rest } = box;
+  const { over: _o, same: _s, as: _a, near: _n, inside: _i, for: _f, onlyIn: _l, ...rest } = box;
   return {
     ...rest,
     ...(field !== undefined && { for: field }),
     ...(onlyIn !== undefined && { onlyIn }),
     ...(over !== undefined && { over }),
     ...(same !== undefined && { same }),
+    ...(as !== undefined && { as }),
     ...(near && near.length > 0 && { near }),
     ...(inside && inside.length > 0 && { inside }),
   };
@@ -131,6 +133,17 @@ function sanitizePlace<T extends { readonly place?: PlaceField }>(mapped: T): T 
   return isGone(target) ? { ...mapped, place: "last" as const } : mapped;
 }
 
+function sanitizeFacts(mapped: Extract<Change, { readonly do: "set" }>): Change {
+  const {
+    name: _name,
+    inside: _inside,
+    ...facts
+  } = cleanBoxPointers({ ...mapped.facts, name: "_" });
+  // A box that can't show that part goes on showing the one from before, and in the same state.
+  const { same } = mapped.facts;
+  const not = mapped.not?.filter((fact) => fact !== "as" || !isGone(same));
+  return { ...mapped, facts, ...(not && { not }) };
+}
 export function sanitizeMappedChange(mapped: Change): Change | undefined {
   switch (mapped.do) {
     case "add":
@@ -139,14 +152,8 @@ export function sanitizeMappedChange(mapped: Change): Change | undefined {
         : sanitizePlace({ ...mapped, box: cleanBoxPointers(mapped.box) });
     case "move":
       return isGone(mapped.box) || isGone(mapped.into) ? undefined : sanitizePlace(mapped);
-    case "set": {
-      if (isGone(mapped.box)) {
-        return undefined;
-      }
-      const cleaned = cleanBoxPointers({ ...mapped.facts, name: "_" });
-      const { name: _name, inside: _inside, ...facts } = cleaned;
-      return { ...mapped, facts };
-    }
+    case "set":
+      return isGone(mapped.box) ? undefined : sanitizeFacts(mapped);
     case "rename":
     case "remove":
       return isGone(mapped.box) ? undefined : mapped;
@@ -222,7 +229,7 @@ function singleRoomChange(
 
 /** Does the next change of a stroke, and says what the others behind it have to know about that. */
 function goOn(run: Run, line: number, mapped: Change): AppliedStep {
-  const [step] = run.go([line, (current) => attempt(() => act(current, mapped))]);
+  const [step] = run.go([line, (current, parts) => attempt(() => act(current, mapped, parts))]);
   const moved = step?.moved();
   return {
     ...(step?.done.do === "add" && { added: join(step.done.into ?? "", step.done.box.name) }),

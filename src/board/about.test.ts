@@ -2,10 +2,10 @@
 // with one undo.
 import { expect, it } from "vitest";
 import type { Change } from "#bones/act";
-import { entryAt } from "#bones/address";
+import { entriesIn, entryAt } from "#bones/address";
 import { change } from "#bones/change";
 import { writeText } from "#bones/text";
-import { entries, equal, type Lines, mostOf, type Tree } from "#bones/tree";
+import { type Box, entries, equal, type Lines, mostOf, statesOf, type Tree } from "#bones/tree";
 import {
   type About,
   aboutBox,
@@ -18,10 +18,12 @@ import {
 import { flagged, inOrder, lined } from "#board/adjust-how";
 import { canStandAt, filled, placed, type Spot } from "#board/adjust-place";
 import { sized } from "#board/adjust-size";
-import { asExample, onlyIn } from "#board/adjust-state";
+import { asExample, onlyIn, shownAs } from "#board/adjust-state";
 import { become } from "#board/become";
+import { partWithStates } from "#board/drawings";
 import { MEANS, pageOf } from "#board/fixture";
-import { type Laid, layPage } from "#board/lay";
+import { type Laid, layPage, numberOf } from "#board/lay";
+import { Dice } from "#board/robot";
 import { write } from "#board/write";
 import { randomMenu, randomTable, randomTree } from "../../demo/same/random";
 
@@ -81,6 +83,9 @@ it("says how large each box is, and what makes it so large", () => {
   expect(says(laid, "Page")).toEqual(["390", "844"]);
   const part = pageOf("Orders: service\n  Key: 60 high");
   expect(says(part, "Orders")).toEqual(["200 as its content", "88 as its content"]);
+  // A slider shows no words, and nothing stands in it either.
+  const sound = pageOf("Sound: screen, 390 x 844\n  Row: row\n    Loud: slider");
+  expect(says(sound, "Sound.Row.Loud")).toEqual(["120 as its look", "44 as its look"]);
   expect(tryAll(part, "Orders")).toBeGreaterThan(3);
   // What isn't there for a kind has no place in the editor.
   expect(about(laid, "Page.Photo")).toMatchObject({ isSpoken: false, order: undefined });
@@ -377,6 +382,171 @@ it("makes an example of what a box says, and back, and no name is made of that",
   expect(about(none, `${words}.Gold`).example).toMatchObject({ isOn: false, isOff: true });
   expect(asExample(none, `${words}.Gold`)).toEqual([]);
 });
+const PARTS = `Page: screen, 900 x 600, row
+  Side: same as Side
+  Bar: same as Bar
+  Main: rest
+Side: 240 wide
+  Chats: rest
+    Chat: link, many, only in filled
+    Gray: 20 high, many, only in loading
+    None: text, only in empty
+  You
+    Me: button, only in signed in
+    Sign in: button, only in signed out
+    Wait: text "One moment", only in loading
+    Still: text "Still here", only in loading, only in slow
+Bar: 40 high
+`;
+const areOn = (laid: Laid): readonly string[] =>
+  (about(laid, "Page.Side").shows ?? []).flatMap((one) => (one.isOn ? [one.state] : []));
+it("says in which states one always sees a part, and takes another one", () => {
+  const laid = pageOf(PARTS);
+  const states = ["filled", "loading", "empty", "signed in", "signed out", "slow"];
+  expect(about(laid, "Page.Side").shows?.map(({ state }) => state)).toEqual(states);
+  expect(areOn(laid)).toEqual([]);
+  // A part without states has nothing to choose, and neither has any other box.
+  expect([about(laid, "Page.Bar").shows, about(laid, "Page.Main").shows]).toEqual([
+    undefined,
+    undefined,
+  ]);
+  let now = laid;
+  for (const [press, line] of [
+    ["signed out", "Side: same as Side, as signed out"],
+    // That one is about the chats, so both of them hold.
+    ["empty", "Side: same as Side, as signed out, as empty"],
+    // And that one is about both, so it takes the place of both.
+    ["loading", "Side: same as Side, as loading"],
+    ["slow", "Side: same as Side, as loading, as slow"],
+    ["slow", "Side: same as Side, as loading"],
+    ["signed in", "Side: same as Side, as signed in"],
+    ["signed in", "Side: same as Side"],
+    ["filled", "Side: same as Side, as filled"],
+    ["", "Side: same as Side"],
+  ] as const) {
+    now = after(now, shownAs(now, "Page.Side", press));
+    expect(lineOf(now, "Side")).toBe(line);
+  }
+  expect(shownAs(now, "Page.Side", "")).toEqual([]);
+  expect(shownAs(now, "Page.Main", "empty")).toEqual([]);
+});
+it("says of a state that needs another one that both hold, and takes them away like that", () => {
+  const laid = pageOf(PARTS.replace("same as Side\n", "same as Side, as slow\n"));
+  expect(areOn(laid)).toEqual(["loading", "slow"]);
+  const pressed = (state: string): string =>
+    lineOf(after(laid, shownAs(laid, "Page.Side", state)), "Side");
+  // One still sees that it's loading, as one did before.
+  expect(pressed("slow")).toBe("Side: same as Side, as loading");
+  // And without that, nothing says that it's slow.
+  expect(pressed("loading")).toBe("Side: same as Side");
+  expect(pressed("signed out")).toBe("Side: same as Side, as signed out");
+  expect(pressed("empty")).toBe("Side: same as Side, as slow, as empty");
+});
+it("takes what a state needs beside it, and only one of the things that it can be there with", () => {
+  const list = `List: 240 wide
+  Row: link, many, only in filled
+  Old: text "From yesterday", only in filled, only in offline
+  None: text "Nothing here", only in empty
+  Off: text "No connection", only in empty, only in offline
+`;
+  const page = (as: string): Laid =>
+    pageOf(`Page: screen, 390 x 844\n  Side: same as List${as}\n${list}`);
+  const pressed = (as: string, state: string): string =>
+    lineOf(after(page(as), shownAs(page(as), "Page.Side", state)), "Side");
+  // So one sees no list with something in it that is empty as well.
+  expect(pressed("", "offline")).toBe("Side: same as List, as filled, as offline");
+  expect(pressed(", as empty", "offline")).toBe("Side: same as List, as empty, as offline");
+  expect(pressed(", as filled, as offline", "empty")).toBe(
+    "Side: same as List, as offline, as empty",
+  );
+  // What it needs takes the place of something else as well: nobody is signed in while it's loading.
+  const side = pageOf(`Page: screen, 390 x 844
+  Side: same as Side, as signed in
+Side: 240 wide
+  Chats: rest
+    Still: text "Still here", only in loading, only in slow
+  Me: button, only in signed in
+  Wait: text "One moment", only in loading
+`);
+  expect(lineOf(after(side, shownAs(side, "Page.Side", "slow")), "Side")).toBe(
+    "Side: same as Side, as loading, as slow",
+  );
+  // Whoever writes only "offline" gets both, and can take one of them away.
+  expect(areOn(page(", as offline"))).toEqual(["filled", "offline", "empty"]);
+  expect(pressed(", as offline", "empty")).toBe("Side: same as List, as offline, as filled");
+});
+it("says with each of them what one sees there, whatever somebody presses", () => {
+  let count = 0;
+  for (let seed = 1; seed <= 100; seed++) {
+    const dice = new Dice(seed);
+    const page: Box = { name: "Page", kind: "screen", inside: [{ name: "Side", same: "Side" }] };
+    let laid = layPage({ boxes: [page, partWithStates(dice, "Side")], arrows: [] }, "Page", MEANS);
+    for (let k = 0; k < 6 && about(laid, "Page.Side").shows; k++) {
+      const { state, isOn } = dice.pick(about(laid, "Page.Side").shows ?? []);
+      const before = areOn(laid);
+      laid = after(laid, shownAs(laid, "Page.Side", state));
+      const now = areOn(laid);
+      expect(now.includes(state)).toBe(!isOn);
+      // Each list has states of its own, and only this one is another now.
+      const others = (all: readonly string[]): readonly string[] =>
+        all.filter((one) => one.slice(-1) !== state.slice(-1));
+      expect(others(now)).toEqual(others(before));
+      const { tree, page: cells, part } = laid;
+      const isThere = (path: string): boolean =>
+        part.isThere[numberOf(cells, `Page.${path}`)] === true;
+      for (const { path, box, parent } of entriesIn(tree, "Side").slice(1)) {
+        const known = (parent?.box.inside ?? []).flatMap(statesOf);
+        if (parent && isThere(parent.path) && known.some((one) => now.includes(one))) {
+          const isMeant = statesOf(box).every((one) => now.includes(one));
+          expect(isThere(path), `${seed} ${path}`).toBe(isMeant);
+          count += 1;
+        }
+      }
+    }
+  }
+  expect(count).toBeGreaterThan(1000);
+});
+it("says no state that holds only in a part in there that always shows its own", () => {
+  const laid = pageOf(`Page: screen, 390 x 844
+  Side: same as Side, as slow
+Side: 240 wide
+  Chats: same as List, as filled
+  Wait: text "One moment", only in slow
+List: 200 x 100
+  Chat: text, only in filled
+  Still: text "Still here", only in loading, only in slow
+`);
+  // For that line, "slow" would need "loading". But this list is always filled, and listens to nobody.
+  expect(about(laid, "Page.Side").shows).toEqual([{ state: "slow", isOn: true, isLost: false }]);
+});
+it("leaves it to the part what one looks at there, and says of a field at each place what is wrong", () => {
+  const laid = pageOf(`Page: screen, 390 x 844
+  Side: same as Side
+  Mail: same as Mail
+  Bad: text "That's no address", for Mail, only in wrong
+Side: 240 wide
+  Me: button, only in signed in
+  Sign in: button, only in signed out
+Mail: field
+`);
+  // A press on one of them there would change nothing on this page.
+  expect(about(laid, "Page.Side").looks).toBeUndefined();
+  expect(about(laid, "Page.Side").shows?.map(({ state }) => state)).toEqual([
+    "signed in",
+    "signed out",
+  ]);
+  expect(about(laid, "Page.Mail").looks).toMatchObject({ is: undefined, states: ["wrong"] });
+});
+it("goes on saying a state that nobody draws any more, so that one can take it away", () => {
+  const { tree } = pageOf(PARTS.replace("same as Side\n", "same as Side, as signed out\n"));
+  const { tree: next } = change(tree, [{ do: "remove", box: "Side.You.Sign in" }]);
+  const laid = layPage(next, "Page", MEANS);
+  const lost = about(laid, "Page.Side").shows?.at(-1);
+  expect(lost).toEqual({ state: "signed out", isOn: true, isLost: true });
+  expect(lineOf(after(laid, shownAs(laid, "Page.Side", "signed out")), "Side")).toBe(
+    "Side: same as Side",
+  );
+});
 it("does whatever one can choose, for each box of a page", () => {
   const { tree } = pageOf(PAGE);
   for (const { path } of entries(tree)) {
@@ -406,3 +576,36 @@ it("does it in any table", () => {
   }
   expect(count).toBeGreaterThan(3000);
 }, 60_000);
+
+it("offers Wraps on rows and open row choices, preserves wide + rest, and cleans up when turned off or switched", () => {
+  const laid = pageOf(`Page: screen, 390 x 844
+  Deck: row, wraps, scrolls
+    Card: 160 wide, rest, 80 high
+  Tags: choice "Wood", "Sail", row
+  Plain: 100 high
+`);
+  expect(about(laid, "Page.Deck").flags.map(({ flag }) => flag)).toContain("wraps");
+  expect(about(laid, "Page.Tags").flags.map(({ flag }) => flag)).toContain("wraps");
+  expect(about(laid, "Page.Plain").flags.map(({ flag }) => flag)).not.toContain("wraps");
+
+  // Typing a new width on a `wide, rest` card in `row, wraps` preserves `rest`.
+  const resized = after(laid, sized(laid, "Page.Deck.Card", 0, 200));
+  expect(lineOf(resized, "Card")).toBe("Card: 200 x 80, rest");
+
+  // Turning Wraps off on a scrolling row drops `rest` cleanly in one undoable stroke.
+  const unwrapped = after(resized, flagged(resized, "Page.Deck", "wraps"));
+  expect(lineOf(unwrapped, "Deck")).toBe("Deck: row, scrolls");
+  expect(lineOf(unwrapped, "Card")).not.toContain("rest");
+
+  // Turning Wraps off on a non-scrolling row keeps `rest` and strips `wide`.
+  const dry = pageOf(`Page: screen, 390 x 844
+  Deck: row, wraps
+    Card: 160 wide, rest, 80 high
+`);
+  const dryOff = after(dry, flagged(dry, "Page.Deck", "wraps"));
+  expect(lineOf(dryOff, "Card")).toBe("Card: 80 high, rest");
+
+  // Switching `row, wraps, scrolls` to a column strips `wraps` and drops incompatible `rest`.
+  const asCol = after(laid, inOrder(laid, "Page.Deck", "column"));
+  expect(lineOf(asCol, "Deck")).toBe("Deck: scrolls");
+});

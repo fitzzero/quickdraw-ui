@@ -16,17 +16,27 @@ it("shows the boxes as they're drawn", () => {
   expect(PAGE).toContain(`\`\`\`\n${boxes}\n\`\`\``);
 });
 
-it("shows a whole look that the compiler takes", () => {
-  const [, code = ""] = /```ts\n(.*?)```/s.exec(PAGE) ?? [];
-  expect(code).toContain("export default dress(YourChats, {");
-  expect(new Compiler("garden/only-in-this-test.ts").check(code)).toEqual([]);
+it("shows a whole look that the compiler takes, and what it's made of", () => {
+  const all = [...PAGE.matchAll(/```ts\n(.*?)```/gs)].map(([, code = ""]) => code);
+  expect(all[0]).toContain("export default dress(YourChats, {");
+  const compiler = new Compiler("garden/only-in-this-test.ts");
+  expect(all.flatMap((code) => compiler.check(code))).toEqual([]);
 });
 
 /** Whoever adds a word also writes it on the page. */
 type Word = keyof OwnLook | keyof LookPaper | keyof TouchLook | keyof WholeLook;
 const WORDS: Readonly<Record<Word, true>> = {
-  ...{ name: true, words: true, names: true, behind: true, paper: true, dark: true },
-  ...{ kinds: true, many: true, placed: true, low: true, inOver: true, over: true, boxes: true },
+  ...{ name: true, words: true, fonts: true, names: true, behind: true, paper: true, dark: true },
+  ...{
+    kinds: true,
+    many: true,
+    placed: true,
+    low: true,
+    inOver: true,
+    over: true,
+    options: true,
+    boxes: true,
+  },
   ...{ ink: true, hint: true, ring: true, mark: true, shade: true, shadow: true, depths: true },
   ...{ pad: true, gap: true, apart: true, wide: true, high: true, marks: true },
   ...{ round: true, line: true, middle: true, moves: true },

@@ -28,8 +28,10 @@ export const leastOf = ({
   high = kind === "screen" ? 844 : 0,
 }: Box): { readonly wide: number; readonly high: number } => ({ wide, high });
 
-/** What one presses. In a row, nobody means a tower as high as the row. */
-const PRESSED = new Set<Kind | undefined>(["button", "field", "choice", "toggle", "link"]);
+/** What one presses or pulls. In a row, nobody means a tower as high as the row. */
+const PRESSED = new Set<Kind | undefined>([
+  ...(["button", "field", "choice", "toggle", "tick", "slider", "link"] as const),
+]);
 /** It has no height by itself. So without one it fills that of a row, and stands in the middle with one. */
 export const isPicture = (kind: Kind | undefined): boolean =>
   kind === "picture" || kind === "model";

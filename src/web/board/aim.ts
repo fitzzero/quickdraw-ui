@@ -82,7 +82,7 @@ const LEGIBLE = 0.22;
 export const isFarFor = ({ view: { zoom } }: Surface, least: Size, sheet: Sheet): boolean =>
   zoom < LEGIBLE || rectOn(sheet).wide * zoom < least.wide * FAR;
 /** The same in pixels of a page. */
-function aimFor({ view: { zoom } }: Surface, { near, least, room, bar }: Reach): Aim {
+export function aimFor({ view: { zoom } }: Surface, { near, least, room, bar }: Reach): Aim {
   const [name, box] = [least, room].map((one) => ({
     ...{ wide: one.wide / zoom, high: one.high / zoom },
   })) as [Size, Size];
@@ -220,8 +220,8 @@ export function pageAhead(surface: Surface, [x, y]: Point, [toX, toY]: Point): S
 /** So wide a strip beside a page a finger needs, to push the board there. */
 const STRIP = 44;
 /** Whether a page leaves no room beside it. Then a finger can't push the board, unless there are two. */
-export function isFull({ view, pane }: Surface, sheet: Sheet): boolean {
-  const { x, y, wide, high } = rectOn(sheet);
+export const isFull = (surface: Surface, sheet: Sheet): boolean => fills(surface, rectOn(sheet));
+export function fills({ view, pane }: Surface, { x, y, wide, high }: Rect): boolean {
   const [[left, top], [right, bottom]] = [
     onPane(view, pane, [x, y]),
     onPane(view, pane, [x + wide, y + high]),

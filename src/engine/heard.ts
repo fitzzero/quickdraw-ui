@@ -1,19 +1,16 @@
 // What somebody hears who can't see the page: what a box is called, and which boxes say nothing at all. A drawing has a name
 // for each box, and that helps where its words are only a sign, such as ☰. Every player asks here, and whatever watches a page.
+import { isPlainName } from "#bones/names";
 import { isPicture } from "#bones/place";
-import { isMistake, isUsed, looksLikeField, speaks } from "#bones/tree";
+import { isInput, isMistake, isUsed, speaks } from "#bones/tree";
 import { handsOf, newPart, type Part, rowsOf, take } from "#engine/given";
 import { type Cell, type Cells, isLifted } from "#engine/page";
 import { sketchOf } from "#engine/sketch";
 
+export { isPlainName };
+
 /** Whether there's anything to hear in these words. Without a letter or a number, one only hears what a sign looks like. */
 export const isSpoken = (words = ""): boolean => /[\p{L}\p{N}]/u.test(words.replaceAll("ℹ", ""));
-/** Whether a name only says what a box is, and not what it's for. A board gives such a name to each new box. */
-export const isPlainName = (name: string): boolean =>
-  name === "" ||
-  /^(box|row|column|table|screen|button|link|text|title|picture|image|icon|field|choice|toggle|switch|model)( ?\d+)?$/i.test(
-    name,
-  );
 
 /** Whether a text is the label of its field: it stands before that, and it isn't there only while something is wrong. */
 export const isLabel = ({ at, field = -1, box }: Cell): boolean => at < field && !isMistake(box);
@@ -27,7 +24,7 @@ export function textsFor(
     .map((at) => cells[at] as Cell);
   return [all.filter(isLabel), all.filter((one) => !isLabel(one))];
 }
-/** Whether a label says right now what a field, a choice or a switch is for. Then nobody asks that one for words of its own. */
+/** Whether a label says right now what a field, a choice, a slider or a switch is for. Then nobody asks that one for words of its own. */
 export const hasLabel = (part: Part, cell: Cell): boolean =>
   cell.texts !== undefined && textsFor(part, cell)[0].length > 0;
 /** What a box is called: as code says, or by its label, or by its own words, or else as in the drawing. */
@@ -36,8 +33,8 @@ export function heardName(part: Part, cell: Cell): string {
   const [own, labels] = [part.words[at] ?? "", texts ? textsFor(part, cell)[0] : []];
   const { called = own } = handsOf(part.given[at]);
   if (labels.length > 0 && called === own) {
-    // The words of a field are only an example of what stands there, and those of a choice ask for it.
-    const more = !looksLikeField(box.kind) && isSpoken(own) ? [own] : [];
+    // The words of a field are only an example of what stands there, and those of a choice ask for it. And nobody sees any on a slider.
+    const more = !isInput(box.kind) && isSpoken(own) ? [own] : [];
     return [...labels.map((one) => part.words[one.at]), ...more].join(" ");
   }
   return isSpoken(called) ? called : box.name;
@@ -80,11 +77,12 @@ const isBesideNumber = (part: Part, cell: Cell): boolean =>
 /** What code draws there can have all of it in words as well, such as a table. */
 const tells = (part: Part, cell: Cell): boolean => sketchOf(part, cell)?.table !== undefined;
 const canPress = (given: unknown): boolean => typeof handsOf(given).onPress === "function";
-/** Whether a row can have anything to say. */
+/** Whether a row can have anything to say. A slider shows no words, but somebody uses it, and then they have to hear of it. */
 const hasWords = ({ cells }: Cells): boolean =>
   cells.some(
     ({ box, rows }) =>
       speaks(box.kind) ||
+      isUsed(box.kind) ||
       box.words !== undefined ||
       isPicture(box.kind) ||
       (rows !== undefined && hasWords(rows)),

@@ -73,7 +73,9 @@ it("writes what is wrong with a field only where that is to be seen, and it's st
   Email: field "you@example.com", takes email
   Email mistake: text "That's no address", for Email, only in wrong
 `);
-  expect(textOf({ join: tree }, "Join")).toBe(`# as usual
+  expect(textOf({ join: tree }, "Join")).toBe(`# asks for
+E-mail address: email, can be wrong
+# as usual
 Join: screen
   Email label: text "E-mail address", for Email
   Email: field "you@example.com", takes email
@@ -118,14 +120,43 @@ it("writes nothing that a drawing couldn't say, for each look of a whole app", (
     for (const device of ["desk", "phone"] as const) {
       const looks = statesAsText(drawings, key, { on: device });
       expect(looks.length).toBeGreaterThan(0);
-      for (const { says, text } of looks) {
+      const states = looks.filter(({ says }) => says !== "asks for");
+      for (const { says, text } of states) {
         // Whatever a part of its own is, only the whole drawing knows.
         const wrong = readText(text).wrong.filter(({ what }) => !what.includes("no box is called"));
         expect(wrong, `${key}, ${says}`).toEqual([]);
         expect(text).not.toContain("only in");
       }
       // What two of them have in common, both say. But no two are the same.
-      expect(new Set(looks.map(({ text }) => text)).size, key).toBe(looks.length);
+      expect(new Set(states.map(({ text }) => text)).size, key).toBe(states.length);
     }
+  }
+});
+it("writes valid drawings for a back end without a screen even when a box repeats a part of the same name", () => {
+  const back = read(`Api: service
+  Login: same as Login
+  Email label: text "E-mail", for Email
+  Email: field
+  Email mistake: text "No post gets there", for Email, only in wrong
+  More: button "More"
+  Menu: over Api, below More
+    Leave: button "Leave"
+Login
+  In: text "Signed in", only in signed in
+  Out: text "Signed out", only in signed out
+`);
+  const looks = statesAsText({ back }, "back");
+  expect(looks.map(({ says }) => says)).toEqual([
+    "asks for",
+    "as usual",
+    "signed out",
+    "wrong",
+    "Menu",
+  ]);
+  expect(looks[0]?.text).toBe("E-mail: words, can be wrong\n");
+  expect(looks.find(({ says }) => says === "wrong")?.text).toContain("for Email");
+  expect(looks.find(({ says }) => says === "Menu")?.text).toContain("over Api, below More");
+  for (const { says, text } of looks.filter((one) => one.says !== "asks for")) {
+    expect(readText(text).wrong, says).toEqual([]);
   }
 });

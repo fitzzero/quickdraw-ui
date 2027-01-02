@@ -4,7 +4,10 @@ import type { Sits, Way } from "#bones/place";
 import type { Columns, Measured } from "#engine/columns";
 import type { Part } from "#engine/given";
 import type { Known } from "#engine/layout";
-import { type Cell, type Cells, isHollow, isLifted } from "#engine/page";
+import { type Cell, type Cells, isLifted } from "#engine/page";
+import { fillsLine, givenSize, leastRest, padsOf, slimmest } from "#engine/wraps";
+
+export { fillsLine, givenSize, leastRest, padsOf, slimmest };
 
 /** A box that is there right now, with those in it. Rows are boxes like any other. */
 export interface Node {
@@ -15,8 +18,11 @@ export interface Node {
   kids: readonly Node[];
   /** A row in which nothing has changed since the last time. Nobody has read the boxes in it yet. */
   last: Known | undefined;
-  /** How high all rows of a long list are together. They aren't among the kids. */
-  readonly total: number | undefined;
+  /** How many rows a long list has, and how high all of them are together. They aren't among the kids. */
+  readonly count: number | undefined;
+  total: number | undefined;
+  /** How many columns a card grid has right now. */
+  cols: number | undefined;
   /**
    * Where it goes along the way of the one around it. A box in the middle or at the end takes
    * everything behind it along, also while it isn't there. So nothing jumps when it comes.
@@ -40,8 +46,8 @@ export interface Line {
 }
 /** What nobody knows about a box before it's laid out. */
 export const NEW = {
-  ...{ last: undefined, natural: undefined, wide: 0, lines: [], needed: 0, high: 0 },
-  ...{ inner: undefined, measured: undefined, columns: undefined },
+  ...{ last: undefined, count: undefined, cols: undefined, natural: undefined, wide: 0 },
+  ...{ lines: [], needed: 0, high: 0, inner: undefined, measured: undefined, columns: undefined },
 } as const;
 
 export const cellAt = ({ cells }: Cells, at: number): Cell => cells[at] as Cell;
@@ -53,21 +59,14 @@ export const most = (list: readonly number[]): number =>
 /** Browsers count in 64ths of a pixel, and so does this. Then sums are the same to the last digit. */
 export const fine = (size: number): number => Math.floor(size * 64 + 0.001) / 64;
 
-export const padsOf = ({ look, foot = 0 }: Cell, way: Way): number =>
-  way === 0 ? look.padX * 2 + look.lead + look.tail : look.padY * 2 + foot;
 /** So far a box goes beyond its place, on both sides together. Only what scrolls below the head of a table does. */
 export const beyond = (cell: Cell, way: Way): number => (cell.isBelow ? padsOf(cell, way) : 0);
 /** Whether a scroll bar stands beside what is in a box: where the drawing says that it scrolls down. */
 export const hasBar = ({ box, holds, along }: Cell): boolean =>
-  box.scrolls !== undefined && holds && along === 1;
-/** No box gets smaller than its padding, unless that stands one step further in. */
-export const slimmest = (cell: Cell, way: Way): number => (isHollow(cell) ? 0 : padsOf(cell, way));
-/** The size that the drawing gives it, but no less than its padding. */
-export const givenSize = (cell: Cell, way: Way): number =>
-  Math.max(cell.size[way], slimmest(cell, way));
+  box.scrolls !== undefined && holds && (along === 1 || box.wraps === true);
 export const gapsIn = ({ look }: Cell, list: readonly unknown[]): number =>
   look.gap * Math.max(0, list.length - 1);
 export const gapsOf = ({ cell, kids }: Node): number => gapsIn(cell, kids);
-export const isRest = ({ cell: { box } }: Node): boolean => box.rest === true;
+export const isRest = ({ cell }: Node): boolean => fillsLine(cell);
 export const takesRest = ({ cell, around }: Node, way: Way): boolean =>
   cell.box.rest === true && !isLifted(cell) && around?.along === way;

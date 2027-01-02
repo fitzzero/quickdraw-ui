@@ -3,6 +3,8 @@
 import { onPage } from "#bones/on-page";
 import type { Takes } from "#bones/takes";
 
+export { type Picks, picksOf } from "#bones/takes";
+
 /** The parts of a back end. */
 export const BACK_END = ["service", "database", "files", "queue", "job", "external"] as const;
 /** What a box can be: a screen, something on a screen, or a part of a back end. */
@@ -16,6 +18,8 @@ export const KINDS = [
   "field",
   "choice",
   "toggle",
+  "tick",
+  "slider",
   "model",
   ...BACK_END,
 ] as const;
@@ -27,18 +31,24 @@ export const isPart = (kind: Kind | undefined): boolean => BACK_END.some((one) =
  */
 export const looksLikeField = (kind: Kind | undefined): boolean =>
   kind === "field" || kind === "choice";
+/** A switch, or one that looks like a tick. */
+export const isSwitch = (kind: Kind | undefined): boolean => kind === "toggle" || kind === "tick";
+/** What has an element of the browser in its box, in which somebody types something, chooses it, or pulls a knob. */
+export const isInput = (kind: Kind | undefined): boolean =>
+  looksLikeField(kind) || kind === "slider";
 /**
- * What somebody fills in, because they type into it, choose something there or turn it. A text can be for that, and something can
- * be wrong with it.
+ * What somebody fills in, because they type into it, choose something there, turn it or pull its knob. A text can be for that, and
+ * something can be wrong with it.
  */
-export const isFilled = (kind: Kind | undefined): boolean =>
-  looksLikeField(kind) || kind === "toggle";
+export const isFilled = (kind: Kind | undefined): boolean => isInput(kind) || isSwitch(kind);
 /** What somebody can use. */
 export const isUsed = (kind: Kind | undefined): boolean =>
   kind === "button" || kind === "link" || isFilled(kind);
-/** What shows words of its own, and not its name. */
+/** What shows words of its own, and not its name. On a slider, one only sees a knob on a line. So a text or its name says what it's for. */
 export const speaks = (kind: Kind | undefined): boolean =>
-  isUsed(kind) || kind === "title" || kind === "text";
+  (isUsed(kind) && kind !== "slider") || kind === "title" || kind === "text";
+/** Whether it's as large as what one sees of it: as its words, or as a knob on a line. A plain box or a picture is as large as somebody says. */
+export const hasOwnSize = (kind: Kind | undefined): boolean => speaks(kind) || kind === "slider";
 
 /** `middle` alone names both directions. Every other place says one or both by name. */
 export const PLACES = [
@@ -83,20 +93,28 @@ export interface Facts {
   readonly kind?: Kind;
   /** What the screen says. Without them, code gives the words. */
   readonly words?: string;
+  /** The other example options of a choice, after the first one in `words`. */
+  readonly moreWords?: readonly string[];
   /**
    * Those words are only an example, such as a name in a list. One sees them where somebody draws. In a page that runs
    * nobody does, because code gives the real ones.
    */
   readonly example?: true;
   /**
-   * The address of the field, the choice or the switch that this text is for. Before that, it's its label. After it, it's a hint,
-   * or what is wrong with it.
+   * The address of the field, the choice, the slider or the switch that this text is for. Before that, it's its label. After it,
+   * it's a hint, or what is wrong with it.
    */
   readonly for?: string;
   /** What somebody types into this field, such as an email address. A phone shows the keys for it, and a browser can fill it in. */
   readonly takes?: Takes;
-  /** What is inside goes from left to right. Without it, from top to bottom. */
+  /** What is inside goes from left to right. Without it, from top to bottom. On a choice, its options lie open side by side. */
   readonly row?: true;
+  /** In a row: whatever doesn't fit beside the others begins the next line. */
+  readonly wraps?: true;
+  /** On a choice: all options lie open on the page, below each other. */
+  readonly column?: true;
+  /** On a choice: all options lie open on the page, and one can choose any number of them. */
+  readonly several?: true;
   /** All rows in it line up, column by column. The first one that isn't one of many is its head. */
   readonly table?: true;
   readonly wide?: number;
@@ -113,7 +131,7 @@ export interface Facts {
   readonly scrolls?: true | "from the end";
   /** A switch that is on. Or the button or the link that somebody has chosen, such as the tab one is on. */
   readonly on?: true;
-  /** It's there, but nobody can use it: a button, a link, a field, a choice or a switch. */
+  /** It's there, but nobody can use it: a button, a link, a field, a choice, a slider or a switch. */
   readonly disabled?: true;
   /** The address of the box it lies on. It takes no room there. */
   readonly over?: string;
@@ -125,6 +143,8 @@ export interface Facts {
   readonly placed?: true;
   /** The address of the part it repeats. */
   readonly same?: string;
+  /** How one always sees that part here, such as "signed out": in this state, or in all of these. */
+  readonly as?: string | readonly string[];
   /**
    * It's there only in this state of the box around it, or when all of these hold. In a text that is for a field, "wrong" is the
    * state of that one.
@@ -132,12 +152,29 @@ export interface Facts {
   readonly onlyIn?: string | readonly string[];
 }
 
+/** Whether a choice lies open on the page, instead of opening a list on a press. */
+export const isOpenChoice = (
+  box: Pick<Facts, "kind" | "takes" | "row" | "column" | "several">,
+): boolean => box.kind === "choice" && !box.takes && Boolean(box.row || box.column || box.several);
+/** Whether somebody types into a choice to search its options. */
+export const isSearchChoice = (box: Pick<Facts, "kind" | "takes">): boolean =>
+  box.kind === "choice" && box.takes === "search";
+/** All words that a box has in the drawing: one for most boxes, or the example options of a choice. */
+export const examplesOf = ({
+  words,
+  moreWords = [],
+}: Pick<Facts, "words" | "moreWords">): readonly string[] =>
+  words === undefined ? moreWords : [words, ...moreWords];
+
 /** All states that a box says. Several are the same list as in the box. */
 export const saidStates = ({
   onlyIn = [],
 }: {
   readonly onlyIn?: Facts["onlyIn"] | undefined;
 }): readonly string[] => (typeof onlyIn === "string" ? [onlyIn] : onlyIn);
+/** The states in which a box always shows the part that it repeats. Several are the same list as in the box. */
+export const asOf = ({ as = [] }: { readonly as?: Facts["as"] | undefined }): readonly string[] =>
+  typeof as === "string" ? [as] : as;
 /** The state of a field in which something is wrong with what stands there. */
 export const WRONG = "wrong";
 /** Whether this text says what is wrong with the field that it's for. It's only there as long as something is. */
@@ -146,7 +183,7 @@ export const isMistake = (box: Pick<Facts, "for" | "onlyIn">): boolean =>
 /** The states of the box around it that have to hold for this box to be there. */
 export const statesOf = (box: Pick<Facts, "for" | "onlyIn">): readonly string[] =>
   isMistake(box) ? saidStates(box).filter((one) => one !== WRONG) : saidStates(box);
-/** As `onlyIn` keeps them: one state as its name, several as a list. */
+/** As `onlyIn` and `as` keep them: one state as its name, several as a list. */
 export function packedStates(all: readonly string[]): Facts["onlyIn"] {
   const states = [...new Set(all)];
   return states.length <= 1 ? states[0] : states.length === all.length ? all : states;
@@ -180,6 +217,19 @@ export interface Box extends Facts {
   readonly inside?: readonly Box[];
 }
 
+/** One way in which a box points to another one: it lies over it, stands beside it, repeats it, or is a text for it. */
+export interface Point {
+  readonly as: "over" | "near" | "same" | "for";
+  readonly to: string;
+  readonly near?: Near;
+}
+export const pointsOf = ({ over, near = [], same, for: field }: Box): readonly Point[] => [
+  ...(over === undefined ? [] : [{ as: "over", to: over } as const]),
+  ...near.map((one) => ({ as: "near", to: one.to, near: one }) as const),
+  ...(same === undefined ? [] : [{ as: "same", to: same } as const]),
+  ...(field === undefined ? [] : [{ as: "for", to: field } as const]),
+];
+
 export interface Arrow {
   readonly from: string;
   readonly to: string;
@@ -210,6 +260,15 @@ export interface Entry {
   readonly path: string;
   /** The box it's inside of. A box at the top has none. */
   readonly parent?: Entry;
+}
+
+/** The page that a box stands on, or that it is. */
+export function topOf(entry: Entry): Entry {
+  let top = entry;
+  while (top.parent) {
+    top = top.parent;
+  }
+  return top;
 }
 
 /**

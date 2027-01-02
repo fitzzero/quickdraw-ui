@@ -2,17 +2,58 @@
 // (`#code-of`), and a finished app has nothing of it. For all others in here, a page stays the same one, whatever becomes of its code.
 // So its state, its elements and the focus stay as well.
 import type { Setter } from "#engine/screen";
+import { MADE_ID } from "#web/develop/made";
 import type { Values } from "#web/pages/address";
 import type { Here } from "#web/pages/around";
-import type { Entry, Told } from "#web/pages/code-of";
+import {
+  type Entry,
+  inPatience,
+  literalLookKey,
+  type LookLoader,
+  type Told,
+  unwrapLook,
+} from "#web/pages/code-of";
 import { type Loose, safely, saying } from "#web/pages/visit";
+import { isPromise, resolveSkin } from "#web/pages/wear";
 
-export type { Entry, Told } from "#web/pages/code-of";
+export {
+  type Entry,
+  inPatience,
+  literalLookKey,
+  type LookLoader,
+  PATIENCE,
+  type Told,
+  unwrapLook,
+} from "#web/pages/code-of";
 
 /** What each app has said about its pages. The program asks for it in Node, before any browser does (src/node/ways.ts). */
 export const toldBy = new WeakMap<object, Told>();
+let activeTold: Told | undefined;
 export function tell(app: object, told: Told): void {
   toldBy.set(app, told);
+  activeTold = told;
+}
+export function appScope(): string | undefined {
+  if (typeof document === "undefined") {
+    return undefined;
+  }
+  const text = document.getElementById(MADE_ID)?.textContent;
+  if (!text) {
+    return undefined;
+  }
+  try {
+    const { app } = JSON.parse(text) as { readonly app?: unknown };
+    return typeof app === "string" ? app : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+let hasLookWave = false;
+export function takeLookWave(): boolean {
+  const was = hasLookWave;
+  hasLookWave = false;
+  return was;
 }
 
 /** What an app and the first script of its page (src/web/develop/changes.ts) have to say to each other. That script is there first. */
@@ -98,6 +139,9 @@ interface Standing {
 }
 /** By this name, what all pages share says how often there has been new code. */
 const TIMES = "quickdraw-ui: new code";
+export const watchLookRenew = (own: Values): void => {
+  void own[TIMES];
+};
 /** Whoever is somewhere right now is on one of these, and can change what is true there. */
 const there = new Map<Standing, Setter<Values>>();
 /** By the page as the app's code has it, whichever version of it that is. */
@@ -156,6 +200,9 @@ function standingOf(its: Loose): Standing {
       get tab() {
         return own.its.tab;
       },
+      get about() {
+        return own.its.about;
+      },
       get skin() {
         return own.its.skin;
       },
@@ -177,14 +224,19 @@ function standingOf(its: Loose): Standing {
   return own;
 }
 
-// --- their code
+// --- their code, and the code of their looks
 
 type Load = Exclude<Entry, Loose>;
 /** All that somebody has been to, by the way to its code. And what is on its way right now. */
 const files = new Map<Load, Standing>();
 const coming = new Map<Load, Promise<Loose>>();
+const looks = new Map<string | LookLoader, { loader: LookLoader; value: unknown }>();
+const lookComing = new Map<string | LookLoader, Promise<unknown>>();
+let rehearsedLooks: ReadonlyMap<string | LookLoader, unknown> | undefined;
+const lookKeyOf = (entry: LookLoader): string | LookLoader => literalLookKey(entry) ?? entry;
+
 async function loaded(entry: Load): Promise<Loose> {
-  const file = await entry();
+  const file = await inPatience(entry());
   if (!file?.default) {
     throw new Error("The file of a page has no `export default`");
   }
@@ -212,46 +264,114 @@ export function codeOf(entry: Entry): Loose | Promise<Loose> {
   return own;
 }
 
+export function lookCodeOf(entry: LookLoader, begun?: Promise<unknown>): unknown {
+  const key = lookKeyOf(entry);
+  if (rehearsedLooks?.has(key)) {
+    return rehearsedLooks.get(key);
+  }
+  if (looks.has(key)) {
+    return looks.get(key)?.value;
+  }
+  const pending = lookComing.get(key);
+  if (pending) {
+    return pending;
+  }
+  const next = inPatience(begun ?? entry()).then((file) => {
+    const value = unwrapLook(file);
+    looks.set(key, { loader: entry, value });
+    return value;
+  });
+  lookComing.set(key, next);
+  void next.then(
+    () => {
+      if (lookComing.get(key) === next) {
+        lookComing.delete(key);
+      }
+    },
+    () => {
+      if (lookComing.get(key) === next) {
+        lookComing.delete(key);
+      }
+    },
+  );
+  return next;
+}
+
 const nothing = (): void => undefined;
 /**
  * Tries this code in the place of the one that is there. When that one has another page in its place, and so has the new one, those two are
  * the same page as well: only the code is different, and nothing else has happened. All of them go into `next`.
  */
-function rehearse(one: Standing, its: Loose, next: Map<Standing, Loose>): void {
+async function rehearse(
+  one: Standing,
+  its: Loose,
+  next: Map<Standing, Loose>,
+  forceLook: boolean,
+): Promise<void> {
   next.set(one, its);
-  if (!there.has(one) || one.its === its) {
+  if (!there.has(one) || (one.its === its && !forceLook)) {
     return;
   }
   const now = nowOn(there.get(one));
-  const shown = saying(() => {
-    const all = { ...its.start?.(now, now), ...now };
-    for (const says of [its.tab, its.skin]) {
+  const [all, shown] = saying(() => {
+    const full = { ...its.start?.(now, now), ...now };
+    for (const says of [its.tab, its.about]) {
       if (typeof says === "function") {
-        says(all);
+        says(full);
       }
     }
-    return its.show(all, nothing, nothing);
+    return [full, its.show(full, nothing, nothing)] as const;
   });
+  const appSkin = activeTold?.options.skin;
+  if (appSkin !== undefined || its.skin !== undefined) {
+    const skin = resolveSkin(appSkin, its.skin, all, lookCodeOf);
+    if (isPromise(skin)) {
+      await skin;
+    }
+  }
   if (!("drawing" in shown) && one.inside) {
-    rehearse(one.inside, shown, next);
+    await rehearse(one.inside, shown, next, forceLook);
   }
 }
 let times = 0;
 async function renew(share: Setter<Values>): Promise<() => void> {
   // Whatever is on its way is about to stand there, too.
-  await Promise.allSettled(coming.values());
-  const all = await Promise.all(
-    Array.from(files, async ([entry, one]) => [one, await loaded(entry)] as const),
-  );
+  await Promise.allSettled([...coming.values(), ...lookComing.values()]);
+  const [all, freshLooks] = await Promise.all([
+    Promise.all(Array.from(files, async ([entry, one]) => [one, await loaded(entry)] as const)),
+    Promise.all(
+      Array.from(
+        looks,
+        async ([key, { loader }]) => [key, loader, unwrapLook(await inPatience(loader()))] as const,
+      ),
+    ),
+  ]);
+  const lookChanged = freshLooks.some(([key, , value]) => !Object.is(looks.get(key)?.value, value));
   const next = new Map<Standing, Loose>();
-  all.forEach(([one, its]) => rehearse(one, its, next));
+  rehearsedLooks = new Map(freshLooks.map(([key, , value]) => [key, value]));
+  try {
+    for (const [one, its] of all) {
+      await rehearse(one, its, next, lookChanged);
+    }
+    if (lookChanged && all.length === 0) {
+      for (const one of there.keys()) {
+        await rehearse(one, one.its, next, true);
+      }
+    }
+  } finally {
+    rehearsedLooks = undefined;
+  }
   return () => {
     const isSeen = [...next].some(([one, its]) => there.has(one) && one.its !== its);
     for (const [one, its] of next) {
       one.its = its;
       known.set(its, one);
     }
-    if (isSeen) {
+    for (const [key, loader, value] of freshLooks) {
+      looks.set(key, { loader, value });
+    }
+    if (isSeen || lookChanged) {
+      hasLookWave = lookChanged;
       times += 1;
       share(() => ({ [TIMES]: times }));
     }

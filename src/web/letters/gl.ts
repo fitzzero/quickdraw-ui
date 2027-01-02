@@ -20,7 +20,7 @@ export const UNIT_COLOR = 8;
 /** The second half is only for whoever looks from the side. The program for the front has none of those. */
 const UNIFORMS = [
   ...["uFrom", "uTok", "uScreen", "uBarPx", "uLinePx"],
-  ...["uTurn", "uMiddle", "uEye", "uRise", "uLabels", "uSoft", "uSide", "uShades"],
+  ...["uTurn", "uFirst", "uMiddle", "uEye", "uRise", "uLabels", "uSoft", "uSide", "uShades"],
 ] as const;
 export type Uniforms = Readonly<Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>>;
 
@@ -86,6 +86,29 @@ function inspectRawPlaces({ data, count }: Places): InspectedPlaces {
   return { isMoving, primaryScale, scales: [] };
 }
 
+/** What can be seen of a place on the screen, intersected with any enclosing place in slot 10. */
+export function clipOfRow(
+  data: Float32Array,
+  row: number,
+  wide: number,
+  high: number,
+): readonly [left: number, top: number, right: number, bottom: number] {
+  const base = row * PLACE;
+  let left = Math.max(0, data[base + 4] ?? 0);
+  let top = Math.max(0, data[base + 5] ?? 0);
+  let right = Math.min(wide, data[base + 6] ?? wide);
+  let bottom = Math.min(high, data[base + 7] ?? high);
+  const around = data[base + 10] ?? 0;
+  if (around > 0) {
+    const outer = around * PLACE;
+    left = Math.max(left, data[outer + 4] ?? 0);
+    top = Math.max(top, data[outer + 5] ?? 0);
+    right = Math.min(right, data[outer + 6] ?? wide);
+    bottom = Math.min(bottom, data[outer + 7] ?? high);
+  }
+  return [left, top, right, bottom];
+}
+
 export function findVisibleChunks(
   chunks: Iterable<SeenChunk>,
   places: Places,
@@ -102,11 +125,10 @@ export function findVisibleChunks(
     const base = row * PLACE;
     const [px, py] = [data[base] ?? 0, data[base + 1] ?? 0];
     const scale = Math.abs(data[base + 3] ?? 0);
-    const left = Math.max(0, data[base + 4] ?? 0);
-    const top = Math.max(0, data[base + 5] ?? 0);
-    const right = Math.min(wide, data[base + 6] ?? wide);
-    const bottom = Math.min(high, data[base + 7] ?? high);
+    const [left, top, right, bottom] = clipOfRow(data, row, wide, high);
     if (
+      right > left &&
+      bottom > top &&
       px + chunk.x1 * scale >= left &&
       px + chunk.x0 * scale <= right &&
       py + chunk.y1 * scale >= top &&
@@ -127,12 +149,11 @@ export function isLineVisible(
 ): boolean {
   const [px, py] = [data[base] ?? 0, data[base + 1] ?? 0];
   const scale = Math.abs(data[base + 3] ?? 0);
-  const left = Math.max(0, data[base + 4] ?? 0);
-  const top = Math.max(0, data[base + 5] ?? 0);
-  const right = Math.min(wide, data[base + 6] ?? wide);
-  const bottom = Math.min(high, data[base + 7] ?? high);
+  const [left, top, right, bottom] = clipOfRow(data, base / PLACE, wide, high);
   const pad = line.size * scale;
   return (
+    right > left &&
+    bottom > top &&
     px + (line.x + line.wide) * scale >= left - pad &&
     px + line.x * scale <= right + pad &&
     py + (line.y + line.high) * scale >= top - pad &&

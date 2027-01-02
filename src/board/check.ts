@@ -39,6 +39,7 @@ export const MAX_PLACES = 500;
 export const MAX_NOTES = 200;
 export const MAX_DOES = 240;
 export const MAX_NAMED = 50;
+const MAX_OPTIONS = 200;
 const MAX_NOT = 20;
 
 type Keys<T> = Readonly<Record<keyof Required<T>, true>>;
@@ -56,10 +57,10 @@ const NEAR_KEYS: Keys<Near> = { side: true, to: true, by: true };
 const LINES_KEYS: Keys<Exclude<Lines, number>> = { upTo: true };
 const ARROW_KEYS: Keys<Arrow> = { from: true, to: true, does: true };
 
-const checkState = (v: unknown): string | undefined =>
+const checkState = (label: string, v: unknown): string | undefined =>
   typeof v === "string" && v.length <= MAX_NAME && !hasBadChars(v)
     ? wrongState(v)
-    : `onlyIn must be a state name of at most ${MAX_NAME} letters`;
+    : `${label} must be a state name of at most ${MAX_NAME} letters`;
 
 const checkTrue = (label: string, v: unknown): string | undefined =>
   v === true ? undefined : `${label} can only be true`;
@@ -100,6 +101,18 @@ function checkNearItem(value: unknown, seen: Set<string>): string | undefined {
   );
 }
 
+/** One state, or a list of several. */
+function checkStates(label: string, value: unknown): string | undefined {
+  const check = (v: unknown): string | undefined => checkState(label, v);
+  if (!isPlainArray(value)) {
+    return check(value);
+  }
+  return value.length < 2
+    ? `${label} as a list needs at least 2 states`
+    : (checkList(value, MAX_NOT, `${label} can list at most ${MAX_NOT} states`, check) ??
+        (new Set(value).size < value.length ? `${label} says the same state twice` : undefined));
+}
+
 function checkNearList(value: unknown): string | undefined {
   const seen = new Set<string>();
   return checkList(
@@ -118,6 +131,12 @@ const FACT_CHECKS: {
       ? undefined
       : `unknown kind "${String(v)}"`,
   words: (v) => checkFreeText("words", v),
+  moreWords: (v) =>
+    !isPlainArray(v) || v.length === 0
+      ? "moreWords must be a non-empty list of option texts"
+      : checkList(v, MAX_OPTIONS, `moreWords can list at most ${MAX_OPTIONS} options`, (one) =>
+          checkFreeText("moreWords", one),
+        ),
   example: (v) => checkTrue("example", v),
   for: (v) => checkAddress("for", v),
   takes: (v) =>
@@ -125,6 +144,9 @@ const FACT_CHECKS: {
       ? undefined
       : `nobody knows what a field takes as "${String(v)}"`,
   row: (v) => checkTrue("row", v),
+  wraps: (v) => checkTrue("wraps", v),
+  column: (v) => checkTrue("column", v),
+  several: (v) => checkTrue("several", v),
   table: (v) => checkTrue("table", v),
   wide: (v) => checkPositiveSize("wide", v),
   high: (v) => checkPositiveSize("high", v),
@@ -145,13 +167,8 @@ const FACT_CHECKS: {
   turned: checkTurned,
   placed: (v) => checkTrue("placed", v),
   same: (v) => checkAddress("same", v),
-  onlyIn: (v) =>
-    isPlainArray(v)
-      ? v.length < 2
-        ? "onlyIn as a list needs at least 2 states"
-        : (checkList(v, MAX_NOT, `onlyIn can list at most ${MAX_NOT} states`, checkState) ??
-          (new Set(v).size < v.length ? "onlyIn says the same state twice" : undefined))
-      : checkState(v),
+  as: (v) => checkStates("as", v),
+  onlyIn: (v) => checkStates("onlyIn", v),
 };
 
 function checkFactsObject(obj: Dict, skipBoxKeys = false): string | undefined {

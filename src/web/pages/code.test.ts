@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { codeFor, codeOf, type Entry, isMissing, load, type Wish } from "#web/pages/code";
+import { codeFor, codeOf, type Entry, isMissing, load, loadNow, type Wish } from "#web/pages/code";
+import { PATIENCE } from "#web/pages/code-of";
+import { leaves, stays } from "#web/pages/leaves";
 import type { Loose } from "#web/pages/visit";
 
 const page = { tab: "Soup" } as Loose;
@@ -61,6 +63,7 @@ const wishFor = (href: string, coming: Wish["coming"], isWanted = (): boolean =>
   ...{ href: SITE + href, coming, isWanted, waits: vi.fn() },
 });
 afterEach(() => {
+  stays();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -153,6 +156,30 @@ it("nothing is loaded for whoever wants something else by then", async () => {
   await vi.advanceTimersByTimeAsync(60_000);
   expect(loads).toEqual([]);
 });
+it("nobody who is on their way to another page is held up by this one", async () => {
+  const { loads, asked } = tab([200, 200, 200]);
+  // A browser follows a link of its own, and Firefox stops the code of this page for that.
+  leaves();
+  void codeFor(wishFor("/week", "is there"), Promise.reject(GONE), true);
+  await vi.advanceTimersByTimeAsync(29_000);
+  expect([loads, asked]).toEqual([[], []]);
+  // They are still here, so they have stayed.
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(loads).toEqual(["reload after 30s"]);
+  // It can also be that they go while this one looks what is there.
+  void load(wishFor("/dish/2", "goes"));
+  leaves();
+  await vi.advanceTimersByTimeAsync(29_000);
+  expect(loads).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(loads).toHaveLength(2);
+  // A page can ask then whether they really want to go. Whoever stays goes on right after that.
+  leaves();
+  await vi.advanceTimersByTimeAsync(1000);
+  void load(wishFor("/dish/2", "goes"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(loads).toHaveLength(3);
+});
 it("the first page loads itself again five times, waits twice as long each time, and then says why", async () => {
   const { loads } = tab(Array.from({ length: 9 }, () => 200));
   const wish = wishFor("/week", "is there");
@@ -171,4 +198,108 @@ it("the first page loads itself again five times, waits twice as long each time,
   void codeFor(wishFor("/week?at=2", "goes"), Promise.reject(GONE), false);
   await vi.advanceTimersByTimeAsync(0);
   expect(loads.at(-1)).toMatch("assign");
+});
+it("times out a hung dynamic import after PATIENCE, evicts it cleanly, and recovers via load", async () => {
+  const unheard = vi.fn();
+  process.on("unhandledRejection", unheard);
+  const { loads } = tab(Array.from({ length: 10 }, () => 200));
+
+  let attempts = 0;
+  let shouldHang = true;
+  const entry: Entry = () => {
+    attempts += 1;
+    return shouldHang ? new Promise(() => {}) : Promise.resolve({ default: page });
+  };
+
+  // Prefetch that hangs never triggers unhandledRejection and evicts itself after PATIENCE.
+  void codeOf(entry);
+  await vi.advanceTimersByTimeAsync(PATIENCE - 1);
+  expect(attempts).toBe(1);
+  await vi.advanceTimersByTimeAsync(1);
+  await Promise.resolve();
+  expect(unheard).not.toHaveBeenCalled();
+
+  // After eviction, a retry calls the loader fresh and succeeds.
+  shouldHang = false;
+  await expect(codeOf(entry)).resolves.toBe(page);
+  expect(attempts).toBe(2);
+
+  // `codeFor` times out a hung promise after PATIENCE and hands it to `load`.
+  void codeFor(wishFor("/dish/2", "goes"), new Promise(() => {}), false);
+  await vi.advanceTimersByTimeAsync(PATIENCE - 1);
+  expect(loads).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(loads).toEqual(["assign after 16s"]);
+
+  // On the first page, hung imports retry five times and then reject.
+  const wish = wishFor("/week", "is there");
+  for (const seconds of [2, 4, 8, 16, 32]) {
+    const before = loads.length;
+    void codeFor(wish, new Promise(() => {}), true);
+    await vi.advanceTimersByTimeAsync(PATIENCE + seconds * 1000);
+    expect(loads).toHaveLength(before + 1);
+  }
+  const finalTry = codeFor(wish, new Promise(() => {}), true);
+  const caught = finalTry.catch((error: unknown) => error);
+  await vi.advanceTimersByTimeAsync(PATIENCE);
+  expect(String(await caught)).toContain("Importing a module script timed out.");
+  expect(unheard).not.toHaveBeenCalled();
+  process.off("unhandledRejection", unheard);
+});
+it("uses relative paths for fetch and location navigation when URLs carry credentials", async () => {
+  vi.useFakeTimers();
+  const fetched: string[] = [];
+  const calls: string[] = [];
+  vi.stubGlobal("location", {
+    href: "http://app.test/week",
+    origin: "http://app.test",
+    pathname: "/week",
+    search: "",
+    hash: "",
+    reload: () => calls.push("reload"),
+    assign: (url: string) => calls.push(`assign:${url}`),
+    replace: (url: string) => calls.push(`replace:${url}`),
+  });
+  vi.stubGlobal("history", { state: null, replaceState: vi.fn() });
+  vi.stubGlobal("document", {
+    scripts: [
+      { src: "http://ada:secret@app.test/v1/main.js" },
+      { src: "blob:http://app.test/1234-5678" },
+      { src: "http://[invalid" },
+    ],
+  });
+  vi.stubGlobal("performance", {
+    getEntriesByType: () => [
+      { initiatorType: "script", name: "http://ada:secret@app.test/v1/late.js" },
+      { initiatorType: "script", name: "blob:http://app.test/9999" },
+      { initiatorType: "script", name: "http://other.test/a.js" },
+    ],
+  });
+  vi.stubGlobal("fetch", async (href: string) => {
+    // Browsers reject fetch() URLs containing credentials, including relative URLs on credentialed pages.
+    if (href.includes("@") || !href.startsWith("http://app.test/")) {
+      throw new TypeError("Request cannot be constructed from a URL that includes credentials");
+    }
+    fetched.push(href);
+    return { status: 200, text: async () => "" };
+  });
+
+  const wish: Wish = {
+    href: "http://ada:secret@app.test/dish/2?a=1",
+    coming: "goes",
+    isWanted: () => true,
+    waits: vi.fn(),
+  };
+  void load(wish);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fetched).toEqual([
+    "http://app.test/dish/2?a=1",
+    "http://app.test/v1/main.js",
+    "http://app.test/v1/late.js",
+  ]);
+  expect(calls).toEqual(["assign:/dish/2?a=1"]);
+
+  loadNow({ href: "http://ada:secret@app.test/week", coming: "goes" });
+  loadNow({ href: "http://ada:secret@app.test//x/elsewhere.test", coming: "replaces" });
+  expect(calls.slice(1)).toEqual(["reload", "replace:/.//x/elsewhere.test"]);
 });

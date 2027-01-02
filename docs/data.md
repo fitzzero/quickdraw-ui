@@ -68,5 +68,5 @@ export const dinner: Screen<State> = {
 - **`set` does nothing once the page is closed.** So an answer that comes too late does no harm.
 - **`follow` is also for a line that stays open,** such as a socket. What it gives back closes that, together with the page.
 - **The compiler believes you what the server sends.** When it sends something else, a page can stay blank, and [`watch`](code.md#while-you-develop) says why.
-- **What a press does, show at once,** and tell the server then. When that says no, take it back with one more `set`, and say so.
+- **What a press does, show at once,** and tell the server then. When that says no, take it back with one more `set`, and say so. For forms paired with `quickdraw-core`, [`editsOf`](forms.md#saving-with-quickdraw-core) does that in one line per input.
 - **Whoever can't see the page** hears nothing of all this by itself: [What you say yourself](accessibility.md#what-you-say-yourself).

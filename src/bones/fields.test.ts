@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { find } from "#bones/address";
 import { act } from "#bones/act";
 import { statesBeside } from "#bones/beside-field";
-import { ONLY_TEXT, ONLY_TYPED } from "#bones/fields";
+import { ONLY_SEARCH_CHOICE, ONLY_TEXT, ONLY_TYPED } from "#bones/fields";
 import { change } from "#bones/lines";
 import { resolve } from "#bones/resolve";
 import { readText, writeText } from "#bones/text";
@@ -68,11 +68,13 @@ Sign in: screen
 `);
     expect(find(tree, "Join.Email").box.for).toBe("Join.Card.Email");
   });
-  it("can be a choice or a switch, and a part that is one of them", () => {
+  it("can be a choice, a slider or a switch, and a part that is one of them", () => {
     const tree = read(`Join: screen
   Size label: text "Shirt size", for Size
   Size: choice "Choose a size"
   Size mistake: text "None of these is left", for Size, only in wrong
+  Loud label: text "Loudness", for Loud
+  Loud: slider
   News label: text "News", for News
   News: switch
   Mail label: text "Mail", for Mail
@@ -81,20 +83,21 @@ Our mail: field, takes email
 `);
     expect(find(tree, "Mail label").box.for).toBe("Join.Mail");
     expect(find(tree, "Size label").box.for).toBe("Join.Size");
+    expect(find(tree, "Loud label").box.for).toBe("Join.Loud");
     expect(isMistake(find(tree, "Size mistake").box)).toBe(true);
   });
   it.each([
     [
       "Label: text, for Mail\n  Email: field\n  Send: button\n  Mute: switch",
-      '2: `for Mail` is left out: no box is called "Mail". The fields, choices and switches on this page: Email, Mute',
+      '2: `for Mail` is left out: no box is called "Mail". The fields, choices, sliders and switches on this page: Email, Mute',
     ],
     [
       "Label: text, for Send\n  Email: field\n  Send: button",
-      '2: `for Send` is left out: "Send" is no field, no choice and no switch. The fields, choices and switches on this page: Email',
+      '2: `for Send` is left out: "Send" is no field, no choice, no slider and no switch. The fields, choices, sliders and switches on this page: Email',
     ],
     [
       "Label: text, for Mail",
-      `2: \`for Mail\` is left out: no box is called "Mail". There's no field, no choice and no switch on this page`,
+      `2: \`for Mail\` is left out: no box is called "Mail". There's no field, no choice, no slider and no switch on this page`,
     ],
     [
       "Label: text, for Email\n  Left\n    Email: field\n  Right\n    Email: field",
@@ -115,7 +118,7 @@ Our mail: field, takes email
   it("names only the first few of many fields", () => {
     const fields = Array.from({ length: 9 }, (_, k) => `  Field ${k}: field`).join("\n");
     expect(wrongIn(`Home: screen\n  Label: text, for Email\n${fields}`)).toEqual([
-      '2: `for Email` is left out: no box is called "Email". The fields, choices and switches on this page: Field 0, Field 1, Field 2, Field 3, Field 4, Field 5 and 3 more',
+      '2: `for Email` is left out: no box is called "Email". The fields, choices, sliders and switches on this page: Field 0, Field 1, Field 2, Field 3, Field 4, Field 5 and 3 more',
     ]);
   });
 });
@@ -144,6 +147,30 @@ Mail mistake: text "No", for Mail, only in wrong
       "2: `only in wrong` is left out: \"Hint\" isn't in any box, so it can't be there only sometimes",
     ]);
   });
+  it("asks for nothing when that field isn't there, wherever the text stands", () => {
+    const text = { kind: "text", words: "No", for: "Mail" } as const;
+    const inside = [
+      { ...text, name: "Mistake", onlyIn: "wrong" },
+      { ...text, name: "Late", onlyIn: ["late", "wrong"] },
+    ];
+    const { tree, wrong } = resolve({
+      ...{
+        boxes: [
+          { name: "Home", inside },
+          { ...text, name: "Note", onlyIn: "wrong" },
+        ],
+      },
+      arrows: [],
+    });
+    expect(wrong.map(({ box }) => box)).toEqual(["Home.Mistake", "Home.Late", "Note"]);
+    expect(writeText(tree)).toBe(`Home
+  Mistake: text "No"
+  Late: text "No", only in late
+Note: text "No"
+`);
+    // So a second look finds nothing any more.
+    expect(resolve(tree)).toEqual({ tree, wrong: [] });
+  });
 });
 
 describe("what a field takes", () => {
@@ -151,6 +178,7 @@ describe("what a field takes", () => {
     ['Email: field "x", takes emails', "Did you mean `takes email`?"],
     ['Email: field "x", taks email', "Did you mean `takes email`?"],
     ['Email: field "x", takes fax', "A field takes one of these: name, first name, last name, "],
+    ['Photo: field "x", takes pictures', "Did you mean `takes picture`?"],
   ])("is one of our words, or else one hears them: %s", (line, says) => {
     const [wrong = "", ...others] = wrongIn(line);
     expect(wrong).toContain(says);
@@ -164,6 +192,19 @@ describe("what a field takes", () => {
       '1: `4 lines` is left out: "Pass" takes a password, and that always has one line',
     ]);
     expect(wrongIn("Pass: field, takes password, 1 line")).toEqual([]);
+    // Whoever wants more room for what somebody drops says how high it is.
+    expect(wrongIn("Papers: field, takes files, 4 lines")).toEqual([
+      '1: `4 lines` is left out: "Papers" takes files, and that always has one line',
+    ]);
+    expect(wrongIn("Photo: field, takes a picture, 4 lines")).toEqual([
+      '1: `4 lines` is left out: "Photo" takes a picture, and that always has one line',
+    ]);
+    expect(wrongIn("Photo: field, takes a file, 120 high")).toEqual([]);
+    const invite = `Invite: screen\n  Who: choice "A name", takes search\n  Guests: choice "Names", takes search, several\n`;
+    expect(writeText(read(invite))).toBe(invite);
+    expect(wrongIn('Who: choice "A name", takes email')).toEqual([
+      `1: \`takes email\` is left out: ${ONLY_SEARCH_CHOICE}`,
+    ]);
   });
 });
 
@@ -190,7 +231,7 @@ describe("a change", () => {
     [
       "set Email label: for Mail",
       [
-        '`for Mail` is left out: no box is called "Mail". The fields, choices and switches on this page: Email, Password',
+        '`for Mail` is left out: no box is called "Mail". The fields, choices, sliders and switches on this page: Email, Password',
       ],
     ],
     [

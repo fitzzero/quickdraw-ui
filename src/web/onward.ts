@@ -2,18 +2,22 @@
 // place gets it, and no app writes a line for that. After "Save" it's back at "Edit", by the same rule. Whoever has sent a
 // message writes the next one, in the same field. And what goes without a press of one's own hands it to nobody by force: the
 // focus waits right there, where no key does anything by mistake.
+import { CHOSEN } from "#twin/picked";
 import {
   type FieldElement,
   fieldIn,
   focusedIn,
   focusFirst,
+  isCheck,
   isField,
   isGone,
   isNowhere,
   isOut,
+  isRange,
   lend,
   markAll,
   outwards,
+  takesWords,
   waitBehind,
 } from "#web/focus";
 import type { Own } from "#web/own";
@@ -27,14 +31,20 @@ import { isLink } from "#web/words";
 const LONG = 2000;
 /** Whoever does any of this has gone on by themselves. */
 const DOES = ["pointerdown", "keydown", "wheel"] as const;
-const FIELDS = "input:enabled,textarea:enabled";
-/** What somebody can use, and goes on with. Nobody gains anything from a list that has the focus by itself. */
-const USED = `button:enabled,a[href],${FIELDS},[data-press]`;
+/** In all of these, somebody can type. */
+const FIELDS = `input:enabled:not(${CHOSEN},[type=range]),textarea:enabled`;
+/**
+ * What somebody can use, and goes on with. A field for files is one more button. But nobody gains anything from a list, a color or a slider
+ * that has the focus by itself.
+ */
+const USED = `button:enabled,a[href],${FIELDS},[type=file]:enabled,[data-press]`;
 /** Where Tab stops. */
-const STOPS = `${USED},select:enabled`;
+const STOPS = `${USED},select:enabled,input:enabled`;
 
 /** An element, and then everything around it. */
 type Way = readonly Element[];
+/** What the focus has only left for a while, and whether one saw a ring there. Firefox would draw none when it comes back. */
+type Left = readonly [one: Element, hasRing: boolean];
 /** What somebody has pressed, for as long as something can still come of it. */
 interface Press {
   readonly element: Element;
@@ -87,8 +97,15 @@ export class Onward {
   private isSeen = false;
   /** Where the focus waits, because there was nothing better. */
   private resting: Element | undefined;
-  /** What had it before that, when it's a box that code has only taken its place from, and whether one saw a ring there. */
-  private away: readonly [one: Element, hasRing: boolean] | undefined;
+  /**
+   * And the field that it waits for, while nobody can use that. A field keeps the focus then, but no browser lets a color, files or a slider
+   * do so.
+   */
+  private off: Left | undefined;
+  /** What had it before that, when it's a box that code has only taken its place from. */
+  private away: Left | undefined;
+  /** Whether one saw a ring around what has the focus, before the change that is going on. */
+  private hadRing = false;
   /** With which step somebody has pressed something last. */
   private readonly turns = new WeakMap<Element, number>();
   /** The field that somebody comes from. */
@@ -149,6 +166,7 @@ export class Onward {
     const { last } = this;
     this.had = isSame && root.contains(focused) ? this.waysFrom(focused) : [];
     this.isSeen = this.isSeenInRow(focused);
+    this.hadRing = focused?.matches(":focus-visible") === true;
     if (last) {
       const { element, given } = last;
       last.there = [element, ...(given ? [given] : [])].filter((one) => !isGone(one));
@@ -191,6 +209,13 @@ export class Onward {
   /** After that, when dialogs and menus have taken the focus, or given it back. */
   settle(): void {
     const { last, had, root } = this;
+    const [off, hadRing] = this.off ?? [];
+    if (off && !isOut(off)) {
+      this.off = undefined;
+      if (focusedIn(root) === this.resting) {
+        focusFirst([off], hadRing);
+      }
+    }
     const focused = focusedIn(root);
     const isLost = isNowhere(focused) || isOut(focused as Element);
     if (!(last && this.isLed(last, isLost ? null : focused)) && isLost) {
@@ -213,7 +238,7 @@ export class Onward {
     const { twin } = stage;
     const focused = this.isSeen && twin.moved.size > 0 ? focusedIn(root) : null;
     const row = [...outwards(focused, root)].find((one) => twin.moved.has(one));
-    if (focused && row && (isField(focused) || (tops.isByKey && last?.element === focused))) {
+    if (focused && row && (takesWords(focused) || (tops.isByKey && last?.element === focused))) {
       bringIntoSight(twin, row);
       bringIntoSight(twin, focused);
     }
@@ -275,7 +300,7 @@ export class Onward {
 
   /** Whether the last press has led the focus somewhere. */
   private isLed(last: Press, focused: Element | null): boolean {
-    if (isField(last.given)) {
+    if (takesWords(last.given)) {
       // It has its field. Only the words can come a moment later, when the app has to ask for them as well.
       if (focused === last.given) {
         this.mark(last);
@@ -367,7 +392,7 @@ export class Onward {
   }
   private give(last: Press, next: Element): void {
     last.given = next;
-    focusFirst([next], isField(next) ? undefined : this.tops.isByKey);
+    focusFirst([next], takesWords(next) ? undefined : this.tops.isByKey);
     this.mark(last);
     this.show(next, next === last.element);
   }
@@ -392,7 +417,7 @@ export class Onward {
     };
     const far = (field: Element): number => way.findIndex((one) => one.contains(field));
     return came
-      .filter(({ one }) => isField(one))
+      .filter(({ one }) => takesWords(one))
       .sort(({ one }, { one: other }) => far(one) - far(other))
       .find(isOurs)?.one;
   }
@@ -447,11 +472,7 @@ export class Onward {
     if (!way.some((one) => isRow(one) && !one.isConnected)) {
       return false;
     }
-    const [first] = way;
-    // A link in a text has no name of its own. So it's the first one in the same text.
-    const isInText = first !== undefined && isLink(first);
-    const box = isInText ? way.find((one) => this.stage.twin.boxAt(one)) : first;
-    const same = row?.parentElement?.querySelector(`.${box?.className}${isInText ? " a" : ""}`);
+    const same = sameInRow(this.stage.twin, row, way);
     focusFirst(outwards(same ?? row ?? home, this.root), this.tops.isByKey);
     const now = focusedIn(this.root);
     if (row) {
@@ -493,6 +514,8 @@ export class Onward {
    */
   private rest(ways: readonly Way[]): void {
     const { way, home, gone, row } = this.placeOf(ways) ?? {};
+    const isOff = (isField(gone) || isRange(gone)) && !isGone(gone);
+    this.off = isOff ? [gone, this.hadRing] : undefined;
     // Nobody gets to what lies below a dialog.
     const front = this.stage.twin.dialogs.filter((one) => one.open).at(-1);
     const nearest = gone && home ? [row ?? besideOf(gone, home)] : [];
@@ -503,6 +526,17 @@ export class Onward {
 
 /** Whether this is on the ways out from what somebody has pressed. */
 const isOnWay = ({ ways }: Press, one: Element): boolean => ways.some((way) => way.includes(one));
+/** The same thing in another row of the same list. */
+function sameInRow(twin: Twin, row: Element | undefined, way: Way): Element | null | undefined {
+  const [first] = way;
+  // A link in a text and the check in a label have no name of their own.
+  const isInText = first !== undefined && isLink(first);
+  const isInCheck = first !== undefined && isCheck(first);
+  const box = isInText || isInCheck ? way.find((one) => twin.boxAt(one)) : first;
+  return row?.parentElement?.querySelector(
+    `.${box?.className}${isInText ? " a" : isInCheck ? ">.e" : ""}`,
+  );
+}
 /** What stands behind something that is gone, or before it, or else what is around both. From there, Tab goes on. */
 function besideOf(gone: Element, home: Element): Element {
   if (isLink(gone)) {
@@ -511,8 +545,9 @@ function besideOf(gone: Element, home: Element): Element {
   }
   const kids = [...home.children];
   const at = kids.indexOf(gone);
-  // The sign at the end of a choice is only for the eye.
-  const isQuiet = (kid: Element): boolean => !isGone(kid) && !kid.matches(`.o,.s,.e,${STOPS}`);
+  // The sign at the end of a choice is only for the eye, and so is what lies on a color or on a slider.
+  const isQuiet = (kid: Element): boolean =>
+    !isGone(kid) && !kid.matches(`.o,.s,.e,.p,.t,${STOPS}`);
   const [after] = kids.slice(at + 1).filter(isQuiet);
   // Tab goes into what is in it, and that would be one step back.
   const before = kids.slice(0, Math.max(0, at)).filter((kid) => !kid.querySelector(STOPS));

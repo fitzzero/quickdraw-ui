@@ -147,6 +147,9 @@ export class Moves {
       [...this.trips].map(([row, { way }]) => [row, thingsIn(row, way)] as const),
     );
     for (const was of before) {
+      if (was.cell.wraps) {
+        continue;
+      }
       // They stand in their order. So nobody has to ask a thousand of them for the few that one sees.
       const { rows, way, from, to } = was;
       const [first, last] = [firstBeyond(was, from), firstBeyond(was, to)];
@@ -228,6 +231,7 @@ export class Moves {
     // Where code puts them, they're at once. And so are the columns of a table, or its rows wouldn't line up on the way. When these get
     // other widths, that goes for all that stands beside each other in them.
     const isAtOnce =
+      cell.wraps === true ||
       cell.box.placed === true ||
       cell.column !== undefined ||
       (way === 0 && was.columns !== now.columns);

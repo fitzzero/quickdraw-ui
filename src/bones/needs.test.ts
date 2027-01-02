@@ -13,7 +13,9 @@ import {
   row,
   same,
   screen,
+  slider,
   text,
+  tick,
   title,
   toggle,
 } from "#draw/index";
@@ -169,6 +171,9 @@ it("asks what there is to choose from, what is chosen, and whom to tell", () => 
       "Role label": text("Role").for("Role"),
       Role: choice,
       Country: choice("Austria").example,
+      Who: choice("A name").takes("search"),
+      Guests: choice.takes("search").several,
+      Tags: choice.several,
       Dead: choice("Nothing to choose").disabled,
       Shirt: row.many({ Fit: choice("Fit") }),
     }),
@@ -180,12 +185,72 @@ it("asks what there is to choose from, what is chosen, and whom to tell", () => 
     "Color(value options onChoose says)",
     "Role(value options onChoose)",
     "Country(value options onChoose says)",
+    "Who(value options onChoose)",
+    "Guests(value options onChoose says)",
+    "Tags(value options onChoose)",
     "Dead(optional)",
     "Shirt(rows, Fit(value options onChoose))",
   ]);
   const keys = found.inside.flatMap(({ key, canBeWrong }) => (canBeWrong ? [key] : []));
   expect(keys).toEqual(["Size"]);
   expect(needs(order, "Phone").inside.map(say)).toEqual(["Size(part value options onChoose)"]);
+});
+
+it("asks which number a slider has, and whom to tell, and only for words when nothing says what it's for", () => {
+  const sound = drawing({
+    Sound: screen({
+      "Loud label": text("Loudness").for("Loud"),
+      Loud: slider,
+      "Loud mistake": text("That's too loud").for("Loud").onlyIn("wrong"),
+      // Its name says it as well.
+      Brightness: slider.wide(200),
+      Slider: slider,
+      "Slider 2": slider,
+      "Warmth label": text.for("Slider 2"),
+      Dead: slider.disabled,
+      Lamp: row.many({ Name: text, Light: slider.rest }),
+    }),
+    Phone: screen({ Loud: same("Sound.Loud") }),
+  });
+  const found = needs(sound, "Sound");
+  expect(found.inside.map(say)).toEqual([
+    "Loud(value onChoose)",
+    "Brightness(value onChoose)",
+    "Slider(value onChoose says)",
+    "Slider 2(value onChoose)",
+    "Warmth label(says)",
+    "Dead(optional)",
+    "Lamp(rows, Name(says), Light(value onChoose))",
+  ]);
+  const keys = found.inside.flatMap(({ key, canBeWrong }) => (canBeWrong ? [key] : []));
+  expect(keys).toEqual(["Loud"]);
+  expect(needs(sound, "Phone").inside.map(say)).toEqual(["Loud(part value onChoose)"]);
+});
+
+it("asks who gets the files that somebody gives, and never what stands in such a field", () => {
+  const boat = drawing({
+    Boat: screen({
+      "Photo label": text("A photo of your boat").for("Photo"),
+      Photo: field("Choose a picture, or drop one here").takes("picture").high(120),
+      "Photo mistake": text("That's too large").for("Photo").onlyIn("wrong"),
+      Papers: field.takes("files"),
+      Plan: field("plan.pdf").takes("files").example,
+      Closed: field("Nobody can add any").takes("files").disabled,
+      Sailor: row.many({ Pass: field("Passport").takes("picture") }),
+    }),
+    Phone: screen({ Photo: same("Boat.Photo") }),
+  });
+  const found = needs(boat, "Boat");
+  expect(found.inside.map(say)).toEqual([
+    "Photo(onFiles)",
+    "Papers(onFiles says)",
+    "Plan(onFiles says)",
+    "Closed(optional)",
+    "Sailor(rows, Pass(onFiles))",
+  ]);
+  const keys = found.inside.flatMap(({ key, canBeWrong }) => (canBeWrong ? [key] : []));
+  expect(keys).toEqual(["Photo"]);
+  expect(needs(boat, "Phone").inside.map(say)).toEqual(["Photo(part onFiles)"]);
 });
 
 it("asks for the state in which a part is there, also where that is used again", () => {
@@ -313,4 +378,26 @@ it("asks for no more than one page can show, however often its parts repeat othe
   const count = countOf(needs(tree, "Part 1"));
   expect(count).toBeGreaterThan(10_000);
   expect(count).toBeLessThanOrEqual(20_001);
+});
+
+it("asks for the right values on open choices and ticks, and only for words when a name says nothing", () => {
+  const form = drawing({
+    Booking: screen({
+      Size: choice("Small", "Medium", "Large").row,
+      Extras: choice("Bag", "Tag").column.several,
+      "Choice 2": choice.row,
+      Packed: tick("Packed"),
+      "Tick 2": tick,
+      "Terms label": text("Accept terms").for("Terms"),
+      Terms: tick,
+    }),
+  });
+  expect(needs(form, "Booking").inside.map(say)).toEqual([
+    "Size(value options onChoose)",
+    "Extras(value options onChoose)",
+    "Choice 2(value options onChoose says)",
+    "Packed(on onToggle)",
+    "Tick 2(on onToggle says)",
+    "Terms(on onToggle)",
+  ]);
 });

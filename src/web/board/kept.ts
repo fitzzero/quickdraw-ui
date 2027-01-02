@@ -3,8 +3,17 @@
 // ends where it began.
 import { NAME } from "#board/heading";
 import { rectOf } from "#board/lay";
-import { clipped, cornersOf, type Held, keepIn, outerOf } from "#board/keep";
-import { end, holds, type Point, type Rect } from "#board/rect";
+import {
+  clipped,
+  cornersOf,
+  type Held,
+  keepIn,
+  type Level,
+  levelOf,
+  outerOf,
+  partIn,
+} from "#board/keep";
+import { holds, type Point, type Rect, spanOf } from "#board/rect";
 import { heightsOn } from "#board/stands-out";
 import {
   type Camera,
@@ -12,14 +21,17 @@ import {
   farFrom,
   flatAt,
   FRONT,
+  type High,
   isFront,
   isSameTurn,
+  through,
   type Turn,
   turned,
 } from "#board/turn";
-import { clearIn, onBoard, onPane, type Pane, type View } from "#board/view";
+import { clearIn, onBoard, onPane, type Pane, rectOnPane, type View } from "#board/view";
 import { rectOn, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
+import { highOn } from "#web/board/turned";
 
 /** All that is in a part of the window: pages with whatever stands on them, their names, and sentences. */
 interface Shown extends Held {
@@ -121,14 +133,15 @@ export class Kept {
     return this.now(this.viewAt(turn));
   }
 
-  /** Whether nobody has moved the view since. */
-  get isStill(): boolean {
+  /** Whether nobody has moved the view since. Two fingers that only rest on a trackpad can say that they do, by nothing. */
+  get isUntouched(): boolean {
     const { was, last, surface } = this;
-    return (
-      was !== undefined &&
-      (surface.goal ?? surface.view) === last &&
-      (surface.pane === was.pane || isSamePane(surface.pane, was.pane))
-    );
+    return was !== undefined && isSameView(surface.goal ?? surface.view, last);
+  }
+  /** And the window is still the same. */
+  get isStill(): boolean {
+    const { was, surface } = this;
+    return this.isUntouched && was !== undefined && isSamePane(surface.pane, was.pane);
   }
   private now(view: View): View {
     this.share = view.zoom / (this.was?.nearest ?? view.zoom);
@@ -219,7 +232,9 @@ function mostAt({ view, turn: from, nearest }: Was, turn: Turn): number {
 }
 const SIZES = ["wide", "high", "top", "bottom", "side", "left", "right"] as const;
 const isSamePane = (one: Pane, two: Pane): boolean =>
-  SIZES.every((name) => (one[name] ?? 0) === (two[name] ?? 0));
+  one === two || SIZES.every((name) => (one[name] ?? 0) === (two[name] ?? 0));
+const isSameView = (one: View, two: View | undefined): boolean =>
+  one === two || (one.x === two?.x && one.y === two.y && one.zoom === two.zoom);
 
 // --- what one sees
 
@@ -264,16 +279,27 @@ function shownIn(
     const [x, y] = onPane(view, pane, at);
     return holds(room, turned(camera, pane, [x, y - up]));
   };
-  const found = new Map<string, { height: number; up: number; points: Point[] }>();
-  const add = (height: number, up: number, points: readonly Point[]): void => {
-    const key = `${height} ${up}`;
-    const level = found.get(key) ?? { height, up, points: [] };
+  const found = new Map<string, Omit<Level, "points"> & { readonly points: Point[] }>();
+  const add = (high: High, up: number, points: readonly Point[]): void => {
+    const key = JSON.stringify([high, up]);
+    const level = found.get(key) ?? { ...levelOf(high), up, points: [] };
     level.points.push(...points);
     found.set(key, level);
   };
   for (const sheet of sheets.all) {
-    for (const [height, rect] of layersOf(sheet)) {
-      add(height, 0, clipped(rect, windowAt(height)));
+    for (const [high, rect] of layersOf(sheets.all, sheet)) {
+      const { camera: own, height } = through(camera, view, high);
+      const lifted = height * own.rise;
+      // Nobody sees what has gone past the eye.
+      if (lifted <= own.most) {
+        const flat = cornersOf(rectOnPane(view, pane, rect));
+        const seen = partIn(flat, own, pane, lifted, room);
+        add(
+          high,
+          0,
+          seen.map((at) => onBoard(view, pane, at)),
+        );
+      }
     }
     // Its name stands above it. Mostly that's less wide.
     const above = cornersOf(rectOn(sheet)).slice(0, 2);
@@ -297,24 +323,28 @@ function shownIn(
     levels: levels.map((level) => ({ ...level, points: outerOf(level.points) })),
   };
 }
-/** How far the boxes of a page go at each height, by their upper faces. The page itself begins at the board. */
-function layersOf(sheet: Sheet): ReadonlyMap<number, Rect> {
+/**
+ * How far the boxes of a page go at each height, by their upper faces. Mostly the page itself begins at the board. On each box
+ * that stands turned, it's the same once more.
+ */
+function layersOf(all: readonly Sheet[], sheet: Sheet): readonly (readonly [High, Rect])[] {
   const { laid, place } = sheet;
-  const { foot, thick } = heightsOn(laid);
-  const found = new Map([[0, rectOn(sheet)]]);
+  const { foot, thick, on = [] } = heightsOn(laid);
+  const found = new Map<string, readonly [at: number, height: number, rect: Rect]>();
+  const add = (at: number, height: number, own: Rect): void => {
+    const key = `${on[at] ?? 0} ${height}`;
+    const rect = { ...own, x: own.x + place[0], y: own.y + place[1] };
+    const [first, , before] = found.get(key) ?? [at, height, rect];
+    found.set(key, [first, height, spanOf([before, rect])]);
+  };
+  add(0, foot[0] ?? 0, rectOf(laid.part, 0));
   for (const { at, isBare } of laid.page.cells) {
     if (laid.part.isThere[at] && !isBare) {
-      const own = rectOf(laid.part, at);
-      const height = (foot[at] ?? 0) + (thick[at] ?? 0);
-      const [x, y] = [own.x + place[0], own.y + place[1]];
-      const before = found.get(height) ?? { ...own, x, y };
-      const [left, top] = [Math.min(before.x, x), Math.min(before.y, y)];
-      found.set(height, {
-        ...{ x: left, y: top },
-        wide: Math.max(end(before, 0), x + own.wide) - left,
-        high: Math.max(end(before, 1), y + own.high) - top,
-      });
+      add(at, (foot[at] ?? 0) + (thick[at] ?? 0), rectOf(laid.part, at));
     }
   }
-  return found;
+  return [...found.values()].map(([at, height, rect]) => [
+    highOn(all, sheet, at, height, [laid.part, place]),
+    rect,
+  ]);
 }

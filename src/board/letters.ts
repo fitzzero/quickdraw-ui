@@ -1,8 +1,10 @@
 // How big words are where there is no HTML to ask: on a board, and in a test. Lines end where a
 // browser ends them. Only how wide a few letters are has to come from outside.
-import type { Part } from "#engine/given";
+import { isOpenChoice } from "#bones/tree";
+import { isWrong, newPart, type Part } from "#engine/given";
 import type { Ruler } from "#engine/layout";
-import type { Cell } from "#engine/page";
+import { boardOptionsOf } from "#engine/options";
+import type { Cell, Cells } from "#engine/page";
 import type { Letters } from "#skin/skin";
 
 /** How wide a piece of a line is, in pixels of the page. A canvas knows, and in a test a table does. */
@@ -50,12 +52,43 @@ export function newRuler(widths: Widths): BoardRuler {
     word: (part, at) => wordsAt(part, at).word,
     wideOf: widths,
     lines: (part, at, room) => wordsAt(part, at).linesIn(room).length,
-    // On a board nobody gives a list its rows, and nothing has a scroll bar.
-    rows: () => [],
+    // On a board nobody gives a list its rows, except the example options of an open choice, and nothing has a scroll bar.
+    rows: (part, at) => rowsOf(part, at),
     bar: () => 0,
     // Whoever looks at a menu sees it, also when its button belongs to another state. Then it lies at an edge of its page.
     stays: () => true,
   };
+}
+const openRows = new WeakMap<Part, Map<string, readonly Part[]>>();
+function rowsOf(part: Part, at: number): readonly Part[] {
+  const cell = part.list.cells[at];
+  if (!cell?.rows || !isOpenChoice(cell.box)) {
+    return [];
+  }
+  const { disabled } = cell.box;
+  const wrong = isWrong(part.given[at]);
+  const key = `${at}:${disabled === true}:${wrong}`;
+  let onPart = openRows.get(part);
+  if (!onPart) {
+    onPart = new Map();
+    openRows.set(part, onPart);
+  }
+  let rows = onPart.get(key);
+  if (!rows) {
+    rows = boardOptionsOf(cell.box).map(({ says }, k) => {
+      const row = newPart(cell.rows as Cells);
+      row.isThere[0] = true;
+      row.words[0] = says;
+      row.given[0] = {
+        on: k === 0,
+        ...(disabled && { onToggle: null }),
+        ...(wrong && { wrong: true }),
+      };
+      return row;
+    });
+    onPart.set(key, rows);
+  }
+  return rows;
 }
 /** The lines of a few words that stand in no box. */
 export const linesOf = (

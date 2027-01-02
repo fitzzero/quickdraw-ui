@@ -70,6 +70,36 @@ export const pathWith = ({ path }: Way<unknown>, words: Values): string =>
       })
       .join("/"),
   );
+/** The names in an address where there can be anything: "id" in "/dish/[id]". */
+export const openIn = (path: string): readonly string[] =>
+  partsOf(path).flatMap((part) => nameOf(part) ?? []);
+/** Whether a page still says such a name in the place of the word, also as an address has it. */
+export const lacksWord = (html: string, path: string): boolean =>
+  openIn(path).some((name) => {
+    const says = `[${name}]`;
+    return html.includes(says) || html.includes(encodeURIComponent(says));
+  });
+/** What the address is called in the HTML that stands at all those that no page has: the name of that file. */
+const ELSEWHERE = "/404";
+/**
+ * What is true on a page that nobody has opened yet. In the place of each word of its address stands the name of that one: "[id]". A build
+ * writes its HTML with that (ahead.ts), and in a browser the page begins with the same (turns.ts).
+ */
+export function nowAhead(way: Way<unknown>, shared: Values, wide = 0, isDark = false): Values {
+  const words = Object.fromEntries([
+    ...way.asks.map((name) => [name, undefined] as const),
+    ...partsOf(way.path).flatMap((part) => {
+      const name = nameOf(part);
+      return name === undefined ? [] : [[name, part] as const];
+    }),
+  ]);
+  const path = pathWith(way, words) || ELSEWHERE;
+  return {
+    ...shared,
+    ...words,
+    here: { path, from: undefined, wide, isDark, goingTo: undefined },
+  };
+}
 /**
  * What stands behind the path, with the `?`. Whatever stands there and is none of its words stays. And when all of its words are
  * there already, nobody writes the same in another way.

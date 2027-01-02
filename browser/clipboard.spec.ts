@@ -130,6 +130,51 @@ test("an agent's answer is drawn as one step, and with a wrong line it isn't", a
   expect(board.errors).toEqual([]);
 });
 
+test("an agent's answer brings a walk, and one key goes through it", async ({ page }) => {
+  const board = await Board.with(page, SHOP, PLACES);
+  const chat = await Chat.open(page);
+  const paste = async (text: string): Promise<void> => {
+    await chat.copy(text);
+    await page.bringToFront();
+    await board.press(FREE);
+    await press(board, PASTE);
+  };
+  const [walk, words] = [
+    page.getByRole("button", { name: /^Walk through it/ }),
+    page.locator(".walk .now"),
+  ];
+  await expect(walk).toHaveCount(0);
+  await paste(`Here is the plan as a walk.
+
+\`\`\`
+${ANSWER}
+step 1: "Somebody needs help and presses Save.", look at Save
+step 2: "Then this page is there.", show Help, Save -> Help, look at Help
+\`\`\``);
+  await walk.click();
+  await expect(words).toHaveText("Somebody needs help and presses Save.");
+  await board.rest();
+  // The page only comes with its step.
+  expect(await board.see("Help")).toBeUndefined();
+  await press(board, "ArrowRight");
+  await expect(words).toHaveText("Then this page is there.");
+  await expect(page.getByRole("status").filter({ hasText: "2 of 2" })).toContainText("Now there: ");
+  await expect.poll(() => board.see("Help")).toBeDefined();
+  await page.keyboard.press("Escape");
+  // A second answer changes the walk that is there.
+  await paste('add step: "The way there.", after 1, show Save -> Help');
+  await walk.click();
+  // It goes on at the step where one was, and that's the third one now.
+  await expect(page.locator(".walk .count")).toHaveText("3 of 3");
+  await press(board, "ArrowLeft");
+  await expect(words).toHaveText("The way there.");
+  await page.keyboard.press("Escape");
+  await press(board, "Control+z");
+  await press(board, "Control+z");
+  await expect(walk).toBeHidden();
+  expect(board.errors).toEqual([]);
+});
+
 test("several come back as they lay, and over a chat in their rows, and all of them are selected", async ({
   page,
 }) => {

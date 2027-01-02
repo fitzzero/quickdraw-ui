@@ -356,4 +356,115 @@ export const USED: readonly Drawn[] = [
       { do: "set", box: "Join.The country", facts: { kind: "choice" }, not: ["takes"] },
     ],
   },
+  {
+    // A few answers open on the page, one or several of them, and a tick.
+    ...{ since: "5", id: "e4", by: eve },
+    changes: [
+      {
+        do: "set",
+        box: "Join.Size",
+        facts: { words: "Small", moreWords: ["Medium", "Large"], row: true },
+      },
+      put(
+        "Join",
+        box("Extras", {
+          ...{ kind: "choice", words: "Bag", moreWords: ["Tag"], column: true, several: true },
+        }),
+      ),
+      put("Join", box("Packed", { kind: "tick", words: "Packed", on: true })),
+      {
+        do: "set",
+        box: "Join.The country",
+        facts: {},
+        not: ["moreWords", "column", "several"],
+      },
+    ],
+  },
+  {
+    // A day, a time and a color, for which each device has something of its own. A field can take one of them later as well.
+    ...{ since: "6", id: "a11", by: ada },
+    changes: [
+      put("Join", box("Starts", { kind: "field", words: "Choose a day", takes: "date" })),
+      put("Join", box("Born", { kind: "field", words: "Your birthday", takes: "birthday" })),
+      put("Join", box("At", { kind: "field", words: "Choose a time", takes: "time" })),
+      { do: "set", box: "Join.The number", facts: { words: "Choose a color", takes: "color" } },
+    ],
+  },
+  {
+    // Files that somebody gives to a field, or only pictures. A field for something else can take them later as well.
+    ...{ since: "7", id: "b8", by: ben },
+    changes: [
+      put("Join", box("Photo", { kind: "field", words: "Choose a picture", takes: "picture" })),
+      { do: "set", box: "Join.The code", facts: { words: "Add your papers", takes: "files" } },
+    ],
+  },
+  {
+    // A number that nobody types, with a label, and what can be wrong with it. A field can become one later as well.
+    ...{ since: "8", id: "e5", by: eve },
+    changes: [
+      put("Join", box("Loud", { kind: "slider", wide: 200 })),
+      {
+        ...put("Join", box("Loud label", { kind: "text", words: "Loudness", for: "Join.Loud" })),
+        place: { before: "Join.Loud" },
+      },
+      put(
+        "Join",
+        box("Loud mistake", {
+          ...{ kind: "text", words: "That's too loud", for: "Join.Loud", onlyIn: "wrong" },
+        }),
+      ),
+      { do: "set", box: "Join.At", facts: { kind: "slider" }, not: ["words", "takes"] },
+      { do: "set", box: "Join.Born", facts: { kind: "slider", disabled: true }, not: ["words"] },
+    ],
+  },
+  {
+    // A part that other pages always show in one of its states, or in two at once. Nobody has drawn one of these yet, and one page goes
+    // back to the usual one.
+    ...{ since: "9", id: "a12", by: ada },
+    changes: [
+      put(
+        "",
+        box(
+          "Account",
+          { wide: 200, row: true },
+          box("Me", { kind: "button", words: "Ada", example: true, onlyIn: "signed in" }),
+          box("Go", { kind: "link", words: "Sign in", onlyIn: "signed out" }),
+          box("Wait", { kind: "text", words: "One moment", onlyIn: "busy" }),
+        ),
+      ),
+      put("Phone", box("You", { same: "Account", as: "signed out" })),
+      put("Join", box("You", { same: "Account", as: ["signed in", "busy"] })),
+      put("Room", box("You", { same: "Account", as: "signed in" })),
+      put("Checkout → Paid", box("You", { same: "Account", as: "“away”" })),
+      { do: "set", box: "Room.You", facts: {}, not: ["as"] },
+    ],
+  },
+  {
+    // A row whose items go on in the next line when there is no more room, and one that stops doing so.
+    ...{ since: "10", id: "b9", by: ben },
+    changes: [
+      put(
+        "Home",
+        box(
+          "Tags",
+          { row: true, wraps: true, scrolls: true },
+          box("Tag", { kind: "button", words: "Quick", wide: 120, rest: true, many: true }),
+        ),
+      ),
+      { do: "set", box: "Join.Size", facts: { wraps: true } },
+      put("Room", box("Badges", { row: true, wraps: true })),
+      { do: "set", box: "Room.Badges", facts: {}, not: ["wraps"] },
+    ],
+  },
+  {
+    // A choice in which somebody types to search thousands, for one or for several as chips.
+    ...{ since: "11", id: "e6", by: eve },
+    changes: [
+      put("Join", box("Who", { kind: "choice", words: "A name", takes: "search" })),
+      put(
+        "Join",
+        box("Guests", { kind: "choice", words: "Names", takes: "search", several: true }),
+      ),
+    ],
+  },
 ];

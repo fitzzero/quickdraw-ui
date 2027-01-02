@@ -1,12 +1,27 @@
 // The focus: who has it, who gets it, and who keeps it on the way elsewhere. And the words that somebody has marked.
+import { CHOSEN, TYPED } from "#twin/picked";
 
+export { earlyOn, strange, takeEarly, unheard } from "#web/early";
+
+/** Whether an element is a native radio button or checkbox inside a `<label>`. */
+export const isCheck = (element: unknown): element is HTMLInputElement =>
+  element instanceof HTMLInputElement && (element.type === "checkbox" || element.type === "radio");
+/** Whether somebody pulls a knob there. */
+export const isRange = (element: unknown): element is HTMLInputElement =>
+  element instanceof HTMLInputElement && element.type === "range";
 /** What somebody types into, one line or many. */
 export type FieldElement = HTMLInputElement | HTMLTextAreaElement;
 export const isField = (element: unknown): element is FieldElement =>
-  element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+  (element instanceof HTMLInputElement && !isCheck(element) && !isRange(element)) ||
+  element instanceof HTMLTextAreaElement;
+/** Whether somebody types there, and has a cursor in it. For a browser, a color and a field for files are more like buttons. */
+export const takesWords = (element: unknown): element is FieldElement =>
+  isField(element) && !element.matches(CHOSEN);
 /** Whether somebody chooses something out of a list there. For Firefox, a press in an open list is one on what stands in it. */
 export const isList = (element: unknown): boolean =>
   element instanceof Element && element.closest("select") !== null;
+/** What somebody can press. */
+export const PRESSED = "button,a,[data-press]";
 /**
  * What somebody uses with a press on this element: the innermost thing that one can press, type in or choose in. On a label, it's what
  * that is for, and a browser itself goes there or presses it.
@@ -16,6 +31,14 @@ export function usedAt(element: Element | null | undefined): Element | undefined
   const isLabel = one instanceof HTMLLabelElement && !one.matches("[data-press]");
   return (isLabel ? one.control : one) ?? undefined;
 }
+/** Whether a key is for the page. It may only help to put a word together, and Safari says so by a number. */
+export const isPlainKey = ({
+  isComposing,
+  keyCode,
+  altKey,
+  ctrlKey,
+  metaKey,
+}: KeyboardEvent): boolean => !isComposing && keyCode !== 229 && !altKey && !ctrlKey && !metaKey;
 /** The element that has it. In a shadow root, that's the one in there. */
 export function focusedIn(root: HTMLElement): Element | null {
   const { activeElement } = root.getRootNode() as Document | ShadowRoot;
@@ -36,6 +59,10 @@ export const isNowhere = (focused: Element | null): boolean =>
 export function focusFirst(elements: Iterable<Element>, hasRing?: boolean): void {
   for (const element of elements) {
     if (element instanceof HTMLElement) {
+      if (element instanceof HTMLInputElement) {
+        // Safari scrolls to a file, a color or a tick all the same when it has yet to lay it out. So it does that first.
+        element.getClientRects();
+      }
       element.focus({
         preventScroll: true,
         ...(hasRing !== undefined && { focusVisible: hasRing }),
@@ -92,10 +119,16 @@ export function waitBehind(element: Element, says: string): Element {
   spot.addEventListener("blur", () => spot.remove(), { once: true });
   return spot;
 }
+/** Puts the cursor there, or marks all up to `to`. A day has no letters for that, and a browser throws when somebody asks for it. */
+export function setCursor(field: FieldElement, from: number | null, to = from): void {
+  if (field.selectionEnd !== null) {
+    field.setSelectionRange(from, to);
+  }
+}
 /** Marks all that stands in a field, so the first letter replaces it. In one with many lines, somebody goes on at the end. */
 export function markAll(field: FieldElement): void {
   const { length } = field.value;
-  field.setSelectionRange(field instanceof HTMLInputElement ? 0 : length, length);
+  setCursor(field, field instanceof HTMLInputElement ? 0 : length, length);
 }
 /**
  * An element and everything around it, up to the root of a page, or from outside of that up to the document. That one is
@@ -112,8 +145,14 @@ export const GONE = "[hidden],dialog:not([open]),[data-away]";
 /** Whether an element isn't on the page any more, or hidden there. */
 export const isGone = (element: Element): boolean =>
   !element.isConnected || element.closest(GONE) !== null;
-/** Whether nobody can use it right now: it's gone, or a button that is off. A browser takes the focus away from both. */
-export const isOut = (element: Element): boolean => isGone(element) || element.matches(":disabled");
+/**
+ * Whether nobody can use it right now: it's gone, or a button that is off. A browser takes the focus away from both. Firefox does the same
+ * with a day or a time, a moment after it has gone off. In all others, somebody goes on typing right there once it's on again.
+ */
+export const isOut = (element: Element): boolean => isGone(element) || element.matches(offHere());
+let off: string | undefined;
+const offHere = (): string =>
+  (off ??= `:disabled${CSS.supports("-moz-appearance", "none") ? `,${TYPED}[readonly]` : ""}`);
 /** Whether somebody has marked words in an element, or a part of them. */
 export function isMarked(element: Element): boolean {
   const home = element.getRootNode() as Document;

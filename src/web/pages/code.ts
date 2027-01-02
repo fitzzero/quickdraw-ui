@@ -1,8 +1,19 @@
 // The code of each page. It comes when somebody goes there, or is about to. After a new version of the app its file is gone, and then
 // the whole page has to be loaded, but only once a web server answers.
-import { type Coming, keepAt, keptNow, newKept, triesNow } from "#web/pages/kept";
+import { inPatience, PATIENCE } from "#code-of";
+import {
+  type Coming,
+  historyUrlOf,
+  keepAt,
+  keptNow,
+  newKept,
+  relativeOf,
+  triesNow,
+} from "#web/pages/kept";
+import { isLeaving, stays } from "#web/pages/leaves";
 import type { Loose } from "#web/pages/visit";
 
+export { leaves } from "#web/pages/leaves";
 // While somebody develops, that's another file: package.json says which one.
 export { codeOf, type Entry } from "#code-of";
 
@@ -25,8 +36,8 @@ export interface Wish {
   /** It takes long, or nobody waits any more. */
   readonly waits: (is: boolean) => void;
 }
-/** How long to wait before asking a web server again that isn't there, and for its answer. */
-const [PAUSE, PATIENCE] = [2000, 8000];
+/** How long to wait before asking a web server again that isn't there. */
+const PAUSE = 2000;
 /** So often the first page loads itself again when its code doesn't come. What is gone for good, somebody has to hear of. */
 const ENOUGH = 5;
 const pause = (time: number): Promise<void> =>
@@ -35,7 +46,7 @@ const pause = (time: number): Promise<void> =>
   });
 /** Asks for something past the browser's cache, up to its end, and gives back the number that the web server says. */
 async function ask(href: string): Promise<number> {
-  const answer = await fetch(href, {
+  const answer = await fetch(location.origin + relativeOf(href), {
     ...{ cache: "reload", redirect: "manual", signal: AbortSignal.timeout(PATIENCE) },
   });
   await answer.text();
@@ -57,21 +68,39 @@ const answers = (href: string): Promise<boolean> =>
  * data isn't among them.
  */
 function askForFiles(): Promise<unknown> {
-  const wanted = performance
-    .getEntriesByType("resource")
-    .filter((one) => /^(?:script|link)$/.test((one as PerformanceResourceTiming).initiatorType));
+  const { origin } = location;
   const all = [
     ...Array.from(document.scripts, ({ src }) => src),
-    ...wanted.map(({ name }) => name),
-  ].filter((href) => href.startsWith(`${location.origin}/`));
-  return Promise.allSettled(Array.from(new Set(all), ask));
+    ...performance
+      .getEntriesByType("resource")
+      .flatMap((one) =>
+        /^(?:script|link)$/.test((one as PerformanceResourceTiming).initiatorType)
+          ? [one.name]
+          : [],
+      ),
+  ].filter((href) => {
+    try {
+      const url = new URL(href, origin);
+      return Boolean(href) && url.origin === origin && origin.startsWith(url.protocol);
+    } catch {
+      return false;
+    }
+  });
+  return Promise.allSettled([...new Set(all)].map(ask));
 }
 /** Loads this address for real. Whoever is there already gets the one where they are by now. */
 export function loadNow({ href, coming }: Pick<Wish, "href" | "coming">): void {
-  if (coming === "is there" || href === location.href) {
+  const target = relativeOf(href);
+  if (coming === "is there" || target === relativeOf(location.href)) {
     location.reload();
   } else {
-    location[coming === "goes" ? "assign" : "replace"](href);
+    location[coming === "goes" ? "assign" : "replace"](historyUrlOf(target));
+  }
+}
+/** Waits for as long as the browser itself is on its way to another page. */
+async function untilNobodyLeaves({ isWanted }: Wish): Promise<void> {
+  while (isWanted() && isLeaving()) {
+    await pause(PAUSE);
   }
 }
 /**
@@ -85,9 +114,11 @@ export async function load(wish: Wish, isFirst = false): Promise<undefined> {
   while (isWanted() && !isThere) {
     waits(true);
     await pause(PAUSE * 2 ** tries);
+    await untilNobodyLeaves(wish);
     isThere = isWanted() && (await answers(href));
   }
   await (isWanted() && askForFiles());
+  await untilNobodyLeaves(wish);
   if (isWanted()) {
     if (isFirst) {
       keepAt(location.href, { ...(keptNow() ?? newKept()), tries: tries + 1 });
@@ -95,6 +126,7 @@ export async function load(wish: Wish, isFirst = false): Promise<undefined> {
     loadNow(wish);
     // Whoever is still here after that has said to their browser that they stay.
     await pause(PAUSE);
+    stays();
     waits(false);
   }
 }
@@ -109,7 +141,7 @@ export async function codeFor(
   isFirst: boolean,
 ): Promise<Loose | undefined> {
   try {
-    return await code;
+    return await inPatience(code);
   } catch (error) {
     const helps = isMissing(error) && !(isFirst && triesNow() >= ENOUGH);
     if (wish.isWanted() && !helps) {

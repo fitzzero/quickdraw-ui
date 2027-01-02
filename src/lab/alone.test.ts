@@ -1,14 +1,19 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { anyTree } from "#board/drawings";
 import { MEANS } from "#board/fixture";
-import { layPage } from "#board/lay";
+import { layPage, numberOf, rectOf } from "#board/lay";
+import { Dice } from "#board/robot";
 import type { Asked } from "#lab/address";
 import { aloneFor, looksFor, pageSize } from "#lab/alone";
+import { filledFor } from "#lab/filled";
 import { appOf, type Piece } from "#lab/pieces";
-import { entryAt } from "#bones/address";
-import { readText } from "#bones/text";
-import type { Tree } from "#bones/tree";
+import { statesAsText } from "#lab/text";
+import { entryAt, nameIn } from "#bones/address";
 import { needs } from "#bones/needs";
+import { resolve } from "#bones/resolve";
+import { readText } from "#bones/text";
+import { type Box, entries, type Tree } from "#bones/tree";
 
 function read(text: string): Tree {
   const { tree, wrong } = readText(text);
@@ -89,4 +94,141 @@ it("can show each part and each page of a whole app by itself", () => {
       expect(() => layPage(tree, name, MEANS)).not.toThrow();
     }
   }
+});
+it("keeps every address valid when a back end has no page, even with colliding names", () => {
+  const back = read(`Api: service
+  Login: same as Login
+  Email: field
+  Email mistake: text "No post gets there", for Email, only in wrong
+  More: button "More"
+  Menu: over Api, below Api.More
+    Leave: button "Leave"
+Worker: service
+  Api
+    More: button "Other"
+Login
+  In: text "Signed in", only in signed in
+  Out: text "Signed out", only in signed out
+`);
+  const named = read(`All of it: service
+  Login: same as Login
+Login
+  In: text "Signed in"
+`);
+  const app = appOf({ back, named });
+  const piece = app.called("back") as Piece;
+  for (const device of DEVICES) {
+    const alone = aloneFor(piece, device);
+    const looks = looksFor(app, piece, alone);
+    expect(looks.map((one) => one.says)).toEqual(["", "signed out", "wrong", "Menu"]);
+    expect(() => layPage(alone.tree, alone.name, MEANS)).not.toThrow();
+    for (const look of looks) {
+      expect(() => filledFor(alone, look, { fields: "filled" })).not.toThrow();
+    }
+  }
+  const colliding = app.called("named") as Piece;
+  for (const device of DEVICES) {
+    const alone = aloneFor(colliding, device);
+    expect(alone.name).not.toBe("All of it");
+    const looks = looksFor(app, colliding, alone);
+    expect(() => layPage(alone.tree, alone.name, MEANS)).not.toThrow();
+    for (const look of looks) {
+      expect(() => filledFor(alone, look, { fields: "filled" })).not.toThrow();
+    }
+  }
+});
+it("keeps near and inherited at on top-level boxes inheriting over through same", () => {
+  const back = read(`Api: service, 400 x 400
+  More: button "More"
+  Other: button "Other"
+Popup: over Api, below Api.More
+  Leave: button "Leave"
+Copy: same as Popup, below Api.Other
+Chain: same as Copy, right of Api.Other
+Dialog: over Api, middle
+  Close: button "Close"
+Second: same as Dialog
+Plain
+  Info: text "Info"
+Beside: same as Plain, right of Api
+`);
+  const app = appOf({ back });
+  const piece = app.called("back") as Piece;
+  for (const device of DEVICES) {
+    const alone = aloneFor(piece, device);
+    const at = (name: string): string => `${alone.name}.${name}`;
+    const copy = entryAt(alone.tree, at("Copy"))?.box;
+    const chain = entryAt(alone.tree, at("Chain"))?.box;
+    const second = entryAt(alone.tree, at("Second"))?.box;
+    const beside = entryAt(alone.tree, at("Beside"))?.box;
+    expect(copy?.near).toEqual([{ side: "below", to: at("Api.Other") }]);
+    expect(copy?.at).toBeUndefined();
+    expect(chain?.near).toEqual([{ side: "right of", to: at("Api.Other") }]);
+    expect(chain?.at).toBeUndefined();
+    expect(second?.at).toBeUndefined();
+    expect(beside?.near).toBeUndefined();
+    expect(beside?.at).toBe("top");
+
+    const rectFor = (open: string, box: string) => {
+      const laid = layPage(alone.tree, alone.name, { ...MEANS, over: at(open) });
+      const idx = numberOf(laid.page, at(box));
+      expect(idx).toBeDefined();
+      return rectOf(laid.part, idx as number);
+    };
+    const other = rectFor("Copy", "Api.Other");
+    const copyRect = rectFor("Copy", "Copy");
+    const popupRect = rectFor("Popup", "Popup");
+    expect(copyRect.y).toBeGreaterThanOrEqual(other.y + other.high);
+    expect(copyRect.y).toBeGreaterThan(popupRect.y);
+
+    const dialogRect = rectFor("Dialog", "Dialog");
+    const secondRect = rectFor("Second", "Second");
+    expect(dialogRect.y).toBeGreaterThan(100);
+    expect(secondRect.y).toBe(dialogRect.y);
+  }
+
+  const states = statesAsText({ back }, "back");
+  const stateBy = (says: string): string => {
+    const found = states.find((one) => one.says === says);
+    expect(found, says).toBeDefined();
+    return (found as { readonly text: string }).text;
+  };
+  expect(stateBy("Copy")).toContain("\n  Copy: over Api, below Other\n");
+  expect(stateBy("Chain")).toContain("\n  Chain: over Api, right of Other\n");
+  expect(stateBy("Second")).toContain("\n  Second: over Api, middle\n");
+  expect(stateBy("Copy")).toContain("\n  Beside: top\n");
+  for (const { says, text } of states) {
+    expect(readText(text).wrong, says).toEqual([]);
+  }
+});
+it("handles random backend-only drawings without throwing", () => {
+  const toService = (box: Box): Box => ({
+    ...box,
+    ...(box.kind === "screen" && { kind: "service" as const }),
+    ...(box.inside && { inside: box.inside.map(toService) }),
+  });
+  let sameName = 0;
+  for (let seed = 0; seed < 100; seed++) {
+    const raw = anyTree(new Dice(seed), seed);
+    const boxes = raw.boxes.map(toService);
+    if (!boxes.some(({ kind }) => kind === "service") && boxes[0]) {
+      boxes[0] = { ...boxes[0], kind: "service" };
+    }
+    const { tree } = resolve({ ...raw, boxes });
+    sameName += entries(tree).filter(
+      ({ box }) => box.same !== undefined && box.name === nameIn(box.same),
+    ).length;
+    const app = appOf({ back: tree });
+    for (const piece of app.pieces) {
+      for (const device of DEVICES) {
+        const alone = aloneFor(piece, device);
+        const looks = looksFor(app, piece, alone);
+        layPage(alone.tree, alone.name, MEANS);
+        for (const look of looks) {
+          filledFor(alone, look, { fields: "filled" });
+        }
+      }
+    }
+  }
+  expect(sameName).toBeGreaterThan(20);
 });

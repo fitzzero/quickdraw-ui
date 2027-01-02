@@ -2,7 +2,7 @@
 import { partsOn } from "#board/as-shown";
 import { cellAt, numberOf } from "#board/lay";
 import { entryAt, partAt } from "#bones/address";
-import { entriesOf, isForPages } from "#bones/tree";
+import { asOf, entriesOf, isForPages } from "#bones/tree";
 import { bringIntoSight, keepInSight } from "#web/board/sight";
 import type { Surface } from "#web/board/surface";
 
@@ -20,6 +20,9 @@ function partShownBy(surface: Surface, path = ""): string | undefined {
 /** The part that the selected box repeats. */
 export const partOfPicked = (surface: Surface): string | undefined =>
   partShownBy(surface, surface.picked);
+/** In which states one always sees that part there. */
+export const statesOfPart = ({ copy, picked = "" }: Surface): readonly string[] =>
+  asOf(entryAt(copy.shown, picked)?.box ?? {});
 /** Selects the part itself and shows it. There, one can change it. `box` is one that shows it, such as what is selected. */
 export function goToPart(surface: Surface, box = surface.picked): void {
   const part = partShownBy(surface, box);

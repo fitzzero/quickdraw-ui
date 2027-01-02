@@ -3,6 +3,7 @@
 import { IS_SMALL, isSmall } from "#bones/names";
 import { resolve, wrongSize, type Wrong } from "#bones/resolve";
 import {
+  asOf,
   type Arrow,
   type Box,
   type Facts,
@@ -13,8 +14,8 @@ import {
   type Side,
   type Tree,
 } from "#bones/tree";
-import type { Takes } from "#bones/takes";
 import { bringThem as bringChoices } from "#choice-kit";
+import { bringThem as bringSliders } from "#slider-kit";
 import { bringThem as bringTables } from "#table-kit";
 import type { Drawing, Right, Tops } from "#draw/check";
 import { HOLDS_NOTHING, NO_BOX, SAY_WHICH, TWIN, WORDS_FIRST } from "#draw/sentences";
@@ -23,12 +24,14 @@ import type {
   Holder,
   Part,
   Plain,
+  PlainSlider,
   Says,
   SaysChoice,
   SaysField,
   SaysLink,
   SaysText,
   SaysTurned,
+  Wraps,
 } from "#draw/words";
 import { linked, type OwnLink } from "#engine/linked";
 
@@ -82,10 +85,16 @@ const WORDS = Object.create(null, {
   example: word((from) => add(from, { example: true })),
   on: word((from) => add(from, { on: true })),
   disabled: word((from) => add(from, { disabled: true })),
+  wraps: word((from) => add(from, { wraps: true })),
+  several: word((from) => add(from, { several: true })),
   for: given((from, field: string) => add(from, { for: field })),
-  takes: given((from, takes: Takes) => add(from, { takes })),
-  row: word((from) => hold(from, { row: true })),
-  column: word((from) => hold(from, {})),
+  takes: given((from, takes: NonNullable<Facts["takes"]>) => add(from, { takes })),
+  row: word((from) =>
+    from[SAID].facts.kind === "choice" ? openWay(from, { row: true }) : hold(from, { row: true }),
+  ),
+  column: word((from) =>
+    from[SAID].facts.kind === "choice" ? openWay(from, { column: true }) : hold(from, {}),
+  ),
   wide: given((from, wide: number) => add(from, { wide })),
   high: given((from, high: number) => add(from, { high })),
   lines: given((from, lines: number) => add(from, { lines })),
@@ -108,6 +117,11 @@ const WORDS = Object.create(null, {
   }),
   placed: word((from) => add(from, { placed: true })),
   onlyIn: given((from, onlyIn: string) => withState(from, onlyIn)),
+  as: given((from, state: string) => {
+    const said = from[SAID];
+    const as = packedStates([...asOf(said.facts), state]);
+    return chain({ ...said, facts: { ...said.facts, ...(as !== undefined && { as }) } });
+  }),
   to: given((from, to: string, does?: string) => {
     const said = from[SAID];
     return chain({ ...said, to: [...said.to, { to, does: does ?? "" }] });
@@ -145,6 +159,14 @@ function hold(from: Chain, facts: Facts): Chain {
   const { [SAID]: said } = add(from, facts);
   return chain({ ...said, holds: true });
 }
+/** Opens a choice side by side or below each other, without letting boxes stand in it. */
+function openWay(from: Chain, facts: Facts): Chain {
+  const { facts: before } = from[SAID];
+  if (before.row || before.column) {
+    return refused(from, "a box is a row or a column, not both");
+  }
+  return add(from, facts);
+}
 /** Another state that has to hold as well. One from `.states` comes first, so the writer groups by it. */
 function withState(from: Chain, state: string, isOuter = false): Chain {
   const said = from[SAID];
@@ -152,14 +174,14 @@ function withState(from: Chain, state: string, isOuter = false): Chain {
   const onlyIn = packedStates(isOuter ? [state, ...before] : [...before, state]);
   return chain({ ...said, facts: { ...said.facts, ...(onlyIn !== undefined && { onlyIn }) } });
 }
-/** Why these words or boxes can't stand in the brackets, if they can't. A part used again, a choice and a plain box say so later. */
+/** Why these words or boxes can't stand in the brackets, if they can't. A part used again, a choice, a slider and a plain box say so later. */
 function whyNot({ facts, holds }: Said, isWords: boolean, isStart: boolean): string | undefined {
   const { kind, same } = facts;
   if (isWords) {
     return isStart || kind === undefined ? undefined : WORDS_FIRST;
   }
-  // In a choice, no way of saying it would help.
-  const isLater = holds || same !== undefined || kind === "choice";
+  // In a choice and in a slider, no way of saying it would help.
+  const isLater = holds || same !== undefined || kind === "choice" || kind === "slider";
   return isLater ? undefined : kind === undefined ? HOLDS_NOTHING : SAY_WHICH;
 }
 function chain(said: Said, isStart = false): Chain {
@@ -168,8 +190,14 @@ function chain(said: Said, isStart = false): Chain {
       return linked({ says: what as string, to: to[0] }) as unknown as Chain;
     }
     const isWords = typeof what === "string";
-    const after = isWords ? add(self, { words: what }) : chain({ ...said, inside: what });
-    const why = whyNot(said, isWords, isStart);
+    const isMore = isStart && isWords && said.facts.kind === "choice" && to.length > 0;
+    const allStrings = isMore && to.every((one): one is string => typeof one === "string");
+    const more = allStrings ? { moreWords: to } : {};
+    const after = isWords ? add(self, { words: what, ...more }) : chain({ ...said, inside: what });
+    const why =
+      to.length > 0 && !allStrings
+        ? "only words in quotes can stand here"
+        : whyNot(said, isWords, isStart);
     return why === undefined ? after : refused(after, why);
   };
   const self = Object.assign(next, { [SAID]: said });
@@ -194,7 +222,7 @@ function withKit<T>(bring: () => void, facts: Facts, holds = false): T {
 /** A plain box that holds nothing. */
 export const box: Plain<"box"> = start({});
 /** A box that holds others, from left to right. */
-export const row: Holder<"row"> = start({ row: true }, true);
+export const row: Holder<"row"> & Wraps<"row", never, true> = start({ row: true }, true);
 /** A box that holds others, from top to bottom. */
 export const column: Holder<"column"> = start({}, true);
 /**
@@ -226,6 +254,11 @@ export const field: SaysField = start({ kind: "field" });
 export const choice: SaysChoice = /* @__PURE__ */ withKit(bringChoices, { kind: "choice" });
 /** A switch, to turn something on and off. */
 export const toggle: SaysTurned<"toggle"> = start({ kind: "toggle" });
+/** A switch that looks like a tick, to turn something on and off: `tick("I've read the terms")`. */
+export const tick: SaysTurned<"tick"> = start({ kind: "tick" });
+/** A knob on a line, for a number that nobody types, such as how loud: `Loud: slider`. A text says what it's for, or else its name does. */
+// eslint-disable-next-line no-inline-comments -- As for a table.
+export const slider: PlainSlider = /* @__PURE__ */ withKit(bringSliders, { kind: "slider" });
 /** A 3D model. */
 export const model = kind("model");
 

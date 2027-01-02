@@ -72,6 +72,13 @@ export class Panel {
     for (const name of ["keydown", "pointerdown"] as const) {
       board.addEventListener(name, () => (this.isByKeys = name === "keydown"), { capture: true });
     }
+    board.addEventListener("wheel", (event) => {
+      if (event.ctrlKey && event.target !== canvas && !event.defaultPrevented) {
+        // Whoever zooms means the board, also above its bars. Otherwise the browser zooms the whole page.
+        event.preventDefault();
+        canvas.dispatchEvent(new WheelEvent("wheel", event));
+      }
+    });
     canvas.setAttribute("aria-hidden", "true");
     hint.className = "hint";
     saying.className = "say";

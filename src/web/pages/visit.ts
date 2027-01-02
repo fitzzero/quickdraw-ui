@@ -2,16 +2,20 @@
 // has. When the page gives another one for its place, that one begins in here, and ends as soon as the page has something itself.
 import type { Filled } from "#draw/fill";
 import { type Setter, TOO_EARLY } from "#engine/screen";
-import type { Skin } from "#skin/skin";
 import type { Values } from "#web/pages/address";
+import type { About } from "#web/pages/page";
 import { again, only, untilRest } from "#web/pages/taken";
+
+export type { About } from "#web/pages/page";
 
 /** What ends live data. */
 type Stop = (() => void) | null | undefined;
 /** A page as whoever runs it sees it. Which state it has, only its own code knows. */
 export interface Loose {
   readonly tab: string | ((now: Values) => string);
-  readonly skin?: Skin | ((now: Values) => Skin) | undefined;
+  /** Only a build asks for that. */
+  readonly about?: string | About | ((now: Values) => string | About | undefined) | undefined;
+  readonly skin?: unknown;
   readonly start?: ((now: Values, before: Values | undefined) => Values) | undefined;
   readonly follow?: ((set: Setter<Values>, now: Values) => Stop) | undefined;
   readonly show: (now: Values, set: Setter<Values>, step: Setter<Values>) => Filled | Loose;
@@ -37,6 +41,8 @@ export interface Heard {
   /** What stands behind the `?` has to change, in an entry of the history of its own. */
   readonly step: (change: Values) => void;
 }
+/** For a page on which nobody is, because it only says what it shows at first. */
+export const NOBODY: Heard = { changed: () => undefined, step: () => undefined };
 
 /** A page says something about itself right now. */
 let isSaying = false;

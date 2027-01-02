@@ -1,7 +1,9 @@
 // What an app downloads that only shows pages.
 import { build, type BuildOptions, type Plugin } from "esbuild";
 import { expect, it, vi } from "vitest";
-import { choiceKit, tableKit } from "#engine/kits";
+import type { Tree } from "#bones/tree";
+import { writeData } from "#code/index";
+import { choiceKit, sliderKit, tableKit } from "#engine/kits";
 
 // Each of these reads some hundred files.
 vi.setConfig({ testTimeout: 60_000 });
@@ -44,16 +46,19 @@ it("does nothing with a browser before somebody calls it, because a server loads
     import("@fitzzero/quickdraw-ui/scene"),
   ]);
   expect(parts.map((part) => Object.keys(part).length > 0)).not.toContain(false);
-  const [{ KIT }, tables, choices] = await Promise.all([
+  const [{ KIT }, tables, choices, sliders] = await Promise.all([
     import("#kit"),
-    import("#table-kit"),
-    import("#choice-kit"),
+    import("@fitzzero/quickdraw-ui/draw/table"),
+    import("@fitzzero/quickdraw-ui/draw/choice"),
+    import("@fitzzero/quickdraw-ui/draw/slider"),
   ]);
   expect(KIT.player, "it's the browser's kit that runs here").toBeDefined();
-  tables.bringThem();
-  choices.bringThem();
+  tables.bringTables();
+  choices.bringChoices();
+  sliders.bringSliders();
   expect(tableKit().player, "and so it is for tables").toBeDefined();
   expect(choiceKit().player, "and for choices").toBeDefined();
+  expect(sliderKit().player, "and for sliders").toBeDefined();
 });
 it("loads what draws only behind the page, because the browser shows that by itself", async () => {
   const [first, later] = await Promise.all([
@@ -143,7 +148,8 @@ it("loads nothing of a table, while no drawing says the word", async () => {
 });
 /** All that only a page needs on which somebody chooses one out of a list. */
 const CHOICE = [
-  ...["engine/options", "twin/choice", "twin/choice-kit", "web/choice-kit", "web/choices"],
+  ...["engine/choice-cells", "engine/options", "twin/choice", "twin/choice-kit", "web/choice-kit"],
+  ...["web/choices", "web/choice-list", "web/choice-state"],
 ].map((name) => `src/${name}.ts`);
 it("loads nothing of a choice, while no drawing says the word", async () => {
   const [without, withOne, forAnother] = await Promise.all([
@@ -155,6 +161,98 @@ it("loads nothing of a choice, while no drawing says the word", async () => {
   expect(CHOICE.filter((path) => !withOne.has(path))).toEqual([]);
   expect(forAnother).toContain("src/twin/choice.ts");
   expect(forAnother.filter((path) => path.startsWith("src/web"))).toEqual([]);
+});
+/** All that only a page needs on which somebody pulls a knob. */
+const SLIDER = [
+  ...["engine/slider", "skin/slider", "twin/slider", "twin/slider-kit", "web/slider-kit"],
+  "web/sliders",
+].map((name) => `src/${name}.ts`);
+it("loads nothing of a slider, while no drawing says the word", async () => {
+  const [without, withOne, forAnother] = await Promise.all([
+    codeOf("demo/dinner/main.ts"),
+    codeOf("browser/slider-app.ts"),
+    forAnotherPlayer("drawings/settings.ts"),
+  ]);
+  expect(SLIDER.filter((path) => without.has(path))).toEqual([]);
+  expect(SLIDER.filter((path) => !withOne.has(path))).toEqual([]);
+  expect(forAnother).toContain("src/twin/slider.ts");
+  expect(forAnother.filter((path) => path.startsWith("src/web"))).toEqual([]);
+});
+it("gives each page of an app whose drawings are data what its own drawing needs, and nothing that another one does", async () => {
+  const filled = (drawing: string): string => `
+    import { fill } from "@fitzzero/quickdraw-ui/draw/fill";
+    import { bones } from "@fitzzero/quickdraw-ui/skin";
+    import { play } from "@fitzzero/quickdraw-ui/web";
+    import Drawing from "./${drawing}";
+    play(document.body, fill(Drawing, Drawing.boxes[0].name, {}), { skin: bones });`;
+  const pages: Readonly<Record<string, string>> = {
+    tabled: filled("demo/moorings/drawing.ts"),
+    chosen: filled("drawings/settings.ts"),
+    plain: filled("demo/dinner/drawing.ts"),
+    marked: `${filled("demo/dinner/drawing.ts")}
+      import { bold, code, link, words } from "@fitzzero/quickdraw-ui/draw/text";
+      console.log(words(bold("See "), code("bun"), link("the plan", "/plans/7")));`,
+    // This one draws by itself, so it takes all words there are.
+    drawn: `
+      import * as draw from "@fitzzero/quickdraw-ui/draw";
+      export { openLab } from "@fitzzero/quickdraw-ui/web/lab";
+      console.log(draw);`,
+  };
+  const asData: Plugin = {
+    name: "drawings as data",
+    setup: ({ onLoad }) =>
+      onLoad({ filter: /\/(demo\/\w+\/drawing|drawings\/\w+)\.ts$/ }, async ({ path }) => {
+        const { default: tree } = (await import(path)) as { default: Tree };
+        return { contents: writeData(tree) };
+      }),
+  };
+  const asPages: Plugin = {
+    name: "the code of each page",
+    setup: ({ onResolve, onLoad }) => {
+      onResolve({ filter: /^page:/ }, ({ path }) => ({ path: path.slice(5), namespace: "page" }));
+      onLoad({ filter: /./, namespace: "page" }, ({ path }) => ({
+        contents: pages[path],
+        resolveDir: ".",
+      }));
+    },
+  };
+  const { metafile } = await build({
+    entryPoints: Object.keys(pages).map((out) => ({ in: `page:${out}`, out })),
+    ...{ bundle: true, format: "esm", target: "es2022", write: false, outdir: "pages" },
+    ...{ splitting: true, metafile: true, plugins: [asPages, asData, withoutLater] },
+  });
+  /** All of which something is in this script, or in one that it can't begin without. */
+  const filesOf = (script: string, known = new Set<string>()): readonly string[] => {
+    const one = metafile.outputs[script];
+    if (!one || known.has(script)) {
+      return [];
+    }
+    known.add(script);
+    return [
+      ...Object.entries(one.inputs).flatMap(([path, { bytesInOutput }]) =>
+        bytesInOutput > 0 ? path : [],
+      ),
+      ...one.imports.flatMap(({ path }) => filesOf(path, known)),
+    ];
+  };
+  /** What puts a drawing in order and finds the mistakes in it, behind the words themselves. */
+  const WORDS = ["src/draw/draw.ts", "src/bones/resolve.ts"];
+  const MARKS = "src/marks/words.ts";
+  const ASKED = [...TABLE, ...CHOICE, ...SLIDER, ...WORDS, MARKS];
+  const has = Object.fromEntries(
+    Object.keys(pages).map((name) => {
+      const files = filesOf(`pages/${name}.js`);
+      expect(files, name).toEqual(expect.arrayContaining(["src/draw/fill.ts", "src/web/play.ts"]));
+      return [name, ASKED.filter((path) => files.includes(path))];
+    }),
+  );
+  expect(has).toEqual({
+    tabled: TABLE,
+    chosen: [...CHOICE, ...SLIDER],
+    plain: [],
+    marked: [MARKS],
+    drawn: ASKED,
+  });
 });
 /** The files of which something is left in the first script. */
 async function codeOf(file: string): Promise<ReadonlySet<string>> {

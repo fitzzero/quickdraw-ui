@@ -5,7 +5,10 @@ import { BACK_END, type Box, type Kind } from "#bones/tree";
 import type { Around } from "#engine/around";
 import { forLong, highWith, longOf } from "#engine/lines";
 import type { Cell } from "#engine/page";
-import { type Full, lookOf, type Seen, type Skin } from "#skin/skin";
+import { sliderKit } from "#engine/slider-kit";
+import { type Full, lookOf, type Seen, signOf, type Skin } from "#skin/skin";
+
+export { skinWantsOptions } from "#skin/skin";
 
 /** The drawing says nothing about it. */
 export const NO_SIZE = [-1, -1] as const;
@@ -43,12 +46,19 @@ export function lookAndSize(
   seen: Seen,
   { isInRow, across }: Around & { readonly across: Sits },
   isPage: boolean,
-): Pick<Cell, "look" | "size" | "rolls" | "upTo"> {
-  const { box, holds } = seen;
+): Pick<Cell, "look" | "slide" | "wants" | "size" | "rolls" | "upTo" | "sign" | "picks"> {
+  const { box, holds, picks } = seen;
+  const sign = signOf(skin, seen);
+  const more = { ...(sign && { sign }), ...(picks && { picks }) };
   const look = lookFor(skin, seen, across);
+  if (box.kind === "slider" && !holds) {
+    const parts = sliderKit().looks?.partsOf(skin, seen, look, isInRow);
+    // It has no words that could be larger.
+    return { look, ...parts, size: [box.wide ?? -1, box.high ?? -1] };
+  }
   const long = longOf(box, isInRow);
   if (!long) {
-    return { look, size: isPage ? NO_SIZE : sizeOf(box, skin) };
+    return { look, size: isPage ? NO_SIZE : sizeOf(box, skin), ...more };
   }
   const { lines, upTo } = long;
   const own = forLong(look);
@@ -57,6 +67,7 @@ export function lookAndSize(
     size: sizeOf(box, skin, lines && highWith(lines, own)),
     // Where other boxes stand in a field, there is nothing to write into.
     ...(!holds && { rolls: 0, upTo }),
+    ...more,
   };
 }
 /** What holds words grows with them, and never gets lower than it's drawn. `lines` says how high those of a field are. */
@@ -75,6 +86,8 @@ const SPEAKS = new Set<Kind | undefined>([
   "field",
   "choice",
   "toggle",
+  "tick",
+  "slider",
   ...BACK_END,
 ]);
 /** A box narrower than this has no room for its name. */

@@ -1,13 +1,13 @@
 // What an element says about its box, as attributes. It's the same for a page as text and for one that runs, so it stands only here.
 import { isPicture } from "#bones/place";
-import { isUsed, looksLikeField } from "#bones/tree";
+import { isInput, isUsed } from "#bones/tree";
 import { faceOf } from "#engine/face";
-import { handsOf, holdsMore, isOff, isOn, type Part } from "#engine/given";
+import { handsOf, holdsMore, isOff, isOn, type Part, typedIn } from "#engine/given";
 import { hasLabel, heardName, isMute, isToldInside, isUnit } from "#engine/heard";
-import { canSort, type Cell, isLifted } from "#engine/page";
+import { canSort, type Cell, hasCheck, isLifted } from "#engine/page";
+import { choiceKit, sliderKit, tableKit } from "#engine/kits";
 import { sketchOf } from "#engine/sketch";
-import { tableKit } from "#engine/table-kit";
-import { fieldNow, idIn, meantFor, toldBy, wrongIn } from "#twin/field";
+import { fieldNow, idIn, isPressed, meantFor, toldBy, wrongIn } from "#twin/field";
 import { chosenOf, SORTED } from "#twin/lists";
 
 /** By their names. `undefined` means that an element doesn't have this one. */
@@ -43,11 +43,11 @@ export const isInTable = ({ lined, isBetween, column }: Cell): boolean =>
 
 /**
  * Whether any of that can change while the page runs. Of a picture, one hears nothing when its name stands beside it, and of a
- * sign such as "%" only when a number does. Where other boxes stand in a field or a choice, there is nothing to type into or to choose in,
- * and its element says nothing.
+ * sign such as "%" only when a number does. Where other boxes stand in a field or a choice, or lie over a slider, there is nothing to type
+ * into, to choose in or to pull, and its element says nothing.
  */
 export const canChange = ({ needed, box, field, holds }: Cell): boolean =>
-  !(holds && looksLikeField(box.kind)) &&
+  !(holds && isInput(box.kind)) &&
   ((needed ?? field) !== undefined || isPicture(box.kind) || isUnit(box));
 /** What one reads in a field or a choice as long as it's empty. Without words, the name of the box is better than nothing. */
 export function hintIn(part: Part, cell: Cell): string {
@@ -56,7 +56,7 @@ export function hintIn(part: Part, cell: Cell): string {
 }
 /**
  * What an element says about its box beside the words, as far as code can change it. For a field
- * that's the input, wherever it stands, and for a choice the element in which one chooses.
+ * that's the input, wherever it stands, and for a choice or a slider the element in which one chooses.
  */
 export function saidOf(part: Part, cell: Cell): Attributes {
   const { at, box, holds } = cell;
@@ -69,7 +69,7 @@ export function saidOf(part: Part, cell: Cell): Attributes {
   const isTold = holds ? name === box.name && isToldInside(part, cell) : name === says;
   return {
     ...usedOf(part, cell, isLabelled ? undefined : name),
-    ...labelIf(!isLabelled && (looksLikeField(box.kind) || !isTold), name),
+    ...labelIf(!isLabelled && (isInput(box.kind) || !isTold), name),
     ...toldBy(part, cell),
     ...sign,
   };
@@ -93,33 +93,53 @@ function lineOf(part: Part, cell: Cell): string | undefined {
   const hint = hintIn(part, cell);
   return (cell.upTo === undefined ? hint : hint.replaceAll(/\s+/g, " ")) || undefined;
 }
+/**
+ * What a field asks for. The browser's own elements for a day, a time, a color and files show no such words. So those lie on them (picked.ts),
+ * and whoever listens hears them beside the name for as long as nothing is chosen.
+ */
+function askOf(part: Part, cell: Cell, name: string | undefined): Attributes {
+  const hint = lineOf(part, cell);
+  if (!cell.picks) {
+    return { placeholder: hint };
+  }
+  const isAsked = name === undefined && typedIn(cell, part.given[cell.at]) === "";
+  return { "aria-description": isAsked ? hint : undefined };
+}
+function linkOf(given: unknown, isTurned: boolean, isDead: boolean): Attributes {
+  const { to = "" } = handsOf(given);
+  return {
+    href: isSafe(to) && to !== "" && !isDead ? to : undefined,
+    "aria-current": isTurned ? "page" : undefined,
+    // Without an address, a browser takes it for words.
+    ...(isDead ? DEAD_LINK : NO_LINK),
+  };
+}
 /** What somebody can use says how it is right now, too. */
 function usedOf(part: Part, cell: Cell, name: string | undefined): Attributes {
   const given = part.given[cell.at];
-  const { onType, to = "" } = handsOf(given);
+  const { onType } = handsOf(given);
   const isTurned = isOn(cell, given);
   const disabled = mark(isOff(cell, given));
+  if (hasCheck(cell)) {
+    return { ...wrongIn(given), disabled };
+  }
   switch (cell.box.kind) {
     case "field":
       return {
-        ...{ placeholder: lineOf(part, cell), "aria-label": name, ...fieldNow(part, cell) },
-        ...(onType === null ? WAITING : { ...TYPING, disabled }),
+        ...{ ...askOf(part, cell, name), "aria-label": name, ...fieldNow(part, cell) },
+        ...(onType === null && !isPressed(cell.picks) ? WAITING : { ...TYPING, disabled }),
       };
     case "choice":
-      return { ...wrongIn(given), disabled };
+      return { ...choiceKit().twin?.choiceSays(part, cell), ...wrongIn(given), disabled };
+    case "slider":
+      return { ...sliderKit().twin?.rangeSays(cell, given), ...wrongIn(given), disabled };
     case "toggle":
       return {
         ...{ role: "switch", "aria-checked": String(isTurned) },
         ...{ ...wrongIn(given), disabled },
       };
     case "link":
-      return {
-        href: isSafe(to) && to !== "" && disabled === undefined ? to : undefined,
-        "aria-current": isTurned ? "page" : undefined,
-        // Without an address, a browser takes it for words.
-        ...(disabled === undefined ? NO_LINK : DEAD_LINK),
-        ...menuOf(part, cell),
-      };
+      return { ...linkOf(given, isTurned, disabled !== undefined), ...menuOf(part, cell) };
     default:
       return { "aria-pressed": isTurned ? "true" : undefined, ...menuOf(part, cell), disabled };
   }
@@ -147,10 +167,20 @@ function isShown(part: Part, cell: Cell, says: string | undefined): boolean {
 /** What a box is in a table, and what one hears about it there. */
 const saysIn = (part: Part, cell: Cell): Attributes =>
   (isInTable(cell) ? tableKit().roles?.saysIn(part, cell) : undefined) ?? {};
-/** Whether a box can be pressed that is no button, and what somebody hears of any other one beside its words. */
+const boxRoleOf = (
+  role: string | undefined,
+  isButton: boolean,
+  isImage: boolean,
+): string | undefined => role ?? (isButton ? "button" : isImage ? "img" : undefined);
+const stopIndexOf = (canPress: boolean, up: number): string | undefined =>
+  canPress ? (up < 0 ? "-1" : "0") : undefined;
+
 function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes {
   const { at, up } = cell;
   const canPress = typeof handsOf(part.given[at]).onPress === "function";
+  if (cell.isListOption) {
+    return choiceKit().twin?.listOptionPressOf(part, cell, canPress) ?? {};
+  }
   const isSilent = isMute(part, cell);
   const isImage = !isSilent && isShown(part, cell, says === "" ? undefined : says);
   const { role, ...more } = saysIn(part, cell);
@@ -158,13 +188,13 @@ function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes
   const isButton = canPress && !holdsMore(part, cell) && role === undefined;
   return {
     ...labelIf(isImage || (isButton && !isTold(part, cell, says, name)), name),
-    role: role ?? (isButton ? "button" : isImage ? "img" : undefined),
+    role: boxRoleOf(role, isButton, isImage),
     "aria-hidden": isSilent ? "true" : undefined,
     ...chosenOf(part, cell),
     ...more,
     ...(cell.menus && (isButton ? menuOf(part, cell) : NO_MENU)),
     // Of all rows, Tab goes to one, and the player says which.
-    tabindex: canPress ? (up < 0 ? "-1" : "0") : undefined,
+    tabindex: stopIndexOf(canPress, up),
     "data-press": mark(canPress),
     ...sketchedIn(part, cell, name),
   };

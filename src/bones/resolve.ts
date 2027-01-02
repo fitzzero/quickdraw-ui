@@ -2,28 +2,37 @@
 // can't be is left out and listed, all of it at once. No box moves.
 import { entriesIn, entryAt, fits, isIn, join, seek } from "#bones/address";
 import { type Changed, keep, none, withFacts, withInside, within } from "#bones/anew";
-import { circlesOf } from "#bones/circles";
+import { circlesOf, type Itself, throughParts } from "#bones/circles";
 import { FieldFinder } from "#bones/field-finder";
-import { canBeFor, wrongFields } from "#bones/fields";
+import { canBeFor, forNobody, isPlainSlider, wrongChoice, wrongFields } from "#bones/fields";
 import { isOneLine, wrongName, wrongState } from "#bones/names";
 import { sitsAt } from "#bones/place";
+import { fromInside } from "#bones/pointing";
+import { wrongAs } from "#bones/shown-as";
 import {
+  asOf,
   type Arrow,
   type Box,
   type Entry,
   entries,
   isForPages,
+  isInput,
   isUsed,
-  looksLikeField,
   mostOf,
   type Near,
   packedStates,
+  type Point,
+  pointsOf,
   saidStates,
   sayLines,
   speaks,
   statesOf,
+  topOf,
   type Tree,
 } from "#bones/tree";
+
+export { SHOWS_NO_WORDS } from "#bones/fields";
+export { type Point, pointsOf } from "#bones/tree";
 
 export interface Wrong {
   /** The address of the box with the mistake. */
@@ -58,13 +67,22 @@ export type Fail = (lost: Lost) => void;
 export type Look = (tree: Tree, address: string, from: Entry, as: Point["as"]) => Entry | string;
 /** The same for the end of an arrow as well, which has no box that it's from. */
 export type Seek = (tree: Tree, address: string) => Entry | string;
+/** How somebody has written each box that is in order now, by its address. */
+export type Written = Map<string, Box>;
 
 /**
  * The same for somebody who has to know where each mistake was written, such as in which line. With a `look` of its
- * own, an address can also mean a box somewhere else.
+ * own, an address can also mean a box somewhere else. And with `isLate`, a text can still get the field that isn't here, so it goes on
+ * waiting for what is wrong with that.
  */
-export function inOrder(raw: Tree, fail: Fail, look: Seek = seek): Tree {
-  const notes = { fail, written: new Map<string, Box>() };
+export function inOrder(
+  raw: Tree,
+  fail: Fail,
+  look: Seek = seek,
+  isLate = false,
+  written: Written = new Map(),
+): Tree {
+  const notes = { fail, written, isLate };
   const boxes = sound(raw.boxes, "", notes);
   // From here on no two boxes have the same address, so they can be looked up.
   const tree = { ...raw, boxes };
@@ -82,16 +100,20 @@ export function boxInOrder(
   raw: Box,
   look: Look,
   fail: Fail,
+  written: Written = new Map(),
 ): Box | undefined {
-  const notes = { fail, written: new Map<string, Box>() };
+  const notes = { fail, written };
   const [box] = sound([raw], into, notes, entryAt(tree, into)?.box);
   if (!box) {
     return undefined;
   }
   // It already stands in there while its addresses are looked up, because they can mean its own boxes.
   const next = within(tree, into, (list) => [...list, box]);
-  const all = entriesIn(next, join(into, box.name));
-  return swap([box], into, pointing(next, all, look, notes))[0];
+  const path = join(into, box.name);
+  const all = entriesIn(next, path);
+  // With a taken name, two boxes share one address for now.
+  const itself = entryAt(tree, path) ? throughParts(next) : fromInside(tree);
+  return swap([box], into, pointing(next, all, look, { ...notes, itself }))[0];
 }
 /** A text is for the nearest field that is called so. And whoever has named none hears which there are. */
 export const forFields =
@@ -108,7 +130,9 @@ export const forFields =
 /** Knows how each box was written, and tells what is left out of it. */
 interface Notes {
   readonly fail: Fail;
-  readonly written: Map<string, Box>;
+  readonly written: Written;
+  readonly isLate?: boolean;
+  readonly itself?: Itself;
 }
 /** The boxes that can stand, each without the facts that can't be. */
 function sound(boxes: readonly Box[], into: string, notes: Notes, around?: Box): readonly Box[] {
@@ -124,7 +148,8 @@ function sound(boxes: readonly Box[], into: string, notes: Notes, around?: Box):
     }
     names.set(box.name.toLowerCase(), box.name);
     notes.written.set(path, box);
-    let own = withFacts(box, { onlyIn: packedStates(saidStates(box)) });
+    const states = { onlyIn: packedStates(saidStates(box)), as: packedStates(asOf(box)) };
+    let own = withFacts(box, states);
     for (const [why, gone] of wrongFacts(own, around)) {
       notes.fail({ box: path, what: why, of: box, gone });
       own = withFacts(own, none(Object.keys(gone)));
@@ -154,7 +179,8 @@ export function* wrongAmong(
       yield [entry, why];
     }
   }
-  for (const [entry, found] of lookAt(tree, all, exactly, new FieldFinder(tree))) {
+  const fields = new FieldFinder(tree);
+  for (const [entry, found] of lookAt(tree, all, exactly, fields, fromInside(tree))) {
     for (const [, other] of found) {
       if (typeof other === "string") {
         yield [entry, other];
@@ -164,12 +190,12 @@ export function* wrongAmong(
 }
 const exactly: Look = (tree, address) => entryAt(tree, address) ?? `no box is called "${address}"`;
 
-export const ONLY_USED = "only a button, a link, a field, a choice or a switch can be disabled";
+export const ONLY_USED =
+  "only a button, a link, a field, a choice, a slider or a switch can be disabled";
 export const ONLY_TURNED = "only a button, a link or a switch can be on";
 /** Whether a box can be disabled, and whether it can be on. That goes with its kind. */
 export const canBeOff = ({ kind }: Pick<Box, "kind">): boolean => isUsed(kind);
-export const canBeOn = ({ kind }: Pick<Box, "kind">): boolean =>
-  isUsed(kind) && !looksLikeField(kind);
+export const canBeOn = ({ kind }: Pick<Box, "kind">): boolean => isUsed(kind) && !isInput(kind);
 
 export const ONLY_SPOKEN =
   "only a title, a text, a button, a link, a field, a choice or a switch can be an example";
@@ -182,32 +208,26 @@ export const ONLY_PLAIN = "only a box that says nothing itself can be a table";
 /** Whether a box can be a table. Something with a kind is that, and nothing else. */
 export const canBeTable = ({ kind }: Pick<Box, "kind">): boolean => kind === undefined;
 /** Its rows stand below each other. */
-function* wrongTable({ name, kind, row, table }: Box): Generator<Mistake> {
+function* wrongTable({ name, kind, row, wraps, table }: Box): Generator<Mistake> {
   if (table && !canBeTable({ ...(kind && { kind }) })) {
     yield [ONLY_PLAIN, { table }];
   } else if (table && row) {
-    yield [`"${name}" is a table, and that goes from top to bottom. So it can't be a row`, { row }];
-  }
-}
-
-/**
- * What there is to choose from, only code knows. So nothing stands in a choice, and nothing in there goes from left to right. When
- * somebody has put boxes in there all the same, those stay, and it's a plain box around them.
- */
-function* wrongChoice(box: Box): Generator<Mistake> {
-  const { name, kind, words, example, disabled, row, inside } = box;
-  if (kind === "choice" && (row ?? inside?.[0]) !== undefined) {
-    const own = { kind, words, example, disabled };
-    yield [`"${name}" is a choice, so nothing can stand in it`, inside?.[0] ? own : { row }];
+    yield [
+      `"${name}" is a table, and that goes from top to bottom. So it can't be a row`,
+      { row, ...(wraps && { wraps }) },
+    ];
   }
 }
 
 /** Only what somebody can use can be disabled, only some of that can be on, and only words can be an example. */
 function* wrongFlags(box: Box): Generator<Mistake> {
-  const { kind, words, on, disabled, example } = box;
+  const { kind, words, row, wraps, on, disabled, example } = box;
+  if (wraps && !row && !isPlainSlider(box)) {
+    yield ["only a row can wrap, like row, wraps", { wraps }];
+  }
   if (example && words === undefined) {
     yield [NEEDS_WORDS, { example }];
-  } else if (example && kind !== undefined && !speaks(kind)) {
+  } else if (example && kind !== undefined && kind !== "slider" && !speaks(kind)) {
     yield [ONLY_SPOKEN, { example }];
   }
   if (on && !canBeOn(box)) {
@@ -217,9 +237,19 @@ function* wrongFlags(box: Box): Generator<Mistake> {
     yield [ONLY_USED, { disabled }];
   }
 }
+const OWN_FACTS: readonly (keyof Box)[] = [
+  "kind",
+  "words",
+  "moreWords",
+  "row",
+  "wraps",
+  "column",
+  "several",
+  "table",
+];
 /** A box at the top has none around it. */
 function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
-  const { name, kind, words, example, row, table, inside = [], same } = box;
+  const { name, kind, words, moreWords, example, inside = [], same } = box;
   yield* wrongSizes(box);
   yield* wrongLines(box);
   yield* wrongFlags(box);
@@ -228,24 +258,31 @@ function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   yield* wrongFields(box);
   yield* wrongRest(box, around);
   yield* wrongOnlyIn(box, around);
+  yield* wrongAs(box);
   // Without its words, nothing is an example any more.
-  const said = { words, ...(example && { example }) };
+  const said = { words, ...(moreWords && { moreWords }), ...(example && { example }) };
   if (kind === "screen" && around) {
     yield [`"${name}" is a screen, so it can't stand inside another box`, { kind, ...said }];
   }
-  if (same !== undefined && (kind ?? words ?? row ?? table ?? inside[0]) !== undefined) {
+  const hasOwn = inside.length > 0 || OWN_FACTS.some((key) => box[key] !== undefined);
+  if (same !== undefined && hasOwn) {
     yield [
       `"${name}" is a part used again, so it can't hold anything of its own`,
-      { same, ...(kind === undefined && said) },
+      { same, as: box.as, ...(kind === undefined && said) },
     ];
   } else if (kind === undefined && words !== undefined) {
     yield [`"${name}" says something, so it needs a kind, such as text or button`, said];
   }
-  const empty = wrongWords(box, words);
+  const empty = emptyWordsIn(box);
   if (empty !== undefined) {
     yield [empty, said];
   }
 }
+const emptyWordsIn = (box: Box): string | undefined =>
+  (speaks(box.kind) ? wrongWords(box, box.words) : undefined) ??
+  (box.kind === "choice"
+    ? box.moreWords?.map((one) => wrongWords(box, one)).find(Boolean)
+    : undefined);
 /** A state is one of the box around it. A box at the top has none around it, so it's always there. */
 function* wrongOnlyIn(box: Box, around: Box | undefined): Generator<Mistake> {
   const { name, onlyIn } = box;
@@ -274,13 +311,14 @@ function* wrongRest(box: Box, around: Box | undefined): Generator<Mistake> {
 /** Why a box can't take the rest in the one around it, if it can't. */
 export function whyNoRest(
   { wide, high, lines, at }: Box,
-  { row, scrolls }: Box,
+  { row, wraps, scrolls }: Box,
 ): string | undefined {
-  if (scrolls) {
+  const wrapsInRow = Boolean(row && wraps);
+  if (scrolls && !wrapsInRow) {
     return ": in a box that scrolls, there is no end to the room";
   }
   const [way, size, word] = row ? ([0, wide, "wide"] as const) : ([1, high, "high"] as const);
-  if (size !== undefined) {
+  if (size !== undefined && !wrapsInRow) {
     return ` and be ${size} ${word}`;
   }
   if (!row && lines !== undefined) {
@@ -335,17 +373,19 @@ function pointing(
   tree: Tree,
   all: readonly Entry[],
   look: Look,
-  { fail, written }: Notes,
+  { fail, written, isLate, itself }: Notes,
 ): ReadonlyMap<string, Box> {
   const [next, fields] = [new Map<string, Box>(), new FieldFinder(tree)];
-  for (const [{ box, path }, found] of lookAt(tree, all, forFields(look, tree, fields), fields)) {
+  const find = forFields(look, tree, fields);
+  for (const [{ box, path }, found] of lookAt(tree, all, find, fields, itself)) {
     const places: Near[] = [];
     const facts: { [fact: string]: string | undefined } = {};
     for (const [{ as, to, near }, other] of found) {
       if (typeof other === "string") {
-        const gone = { [as]: near ? [near] : to };
+        // In which state one sees a part goes with that part.
+        const gone = as === "same" ? { same: to, as: box.as } : { [as]: near ? [near] : to };
         fail({ box: path, what: other, of: written.get(path) ?? box, gone });
-        facts[as] = undefined;
+        Object.assign(facts, none(Object.keys(gone)));
       } else if (near) {
         places.push(other.path === to ? near : { ...near, to: other.path });
       } else {
@@ -353,23 +393,12 @@ function pointing(
       }
     }
     const near = places.length === 0 ? undefined : keep(places, box.near ?? []);
-    next.set(path, withFacts(box, { ...facts, near }));
+    const isForNobody = "for" in facts && facts["for"] === undefined && !isLate;
+    next.set(path, withFacts(isForNobody ? forNobody(box) : box, { ...facts, near }));
   }
   return next;
 }
 
-/** One way in which a box points to another one: it lies over it, stands beside it, repeats it, or is a text for it. */
-export interface Point {
-  readonly as: "over" | "near" | "same" | "for";
-  readonly to: string;
-  readonly near?: Near;
-}
-export const pointsOf = ({ over, near = [], same, for: field }: Box): readonly Point[] => [
-  ...(over === undefined ? [] : [{ as: "over", to: over } as const]),
-  ...near.map((one) => ({ as: "near", to: one.to, near: one }) as const),
-  ...(same === undefined ? [] : [{ as: "same", to: same } as const]),
-  ...(field === undefined ? [] : [{ as: "for", to: field } as const]),
-];
 /** Where a box points, and the box that is there. Or why it can't be. */
 type Found = readonly [Point, Entry | string];
 /** Everything that these boxes point to. */
@@ -378,6 +407,7 @@ function* lookAt(
   all: readonly Entry[],
   look: Look,
   fields: FieldFinder,
+  itself: Itself = throughParts(tree),
 ): Generator<readonly [box: Entry, found: readonly Found[]]> {
   // Each address is looked up once, however often it's needed.
   const known = new Map<Entry, readonly Found[]>();
@@ -397,19 +427,11 @@ function* lookAt(
   const places = circlesOf(some, (entry) =>
     [entry.parent ?? [], others(entry, "over", "near")].flat(),
   );
-  // A part has everything in it that stands in it, and everything that those repeat.
-  const parts = circlesOf(some, (entry) => {
-    const kids = entry.box.inside ?? [];
-    return [
-      ...kids.flatMap(({ name }) => entryAt(tree, join(entry.path, name)) ?? []),
-      ...others(entry, "same"),
-    ];
-  });
+  const parts = itself(some, (entry) => others(entry, "same"));
   for (const entry of some) {
     const found = foundFrom(entry).map(([point, other]) => {
       const circles = point.as === "same" ? parts : places;
-      const isInCircle = (one: Entry): boolean =>
-        point.as !== "for" && circles.get(entry) === circles.get(one);
+      const isInCircle = (one: Entry): boolean => point.as !== "for" && circles(entry, one);
       const why =
         typeof other === "object" &&
         (whyNot(entry, other, point, isInCircle(other)) ??
@@ -466,13 +488,7 @@ function whyNot(
  * the page can stand at a button in there, and a dialog in there can lie over the page. Where only one of them is to be
  * seen, that says nothing.
  */
-function isInPart(entry: Entry): boolean {
-  let top = entry;
-  while (top.parent) {
-    top = top.parent;
-  }
-  return isForPages(top.box);
-}
+const isInPart = (entry: Entry): boolean => isForPages(topOf(entry).box);
 
 /** The arrows with whole addresses, without those that can't be. */
 function wholeArrows(

@@ -321,17 +321,17 @@ export class Stage {
     }
   }
   private draw(painter: BoardPainter, isZooming: boolean): void {
-    const { surface, field, painting } = this;
+    const { surface, field, others, painting } = this;
     const { words } = this.paint.skin;
     const { camera } = surface;
     if (camera) {
       painting.drawAside(painter, this.seen(isZooming), camera, (beside, pane) => {
-        surface.within(pane, () => markAside(beside, surface, field, words));
+        surface.within(pane, () => markAside(beside, surface, { field, others }, words));
       });
       return;
     }
     painting.draw(painter, this.seen(isZooming), (over) => {
-      this.others.mark(over);
+      others.mark(() => over);
       mark(over, surface, field, words);
     });
   }
@@ -344,10 +344,11 @@ export class Stage {
     );
   }
   private seen(isZooming: boolean): Parameters<Painting["draw"]>[1] {
-    const { view, pane, inPicture, act, goal, ahead, angle } = this.surface;
+    const { view, pane, inPicture, act, goal, ahead, angle, playing } = this.surface;
     const all = act?.held ? [...inPicture, act.held] : inPicture;
     const { share } = angle;
-    return { view, pane, sheets: all, isZooming, goal: (goal ?? ahead)?.zoom, share };
+    const isWalk = playing !== undefined;
+    return { view, pane, sheets: all, isZooming, goal: (goal ?? ahead)?.zoom, share, isWalk };
   }
 
   /** Whoever only pushes the board, or turns it, has nothing to tell the others, and throws no light. */

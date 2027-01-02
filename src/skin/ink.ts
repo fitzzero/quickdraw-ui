@@ -64,6 +64,8 @@ function sideOf({ own = {}, ...shades }: Shades): Side {
     // There's no color for what is wrong. So its thicker edge is as strong as the words.
     field: { ...open, wrong: { fill: ground, edge: ink, ink } },
     toggle: { ...open, pressed: press.pressed },
+    tick: { ...open, pressed: press.pressed },
+    slider: open,
   };
   const paper = { ground, board, shade, ink, hint: names, ring: hand, mark: pale(hand) };
   return {
@@ -73,6 +75,7 @@ function sideOf({ own = {}, ...shades }: Shades): Side {
     placed: { fill: NONE, ...own.placed },
     inOver: { ...drawn, ...own.inOver },
     over: top,
+    ...(own.options !== undefined && { options: own.options }),
   };
 }
 /** The bones in this ink, or another skin. All sizes stay, and whatever a skin says about single boxes and about words that stand out. */

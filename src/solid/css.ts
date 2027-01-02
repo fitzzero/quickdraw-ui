@@ -3,11 +3,11 @@
 // The ring around the focus goes around all of it, whoever draws.
 import { isUsed } from "#bones/tree";
 import type { Css } from "#engine/flesh";
-import { canBePressed, type Cell, isFace, isScroller } from "#engine/page";
+import { canBePressed, type Cell, hasCheck, isFace, isScroller } from "#engine/page";
 import { cssWith, flatKnob, type Knob, type More, saysOf, type Way } from "#flesh/css";
 import { flatOf } from "#flesh/numbers";
 import { seenOf } from "#skin/mix";
-import { type Color, type Settled, SWITCH } from "#skin/skin";
+import type { Color, Settled } from "#skin/skin";
 import { ABOVE, knobOf, LINE } from "#solid/knob";
 import { turnedRule } from "#solid/turned";
 import { css } from "#twin/color";
@@ -84,8 +84,8 @@ const sideIn: More = (way, state) => {
   ];
 };
 
-/** The knob of a switch stands on its track, and goes in while somebody presses. One that nobody can use lies in it. */
-const knobIn: Knob = ({ thick = 0, states }) => {
+/** The knob of a switch or a slider stands on its track, and goes in while somebody presses. One that nobody can use lies in it. */
+const knobIn: Knob = ({ thick = 0, states }, round) => {
   if (!states) {
     return flatKnob;
   }
@@ -96,7 +96,7 @@ const knobIn: Knob = ({ thick = 0, states }) => {
     rises: state === on ? 0 : (state.rises ?? 0),
   });
   const own = { ...states, rest: asKnob(rest), press: press && asKnob(press) };
-  const look = { line: LINE, round: SWITCH.high / 2 - 3, thick, states: own };
+  const look = { line: LINE, round, thick, states: own };
   const way = { look, isRunning: true, isApart: false, hasWords: false, more: sideIn };
   return (state) =>
     state === off
@@ -107,7 +107,11 @@ const knobIn: Knob = ({ thick = 0, states }) => {
 /** What can be pressed as a whole. A list is as many as it has rows. */
 function isThing(cell: Cell): boolean {
   const { kind } = cell.box;
-  const isOne = kind === "button" || kind === "link" || (!isUsed(kind) && canBePressed(cell));
+  const isOne =
+    kind === "button" ||
+    kind === "link" ||
+    (hasCheck(cell) && !cell.sign) ||
+    (!isUsed(kind) && canBePressed(cell));
   return isOne && cell.rows === undefined;
 }
 /**
@@ -116,11 +120,12 @@ function isThing(cell: Cell): boolean {
  */
 const BEHIND = 'content:"";position:absolute;z-index:-1;align-self:auto;border-radius:inherit';
 
+const movesIn = (states: Cell["look"]["states"]): boolean =>
+  [states?.hover, states?.press, states?.off].some((one) => Boolean(one?.rises || one?.leans));
+
 const sideOf: NonNullable<Css["side"]> = (me, cell, { paper, names }) => {
   const { thick = 0, states } = cell.look;
-  const canMove = [states?.hover, states?.press, states?.off].some(
-    (one) => one?.rises || one?.leans,
-  );
+  const canMove = movesIn(states);
   if (!isThing(cell) || (thick === 0 && !canMove)) {
     return "";
   }
@@ -130,22 +135,24 @@ const sideOf: NonNullable<Css["side"]> = (me, cell, { paper, names }) => {
   // The ring around the focus goes around its side as well, whoever draws that. Only a picture and a box that scrolls have
   // no room for it as long as the browser draws them.
   const it = isFace(cell) || isScroller(cell) ? me : `.b${cell.id}`;
+  const focus = `${press}${hasCheck(cell) ? ":has(>.e:focus-visible)" : ":focus-visible"}`;
   const side = [
     `${own}::after{${below}}`,
-    `${it}${press}:focus-visible{contain:layout;outline-color:transparent}`,
+    `${it}${focus}{contain:layout;outline-color:transparent}`,
     // It counts as much as what a press says about the same, and that comes later.
-    `${it}:where(${press}:focus-visible)::after{${below};outline:inherit;outline-color:${css(paper.ring)};outline-offset:inherit}`,
+    `${it}:where(${focus})::after{${below};outline:inherit;outline-color:${css(paper.ring)};outline-offset:inherit}`,
   ];
   // As it comes, it leaves a part of the place that it has at rest. A mouse that rests there would lose it, and it would go
   // back and come again without end. So as long as it isn't at rest, that place belongs to it as well. Its element says how
   // to get back there, counted from the middle of its face. A name would need the same room.
+  const holdsBack = canMove && (!names || cell.named === undefined);
   const hold = `${own}::before{${below};transform:var(--qd-back);transform-origin:50% calc(50% - ${thick / 2}px)}`;
   return [
     // With `contain`, what sticks out of it is only to be seen, so no list gets longer by that. With a `transform` at rest, a
     // browser has nothing to lay out when it comes. And what stands on it doesn't take the way back from it.
     `${own}{contain:layout;transform:translate(0);--qd-back:none}`,
     ...(thick > 0 ? side : []),
-    canMove && (!names || cell.named === undefined) ? hold : "",
+    holdsBack ? hold : "",
   ].join("");
 };
 
@@ -154,7 +161,7 @@ const sideOf: NonNullable<Css["side"]> = (me, cell, { paper, names }) => {
 const made = cssWith(sideIn, knobIn, ["transform"]);
 const LIGHTS = `.qd{${LIGHT}:2px}${lightOn(1.5, "1px")}${lightOn(2.5, ".7px")}`;
 const AT_ONCE =
-  "@media(prefers-reduced-motion:reduce){.qd.qd *{transition-property:background-color,color,--qd-from,--qd-via,--qd-to}}";
+  "@media(prefers-reduced-motion:reduce){.qd.qd *{transition-property:background-color,border-color,color,--qd-from,--qd-via,--qd-to}}";
 /** Nobody presses anything there, and nothing lies lower than what is beside it. And it doesn't glide away while somebody prints. */
 const ON_PAPER = `@media print{.qd *,.qd ::after{${SIDE}:${NONE}!important;transition:none!important}.qd :is(button,a,input,textarea,select,[data-press]){transform:none!important}}`;
 /** Whoever has colors of their own sees no side, and even a ring without a color. So a second one would be too much. */

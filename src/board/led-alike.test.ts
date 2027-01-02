@@ -5,7 +5,6 @@ import { copiesOf } from "#board/copy-of";
 import { canLift, lift } from "#board/lift";
 import { othersIn, pressesOn } from "#board/presses";
 import { Dice } from "#board/robot";
-import { isIn } from "#bones/address";
 import { change } from "#bones/change";
 import { readText, writeText } from "#bones/text";
 import { entries, type Entry, type Tree } from "#bones/tree";
@@ -76,7 +75,7 @@ it("keeps the order of what a press does, also when some of it is in the part no
     Note: text "Ada"
     Off: button
 `;
-  const tree = read(`${page("Home")}${page("Shop")}Cart: screen
+  const tree = read(`${page("Shop")}${page("Home")}Cart: screen
   Go: button
 
 Shop.Off -> Shop.Note: hides it
@@ -93,6 +92,7 @@ Go -> Note: marks it
 Go -> Shop
 `);
   expect([...pressesOn(next, "Shop")]).toEqual([...pressesOn(middle, "Shop")]);
+  expect(othersIn(middle, next).filter(({ was }) => was !== undefined)).toEqual([]);
 });
 
 it("lets every press lead where it led before, on each page of your chats and its copy", () => {
@@ -125,6 +125,9 @@ it("leads to the page for a phone from a page for a phone, and to the one for a 
   expect(othersIn(middle, next).filter(({ was }) => was !== undefined)).toEqual([]);
   // Once this one shows the part, it would lead to the page for a phone. Now it doesn't.
   expect(like(`Home.Bar.Shop -> Shop\n${slip}`)).not.toContain("Home phone.Bar");
+  expect(
+    pathsLike(read(`${pages}\nHome.Bar.Shop -> Shop\n${slip}\n`), "Home phone.Bar"),
+  ).not.toContain("Home.Bar");
   // It only does that where the page for a desk shows the part as well.
   const both = "Home.Bar.Shop -> Shop\nCart phone.Bar.Shop -> Shop phone";
   expect(like(both)).toContain("Cart phone.Bar");
@@ -197,11 +200,7 @@ it("lets every press lead where it led before, in 1000 drawings with pages for a
     const { path } = dice.pick(bars(tree));
     const { middle, next, all } = shown(tree, path);
     expect(othersIn(tree, middle), `${seed}: ${path}`).toEqual([]);
-    const others = othersIn(middle, next).filter(({ path: at, was }) => {
-      // A page for a phone can show the part already. It leads to other pages for a phone once the one for a desk shows it, too.
-      const isGiven = !at.includes(" phone.") || all.some((one) => isIn(at, one.path));
-      return isGiven && was !== undefined;
-    });
+    const others = othersIn(middle, next).filter(({ was }) => was !== undefined);
     expect(others, `${seed}: ${path}`).toEqual([]);
     found += all.length;
     left += bars(next).length - 1;

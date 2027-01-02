@@ -261,6 +261,31 @@ test("it begins with what one looks at on the board, and another look is one pre
   await expect(empty).toBeVisible();
 });
 
+test("of two fields that are the same part, only the one is wrong that one has chosen", async ({
+  page,
+}) => {
+  const text = `Join: screen, 390 x 844
+  Post: same as Mail
+  Post mistake: text "No post gets there", for Post, only in wrong
+  Reply: same as Mail
+  Reply mistake: text "Nobody can answer that", for Reply, only in wrong
+
+Mail: field "you@example.com", takes email
+`;
+  const places = { Join: [0, 0], Mail: [600, 0] } as const;
+  const trying = await Trying.board(page, { text, places });
+  const post = page.getByText("No post gets there");
+  const reply = page.getByText("Nobody can answer that");
+  await trying.board.press(await trying.board.spot("Join.Post: wrong"));
+  await trying.start("Join");
+  await expect(post).toBeVisible();
+  await expect(reply).toBeHidden();
+  await trying.button("What else there is to see").click();
+  await page.getByRole("group", { name: "Reply" }).getByRole("button", { name: "wrong" }).click();
+  await expect(reply).toBeVisible();
+  await expect(post).toBeVisible();
+});
+
 test("when somebody deletes the page, one is back at the board and reads why", async ({ page }) => {
   const trying = await Trying.open(page);
   await trying.draw({ do: "remove", box: "Shop" });
@@ -379,7 +404,13 @@ test("whoever goes back and tries a page again in the same moment still has the 
   const trying = await Trying.board(page);
   await trying.board.press(await trying.board.spot("Shop.Search"));
   await trying.start();
-  // The browser takes its own step back a little later than all of this.
+  // The browser takes our own step back a little later than all of this, and only then is there a new entry to go back from.
+  // Whoever presses its button before that goes back twice, and leaves the page. This one hears of it after the board does.
+  const heard = await page.evaluateHandle(() => ({
+    step: new Promise((then) => {
+      window.addEventListener("popstate", then, { once: true });
+    }),
+  }));
   await page.evaluate(
     async (keys) => {
       for (const key of keys) {
@@ -394,6 +425,10 @@ test("whoever goes back and tries a page again in the same moment still has the 
     },
     ["Escape", "g", "Enter"],
   );
+  await heard.evaluate(async (all) => {
+    await all.step;
+  });
+  expect(await page.evaluate(() => history.state as unknown)).toEqual({ "quickdraw-over": true });
   await expect(page.locator(".over")).toHaveCount(1);
   await trying.isThere();
   await page.goBack();

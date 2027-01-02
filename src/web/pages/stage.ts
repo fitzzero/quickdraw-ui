@@ -4,67 +4,64 @@ import type { Screen } from "#engine/screen";
 import type { Skin } from "#skin/skin";
 import { MADE } from "#twin/made";
 import type { Values } from "#web/pages/address";
-import { type Again, again, only } from "#web/pages/taken";
-import { type Loose, saying, type Visit } from "#web/pages/visit";
+import { LOOK, lookOf, surround } from "#web/pages/look";
+import type { Visit } from "#web/pages/visit";
+import { isPromise, type Looks, pressOriginIn } from "#web/pages/wear";
 import type { PagePlace } from "#web/place";
 import { play, type Playing, type PlayOptions } from "#web/start";
 
+export { isInitialBody, type Looks, looksWith } from "#web/pages/wear";
+
 export type How = Omit<PlayOptions, "skin" | "at">;
 export interface Stage {
-  /** The first page is there. */
   readonly first: Promise<Playing>;
-  /** Where somebody is on this page, if that's the one that they see. */
   readonly place: (visit: Visit | undefined) => PagePlace | undefined;
-  /** Puts on what the pages are about to say themselves, such as a look that comes as a wave. So nobody does it twice. */
   readonly wear: Playing["wear"];
-  /** Whether a page can be shown at all. It throws when that has a mistake, and nobody has seen anything of it by then. */
+  readonly prepare: (pageSkin: unknown, sharedNow: Values) => Skin | Promise<Skin>;
   readonly rehearse: (visit: Visit) => void;
-  /** Shows another page, or the same one where somebody was. Without a place, whoever has just loaded it is where the HTML is. */
   readonly show: (visit: Visit, at: PagePlace | "start" | undefined) => void;
-  /** Something is different on the page that is there. */
   readonly changed: () => void;
   readonly close: () => void;
 }
 
-/** Whatever stands in the element until the first page has come goes. One that a build has written stays. */
-function clear(root: HTMLElement): void {
+function playIn(root: HTMLElement, screen: Turning, how: PlayOptions): Playing {
   for (const one of [...root.childNodes]) {
     if (!(one instanceof Element && one.hasAttribute(MADE))) {
       one.remove();
     }
   }
+  surround(how.skin);
+  const playing = play(root, screen, how);
+  const look = lookNow();
+  if (look && look !== lookOf(how.skin)) {
+    playing.wear(how.skin);
+  }
+  return playing;
 }
-export interface Looks {
-  /** What a page wears. As long as it says the same as before, that's what somebody has put on themselves meanwhile. */
-  readonly of: (visit: Visit) => Skin;
-  readonly put: (skin: Skin) => void;
-}
-/**
- * A page wears its own look, or the usual one. An app can make that anew each time that it's asked. So nobody asks before something
- * that it has taken for it is another one, and that's only ever something that all pages share.
- */
-export function looksWith(usual: Loose["skin"], shared: () => Values): Looks {
-  let asked: readonly [own: unknown, skins: Again<Skin>] | undefined;
-  let [said, worn]: (Skin | undefined)[] = [];
+const lookNow = (): string | null | undefined =>
+  document.querySelector(`[${LOOK}]`)?.getAttribute(LOOK);
+
+export function fromHtml(own: Visit, ahead: () => Visit, changed: () => void): Visit {
+  let written: readonly [Visit, Filled] | undefined;
+  const [seen] = own.look();
+  try {
+    const [its, filled] = lookNow() ? ahead().look() : [];
+    written = its && filled && [its.page === seen.page ? seen : { ...seen }, filled];
+  } catch {}
   return {
-    of: ({ page, now }) => {
-      let own = page.skin ?? usual;
-      if (typeof own === "function") {
-        asked = asked?.[0] === own ? asked : [own, again(own)];
-        const [, skins] = asked;
-        // After a mistake, nothing comes back until something is different. So nobody changes until then.
-        own = saying(() => skins.of(only(shared(), now()))) ?? said;
+    ...own,
+    look: () => written ?? own.look(),
+    begin: () => {
+      if (written) {
+        written = undefined;
+        changed();
       }
-      [said, worn] = [own, own === said ? worn : own];
-      return worn as Skin;
-    },
-    put: (skin) => {
-      worn = skin;
+      own.begin();
     },
   };
 }
+
 type Turning = Screen<{ readonly times: number }>;
-/** For the player, all pages are this one screen. So each change is one picture, as everywhere. `turn` says that something is different. */
 function screenWith(show: () => Filled): readonly [screen: Turning, turn: () => void] {
   let turn = (): void => undefined;
   const screen: Turning = {
@@ -77,98 +74,132 @@ function screenWith(show: () => Filled): readonly [screen: Turning, turn: () => 
   };
   return [screen, () => turn()];
 }
-/** What stands in the browser's tab. */
 function name(now: Visit): void {
   const tab = now.tab();
   if (document.title !== tab) {
     document.title = tab;
   }
 }
+function runReady(ready: Skin | Promise<Skin>, then: (skin: Skin) => void): void {
+  if (isPromise(ready)) {
+    void ready.then(then, reportError);
+  } else {
+    then(ready);
+  }
+}
+function firstPlaying(): readonly [first: Promise<Playing>, begin: (first: Playing) => void] {
+  let begin = (_first: Playing): void => undefined;
+  return [
+    new Promise<Playing>((then) => {
+      begin = then;
+    }),
+    (playing) => begin(playing),
+  ];
+}
+function showOrPlay(
+  playing: Playing | undefined,
+  root: HTMLElement,
+  screen: Turning,
+  how: How,
+  skin: Skin,
+  at: PagePlace | "start" | undefined,
+  begin: (first: Playing) => void,
+): Playing {
+  if (playing) {
+    surround(skin);
+    playing.show(screen, { at: at ?? "start", skin });
+    return playing;
+  }
+  const created = playIn(root, screen, { ...how, skin, at: at === "start" ? undefined : at });
+  begin(created);
+  return created;
+}
+function rehearseVisit(looks: Looks, next: Visit): void {
+  const [now] = next.look();
+  now.tab();
+  looks.of(now);
+}
+function changedIn(turn: () => void, active: () => Visit | undefined): void {
+  turn();
+  if (document.hidden) {
+    queueMicrotask(() => {
+      const current = active();
+      if (current) {
+        name(current.look()[0]);
+      }
+    });
+  }
+}
 
 export function stageIn(root: HTMLElement, looks: Looks, how: How): Stage {
   let playing: Playing | undefined;
-  let begin: (first: Playing) => void;
-  const first = new Promise<Playing>((then) => {
-    begin = then;
-  });
-  let visit: Visit;
-  /** Whose page one sees: that of the address, or the one in its place. */
-  let seen: Visit | undefined;
+  const [first, begin] = firstPlaying();
+  const origin = pressOriginIn(root);
+  let pendingFrom: ReturnType<typeof origin.take>;
+  let [hasFrom, wearTurn] = [false, 0];
+  let [visit, seen]: (Visit | undefined)[] = [];
   let last: Filled | undefined;
   let worn: Skin | undefined;
-  /** Where somebody was on a page when another one came in its place. */
   const places = new WeakMap<Visit, PagePlace | undefined>();
-  const [screen, turn] = screenWith(() => {
-    const [now, filled] = visit.look();
-    const isSeen = now === seen;
-    if (isSeen) {
-      last = filled;
-      name(now);
-    }
-    if (!isSeen || looks.of(now) !== worn) {
-      // The player is in the middle of its work. Another page, or another look, comes right after that.
-      queueMicrotask(settle);
-    }
-    return last ?? filled;
-  });
-  /** Shows whose turn it is by now. */
+  const wearSkin = (skin: Skin, as?: Parameters<Playing["wear"]>[1]): void => {
+    worn = skin;
+    surround(skin);
+    playing?.wear(skin, as);
+  };
   const put = (at?: PagePlace | "start"): void => {
     const own = visit;
+    if (!own) {
+      return;
+    }
     if (playing) {
-      // What an app knows already is there with the first picture. For what a build has written, that comes later.
       own.begin();
     }
     if (visit !== own) {
-      // That has led somebody elsewhere, and they are there by now.
       return;
     }
     const [now] = own.look();
     [seen, last, worn] = [now, undefined, looks.of(now)];
     name(now);
-    if (playing) {
-      playing.show(screen, { at: at ?? "start", skin: worn });
-    } else {
-      clear(root);
-      const place = at === "start" ? undefined : at;
-      playing = play(root, screen, { ...how, skin: worn, at: place });
-      begin(playing);
-    }
+    playing = showOrPlay(playing, root, screen, how, worn, at, begin);
   };
-  /** What is true by now has led to another page in the place of the one that is there, or to another look. */
   const settle = (): void => {
-    const [now] = visit.look();
-    if (seen && now !== seen) {
-      places.set(seen, playing?.place());
-      put(places.get(now));
-    } else if (looks.of(now) !== worn) {
-      worn = looks.of(now);
-      playing?.wear(worn);
-    }
+    const [now] = (visit as Visit).look();
+    const [from, myTurn] = [pendingFrom, (wearTurn += 1)];
+    [pendingFrom, hasFrom] = [undefined, false];
+    const prev = seen && now !== seen ? seen : undefined;
+    runReady(looks.resolve(now), (skin) => {
+      if (myTurn === wearTurn) {
+        if (prev) {
+          places.set(prev, playing?.place());
+          put(places.get(now));
+        } else if (skin !== worn) {
+          wearSkin(skin, { from });
+        }
+      }
+    });
   };
+  const [screen, turn] = screenWith(() => {
+    const [now, filled] = (visit as Visit).look();
+    if (now === seen) {
+      last = filled;
+      name(now);
+    }
+    if (now !== seen || looks.resolve(now) !== worn) {
+      if (!hasFrom) {
+        [pendingFrom, hasFrom] = [origin.take(), true];
+      }
+      queueMicrotask(settle);
+    }
+    return last ?? filled;
+  });
   return {
     first,
     place: (one) => (one === visit ? playing?.place() : undefined),
-    wear: (skin, as) => {
-      looks.put(skin);
-      worn = skin;
-      playing?.wear(skin, as);
-    },
-    rehearse: (next) => {
-      const [now] = next.look();
-      now.tab();
-      looks.of(now);
-    },
-    show: (next, at) => {
-      visit = next;
-      put(at);
-    },
-    changed: () => {
-      turn();
-      if (document.hidden) {
-        // The browser draws no pictures of a tab that nobody sees. But they read what stands on it.
-        queueMicrotask(() => name(visit.look()[0]));
-      }
-    },
-    close: () => playing?.close(),
+    wear: (skin, as) => (wearTurn++, looks.put(skin), wearSkin(skin, as)),
+    prepare: (pageSkin, sharedNow) => looks.warm(pageSkin, sharedNow),
+    rehearse: (next) => rehearseVisit(looks, next),
+    show: (next, at) => ((wearTurn++, (visit = next)), put(at)),
+    changed: () => changedIn(turn, () => visit),
+    close: () => (wearTurn++, origin.close(), playing?.close()),
   };
 }

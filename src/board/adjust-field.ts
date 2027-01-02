@@ -4,7 +4,7 @@ import type { Change } from "#bones/act";
 import { entryAt, join, whole } from "#bones/address";
 import { besideAt } from "#bones/beside-field";
 import { canHaveLabel, canTake } from "#bones/fields";
-import { isSecret, type Takes } from "#bones/takes";
+import { hasOneLine, type Takes } from "#bones/takes";
 import { type Box, isMistake, mostOf, WRONG } from "#bones/tree";
 import { Draft } from "#board/draft";
 import { freeName } from "#board/fit";
@@ -45,12 +45,12 @@ export function aboutField({ tree, page }: Laid, path: string): AboutField | und
 
 export const forField = (laid: Laid, path: string, want: WantForField): readonly Change[] =>
   want.do === "takes" ? taking(laid, path, want.to) : textFor(laid, path, want.as);
-/** Somebody types this into it from now on, or anything. A password has one line, whatever stood there before. */
+/** Somebody types this into it from now on, or anything. A password or a day has one line, whatever stood there before. */
 function taking({ tree }: Laid, path: string, takes: Takes | undefined): readonly Change[] {
   const box = entryAt(tree, path)?.box;
   const draft = new Draft();
   if (box && canTake(box) && box.takes !== takes) {
-    const isLong = isSecret(takes) && box.lines !== undefined && mostOf(box.lines) > 1;
+    const isLong = hasOneLine(takes) && box.lines !== undefined && mostOf(box.lines) > 1;
     const gone = [...(takes ? [] : ["takes" as const]), ...(isLong ? ["lines" as const] : [])];
     draft.set(path, takes ? { takes } : {}, gone);
   }
