@@ -1,0 +1,1 @@
+- **A repeated menu or dialog on a back end keeps its place in the lab.** When a drawing without a screen had a box at the top that repeated something on top of another box, such as `Copy: same as Popup, below Api.Other`, the lab and `statesAsText` dropped its `below` place and put it at the top. Now it stands where the drawing puts it.

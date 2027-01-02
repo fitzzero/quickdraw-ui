@@ -57,12 +57,15 @@ function madeOf(tree: Tree, path: string | undefined): Alone {
   return { tree: { ...tree, boxes: [...tree.boxes, page] }, name, path };
 }
 /** All boxes at the top of a drawing on one page. */
-function wholeOf({ boxes }: Tree): Alone {
+function wholeOf(tree: Tree): Alone {
+  const { boxes } = tree;
   const name = freeName("All of it", boxes);
   const to = (address: string): string => join(name, address);
   const inside = boxes.map((one): Box => {
     const { near, rest: _rest, ...box } = mapBox(one, to);
-    return box.over === undefined ? { at: "top", ...box } : { ...box, ...(near && { near }) };
+    return whole(tree, one).over === undefined
+      ? { at: "top", ...box }
+      : { ...box, ...(near && { near }) };
   });
   const page: Box = { name, kind: "screen", scrolls: true, row: true, inside };
   return { tree: { boxes: [page], arrows: [] }, name, path: name };

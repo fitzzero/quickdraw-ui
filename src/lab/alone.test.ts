@@ -2,12 +2,13 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { anyTree } from "#board/drawings";
 import { MEANS } from "#board/fixture";
-import { layPage } from "#board/lay";
+import { layPage, numberOf, rectOf } from "#board/lay";
 import { Dice } from "#board/robot";
 import type { Asked } from "#lab/address";
 import { aloneFor, looksFor, pageSize } from "#lab/alone";
 import { filledFor } from "#lab/filled";
 import { appOf, type Piece } from "#lab/pieces";
+import { statesAsText } from "#lab/text";
 import { entryAt, nameIn } from "#bones/address";
 import { needs } from "#bones/needs";
 import { resolve } from "#bones/resolve";
@@ -134,6 +135,70 @@ Login
     for (const look of looks) {
       expect(() => filledFor(alone, look, { fields: "filled" })).not.toThrow();
     }
+  }
+});
+it("keeps near and inherited at on top-level boxes inheriting over through same", () => {
+  const back = read(`Api: service, 400 x 400
+  More: button "More"
+  Other: button "Other"
+Popup: over Api, below Api.More
+  Leave: button "Leave"
+Copy: same as Popup, below Api.Other
+Chain: same as Copy, right of Api.Other
+Dialog: over Api, middle
+  Close: button "Close"
+Second: same as Dialog
+Plain
+  Info: text "Info"
+Beside: same as Plain, right of Api
+`);
+  const app = appOf({ back });
+  const piece = app.called("back") as Piece;
+  for (const device of DEVICES) {
+    const alone = aloneFor(piece, device);
+    const at = (name: string): string => `${alone.name}.${name}`;
+    const copy = entryAt(alone.tree, at("Copy"))?.box;
+    const chain = entryAt(alone.tree, at("Chain"))?.box;
+    const second = entryAt(alone.tree, at("Second"))?.box;
+    const beside = entryAt(alone.tree, at("Beside"))?.box;
+    expect(copy?.near).toEqual([{ side: "below", to: at("Api.Other") }]);
+    expect(copy?.at).toBeUndefined();
+    expect(chain?.near).toEqual([{ side: "right of", to: at("Api.Other") }]);
+    expect(chain?.at).toBeUndefined();
+    expect(second?.at).toBeUndefined();
+    expect(beside?.near).toBeUndefined();
+    expect(beside?.at).toBe("top");
+
+    const rectFor = (open: string, box: string) => {
+      const laid = layPage(alone.tree, alone.name, { ...MEANS, over: at(open) });
+      const idx = numberOf(laid.page, at(box));
+      expect(idx).toBeDefined();
+      return rectOf(laid.part, idx as number);
+    };
+    const other = rectFor("Copy", "Api.Other");
+    const copyRect = rectFor("Copy", "Copy");
+    const popupRect = rectFor("Popup", "Popup");
+    expect(copyRect.y).toBeGreaterThanOrEqual(other.y + other.high);
+    expect(copyRect.y).toBeGreaterThan(popupRect.y);
+
+    const dialogRect = rectFor("Dialog", "Dialog");
+    const secondRect = rectFor("Second", "Second");
+    expect(dialogRect.y).toBeGreaterThan(100);
+    expect(secondRect.y).toBe(dialogRect.y);
+  }
+
+  const states = statesAsText({ back }, "back");
+  const stateBy = (says: string): string => {
+    const found = states.find((one) => one.says === says);
+    expect(found, says).toBeDefined();
+    return (found as { readonly text: string }).text;
+  };
+  expect(stateBy("Copy")).toContain("\n  Copy: over Api, below Other\n");
+  expect(stateBy("Chain")).toContain("\n  Chain: over Api, right of Other\n");
+  expect(stateBy("Second")).toContain("\n  Second: over Api, middle\n");
+  expect(stateBy("Copy")).toContain("\n  Beside: top\n");
+  for (const { says, text } of states) {
+    expect(readText(text).wrong, says).toEqual([]);
   }
 });
 it("handles random backend-only drawings without throwing", () => {
