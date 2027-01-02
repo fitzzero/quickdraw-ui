@@ -60,6 +60,8 @@ const mouse = {
     "Lab phone.One look": { pad: [0, 14] },
     "Lab phone.One look.This look": { ink: names },
     "Lab.Main.Ways": { pad: [2, 24], gap: 16 },
+    "Lab.Main.Asks for": { ink: names, words: { size: 13, line: 18 }, pad: [4, 24] },
+    "Lab phone.Asks for": { ink: names, words: { size: 13, line: 18 }, pad: [4, 14] },
     "Lab.Main.Ways.Way": { gap: 3 },
     About: { ink: names, ...about, pad: [0, 2] },
     "Lab.Main.Ways.Way.Choices": { pad: 2, gap: 0, round: 9, fill: board },

@@ -76,9 +76,13 @@ Mail: field, takes email
 `);
   expect(looksIn(tree, "Join")).toEqual({ "": "", wrong: "No post gets there" });
   const texts = statesAsText({ app: tree }, "Join");
-  expect(texts.map(({ says }) => says)).toEqual(["as usual", "wrong"]);
+  expect(texts.map(({ says }) => says)).toEqual(["asks for", "as usual", "wrong"]);
   const line = '  Post mistake: text "No post gets there", for Join.Post';
-  expect(texts.map(({ text }) => text.split("\n").includes(line))).toEqual([false, true]);
+  expect(
+    texts
+      .filter(({ says }) => says !== "asks for")
+      .map(({ text }) => text.split("\n").includes(line)),
+  ).toEqual([false, true]);
 });
 
 it("has it on both pages when one of them shows a field of the other one", () => {

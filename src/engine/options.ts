@@ -300,6 +300,7 @@ export function isOptionsPartGiven(pagePart: Part, cell: Cell, fallbackGiven: un
 
 export interface ListOptionRow {
   readonly says: string;
+  readonly called?: string | undefined;
   readonly on: boolean;
   readonly onPress: Press;
 }
@@ -316,6 +317,7 @@ export function listRowsOf(part: Part, choiceCell: Cell, given: unknown): Each<L
     shared: `${isDead}:${markKey}`,
     row: (item: OptionNow) => ({
       says: item.says,
+      ...(item.called !== undefined && { called: item.called }),
       on: marked !== undefined && item.id === marked.id,
       onPress: isDead
         ? null

@@ -7,6 +7,7 @@ import type { App, Piece } from "#lab/pieces";
 
 export type { Look } from "#lab/looks";
 import { around, entryAt, join, nameIn, whole } from "#bones/address";
+import { inputsOf } from "#bones/inputs";
 import type { Box, Facts, Tree } from "#bones/tree";
 
 export type Device = Asked["device"];
@@ -31,6 +32,7 @@ export function aloneFor({ tree, path: own, phone }: Piece, device: Device): Alo
   before.set(path ?? "", found);
   return found;
 }
+export const asksIn = ({ tree, name }: Alone): string => inputsOf(tree, name);
 /** Whether the box at this address in it is a part itself. */
 export function isOtherPart(app: App, piece: Piece, path: string): boolean {
   const part = app.partAt(piece.file, path);

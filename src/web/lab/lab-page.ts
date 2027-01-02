@@ -1,7 +1,7 @@
 // The lab as a page. What it shows follows from the address. Its list and its switches are a drawing like any other, and the
 // browser draws that one: whatever lies over the looks, such as the list on a phone, has to be HTML as they are.
 import { addressOf, type Asked, askedBy } from "#lab/address";
-import { aloneFor, looksFor } from "#lab/alone";
+import { aloneFor, asksIn, looksFor } from "#lab/alone";
 import { type Look, wordsOf } from "#lab/looks";
 import { type App, appOf, isForPhone, type Piece } from "#lab/pieces";
 import { Around } from "#web/lab/around";
@@ -22,6 +22,7 @@ export class LabPage {
   private readonly around: Around;
   private readonly shown = new Shown();
   private readonly known = new Map<string, readonly Look[]>();
+  private readonly asks = new Map<string, string>();
   private readonly watcher = new ResizeObserver(() => this.fit());
   private isPhone: boolean;
   private asked: Asked;
@@ -93,11 +94,23 @@ export class LabPage {
     known.set(key, looks);
     return looks;
   }
+  private asksOf(piece: Piece): string {
+    const { asks, asked } = this;
+    const key = `${piece.key} on a ${asked.device}`;
+    const known = asks.get(key);
+    if (known !== undefined) {
+      return known;
+    }
+    const text = asksIn(aloneFor(piece, asked.device));
+    asks.set(key, text);
+    return text;
+  }
   private get now(): Now {
     const { app, asked, piece, words, open, options } = this;
     return {
       ...{ app, asked, piece, words, open, home: options.home },
       look: piece && this.looksOf(piece).find((one) => wordsOf(one) === asked.look),
+      asks: piece ? this.asksOf(piece) : "",
       looksOf: (one) => this.looksOf(one),
       skins: Object.keys(options.skins ?? {}),
     };

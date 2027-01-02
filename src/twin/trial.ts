@@ -1,23 +1,35 @@
 // A drawing that somebody tries, although no code is behind it: on which page they are, what is open there, what they have
 // typed and turned, and what a press does. None of that is in the drawing, and nothing here changes one. It knows no
 // browser, so every player can use it.
-import { entriesIn, entryAt, find, insideOf, isIn, join, whole } from "#bones/address";
+import { entriesIn, entryAt, find, insideOf, isIn, join, whole, writtenAt } from "#bones/address";
 import { statesBeside } from "#bones/beside-field";
 import type { Needed } from "#bones/needs";
-import { type Box, type Entry, isSame, statesOf, statesWith, type Tree } from "#bones/tree";
+import {
+  type Box,
+  type Entry,
+  examplesOf,
+  isSame,
+  statesIn,
+  statesOf,
+  statesWith,
+  type Tree,
+} from "#bones/tree";
 import type { Drawing } from "#draw/check";
 import type { Filled } from "#draw/fill";
 import {
   type Choice,
+  choiceOptionsFor,
   choices,
   filledOf,
   isInState,
+  isStarChoice,
   keptAt,
   numberAt,
-  optionsFor,
+  optionId,
   type Picked,
   sample,
   saysOf,
+  starOptions,
   takesSeveral,
   type Values,
 } from "#twin/sample";
@@ -75,7 +87,7 @@ export class Trial {
   private states = new Map<string, string | undefined>();
   /** What stands in the fields, what is chosen, and how switches are turned. The keys are those that `sample` gives. */
   private typed = new Map<string, string>();
-  private chosen = new Map<string, number | string | readonly string[] | null>();
+  private chosen = new Map<string, number | string | readonly (string | number)[] | null>();
   private turned = new Map<string, boolean>();
   /** Boxes with more in them than there is room for, although nobody has drawn them as something that scrolls. */
   private long: ReadonlySet<string> = new Set();
@@ -159,8 +171,9 @@ export class Trial {
   private give(one: Needed, at: string): Values {
     const { own, entry, box, group } = one;
     const press = (): void => this.press(one, at);
-    const choose = (next: number | string | readonly string[]): void => {
+    const choose = (next: number | string | readonly (string | number)[]): void => {
       this.chosen.set(at, next);
+      this.revealOptionState(one, next);
       press();
       this.how.onChange();
     };
@@ -169,6 +182,7 @@ export class Trial {
       ...(box.kind === "slider" && { value: numberAt(at) }),
       ...filled,
       ...(own.includes("says") && { says: saysOf(one) }),
+      ...this.cardOnFor(box, at),
     };
     if (own.includes("onPress")) {
       values["onPress"] = press;
@@ -208,31 +222,78 @@ export class Trial {
     }
     return values;
   }
+  private cardOnFor(box: Box, at: string): Values {
+    if (box.kind !== "button" || !box.many || !box.on) {
+      return {};
+    }
+    const match = /^(.*)\/(\d+)$/.exec(at);
+    if (!match) {
+      return {};
+    }
+    const chosen = this.chosen.get(match[1] ?? "");
+    const rowIndex = Number(match[2]);
+    return { on: typeof chosen === "number" ? chosen === rowIndex : rowIndex === 0 };
+  }
   /** What there is to choose from, and what somebody has chosen. */
   private chosenIn({ box }: Needed, at: string, first: unknown): Values {
     const stored = this.chosen.get(at);
     if (box.kind === "slider") {
       return typeof stored === "number" ? { value: stored } : {};
     }
-    const options = optionsFor(box);
-    const value = box.several
-      ? Array.isArray(stored)
-        ? stored
-        : Array.isArray(first)
-          ? first
-          : []
-      : stored !== undefined && !Array.isArray(stored)
-        ? stored
-        : typeof first === "string" && first !== ""
-          ? first
-          : null;
-    return { value, options };
+    if (isStarChoice(box)) {
+      const value = starValueOf(box, stored, first);
+      const count = typeof value === "number" ? value : 0;
+      return { value, options: starOptions(examplesOf(box).length, count) };
+    }
+    return { value: choiceValueOf(box, stored, first), options: choiceOptionsFor(box) };
+  }
+  /** Reveals a sibling `.onlyIn("<option>")` box when a choice picks an option matching one of its container's states. */
+  private revealOptionState(
+    one: Needed,
+    next: number | string | readonly (string | number)[],
+  ): void {
+    if (one.box.kind !== "choice") {
+      return;
+    }
+    const options = choiceOptionsFor(one.box);
+    const normalize = (label: string): string =>
+      label
+        .trim()
+        .replace(/(?:\s|:|\.{3}|…)+$/u, "")
+        .toLowerCase();
+    const labelOf = (opt: (typeof options)[number]): string =>
+      typeof opt === "object" ? opt.says : String(opt);
+    const pickedIds = Array.isArray(next) ? next : [next];
+    for (let parent = one.entry.parent; parent; parent = parent.parent) {
+      const kids = insideOf(this.drawn, parent.box).map((kid) => whole(this.drawn, kid));
+      const knownStates = statesIn(kids);
+      if (knownStates.length === 0) {
+        continue;
+      }
+      const matchFor = (label: string): string | undefined => {
+        const wanted = normalize(label);
+        return knownStates.find((state) => state.toLowerCase() === wanted);
+      };
+      if (!options.some((opt) => matchFor(labelOf(opt)) !== undefined)) {
+        continue;
+      }
+      const kept = writtenAt(this.drawn, parent.path);
+      const matched = pickedIds
+        .map((id) => options.find((opt) => optionId(opt) === id))
+        .map((opt) => (opt === undefined ? undefined : matchFor(labelOf(opt))))
+        .find((state) => state !== undefined);
+      this.states.set(kept, matched);
+      return;
+    }
   }
 
   // --- what a press does
 
   private press(one: Needed, at: string): void {
     const steps = this.stepsOf(one, at);
+    if (steps.length === 0 && this.pressRecipe(one, at)) {
+      return;
+    }
     const says = steps.flatMap((step) => (step.does === "say" ? [step.says] : []));
     if (says.length > 0) {
       this.how.onSay(says.join("\n"));
@@ -244,6 +305,44 @@ export class Trial {
     if (step) {
       this.take(step);
     }
+  }
+  /** Handles interactive form recipes without arrows: single-card selection (`button.many.on`) and `−`/`+` number steppers. */
+  private pressRecipe(one: Needed, at: string): boolean {
+    const { box } = one;
+    if (box.kind !== "button") {
+      return false;
+    }
+    if (box.many && box.on) {
+      const match = /^(.*)\/(\d+)$/.exec(at);
+      if (match) {
+        this.chosen.set(match[1] ?? "", Number(match[2]));
+        this.how.onChange();
+        return true;
+      }
+    }
+    return this.stepNumberField(one, at);
+  }
+  private stepNumberField({ box, entry }: Needed, at: string): boolean {
+    if (box.words !== "−" && box.words !== "-" && box.words !== "+") {
+      return false;
+    }
+    const parent = entry.parent;
+    if (!parent || whole(this.drawn, parent.box).row !== true) {
+      return false;
+    }
+    const target = insideOf(this.drawn, parent.box).find((kid) => {
+      const own = whole(this.drawn, kid);
+      return own.kind === "field" && own.takes === "number" && !own.disabled;
+    });
+    if (!target) {
+      return false;
+    }
+    const prefix = at.slice(0, at.length - entry.path.length);
+    const fieldAt = prefix + join(parent.path, target.name);
+    const current = numberIn(this.typed.get(fieldAt), whole(this.drawn, target).words);
+    this.typed.set(fieldAt, String(current + (box.words === "+" ? 1 : -1)));
+    this.how.onChange();
+    return true;
   }
   private lacksArrow({ box, entry }: Needed): boolean {
     const isPressed = box.kind === "button" || box.kind === "link";
@@ -384,6 +483,26 @@ export class Trial {
         ? tree
         : { ...tree, boxes: tree.boxes.map((box) => scrolling(box, box.name, long)) };
   }
+}
+function starValueOf(box: Box, stored: unknown, first: unknown): unknown {
+  if (box.several) {
+    return Array.isArray(stored) ? stored : Array.isArray(first) ? first : [];
+  }
+  return typeof stored === "number" ? stored : typeof first === "number" ? first : null;
+}
+function choiceValueOf(box: Box, stored: unknown, first: unknown): unknown {
+  if (box.several) {
+    return Array.isArray(stored) ? stored : Array.isArray(first) ? first : [];
+  }
+  if (stored !== undefined && !Array.isArray(stored)) {
+    return stored;
+  }
+  return typeof first === "number" || (typeof first === "string" && first !== "") ? first : null;
+}
+function numberIn(typed: string | undefined, fallback: string | undefined): number {
+  const source = typed !== undefined && typed.trim() !== "" ? typed : fallback;
+  const parsed = source !== undefined && source.trim() !== "" ? Number(source) : 0;
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 /** The boxes around this one that nobody presses, because they only hold some others together. */
 function holdersOf({ parent }: Entry): readonly Entry[] {

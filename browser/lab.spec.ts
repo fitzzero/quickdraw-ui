@@ -436,3 +436,49 @@ test("in a subfolder, the chats and the garden still load their faces and logo",
   await page.goto("/experimental/lab/garden/index.html");
   await expect(page.locator('[data-picture="there"]')).toHaveCount(1);
 });
+
+test("Every input shows its summary above the shelf and runs its recipes in Try", async ({
+  page,
+}) => {
+  await open(page, "#every-input/Every+input");
+  await expect(title(page)).toHaveText("Every input");
+  // Summary of active inputs stands above the shelf.
+  await expect(page.getByText(/E-mail address: email, can be wrong/)).toBeVisible();
+  await expect(page.getByText(/Shirt size: one out of a list, can be wrong/)).toBeVisible();
+  await expect(looks(page)).toContainText(["as usual", "wrong"]);
+
+  // Open Try and exercise the interactive recipes.
+  await link(page, "as usual").click();
+  await isAt(page, "#every-input/Every+input?state=usual");
+  await expect(canvas(page)).toBeVisible();
+  const alone = page.locator(".alone");
+
+  // Stars: accessible names ("1 star".."5 stars") and live selection.
+  const threeStars = alone.getByRole("radio", { name: "3 stars" });
+  await threeStars.click();
+  await expect(threeStars).toBeChecked();
+
+  // Number with − and +: steps the sibling takes("number") field.
+  const guests = alone.getByRole("textbox", { name: "Guests" });
+  await alone.getByRole("button", { name: "One more" }).click();
+  await expect(guests).toHaveValue("3");
+  await alone.getByRole("button", { name: "One less" }).click();
+  await expect(guests).toHaveValue("2");
+
+  // "Other: …": reveals the sibling "Where?" field when "Other" is chosen and hides it again otherwise.
+  const otherField = alone.getByRole("textbox", { name: "Where?" });
+  await expect(otherField).toBeHidden();
+  await alone.getByRole("radio", { name: "Other" }).click();
+  await expect(otherField).toBeVisible();
+  await alone.getByRole("radio", { name: "A friend" }).click();
+  await expect(otherField).toBeHidden();
+
+  // Cards to choose from: first card starts pressed, pressing another moves selection there.
+  const berthCards = alone.getByRole("button", { name: /Inner harbour/ });
+  expect(await berthCards.count()).toBeGreaterThanOrEqual(3);
+  await expect(berthCards.nth(0)).toHaveAttribute("aria-pressed", "true");
+  await expect(berthCards.nth(1)).not.toHaveAttribute("aria-pressed", "true");
+  await berthCards.nth(1).click();
+  await expect(berthCards.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(berthCards.nth(0)).not.toHaveAttribute("aria-pressed", "true");
+});

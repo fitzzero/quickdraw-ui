@@ -579,3 +579,84 @@ it("begins with words in its fields and a picture where one is, if somebody want
   home().Name.onType("");
   expect(home().Name["value"]).toBe("");
 });
+
+it("runs interactive form recipes in Try: stars, -/+ stepper, Other reveal, and card selection", () => {
+  const { tree } = readText(`Form: screen
+  Stars: choice "★", "★", "★", "☆", "☆", row
+  Guests: row
+    Less: button "−"
+    Count: field "2", takes number, rest
+    More: button "+"
+  Heard
+    Source: choice "A friend", "A harbour", "Other: …", column
+    Where: field "Where?", only in other
+  Cards: row
+    Card: button, on, many
+      Name: text "Berth", example
+`);
+  const [onChange, onSay] = [vi.fn(), vi.fn()];
+  const trial = new Trial({ tree, page: "Form", onChange, onSay });
+  const values = (): Values => trial.filled().values as Values;
+
+  // Stars start empty when not filled, and picking a star fills up to that count with accessible names.
+  const stars = () =>
+    values()["Stars"] as {
+      readonly value: number | null;
+      readonly options: readonly {
+        readonly id: number;
+        readonly says: string;
+        readonly called: string;
+      }[];
+      readonly onChoose: (id: number) => void;
+    };
+  expect(stars().value).toBeNull();
+  expect(stars().options.map((one) => [one.says, one.called])).toEqual([
+    ["☆", "1 star"],
+    ["☆", "2 stars"],
+    ["☆", "3 stars"],
+    ["☆", "4 stars"],
+    ["☆", "5 stars"],
+  ]);
+  stars().onChoose(3);
+  expect(stars().value).toBe(3);
+  expect(stars().options.map((one) => one.says)).toEqual(["★", "★", "★", "☆", "☆"]);
+
+  // -/+ buttons step the sibling takes("number") field without saying "has no arrow yet".
+  (values()["More"] as { readonly onPress: () => void }).onPress();
+  expect((values()["Count"] as Values)["value"]).toBe("3");
+  (values()["Less"] as { readonly onPress: () => void }).onPress();
+  (values()["Less"] as { readonly onPress: () => void }).onPress();
+  expect((values()["Count"] as Values)["value"]).toBe("1");
+
+  // Choosing "Other: …" reveals the sibling field only in "other", and choosing another option hides it again.
+  expect((values()["Heard"] as Values)["is"]).toEqual([]);
+  (values()["Source"] as { readonly onChoose: (id: string) => void }).onChoose("Other: …");
+  expect((values()["Heard"] as Values)["is"]).toEqual(["other"]);
+  (values()["Source"] as { readonly onChoose: (id: string) => void }).onChoose("A friend");
+  expect((values()["Heard"] as Values)["is"]).toEqual([]);
+
+  // button.many.on cards default to row 0 selected, and pressing another card moves selection there.
+  const cards = () =>
+    values()["Card"] as {
+      readonly row: (item: number) => { readonly on: boolean; readonly onPress: () => void };
+    };
+  expect([0, 1, 2].map((k) => cards().row(k).on)).toEqual([true, false, false]);
+  cards().row(2).onPress();
+  expect([0, 1, 2].map((k) => cards().row(k).on)).toEqual([false, false, true]);
+  expect(onSay).not.toHaveBeenCalled();
+
+  // Filled mode starts stars at the drawing's initial ★ count (3).
+  const filledTrial = new Trial({
+    tree,
+    page: "Form",
+    isFilled: true,
+    onChange: vi.fn(),
+    onSay: vi.fn(),
+  });
+  const filledStars = (filledTrial.filled().values as Values)["Stars"] as {
+    readonly value: number;
+    readonly options: readonly { readonly says: string }[];
+  };
+  expect(filledStars.value).toBe(3);
+  expect(filledStars.options.map((one) => one.says)).toEqual(["★", "★", "★", "☆", "☆"]);
+});

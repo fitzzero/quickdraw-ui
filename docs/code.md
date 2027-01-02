@@ -144,6 +144,8 @@ const pierOf = (now: Now, set: Setter<Now>): Filled =>
 
 ## Fields
 
+For every form input on one page—the full input table, saving with `quickdraw-core`, and ten recipes—see [Forms](forms.md).
+
 - **`onEnter` can stay away.** With it, Enter does that. In a field [with many lines](drawing.md#fields-with-many-lines), Shift+Enter begins a new line then, and without it, Enter does.
 - **With `onEscape`, that key is for the field,** and doesn't close the dialog around it.
 - **`onLeave` comes when somebody has gone elsewhere,** once their press is over. When that press takes the field away, as "Save" does, it stays quiet, also when "Save" has to wait for the server. A menu that opens from the field, a dialog above it and another window only borrow the focus. And with a finger, nobody leaves a field by pressing a button.
@@ -266,7 +268,7 @@ const Shirt = (size: Size | null, set: Setter<{ size: Size | null }>) => ({
 });
 ```
 
-- **An option has an `id`, which your app knows, and in `says` what one reads.** A text or a number is both at once: `options: ["S", "M", "L"]`. One reads plain words there and nothing else, because the list belongs to the browser.
+- **An option has an `id`, which your app knows, and in `says` what one reads.** A text or a number is both at once: `options: ["S", "M", "L"]`. When `says` is only a sign such as `"★"`, add `called: "3 stars"` so screen readers hear a name instead of the sign. One reads plain words there and nothing else, because the list belongs to the browser.
 - **`onChoose` gets the `id` of the one that somebody has chosen.** With the arrow keys, that can be several right after each other. So an app that asks a server each time waits a moment first. Whoever takes the same one again has chosen nothing, and code doesn't hear of it.
 - **Nobody goes back to nothing,** once something is chosen. Where they should, give them an option for it: `{ id: "none", says: "No shirt" }`.
 - **Give the same array again as long as nothing in it is different,** and another one when something is. Then a change costs no more than with fields, however many choices there are. And a list that somebody has open stays open while its options change.
@@ -575,7 +577,7 @@ play(element, chats, { skin: bones, checks: watch(console.warn) });
 The page then says what is wrong with it, and what to do. Each thing comes once, with the name of its box:
 
 - **Why it stays blank:** a number where text belongs, a value that code forgets or a server leaves out, an array without `each`, an element without a height, or a second page in the same document.
-- **Why nobody can use something:** a field without `onType`, a choice without `options`, a slider that goes from 100 to 0, a button without words or one of which somebody only hears "Button 2", a menu that nobody can close, or a `wrong` for which the drawing has no text.
+- **Why nobody can use something:** a field without `onType`, a choice without `options`, a slider that goes from 100 to 0, a button or input without a label or spoken name (including symbol-only choice options without `called`), a menu that nobody can close, or a `wrong` (`"…"` or `true`) with no visible mistake text on the page.
 - **What costs too much, or looks wrong:** rows that run for nothing, a picture that one doesn't see, a style sheet that reaches in, or a box that covers a [chart](charts.md) or a [scene](scenes.md) behind the page.
 - **Which numbers are none:** a lane of a chart or a thing in a scene with `NaN`, or a lane that goes below 0.
 

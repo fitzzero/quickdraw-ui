@@ -3,7 +3,7 @@
 // page loads this.
 import type { Needed, Own } from "#bones/needs";
 import { type Box, isMistake, isOpenChoice, isSearchChoice, isUsed, type Picks } from "#bones/tree";
-import { handsOf, isMarked, isObject, type Part, placeIn } from "#engine/given";
+import { givenTo, handsOf, isMarked, isObject, isWrong, type Part, placeIn } from "#engine/given";
 import { BRINGS, bringsIn, choiceKit, sliderKit, tableKit } from "#engine/kits";
 import { isLinked } from "#engine/linked";
 import type { OwnWords } from "#engine/marks";
@@ -46,13 +46,13 @@ const WITHOUT: Readonly<Partial<Record<Own, string>>> = {
  */
 export function whyBlank(part: Part, cell: Cell): string | undefined {
   const { list, given, isThere } = part;
-  const { at, up, rows, needed } = cell;
+  const { at, up, needed } = cell;
   const loose = whyLoose(cell);
   if (loose !== undefined) {
     return loose;
   }
   // A list without rows isn't there either, so for that the box around it counts.
-  if (!needed || !asks(needed) || isThere[rows ? up : at] !== true) {
+  if (!needed || !asks(needed) || isThere[isRowList(cell) ? up : at] !== true) {
     return undefined;
   }
   const value = given[at];
@@ -67,7 +67,7 @@ export function whyBlank(part: Part, cell: Cell): string | undefined {
     whyNoText(cell, needed, value) ??
     whyNoChoice(cell, needed, value) ??
     whatLacks(cell, needed, value) ??
-    whyUnsaid(part, cell, value) ??
+    whyUnsaid(part, cell) ??
     (isLost ? UNSORTED : undefined)
   );
 }
@@ -171,6 +171,9 @@ function whyNoOption(options: readonly unknown[]): string | undefined {
     }
     if (isObject(one) && typeof one["says"] !== "string") {
       return `one only sees the \`id\` of \`options[${k}]\`, because its words are ${kindOf(one["says"])}. ${OPTION}`;
+    }
+    if (isObject(one) && one["called"] !== undefined && typeof one["called"] !== "string") {
+      return `nobody hears what \`options[${k}]\` is called, because its \`called\` is ${kindOf(one["called"])}. Give it text, such as \`"3 stars"\``;
     }
   }
   return undefined;
@@ -277,17 +280,29 @@ const OPTION = 'Give it a text, a number, or `{ id: "s", says: "Small" }`';
 const NONE = "As long as nothing is chosen, write `value: null`";
 const NONE_SEVERAL = "As long as nothing is chosen, write `value: []`";
 /** Why nobody gets to know what is wrong with a field, although code says it. */
-function whyUnsaid({ list }: Part, { box, texts = [] }: Cell, value: unknown): string | undefined {
-  const wrong: unknown = handsOf(value).wrong ?? false;
-  if (typeof wrong !== "string") {
-    return typeof wrong === "boolean"
-      ? undefined
-      : `${UNSAID} its \`wrong\` is ${kindOf(wrong)}. Give it text, or \`true\``;
+function whyUnsaid(part: Part, cell: Cell): string | undefined {
+  const { list, values, isThere } = part;
+  const { at, box, texts = [] } = cell;
+  // Read raw code values so `.as("wrong")` (`alwaysWrong`) never warns when code gave no `wrong`.
+  const raw = givenTo(list, values, at);
+  const wrong: unknown = handsOf(raw).wrong;
+  if (wrong !== undefined && typeof wrong !== "boolean" && typeof wrong !== "string") {
+    return `${UNSAID} its \`wrong\` is ${kindOf(wrong)}. Give it text, or \`true\``;
   }
-  const hasText = texts.some((at) => isMistake((list.cells[at] as Cell).box));
-  return hasText || wrong.trim() === ""
-    ? undefined
-    : `${UNSAID} no text in the drawing is there for that, such as \`text("…").for("${box.name}").onlyIn("wrong")\``;
+  if (!isWrong(raw)) {
+    return undefined;
+  }
+  const mistakes = texts.filter((one) => isMistake((list.cells[one] as Cell).box));
+  if (mistakes.some((one) => isThere[one] === true)) {
+    return undefined;
+  }
+  if (mistakes.length === 0) {
+    return `${UNSAID} no text in the drawing is there for that, such as \`text("…").for("${box.name}").onlyIn("wrong")\``;
+  }
+  if (wrong === true && mistakes.every((one) => !list.cells[one]?.box.words?.trim())) {
+    return `${UNSAID} its mistake text in the drawing has no words. Give \`wrong\` a sentence, or write one in the drawing`;
+  }
+  return `${UNSAID} its mistake text isn't shown in this state`;
 }
 const UNSAID = "nobody gets to know what is wrong with it, because";
 function kindOf(value: unknown): string {

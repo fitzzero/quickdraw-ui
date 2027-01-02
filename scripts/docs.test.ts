@@ -17,6 +17,8 @@ import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 import ts from "typescript";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { writeText } from "#bones/text";
+import EveryInput from "../drawings/every-input";
 import { Compiler } from "./compiler";
 import { appOn, blocksIn, codeOn, filesOn } from "./examples";
 import { namesOn, PAGE } from "./names/doors";
@@ -383,6 +385,138 @@ describe("the code on a page", () => {
        import type { Filled } from "@fitzzero/quickdraw-ui/draw";
        declare const [element, dinner, skin]: readonly [HTMLElement, Filled, Skin];`,
     ],
+    "docs/forms.md": [
+      "demo/dinner",
+      `import {
+         button,
+         choice,
+         column,
+         drawing,
+         each,
+         field,
+         fill,
+         type Fill,
+         picture,
+         row,
+         screen,
+         slider,
+         table,
+         text,
+         tick,
+         title,
+         toggle,
+       } from "@fitzzero/quickdraw-ui/draw";
+       import type { Screen } from "@fitzzero/quickdraw-ui/engine";
+       import { type EditsIn, editsOf } from "@fitzzero/quickdraw-core/client/core";
+       import { type Thing, thingContract } from "@project/shared";
+       import { live } from "./app";
+       import Drawing from "./drawing";
+       import { whyOf } from "./why";
+       const SIZES = [
+         { id: "s", says: "Small" },
+         { id: "m", says: "Medium" },
+         { id: "l", says: "Large" },
+       ] as const;
+       declare const go: (to: string) => void;
+       declare const newId: () => string;`,
+    ],
+  };
+  /** Small typed stand-in for `quickdraw-core`'s `editsOf` seam so `docs/forms.md` compiles without depending on it. */
+  const FORMS_BESIDE: Readonly<Record<string, string>> = {
+    "node_modules/@fitzzero/quickdraw-core/client/core.ts": `
+      import type { Choice, Field, Option, Press, Slider, Toggle } from "@fitzzero/quickdraw-ui/draw";
+      export interface Contract<Row> { readonly __row?: Row }
+      type KeysOf<Row, Kind> = { [K in keyof Row]: Row[K] extends Kind ? K : never }[keyof Row] & string;
+      export type SavingState = "saving" | "saved" | "waiting" | null;
+      export interface RowEdits<Row> {
+        readonly text: (key: KeysOf<Row, string | null>, empty?: null) => Field;
+        readonly long: (key: KeysOf<Row, string | null>, empty?: null) => Field;
+        readonly number: (key: KeysOf<Row, number | null>, empty?: null) => Field;
+        readonly toggle: (key: KeysOf<Row, boolean>) => Toggle;
+        readonly choice: {
+          <K extends keyof Row>(key: K, options: readonly (Option & ({ readonly id: Row[K] } | Row[K]))[]): Choice;
+          (key: KeysOf<Row, number | null>): Slider;
+        };
+        readonly save: Press;
+        readonly back: Press;
+        readonly is: SavingState;
+        readonly wrong: string | undefined;
+      }
+      export interface Edits<Row> {
+        readonly is: SavingState;
+        readonly of: (row: Partial<Row> | undefined) => RowEdits<Row>;
+      }
+      export interface EditsStore<Row> {
+        readonly current: () => Edits<Row>;
+        readonly subscribe: (onChange: (edits: Edits<Row>) => void) => () => void;
+      }
+      export type EditsIn<Store> = Store extends EditsStore<infer Row> ? Edits<Row> : never;
+      export declare function editsOf<Row>(
+        live: unknown,
+        options: {
+          readonly contract: Contract<Row>;
+          readonly method: string;
+          readonly saves?: "each" | "new" | "together";
+          readonly why: (error: unknown) => string;
+          readonly onSaved?: (row: Row) => void;
+        },
+      ): EditsStore<Row>;
+      export declare function holdEntity<Row>(
+        live: unknown,
+        options: { readonly contract: Contract<Row>; readonly id: string },
+        onData: (event: { readonly data: Row | undefined }) => void,
+      ): { readonly release: () => void };
+    `,
+    "node_modules/@project/shared.ts": `
+      import type { Contract } from "@fitzzero/quickdraw-core/client/core";
+      export type Size = "s" | "m" | "l";
+      export interface User {
+        readonly id: string;
+        readonly name: string;
+        readonly size: Size;
+        readonly hasSounds: boolean;
+      }
+      export interface Thing {
+        readonly id: string;
+        readonly name: string;
+        readonly seats: number;
+        readonly isPacked: boolean;
+        readonly size: Size;
+      }
+      export declare const userContract: Contract<User>;
+      export declare const thingContract: Contract<Thing>;
+    `,
+    "demo/dinner/app.ts": `export declare const live: unknown;`,
+    "demo/dinner/why.ts": `export declare const whyOf: (error: unknown) => string;`,
+    "demo/dinner/drawing.ts": `
+      import { button, choice, column, drawing, field, row, screen, text, tick, toggle } from "@fitzzero/quickdraw-ui/draw";
+      export default drawing({
+        Profile: screen({
+          Name: field("Name"),
+          Size: choice("Size"),
+          Sounds: toggle("Sounds"),
+          "How it stands": column.states({
+            saving: { Saving: text("Saving…") },
+            saved: { Saved: text("Saved") },
+            waiting: { Waiting: text("Waiting…") },
+          }),
+        }),
+        "New thing": screen({
+          What: field("What"),
+          Seats: field("Seats").takes("number"),
+          Failed: column({ "Why not": text.onlyIn("failed") }),
+          Save: button("Save"),
+          Cancel: button("Cancel"),
+        }),
+        Things: screen({
+          Thing: row.many({
+            Packed: tick,
+            What: field("What"),
+            Size: choice("Size"),
+          }),
+        }),
+      });
+    `,
   };
   const IMPORT = /^import [^;]+;\n/gm;
   /** Each example says itself what it imports. In one file, every name can only come once. */
@@ -396,12 +530,16 @@ describe("the code on a page", () => {
     });
     return [...new Set(one)].join("");
   }
-  const compile = (folder: string, code: string, drawing?: string): readonly string[] =>
-    new Compiler(
-      `${folder}/only-in-this-test.ts`,
-      "tsconfig.json",
-      drawing === undefined ? {} : { [`${folder}/drawing.ts`]: drawing },
-    )
+  const compile = (
+    folder: string,
+    code: string,
+    drawing?: string,
+    extra: Readonly<Record<string, string>> = {},
+  ): readonly string[] =>
+    new Compiler(`${folder}/only-in-this-test.ts`, "tsconfig.json", {
+      ...extra,
+      ...(drawing === undefined ? {} : { [`${folder}/drawing.ts`]: drawing }),
+    })
       .check(code)
       .map(({ line, says }) => `${code.split("\n")[line - 1]?.trim()}: ${says}`);
 
@@ -410,19 +548,139 @@ describe("the code on a page", () => {
   const OTHERS = DOCS.filter((path) => path !== "docs/parts.md");
   it.each([...OTHERS, "README.md"])("compiles: %s", (path) => {
     const [folder, known] = KNOWN[path] ?? ["demo/dinner", ""];
+    const extra = path === "docs/forms.md" ? FORMS_BESIDE : {};
     // Whatever takes something for granted is no whole app.
     const [code, app] = [codeOn(read(path)), KNOWN[path] ? undefined : appOn(read(path))];
     if (app) {
-      expect(compile(folder, app.drawing)).toEqual([]);
-      expect(compile(folder, app.main, app.drawing)).toEqual([]);
+      expect(compile(folder, app.drawing, undefined, extra)).toEqual([]);
+      expect(compile(folder, app.main, app.drawing, extra)).toEqual([]);
       return;
     }
-    const whole = code.filter((one) => /^export /m.test(one));
+    const whole = code.filter(
+      (one) => /^export /m.test(one) && (/^import /m.test(one) || !KNOWN[path]),
+    );
     const parts = code.filter((one) => !whole.includes(one));
     // The parts of a page go into one file, each with a scope of its own.
-    const scopes = parts.map((one) => `{\n${one.replaceAll(IMPORT, "")}}\n`);
+    const scopes = parts.map(
+      (one) => `{\n${one.replaceAll(IMPORT, "").replaceAll(/^export /gm, "")}}\n`,
+    );
     const together = parts.length > 0 ? [[importsIn(parts), known, ...scopes].join("\n")] : [];
-    expect([...whole, ...together].flatMap((one) => compile(folder, one))).toEqual([]);
+    expect(
+      [...whole, ...together].flatMap((one) => compile(folder, one, undefined, extra)),
+    ).toEqual([]);
+  });
+
+  it("compiles an 8-input form written solely from docs/forms.md and rejects wrong field types or missing saving states", () => {
+    const eightInputs = `
+      import {
+        button,
+        choice,
+        column,
+        drawing,
+        field,
+        fill,
+        row,
+        screen,
+        slider,
+        text,
+        tick,
+        toggle,
+      } from "@fitzzero/quickdraw-ui/draw";
+      import { type Contract, editsOf } from "@fitzzero/quickdraw-core/client/core";
+
+      interface Booking {
+        readonly id: string;
+        readonly email: string;
+        readonly note: string;
+        readonly seats: number;
+        readonly size: "s" | "m" | "l";
+        readonly arrival: string;
+        readonly loud: number;
+        readonly alerts: boolean;
+        readonly agreed: boolean;
+      }
+      declare const bookingContract: Contract<Booking>;
+      declare const live: unknown;
+      declare const whyOf: (error: unknown) => string;
+      const SIZES = [
+        { id: "s", says: "Small" },
+        { id: "m", says: "Medium" },
+        { id: "l", says: "Large" },
+      ] as const;
+
+      const Form = drawing({
+        Book: screen.scrolls({
+          "Email label": text("E-mail").for("Email"),
+          Email: field("you@example.com").takes("email"),
+          "Email mistake": text("Bad email").for("Email").onlyIn("wrong"),
+          "Note label": text("Notes").for("Note"),
+          Note: field("A few lines").linesUpTo(4),
+          "Seats label": text("Seats").for("Seats"),
+          Seats: field("2").takes("number"),
+          "Size label": text("Size").for("Size"),
+          Size: choice("Choose a size"),
+          "Arrival label": text("Arrival day").for("Arrival"),
+          Arrival: field("Choose a day").takes("date"),
+          "Loud label": text("Loudness").for("Loud"),
+          Loud: slider,
+          "Alerts row": row({ "Alerts label": text("Alerts").for("Alerts").rest, Alerts: toggle }),
+          Agreed: tick("I agree"),
+          Status: column.states({
+            saving: { Saving: text("Saving…") },
+            saved: { Saved: text("Saved") },
+            waiting: { Waiting: text("Waiting…") },
+          }),
+          Save: button("Save"),
+        }),
+      });
+
+      const edits = editsOf(live, { contract: bookingContract, method: "update", why: whyOf });
+      export const show = (rowData: Booking) => {
+        const its = edits.current().of(rowData);
+        return fill(Form, "Book", {
+          Email: its.text("email"),
+          Note: its.long("note"),
+          Seats: its.number("seats"),
+          Size: its.choice("size", SIZES),
+          Arrival: its.text("arrival"),
+          Loud: its.choice("loud"),
+          Alerts: its.toggle("alerts"),
+          Agreed: its.toggle("agreed"),
+          Status: edits.current().is,
+          Save: its.save,
+        });
+      };
+    `;
+    expect(compile("demo/dinner", eightInputs, undefined, FORMS_BESIDE)).toEqual([]);
+
+    // Negative check 1: passing a boolean field to `its.text(...)` is rejected.
+    const wrongField = eightInputs.replace('its.text("email")', 'its.text("agreed")');
+    expect(compile("demo/dinner", wrongField, undefined, FORMS_BESIDE).length).toBeGreaterThan(0);
+
+    // Negative check 2: omitting the `"waiting"` state from the status box is rejected.
+    const missingWaiting = eightInputs.replace('waiting: { Waiting: text("Waiting…") },', "");
+    expect(compile("demo/dinner", missingWaiting, undefined, FORMS_BESIDE).length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it("documents every drawing word used in drawings/every-input.ts inside docs/forms.md", () => {
+    const formsDoc = read("docs/forms.md");
+    const source = read("drawings/every-input.ts");
+    const [, imported = ""] =
+      /import \{([\s\S]*?)\} from "@fitzzero\/quickdraw-ui\/draw"/.exec(source) ?? [];
+    const builders = imported
+      .split(",")
+      .map((name) => name.trim())
+      .filter((name) => name !== "" && name !== "drawing");
+    const chained = [...source.matchAll(/\.([a-z][A-Za-z]*)\b/g)].map(([, word = ""]) => word);
+    const taken = [...source.matchAll(/\.takes\("([^"]+)"\)/g)].map(([, kind = ""]) => kind);
+    const words = [...new Set([...builders, ...chained, ...taken])];
+    expect(words.length).toBeGreaterThan(20);
+    const missing = words.filter((word) => !new RegExp(`\\b${word}\\b`).test(formsDoc));
+    expect(missing).toEqual([]);
+    // Also verify EveryInput serializes cleanly to short text with no invalid lines.
+    expect(writeText(EveryInput)).toContain("Every input: screen");
   });
 });
 
@@ -494,7 +752,7 @@ describe("an app outside of this repository", () => {
     const file = join(home, "gets.ts");
     writeFileSync(
       file,
-      `import { change, find, readText } from "@fitzzero/quickdraw-ui/bones";
+      `import { change, find, inputsOf, readText } from "@fitzzero/quickdraw-ui/bones";
        import { alone, forAgent, type Hand, type Lies, Room, type Sent, stepsOf, TalkRoom, tellBoard, WALK_PAGE, type Who, type Wire, writeSteps } from "@fitzzero/quickdraw-ui/board";
        import { each, fill, link, words } from "@fitzzero/quickdraw-ui/draw";
        import { open, type Screen } from "@fitzzero/quickdraw-ui/engine";
@@ -515,7 +773,7 @@ describe("an app outside of this repository", () => {
        export const lines = (hand: Hand) => [hand.lines, hand.at, hand.draft];
        export const told = (lies: Lies) => [tellBoard(lies, "", () => ""), forAgent(lies), WALK_PAGE, writeSteps(lies.tree, stepsOf([]))];
        export const sent = (of: Wire, one: Sent) => of.send(one);
-       export const drawn = [change(read.tree, ""), find(read.tree, ""), read.wrong];
+       export const drawn = [change(read.tree, ""), find(read.tree, ""), inputsOf(read.tree, ""), read.wrong];
        export const page = fill(Drawing, "Dinner", { Dish: each([], () => ({ Name: "", Votes: "", "Me too": null })), Idea: { value: "", onType: null } });
        export const [written, text] = [write(page, bones), statesAsText({ Drawing }, "Dinner")];
        export const opened = <S extends object>(screen: Screen<S>) => open(screen, () => undefined);

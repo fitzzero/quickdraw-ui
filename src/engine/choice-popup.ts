@@ -7,6 +7,7 @@ import { handsOf, isObject, isWrong, type Part } from "#engine/given";
 export interface OptionNow {
   readonly id: string | number;
   readonly says: string;
+  readonly called?: string | undefined;
 }
 function givenIn(given: unknown): readonly unknown[] {
   const options: unknown = handsOf(given).options;
@@ -28,7 +29,13 @@ function optionNow(one: unknown): OptionNow | undefined {
       ? words.replaceAll(/[\t\n\f\r ]+/g, " ").replaceAll(/^ | $/g, "")
       : words;
   };
-  return { id, says: (isObject(one) && tidy(one["says"])) || tidy(String(id)) };
+  const called =
+    isObject(one) && typeof one["called"] === "string" ? tidy(one["called"]) : undefined;
+  return {
+    id,
+    says: (isObject(one) && tidy(one["says"])) || tidy(String(id)),
+    ...(called !== undefined && called !== "" && { called }),
+  };
 }
 export const NO_OPTIONS: readonly OptionNow[] = [];
 const knownOptions = new WeakMap<readonly unknown[], readonly OptionNow[]>();
@@ -91,6 +98,7 @@ export function toggledIds(given: unknown, id: string | number): readonly (strin
 
 export interface OptionRow {
   readonly says: string;
+  readonly called?: string | undefined;
   readonly on: boolean;
   readonly onToggle: ((on: boolean) => void) | null | undefined;
   readonly wrong: boolean;
@@ -117,6 +125,7 @@ export function openRowsOf(box: Box, given: unknown): Each<OptionRow> {
       shared,
       row: (item: OptionNow) => ({
         says: item.says,
+        ...(item.called !== undefined && { called: item.called }),
         on: chosenSet.has(item.id),
         onToggle: isDead
           ? null
@@ -140,6 +149,7 @@ export function openRowsOf(box: Box, given: unknown): Each<OptionRow> {
       shared,
       row: (item: OptionNow) => ({
         says: item.says,
+        ...(item.called !== undefined && { called: item.called }),
         on: at >= 0 && item === items[at],
         onToggle: isDead
           ? null

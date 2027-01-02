@@ -6,7 +6,7 @@
 import { isPicture } from "#bones/place";
 import { isUsed } from "#bones/tree";
 import { handsOf, type Part, rowsOf } from "#engine/given";
-import { isPlainName, isSpoken } from "#engine/heard";
+import { isLabel, isPlainName, isSpoken } from "#engine/heard";
 import { isLong } from "#engine/list";
 import { type Cell, type Cells, isRowList } from "#engine/page";
 import { written } from "#twin/html";
@@ -18,12 +18,13 @@ type Said = Readonly<Record<string, string | undefined>>;
  * Whether a box in a row has something to say about itself: that it's a button, or a picture, or nothing at all. Then its cell is
  * another element around it. That one is always there, so each row has as many as all others.
  */
-const isWrapped = ({ box, holds, needed }: Cell): boolean =>
-  isUsed(box.kind) ||
-  isPicture(box.kind) ||
-  box.onlyIn !== undefined ||
-  needed?.own.includes("onPress") === true ||
-  (!holds && box.words !== undefined && !isSpoken(box.words));
+const isWrapped = (cell: Cell): boolean =>
+  isUsed(cell.box.kind) ||
+  isPicture(cell.box.kind) ||
+  isLabel(cell) ||
+  cell.box.onlyIn !== undefined ||
+  cell.needed?.own.includes("onPress") === true ||
+  (!cell.holds && cell.box.words !== undefined && !isSpoken(cell.box.words));
 /** What such an element is: that of a cell, or the one around it. */
 const cellRole = ({ column }: Cell): string => (column?.isHead ? "columnheader" : "cell");
 /** What a box is by itself in a table. */

@@ -133,6 +133,31 @@ for (const papers of [[], ["Insurance.pdf", "Plan of the deck.png"]]) {
   });
   show(page, bones, wide, high);
 }`;
+/** Every core input kind, first ready to fill and then with mistakes shown below the fields that failed. */
+const FORMS = `${SHOW}
+import { fill } from "@fitzzero/quickdraw-ui/draw";
+import { bones } from "@fitzzero/quickdraw-ui/skin";
+import Drawing from "below:docs/forms.md#forms";
+const nothing = (): void => undefined;
+const [{ wide, high }] = Drawing.boxes;
+for (const isWrong of [false, true]) {
+  const page = fill(Drawing, "Berth", {
+    Email: { value: isWrong ? "ada@" : "", onType: nothing, wrong: isWrong },
+    Size: {
+      value: isWrong ? "Medium" : null,
+      options: ["Small", "Medium", "Large"],
+      onChoose: nothing,
+      wrong: isWrong,
+    },
+    Day: { value: isWrong ? "2027-03-12" : "", onType: nothing },
+    Papers: { onFiles: nothing, several: true },
+    Storms: { on: isWrong, onToggle: nothing },
+    Rules: { on: false, onToggle: nothing, wrong: isWrong },
+    Loud: { value: isWrong ? 80 : 35, onChoose: nothing, wrong: isWrong },
+    Save: nothing,
+  });
+  show(page, bones, wide, high);
+}`;
 /** The small app, with three dishes in it. */
 const DINNER = `${SHOW}
 import { each, fill } from "@fitzzero/quickdraw-ui/draw";
@@ -181,6 +206,7 @@ export const STILLS: readonly Still[] = [
   { name: "sizes", code: drawn("sizes", [{}]) },
   { name: "states", code: drawn("states", [{ "List/is": ["filled"] }, { "List/is": ["empty"] }]) },
   { name: "fields", code: drawn("fields", [{}, { "Email/wrong": ["wrong"] }]) },
+  { name: "forms", code: FORMS },
   { name: "choices", code: CHOICES },
   { name: "sliders", code: SLIDERS },
   { name: "days", code: DAYS },

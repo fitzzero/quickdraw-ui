@@ -4,6 +4,7 @@
 import { whole, writtenAt } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
 import { filesOf, type Takes } from "#bones/takes";
+import type { Option } from "#draw/needs";
 import { lostOn } from "#engine/lost";
 import {
   type Box,
@@ -243,6 +244,33 @@ export function optionsFor(box: Box): readonly string[] {
   }
   return OPTIONS;
 }
+/** Whether a choice's example options are all rating stars (`★` / `☆`). */
+export function isStarChoice(box: Box): boolean {
+  if (!(box.moreWords !== undefined || isOpenChoice(box))) {
+    return false;
+  }
+  const examples = examplesOf(box);
+  return examples.length > 0 && examples.every((one) => one === "★" || one === "☆");
+}
+export const starCountOf = (box: Box): number =>
+  examplesOf(box).filter((one) => one === "★").length;
+export function starOptions(total: number, count: number): readonly Option[] {
+  return Array.from({ length: total }, (_, k) => ({
+    id: k + 1,
+    says: k < count ? "★" : "☆",
+    called: k === 0 ? "1 star" : `${k + 1} stars`,
+  }));
+}
+export const optionId = (one: Option): string | number => (typeof one === "object" ? one.id : one);
+/** Options for sample/trial choices, giving star ratings accessible names and avoiding duplicate `id` collisions. */
+export function choiceOptionsFor(box: Box, chosen?: unknown): readonly Option[] {
+  if (isStarChoice(box)) {
+    const count = typeof chosen === "number" ? chosen : 0;
+    return starOptions(examplesOf(box).length, count);
+  }
+  const raw = optionsFor(box);
+  return new Set(raw).size < raw.length ? raw.map((says, id) => ({ id, says })) : raw;
+}
 /** No browser reads a day or a color out of words. So these are the ones that one sees where a field isn't empty. */
 const CHOSEN: Readonly<Partial<Record<Takes, string>>> = {
   ...{ date: "2027-03-12", birthday: "1990-05-17", time: "18:30", color: "#2155c4" },
@@ -253,12 +281,20 @@ const CHOSEN: Readonly<Partial<Record<Takes, string>>> = {
  */
 export const filledOf = (one: Needed): Values => {
   const { kind, takes = "name" } = one.box;
-  const options = optionsFor(one.box);
-  const firstOption = options[0] ?? OPTIONS[0] ?? "First";
-  const severalValue = isSearchChoice(one.box) ? options.slice(0, 2) : [firstOption];
+  if (kind === "choice") {
+    if (isStarChoice(one.box)) {
+      const count = starCountOf(one.box) || 1;
+      const options = starOptions(examplesOf(one.box).length, count);
+      return { value: one.box.several ? [count] : count, options };
+    }
+    const options = choiceOptionsFor(one.box);
+    const ids = options.map(optionId);
+    const firstOption = ids[0] ?? OPTIONS[0] ?? "First";
+    const severalValue = isSearchChoice(one.box) ? ids.slice(0, 2) : [firstOption];
+    return { value: one.box.several ? severalValue : firstOption, options };
+  }
   return {
     ...(kind === "field" && !filesOf(takes) && { value: CHOSEN[takes] ?? saysOf(one) }),
-    ...(kind === "choice" && { value: one.box.several ? severalValue : firstOption }),
     ...(kind === "slider" && { value: HALF }),
     ...(kind === "picture" && {
       ...{ src: `data:image/svg+xml,${encodeURIComponent(HILLS)}`, says: one.entry.box.name },
@@ -280,6 +316,30 @@ const PLAIN = {
   on: true,
   onToggle: nothing,
 };
+function choiceValuesOf(box: Box, values: Values, remember: (value: unknown) => void): Values {
+  if (isStarChoice(box)) {
+    const total = examplesOf(box).length;
+    const initial = box.on ? starCountOf(box) || 1 : 0;
+    const value = box.several ? (initial > 0 ? [initial] : []) : initial > 0 ? initial : null;
+    const onChoose = (next: unknown): void => {
+      values["value"] = next;
+      values["options"] = starOptions(total, typeof next === "number" ? next : 0);
+    };
+    return { value, options: starOptions(total, initial), onChoose };
+  }
+  const options = choiceOptionsFor(box);
+  const ids = options.map(optionId);
+  const first = ids[0] ?? null;
+  const chosenSeveral = isSearchChoice(box) ? ids.slice(0, 2) : [first];
+  const value = box.several
+    ? box.on && first !== null
+      ? chosenSeveral
+      : []
+    : box.on
+      ? first
+      : null;
+  return { value, options, onChoose: remember };
+}
 export function ownOf(one: Needed, at = ""): Values {
   const { own, box } = one;
   const values: Values = Object.fromEntries(
@@ -287,6 +347,10 @@ export function ownOf(one: Needed, at = ""): Values {
   );
   if ("on" in values) {
     values["on"] = box.on === true;
+  }
+  if (box.kind === "button" && box.many && box.on) {
+    const row = /\/(\d+)$/.exec(at);
+    values["on"] = row ? Number(row[1]) === 0 : true;
   }
   // A field shows what code says. So it has to remember, or nobody could type into it. And so does a choice.
   const remember = (value: unknown): void => {
@@ -302,17 +366,7 @@ export function ownOf(one: Needed, at = ""): Values {
     // Where nobody can pull it, one still sees its knob.
     Object.assign(values, { value: numberAt(at) }, "onChoose" in values && { onChoose: remember });
   } else if ("onChoose" in values) {
-    const options = optionsFor(box);
-    const first = options[0] ?? null;
-    const chosenSeveral = isSearchChoice(box) ? options.slice(0, 2) : [first];
-    const value = box.several
-      ? box.on && first !== null
-        ? chosenSeveral
-        : []
-      : box.on
-        ? first
-        : null;
-    Object.assign(values, { value, options, onChoose: remember });
+    Object.assign(values, choiceValuesOf(box, values, remember));
   }
   return values;
 }
