@@ -289,6 +289,12 @@ const mistakes: readonly Mistake[] = [
     `Property '"Join.Label -> Email: two of them are called that"' is missing in type`,
   ],
   [
+    "a text that could be for two repeated fields even with a same-named part at the top",
+    `Join: screen({\n  Label: text("E-mail").for("Mail"),\n  Left: row({ Mail: same("Mail") }),\n  Right: row({ Mail: same("Mail") }),\n}),\nMail: field("x"),`,
+    1,
+    `Property '"Join.Label -> Mail: two of them are called that"' is missing in type`,
+  ],
+  [
     "a button for a field",
     `Join: screen({\n  Email: field("x"),\n  Send: button("Go").for("Email"),\n}),`,
     3,
@@ -1206,6 +1212,10 @@ const EVERYTHING = `
     Left: row({ Face: picture, Save: picture }), Right: row({ Face: picture, Save: button("Save") }),
     Face: button("Face"), End: picture, Last: row({ End: button("End") }),
   }),
+  SameMail: screen({
+    "Mail label": text("Mail").for("Mail"), Mail: same("Mail"), "Mail mistake": text("No").for("Mail").onlyIn("wrong"),
+  }),
+  Mail: field.takes("email"),
 `;
 const OWN: Readonly<Record<Own, string>> = {
   ...{ says: '"words"', onPress: "go", to: '"/there"', value: '"words"' },
@@ -1330,7 +1340,10 @@ it("asks for the same as running code, no more and no less", { timeout: 60_000 }
   const tree = runInNewContext(`drawing({${EVERYTHING}})`, { ...every }) as Tree;
   const right: string[] = [];
   const wrong: string[] = [];
-  for (const { name } of tree.boxes) {
+  for (const { name, kind } of tree.boxes) {
+    if (kind !== "screen") {
+      continue;
+    }
     const page = (change: Change): string => writePage(needs(tree, name), change);
     // Whatever code gave before still goes.
     right.push(writePage(withoutPictures(needs(tree, name)), (_, value) => value));

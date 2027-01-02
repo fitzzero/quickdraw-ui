@@ -160,6 +160,23 @@ it("asks for no words of a field that a text names, and says for which ones the 
   expect(wrongIn(needs(join, "Phone").inside)).toEqual([]);
 });
 
+it("finds the label and mistake of a page's field when its part has the same name", () => {
+  const page = drawing({
+    Join: screen({
+      "Mail label": text("E-mail").for("Mail"),
+      Mail: same("Mail"),
+      "Mail mistake": text("No").for("Mail").onlyIn("wrong"),
+    }),
+    Mail: field.takes("email"),
+  });
+  const join = needs(page, "Join");
+  expect(join.inside.map(say)).toEqual(["Mail(part value onType)"]);
+  expect(join.inside[0]?.canBeWrong).toBe(true);
+  const part = needs(page, "Mail");
+  expect(say(part)).toBe("Mail(value onType says)");
+  expect(part.canBeWrong).toBeUndefined();
+});
+
 it("asks what there is to choose from, what is chosen, and whom to tell", () => {
   const order = drawing({
     Order: screen({

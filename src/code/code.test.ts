@@ -705,3 +705,23 @@ it("reads and writes open choices with example options and ticks byte for byte",
   expect(equal(read.tree, tree)).toBe(true);
   expect(writeCode(read.tree)).toBe(code);
 });
+
+it('round-trips for("Mail") when a page repeats a same-named field part', () => {
+  const tree = drawWords.drawing({
+    Join: drawWords.screen({
+      "Mail label": drawWords.text("E-mail").for("Mail"),
+      Mail: drawWords.same("Mail"),
+      "Mail mistake": drawWords.text("No").for("Mail").onlyIn("wrong"),
+    }),
+    Mail: drawWords.field.takes("email"),
+  });
+  const code = writeCode(tree);
+  expect(code).toContain('"Mail label": text("E-mail").for("Mail")');
+  expect(code).toContain('"Mail mistake": text("No").for("Mail").onlyIn("wrong")');
+  const read = readCode(ts, code);
+  expect(read.wrong).toEqual([]);
+  expect(equal(read.tree, tree)).toBe(true);
+  expect(entryAt(read.tree, "Join.Mail label")?.box.for).toBe("Join.Mail");
+  expect(entryAt(read.tree, "Join.Mail mistake")?.box.for).toBe("Join.Mail");
+  expect(writeCode(read.tree)).toBe(code);
+});

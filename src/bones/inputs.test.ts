@@ -119,6 +119,17 @@ Side
   expect(inputsOf(tree, "Mail")).toBe("Mail: email");
 });
 
+it("finds a label and mistake on a repeated field that shares its part's name", () => {
+  const tree = read(`Join: screen
+  Mail label: text "E-mail", for Mail
+  Mail: same as Mail
+  Mail mistake: text "That's no address", for Mail, only in wrong
+Mail: field, takes email
+`);
+  expect(inputsOf(tree, "Join")).toBe("E-mail: email, can be wrong");
+  expect(inputsOf(tree, "Mail")).toBe("Mail: email");
+});
+
 it("keeps a queried over/near root while still dropping unreachable nested menus", () => {
   const tree = read(`Page: screen
   Trigger: button "Open"

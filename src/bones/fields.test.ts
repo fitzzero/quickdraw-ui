@@ -87,6 +87,65 @@ Our mail: field, takes email
     expect(find(tree, "Loud label").box.for).toBe("Join.Loud");
     expect(isMistake(find(tree, "Size mistake").box)).toBe(true);
   });
+  it("means the box on its page when a field part has the same name", () => {
+    const text = `Join: screen
+  Reply: same as Mail
+  Mail label: text "Mail", for Mail
+  Mail: same as Mail
+  Mail mistake: text "No", for Mail, only in wrong
+Mail: field, takes email
+`;
+    const tree = read(text);
+    expect(find(tree, "Join.Mail label").box.for).toBe("Join.Mail");
+    expect(find(tree, "Join.Mail mistake").box.for).toBe("Join.Mail");
+    expect(writeText(tree)).toBe(text);
+    expect(resolve(tree).tree).toBe(tree);
+    expect(statesIn(statesBeside(tree, "Join.Mail"))).toEqual(["wrong"]);
+    expect(statesIn(statesBeside(tree, "Mail"))).toEqual([]);
+
+    // In a list row, a repeated field with its part's name also owns its label.
+    const listText = `Join: screen
+  Guest: row, many
+    Mail label: text "Mail", for Mail
+    Mail: same as Mail
+Mail: field, takes email
+`;
+    const listTree = read(listText);
+    expect(find(listTree, "Join.Guest.Mail label").box.for).toBe("Join.Guest.Mail");
+    expect(writeText(listTree)).toBe(listText);
+
+    // A text at the top still means the top-level part, even when a screen repeats it under the same name.
+    const topText = `Join: screen
+  Mail: same as Mail
+Mail: field, takes email
+Mail mistake: text "No", for Mail, only in wrong
+`;
+    const topTree = read(topText);
+    expect(find(topTree, "Mail mistake").box.for).toBe("Mail");
+    expect(writeText(topTree)).toBe(topText);
+
+    // A whole address on the same screen still picks the outer field over a nearer one of the same short name.
+    const outer = read(`Join: screen
+  Mail: same as Mail
+  Card
+    Label: text "Outer", for Join.Mail
+    Mail: same as Mail
+Mail: field, takes email
+`);
+    expect(find(outer, "Join.Card.Label").box.for).toBe("Join.Mail");
+
+    // Two matching boxes on the page stay ambiguous even when a top-level field part shares the name.
+    expect(
+      wrongIn(`Join: screen
+  Label: text "Mail", for Mail
+  Left
+    Mail: same as Mail
+  Right
+    Mail: same as Mail
+Mail: field, takes email
+`),
+    ).toEqual(['2: `for Mail` is left out: "Mail" fits 2 boxes: Join.Left.Mail, Join.Right.Mail']);
+  });
   it.each([
     [
       "Label: text, for Mail\n  Email: field\n  Send: button\n  Mute: switch",
@@ -492,6 +551,22 @@ Box: field
     expect(change(twoLabeled, 'set Box: button "Go"').wrong.map(({ what }) => what)).toEqual([
       expect.stringContaining('it doesn\'t go with Home.Label: "Name" is no field'),
     ]);
+
+    const sameNamed = read(`Join: screen
+  Mail label: text "Mail", for Mail
+  Mail: same as Mail
+  Mail mistake: text "No", for Mail, only in wrong
+Mail: field, takes email
+`);
+    for (const line of ['set Mail: button "Go"', "set Mail: not field", "set Mail: many"]) {
+      const out = change(sameNamed, line);
+      expect(out.tree, line).toBe(sameNamed);
+      expect(
+        out.wrong.map(({ what }) => what),
+        line,
+      ).toEqual([expect.stringContaining("it doesn't go with Mail label: ")]);
+      expect(resolve(out.tree).tree).toBe(out.tree);
+    }
   });
   it("keeps repeated-field labels in order through random part changes", () => {
     const filled = ["field", 'choice "Pick"', "slider", "switch", 'tick "Yes"'] as const;
