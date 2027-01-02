@@ -1,0 +1,1 @@
+- **A text for a repeated field stops a change that turns its part into something else.** When a box repeated a field part and a label or mistake text was `for` that box, turning the part into a button or a plain box left `for` behind until the drawing was read again. Now `change` refuses that part change and names the text, just as it does on a direct field.

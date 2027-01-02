@@ -1,9 +1,19 @@
 // What a drawing can say about a field beside its words: `Email label: text "E-mail address", for Email` says what it's for, and
 // `takes email` what somebody types there. In here stands which boxes can say that, and what becomes of it. Which field such a text
 // means, `field-finder.ts` says.
+import { isIn } from "#bones/address";
 import { type Changed, withFacts } from "#bones/anew";
 import { filesOf, hasOneLine } from "#bones/takes";
-import { type Box, isFilled, isMistake, mostOf, packedStates, statesOf, WRONG } from "#bones/tree";
+import {
+  type Box,
+  type Entry,
+  isFilled,
+  isMistake,
+  mostOf,
+  packedStates,
+  statesOf,
+  WRONG,
+} from "#bones/tree";
 
 export const ONLY_TEXT = "only a text can be for a field, a choice, a slider or a switch";
 export const ONLY_TYPED = "only a field can say what it takes";
@@ -52,6 +62,40 @@ export const withoutState = (box: Box): Box =>
  */
 export const statesFrom = (texts: readonly Box[]): readonly Box[] =>
   texts.some(isMistake) ? [{ name: "" }, { name: "", onlyIn: WRONG }] : [];
+
+/**
+ * The texts whose field repeats `to` (or a box inside `to`), directly or through a chain of parts.
+ */
+export function textsForRepeated(
+  to: string,
+  direct: readonly Entry[],
+  findPointers: (isIt: (box: Box) => boolean) => readonly Entry[],
+): readonly Entry[] {
+  const seen = new Set(
+    direct.flatMap(({ box, path }) => (box.same !== undefined && isIn(box.same, to) ? [path] : [])),
+  );
+  if (seen.size === 0) {
+    return [];
+  }
+  const texts = findPointers((box) => box.for !== undefined);
+  if (texts.length === 0) {
+    return [];
+  }
+  const users = new Map<string, string[]>();
+  for (const { box, path } of findPointers((one) => one.same !== undefined)) {
+    const part = box.same ?? "";
+    const list = users.get(part);
+    if (list) {
+      list.push(path);
+    } else {
+      users.set(part, [path]);
+    }
+  }
+  for (const path of seen) {
+    users.get(path)?.forEach((user) => seen.add(user));
+  }
+  return texts.filter(({ box }) => seen.has(box.for ?? ""));
+}
 
 export const SHOWS_NO_WORDS =
   'a slider shows no words and holds nothing. A text says what it\'s for, like text "Loudness", for Loud';
