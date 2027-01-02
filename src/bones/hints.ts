@@ -2,7 +2,7 @@
 import { entryAt } from "#bones/address";
 import { Parts } from "#bones/parts";
 import type { Written } from "#bones/resolve";
-import { type Saying, sayingIn, wrongIn } from "#bones/shown-as";
+import { type Saying, wrongIn } from "#bones/shown-as";
 import type { WrongLine } from "#bones/text";
 import { asOf, type Box, type Tree } from "#bones/tree";
 import { nearestOf } from "#bones/words";
@@ -86,7 +86,7 @@ function knowing(tree: Tree, asked: ReadonlySet<string>): (box: Box) => Readonly
       if (before) {
         known.set(part, learn(before));
       } else if (!known.has(part)) {
-        const saying = sayingIn(tree, part);
+        const saying = found.sayingIn(tree, part);
         waiting.push([part, saying]);
         saying.parts.forEach((one) => waiting.push([one]));
       }

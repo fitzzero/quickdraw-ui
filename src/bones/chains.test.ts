@@ -9,9 +9,11 @@ import { edit } from "#bones/edit";
 import { change } from "#bones/lines";
 import { fromInside } from "#bones/pointing";
 import { resolve, type Wrong } from "#bones/resolve";
+import { statesWithin } from "#bones/shown-as";
 import { readText, writeText } from "#bones/text";
-import { type Box, entries, type Entry, type Facts, isSame, type Tree } from "#bones/tree";
+import { asOf, type Box, entries, type Entry, type Facts, isSame, type Tree } from "#bones/tree";
 import { Dice } from "#board/robot";
+import { Room } from "#board/room";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -24,6 +26,8 @@ const COUNT = 600;
 const LAST = `P${COUNT - 1}\n  End: text "x", only in open`;
 const HOLDS = [...some(COUNT - 1, (k) => `P${k}\n  Next: same as P${k + 1}`), LAST];
 const IS = [...some(COUNT - 1, (k) => `P${k}: same as P${k + 1}`), LAST];
+const WRAPPED = [...IS, ...some(COUNT, (k) => `W${k}\n  Inner: same as P0`)];
+const LIST = [...IS, ["List", ...some(COUNT, (k) => `  I${k}: same as P0`)].join("\n")];
 const LARGE = ["P0\n  Next: same as P1", "P1", ...some(2400, (k) => `  T${k}: text "x"`)];
 
 interface Row {
@@ -77,6 +81,26 @@ const ROWS: readonly Row[] = [
     changes: forAll((k) => `add Page.C${k}: same as P1`),
     ...{ box: "Page.C5", is: { same: "P1" } },
   },
+  {
+    what: "lines that say a state, and hundreds of parts wrap a chain",
+    parts: WRAPPED,
+    changes: forAll((k) => `set Page.B${k}: same as W${k}, as open`),
+    ...{ box: "Page.B5", is: { same: "W5", as: "open" } },
+  },
+  {
+    what: "changes to boxes that say a state, and hundreds of parts wrap a chain",
+    parts: WRAPPED,
+    as: ", as open",
+    changes: some(COUNT, (k) => show(`Page.B${k}`, `W${k}`)),
+    ...{ box: "Page.B5", is: { same: "W5", as: "open" } },
+  },
+  {
+    what: "changes to boxes that show a list repeating a chain",
+    parts: LIST,
+    as: ", as open",
+    changes: some(COUNT, (k) => show(`Page.B${k}`, "List")),
+    ...{ box: "Page.B5", is: { same: "List", as: "open" } },
+  },
 ];
 it.each(ROWS.map((row) => [row.what, row] as const))(
   "does hundreds of them in a moment: %s",
@@ -93,6 +117,64 @@ it.each(ROWS.map((row) => [row.what, row] as const))(
     expect(entryAt(answer.tree, box)?.box).toEqual({ name: box.split(".")[1], ...is });
   },
 );
+
+it("finds unknown-state hints in a moment when hundreds of parts wrap a chain", () => {
+  const boxes = some(COUNT, (k) => `  B${k}: same as W${k}, as shut`);
+  const base = ["Page: screen", ...some(COUNT, (k) => `  B${k}: same as P0`), ...WRAPPED].join(
+    "\n",
+  );
+  const { tree, wrong } = readText(base);
+  expect(wrong).toEqual([]);
+  const start = performance.now();
+  const read = readText(["Page: screen", ...boxes, ...WRAPPED].join("\n"));
+  const changed = change(
+    tree,
+    forAll((k) => `set Page.B${k}: same as W${k}, as shut`),
+  );
+  expect(performance.now() - start).toBeLessThan(MOMENT);
+  expect(read.wrong).toHaveLength(COUNT);
+  expect(changed.wrong).toHaveLength(COUNT);
+  expect(read.wrong[0]).toEqual({
+    line: 2,
+    what: 'nothing in "W0" is only in "shut"',
+    isHint: true,
+  });
+  expect(changed.wrong[0]).toEqual({
+    line: 1,
+    what: 'nothing in "W0" is only in "shut"',
+    isHint: true,
+  });
+});
+
+const ROOM_COUNT = 500;
+it.each<readonly [string, readonly string[], readonly Change[], Facts]>([
+  [
+    "each part holds the next one",
+    HOLDS,
+    some(ROOM_COUNT, (k) => show(`Page.B${k}`, "P1")),
+    { same: "P1", as: "open" },
+  ],
+  [
+    "hundreds of parts wrap a chain",
+    WRAPPED,
+    some(ROOM_COUNT, (k) => show(`Page.B${k}`, `W${k}`)),
+    { same: "W5", as: "open" },
+  ],
+])("does hundreds of changes in one Room.take stroke in a moment: %s", (_, parts, changes, is) => {
+  const boxes = some(ROOM_COUNT, (k) => `  B${k}: same as P0, as open`);
+  const text = [...parts, "Page: screen", ...boxes].join("\n");
+  const room = new Room({ n: 0, text, beside: {} }, () => performance.now());
+  room.patience = MOMENT;
+  const start = performance.now();
+  const answered = room.take(
+    { id: "s1", page: "p1", at: 0, changes },
+    { id: "a", name: "Agent", isAgent: true },
+  );
+  expect(performance.now() - start).toBeLessThan(MOMENT);
+  expect(answered.wrong).toEqual([]);
+  expect(answered.stroke?.changes).toHaveLength(ROOM_COUNT);
+  expect(entryAt(room.tree, "Page.B5")?.box).toEqual({ name: "B5", ...is });
+});
 
 const NAMES = ["A", "B", "C", "D", "E", "F"];
 /** Three levels of boxes with few names. About half of those that hold nothing repeat any other one, so many go in circles. */
@@ -301,5 +383,207 @@ Bar
       show("Home.One", "Late"),
     ]);
     expect(entryAt(after, "Home.One")?.box).toEqual({ name: "One", same: "Late" });
+  });
+
+  it("also when wrapper parts repeat a chain, as data and as lines with hints", () => {
+    const AGENT = { id: "a", name: "Agent", isAgent: true } as const;
+    const roomCount = { done: 0, wrong: 0, hints: 0 };
+    for (let seed = 1; seed <= 200; seed++) {
+      const dice = new Dice(seed);
+      const state = (): string => dice.pick(["open", "shut", "slow"]);
+      const chainPart = (): string => `P${dice.below(4)}`;
+      const allPart = (): string => dice.pick([chainPart(), `W${dice.below(3)}`]);
+      const parts = some(4, (k) => {
+        const same = k === 0 ? "text" : `same as P${dice.below(k)}`;
+        const own = `\n  Own: text, only in ${state()}\n  Next: ${same}`;
+        return `P${k}${k > 0 && dice.next() < 0.4 ? `: ${same}` : own}`;
+      });
+      const wrappers = some(3, (k) => {
+        const as = dice.next() < 0.35 ? `, as ${state()}` : "";
+        const only = dice.next() < 0.35 ? `, only in ${state()}` : "";
+        return `W${k}\n  Inner: same as ${chainPart()}${as}${only}`;
+      });
+      const boxes = some(3, (k) => `  B${k}: same as ${allPart()}, as ${state()}`);
+      const { tree } = readText(["Home: screen", ...boxes, ...parts, ...wrappers].join("\n"));
+      const all = some(30, () => {
+        const [box, target, wrap] = [`Home.B${dice.below(3)}`, allPart(), `W${dice.below(3)}`];
+        return dice.pick<Change>([
+          ...[show(box, allPart()), show(box, wrap), show(`${wrap}.Inner`, chainPart())],
+          { do: "set", box, facts: { as: state() } },
+          { do: "set", box: `${wrap}.Inner`, facts: { onlyIn: state() } },
+          { do: "set", box: `${chainPart()}.Own`, facts: { onlyIn: state() } },
+          { do: "remove", box: target },
+          { do: "add", box: entryAt(tree, target)?.box ?? { name: target } },
+        ]);
+      });
+      const after = atOnce(tree, all);
+      // Lines with hints across wrapper chains match single-line execution and uncached `statesWithin`.
+      const lines = some(3, (k) => `set Home.B${k}: same as ${allPart()}, as ${state()}`);
+      const batchLines = change(after, lines.join("\n"));
+      let stepTree = after;
+      const stepSays: string[] = [];
+      const stepWrong = lines.flatMap((line, idx) => {
+        const step = change(stepTree, line);
+        stepTree = step.tree;
+        stepSays.push(...step.did.map((one) => one.says));
+        return step.wrong.map((w) => ({ ...w, line: idx + 1 }));
+      });
+      expect(
+        batchLines.did.map((one) => one.says),
+        `${seed}`,
+      ).toEqual(stepSays);
+      expect(batchLines.wrong, `${seed}`).toEqual(stepWrong);
+      expect(isSame(batchLines.tree, stepTree), `${seed}`).toBe(true);
+      roomCount.hints += batchLines.wrong.filter((w) => w.isHint).length;
+      const expectedHints = entries(batchLines.tree).flatMap(({ box }) => {
+        const known = box.as === undefined ? undefined : statesWithin(batchLines.tree, box);
+        return asOf(box).filter((one) => known?.has(one) === false);
+      });
+      const readHints = readText(writeText(batchLines.tree))
+        .wrong.filter((w) => w.isHint)
+        .map((w) => / only in "(\w+)"/.exec(w.what)?.[1]);
+      expect(readHints.sort(), `${seed}`).toEqual(expectedHints.sort());
+      // Room.take multi-change stroke vs single-step strokes without `isTaken` or no-op changes.
+      const text = writeText(tree);
+      const batchRoom = new Room({ n: 0, text, beside: {} }, () => 1000);
+      const singleRoom = new Room({ n: 0, text, beside: {} }, () => 1000);
+      let sim = tree;
+      const roomChanges: Change[] = [];
+      for (const one of all) {
+        const tried = change(sim, [one]);
+        const isBadAdd = one.do === "add" && tried.wrong.length > 0;
+        if (!isBadAdd && (tried.tree !== sim || tried.wrong.length > 0)) {
+          roomChanges.push(one);
+          sim = tried.tree;
+        }
+      }
+      if (roomChanges.length === 0) {
+        continue;
+      }
+      const batchAns = batchRoom.take({ id: "b", page: "p1", at: 0, changes: roomChanges }, AGENT);
+      const singleWrong: string[] = [];
+      const singleChanges: Change[] = [];
+      for (const [k, one] of roomChanges.entries()) {
+        const ans = singleRoom.take(
+          { id: `s${k}`, page: "p1", at: singleRoom.n, changes: [one] },
+          AGENT,
+        );
+        singleWrong.push(...ans.wrong);
+        singleChanges.push(...(ans.stroke?.changes ?? []));
+      }
+      expect(batchAns.wrong, `${seed}`).toEqual(singleWrong);
+      expect(batchAns.stroke?.changes ?? [], `${seed}`).toEqual(singleChanges);
+      expect(isSame(batchRoom.tree, singleRoom.tree), `${seed}`).toBe(true);
+      expect(
+        batchRoom.since(0).flatMap((k) => k.did.map((d) => d.says)),
+        `${seed}`,
+      ).toEqual(singleRoom.since(0).flatMap((k) => k.did.map((d) => d.says)));
+      roomCount.done += singleChanges.length;
+      roomCount.wrong += singleWrong.length;
+    }
+    expect(roomCount.hints, JSON.stringify(roomCount)).toBeGreaterThan(50);
+    expect(roomCount.done, JSON.stringify(roomCount)).toBeGreaterThan(500);
+    expect(roomCount.wrong, JSON.stringify(roomCount)).toBeGreaterThan(50);
+  });
+
+  it("forgets a wrapper whose target chain changed while the wrapper was gone", () => {
+    const { tree } = readText(`Home: screen
+  One: same as Other, as open
+Other
+  In: text, only in open
+Wrap
+  Inner: same as Mid
+Mid: same as Leaf
+Leaf
+  In: text, only in open
+  Go: text`);
+    const wrap = entryAt(tree, "Wrap")?.box ?? expect.fail();
+    const after = atOnce(tree, [
+      ...[show("Home.One", "Wrap"), show("Home.One", "Other")],
+      { do: "remove", box: "Wrap" },
+      { do: "remove", box: "Leaf.In" },
+      ...[show("Home.One", "Leaf"), show("Home.One", "Other")],
+      { do: "set", box: "Home.One", facts: { as: "open" } },
+      { do: "add", box: wrap },
+      show("Home.One", "Wrap"),
+    ]);
+    expect(entryAt(after, "Home.One")?.box).toEqual({ name: "One", same: "Wrap" });
+
+    // Also when an intermediate link hid the chain behind `as`, then dropped `as` while the wrapper was gone.
+    const hidden = readText(`Home: screen
+  One: same as Other, as open
+Other
+  In: text, only in open
+Wrap
+  Inner: same as Mid
+Mid: same as Leaf, as shut
+Leaf
+  In: text, only in open
+  Out: text, only in shut`).tree;
+    const hiddenWrap = entryAt(hidden, "Wrap")?.box ?? expect.fail();
+    const revealed = atOnce(hidden, [
+      ...[show("Home.One", "Wrap"), show("Home.One", "Other")],
+      { do: "set", box: "Home.One", facts: { as: "open" } },
+      { do: "remove", box: "Wrap" },
+      { do: "set", box: "Mid", facts: {}, not: ["as"] },
+      { do: "add", box: hiddenWrap },
+      show("Home.One", "Wrap"),
+    ]);
+    expect(entryAt(revealed, "Home.One")?.box).toEqual({ name: "One", same: "Wrap", as: "open" });
+  });
+
+  it("matches single-step Room.take with missedMoves and a held box", () => {
+    const text = `Home: screen
+  One: same as Other, as open
+  Two: same as Other, as open
+Other
+  In: text, only in open
+Wrap
+  Inner: same as P0
+P0: same as P1
+P1
+  In: text, only in open
+  Go: text
+Held
+  Stay: text`;
+    const other = { id: "o", name: "Other" } as const;
+    const agent = { id: "a", name: "Agent", isAgent: true } as const;
+    const setup = (): Room => {
+      const room = new Room({ n: 0, text, beside: {} }, () => 1000);
+      room.take(
+        { id: "r1", page: "other", at: 0, changes: [{ do: "rename", box: "P0", name: "P0New" }] },
+        other,
+      );
+      room.hold({ box: "Held", does: "carries" }, other, "other");
+      return room;
+    };
+    const batch = setup();
+    const single = setup();
+    const changes: readonly Change[] = [
+      show("Home.One", "Wrap"),
+      { do: "remove", box: "Held" },
+      show("Home.Two", "P0"),
+      { do: "remove", box: "P1.In" },
+      show("Home.One", "P0"),
+      show("Home.Two", "Wrap"),
+    ];
+    const batchAns = batch.take({ id: "b1", page: "p1", at: 0, changes }, agent);
+    const singleWrong: string[] = [];
+    const singleChanges: Change[] = [];
+    for (const [k, one] of changes.entries()) {
+      const ans = single.take({ id: `s${k}`, page: "p1", at: 0, changes: [one] }, agent);
+      singleWrong.push(...ans.wrong);
+      singleChanges.push(...(ans.stroke?.changes ?? []));
+    }
+    expect(batchAns.wrong).toEqual(singleWrong);
+    expect(batchAns.wrong).toHaveLength(1);
+    expect(batchAns.stroke?.changes).toEqual(singleChanges);
+    expect(isSame(batch.tree, single.tree)).toBe(true);
+    expect(batch.since(1).flatMap((k) => k.did.map((d) => d.says))).toEqual(
+      single.since(1).flatMap((k) => k.did.map((d) => d.says)),
+    );
+    expect(entryAt(batch.tree, "Home.One")?.box).toEqual({ name: "One", same: "P0New" });
+    expect(entryAt(batch.tree, "Home.Two")?.box).toEqual({ name: "Two", same: "Wrap" });
+    expect(entryAt(batch.tree, "Held")).toBeDefined();
   });
 });

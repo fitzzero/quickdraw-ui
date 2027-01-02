@@ -229,7 +229,7 @@ function singleRoomChange(
 
 /** Does the next change of a stroke, and says what the others behind it have to know about that. */
 function goOn(run: Run, line: number, mapped: Change): AppliedStep {
-  const [step] = run.go([line, (current) => attempt(() => act(current, mapped))]);
+  const [step] = run.go([line, (current, parts) => attempt(() => act(current, mapped, parts))]);
   const moved = step?.moved();
   return {
     ...(step?.done.do === "add" && { added: join(step.done.into ?? "", step.done.box.name) }),
