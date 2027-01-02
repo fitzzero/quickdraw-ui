@@ -14,7 +14,6 @@ const SERVERS = { slow: "&after=1000000", down: "&after=0&no" } as const;
 /** Opens a part as the browser draws it, and does what somebody does there until this moment. */
 async function openAt(page: Page, { name }: Part, moment: Moment): Promise<void> {
   const { sees, presses = [], types, server } = moment;
-  await stretch(page, 3000, 30_000);
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await page.goto(`/parts/index.html?part=${name}${server ? SERVERS[server] : "&after=0"}&plain`);
   await page.waitForFunction(() => "setPlain" in window);
@@ -82,6 +81,7 @@ for (const { part, on } of both) {
     if (browserName === "chromium") {
       await page.context().grantPermissions(["clipboard-write"]);
     }
+    await stretch(page, 3000, 30_000);
     await page.setViewportSize(SIZES[on]);
     const found: Wrong[] = [];
     for (const moment of momentsOn(part, on)) {
@@ -120,6 +120,7 @@ test.describe("in the bones", () => {
       if (browserName === "chromium") {
         await page.context().grantPermissions(["clipboard-write"]);
       }
+      await stretch(page, 3000, 30_000);
       await page.setViewportSize(SIZES[on]);
       for (const moment of momentsOn(part, on)) {
         await openAt(page, part, moment);

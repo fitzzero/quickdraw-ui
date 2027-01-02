@@ -274,13 +274,13 @@ function readSpotOf(
   isNote: boolean,
   see?: (one: Words) => string,
 ): ReadSpot {
-  const plainButton = cell.box.kind === "button" && !cell.holds;
-  const raw = plainButton
+  const isButton = cell.box.kind === "button";
+  const raw = isButton
     ? buttonWords(part, listAt, cell)
     : [...wordsIn(part, listAt, cell.at, true)];
   const spoken = raw.map((one) => (see ? see(one) : one[1]).trim()).filter(Boolean);
   const letters = spoken.reduce((sum, one) => sum + one.length, 0);
-  const hasPress = plainButton ? false : hasPressable(part, listAt, cell.at, isNote);
+  const hasPress = isButton && !cell.holds ? false : hasPressable(part, listAt, cell.at, isNote);
   return {
     part,
     at: cell.at,

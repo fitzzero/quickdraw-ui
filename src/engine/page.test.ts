@@ -21,6 +21,7 @@ import {
 import {
   type Cell,
   type Cells,
+  isBlock,
   isInHanging,
   isLifted,
   isScroller,
@@ -273,7 +274,7 @@ it("puts what lies over a box behind it, wherever it's written", () => {
   expect(cell(page, "Dragon").up).toBe(0);
   // Where many lie on top, the list has the place, and each of them only its look.
   const toast = cell(page, "Toast");
-  expect([toast.sits, isLifted(toast)]).toEqual([["end", "end"], true]);
+  expect([toast.sits, isLifted(toast), isBlock(toast)]).toEqual([["end", "end"], true, false]);
   const [first] = toast.rows?.cells ?? [];
   expect(first && [first.sits, isLifted(first), first.look.fill]).toEqual([
     ["fill", "fill"],

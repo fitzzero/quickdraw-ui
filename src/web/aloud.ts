@@ -97,12 +97,14 @@ async function fetchRead(): Promise<typeof Read | undefined> {
   return readMod;
 }
 
+type ReadSince = ReadonlyMap<HTMLElement, readonly [words: string, at: number]>;
+
 function makeReadState(
   stage: Stage,
   listAt: ListAt,
   seen: (one: Words) => string,
   hasAny: boolean,
-  since: number | undefined,
+  since: ReadSince | undefined,
 ): Read.ReadState {
   const { twin } = stage;
   const targets: Read.ReadTarget[] = [];
@@ -113,14 +115,14 @@ function makeReadState(
         continue;
       }
       const { part, at } = spot;
+      const prior = since?.get(element);
       targets.push({
         element,
         words: spot.words,
         time: spot.time,
         isNote: spot.isNote,
-        since,
+        since: prior?.[0] === spot.words ? prior[1] : undefined,
         fire: () => {
-          stage.update();
           if (stage.twin !== twin || part.number < 0 || part.isThere[at] !== true) {
             return;
           }
@@ -183,7 +185,7 @@ export class Aloud {
   private lastAnnounced = "";
   private announceSoon = 0;
   private clock: Read.ReadClock | undefined;
-  private readSince = 0;
+  private readSince: Map<HTMLElement, readonly [string, number]> | undefined;
   private readFlags = 0;
   constructor(root: HTMLElement, stage: Stage, signal: AbortSignal) {
     const [{ place }, home] = [this, document.createElement("div")];
@@ -203,6 +205,7 @@ export class Aloud {
     signal.addEventListener("abort", () => {
       clearTimeout(this.soon);
       clearTimeout(this.announceSoon);
+      this.readSince = undefined;
       home.remove();
     });
     this.syncReads();
@@ -275,17 +278,31 @@ export class Aloud {
     this.wait();
     this.syncReads();
   }
+  private recordReadSince(): void {
+    const { twin } = this.stage;
+    const next = new Map<HTMLElement, readonly [string, number]>();
+    const now = performance.now();
+    for (const spot of readsIn(twin.part, this.listAt, (one) => this.seen(one))) {
+      const element = twin.elementAt(spot.part, spot.at);
+      if (!element) {
+        continue;
+      }
+      const prior = this.readSince?.get(element);
+      next.set(element, prior?.[0] === spot.words ? prior : [spot.words, now]);
+    }
+    this.readSince = next;
+  }
   private syncReads(): void {
     if (this.signal.aborted) {
       return;
     }
     const hasAny = hasReadIn(this.stage.twin.part, this.listAt);
     if (!hasAny && !this.clock) {
-      this.readSince = 0;
+      this.readSince = undefined;
       return;
     }
     if (!readMod) {
-      this.readSince ||= performance.now();
+      this.recordReadSince();
       if ((this.readFlags & 1) === 0) {
         this.readFlags |= 1;
         void fetchRead().then((loaded) => {
@@ -309,9 +326,9 @@ export class Aloud {
       }
       return;
     }
-    this.clock ??= readMod.createReadClock(this.root, this.signal);
-    const since = this.readSince || undefined;
-    this.readSince = 0;
+    this.clock ??= readMod.createReadClock(this.root, this.signal, () => this.stage.update());
+    const since = this.readSince;
+    this.readSince = undefined;
     this.clock.sync(makeReadState(this.stage, this.listAt, (one) => this.seen(one), hasAny, since));
   }
   private wrongNow(): ReadonlyMap<Part, readonly Words[]> {

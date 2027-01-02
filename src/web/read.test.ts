@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { button, type Drawing, drawing, each, row, screen, text } from "#draw/index";
+import { newPart, type Part, rowsOf, take } from "#engine/given";
+import { List } from "#engine/list";
+import { prepare } from "#engine/page";
+import { bones } from "#skin/bones";
 import { createReadClock } from "#web/read";
+import type { Twin } from "#web/twin";
 
 const FOLLOWING = 4;
 
@@ -13,11 +19,28 @@ class FakeNode {
   activeElement: FakeNode | null = null;
   hitTarget: FakeNode | null = null;
   focusable = true;
+  textContent = "";
+  readonly style = { cssText: "" };
   order: number;
   private readonly listeners = new Map<string, Set<(event: unknown) => void>>();
 
   constructor(order = 0) {
     this.order = order;
+  }
+  createElement(): FakeNode {
+    return new FakeNode();
+  }
+  setAttribute(): void {
+    // No-op in fake DOM harness.
+  }
+  attachShadow(): FakeNode {
+    return new FakeNode();
+  }
+  append(...nodes: readonly FakeNode[]): void {
+    this.children.push(...nodes);
+  }
+  remove(): void {
+    this.isConnected = false;
   }
   contains(other: unknown): boolean {
     if (other === this) {
@@ -286,5 +309,336 @@ describe("createReadClock", () => {
     over.abort();
     vi.advanceTimersByTime(10_000);
     expect(fired2).not.toHaveBeenCalled();
+  });
+
+  it("flushes pending word changes, dialog openings, removals, and unrelated updates before firing", () => {
+    const root = new FakeNode(0);
+    const note = new FakeNode(1);
+    const dialog = new FakeNode(2);
+    const over = new AbortController();
+    let pending: (() => void) | undefined;
+    const clock = createReadClock(asEl(root), over.signal, () => {
+      const run = pending;
+      pending = undefined;
+      run?.();
+    });
+    const firedOld = vi.fn();
+    const firedNew = vi.fn();
+
+    clock.sync({
+      targets: [{ element: asEl(note), words: "Saved", time: 3300, isNote: true, fire: firedOld }],
+      noteElements: [asEl(note)],
+      frontDialog: undefined,
+    });
+
+    // Pending word change before the timer fires cancels the old callback and runs a fresh timer.
+    vi.advanceTimersByTime(3299);
+    pending = () =>
+      clock.sync({
+        targets: [
+          { element: asEl(note), words: "Save failed", time: 3660, isNote: true, fire: firedNew },
+        ],
+        noteElements: [asEl(note)],
+        frontDialog: undefined,
+      });
+    vi.advanceTimersByTime(1);
+    expect(firedOld).not.toHaveBeenCalled();
+    expect(firedNew).not.toHaveBeenCalled();
+
+    // Pending modal dialog opening during flush holds without marking done, then restarts on close.
+    vi.advanceTimersByTime(3659);
+    pending = () => {
+      dialog.open = true;
+      clock.sync({
+        targets: [
+          { element: asEl(note), words: "Save failed", time: 3660, isNote: true, fire: firedNew },
+        ],
+        noteElements: [asEl(note)],
+        frontDialog: dialog as unknown as HTMLDialogElement,
+      });
+    };
+    vi.advanceTimersByTime(1);
+    expect(firedNew).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(10_000);
+    expect(firedNew).not.toHaveBeenCalled();
+
+    dialog.open = false;
+    clock.sync({
+      targets: [
+        { element: asEl(note), words: "Save failed", time: 3660, isNote: true, fire: firedNew },
+      ],
+      noteElements: [asEl(note)],
+      frontDialog: undefined,
+    });
+
+    // An unrelated sync during flush (same words and duration) still fires with the fresh closure.
+    const firedLatest = vi.fn();
+    vi.advanceTimersByTime(3659);
+    pending = () =>
+      clock.sync({
+        targets: [
+          {
+            element: asEl(note),
+            words: "Save failed",
+            time: 3660,
+            isNote: true,
+            fire: firedLatest,
+          },
+        ],
+        noteElements: [asEl(note)],
+        frontDialog: undefined,
+      });
+    vi.advanceTimersByTime(1);
+    expect(firedNew).not.toHaveBeenCalled();
+    expect(firedLatest).toHaveBeenCalledTimes(1);
+
+    // Pending removal during flush cancels firing.
+    const note2 = new FakeNode(3);
+    const firedRemoved = vi.fn();
+    clock.sync({
+      targets: [
+        { element: asEl(note2), words: "Sent", time: 3240, isNote: true, fire: firedRemoved },
+      ],
+      noteElements: [asEl(note2)],
+      frontDialog: undefined,
+    });
+    vi.advanceTimersByTime(3239);
+    pending = () => clock.sync({ targets: [], noteElements: [], frontDialog: undefined });
+    vi.advanceTimersByTime(1);
+    expect(firedRemoved).not.toHaveBeenCalled();
+    over.abort();
+  });
+});
+
+describe("Aloud lazy readSince", () => {
+  const Page = drawing({
+    Home: screen({
+      Copy: button("Copy"),
+      Note: row.many.over("Home").at("bottom")({
+        Says: text,
+        Undo: button("Undo").onlyIn("undo"),
+      }),
+    }),
+  });
+  const nothing = (): void => undefined;
+
+  function makeStage(): {
+    readonly root: FakeNode;
+    readonly stage: { readonly twin: Twin; readonly update: () => void };
+    readonly fill: (values: object) => void;
+  } {
+    const whole = newPart(prepare(Page as Drawing, "Home", bones));
+    const lists = new Map<Part, Map<number, List>>();
+    const elements = new Map<Part, Map<number, FakeNode>>();
+    let nextOrder = 1;
+    const listAt = (part: Part, at: number): List | undefined => lists.get(part)?.get(at);
+    const elementAt = (part: Part, at: number): HTMLElement => {
+      const own = elements.get(part) ?? new Map<number, FakeNode>();
+      elements.set(part, own);
+      let node = own.get(at);
+      if (!node) {
+        node = new FakeNode(nextOrder++);
+        own.set(at, node);
+      }
+      return asEl(node);
+    };
+    const fillPart = (part: Part, values: unknown): void => {
+      take(part, values);
+      const own = lists.get(part) ?? new Map<number, List>();
+      lists.set(part, own);
+      for (const cell of part.list.cells) {
+        if (cell.rows) {
+          const list = own.get(cell.at) ?? new List(cell.rows, cell.pitch);
+          own.set(cell.at, list);
+          for (const one of list.give(part.isThere[cell.at] ? rowsOf(part, cell) : undefined)) {
+            fillPart(one, list.valuesOf(one));
+          }
+        }
+      }
+    };
+    const twin = {
+      part: whole,
+      listAt,
+      elementAt,
+      givenTo: ({ part, at }: { readonly part: Part; readonly at: number }) => part.given[at],
+      dialogs: [],
+      isForeign: false,
+    } as unknown as Twin;
+    return {
+      root: new FakeNode(0),
+      stage: { twin, update: nothing },
+      fill: (values) => fillPart(whole, values),
+    };
+  }
+
+  afterEach(() => {
+    vi.doUnmock("#web/read");
+    vi.resetModules();
+  });
+
+  it("tracks per-element since timestamps while #web/read is downloading and resets on word change", async () => {
+    let resolveRead:
+      | ((mod: { readonly createReadClock: typeof createReadClock }) => void)
+      | undefined;
+    const readReady = new Promise<{ readonly createReadClock: typeof createReadClock }>(
+      (resolve) => {
+        resolveRead = resolve;
+      },
+    );
+    let onSynced: (() => void) | undefined;
+    const synced = new Promise<void>((resolve) => {
+      onSynced = resolve;
+    });
+    const wrappedClock: typeof createReadClock = (rootEl, sig, flush) => {
+      const inner = createReadClock(rootEl, sig, flush);
+      return {
+        sync(state) {
+          inner.sync(state);
+          onSynced?.();
+        },
+      };
+    };
+    vi.resetModules();
+    vi.doMock("#web/read", () => readReady);
+    const { Aloud } = await import("#web/aloud");
+    const { root, stage, fill } = makeStage();
+    const over = new AbortController();
+    const firedNote = vi.fn();
+    const firedCopy = vi.fn();
+
+    fill({ Copy: nothing, Note: each([], () => ({ is: null, Says: "" })) });
+    const aloud = new Aloud(asEl(root), stage, over.signal);
+
+    // T = 0 ms: note and Copy appear and start lazy-loading #web/read.
+    fill({
+      Copy: { onPress: nothing, says: "Copied", onRead: firedCopy },
+      Note: each([{ id: 1, says: "Saved" }], ({ says }) => ({
+        is: null,
+        Says: says,
+        Undo: undefined,
+        onRead: firedNote,
+      })),
+    });
+    aloud.look(false);
+
+    // T = 500 ms: Copy loses onRead so its cached timestamp is pruned while still loading.
+    vi.advanceTimersByTime(500);
+    fill({
+      Copy: nothing,
+      Note: each([{ id: 1, says: "Saved" }], ({ says }) => ({
+        is: null,
+        Says: says,
+        Undo: undefined,
+        onRead: firedNote,
+      })),
+    });
+    aloud.look(false);
+
+    // T = 1000 ms: Copy returns with "Copied" on the same element and note changes words.
+    vi.advanceTimersByTime(500);
+    fill({
+      Copy: { onPress: nothing, says: "Copied", onRead: firedCopy },
+      Note: each([{ id: 1, says: "Sent" }], ({ says }) => ({
+        is: null,
+        Says: says,
+        Undo: undefined,
+        onRead: firedNote,
+      })),
+    });
+    aloud.look(false);
+
+    // T = 1500 ms: #web/read finishes loading. Both targets started at T = 1000 ms, not T = 0 ms.
+    vi.advanceTimersByTime(500);
+    resolveRead?.({ createReadClock: wrappedClock });
+    await synced;
+
+    // "Sent" (3240 ms) has 2740 ms left; "Copied" (3360 ms) has 2860 ms left.
+    vi.advanceTimersByTime(2739);
+    expect(firedNote).not.toHaveBeenCalled();
+    expect(firedCopy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(firedNote).toHaveBeenCalledTimes(1);
+    expect(firedCopy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(119);
+    expect(firedCopy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(firedCopy).toHaveBeenCalledTimes(1);
+    over.abort();
+  });
+
+  it("keeps a new Copied button from inheriting an older note's timestamp after an offline retry", async () => {
+    let online = false;
+    let onSynced: (() => void) | undefined;
+    const synced = new Promise<void>((resolve) => {
+      onSynced = resolve;
+    });
+    const wrappedClock: typeof createReadClock = (rootEl, sig, flush) => {
+      const inner = createReadClock(rootEl, sig, flush);
+      return {
+        sync(state) {
+          inner.sync(state);
+          onSynced?.();
+        },
+      };
+    };
+    vi.resetModules();
+    vi.doMock("#web/read", () => ({
+      get createReadClock(): typeof createReadClock | undefined {
+        return online ? wrappedClock : undefined;
+      },
+    }));
+    const { Aloud } = await import("#web/aloud");
+    const { root, stage, fill } = makeStage();
+    const over = new AbortController();
+    const firedNote = vi.fn();
+    const firedCopy = vi.fn();
+
+    fill({ Copy: nothing, Note: each([], () => ({ is: null, Says: "" })) });
+    const aloud = new Aloud(asEl(root), stage, over.signal);
+
+    // T = 0 ms: 20 s note appears while offline (#web/read returns empty preload failure).
+    fill({
+      Copy: nothing,
+      Note: each([{ id: 1, says: "Removed" }], ({ says }) => ({
+        is: "undo",
+        Says: says,
+        Undo: nothing,
+        onRead: firedNote,
+      })),
+    });
+    aloud.look(false);
+    await vi.advanceTimersByTimeAsync(0);
+
+    // T = 10 000 ms: user presses Copy while still offline; 100 ms later connection returns and retry succeeds.
+    vi.advanceTimersByTime(10_000);
+    fill({
+      Copy: { onPress: nothing, says: "Copied", onRead: firedCopy },
+      Note: each([{ id: 1, says: "Removed" }], ({ says }) => ({
+        is: "undo",
+        Says: says,
+        Undo: nothing,
+        onRead: firedNote,
+      })),
+    });
+    aloud.look(false);
+    await vi.advanceTimersByTimeAsync(100);
+    online = true;
+    fakeWin.dispatch("online");
+    await synced;
+
+    // "Copied" has 3260 ms left from T = 10 000 ms (not 0 ms from the note's T = 0 ms).
+    vi.advanceTimersByTime(3259);
+    expect(firedCopy).not.toHaveBeenCalled();
+    expect(firedNote).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(firedCopy).toHaveBeenCalledTimes(1);
+    expect(firedNote).not.toHaveBeenCalled();
+
+    // The 20 s note kept its T = 0 ms timestamp and fires 6640 ms later (at T = 20 000 ms).
+    vi.advanceTimersByTime(6639);
+    expect(firedNote).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(firedNote).toHaveBeenCalledTimes(1);
+    over.abort();
   });
 });

@@ -38,6 +38,7 @@ interface Entry {
 interface State {
   readonly root: HTMLElement;
   readonly signal: AbortSignal;
+  readonly flush: (() => void) | undefined;
   readonly entries: Map<HTMLElement, Entry>;
   readonly touches: Map<number, boolean>;
   readonly canHover: boolean;
@@ -106,11 +107,13 @@ function refresh(s: State): void {
           ? entry.time
           : Math.max(0, entry.time - Math.max(0, performance.now() - entry.since));
       entry.since = undefined;
-      entry.timer = window.setTimeout(() => {
-        entry.timer = 0;
-        if (s.signal.aborted || !s.entries.has(el) || entry.done) {
+      let id = 0;
+      id = window.setTimeout(() => {
+        s.flush?.();
+        if (s.signal.aborted || s.entries.get(el) !== entry || entry.done || entry.timer !== id) {
           return;
         }
+        entry.timer = 0;
         if (isHeld(s, el, entry, isNoteHeld(s))) {
           entry.wasHeld = true;
           return;
@@ -118,6 +121,7 @@ function refresh(s: State): void {
         entry.done = true;
         entry.fire();
       }, delay);
+      entry.timer = id;
     }
   }
 }
@@ -224,10 +228,15 @@ function listen(s: State): void {
   });
 }
 
-export function createReadClock(root: HTMLElement, signal: AbortSignal): ReadClock {
+export function createReadClock(
+  root: HTMLElement,
+  signal: AbortSignal,
+  flush?: () => void,
+): ReadClock {
   const s: State = {
     root,
     signal,
+    flush,
     entries: new Map(),
     touches: new Map(),
     canHover:

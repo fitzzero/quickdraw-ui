@@ -434,6 +434,7 @@ it("finds onRead targets, note roots, reading times, and transient button speech
     Home: screen({
       Copy: button("Copy"),
       IconCopy: button("✓"),
+      IconRowCopy: button.row({ Mark: text("✓") }),
       FancyCopy: button.row({ Mark: text("✓"), Label: text("Copy").example }),
       File: row.many({
         Name: text,
@@ -458,6 +459,7 @@ it("finds onRead targets, note roots, reading times, and transient button speech
     is: null,
     Copy: nothing,
     IconCopy: nothing,
+    IconRowCopy: nothing,
     FancyCopy: nothing,
     Label: "Copy",
     File: each(["a.ts"], (Name) => ({ Name, RowCopy: nothing })),
@@ -479,6 +481,7 @@ it("finds onRead targets, note roots, reading times, and transient button speech
     is: "offline",
     Copy: { onPress: nothing, says: "Copied", onRead: nothing },
     IconCopy: { onPress: nothing, says: "✓", called: "Copied", onRead: nothing },
+    IconRowCopy: { onPress: nothing, called: "Copied", onRead: nothing },
     FancyCopy: { onPress: nothing, onRead: nothing },
     Label: "Copied",
     File: each(["a.ts", "b.ts"], (Name) => ({
@@ -524,6 +527,7 @@ it("finds onRead targets, note roots, reading times, and transient button speech
     { words: "Copied", letters: 6, hasPress: false, time: 3360, isNote: false },
     { words: "Copied", letters: 6, hasPress: false, time: 3360, isNote: false },
     { words: "Copied", letters: 6, hasPress: false, time: 3360, isNote: false },
+    { words: "Copied", letters: 6, hasPress: false, time: 3360, isNote: false },
     { words: "Saved", letters: 5, hasPress: false, time: 3300, isNote: true },
     { words: "Saved", letters: 5, hasPress: false, time: 3300, isNote: true },
     { words: sentence80, letters: 80, hasPress: false, time: 7800, isNote: true },
@@ -536,7 +540,7 @@ it("finds onRead targets, note roots, reading times, and transient button speech
 
   // Spoken notes announce transient buttons once alongside lifted notes, and never announce plain buttons without onRead.
   const spoken = [...spokenNotesIn(whole, listAt)].map(({ words }) => said(words));
-  expect(spoken.filter((line) => line === "Copied")).toHaveLength(5);
+  expect(spoken.filter((line) => line === "Copied")).toHaveLength(6);
   expect(spoken).toContain("Saved");
   expect(spoken).toContain("Reconnecting…");
   expect(spoken).toContain("“Groceries” removed, Undo");
