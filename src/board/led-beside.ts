@@ -156,6 +156,11 @@ class Copies {
     }
     const { tree, then } = this.known;
     const [goal = ""] = arrow.to.split(".");
+    const isGoal =
+      arrow.to !== goal &&
+      then.has(goal) &&
+      this.places.includes(goal) &&
+      !this.isOn(goal, this.part);
     for (const page of this.screensWith(this.part)) {
       const was = isIn(arrow.from, page)
         ? ({ name }: Box): boolean => this.isOn(name, this.part)
@@ -163,9 +168,10 @@ class Copies {
       const now = leadOn(tree, page, arrow, was);
       const next = leadOn(tree, page, arrow, ({ name }) => then.has(name));
       if (now.page !== next.page || writtenAt(tree, now.path) !== writtenAt(tree, next.path)) {
-        const isOwn = next.page === page && arrow.to !== goal && !this.isOn(goal, this.part);
-        const desks = this.places.filter((one) => isPair(one, page) && !this.isOn(one, this.part));
-        this.leave(this.among(isOwn ? [goal] : desks));
+        const desks = tree.boxes.flatMap(({ name }) =>
+          isPair(name, page) && !this.isOn(name, this.part) ? [name] : [],
+        );
+        this.leave(this.among(isGoal && next.page === page ? [goal] : desks));
       }
     }
   }
@@ -184,8 +190,12 @@ class Copies {
       const lead = leadOn(tree, page, arrow, isNext);
       const there = this.of(lead.path);
       this.isMeant ||= there !== undefined;
-      if (there !== undefined && lead.path !== there && this.isHeld(there)) {
-        this.leave([there]);
+      if (there !== undefined && lead.path !== there) {
+        if (then.has(page) && lead.page !== page) {
+          this.leave(this.whose(arrow, there, page, lead));
+        } else if (this.isHeld(there)) {
+          this.leave([there]);
+        }
       }
     }
   }
