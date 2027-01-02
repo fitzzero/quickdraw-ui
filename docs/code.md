@@ -9,8 +9,8 @@
 | In the drawing                                         | What code gives                                                                                                                         |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `title` or `text` without words, or with an `.example` | `"Ada"`. A number has to be text as well: `` `${count}` ``. Some of the words [can stand out, or lead somewhere](#words-that-stand-out) |
-| `button("Save")`                                       | `() => save()`. With `null`, nobody can press it right now                                                                              |
-| `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                                       |
+| `button("Save")`                                       | `() => save()`. With `null`, nobody can press it right now. With `onRead`, transient words such as `"Copied"` go back once read         |
+| `button` without words                                 | `{ says: "Save", onPress: save }`, `on: true` for the tab one is on, and `onRead` for transient words such as `"Copied"`                |
 | `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                               |
 | `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`: [Fields](#fields)                                                         |
 | `field("Add papers").takes("files")`, or `"picture"`   | `{ onFiles: (files) => ..., several: true }`: [Files and pictures](#files-and-pictures)                                                 |
@@ -23,7 +23,7 @@
 | `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                                     |
 | A button in the head of a table                        | `{ onPress: sort, sorted: "up" }`: [Tables](#tables)                                                                                    |
 | A box in which others are only there in a state        | That state: `"empty"`, or several: `["online", "late"]`. For any other it's `null`. Beside other values it's called `is`                |
-| Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose`. If it needs nothing, `true`                     |
+| Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose` or `onRead`. If it needs nothing, `true`         |
 | A row, a text or a picture with an arrow               | `onPress`, as for a button                                                                                                              |
 | `same("Chats.List")`                                   | An object with all that this part needs                                                                                                 |
 | `same("Sidebar").as("signed out")`                     | The same, but no `is` for that state, and nothing for a box that is only there in another one                                           |
@@ -528,6 +528,7 @@ const turn = (): void => set(({ open }) => ({ open: open === id ? null : id }));
 ```
 
 - **A note such as "Saved" is read out** to whoever can't see it, [once and by itself](accessibility.md#what-comes-by-itself).
+- **Give a note or a "Copied" button an `onRead`,** and it runs once after somebody has had time to read its words: 3 seconds plus 60 milliseconds per letter, and at least 20 seconds when a note holds something pressable such as "Undo" or a link. While a mouse, a finger or the focus is on any note, while a dialog lies in front, or while the tab is hidden, the clock stands still and begins anew afterward. [A note](parts.md#a-note) and [Copy](parts.md#copy) have both in full.
 - **Give it an `onClose`,** and the page does the rest. A menu finds room for itself, closes with Escape and with a press beside it, and the arrow keys go through it. A dialog keeps the focus and gives it back. A screen reader hears at the button whether its menu is open.
 - **One menu is enough for all rows of a list.** It opens at the row that somebody has pressed, and `show` fills it for that one. [`demo/menus`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/menus/screen.ts) has three kinds of them.
 

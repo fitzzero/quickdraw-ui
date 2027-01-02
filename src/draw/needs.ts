@@ -19,7 +19,11 @@ export type Press = (() => void) | null;
 /** Whatever lies over something can be closed: by Escape, by the back button, or by a press beside it. */
 interface Closing {
   onClose?: Press;
+  /** Runs once after somebody has had time to read its words, unless a hand, focus, a dialog or a hidden tab holds it. */
+  onRead?: Press | undefined;
 }
+/** An overlay whose words are fixed in the drawing can take `onClose`, `onRead`, or both. */
+type TopOnly = { onClose: Press; onRead?: Press | undefined } | { onClose?: Press; onRead: Press };
 interface Faulty {
   /**
    * What is wrong with it right now, such as "That's no address". As long as it has words, the text says them that is `for` this one and
@@ -47,7 +51,12 @@ interface Chosen extends Called {
    */
   readonly sorted?: "up" | "down" | undefined;
 }
-export type Button = Press | ({ readonly onPress: Press } & Chosen);
+export type Button =
+  | Press
+  | ({ readonly onPress: Press } & Chosen & {
+        /** Runs once after somebody has had time to read transient words such as "Copied". */
+        readonly onRead?: Press | undefined;
+      });
 /** Where it goes. */
 export type Link = string | ({ readonly to: string } & Chosen);
 export interface Field extends Faulty {
@@ -499,8 +508,8 @@ type Among<K, F, S, P, M> = [S] extends [never]
 type OnTop<IsAsked, V, F, P, M> = IsAsked extends true
   ? [P, V | null | M]
   : Has<F, `only in ${string}`> extends true
-    ? [P, { onClose: Press } | V | M, "optional"]
-    : [P, boolean | { onClose: Press } | V | M];
+    ? [P, TopOnly | V | M, "optional"]
+    : [P, boolean | TopOnly | V | M];
 /**
  * What a box needs together with everything inside it. More is what it can have besides. While only pictures are in it,
  * its single value can still stand alone.
@@ -603,9 +612,7 @@ export type Fill<T, A extends string> =
                 : Has<F, `over ${string}`> extends true
                   ?
                       | Together<Whole<T>, K, F, In, Closing, As>
-                      | (Asks<Whole<T>, K, F, In, As> extends true
-                          ? never
-                          : true | { onClose: Press })
+                      | (Asks<Whole<T>, K, F, In, As> extends true ? never : true | TopOnly)
                   : OrNothing<Together<Whole<T>, K, F, In, Nothing, As>, NoValues>
               : never
             : never

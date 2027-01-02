@@ -15,14 +15,14 @@
   "twin": 49,
   "unstable": 57.5,
   "lab": 14.5,
-  "web": 72.5,
+  "web": 74.5,
   "web/board": 308.5,
-  "web/try": 111.5,
-  "web/lab": 146.5,
-  "web/pages": 81.5,
-  "all": 140.5,
-  "small app": 84,
-  "small app, later": 32.5,
-  "starter's page": 107,
-  "starter's page, later": 30
+  "web/try": 113,
+  "web/lab": 148,
+  "web/pages": 83,
+  "all": 142,
+  "small app": 85.5,
+  "small app, later": 34,
+  "starter's page": 108.5,
+  "starter's page, later": 31.5
 }

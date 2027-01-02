@@ -18,6 +18,8 @@ Whatever nearly every app needs in its first week, drawn once and right: a list 
 | switch between parts of one page                                            | [Tabs](#tabs)                                   |
 | hide details in their place until somebody asks for them                    | [Something that folds](#something-that-folds)   |
 | answer a list of questions, each in its own row                             | [Questions and answers](#questions-and-answers) |
+| let somebody know something happened, and undo it                           | [A note](#a-note)                               |
+| put words into the clipboard and say that it worked                         | [Copy](#copy)                                   |
 
 - **Each part is a small app of its own,** in two files. Put both into a folder, and `play(element, app, { skin: withoutNames(bones) })` runs it, as [the small app](../README.md#use-it-in-an-app) in the README does.
 - **What stands around a part is an example.** Below each heading, the text says which boxes are the part itself. In the code, those are the functions that end with `Of`, and all that they use. `app` at the end is the example.
@@ -1149,6 +1151,182 @@ export const app: Screen<State> = {
 - **In a `.many` list, each row connects its own `Question` to its own `Answer`.** You write no IDs and no attributes for it.
 - **Several answers can stay open at once,** so somebody can compare two of them.
 
+## A note
+
+Take it to say that something worked, such as "Saved", or that something was removed with a chance to undo it. Several stand above each other at the corner, and glide into place when one goes. The part is `Note`.
+
+`drawing.ts`:
+
+```ts
+import { button, drawing, row, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Lists: screen.wide(390).high(844)({
+    Head: row({
+      Heading: title("My lists").rest,
+      Save: button("Save"),
+    }),
+    List: row.many({
+      Name: text("Groceries").example.rest,
+      Remove: button("Remove").at("right middle"),
+    }),
+    Note: row.many.over("Lists").at("bottom right")({
+      Says: text("Saved").example.rest,
+      Undo: button("Undo").at("right middle").onlyIn("undo"),
+    }),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { each, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+interface Note {
+  readonly id: number;
+  readonly says: string;
+  readonly undo?: (() => void) | undefined;
+}
+interface State {
+  readonly lists: readonly string[];
+  readonly notes: readonly Note[];
+  readonly next: number;
+}
+
+const dropNote = (set: Setter<State>, id: number): void =>
+  set(({ notes }) => ({ notes: notes.filter((one) => one.id !== id) }));
+
+const addNote = (set: Setter<State>, says: string, undo?: () => void): void =>
+  set(({ notes, next }) => ({ notes: [...notes, { id: next, says, undo }], next: next + 1 }));
+
+const NoteRow = (
+  { id, says, undo }: Note,
+  set: Setter<State>,
+): Fill<typeof Drawing, "Lists.Note"> => ({
+  is: undo ? "undo" : null,
+  Says: says,
+  Undo: undo
+    ? () => {
+        undo();
+        dropNote(set, id);
+      }
+    : undefined,
+  onRead: () => dropNote(set, id),
+});
+
+const notesOf = (
+  { notes }: State,
+  set: Setter<State>,
+): Pick<Fill<typeof Drawing, "Lists">, "Note"> => ({
+  Note: { ...each(notes, NoteRow, set), says: "Notes" },
+});
+
+const ListRow = (list: string, set: Setter<State>): Fill<typeof Drawing, "List"> => ({
+  Name: list,
+  Remove: {
+    called: `Remove ${list}`,
+    onPress: () =>
+      set(({ lists, notes, next }) => {
+        const at = lists.indexOf(list);
+        if (at < 0) {
+          return {};
+        }
+        const undo = (): void =>
+          set(({ lists: now }) =>
+            now.includes(list) ? {} : { lists: [...now.slice(0, at), list, ...now.slice(at)] },
+          );
+        return {
+          lists: lists.filter((one) => one !== list),
+          notes: [...notes, { id: next, says: `“${list}” removed`, undo }],
+          next: next + 1,
+        };
+      }),
+  },
+});
+
+export const app: Screen<State> = {
+  start: () => ({ lists: ["Groceries", "Books"], notes: [], next: 1 }),
+  show: (now, set) =>
+    fill(Drawing, "Lists", {
+      Save: () => addNote(set, "Saved"),
+      List: { ...each(now.lists, ListRow, set), says: "My lists" },
+      ...notesOf(now, set),
+    }),
+};
+```
+
+- **`onRead` runs once after somebody has had time to read the words:** 3 seconds plus 60 milliseconds per letter (3.3 seconds for "Saved"), and at least 20 seconds when the note holds something pressable such as "Undo" or a link. Code takes the note away there.
+- **The clock stands still and begins anew** while a mouse or a finger rests on any note, while the keyboard focus is inside any note, while a dialog lies in front, or while the tab is out of sight.
+- **Leave `onRead` out** for a note that stays until things change on their own, such as "Reconnecting…".
+- **With `Ships: screen.row` from [The frame of an app](#the-frame-of-an-app),** place `Note` `.over("Page")` instead of `.over("Ships")` so the notes stack above each other instead of side by side.
+
+## Copy
+
+Take it for a button that puts words into the clipboard and says "Copied" for a moment without a timer of your own. The part is `Invite.Share.Copy`.
+
+`drawing.ts`:
+
+```ts
+import { button, drawing, row, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Invite: screen.wide(390).high(844)({
+    Heading: title("Invite somebody"),
+    About: text("Anybody with this link can read the list."),
+    Share: row({
+      Link: text("https://lists.example/groceries").example.rest,
+      Copy: button("Copy the link").at("right middle"),
+    }),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+interface State {
+  readonly link: string;
+  readonly isCopied: boolean;
+}
+
+function copyOf(
+  { link, isCopied }: State,
+  set: Setter<State>,
+): Fill<typeof Drawing, "Invite.Share.Copy"> {
+  return {
+    says: isCopied ? "Copied" : "Copy the link",
+    onPress: () => {
+      // Without `https`, there's no clipboard, and somebody can refuse it.
+      void navigator.clipboard?.writeText(link).then(
+        () => set(() => ({ isCopied: true })),
+        () => undefined,
+      );
+    },
+    ...(isCopied && { onRead: () => set(() => ({ isCopied: false })) }),
+  };
+}
+
+export const app: Screen<State> = {
+  start: () => ({ link: "https://lists.example/groceries", isCopied: false }),
+  show: (now, set) =>
+    fill(Drawing, "Invite", {
+      Link: now.link,
+      Copy: copyOf(now, set),
+    }),
+};
+```
+
+- **While the button carries `onRead`,** a screen reader hears "Copied" once, and `onRead` runs once after reading time (about 3.4 seconds for "Copied") to set the button back to "Copy the link". Once `onRead` is gone, "Copy the link" is not read out.
+- **Resting the mouse or the focus on the button does not hold its clock,** because the hand is already there after the press. A dialog in front or a hidden tab still pauses and restarts it.
+- **Without `https`,** `navigator.clipboard` can be absent or refuse, so keep the words selectable beside the button.
+
 ## A server to begin with
 
 It knows three people, and takes a second for each answer. So one sees everything that a real one can do to a page. `server.ts`, beside the folders of the parts:
@@ -1196,7 +1374,7 @@ The names on the left are those of Material UI, MUI X, Joy UI and Base UI. What 
 | `Collapse`                                                         | [Something that folds](#something-that-folds): a button whose arrow says `"unfolds"`                                                                |
 | `Accordion`, `AccordionSummary`, `AccordionDetails`                | [Questions and answers](#questions-and-answers): the same in a `.many` list                                                                         |
 | `Popover`, `Popper`                                                | The same as a menu, with anything in it: `column.over("Page").below("More")`                                                                        |
-| `Snackbar`, `Toast`                                                | [A note that lies on top](drawing.md#what-lies-on-top). It stays until code takes it away                                                           |
+| `Snackbar`, `Toast`                                                | [A note](#a-note), and [Copy](#copy) for a button that says "Copied" for a moment                                                                   |
 | `Alert`                                                            | The message in [The head of a page](#the-head-of-a-page)                                                                                            |
 | `IconButton`, `Fab`, `Badge`                                       | [Buttons with a sign](#buttons-with-a-sign)                                                                                                         |
 | `SpeedDial`                                                        | A button that floats, and [a menu](#a-menu) `.above` it                                                                                             |

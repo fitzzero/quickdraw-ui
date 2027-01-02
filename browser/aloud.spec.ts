@@ -3,10 +3,10 @@
 import { expect, type Page, test } from "playwright/test";
 import { openTrees, place } from "./aloud";
 import type { App, Line, State } from "./aloud-app";
-import { costs, countIn, NOTHING, PICTURE } from "./counts";
+import { costs, countIn, NOTHING, PICTURE, rests } from "./counts";
 import { runApp } from "./run-app";
 import { button, draft, messages, openTalk, type Talk, write } from "./talk";
-import { nothingFor, PATIENT } from "./waits";
+import { focus, nothingFor, PATIENT } from "./waits";
 
 type Shown = Window & { app: App; said: readonly string[] };
 const set = (page: Page, change: Partial<State>): Promise<void> =>
@@ -25,6 +25,8 @@ const listen = (page: Page): Promise<void> =>
   });
 const said = (page: Page): Promise<readonly string[]> =>
   page.evaluate(() => (window as unknown as Shown).said);
+const reads = (page: Page): Promise<readonly string[]> =>
+  page.evaluate(() => (window as unknown as Shown).app.reads());
 /** It says what comes as soon as it has been quiet for so long. */
 const QUIET = 600;
 
@@ -382,4 +384,178 @@ test("a browser tells a screen reader of that place", async ({ page, browserName
     return [...own, ...(node?.childIds ?? []).flatMap(wordsOf)];
   };
   expect(wordsOf(log?.nodeId ?? "")).toEqual(["Message sent, Undo"]);
+});
+
+const setHidden = (page: Page, value: boolean): Promise<void> =>
+  page.evaluate((hidden) => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, value);
+
+test("onRead fires once at exact reading times, waits 20 s for Undo, and leaves plain notes without onRead", async ({
+  page,
+}) => {
+  await open(page, { on: "Notes", isOffline: true });
+  const main = page.locator("main");
+  await set(page, {
+    notes: [
+      { id: 1, says: "Saved" },
+      { id: 2, says: "Removed", hasUndo: true },
+      { id: 3, says: "Hi", keep: true },
+    ],
+  });
+  await page.clock.runFor(3119);
+  expect(await reads(page)).toEqual([]);
+  await page.clock.runFor(1);
+  expect(await reads(page)).toEqual(["note:3"]);
+  await expect(main.getByText("Hi", { exact: true })).toBeVisible();
+  await page.clock.runFor(179);
+  await expect(main.getByText("Saved", { exact: true })).toBeVisible();
+  await page.clock.runFor(1);
+  await expect(main.getByText("Saved", { exact: true })).toHaveCount(0);
+  expect(await reads(page)).toEqual(["note:3", "note:1"]);
+  await page.clock.runFor(16_699);
+  await expect(main.getByText("Removed", { exact: true })).toBeVisible();
+  await page.clock.runFor(1);
+  await expect(main.getByText("Removed", { exact: true })).toHaveCount(0);
+  expect(await reads(page)).toEqual(["note:3", "note:1", "note:2"]);
+  await page.clock.runFor(30_000);
+  await expect(main.getByText("Reconnecting…", { exact: true })).toBeVisible();
+  expect(await reads(page)).toEqual(["note:3", "note:1", "note:2"]);
+});
+
+test("hover, touch, focus, a dialog in front, and a hidden tab hold notes and restart full time", async ({
+  page,
+}) => {
+  await open(page, { on: "Notes" });
+  const main = page.locator("main");
+  await set(page, { notes: [{ id: 1, says: "Saved" }] });
+  const saved = main.getByText("Saved", { exact: true });
+  // Mouse hover holds and restarts full 3300 ms.
+  await page.clock.runFor(2500);
+  await saved.hover();
+  await page.clock.runFor(5000);
+  await expect(saved).toBeVisible();
+  await page.mouse.move(1, 1);
+  await page.clock.runFor(3299);
+  await expect(saved).toBeVisible();
+  // Touch finger holds and restarts without getting stuck on mobile :hover.
+  await saved.dispatchEvent("pointerdown", { pointerType: "touch", pointerId: 1, bubbles: true });
+  await page.clock.runFor(5000);
+  await expect(saved).toBeVisible();
+  await page.evaluate(() =>
+    window.dispatchEvent(new PointerEvent("pointerup", { pointerType: "touch", pointerId: 1 })),
+  );
+  await page.clock.runFor(3299);
+  await expect(saved).toBeVisible();
+  // Focus inside any note holds all notes until focus leaves.
+  await set(page, {
+    notes: [
+      { id: 1, says: "Saved" },
+      { id: 2, says: "Removed", hasUndo: true },
+    ],
+  });
+  await focus(main.getByRole("button", { name: "Undo" }));
+  await page.clock.runFor(5000);
+  await expect(saved).toBeVisible();
+  await focus(main.getByRole("button", { name: "Copy the link" }));
+  await page.clock.runFor(2000);
+  // Open dialog holds notes behind it, while a note drawn after the dialog still fires.
+  await set(page, { hasDialog: true, hasOverDialog: true });
+  await page.clock.runFor(3659);
+  await expect(main.getByText("Over dialog", { exact: true })).toBeVisible();
+  await page.clock.runFor(1);
+  await expect(main.getByText("Over dialog", { exact: true })).toBeHidden();
+  expect(await reads(page)).toContain("over");
+  await page.clock.runFor(5000);
+  await expect(saved).toBeVisible();
+  await set(page, { hasDialog: false });
+  await page.clock.runFor(2000);
+  // Hidden tab holds and restarts full time when visible again.
+  await setHidden(page, true);
+  await page.clock.runFor(10_000);
+  await expect(saved).toBeVisible();
+  await setHidden(page, false);
+  await page.clock.runFor(3299);
+  await expect(saved).toBeVisible();
+  await page.clock.runFor(1);
+  await expect(saved).toHaveCount(0);
+});
+
+test("stacked notes keep focus and remaining clocks when the middle goes, glide, and rest quietly", async ({
+  page,
+}) => {
+  await open(page, { on: "Notes" });
+  const main = page.locator("main");
+  const copy = main.getByRole("button", { name: "Copy the link" });
+  await focus(copy);
+  await set(page, { notes: [{ id: 1, says: "First", hasUndo: true }] });
+  await page.clock.runFor(1000);
+  await set(page, {
+    notes: [
+      { id: 1, says: "First", hasUndo: true },
+      { id: 2, says: "Saved" },
+    ],
+  });
+  await page.clock.runFor(1000);
+  await set(page, {
+    notes: [
+      { id: 1, says: "First", hasUndo: true },
+      { id: 2, says: "Saved" },
+      { id: 3, says: "Copied link" },
+    ],
+  });
+  await page.clock.runFor(2300);
+  await expect(main.getByText("Saved", { exact: true })).toHaveCount(0);
+  await expect(copy).toBeFocused();
+  // Surviving notes keep their own remaining times instead of resetting.
+  await page.clock.runFor(1359);
+  await expect(main.getByText("Copied link", { exact: true })).toBeVisible();
+  await page.clock.runFor(1);
+  await expect(main.getByText("Copied link", { exact: true })).toHaveCount(0);
+  await page.clock.runFor(14_339);
+  await expect(main.getByText("First", { exact: true })).toBeVisible();
+  await page.clock.runFor(1);
+  await expect(main.getByText("First", { exact: true })).toHaveCount(0);
+  await page.evaluate(() => (window as unknown as Shown).app.close());
+});
+
+test("stacked notes glide in engine mode and settle to zero cost at rest", async ({ page }) => {
+  await countIn(page);
+  await runApp(page, "aloud-app.ts", [390, 600], true);
+  await set(page, {
+    on: "Notes",
+    notes: [
+      { id: 1, says: "First", hasUndo: true },
+      { id: 2, says: "Ok" },
+      { id: 3, says: "Third", hasUndo: true },
+    ],
+  });
+  await page.evaluate(() => (window as unknown as Shown).app.play(false));
+  await expect(page.locator("#app canvas:not([hidden])")).toBeVisible();
+  await expect(page.locator("main").getByText("Ok", { exact: true })).toHaveCount(0, PATIENT);
+  await expect(page.locator("main").getByText("First", { exact: true })).toBeVisible();
+  await expect(page.locator("main").getByText("Third", { exact: true })).toBeVisible();
+  await rests(page);
+  await costs(page, () => nothingFor(page, 1000), NOTHING);
+});
+
+test("a button with onRead announces Copied once, ignores hover and focus on itself, and reverts quietly", async ({
+  page,
+}) => {
+  await open(page, { on: "Notes" });
+  const copy = page.getByRole("button", { name: "Copy the link" });
+  await copy.click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await heard(page)).toEqual(["Copied"]);
+  await page.clock.runFor(3359 - QUIET);
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  await page.clock.runFor(1);
+  await expect(copy).toBeVisible();
+  expect(await heard(page)).toEqual(["Copied"]);
+  // Pressing again announces Copied again, and pressing a second button while the first is Copied announces too.
+  await copy.click();
+  expect(await heard(page)).toEqual(["Copied", "Copied"]);
+  await page.getByRole("button", { name: "Copy address" }).click();
+  expect(await heard(page)).toEqual(["Copied", "Copied", "Copied"]);
 });
