@@ -76,7 +76,7 @@ const FileRow = ({ id, name }: FileItem): Fill<typeof Drawing, "File"> => ({
 const TopicRow = ({ id, name, files }: Topic, shared: Shared): Fill<typeof Drawing, "Topic"> => ({
   is: shared.open.has(id) ? "open" : null,
   "Open topic": { says: name, onPress: () => shared.toggle(id) },
-  File: { ...each(files, FileRow, shared), says: name },
+  File: { ...each(files, FileRow), says: name },
 });
 const FolderRow = (
   { id, name, topics }: Folder,

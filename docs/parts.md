@@ -456,10 +456,6 @@ export const app: Screen<State> = {
 - **One hears whose menu it is,** and whether it's open: "More for Ada Moss, expanded".
 - **What nobody can use right now is `null`.** It stays in its place, so nobody has to search for the others.
 - **When a link in the menu leads to another page,** the menu goes away with the old page. When a link stays on the same page, close the menu in code or take a `button` instead.
-- **When a link in the menu leads to another page,** the menu goes away with the old page. When a link stays on the same page, close the menu in code or take a `button` instead.
-- **When a link in the menu leads to another page,** the menu goes away with the old page. When a link stays on the same page, close the menu in code or take a `button` instead.
-- **When a link in the menu leads to another page,** the menu goes away with the old page. When a link stays on the same page, close the menu in code or take a `button` instead.
-- **When a link in the menu leads to another page,** the menu goes away with the old page. When a link stays on the same page, close the menu in code or take a `button` instead.
 - **Before "Delete" takes something away for good,** open [A question](#a-question).
 
 ## The frame of an app
@@ -1987,7 +1983,7 @@ const FileRow = ({ id, name }: FileItem): Fill<typeof Drawing, "File"> => ({
 const TopicRow = ({ id, name, files }: Topic, shared: Shared): Fill<typeof Drawing, "Topic"> => ({
   is: shared.open.has(id) ? "open" : null,
   "Open topic": { says: name, onPress: () => shared.toggle(id) },
-  File: { ...each(files, FileRow, shared), says: name },
+  File: { ...each(files, FileRow), says: name },
 });
 const FolderRow = (
   { id, name, topics }: Folder,
@@ -2024,7 +2020,7 @@ export const app: Screen<State> = {
 ```
 
 - **Each level is a `.many` box whose button points `.to("<Child>", "unfolds")` at the `.many.onlyIn("open")` list inside it,** with no extra wrapper columns in between. Every button gets `aria-expanded` and `aria-controls` for its own branch automatically.
-- **One `{ open, toggle }` object goes as the third argument to `each()` at all three levels,** so no row function closes over changing state from outside.
+- **One `{ open, toggle }` object goes as the third argument to `each()` down the folding levels (`Group`, `Folder` and `Topic`),** while leaf `File` rows take `each(files, FileRow)` without `shared` so toggling another folder never re-runs unchanged file links.
 - **Folding an outer group hides its whole subtree** while keeping `open` in `State`, so unfolding `"Harbour"` again restores whichever inner folders were open.
 
 ## The lower bar of a phone
