@@ -59,14 +59,16 @@ function goOnIn(focused: Element | null, before: Keys, after: Keys): void {
   }
 }
 
+const pathIn = (cells: readonly Cell[], home: string, at: number): string => {
+  const { within = -1, box } = cells[at] ?? {};
+  return within < 0 || !box ? home : `${pathIn(cells, home, within)}.${box.name}`;
+};
+
 /** The boxes of a page by the class of their elements, each with its address there. */
 export function namesOf(page: Page, to: Follow): ReadonlyMap<string, string> {
   const names = new Map<string, string>();
   const walk = ({ cells }: Cells, home: string, isMapped = false): void => {
-    const rawPathOf = (at: number): string => {
-      const { within = -1, box } = cells[at] ?? {};
-      return within < 0 || !box ? home : `${rawPathOf(within)}.${box.name}`;
-    };
+    const rawPathOf = (at: number): string => pathIn(cells, home, at);
     const mappedPathOf = (at: number): string => {
       if (isMapped) {
         return rawPathOf(at);
@@ -76,7 +78,7 @@ export function namesOf(page: Page, to: Follow): ReadonlyMap<string, string> {
         return to(home);
       }
       if (cell.isOptions) {
-        return `${optionsOwnerPath(cells, cell, rawPathOf, to, home)}.${cell.box.name}`;
+        return `${optionsOwnerPath(cells, cell, to, home)}.${cell.box.name}`;
       }
       const { within = -1, box } = cell;
       return within >= 0 && cells[within]?.isOptions
@@ -100,22 +102,22 @@ export function namesOf(page: Page, to: Follow): ReadonlyMap<string, string> {
 function optionsOwnerPath(
   cells: readonly Cell[],
   cell: Cell,
-  rawPathOf: (at: number) => string,
   to: Follow,
   fallback: string,
 ): string {
   if (cell.choiceAt !== undefined) {
-    return to(rawPathOf(cell.choiceAt));
+    return to(pathIn(cells, fallback, cell.choiceAt));
   }
   if (!cell.rowChoice) {
     return to(fallback);
   }
-  let raw = rawPathOf(cell.rowChoice[0]);
+  let raw = pathIn(cells, fallback, cell.rowChoice[0]);
   let current: Cell | undefined = cells[cell.rowChoice[0]];
   for (const step of cell.rowChoice.slice(1)) {
-    current = current?.rows?.cells[step];
-    if (current) {
-      raw = `${raw}.${current.box.name}`;
+    const rows: Cells | undefined = current?.rows;
+    if (rows) {
+      raw = pathIn(rows.cells, raw, step);
+      current = rows.cells[step];
     }
   }
   return to(raw);

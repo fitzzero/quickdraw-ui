@@ -6,7 +6,7 @@ import { type Cell, isChoice, isRolling, type Page, prepare } from "#engine/page
 import { bones } from "#skin/bones";
 import { larger, type Skin, withoutNames } from "#skin/skin";
 import { inLetters } from "#twin/ahead";
-import { chipPadYOf, chipRoundOf, RULES as CHOICE_RULES } from "#twin/choice";
+import { chipPadYOf, chipRoundOf } from "#twin/choice";
 import { cellsOf, insideOf } from "#twin/css";
 import { write } from "#twin/write";
 import { DRAWINGS } from "../../demo/drawings";
@@ -115,20 +115,16 @@ function compareSeveralChoice(
     const actualPad =
       padRule === undefined ? chipPadYOf(cell.look) : evalChipPadY(padRule, big.look.words.line);
     expect(actualPad).toBe(chipPadYOf(big.look));
-    const roundRule = rules.get(`${me} span.c border-radius`);
+    const roundVar = rules.get(`${me} span.c --qd-cr`);
     const actualRound =
-      roundRule === undefined
+      roundVar === undefined
         ? chipRoundOf(cell.look)
-        : evalChipRound(roundRule, big.look.words.line);
+        : evalChipRound(roundVar, big.look.words.line);
     expect(actualRound).toBe(chipRoundOf(big.look));
-    if (roundRule !== undefined) {
-      const cxRoundRule = rules.get(`${me} .cx border-radius`);
-      expect(cxRoundRule).toBe(`max(3px,${roundRule} - 2px)`);
-      // `.cx` must inherit `span.in`'s `<length>` line-height so `1lh` equals `big.look.words.line`.
-      expect(
-        CHOICE_RULES.some((rule) => rule.includes(".cx") && rule.includes("line-height")),
-      ).toBe(false);
-      expect(Math.max(3, evalChipRound(roundRule, big.look.words.line) - 2)).toBe(
+    if (roundVar !== undefined) {
+      expect(rules.get(`${me} span.c border-radius`)).toBe("var(--qd-cr)");
+      expect(rules.get(`${me} .cx border-radius`)).toBe("max(3px,var(--qd-cr) - 2px)");
+      expect(Math.max(3, evalChipRound(roundVar, big.look.words.line) - 2)).toBe(
         Math.max(3, chipRoundOf(big.look) - 2),
       );
     }
@@ -293,12 +289,14 @@ it("emits 2x and 3x scaling rules in write() for multi-chip search choices", () 
       compareSeveralChoice(aheadRules, crew, big, own, size);
     }
     if (skin === pillSkin) {
-      expect(aheadRules.get(`.b${crew.id} span.c border-radius`)).toBe(
+      expect(rulesText).toContain(
+        '@property --qd-cr{syntax:"<length>";inherits:true;initial-value:0px}',
+      );
+      expect(aheadRules.get(`.b${crew.id} span.c --qd-cr`)).toBe(
         "clamp(4px,round((1lh + 6px)/2,1px),20px)",
       );
-      expect(aheadRules.get(`.b${crew.id} .cx border-radius`)).toBe(
-        "max(3px,clamp(4px,round((1lh + 6px)/2,1px),20px) - 2px)",
-      );
+      expect(aheadRules.get(`.b${crew.id} span.c border-radius`)).toBe("var(--qd-cr)");
+      expect(aheadRules.get(`.b${crew.id} .cx border-radius`)).toBe("max(3px,var(--qd-cr) - 2px)");
     }
   }
 });

@@ -42,7 +42,11 @@ export function inLetters(page: Page, large: Page): string {
     cellLetterRules(add, entry, others[k] ?? [entry[0], undefined, page]);
   }
   const all = [...rules].map(([says, where]) => `${where.join(",")}{${says}}`);
+  const hasChipRound = [...rules.keys()].some((says) => says.includes("--qd-cr"));
   return [
+    ...(hasChipRound
+      ? ['@property --qd-cr{syntax:"<length>";inherits:true;initial-value:0px}']
+      : []),
     // Older browsers can't round, and show the page as it's drawn until its code comes.
     "@supports (line-height:round(1em,1px)){",
     // Neither the size nor the font of the page around it count: where all letters have the same width, they'd be smaller.
@@ -116,8 +120,8 @@ function severalChoiceRules(
     Math.max(4, Math.min(round, Math.round((words.line + 6) / 2)));
   if (roundOf(cell.look) !== roundOf(big.look)) {
     const radius = `clamp(4px,round((1lh + 6px)/2,1px),${cell.look.round}px)`;
-    add(`${me} span.c`, `border-radius:${radius}`);
-    add(`${me} .cx`, `border-radius:max(3px,${radius} - 2px)`);
+    add(`${me} span.c`, `--qd-cr:${radius};border-radius:var(--qd-cr)`);
+    add(`${me} .cx`, "border-radius:max(3px,var(--qd-cr) - 2px)");
   }
 }
 function fontIn({ look: { words } }: Cell): string {

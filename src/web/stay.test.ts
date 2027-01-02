@@ -101,3 +101,50 @@ it("scopes synthetic <Choice>.Option row cells to their owning choice and honors
     },
   ]);
 });
+
+it("includes intermediate non-many containers inside many rows in optionsOwnerPath", () => {
+  const Trips = drawing({
+    Trips: screen.wide(390).high(844)({
+      Legs: column({
+        Leg: row.many({
+          From: column({
+            City: choice("From").takes("search"),
+          }),
+          To: column({
+            City: choice("To").takes("search"),
+          }),
+        }),
+      }),
+    }),
+  });
+  const page = prepare(Trips, "Trips", bones);
+  const popups = page.cells.filter(({ isOptions }) => isOptions === true);
+  expect(popups).toHaveLength(2);
+  const read = (to: (path: string) => string) => {
+    const names = namesOf(page, to);
+    return popups.map((popup) => {
+      const list = page.cells[popup.at + 1];
+      const rowCell = list?.rows?.cells[0];
+      if (!list || !rowCell) {
+        throw new Error(`missing option rows for popup ${popup.at}`);
+      }
+      return {
+        popup: names.get(`b${popup.id}`),
+        row: names.get(`b${rowCell.id}`),
+      };
+    });
+  };
+  expect(read((path) => path)).toEqual([
+    { popup: "Trips.Legs.Leg.From.City.Options", row: "Trips.Legs.Leg.From.City.Options.Option" },
+    { popup: "Trips.Legs.Leg.To.City.Options", row: "Trips.Legs.Leg.To.City.Options.Option" },
+  ]);
+  expect(
+    read((path) => (path === "Trips.Legs.Leg.From.City" ? "Trips.Legs.Leg.Start.Town" : path)),
+  ).toEqual([
+    {
+      popup: "Trips.Legs.Leg.Start.Town.Options",
+      row: "Trips.Legs.Leg.Start.Town.Options.Option",
+    },
+    { popup: "Trips.Legs.Leg.To.City.Options", row: "Trips.Legs.Leg.To.City.Options.Option" },
+  ]);
+});
