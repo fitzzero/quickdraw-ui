@@ -369,3 +369,91 @@ it("emits CSS Grid for uniform W wide, rest cards and lists, contents for flat t
   );
   expect(ahead).toContain(`--qd-w${idOf("Search")}:max(180px,`);
 });
+
+it("keeps lifted many overlays positioned on row.wraps boxes and scales ahead-of-time min-width on intrinsic wrapping lists", () => {
+  const tree = drawing({
+    Home: screen.row.wraps({
+      All: button("All"),
+      Tag: button.many,
+      Toast: row.many.over("Home").at("bottom")({ Note: text("Saved") }),
+      Cards: row.wraps({
+        One: column.wide(200).rest({ A: text("One") }),
+        Two: column.wide(200).rest({ B: text("Two") }),
+        CardToast: row.many.over("Cards").at("bottom")({ CardNote: text("Done") }),
+      }),
+      AtLeft: row.wraps.at("left")({
+        LeftTitle: title("Boat").wide(240).rest.many,
+        LeftAct: button("Launch").wide(200).rest.many,
+        LeftBox: column.wide(240).rest.many({ T: text("One") }),
+      }),
+      InRow: row({
+        InnerDeck: row.wraps({
+          InnerAct: button("Go").wide(200).rest.many,
+        }),
+        Side: button("Save"),
+      }),
+      Titles: row.wraps({
+        Heading: title.wide(240).rest.many,
+      }),
+    }),
+  });
+  const normal = prepare(tree, "Home", bones);
+  const big = prepare(tree, "Home", larger(bones, 2));
+  const sheet = sizes(normal);
+  const ahead = inLetters(normal, big);
+  const cellOf = (name: string) => normal.cells.find(({ box: { name: own } }) => own === name);
+  const idOf = (name: string): number => cellOf(name)?.id ?? -1;
+  const tellerOf = (name: string): number => cellOf(name)?.rows?.cells[0]?.id ?? -1;
+
+  // In-flow Tag flattens, while lifted many overlays on both Flex and Grid row.wraps keep their overlay rules.
+  expect(sheet).toContain(`.b${idOf("Tag")}:not(:empty),.b${idOf("Tag")}>.r{display:contents}`);
+  for (const name of ["Toast", "CardToast"]) {
+    const id = idOf(name);
+    expect(sheet, name).not.toContain(`.b${id}:not(:empty),.b${id}>.r{display:contents}`);
+    expect(ruleFor(normal, name), name).toContain(
+      "align-self:stretch;max-height:100%;flex:none;margin-top:auto",
+    );
+    expect(ruleFor(normal, name), name).toContain(
+      "isolation:isolate;display:flex;flex-direction:row",
+    );
+  }
+
+  // Intrinsic-width row.wraps stays on Flexbox and reads --qd-w<teller> on the list element.
+  expect(ruleFor(normal, "AtLeft")).toContain(
+    "display:flex;flex-direction:row;flex-wrap:wrap;align-content:flex-start;",
+  );
+  expect(sheet).toContain(
+    `.b${idOf("LeftTitle")}:not(:empty){flex:1000000 1 0%;min-width:min(100%,var(--qd-w${tellerOf("LeftTitle")},240px))`,
+  );
+  expect(sheet).toContain(
+    `.b${idOf("LeftAct")}:not(:empty){flex:1000000 1 0%;min-width:min(100%,var(--qd-w${tellerOf("LeftAct")},200px))`,
+  );
+  expect(sheet).toContain(
+    `.b${idOf("InnerAct")}:not(:empty){flex:1000000 1 0%;min-width:min(100%,var(--qd-w${tellerOf("InnerAct")},200px))`,
+  );
+
+  // List element defines --qd-w<teller> in container USUAL (16px) ems; teller uses its own word size ems (18px / 15px).
+  expect(ahead).toContain(
+    `.b${idOf("LeftTitle")}{--qd-w${tellerOf("LeftTitle")}:max(240px,round(15em,1px))}`,
+  );
+  expect(ahead).toContain(
+    `.b${tellerOf("LeftTitle")}{--qd-w${tellerOf("LeftTitle")}:max(240px,round(13.33334em,1px))}`,
+  );
+  expect(ahead).toContain(
+    `.b${idOf("LeftAct")}{--qd-w${tellerOf("LeftAct")}:max(200px,round(12.5em,1px))}`,
+  );
+  expect(ahead).toContain(
+    `.b${tellerOf("LeftAct")}{--qd-w${tellerOf("LeftAct")}:max(200px,round(13.33334em,1px))}`,
+  );
+  expect(ahead).toContain(
+    `.b${idOf("InnerAct")}{--qd-w${tellerOf("InnerAct")}:max(200px,round(12.5em,1px))}`,
+  );
+  // Container list does not widen with letters, so it emits no --qd-w.
+  expect(ahead).not.toContain(`--qd-w${tellerOf("LeftBox")}`);
+  // Grid list emits --qd-w once via gridTrackIn without duplicating its selector.
+  const headingId = idOf("Heading");
+  expect(ahead).toContain(
+    `.b${headingId}{--qd-w${tellerOf("Heading")}:max(240px,round(15em,1px))}`,
+  );
+  expect(ahead).not.toContain(`.b${headingId},.b${headingId}`);
+});

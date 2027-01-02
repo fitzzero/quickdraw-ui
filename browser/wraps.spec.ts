@@ -1,13 +1,16 @@
 // Rows that go on in the next line: uniform card grids, mixed variable-height tags, 10,000-card
 // virtualized grids with 2D arrow keys, ahead-of-time HTML parity, and board Wraps editing.
 import { expect, type Page, test } from "playwright/test";
+import type { App } from "./any-app";
 import { edit, lineOf, named } from "./editor";
+import { setLetters, USUAL } from "./letter-size";
 import { expectSame, photoOf } from "./pictures";
 import { runApp } from "./run-app";
 import { focus, PATIENT } from "./waits";
 import type { HarborState, WrapsApp } from "./wraps-app";
 
 type Host = Window & { wrapsApp: WrapsApp };
+type AnyHost = Window & { app: App };
 
 test.use({
   viewport: { width: 900, height: 720 },
@@ -342,4 +345,51 @@ test("toggles Wraps in the board editor, wraps cards onto line 2, and resizes an
     /Deck: 100 high, row, wraps[\s\S]*Three:[\s\S]*Extra: button "Add"/,
   );
   expect(board.errors).toEqual([]);
+});
+
+test("keeps lifted many overlays positioned on wrapping screens and scales intrinsic wrapping list min-width ahead of script load", async ({
+  page,
+}) => {
+  const PAGE = `Home: screen, 520 x 720, row, wraps
+  AtLeft: row, wraps, left
+    Banner: 450 wide, 24 high
+    Act: button "Launch", example, 200 wide, rest, many
+    Save: button "Save"
+  Toast: row, many, over Home, bottom
+    Note: text "Saved", example
+`;
+  await page.setViewportSize({ width: 520, height: 720 });
+  await runApp(page, "any-app.ts", [520, 720], true);
+  const [size] = await page.evaluate((text) => (window as unknown as AnyHost).app.take(text), PAGE);
+  expect(size).toBeDefined();
+  if (!size) {
+    return;
+  }
+
+  for (const by of [1, 2] as const) {
+    const [boxes, ...diffs] = await page.evaluate(
+      ([asked, scale]) =>
+        (window as unknown as AnyHost).app.compare({ screen: "Home" }, asked, scale),
+      [size, by] as const,
+    );
+    expect(boxes, `boxes at ${by}x`).toBeGreaterThan(0);
+    expect(diffs, `engine vs HTML diffs at ${by}x`).toEqual([]);
+  }
+
+  await setLetters(page, USUAL * 2);
+  const [written, hydrated, wrappedBeforeJs] = await page.evaluate((asked) => {
+    const { app } = window as unknown as AnyHost;
+    app.clear(asked);
+    app.write({ screen: "Home" });
+    const before = app.places();
+    const buttons = [...document.querySelectorAll("button")];
+    const launch = buttons.find((b) => b.textContent?.includes("Launch"));
+    const save = buttons.find((b) => b.textContent === "Save");
+    const wrapped =
+      (save?.getBoundingClientRect().top ?? 0) >= (launch?.getBoundingClientRect().bottom ?? 0);
+    app.play();
+    return [before, app.places(), wrapped] as const;
+  }, size);
+  expect(wrappedBeforeJs).toBe(true);
+  expect(nearPlaces(written, hydrated)).toEqual(hydrated);
 });

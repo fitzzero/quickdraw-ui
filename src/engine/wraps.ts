@@ -86,6 +86,7 @@ const isUniformCard = (kid: Cell, wide: number): boolean =>
 /** Whether a `many` list in a wrapping row flattens its items directly beside sibling boxes. */
 export const isFlatList = (cell: Cell, around: Cell | undefined): boolean =>
   isRowList(cell) &&
+  !isLifted(cell) &&
   around?.box.wraps === true &&
   !around.lined &&
   !cell.column &&

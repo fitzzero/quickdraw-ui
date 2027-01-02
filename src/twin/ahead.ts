@@ -3,7 +3,15 @@
 // the page that runs, and so hardly anything moves when that takes over. Only rows go on in new lines then.
 import type { Way } from "#bones/place";
 import { widthBy } from "#engine/columns";
-import { type Cell, type Cells, isChoice, isHollow, isRolling, type Page } from "#engine/page";
+import {
+  type Cell,
+  type Cells,
+  isChoice,
+  isHollow,
+  isRolling,
+  isRowList,
+  type Page,
+} from "#engine/page";
 import { givenSize, gridOf } from "#engine/wraps";
 import { cellsOf, insideOf } from "#twin/css";
 import { mostAcross, sizeRule, wideOf } from "#twin/room";
@@ -118,10 +126,13 @@ function gridTrackIn(cell: Cell, big: Cell, list: Cells, bigList: Cells): readon
 }
 const wideIn = (cell: Cell, big: Cell, inGrid: boolean): readonly string[] => {
   if (cell.box.rest) {
-    if (inGrid || cell.size[0] < 0 || cell.size[0] === big.size[0]) {
+    const [own, other] = isRowList(cell)
+      ? [cell.wraps && !gridOf(cell) ? cell.rows?.cells[0] : undefined, big.rows?.cells[0]]
+      : [cell, big];
+    if (inGrid || !own || !other || own.size[0] < 0 || own.size[0] === other.size[0]) {
       return [];
     }
-    return [`${wideOf(cell.id)}:${largest(givenSize(cell, 0), ownLetters(cell))}`];
+    return [`${wideOf(own.id)}:${largest(givenSize(own, 0), ownLetters(cell))}`];
   }
   return [
     ...sizeIn(cell, 0, big.size[0]),
