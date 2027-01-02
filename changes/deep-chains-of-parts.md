@@ -1,0 +1,1 @@
+- **Deeply nested chains of repeated parts prepare quickly without overflowing the call stack.** `prepare` and `needs` now walk nested parts iteratively with scoped caches instead of repeating subtree scans or recursing per part level, so pages with thousands of chained nested parts prepare cleanly up to the 20,000-box limit.

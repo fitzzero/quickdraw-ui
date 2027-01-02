@@ -418,3 +418,52 @@ it("asks for the right values on open choices and ticks, and only for words when
     "Terms(on onToggle)",
   ]);
 });
+
+it("works out 3,000 chained nested parts and picture chains without stack overflow", () => {
+  const chain = (leaf: string): string =>
+    [
+      "Home: screen",
+      "  In: same as Part0",
+      ...Array.from(
+        { length: 3000 },
+        (_, k) => `Part${k}\n  ${k < 2999 ? `In: same as Part${k + 1}` : leaf}`,
+      ),
+    ].join("\n");
+
+  const withButton = readText(chain('Go: button "Go"'));
+  expect(withButton.wrong).toEqual([]);
+  const buttonNeeds = needs(withButton.tree, "Home");
+  let depth = 0;
+  let cur: Needed | undefined = buttonNeeds;
+  while (cur?.inside.length === 1) {
+    cur = cur.inside[0];
+    depth += 1;
+  }
+  expect(depth).toBe(3001);
+  expect(cur?.key).toBe("Go");
+  expect(cur?.own).toEqual(["onPress"]);
+  expect(buttonNeeds.inside[0]?.isOptional).toBe(false);
+
+  const withPicture = readText(chain("Pic: picture"));
+  expect(withPicture.wrong).toEqual([]);
+  const pictureNeeds = needs(withPicture.tree, "Home");
+  let picDepth = 0;
+  let picCur: Needed | undefined = pictureNeeds;
+  while (picCur?.inside.length === 1) {
+    picCur = picCur.inside[0];
+    expect(picCur?.isOptional).toBe(true);
+    picDepth += 1;
+  }
+  expect(picDepth).toBe(3001);
+  expect(picCur?.key).toBe("Pic");
+
+  const aliasText = [
+    "Home: screen",
+    "  Go: same as Part0",
+    ...Array.from({ length: 2999 }, (_, k) => `Part${k}: same as Part${k + 1}`),
+    'Part2999: button "Go"',
+  ].join("\n");
+  const aliases = readText(aliasText);
+  expect(aliases.wrong).toEqual([]);
+  expect(say(needs(aliases.tree, "Home"))).toBe("Home(Go(part onPress))");
+});

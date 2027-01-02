@@ -1,13 +1,13 @@
 // What a table is made of: its rows, which of their boxes stand in one column, and what scrolls below its head. All of that
 // follows from the drawing, so it's worked out once for a page. How wide a column gets, columns.ts says.
 import { isPicture } from "#bones/place";
-import { insideAs, type Shown } from "#bones/shown-as";
+import type { Shown } from "#bones/shown-as";
 import { type Box, type Facts, hasOwnSize, statesOf, type Tree } from "#bones/tree";
 import type { Around } from "#engine/around";
 import type { Draft } from "#engine/grow";
 import { hasBar } from "#engine/laying";
 import { NO_SIZE, NOTHING } from "#engine/looks";
-import { isList, type Node } from "#engine/nodes";
+import { insideAs, isList, type Node, partOf } from "#engine/nodes";
 import { type Book, type Cell, isRowList } from "#engine/page";
 import type { Full } from "#skin/skin";
 
@@ -102,28 +102,121 @@ const inColumn = ({ rest, ...box }: Box): Pick<Cell, "box" | "column"> => ({
 const hasLines = ({ kind }: Box): boolean =>
   kind !== undefined && kind !== "button" && !isPicture(kind);
 
+/** Bitmask per `(part, as)`: 1 = hasRows, 2 = hasMany, 4 = hasHead, 8 = sawFirstRow (internal). */
+const treeRowCache = new WeakMap<Tree, Map<Box, Map<string, number>>>();
+const isRowShape = ({ kind, row, scrolls, over }: Box): boolean =>
+  kind === undefined && scrolls === undefined && over === undefined && row === true;
+const isBetweenShape = ({ kind, row, over, table, placed }: Box): boolean =>
+  kind === undefined && over === undefined && !placed && !row && !table;
+
+type RowsFrame = [part: Box, key: string, kids: readonly Shown[], at: number, mask: number];
+function noteKidMask(frame: RowsFrame, isMany: boolean, hasHeadValue: boolean): void {
+  if ((frame[4] & 8) === 0) {
+    frame[4] |= 8;
+    if (!hasHeadValue) {
+      frame[4] &= ~4;
+    }
+  }
+  frame[4] |= isMany ? 3 : 1;
+}
+function pushRowsFrame(
+  tree: Tree,
+  active: Map<Box, Set<string>>,
+  stack: RowsFrame[],
+  part: Box,
+  as: readonly string[],
+  key: string,
+): boolean {
+  let seen = active.get(part);
+  if (seen?.has(key)) {
+    return false;
+  }
+  if (!seen) {
+    active.set(part, (seen = new Set()));
+  }
+  seen.add(key);
+  stack.push([part, key, kidsIn(tree, { box: part, whole: part, as }), 0, 4]);
+  return true;
+}
+function stepRowsKid(
+  tree: Tree,
+  cache: Map<Box, Map<string, number>>,
+  active: Map<Box, Set<string>>,
+  stack: RowsFrame[],
+  frame: RowsFrame,
+): void {
+  const kid = frame[2][frame[3]] as Shown;
+  if (isRowShape(kid.whole)) {
+    frame[3] += 1;
+    if (kidsIn(tree, kid).length > 0) {
+      noteKidMask(frame, kid.whole.many === true, kid.whole.many !== true);
+    }
+    return;
+  }
+  if (!isBetweenShape(kid.whole)) {
+    frame[3] += 1;
+    return;
+  }
+  const [kidPart, kidKey] = [partOf(tree, kid.box), kid.as.join("\n")];
+  const mask = cache.get(kidPart)?.get(kidKey);
+  if (mask !== undefined) {
+    frame[3] += 1;
+    if ((mask & 1) !== 0) {
+      noteKidMask(
+        frame,
+        kid.whole.many === true || (mask & 2) !== 0,
+        kid.whole.many !== true && (mask & 4) !== 0,
+      );
+    }
+    return;
+  }
+  if (!pushRowsFrame(tree, active, stack, kidPart, kid.as, kidKey)) {
+    frame[3] += 1;
+  }
+}
+function partRowsOf(tree: Tree, box: Box, as: readonly string[]): number {
+  let cache = treeRowCache.get(tree);
+  if (!cache) {
+    treeRowCache.set(tree, (cache = new Map()));
+  }
+  const [startPart, startKey] = [partOf(tree, box), as.join("\n")];
+  const startHit = cache.get(startPart)?.get(startKey);
+  if (startHit !== undefined) {
+    return startHit;
+  }
+  const active = new Map<Box, Set<string>>();
+  const stack: RowsFrame[] = [];
+  pushRowsFrame(tree, active, stack, startPart, as, startKey);
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1] as RowsFrame;
+    if (frame[3] >= frame[2].length) {
+      stack.pop();
+      active.get(frame[0])?.delete(frame[1]);
+      let byKey = cache.get(frame[0]);
+      if (!byKey) {
+        cache.set(frame[0], (byKey = new Map()));
+      }
+      byKey.set(frame[1], frame[4] & 7);
+      continue;
+    }
+    stepRowsKid(tree, cache, active, stack, frame);
+  }
+  return cache.get(startPart)?.get(startKey) ?? 4;
+}
+
 /** A row only puts others beside each other. When it says something, it's a thing of its own, and so is one that scrolls. */
-function isRow(tree: Tree, one: Shown): boolean {
-  const { kind, row, scrolls, over } = one.whole;
-  const isPlain = kind === undefined && scrolls === undefined && over === undefined;
-  return isPlain && row === true && kidsIn(tree, one).length > 0;
-}
+const isRow = (tree: Tree, one: Shown): boolean =>
+  isRowShape(one.whole) && kidsIn(tree, one).length > 0;
 /** Rows can stand in a column that puts them in order, or is only there in a state, however deep. */
-function isBetween(tree: Tree, one: Shown): boolean {
-  const { kind, row, over, table, placed } = one.whole;
-  const isPlain = kind === undefined && over === undefined && !placed;
-  return isPlain && !row && !table && kidsIn(tree, one).some((kid) => hasRows(tree, kid));
-}
+const isBetween = (tree: Tree, one: Shown): boolean =>
+  isBetweenShape(one.whole) && (partRowsOf(tree, one.box, one.as) & 1) !== 0;
 const hasRows = (tree: Tree, one: Shown): boolean => isRow(tree, one) || isBetween(tree, one);
 /** Whether one of these rows is one of many. */
 const hasMany = (tree: Tree, one: Shown): boolean =>
-  one.whole.many === true ||
-  (!isRow(tree, one) && kidsIn(tree, one).some((kid) => hasRows(tree, kid) && hasMany(tree, kid)));
+  one.whole.many === true || (!isRow(tree, one) && (partRowsOf(tree, one.box, one.as) & 2) !== 0);
 /** Whether the first of these rows is a head. */
-function hasHead(tree: Tree, one: Shown): boolean {
-  const first = isRow(tree, one) ? undefined : kidsIn(tree, one).find((kid) => hasRows(tree, kid));
-  return one.whole.many !== true && (first === undefined || hasHead(tree, first));
-}
+const hasHead = (tree: Tree, one: Shown): boolean =>
+  one.whole.many !== true && (isRow(tree, one) || (partRowsOf(tree, one.box, one.as) & 4) !== 0);
 /** What stands in one of these, and not on top of it. Whatever one never sees there is none of them. */
 const kidsIn = (tree: Tree, { box, as }: Shown): readonly Shown[] =>
   insideAs(tree, box, as).all.filter((kid) => kid.whole.over === undefined);
@@ -152,43 +245,52 @@ export interface Below {
  * goes down. So the head stays where it is, and one sees nothing of a row that is behind it. When the rows stand in other boxes,
  * together with their head, each of those gets such a box.
  */
-export function divide(tree: Tree, node: Node, how: Below): void {
-  const { inside } = node;
-  const at = inside.findIndex((one) => hasRows(tree, one));
-  const first = inside[at];
-  if (first && !isList(first) && !isRow(tree, first)) {
-    const others = inside.slice(at + 1).filter((one) => hasRows(tree, one));
-    const isAlone = others.every((one) => isInstead(one.whole, first.whole));
-    if (hasHead(tree, first) && (isAlone || hasMany(tree, first))) {
-      for (const one of [first, ...others].filter((kid) => !isList(kid) && !isRow(tree, kid))) {
-        divideIn(tree, one, how);
-      }
-      return;
-    }
-  }
-  const isHead = first !== undefined && !hasMany(tree, first);
-  const below = inside.splice(isHead ? at + 1 : 0);
-  if (below.length > 0) {
-    // When the drawing gives all the room that is left to what the head stands in, nothing of it is for the rows.
-    const isTaken = inside.some(({ whole: { rest } }) => rest === true);
-    const box: Box = {
-      ...{ name: "", ...(!isTaken && { rest: true }) },
-      ...(how.scrolls && { scrolls: how.scrolls }),
-    };
-    inside.push({
-      ...{ box, whole: box, needed: undefined, scope: node.scope, within: node, inside: below },
-      ...{ over: [], beside: [], at: -1, below: how },
-      ...{ as: [], always: undefined, isWrong: false, isThere: true },
-    });
-  }
-}
-
-/** The same in a box that stands in a table. When the table scrolls, it takes all the room there. It can also do so itself. */
-function divideIn(tree: Tree, node: Node, how: Below): void {
+function unwrapInner(node: Node, how: Below): Below {
   const { scrolls, ...box } = node.whole;
   const isOpen = how.isScroller && box.high === undefined;
   node.whole = isOpen ? { ...box, rest: true } : box;
-  divide(tree, node, scrolls ? { isScroller: true, scrolls, shrinks: true } : how);
+  return scrolls ? { isScroller: true, scrolls, shrinks: true } : how;
+}
+function spliceBelow(node: Node, how: Below, at: number, isHead: boolean): void {
+  const below = node.inside.splice(isHead ? at + 1 : 0);
+  if (below.length === 0) {
+    return;
+  }
+  // When the drawing gives all the room that is left to what the head stands in, nothing of it is for the rows.
+  const isTaken = node.inside.some(({ whole: { rest } }) => rest === true);
+  const box: Box = {
+    ...{ name: "", ...(!isTaken && { rest: true }) },
+    ...(how.scrolls && { scrolls: how.scrolls }),
+  };
+  node.inside.push({
+    ...{ box, whole: box, needed: undefined, scope: node.scope, within: node, inside: below },
+    ...{ over: [], beside: [], at: -1, below: how },
+    ...{ as: [], always: undefined, isWrong: false, isThere: true },
+  });
+}
+export function divide(tree: Tree, root: Node, initialHow: Below): void {
+  const stack: (readonly [node: Node, how: Below, isInner: boolean])[] = [
+    [root, initialHow, false],
+  ];
+  for (let top = stack.pop(); top; top = stack.pop()) {
+    const [node, rawHow, isInner] = top;
+    const how = isInner ? unwrapInner(node, rawHow) : rawHow;
+    const { inside } = node;
+    const at = inside.findIndex((one) => hasRows(tree, one));
+    const first = inside[at];
+    if (first && !isList(first) && !isRow(tree, first)) {
+      const others = inside.slice(at + 1).filter((one) => hasRows(tree, one));
+      const isAlone = others.every((one) => isInstead(one.whole, first.whole));
+      if (hasHead(tree, first) && (isAlone || hasMany(tree, first))) {
+        const next = [first, ...others].filter((kid) => !isList(kid) && !isRow(tree, kid));
+        for (let k = next.length - 1; k >= 0; k -= 1) {
+          stack.push([next[k] as Node, how, true]);
+        }
+        continue;
+      }
+    }
+    spliceBelow(node, how, at, first !== undefined && !hasMany(tree, first));
+  }
 }
 
 /** A table only scrolls to the side itself. What does so down is the box below its head. */
@@ -281,49 +383,89 @@ export interface Stood {
 }
 type From = Omit<Stood, "cell" | "cells" | "around" | "of">;
 const START: From = { at: -1, left: 0, right: 0, bars: 0, isFirst: true, isMany: false };
-/** All of these, from the outside in. Says whether there is a row among them. */
-export function* standingIn(
+type StandFrame = [
   cells: readonly Cell[],
   around: Cell,
-  from = START,
-): Generator<Stood, boolean> {
-  const before: Cell[] = [];
-  for (const kid of kidsOf(cells, around)) {
-    const isFirst = from.isFirst && before.every((one) => isInstead(one.box, kid.box));
-    const { rows, box } = kid;
-    // In the rows of a list, that list counts. Nobody outside of it knows any number in there. On a board, one of many is a box like
-    // any other, and still no head.
-    const own = {
-      ...{ ...from, at: from.isMany ? from.at : kid.at, isFirst },
-      isMany: from.isMany || box.many === true,
-    };
-    const hasRow = yield* rows && isRowList(kid)
-      ? visit({
-          ...own,
-          cells: rows.cells,
-          cell: rows.cells[0] as Draft,
-          around,
-          of: kid,
-          isMany: true,
-        })
-      : visit({ ...own, cells, cell: kid as Draft, around, of: undefined });
-    if (hasRow) {
-      before.push(kid);
+  from: From,
+  before: Cell[],
+  nextAt: number,
+  pending: Cell | undefined,
+];
+function nextDirectKid(frame: StandFrame): Cell | undefined {
+  while (frame[4] < frame[1].end) {
+    const candidate = frame[0][frame[4]] as Cell;
+    frame[4] = candidate.end;
+    if (candidate.box.over === undefined) {
+      return candidate;
     }
   }
-  return before.length > 0;
+  return undefined;
 }
-function* visit(one: Stood): Generator<Stood, boolean> {
-  yield one;
-  const { cell, cells, around: _around, of: _of, ...from } = one;
-  if (!cell.isBetween) {
-    return cell.lined !== undefined;
+function stoodFor([cells, around, from, before]: StandFrame, kid: Cell): Stood {
+  const isFirst = from.isFirst && before.every((one) => isInstead(one.box, kid.box));
+  const { rows, box } = kid;
+  // In the rows of a list, that list counts. Nobody outside of it knows any number in there. On a board, one of many is a box like
+  // any other, and still no head.
+  const own = {
+    ...{ ...from, at: from.isMany ? from.at : kid.at, isFirst },
+    isMany: from.isMany || box.many === true,
+  };
+  return rows && isRowList(kid)
+    ? { ...own, cells: rows.cells, cell: rows.cells[0] as Draft, around, of: kid, isMany: true }
+    : { ...own, cells, cell: kid as Draft, around, of: undefined };
+}
+/** All of these, from the outside in. Says whether there is a row among them. */
+export function* standingIn(
+  startCells: readonly Cell[],
+  startAround: Cell,
+  startFrom = START,
+): Generator<Stood, boolean> {
+  const stack: StandFrame[] = [
+    [startCells, startAround, startFrom, [], startAround.at + 1, undefined],
+  ];
+  let lastHasRow = false;
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1] as StandFrame;
+    if (frame[5]) {
+      if (lastHasRow) {
+        frame[3].push(frame[5]);
+      }
+      frame[5] = undefined;
+    }
+    const kid = nextDirectKid(frame);
+    if (!kid) {
+      lastHasRow = frame[3].length > 0;
+      stack.pop();
+      continue;
+    }
+    const one = stoodFor(frame, kid);
+    yield one;
+    if (!one.cell.isBetween) {
+      if (one.cell.lined !== undefined) {
+        frame[3].push(kid);
+      }
+      continue;
+    }
+    // What scrolls below the head covers the padding around it, and has the same itself.
+    const by = one.cell.isBelow ? 0 : one.cell.look.padX;
+    frame[5] = kid;
+    stack.push([
+      one.cells,
+      one.cell,
+      {
+        at: one.at,
+        left: one.left + by,
+        right: one.right + by,
+        bars: one.bars + (hasBar(one.cell) ? 1 : 0),
+        isFirst: one.isFirst,
+        isMany: one.isMany,
+      },
+      [],
+      one.cell.at + 1,
+      undefined,
+    ]);
   }
-  // What scrolls below the head covers the padding around it, and has the same itself.
-  const by = cell.isBelow ? 0 : cell.look.padX;
-  const [left, right] = [from.left + by, from.right + by];
-  const bars = from.bars + (hasBar(cell) ? 1 : 0);
-  return yield* standingIn(cells, cell, { ...from, left, right, bars });
+  return lastHasRow;
 }
 /** What stands in a box, and not on top of it. */
 function* kidsOf(cells: readonly Cell[], around: Cell): Generator<Cell> {

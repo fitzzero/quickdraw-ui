@@ -1,6 +1,7 @@
 // The boxes of a screen, or of one row, before they stand in line: which of them is in which one, what lies over what, and
 // what stands at another box. page.ts makes its list of them.
 import { find, join, partOf, whole } from "#bones/address";
+export { partOf } from "#bones/address";
 import type { Needed } from "#bones/needs";
 import type { Way } from "#bones/place";
 import { asIn, hasIn, hasNamed, type Inner, insideAs } from "#bones/shown-as";
@@ -154,6 +155,58 @@ function aim(tree: Tree, nodes: readonly Node[], node: Node): void {
  * computer has room for. A board refuses that before. This is for a drawing that comes another way, and shows a part of it.
  */
 const MOST = 20_000;
+type WalkFrame = [
+  node: Node,
+  known: readonly Needed[],
+  all: readonly Inner[],
+  never: readonly Inner[],
+  at: number,
+  neverAt: number,
+];
+
+function findNeeded(
+  knownMaps: WeakMap<readonly Needed[], Map<Box, Needed>>,
+  known: readonly Needed[],
+  box: Box,
+): Needed | undefined {
+  if (known.length <= 16) {
+    return known.find(({ entry }) => entry.box === box);
+  }
+  let map = knownMaps.get(known);
+  if (!map) {
+    map = new Map();
+    for (const one of known) {
+      if (!map.has(one.entry.box)) {
+        map.set(one.entry.box, one);
+      }
+    }
+    knownMaps.set(known, map);
+  }
+  return map.get(box);
+}
+const isOwnGroup = (needed: Needed | undefined): needed is Needed =>
+  needed?.group === "part" || needed?.group === "on top";
+function pushWalk(tree: Tree, node: Node, known: readonly Needed[], stack: WalkFrame[]): void {
+  const { all, never } = insideAs(tree, node.box, node.as);
+  stack.push([node, known, all, never, 0, 0]);
+}
+function stepNever(
+  tree: Tree,
+  top: WalkFrame,
+  never: Node[],
+  total: number,
+  stack: WalkFrame[],
+): void {
+  const one = top[3][top[5]++] as Inner;
+  const kid: Node = { ...fresh(one), needed: undefined, scope: 0, within: top[0], isThere: false };
+  never.push(kid);
+  if (total + 1 < MOST) {
+    const kids = insideAs(tree, one.box, []).all;
+    if (kids.length > 0) {
+      stack.push([kid, [], [], kids, 0, 0]);
+    }
+  }
+}
 /** The boxes in the order in which they're written, and which of them have an object of their own. */
 function written(
   tree: Tree,
@@ -167,37 +220,39 @@ function written(
   const nodes: [Node, ...Node[]] = [root];
   const never: Node[] = [];
   const objects = [{ up: -1, key: "", node: root }];
-  const miss = (one: Inner, within: Node): void => {
-    if (nodes.length + never.length < MOST) {
-      const kid: Node = { ...fresh(one), needed: undefined, scope: 0, within, isThere: false };
-      never.push(kid);
-      insideAs(tree, one.box, []).all.forEach((inner) => miss(inner, kid));
-    }
-  };
-  const walk = (node: Node, known: readonly Needed[]): void => {
-    const inside = insideAs(tree, node.box, node.as);
-    for (const one of inside.all) {
-      if (nodes.length + never.length >= MOST) {
-        return;
-      }
-      const needed = known.find(({ entry }) => entry.box === one.box);
-      const isOwn = needed?.group === "part" || needed?.group === "on top";
-      const scope = isOwn ? objects.length : node.scope;
-      const kid: Node = { ...fresh(one), needed, scope, within: node };
+  const knownMaps = new WeakMap<readonly Needed[], Map<Box, Needed>>();
+  const stack: WalkFrame[] = [];
+  pushWalk(tree, root, code?.inside ?? [], stack);
+  while (stack.length > 0 && nodes.length + never.length < MOST) {
+    const top = stack[stack.length - 1] as WalkFrame;
+    if (top[4] < top[2].length) {
+      const one = top[2][top[4]++] as Inner;
+      const needed = findNeeded(knownMaps, top[1], one.box);
+      const isOwn = isOwnGroup(needed);
+      const kid: Node = {
+        ...fresh(one),
+        needed,
+        scope: isOwn ? objects.length : top[0].scope,
+        within: top[0],
+      };
       nodes.push(kid);
       if (isOwn) {
-        objects.push({ up: node.scope, key: needed.key, node: kid });
+        objects.push({ up: top[0].scope, key: needed.key, node: kid });
       }
       if (kid.whole.over === undefined) {
-        node.inside.push(kid);
+        top[0].inside.push(kid);
       }
-      if (!isList(kid)) {
-        walk(kid, isOwn ? needed.inside : known);
+      if (!isList(kid) && nodes.length + never.length < MOST) {
+        pushWalk(tree, kid, isOwn ? needed.inside : top[1], stack);
       }
+      continue;
     }
-    inside.never.forEach((one) => miss(one, node));
-  };
-  walk(root, code?.inside ?? []);
+    if (top[5] < top[3].length) {
+      stepNever(tree, top, never, nodes.length + never.length, stack);
+      continue;
+    }
+    stack.pop();
+  }
   return { nodes, never, objects };
 }
 /** Whether code gives it rows. */
@@ -215,11 +270,23 @@ export const fresh = (one: Inner): Omit<Node, "needed" | "scope"> => ({
 // --- what somebody can do in there
 
 /** Whether somebody can use a box, or something that one sees in it. A button can be a part from elsewhere. */
-export const canBeUsed = (tree: Tree, node: Node): boolean =>
-  hasIn(tree, node, ({ kind }) => isUsed(kind));
+export const canBeUsed = (
+  tree: Tree,
+  node: Node,
+  known?: Map<Box, Map<string, boolean>>,
+): boolean => hasIn(tree, node, ({ kind }) => isUsed(kind), known);
 /** Such as pressing a button. And code can let somebody press each row of a list. */
-export const hasSomethingToDo = (tree: Tree, menu: Node): boolean =>
-  hasIn(tree, menu, ({ kind, many }) => isUsed(kind) || (many === true && kind === undefined));
+export const hasSomethingToDo = (
+  tree: Tree,
+  menu: Node,
+  known?: Map<Box, Map<string, boolean>>,
+): boolean =>
+  hasIn(
+    tree,
+    menu,
+    ({ kind, many }) => isUsed(kind) || (many === true && kind === undefined),
+    known,
+  );
 
 // --- which box an address means here
 
@@ -319,12 +386,16 @@ function lookFor(
  * here once more, but what is in one of them never goes over to the other one. On the page itself, any will do.
  */
 function ownOf(tree: Tree, from: Node, best: Node, address: string): Node | undefined {
-  const way: Box[] = [];
+  const way = new Set<Box>();
   for (let entry: Entry | undefined = find(tree, address); entry; entry = entry.parent) {
-    way.push(entry.box);
+    way.add(entry.box);
+  }
+  const ancestors = new Set<Node>();
+  for (let at: Node | undefined = best; at; at = at.within) {
+    ancestors.add(at);
   }
   let own = from.within;
-  while (own && !((own.box.same || way.includes(own.box)) && isWrittenIn(best, own))) {
+  while (own && !((own.box.same || way.has(own.box)) && ancestors.has(own))) {
     own = own.within;
   }
   return own;
@@ -383,7 +454,7 @@ function withoutLost(
  */
 function nearest(from: Node, all: readonly Node[], { path, box }: Entry): Node | undefined {
   const best = (some: readonly Node[]): Node | undefined =>
-    some.find((one) => pathOf(one) === path) ?? some.find((one) => one.box === box) ?? some[0];
+    some.find((one) => hasPath(one, path)) ?? some.find((one) => one.box === box) ?? some[0];
   for (let around = from.within; around && all.length > 1; around = around.within) {
     const outer = around;
     const near = best(all.filter((one) => isIn(one, outer)));
@@ -393,9 +464,40 @@ function nearest(from: Node, all: readonly Node[], { path, box }: Entry): Node |
   }
   return best(all);
 }
+/** Whether `pathOf(node) === path`, checked from the leaf up without building the whole string. */
+function hasPath(node: Node, path: string): boolean {
+  let end = path.length;
+  let current: Node | undefined = node;
+  while (current) {
+    const { name } = current.box;
+    const start = end - name.length;
+    if (start < 0 || !path.startsWith(name, start)) {
+      return false;
+    }
+    current = current.within;
+    if (!current) {
+      return start === 0;
+    }
+    if (start === 0 || path.charCodeAt(start - 1) !== 46) {
+      return false;
+    }
+    end = start - 1;
+  }
+  return false;
+}
 /** Where one sees a box. What is in a borrowed part has such a path as well, but no address that anybody could say. */
-export const pathOf = ({ within, box: { name } }: Node): string =>
-  within ? join(pathOf(within), name) : name;
+export function pathOf(node: Node): string {
+  const names: string[] = [];
+  for (let current: Node | undefined = node; current; current = current.within) {
+    names.push(current.box.name);
+  }
+  names.reverse();
+  let path = "";
+  for (const name of names) {
+    path = join(path, name);
+  }
+  return path;
+}
 
 // --- what stands at another box
 
@@ -441,14 +543,27 @@ function inTurn(all: readonly Node[]): readonly Node[] {
     }
     return [...found].sort(([a], [b]) => a - b).map(([, one]) => one);
   };
-  const add = (node: Node): void => {
-    if (seen.has(node)) {
-      return;
+  for (const start of all) {
+    if (seen.has(start)) {
+      continue;
     }
-    seen.add(node);
-    under(node).forEach(add);
-    done.push(node);
-  };
-  all.forEach(add);
+    const open: (readonly [node: Node, isDone?: true])[] = [[start]];
+    for (let top = open.pop(); top; top = open.pop()) {
+      const [node, isDone] = top;
+      if (isDone) {
+        done.push(node);
+        continue;
+      }
+      if (seen.has(node)) {
+        continue;
+      }
+      seen.add(node);
+      open.push([node, true]);
+      const deps = under(node);
+      for (let k = deps.length - 1; k >= 0; k -= 1) {
+        open.push([deps[k] as Node]);
+      }
+    }
+  }
   return done;
 }

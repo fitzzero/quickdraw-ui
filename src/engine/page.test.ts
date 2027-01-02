@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { find } from "#bones/address";
 import { readText } from "#bones/text";
 import type { Tree } from "#bones/tree";
+import { bringChoices } from "#draw/choice";
 import {
   box,
   button,
@@ -18,6 +19,7 @@ import {
   text,
   title,
 } from "#draw/index";
+import { bringTables } from "#draw/table";
 import {
   type Cell,
   type Cells,
@@ -572,4 +574,134 @@ it("looks into each part once when it asks whether somebody can use something", 
   expect(cell(page, "Sure").isDialog).toBe(false);
   // Each box on the page asks a few times for itself. Without that rule, 32,768 come on top.
   expect(asked).toBeLessThan(20_000 * 8);
+});
+
+const nestedChain = (depth: number, leaf: string, extra = ""): string =>
+  [
+    "Home: screen",
+    "  In: same as Part0",
+    ...Array.from(
+      { length: depth },
+      (_, k) => `Part${k}\n  ${k < depth - 1 ? `In: same as Part${k + 1}` : leaf}${extra}`,
+    ),
+  ].join("\n");
+
+it("prepares 1,000 chained nested parts quickly with exact cell indices and scopes", () => {
+  const { tree, wrong } = readText(nestedChain(1000, 'Go: button "Go"'));
+  expect(wrong).toEqual([]);
+  const start = performance.now();
+  const page = pageOf(tree, "Home");
+  expect(performance.now() - start).toBeLessThan(500);
+  expect(page.cells).toHaveLength(1002);
+  expect(page.scopes).toHaveLength(1001);
+  expect(page.cells[0]?.box.name).toBe("Home");
+  expect(page.cells.at(-1)?.box.name).toBe("Go");
+  expect(page.cells.at(-1)?.box.kind).toBe("button");
+  for (let k = 0; k < page.cells.length; k += 1) {
+    const one = page.cells[k];
+    expect(one?.at).toBe(k);
+    expect(one?.end).toBe(page.cells.length);
+    expect(one?.up).toBe(k - 1);
+    expect(one?.within).toBe(k - 1);
+    expect(one?.holdsUsed).toBe(k < page.cells.length - 1);
+  }
+  expect(page.scopes[0]).toEqual({ up: -1, key: "", cell: 0 });
+  expect(page.scopes[1000]).toEqual({ up: 999, key: "In", cell: 1000 });
+});
+
+it("prepares 3,000 chained nested parts without stack overflow across skins and board mode", () => {
+  const { tree, wrong } = readText(nestedChain(3000, 'Go: button "Go"'));
+  expect(wrong).toEqual([]);
+  const plain = pageOf(tree, "Home");
+  expect(plain.cells).toHaveLength(3002);
+  expect(plain.cells[0]?.holdsUsed).toBe(true);
+  expect(plain.cells.at(-1)?.box.kind).toBe("button");
+
+  const big = prepare(tree, "Home", larger(bones, 2));
+  expect(big.cells).toHaveLength(3002);
+  expect(big.cells[0]?.scrolls).toBe(true);
+  expect(big.cells[1]?.grows).toBe(true);
+
+  const board = prepare(tree, "Home", bones, null);
+  expect(board.cells).toHaveLength(3002);
+  expect(board.scopes).toEqual([{ up: -1, key: "", cell: 0 }]);
+  expect(board.cells.every(({ needed }) => needed === undefined)).toBe(true);
+});
+
+it("prepares 3,000 chained same aliases without stack overflow", () => {
+  const lines = [
+    "Home: screen",
+    "  Go: same as Part0",
+    ...Array.from({ length: 2999 }, (_, k) => `Part${k}: same as Part${k + 1}`),
+    'Part2999: button "Go"',
+  ].join("\n");
+  const { tree, wrong } = readText(lines);
+  expect(wrong).toEqual([]);
+  const page = pageOf(tree, "Home");
+  expect(page.cells).toHaveLength(2);
+  expect(page.cells[1]?.box.kind).toBe("button");
+  expect(page.cells[1]?.box.words).toBe("Go");
+});
+
+it("prepares 3,000 chained parts with as states, hidden branches, and standing hints", () => {
+  const parts = Array.from({ length: 3000 }, (_, k) => {
+    const next = k < 2999 ? `Part${k + 1}` : "Card";
+    return `Part${k}\n  In: same as ${next}\n  Hint: text "Hi", over Part${k}, below Card.Face`;
+  });
+  const card = 'Card\n  Face: picture, only in open\n  Late: text "Done", only in shut';
+  const hiddenText = ["Home: screen\n  One: same as Part0, as shut", ...parts, card].join("\n");
+  const hiddenRead = readText(hiddenText);
+  expect(hiddenRead.wrong).toEqual([]);
+  const hidden = pageOf(hiddenRead.tree, "Home");
+  expect(hidden.cells).toHaveLength(3003);
+  expect(hidden.standing).toEqual([]);
+  expect(hidden.cells.at(-1)?.box.name).toBe("Late");
+
+  const shownText = ["Home: screen\n  One: same as Part0, as open", ...parts, card].join("\n");
+  const shownRead = readText(shownText);
+  expect(shownRead.wrong).toEqual([]);
+  const shown = pageOf(shownRead.tree, "Home");
+  expect(shown.standing).toHaveLength(3000);
+  expect(shown.cells).toHaveLength(6003);
+});
+
+it("prepares 3,000 chained parts inside a row list and inside a table without stack overflow", () => {
+  bringChoices();
+  bringTables();
+  const listText = [
+    "Home: screen",
+    "  Item: row, many",
+    "    In: same as Part0",
+    ...Array.from(
+      { length: 3000 },
+      (_, k) =>
+        `Part${k}\n  ${k < 2999 ? `In: same as Part${k + 1}` : 'Pick: choice "One", takes search'}`,
+    ),
+  ].join("\n");
+  const listRead = readText(listText);
+  expect(listRead.wrong).toEqual([]);
+  const listPage = pageOf(listRead.tree, "Home");
+  const item = cell(listPage, "Item");
+  expect(item.rows?.cells).toHaveLength(3002);
+  expect(item.rows?.cells.at(-1)?.pageOptionsAt).toBeDefined();
+  expect(listPage.standing).toHaveLength(1);
+
+  const tableText = [
+    "Home: screen",
+    "  Grid: table",
+    "    In: same as Part0",
+    ...Array.from({ length: 3000 }, (_, k) =>
+      k < 2999
+        ? `Part${k}\n  In: same as Part${k + 1}`
+        : 'Part2999\n  Head: row\n    Col: text "Name"\n  Body: row, many\n    Col: text',
+    ),
+  ].join("\n");
+  const tableRead = readText(tableText);
+  expect(tableRead.wrong).toEqual([]);
+  const tablePage = prepare(tableRead.tree, "Home", larger(bones, 2));
+  const grid = cell(tablePage, "Grid");
+  expect(grid.table?.rows).toHaveLength(2);
+  expect(grid.table?.rows[0]?.isHead).toBe(true);
+  expect(grid.table?.rows[1]?.isHead).toBe(false);
+  expect(tablePage.cells[2]?.isBetween).toBe(true);
 });

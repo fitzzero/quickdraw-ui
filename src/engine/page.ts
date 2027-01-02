@@ -1,14 +1,13 @@
 // A screen in a skin, made ready to run: one flat list of its boxes, with everything about each
 // that never changes. It's worked out once. The twin, the layout and the painter walk this list
 // and read nothing else.
-import { entryAt, find, partOf } from "#bones/address";
+import { find } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
 import { isPicture, type Sits, type Way } from "#bones/place";
 import {
   type Box,
   entries,
   type Entry,
-  isMistake,
   isInput,
   isOpenChoice,
   isPart,
@@ -18,33 +17,12 @@ import {
   type Side,
   type Tree,
 } from "#bones/tree";
-import { type Around, aroundIn, holdsIn, isKeeping, OUTSIDE } from "#engine/around";
-import {
-  cellOf,
-  choiceKit,
-  fillsAcross,
-  type Fold,
-  optionRowsOf,
-  type Tab,
-  tellStates,
-  wholeList,
-} from "#engine/cell";
-import { type Draft, keepRoom, letGrow } from "#engine/grow";
-import {
-  asIn,
-  fresh,
-  hasSomethingToDo,
-  insideAs,
-  isClosing,
-  isIn,
-  isList,
-  type Node,
-  nodeAt,
-  read,
-  wayTo,
-} from "#engine/nodes";
-import { type Column, type Lined, type Table, tableKit } from "#engine/table-kit";
-import { type Full, type Sign, type Skin, skinWantsOptions } from "#skin/skin";
+import { OUTSIDE } from "#engine/around";
+import type { Fold, Tab } from "#engine/cell";
+import { listOf } from "#engine/line-up";
+import { wayTo } from "#engine/nodes";
+import type { Column, Lined, Table } from "#engine/table-kit";
+import type { Full, Sign, Skin } from "#skin/skin";
 
 /** One box in the list. */
 export interface Cell {
@@ -275,7 +253,15 @@ export function prepareFor(
 ): Page {
   let count = 0;
   const hasCode = code !== null;
-  const book = { tree, skin, paths: pathsOf(tree, skin), next: () => count++, hasCode };
+  const book: Book = {
+    tree,
+    skin,
+    paths: pathsOf(tree, skin),
+    next: () => count++,
+    hasCode,
+    used: new Map(),
+    toDo: new Map(),
+  };
   return { screen: path, skin, ...listOf(book, box, code ?? undefined, OUTSIDE, undefined, true) };
 }
 /** Only a skin that names single boxes has to know where they are. */
@@ -292,294 +278,11 @@ export interface Book {
    * scrolled there either. So all rows of a table stand in the table itself, as in the drawing.
    */
   readonly hasCode: boolean;
+  /** Scoped memo for `canBeUsed` checks on this page. */
+  readonly used: Map<Box, Map<string, boolean>>;
+  /** Scoped memo for `hasSomethingToDo` checks on this page. */
+  readonly toDo: Map<Box, Map<string, boolean>>;
 }
-
-/**
- * The boxes of a screen, or of one row: as they're written, then what lies over what, then in line. `as` are the states that count
- * around the first one.
- */
-function listOf(
-  book: Book,
-  first: Box,
-  code: Needed | undefined,
-  around: Around,
-  as?: readonly string[],
-  isPage = false,
-): Cells {
-  const { nodes, objects, standing } = read(book.tree, first, code, as, (root, all) =>
-    choiceKit().cells?.addAllOptions(book, isPage, root, all, {
-      fresh,
-      skinWantsOptions,
-      asIn,
-      insideAs,
-    }),
-  );
-  const cells: Draft[] = [];
-  lineUp(book, cells, nodes[0], { ...around, place: 0 });
-  const placed = book.hasCode ? numberPlaced(cells) : [];
-  linkCells(nodes, cells);
-  if (book.tree.arrows.length > 0) tellStates(book, nodes, cells);
-  for (const node of standing) {
-    stand(cells, node);
-    if (!node.isOptions) {
-      tellButtons(book, nodes, cells, node, around.depth > 0);
-    }
-  }
-  return {
-    cells,
-    scopes: objects.map(({ up, key, node }) => ({ up, key, cell: node.at })),
-    scrollers: cells.filter(hasPlace).map(({ at }) => at),
-    placed,
-    standing: standing.map(({ at }) => at),
-    hasStanding: standing.length > 0 || cells.some(({ rows }) => rows?.hasStanding),
-    reach: Math.max(...cells.map(({ look, rows }) => Math.max(look.reach ?? 0, rows?.reach ?? 0))),
-    hasMistakes: cells.some(({ box, rows }) => rows?.hasMistakes ?? isMistake(box)),
-  };
-}
-function linkCells(nodes: readonly Node[], cells: readonly Draft[]): void {
-  for (const node of nodes) {
-    const cell = cells[node.at];
-    if (cell) {
-      cell.within = node.within?.at ?? -1;
-      choiceKit().cells?.linkChoiceCell(node, cell, cells, numbersIn);
-    }
-    const [text, own] = [cell, node.field && cells[node.field.at]];
-    if (text && own) {
-      text.field = own.at;
-      own.texts = [...(own.texts ?? []), node.at];
-    }
-  }
-}
-/**
- * Whatever code gives a place has a number for that. So has all that is on it, but for what scrolls in there. Those numbers
- * come behind the ones of the boxes that scroll.
- */
-function numberPlaced(cells: readonly Draft[]): Cells["placed"] {
-  const count = cells.filter(hasPlace).length;
-  return cells.filter(isPlaced).map(({ at, end, place: around }, k) => {
-    for (const cell of cells.slice(at, end)) {
-      if (cell.place === around) {
-        cell.place = count + k + 1;
-      }
-    }
-    return { at, around };
-  });
-}
-
-// --- what stands at another box
-
-/** Now that every box has its number, what stands at another one can say at which. */
-function stand(cells: readonly Draft[], { at, beside }: Node): void {
-  const cell = cells[at] as Draft;
-  const all = beside.map(({ near: { side, by }, to: { node, names } }): Stand => {
-    const [way = 1, isAfter = true] = wayTo(side) ?? [];
-    const { rows } = cells[node.at] as Draft;
-    const numbers = [node.at, ...(rows ? numbersIn(rows, names) : [])] as const;
-    return { way, isAfter, by: by ?? cell.look.apart, at: numbers };
-  });
-  // It's open for one row only. So a second box counts when it's in the same one, or in none.
-  const [row = []] = all.map((one) => one.at).sort((one, other) => other.length - one.length);
-  cell.stands = all.filter((one) => one.at.slice(0, -1).every((number, k) => number === row[k]));
-  // How wide it may get there, beside.ts says.
-  cell.over = undefined;
-}
-/** The numbers of a box in the rows of a list. */
-function numbersIn({ cells }: Cells, [...names]: readonly string[]): readonly number[] {
-  let at = 0;
-  for (let name = names.shift(); name !== undefined; name = names.shift()) {
-    const [around, wanted] = [at, name];
-    const next = cells.find(({ within, box }) => within === around && box.name === wanted);
-    if (next?.rows) {
-      return [next.at, ...numbersIn(next.rows, names)];
-    }
-    at = next?.at ?? at;
-  }
-  return [at];
-}
-/**
- * The buttons of a menu: those from which an arrow leads to it, or else the box that it stands at. A few words on top,
- * such as a hint, are no menu. Only an arrow says that one opens them.
- */
-function tellButtons(
-  book: Book,
-  nodes: readonly Node[],
-  cells: readonly Draft[],
-  menu: Node,
-  isRow: boolean,
-): void {
-  const { tree } = book;
-  const all = [partOf(tree, menu.box), menu.box];
-  // A board can have hundreds of arrows, and their names say enough about most of them.
-  const opens = tree.arrows.filter(
-    ({ to, does }) =>
-      all.some(({ name }) => to.endsWith(name)) &&
-      !isClosing(does) &&
-      all.includes(entryAt(tree, to)?.box as Box),
-  );
-  const starts = opens
-    .flatMap(({ from }) => nodeAt(tree, nodes, menu, from) ?? [])
-    .filter(({ node }) => !isIn(node, menu));
-  const usual = hasSomethingToDo(tree, menu) ? menu.beside.slice(0, 1).map(({ to }) => to) : [];
-  for (const { node, names } of starts.length > 0 ? starts : usual) {
-    let button = cells[node.at] as Draft;
-    for (const at of button.rows ? numbersIn(button.rows, names) : []) {
-      button = button.rows?.cells[at] as Draft;
-    }
-    const isInRows = (cells[node.at] as Draft).rows !== undefined;
-    const own = cells[menu.at] as Draft;
-    const about = { id: own.id, at: isInRows ? undefined : menu.at, isOne: !isRow };
-    button.menus = [...(button.menus ?? []), about];
-    own.isMenu = !isRow;
-  }
-}
-
-function isWideCell(cell: Cell, around: Around, parent: Cell | undefined): boolean {
-  const isRestInRow =
-    around.isInRow && !parent?.lined && cell.box.over === undefined && cell.box.rest === true;
-  return (around.isWide && fillsAcross(cell, parent)) || (cell.size[0] >= 0 && !isRestInRow);
-}
-
-/** Puts a box into the list, then what is inside of it, and last what lies over it. */
-function lineUp(
-  book: Book,
-  cells: Draft[],
-  node: Node,
-  around: Around,
-  parent?: Cell,
-  isAlone = false,
-): void {
-  const at = cells.length;
-  const { boxes } = tableKit();
-  const cell =
-    boxes && node.below && parent
-      ? boxes.belowOf(node, book.next(), at, around, parent)
-      : cellOf(book, node, at, around, parent);
-  node.at = cell.at;
-  const isWide = isWideCell(cell, around, parent);
-  if (parent && isList(node)) {
-    lineUpList(book, cells, node, cell, { around, parent, isWide, isAlone });
-    return;
-  }
-  if (isWide) {
-    cell.isWide = true;
-  }
-  cells.push(cell);
-  if (cell.table) {
-    boxes?.goAcross(book, node, cell);
-  }
-  const place = hasPlace(cell) ? cells.filter(hasPlace).length : around.place;
-  if (isRolling(cell)) {
-    cell.rolls = place;
-  }
-  const inner = {
-    ...aroundIn(cell, { ...around, place, isWide }),
-    isHeld: false,
-    isKept: isKeeping(book.skin, cell, around),
-  };
-  lineUpInside(book, cells, node, inner, cell);
-  settle(book, cells, node, cell, around.isKept, inner.isTaking);
-  attachOptions(book, node, cell, inner, around.isTaking);
-  for (const kid of node.over) {
-    // What lies over a box that scrolls stays where it is.
-    const own = { place: around.place, isInLow: false, isKept: false, isTaking: false };
-    lineUp(book, cells, kid, { ...inner, ...own, isAmong: undefined }, cell);
-  }
-  cell.end = cells.length;
-  if (cell.table) {
-    boxes?.lineTable(cells, cell);
-  }
-}
-function attachOptions(
-  book: Book,
-  node: Node,
-  cell: Draft,
-  inner: Around,
-  isTaking: boolean,
-): void {
-  if (isOpenChoice(node.whole) && !cell.holds) {
-    cell.rows = optionRowsOf(book, node, cell, inner);
-    letGrow(book.skin, cell, cell.rows.cells, [0], isTaking);
-  }
-}
-function lineUpList(
-  book: Book,
-  cells: Draft[],
-  node: Node,
-  cell: Cell,
-  {
-    around,
-    parent,
-    isWide,
-    isAlone,
-  }: {
-    readonly around: Around;
-    readonly parent: Cell;
-    readonly isWide: boolean;
-    readonly isAlone: boolean;
-  },
-): void {
-  // A row counts its own boxes, so no number from out here means anything in there.
-  const inRow = { ...around, isShared: false, isKept: false, isWide, inkFrom: undefined };
-  if (node.isListOption) {
-    const rows = choiceKit().cells?.listOptionRowsOf(book, node, inRow, cellOf);
-    if (!rows) {
-      return;
-    }
-    const option = rows.cells[0] as Cell;
-    const list = wholeList({ ...cell, size: option.size }, rows, parent, {
-      isWide: true,
-      least: 0,
-      isAlone: false,
-    });
-    list.isListOption = true;
-    cells.push(list);
-    return;
-  }
-  const rows = listOf(book, node.box, node.needed, inRow, node.as);
-  const least = isHollow(cell) ? 0 : cell.look.padY * 2;
-  const list = wholeList(cell, rows, parent, { isWide: around.isWide, least, isAlone });
-  cells.push(list);
-  letGrow(book.skin, list, rows.cells, [0], around.isTaking);
-}
-function lineUpInside(book: Book, cells: Draft[], node: Node, inner: Around, cell: Cell): void {
-  // A part used again takes the rest when that part says so.
-  const rests = node.inside.filter((kid) => kid.whole.rest).length;
-  const isAlone = node.inside.length === 1;
-  for (const kid of node.inside) {
-    const isHeld = holdsIn(book.skin, node, inner.isKept, kid);
-    // A row of a table shares nothing out. Its columns do.
-    const isShared = rests > 1 && kid.whole.rest === true && !cell.lined;
-    lineUp(book, cells, kid, { ...inner, isHeld, isShared }, cell, isAlone);
-  }
-}
-/** Tells a box what follows from all that stands in it. */
-function settle(
-  { skin }: Book,
-  cells: readonly Draft[],
-  node: Node,
-  cell: Draft,
-  isKept: boolean,
-  isTaking: boolean,
-): void {
-  cell.shrinks ||= holdsShrinking(cell, node, cells);
-  if (cell.shrinks && isKept) {
-    keepRoom(skin, cell);
-  }
-  const kids = node.inside.map((kid) => kid.at);
-  if (cell.lined) {
-    tableKit().boxes?.numberColumns(kids.map((one) => cells[one] as Draft));
-  }
-  letGrow(skin, cell, cells, kids, isTaking);
-}
-/** Whether something in a box gets smaller with it: what scrolls, or a box around that. Its own height comes from what is in it. */
-const holdsShrinking = (cell: Draft, { inside }: Node, cells: readonly Draft[]): boolean =>
-  !scrollsDown(cell) &&
-  cell.size[1] < 0 &&
-  inside.some((kid) => {
-    const own = cells[kid.at];
-    const isAsHigh = cell.along === 1 || (own?.sits[1] === "fill" && own.size[1] < 0);
-    return own?.shrinks === true && isAsHigh;
-  });
 /** Whether what is inside of it can be longer than the box. */
 export const isScroller = ({ scrolls }: Cell): boolean => scrolls;
 /** Which way that goes. What scrolls as a whole always goes down, and a table to the side. */
@@ -658,9 +361,6 @@ export const isFace = ({ box, holds, needed }: Cell): boolean =>
 export const canBePressed = ({ box, needed }: Cell): boolean =>
   needed !== undefined &&
   (box.kind !== "picture" || needed.own.includes("onPress") || needed.group === "rows");
-/** Whether code gives it a place, and not to the rows of a list, or to one of those as a whole. */
-const isPlaced = ({ box, up, rows }: Cell): boolean =>
-  box.placed === true && up >= 0 && rows === undefined;
 /** Whether it lies over another box. Where many do, that's the whole list and not each row. */
 export const isLifted = ({ box, up }: Cell): boolean => box.over !== undefined && up >= 0;
 /** Whether two boxes stand in the same one. What lies on top of that stands in none. */
@@ -672,8 +372,20 @@ export function lacks({ box, stands = [] }: Cell, side: Side): boolean {
   return box.over !== undefined && way !== undefined && !stands.some((one) => one.way === way);
 }
 /** Whether something in a list of boxes can lie on top of something. In most rows, nothing does. */
-export const canLift = ({ cells }: Cells): boolean =>
-  cells.some((cell) => isLifted(cell) || (cell.rows !== undefined && canLift(cell.rows)));
+export function canLift(start: Cells): boolean {
+  const stack: (readonly Cell[])[] = [start.cells];
+  for (let list = stack.pop(); list; list = stack.pop()) {
+    for (const cell of list) {
+      if (isLifted(cell)) {
+        return true;
+      }
+      if (cell.rows !== undefined) {
+        stack.push(cell.rows.cells);
+      }
+    }
+  }
+  return false;
+}
 /** Rows below each other, each as high as it wants. */
 export const isBlock = (cell: Cell): boolean =>
   isRowList(cell) && cell.along === 1 && cell.box.rest !== true && !isLifted(cell);

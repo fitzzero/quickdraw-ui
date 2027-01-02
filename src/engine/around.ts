@@ -111,7 +111,7 @@ export function holdsIn(skin: Skin, node: Node, isKept: boolean, kid: Node): boo
     return isLarge(skin) && hasDownScroller(node);
   }
   const isInstead = !isKept && statesOf(kid.whole).length > 0 && !scrollsDown(kid);
-  return isInstead && node.inside.some((one) => one !== kid && scrollsDown(one));
+  return isInstead && hasDownScroller(node);
 }
 
 /** Whether what scrolls in this column keeps some room, because the column scrolls as a whole, or one around it does. */
@@ -143,35 +143,166 @@ export function movesOf(
     whole.scrolls !== undefined && inside.length + over.length > 0,
   ];
   const isWhole = up < 0 ? whole.kind === "screen" && isLarge(skin) : isOver || isHeld;
-  const isFree = isLarge(skin)
-    ? keepsAll(node, isOver && sits[1] !== "fill")
-    : !hasDownScroller(node);
-  const scrolls = isOwn || (isWhole && !isList(node) && inside.length > 0 && isFree);
+  const canScrollWhole = !isOwn && isWhole && !isList(node) && inside.length > 0;
+  const scrolls =
+    isOwn ||
+    (canScrollWhole &&
+      (isLarge(skin) ? keepsAll(node, isOver && sits[1] !== "fill") : !hasDownScroller(node)));
   return { scrolls, shrinks: (isOwn && goesDown(whole)) || (isHeld && scrolls) };
 }
 const goesDown = (box: Pick<Box, "row" | "wraps">): boolean => !box.row || box.wraps === true;
-/** Whether a box inside of it already scrolls from top to bottom. */
-const hasDownScroller = ({ inside }: Node): boolean => inside.some(scrollsDown);
-const scrollsDown = (node: Node): boolean =>
-  !isList(node) && (isDownScroller(node) || hasDownScroller(node));
 const isDownScroller = ({ whole, inside, over }: Node): boolean =>
   whole.scrolls !== undefined && goesDown(whole) && inside.length + over.length > 0;
+
+type MoveMemo = [
+  epoch: number,
+  whole: Box,
+  count: number,
+  last: Node | undefined,
+  scrollsDown: boolean | undefined,
+  hasDown: boolean | undefined,
+  keepsTight: boolean | undefined,
+  keepsLoose: boolean | undefined,
+];
+let movesEpoch = 0;
+const moveMemos = new WeakMap<Node, MoveMemo>();
+/** Invalidates cached scroller checks after a table mutates node trees in place. */
+export function resetAround(): void {
+  movesEpoch += 1;
+}
+function memoOf(node: Node): MoveMemo {
+  const count = node.inside.length;
+  const last = node.inside[count - 1];
+  const prior = moveMemos.get(node);
+  if (
+    prior &&
+    prior[0] === movesEpoch &&
+    prior[1] === node.whole &&
+    prior[2] === count &&
+    prior[3] === last
+  ) {
+    return prior;
+  }
+  const fresh: MoveMemo = [
+    movesEpoch,
+    node.whole,
+    count,
+    last,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ];
+  moveMemos.set(node, fresh);
+  return fresh;
+}
+/** Whether a box inside of it already scrolls from top to bottom. */
+function hasDownScroller(node: Node): boolean {
+  const memo = memoOf(node);
+  if (memo[5] !== undefined) {
+    return memo[5];
+  }
+  for (const kid of node.inside) {
+    if (scrollsDown(kid)) {
+      return (memo[5] = true);
+    }
+  }
+  return (memo[5] = false);
+}
+type ScrollFrame = [node: Node, memo: MoveMemo, at: number];
+function scrollsDown(start: Node): boolean {
+  const startMemo = memoOf(start);
+  if (startMemo[4] !== undefined) {
+    return startMemo[4];
+  }
+  if (isList(start)) {
+    return (startMemo[4] = false);
+  }
+  if (isDownScroller(start)) {
+    return (startMemo[4] = true);
+  }
+  const stack: ScrollFrame[] = [[start, startMemo, 0]];
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1] as ScrollFrame;
+    if (frame[2] >= frame[0].inside.length) {
+      frame[1][5] = frame[1][4] = false;
+      stack.pop();
+      continue;
+    }
+    const kid = frame[0].inside[frame[2]++] as Node;
+    const kidMemo = memoOf(kid);
+    const known = kidMemo[4] ?? (isList(kid) ? false : isDownScroller(kid) ? true : undefined);
+    if (known !== undefined) {
+      kidMemo[4] = known;
+      if (known) {
+        for (const [, m] of stack) {
+          m[5] = m[4] = true;
+        }
+        return true;
+      }
+      continue;
+    }
+    stack.push([kid, kidMemo, 0]);
+  }
+  return false;
+}
+type KeepsFrame = [node: Node, memo: MoveMemo, slot: 6 | 7, at: number];
+function failKeeps(stack: readonly KeepsFrame[]): false {
+  for (const [, m, slot] of stack) {
+    m[slot] = false;
+  }
+  return false;
+}
+function checkKeepsKid(stack: KeepsFrame[], [, , slot]: KeepsFrame, kid: Node): boolean {
+  const { high, rest, row, wraps } = kid.whole;
+  const hasRoom = high !== undefined || (rest === true && slot === 6);
+  if (isDownScroller(kid) || (row === true && !wraps)) {
+    return hasRoom ? true : failKeeps(stack);
+  }
+  const childSlot: 6 | 7 = row === true || !hasRoom ? 7 : 6;
+  const kidMemo = memoOf(kid);
+  const known = kidMemo[childSlot];
+  if (known !== undefined) {
+    return known ? true : failKeeps(stack);
+  }
+  if (!hasDownScroller(kid)) {
+    return (kidMemo[childSlot] = true);
+  }
+  if (!goesDown(kid.whole)) {
+    kidMemo[childSlot] = false;
+    return failKeeps(stack);
+  }
+  stack.push([kid, kidMemo, childSlot, 0]);
+  return true;
+}
 /**
  * Whether all that scrolls in this column can keep some room: it has a height of its own, or takes the rest. With `isLoose`, the
  * column is only as high as what is in it, so there is no rest.
  */
-const keepsAll = ({ whole, inside }: Node, isLoose: boolean): boolean => {
-  const scrolling = inside.filter(scrollsDown);
-  const keeps = (kid: Node): boolean => {
-    const { high, rest, row, wraps } = kid.whole;
-    const hasRoom = high !== undefined || (rest === true && !isLoose);
-    return isDownScroller(kid)
-      ? hasRoom
-      : row === true
-        ? wraps
-          ? keepsAll(kid, true)
-          : hasRoom
-        : keepsAll(kid, !hasRoom);
-  };
-  return scrolling.length === 0 || (goesDown(whole) && scrolling.every(keeps));
-};
+function keepsAll(start: Node, isLoose: boolean): boolean {
+  const slot: 6 | 7 = isLoose ? 7 : 6;
+  const startMemo = memoOf(start);
+  if (startMemo[slot] !== undefined) {
+    return startMemo[slot];
+  }
+  if (!hasDownScroller(start)) {
+    return (startMemo[slot] = true);
+  }
+  if (!goesDown(start.whole)) {
+    return (startMemo[slot] = false);
+  }
+  const stack: KeepsFrame[] = [[start, startMemo, slot, 0]];
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1] as KeepsFrame;
+    if (frame[3] >= frame[0].inside.length) {
+      frame[1][frame[2]] = true;
+      stack.pop();
+      continue;
+    }
+    const kid = frame[0].inside[frame[3]++] as Node;
+    if (scrollsDown(kid) && !checkKeepsKid(stack, frame, kid)) {
+      return false;
+    }
+  }
+  return true;
+}
