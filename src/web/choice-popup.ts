@@ -171,6 +171,19 @@ export function rowChainOf(twin: Twin, part: Part): readonly Part[] {
   return chain;
 }
 
+export function clearRowOpen(twin: Twin, pageOptionsAt: number): void {
+  const id = twin.part.list.cells[pageOptionsAt]?.id;
+  const prevRows = twin.part.rowsFor.get(pageOptionsAt);
+  if (id !== undefined && prevRows) {
+    for (const row of prevRows) {
+      if (row.open.delete(id) && row.number >= 0) {
+        twin.tellMenus(row);
+      }
+    }
+  }
+  twin.part.rowsFor.delete(pageOptionsAt);
+}
+
 export function resolvePopupOwner(
   twin: Twin,
   boxSpot: Spot,

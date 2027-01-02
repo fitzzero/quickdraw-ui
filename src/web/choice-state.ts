@@ -29,6 +29,7 @@ import {
   type ChoiceHost,
   chipsSigOf,
   choiceControlAt,
+  clearRowOpen,
   createChoiceEntry,
   joinedMarkedIndexOf,
   resolvePopupOwner,
@@ -101,7 +102,7 @@ export class ChoiceState {
         const active = activeRowChoiceOf(this.twin.part, pageOptionsAt);
         if (!active || (active.part === entry.spot.part && active.at === entry.spot.at)) {
           setActiveRowChoice(this.twin.part, pageOptionsAt, undefined);
-          this.twin.part.rowsFor.delete(pageOptionsAt);
+          clearRowOpen(this.twin, pageOptionsAt);
         }
       }
     }
@@ -109,7 +110,10 @@ export class ChoiceState {
 
   private activateRowChoice(entry: ChoiceEntry, pageOptionsAt: number, host?: ChoiceHost): void {
     const prev = activeRowChoiceOf(this.twin.part, pageOptionsAt);
-    if (prev && (prev.part !== entry.spot.part || prev.at !== entry.spot.at)) {
+    if (prev && prev.part === entry.spot.part && prev.at === entry.spot.at) {
+      return;
+    }
+    if (prev) {
       const prevEntry = this.entryOf(prev);
       if (prevEntry?.isOpen) {
         if (host) {
@@ -121,6 +125,7 @@ export class ChoiceState {
         }
       }
     }
+    clearRowOpen(this.twin, pageOptionsAt);
     setActiveRowChoice(this.twin.part, pageOptionsAt, entry.spot);
     this.twin.part.rowsFor.set(pageOptionsAt, rowChainOf(this.twin, entry.spot.part));
   }
@@ -358,6 +363,10 @@ export class ChoiceState {
           applyChoiceChange(stage, entry.spot, change);
         }
       } else if (!stage) {
+        const cell = entry.spot.part.list.cells[entry.spot.at];
+        if (cell) {
+          syncControlSaid(entry.spot, cell, this.controlAt(entry.spot));
+        }
         this.scrollMarked(entry);
       }
     }

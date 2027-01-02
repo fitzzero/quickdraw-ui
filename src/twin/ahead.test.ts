@@ -6,7 +6,7 @@ import { type Cell, isChoice, isRolling, type Page, prepare } from "#engine/page
 import { bones } from "#skin/bones";
 import { larger, type Skin, withoutNames } from "#skin/skin";
 import { inLetters } from "#twin/ahead";
-import { chipPadYOf, chipRoundOf } from "#twin/choice";
+import { chipPadYOf, chipRoundOf, RULES as CHOICE_RULES } from "#twin/choice";
 import { cellsOf, insideOf } from "#twin/css";
 import { write } from "#twin/write";
 import { DRAWINGS } from "../../demo/drawings";
@@ -122,7 +122,15 @@ function compareSeveralChoice(
         : evalChipRound(roundRule, big.look.words.line);
     expect(actualRound).toBe(chipRoundOf(big.look));
     if (roundRule !== undefined) {
-      expect(rules.get(`${me} .cx border-radius`)).toBe(`max(3px,${roundRule} - 2px)`);
+      const cxRoundRule = rules.get(`${me} .cx border-radius`);
+      expect(cxRoundRule).toBe(`max(3px,${roundRule} - 2px)`);
+      // `.cx` must inherit `span.in`'s `<length>` line-height so `1lh` equals `big.look.words.line`.
+      expect(
+        CHOICE_RULES.some((rule) => rule.includes(".cx") && rule.includes("line-height")),
+      ).toBe(false);
+      expect(Math.max(3, evalChipRound(roundRule, big.look.words.line) - 2)).toBe(
+        Math.max(3, chipRoundOf(big.look) - 2),
+      );
     }
   }
 }

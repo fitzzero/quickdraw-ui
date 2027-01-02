@@ -3,7 +3,6 @@
 // option, and look-dressed desktop closed choices for `choice-app.ts` and `choice.spec.ts`.
 import { change } from "@fitzzero/quickdraw-ui/bones";
 import {
-  box,
   button,
   choice,
   column,
@@ -30,15 +29,14 @@ export const InviteDrawing = drawing({
     Guests: choice("Names").takes("search").several,
     "Venue label": text("Venue").for("Venue"),
     Venue: choice("Choose a venue"),
-    Tasks: column({
-      Task: row.many({
+    Tasks: column.rest.scrolls({
+      Task: row.many.high(48)({
         Duty: text.rest,
         "Assignee label": text("Boats assignee").example.for("Assignee"),
         Assignee: choice("Assign").takes("search").wide(160),
       }),
     }),
     Ask: button("Open dialog"),
-    Rest: box.rest,
     Save: button("Save"),
     Dialog: column.over("Invite").at("middle")({
       "Inside label": text("Co-host").for("Inside"),
@@ -50,6 +48,12 @@ export const InviteDrawing = drawing({
 
 const { tree: ChangedInvite } = change(InviteDrawing, [
   { do: "set", box: "Invite.Heading", facts: { high: 48 } },
+  {
+    do: "add",
+    into: "Invite",
+    place: { before: "Who label" },
+    box: { name: "Note", kind: "text", words: "Updated" },
+  },
 ]) as unknown as { readonly tree: typeof InviteDrawing };
 
 const plainBones = withoutNames(bones);

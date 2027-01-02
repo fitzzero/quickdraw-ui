@@ -166,7 +166,7 @@ export const RULES: readonly string[] = [
   `.qd .e{flex:none;width:${px(SIGN.wide)};display:flex;align-items:center;justify-content:center;pointer-events:none}`,
   ".qd span.c{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:3px 6px 3px 10px}",
   ".qd .cs{min-width:0;overflow:hidden;white-space:nowrap}",
-  ".qd .cx{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;line-height:1}",
+  ".qd .cx{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px}",
   ".qd .ci{flex:1 1 64px;min-width:48px;width:0}",
   ".qd .ci:focus-visible{outline:none}",
 ];
