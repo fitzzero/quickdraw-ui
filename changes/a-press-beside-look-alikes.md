@@ -1,1 +1,0 @@
-- **"Show the part there, too" leaves every press as it was.** When a button led to a box on another page that says the same, it led nowhere after that. And of two such menus on one page, each "Close" closed the same one. Now the board only offers the boxes with which every press on every page still leads where it did, and all others stay as they are.

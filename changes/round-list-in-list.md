@@ -1,1 +1,0 @@
-- **A list or box that scrolls inside another one has no round corner where that cuts it off.** When an outer scrolling box cuts off an inner rounded scrolling box, WebGL now clips straight across at the outer edge just as a browser does.

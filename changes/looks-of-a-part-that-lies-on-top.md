@@ -1,1 +1,0 @@
-- **Looks beside a part that lies on top (`over`) no longer offer or land a pull into a page, and the look hover hint clears as soon as a look disappears under a resting mouse.** Hovering such a look still offers clicking to show it in the part, and undoing or moving a look beneath a still pointer clears its ring and hint without waiting for the mouse to move.
