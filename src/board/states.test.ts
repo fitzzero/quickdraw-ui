@@ -138,6 +138,85 @@ it("keeps nothing for somebody who sees what everybody sees", () => {
   expect(seen(looking(tree, states))).toEqual(["Page", "Name", "Taken"]);
   expect(choose(tree, states, "Page", undefined)).toEqual(NO_STATES);
 });
+it("keeps a switch with states of its own and a mistake out of wrong by default", () => {
+  const tree = treeOf(`Page: screen, 390 x 844
+  Agree: switch "Agree"
+    Label: text "Yes"
+    Wait: text "Saving...", only in loading
+    Slow: text "Still saving...", only in loading, only in slow
+  Mistake: text "Pick this", for Agree, only in wrong`);
+  const laid = looking(tree, NO_STATES);
+  expect(seen(laid)).toEqual(["Page", "Agree", "Label"]);
+  expect(statesAt(laid.part, numberOf(laid.page, "Page.Agree"))).toEqual({
+    is: undefined,
+    states: ["loading", "slow", "wrong"],
+    canBeNone: true,
+  });
+  expect(hiddenBy(tree, NO_STATES, "Page.Mistake")).toEqual({ path: "Page.Agree", to: "wrong" });
+  expect(seen(looking(tree, choose(tree, NO_STATES, "Page.Agree", "loading")))).toEqual([
+    "Page",
+    "Agree",
+    "Label",
+    "Wait",
+  ]);
+  expect(seen(looking(tree, choose(tree, NO_STATES, "Page.Agree", "slow")))).toEqual([
+    "Page",
+    "Agree",
+    "Label",
+    "Wait",
+    "Slow",
+  ]);
+  const wrong = choose(tree, NO_STATES, "Page.Agree", "wrong");
+  expect(seen(looking(tree, wrong))).toEqual(["Page", "Agree", "Label", "Mistake"]);
+  expect(choose(tree, wrong, "Page.Agree", undefined)).toEqual(NO_STATES);
+
+  // When every drawn child has onlyIn, usualIn picks the first drawn state rather than wrong.
+  const onlyStates = treeOf(`Page: screen, 390 x 844
+  Agree: switch "Agree"
+    Wait: text "Saving...", only in loading
+    Slow: text "Still saving...", only in loading, only in slow
+  Mistake: text "Pick this", for Agree, only in wrong`);
+  expect(seen(looking(onlyStates, NO_STATES))).toEqual(["Page", "Agree", "Wait"]);
+  expect(seen(looking(onlyStates, choose(onlyStates, NO_STATES, "Page.Agree", "wrong")))).toEqual([
+    "Page",
+    "Agree",
+    "Mistake",
+  ]);
+
+  // A single non-message state beside always-there content stays an addition even with a mistake.
+  const addition = treeOf(`Page: screen, 390 x 844
+  Agree: switch "Agree"
+    Label: text "Yes"
+    Icon: picture, 16 x 16, only in loading
+  Mistake: text "Pick this", for Agree, only in wrong`);
+  const added = looking(addition, NO_STATES);
+  expect(seen(added)).toEqual(["Page", "Agree", "Label"]);
+  expect(statesAt(added.part, numberOf(added.page, "Page.Agree"))).toEqual({
+    is: undefined,
+    states: ["loading", "wrong"],
+    canBeNone: true,
+  });
+
+  // A shared switch with states of its own starts out of wrong and enters wrong per instance.
+  const shared = treeOf(`Page: screen, 390 x 844
+  First: same as Toggle
+  First mistake: text "First is wrong", for First, only in wrong
+  Second: same as Toggle
+  Second mistake: text "Second is wrong", for Second, only in wrong
+Toggle: switch "Toggle"
+  Label: text "Yes"
+  Wait: text "Saving...", only in loading
+  Slow: text "Still saving...", only in loading, only in slow`);
+  expect(seen(looking(shared, NO_STATES))).toEqual(["Page", "First", "Label", "Second", "Label"]);
+  expect(seen(looking(shared, choose(shared, NO_STATES, "Page.First", "wrong")))).toEqual([
+    "Page",
+    "First",
+    "Label",
+    "First mistake",
+    "Second",
+    "Label",
+  ]);
+});
 it("knows a new state until somebody turns to another box", () => {
   const tree = treeOf(STATES);
   const of = (states: States): unknown =>
