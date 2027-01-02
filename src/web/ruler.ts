@@ -5,7 +5,7 @@ import type { Ruler } from "#engine/layout";
 import { scrollerOf, showsWords } from "#engine/page";
 import type { Sign } from "#twin/table";
 import { barOf } from "#web/bar";
-import { inContext, RIGHT_TO_LEFT } from "#web/context";
+import { clampedSpan, ellipsisWidth, graphemeStops, inContext, RIGHT_TO_LEFT } from "#web/clamp";
 import { hasCursor } from "#web/focus";
 import type { PutWords } from "#web/pictures";
 import type { Twin } from "#web/twin";
@@ -23,6 +23,10 @@ export interface Line {
   readonly cuts?: readonly Cut[] | undefined;
   /** Where its middle is in the window. The letters of another font reach further up or down, but hardly move that. */
   readonly middle: number;
+  /** Clamped words ran out of room here and end with "…". */
+  readonly hasEllipsis?: boolean | undefined;
+  /** Clamped RTL text was cut mid-word while keeping the preceding letter's joined form. */
+  readonly joins?: boolean | undefined;
 }
 /** How the browser broke the words of a box. */
 export interface Lines {
@@ -30,6 +34,8 @@ export interface Lines {
   readonly lines: readonly Line[];
   /** A line ended because there was no more room, and not because the words say so. */
   readonly isBroken: boolean;
+  /** Clamped words were cut off at the line cap. */
+  readonly isClipped?: boolean | undefined;
   readonly isRtl: boolean;
   /** What stands behind the last of them. */
   readonly sign?: Sign;
@@ -76,11 +82,15 @@ export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
     return isSame ? before : (list[at] = { words, html });
   };
   /** Where some of the words stand out, whoever brings those along reads them, piece by piece. */
-  const read = (part: Part, at: number): Lines => {
+  const read = (part: Part, at: number, unclamped = false): Lines => {
     const [element, marks] = [twin.elementAt(part, at), part.marks[at]];
-    return marks
-      ? playerOf(marks).read(marks, homeOf(element) as HTMLElement, twin.zoom, readText)
-      : readLines(element, twin.zoom);
+    const clamp = unclamped ? undefined : part.list.cells[at]?.clamp;
+    if (!marks) return readLines(element, twin.zoom, ALL, clamp);
+    const cap =
+      clamp === undefined
+        ? undefined
+        : { lines: clamp, ellipsis: ellipsisWidth, stops: graphemeStops };
+    return playerOf(marks).read(marks, homeOf(element) as HTMLElement, twin.zoom, readText, cap);
   };
   const readIn = (part: Part, at: number, known: Known): Lines => {
     if (known.room === undefined && known.seen !== turn) {
@@ -185,6 +195,8 @@ type Broken = readonly [
   known: Known,
   element: HTMLElement,
   before: string,
+  home: HTMLElement,
+  homeBefore: string,
   height: number,
 ];
 /**
@@ -196,7 +208,7 @@ function wideAll(
   first: Part,
   firstAt: number,
   knownOf: (part: Part, at: number) => Known,
-  read: (part: Part, at: number) => Lines,
+  read: (part: Part, at: number, unclamped?: boolean) => Lines,
   readIn: (part: Part, at: number, known: Known) => Lines,
   round: (wide: number) => number,
 ): void {
@@ -212,12 +224,15 @@ function wideAll(
     const { lines, isBroken } = readIn(part, at, known);
     if (isBroken) {
       const element = twin.elementAt(part, at);
+      const home = homeOf(element) as HTMLElement;
       broken.push([
         part,
         at,
         known,
         element,
         element.style.cssText,
+        home,
+        home.style.cssText,
         element.getBoundingClientRect().height,
       ]);
     } else {
@@ -243,13 +258,19 @@ function wideAll(
 function inOnePiece(
   all: readonly Broken[],
   zoom: number,
-  read: (part: Part, at: number) => Lines,
+  read: (part: Part, at: number, unclamped?: boolean) => Lines,
 ): readonly number[] {
-  for (const [, , , element, before, height] of all) {
+  for (const [, , , element, before, home, homeBefore, height] of all) {
     element.style.cssText = `${before};white-space:pre;min-height:${height / zoom}px`;
+    if (home !== element) {
+      home.style.cssText = `${homeBefore};white-space:pre;display:block;overflow:visible;-webkit-line-clamp:unset;flex:none;width:max-content`;
+    }
   }
-  const widths = all.map(([part, at]) => widest(read(part, at).lines));
-  for (const [, , , element, before] of all) {
+  const widths = all.map(([part, at]) => widest(read(part, at, true).lines));
+  for (const [, , , element, before, home, homeBefore] of all) {
+    if (home !== element) {
+      home.style.cssText = homeBefore;
+    }
     element.style.cssText = before;
   }
   return widths;
@@ -284,39 +305,103 @@ interface Row extends Pick<Line, "middle"> {
   right: number;
 }
 /** The lines in an element, or only some of them. */
-export function readLines(outside: HTMLElement, zoom: number, some = ALL): Lines {
+export function readLines(outside: HTMLElement, zoom: number, some = ALL, clamp?: number): Lines {
   const element = homeOf(outside) as HTMLElement;
   const node = element.firstChild;
-  return node instanceof Text ? readText(node, element, zoom, some) : NONE;
+  return node instanceof Text ? readText(node, element, zoom, some, clamp) : NONE;
 }
 /** The lines of a text. Their places count from the left of the room that all words in this element have. */
-export function readText(node: Text, element: HTMLElement, zoom: number, some = ALL): Lines {
+export function readText(
+  node: Text,
+  element: HTMLElement,
+  zoom: number,
+  some = ALL,
+  clamp?: number,
+): Lines {
   const [first, last] = some;
   const words = node.data;
-  const { direction, paddingLeft } = getComputedStyle(element);
-  const left = element.getBoundingClientRect().left / zoom + Number.parseFloat(paddingLeft);
+  const { direction, paddingLeft, paddingRight } = getComputedStyle(element);
+  const box = element.getBoundingClientRect();
+  const [padL, padR] = [Number.parseFloat(paddingLeft), Number.parseFloat(paddingRight)];
+  const [left, room] = [box.left / zoom + padL, Math.max(0, box.width / zoom - padL - padR)];
   // One more, because that one says where the last one ends.
-  const rows = rowsIn(rectsOf(node, 0, words.length), zoom).slice(first, last + 1);
-  const starts = startsOf(node, rows, zoom, first === 0);
+  const allRows = rowsIn(rectsOf(node, 0, words.length), zoom);
+  const sliced = allRows.slice(first, last + 1);
+  const cap = clamp === undefined ? last - first : Math.min(last - first, clamp);
+  const kept = sliced.slice(0, cap);
+  const hasMoreLines = clamp !== undefined && allRows.length > first + clamp;
+  const lastRow = kept.at(-1);
+  const overflowsAcross =
+    clamp !== undefined &&
+    (element.scrollWidth > element.clientWidth + 0.5 ||
+      (lastRow !== undefined && lastRow.right - lastRow.left > room + 0.25));
+  const isClipped = hasMoreLines || overflowsAcross;
+  const needed = sliced.slice(0, kept.length + 1);
+  const starts = startsOf(node, needed, zoom, first === 0);
   const isRtl = direction === "rtl";
   const isApart = APART.test(words);
-  const lines = rows.slice(0, last - first).map((row, k): Line => {
-    const from = starts[k] ?? 0;
-    const next = starts[k + 1] ?? words.length;
-    const to = endOf(words, from, next);
-    const isOdd = hasInside(node, from, to, next);
-    const where = isOdd ? APART_OR_NOT_A_WORD : isApart ? APART : undefined;
-    const sayOf = (start: number, end: number): Cut => {
-      const all = [...rectsOf(node, start, end)].filter(({ width }) => width > 0);
-      const x = Math.min(...all.map((rect) => rect.left)) / zoom - row.left;
-      return [inContext(words, start, end, isRtl), Number.isFinite(x) ? x : 0];
-    };
-    const cuts = where && cutsOf(words, from, to, where, sayOf);
-    const { middle } = row;
-    return { from, to, x: row.left - left, wide: row.right - row.left, cuts, middle };
-  });
-  const isBroken = starts.some((from, k) => k > 0 && words[from - 1] !== "\n");
-  return { words, lines, isBroken, isRtl };
+  const ellW = isClipped ? ellipsisWidth(element) : 0;
+  const ctx = { node, element, words, left, room, ellW, zoom, isRtl, isApart };
+  const lines = kept.map((row, k) =>
+    lineAt(
+      ctx,
+      row,
+      starts[k] ?? 0,
+      starts[k + 1] ?? words.length,
+      isClipped && k === kept.length - 1,
+    ),
+  );
+  const isBroken = isClipped || starts.some((from, k) => k > 0 && words[from - 1] !== "\n");
+  return { words, lines, isBroken, ...(isClipped && { isClipped }), isRtl };
+}
+interface TextCtx {
+  readonly node: Text;
+  readonly element: HTMLElement;
+  readonly words: string;
+  readonly left: number;
+  readonly room: number;
+  readonly ellW: number;
+  readonly zoom: number;
+  readonly isRtl: boolean;
+  readonly isApart: boolean;
+}
+function lineAt(ctx: TextCtx, row: Row, from: number, next: number, isLast: boolean): Line {
+  const { node, element, words, left, room, ellW, zoom, isRtl, isApart } = ctx;
+  const span = isLast
+    ? clampedSpan({ rectsOf, node, element, words, from, next, row, left, room, ellW, zoom, isRtl })
+    : {
+        to: endOf(words, from, next),
+        x: row.left - left,
+        wide: row.right - row.left,
+        hasEllipsis: false,
+        cutBase: 0,
+        joins: false,
+      };
+  const { to, x, wide, hasEllipsis, cutBase, joins } = span;
+  const origin = isLast ? left + x : row.left;
+  const isOdd = !isLast && hasInside(node, from, to, next);
+  const where = isOdd ? APART_OR_NOT_A_WORD : isApart ? APART : undefined;
+  const sayOf = (start: number, end: number): Cut => {
+    const all = [...rectsOf(node, start, end)].filter(
+      ({ width, top, bottom }) =>
+        width > 0 && (!isLast || Math.abs((top + bottom) / 2 / zoom - row.middle) < 3),
+    );
+    const at = Math.min(...all.map((rect) => rect.left)) / zoom - origin;
+    return [inContext(words, start, end, isRtl), Number.isFinite(at) ? at : 0];
+  };
+  const baseCuts = where && cutsOf(words, from, to, where, sayOf);
+  const cuts =
+    baseCuts && hasEllipsis ? [...baseCuts, ["…", isRtl ? 0 : cutBase] as const] : baseCuts;
+  return {
+    from,
+    to,
+    x,
+    wide,
+    cuts,
+    middle: row.middle,
+    ...(hasEllipsis && { hasEllipsis }),
+    ...(joins && { joins }),
+  };
 }
 /** A browser gives a line in several pieces where the direction changes in it. */
 function rowsIn(rects: DOMRectList, zoom: number): readonly Row[] {

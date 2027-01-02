@@ -86,6 +86,12 @@ export default drawing({
 - **A text in a row is as high as the row,** with its words in the middle. One only sees that when a look gives it a `fill`, such as a small sign with a number on it. With a place across the row, it's only as high as its words: `Count: text("3").example.at("middle")`.
 - **The room in a box and between boxes is a matter of the look.** No drawing says it.
 
+### Words that end in "…"
+
+- **`title("Weekend trip to the lighthouse").rest.lines(1)`** stays in one line and ends in "…" when there's no more room, instead of pushing its neighbors out.
+- **`text("Milk, eggs, bread, coffee").linesUpTo(3)`** takes only as many lines as its words need, up to three, and ends in "…" after that.
+- **Any `title`, `text`, `button` or `link`** can say `.lines(1)` or `.linesUpTo(N)`. Resting the mouse or focusing it with the keyboard shows all of its words in a small hint whenever some are cut off.
+
 ### Fields with many lines
 
 - **`field("A few words about you").lines(6)`** is always six lines high.

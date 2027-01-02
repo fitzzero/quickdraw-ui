@@ -305,6 +305,36 @@ function settle(
     tableKit().boxes?.numberColumns(kids.map((one) => cells[one] as Draft));
   }
   letGrow(skin, cell, cells, kids, isTaking);
+  settleClamp(
+    cell,
+    kids.map((one) => cells[one] as Draft),
+  );
+}
+
+/** Whether a box can narrow in a row to let its own or a child's clamped words end in "…". */
+const canClampShrink = (cell: Draft): boolean =>
+  cell.box.over === undefined &&
+  cell.size[0] < 0 &&
+  (cell.clamp !== undefined || cell.holdsClamp === true);
+
+const holdsClampIn = (cell: Draft, kids: readonly Draft[]): boolean =>
+  cell.holds &&
+  !cell.table &&
+  !cell.lined &&
+  !cell.wraps &&
+  cell.box.scrolls === undefined &&
+  cell.size[0] < 0 &&
+  kids.some(canClampShrink);
+
+function settleClamp(cell: Draft, kids: readonly Draft[]): void {
+  if (holdsClampIn(cell, kids)) cell.holdsClamp = true;
+  if (cell.along !== 0 || cell.wraps || cell.lined || cell.box.scrolls !== undefined) return;
+  const flow = kids.filter((kid) => kid.box.over === undefined && !kid.box.rest && kid.size[0] < 0);
+  if (!flow.some((kid) => kid.clamp !== undefined || kid.holdsClamp === true)) return;
+  for (const kid of flow) {
+    if (kid.clamp !== undefined || kid.holdsClamp === true) kid.gives = true;
+    else if (kid.gives !== true) kid.gives = false;
+  }
 }
 
 /** Whether something in a box gets smaller with it: what scrolls, or a box around that. Its own height comes from what is in it. */

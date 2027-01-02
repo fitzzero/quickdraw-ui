@@ -28,6 +28,7 @@ const px = (size: number): string => `${size}px`;
 const rule = (where: string, says: readonly string[]): string =>
   says.length === 0 ? "" : `${where}{${says.join(";")}}`;
 const edgeOf = (line: number, color: Color): string => `inset 0 0 0 ${px(line)} ${css(color)}`;
+const alphaOf = (color: Color, by: number): Color => ((color & ~255) | Math.round(by * 255)) >>> 0;
 
 /** By these, a field tells that a browser has filled it in, and that what stands there isn't from the browser any more. */
 export const [COMES, GOES] = ["qd-filled", "qd-open"] as const;
@@ -51,6 +52,12 @@ export function hands(page: Page): string {
     rule(".qd::selection", marked),
     `@supports not (appearance:base-select){${rule(".qd ::selection", marked)}}`,
     rule(".qd :focus::placeholder", [`color:${css(paper.hint)}`]),
+    rule(".qd-tip", [
+      `background:${css(paper.ink)}`,
+      `color:${css(paper.ground)}`,
+      `box-shadow:inset 0 0 0 1px ${css(alphaOf(paper.ground, 0.14))},0 4px 12px ${css(alphaOf(paper.shadow ?? 0x000000ff, 0.22))}`,
+      "text-shadow:none",
+    ]),
     choicesOf(page)?.listRule(page.skin),
     ...([...cellsOf(page)].some(([{ box }]) => canFill(box)) ? FILLED : []),
     hasPicked(page) ? ringRule(paper.ring) : "",

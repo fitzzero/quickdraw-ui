@@ -26,6 +26,8 @@ const WORDS = `One line is one box.
              Links, fields, choices, switches and ticks say something as well: "Mute": switch.
              example: whatever only the app knows, such as a name, a number or a time. Who: text "Ada", example.
              Count: text "12 people", example. In a list each row says its own. Without \`example\`, all of them say "Ada"
+             A long text gets as many lines as it needs. Title: text "Ada", 1 line stays in one line and ends in "…",
+             and with up to 3 lines, it does that after the third
  7 size      280 wide, 64 high, 12 thick (a solid slab). Without a size a box is as big as what is inside,
              and across it fills the box around it. But in a row, a button, link, field, choice, switch, tick or
              slider keeps its own height, in the middle, and so does a picture or 3D model with a height.

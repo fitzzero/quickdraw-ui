@@ -79,10 +79,18 @@ export interface Near {
   readonly by?: number;
 }
 
-/** How many lines a field has: always so many. Or one at first, and up to so many while somebody writes. */
+/** How many lines a box has. On a field: always so many, or one at first and up to so many while somebody writes. Elsewhere: at most so many, ending in "…". */
 export type Lines = number | { readonly upTo: number };
 /** How many it has at most. */
 export const mostOf = (lines: Lines): number => (typeof lines === "number" ? lines : lines.upTo);
+/** On a field, fixed and growing lines stay distinct. Elsewhere, both mean at most: `1` for one line, `{ upTo: N }` for more. */
+export function normalizedLines(kind: Kind | undefined, lines: Lines): Lines {
+  if (kind === "field") {
+    return lines;
+  }
+  const most = mostOf(lines);
+  return most === 1 ? 1 : typeof lines === "object" ? lines : { upTo: most };
+}
 /** As a drawing says it: "6 lines", "up to 5 lines". */
 export const sayLines = (lines: Lines): string =>
   `${typeof lines === "number" ? "" : "up to "}${mostOf(lines)} ${mostOf(lines) === 1 ? "line" : "lines"}`;
@@ -119,7 +127,7 @@ export interface Facts {
   readonly table?: true;
   readonly wide?: number;
   readonly high?: number;
-  /** How high a field is, for whoever writes in it. Without it, it's for one line, unless it's drawn higher than that. */
+  /** On a field: how high it is for whoever writes in it. On a title, a text, a button or a link: at most so many lines, ending in "…". */
   readonly lines?: Lines;
   /** A solid slab. */
   readonly thick?: number;

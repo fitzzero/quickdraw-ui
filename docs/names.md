@@ -127,6 +127,7 @@ What an app can import, and through which door. The door is what stands behind t
 /draw       Holder          type
 /draw       Item            type
 /draw       job             function
+/draw       Lined           type
 /draw       link            function
 /draw       Link            type
 /draw       Linked          type

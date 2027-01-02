@@ -17,7 +17,7 @@ import type { Rect, Shapes } from "#engine/shape";
 import { putSlide, slideIn } from "#engine/slider";
 import { type Color, signFor, type Skin } from "#skin/skin";
 import { hasSides, type Light, putLight, putLitSign, putSides } from "#web/board/sides";
-import { inContext } from "#web/context";
+import { inContext, RIGHT_TO_LEFT } from "#web/context";
 import type { Letters } from "#web/letters/letters";
 
 export { faded } from "#web/board/tint";
@@ -96,7 +96,7 @@ export class Ink implements Pen {
       putSlide(part, cell, slideIn(part, cell, 0.5), shapes);
       return;
     }
-    const { at, look, box, place, rolls = place } = cell;
+    const { at, look, box } = cell;
     const { kind } = box;
     const words = part.words[at] ?? "";
     const hasSign = look.tail > 0;
@@ -106,17 +106,31 @@ export class Ink implements Pen {
     if (words === "" || kind === "picture" || kind === "model") {
       return;
     }
-    const { padX, tail, words: letters } = look;
-    const whole: Line = { from: 0, to: words.length, wide: (part.w[at] ?? 0) - padX * 2 - tail };
+    const { padX, lead, tail } = look;
+    const room = Math.max(0, (part.w[at] ?? 0) - padX * 2 - lead - tail);
+    const whole: Line = { from: 0, to: words.length, wide: room };
     const lines = canWrap(cell) ? this.ruler.linesOf(this.goalFor(part), at) : [whole];
-    // A field shows what it asks for, and so does a choice. When nobody can use it, that's as gray as everything else.
+    this.putLines(part, cell, words, lines, whole, ink, hasSign ? room : undefined, shapes);
+  }
+  private putLines(
+    part: Part,
+    cell: Cell,
+    words: string,
+    lines: readonly Line[],
+    whole: Line,
+    ink: Color,
+    signRoom: number | undefined,
+    shapes: Shapes,
+  ): void {
+    const { look, place, rolls = place } = cell;
     const color = isEntry(cell) && ink === look.ink ? this.skin.paper.hint : ink;
+    const clip = signRoom ?? (cell.clamp === undefined ? undefined : whole.wide);
     for (const [k, { x, y }] of linesOn(part, cell, lines).entries()) {
-      const { from, to } = lines[k] ?? whole;
-      const said = inContext(words, from, to, false);
-      // They never run into the sign.
-      const spot = { x, y, place: rolls, ...(hasSign && { room: whole.wide }) };
-      this.store.put({ words: said, letters, ink: color }, spot, shapes);
+      this.store.put(
+        { words: lineWords(words, lines[k] ?? whole), letters: look.words, ink: color },
+        { x, y, place: rolls, ...(clip !== undefined && { room: clip }) },
+        shapes,
+      );
     }
   }
   /** As on a page that runs: at the end, one sees that a press opens something. */
@@ -169,4 +183,11 @@ export class Ink implements Pen {
   hasMore(part: Part, cell: Cell): boolean {
     return !this.isQuiet && !this.isWalk && hasSides(part, cell);
   }
+}
+function lineWords(words: string, { from, to, hasEllipsis }: Line): string {
+  const own = hasEllipsis
+    ? inContext(words.slice(from, to), 0, to - from, false)
+    : inContext(words, from, to, false);
+  const mark = hasEllipsis && RIGHT_TO_LEFT.test(own) ? "\u200e" : "";
+  return hasEllipsis ? `${own}${mark}…` : own;
 }

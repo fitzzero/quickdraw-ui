@@ -283,9 +283,11 @@ it("lets one fact say how high a field is, the last one, and takes all of it bac
     ["set Ask: up to 4 lines", "Ask: up to 4 lines (was 3 lines)"],
     ["set Ask: rest", "Ask stays as it is"],
     ["move Ask: into Page, last", "Ask is now in Page, after Bar, no longer rest"],
-    ["set Ask: button", "Ask: button (was field), no longer up to 4 lines"],
+    ["set Ask: button", "Ask: button (was field)"],
+    ["set Ask: switch", "Ask: switch (was button), no longer up to 4 lines"],
     ["set Say: field, 2 lines", "Say: 2 lines, no longer 90 high"],
-    ["set Say: same as Note", "Say: same as Page.Note, no longer field, 2 lines"],
+    ["set Say: text", "Say: text (was field), up to 2 lines (was 2 lines)"],
+    ["set Say: same as Note", "Say: same as Page.Note, no longer text, up to 2 lines"],
   ];
   const answer = change(tree, steps.map(([line]) => line).join("\n"));
   expect(wrongOf(answer)).toEqual([]);
@@ -345,7 +347,7 @@ it.each<[change: Change, what: string]>([
   ],
   [
     { do: "set", box: "Chats.List", facts: { lines: 3 } },
-    "only a field can say how many lines it has",
+    "only a title, a text, a button, a link or a field can say how many lines it has",
   ],
   [
     { do: "set", box: "Chats.Head", facts: { words: "Hi" } },

@@ -76,6 +76,7 @@ export const sheetOf = (all: readonly (string | undefined)[]): string =>
 export const sizes = (page: Page): string =>
   sheetOf([
     ...BASE,
+    tipFont(page.skin),
     ...(hasChecks(page) ? CHECKS : []),
     ...namesOf(page.skin),
     ...(hasFaces(page) ? FACES : []),
@@ -139,6 +140,7 @@ const BASE = [
   // A menu at its button has its place in the box below by itself, because it has to find its button in there.
   ".qd .n{display:contents}",
   ".qd .n>*{position:absolute;z-index:3}",
+  ".qd-tip{position:absolute;z-index:4;max-width:min(360px,calc(100% - 16px));padding:6px 10px;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:auto;user-select:text}",
   `.qd [role=switch]::before{content:"";position:absolute;left:0;top:calc(50% - ${px(SWITCH.high / 2)});width:${px(SWITCH.wide)};height:${px(SWITCH.high)};border-radius:${px(SWITCH.high / 2)}}`,
   `.qd [role=switch]::after{content:"";position:absolute;left:3px;top:calc(50% - ${px(SWITCH.high / 2 - 3)});width:${px(SWITCH.high - 6)};height:${px(SWITCH.high - 6)};border-radius:${px(SWITCH.high / 2)}}`,
   `.qd [role=switch][aria-checked=true]::after{left:${px(SWITCH.wide - SWITCH.high + 3)}}`,
@@ -157,6 +159,7 @@ const BASE = [
     ".qd textarea{field-sizing:content!important;max-height:none!important;overflow:hidden!important}",
     ".qd [role=list]{padding-bottom:0!important}",
     ".qd .r{contain:none!important;break-inside:avoid}",
+    ".qd-tip{display:none!important}",
     "}",
   ].join(""),
 ];
@@ -242,10 +245,33 @@ function sizesOf(cell: Cell, around: Cell | undefined, list: Cells): string {
   if (isScroller(cell)) {
     return scrollerRules(me, cell, outside, inside) + gaps;
   }
+  if (cell.clamp !== undefined && !isHollow(cell)) {
+    return clampBoxRules(me, cell, outside) + extraSizesOf(me, cell);
+  }
   const own = isHollow(cell)
     ? hollowRules(me, cell, outside, inside)
     : rule(me, [...outside, ...inside]);
   return own + gaps + extraSizesOf(me, cell);
+}
+function tipFont({ words }: Skin): string {
+  const size = Math.max(12, words.size - 2);
+  const line = Math.max(16, words.line - 4);
+  return rule(".qd-tip", [fontOf({ ...words, size, line })]);
+}
+const clampRules = (clamp: number): readonly string[] => [
+  "display:-webkit-box",
+  "-webkit-box-orient:vertical",
+  `-webkit-line-clamp:${clamp}`,
+  "overflow:hidden",
+  ...(clamp === 1 ? ["white-space:pre", "text-overflow:ellipsis"] : []),
+];
+function clampBoxRules(me: string, cell: Cell, outside: readonly string[]): string {
+  const { clamp = 1, look } = cell;
+  const text = [...(look.middle ? ["text-align:center"] : []), fontOf(look.words)];
+  return (
+    rule(me, [...outside, "display:flex", "align-items:center", ...text, ...roomOf(cell)]) +
+    rule(`${me}>.in`, ["flex:1 1 auto", "min-width:0", ...clampRules(clamp)])
+  );
 }
 const CHECK_SVG =
   "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'>" +
@@ -293,12 +319,35 @@ function signSizes(me: string, { look: { padX } }: Cell, sign: Sign): string {
  * The padding stands one step further in. A browser gives a box at least its padding, and several boxes that share the rest would
  * get unequal shares then.
  */
+function hollowClampRules(me: string, cell: Cell, outside: readonly string[]): string {
+  const { padY, padX, lead, tail, middle, words } = cell.look;
+  const hasSpace = padY + padX + lead + tail > 0;
+  const margin = hasSpace
+    ? [
+        `margin:${px(padY)} ${px(padX + tail)}${lead + tail > 0 ? ` ${px(padY)} ${px(padX + lead)}` : ""}`,
+      ]
+    : [];
+  const text = [...(middle ? ["text-align:center"] : []), fontOf(words)];
+  return (
+    rule(me, [...outside, "display:flex", "align-items:center"]) +
+    rule(insideOf(me, cell), [
+      "flex:1 1 0%",
+      "min-width:0",
+      ...margin,
+      ...text,
+      ...clampRules(cell.clamp ?? 1),
+    ])
+  );
+}
 function hollowRules(
   me: string,
   cell: Cell,
   outside: readonly string[],
   inside: readonly string[],
 ): string {
+  if (cell.clamp !== undefined) {
+    return hollowClampRules(me, cell, outside);
+  }
   const isField = isInput(cell.box.kind);
   const own = [
     // Safari doesn't hear of a list that it has no width at all, and would make it as wide as its widest option.

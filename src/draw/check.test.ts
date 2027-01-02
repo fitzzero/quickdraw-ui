@@ -46,7 +46,7 @@ const mistakes: readonly Mistake[] = [
     "a part used again that holds something",
     `Bar: row,\nSide: same("Bar")({ Save: button }),`,
     2,
-    `Argument of type '{ Save: SaysTurned<"button">; }' is not assignable to parameter of type '"a part used again can't hold anything of its own"'.`,
+    `Argument of type '{ Save: SaysTurned<"button"> & Lined<"button", never, false>; }' is not assignable to parameter of type '"a part used again can't hold anything of its own"'.`,
   ],
   [
     "words after another fact",
@@ -85,10 +85,10 @@ const mistakes: readonly Mistake[] = [
     `Property 'on' does not exist on type 'Said<"field", "says", false>'.`,
   ],
   [
-    "lines for words that nobody types",
-    `Hint: text("Hello").lines(3),`,
+    "lines for a switch",
+    `Mute: toggle("Mute").lines(3),`,
     1,
-    `Property 'lines' does not exist on type 'Said<"text", "says", false>'.`,
+    `Property 'lines' does not exist on type 'Said<"toggle", "says", false>'.`,
   ],
   [
     "how many lines a field has, without its brackets",
@@ -492,7 +492,9 @@ const FACTS =
 it.each([
   ["box.", `${FACTS} row column`],
   // Only what somebody can use can be disabled, and a field is never on.
-  ['button("Save").', `${FACTS} row column on disabled example`],
+  ['button("Save").', `${FACTS} row column on disabled example lines linesUpTo`],
+  ['title("Home").', `${FACTS} row column example lines linesUpTo`],
+  ['link("More").', `${FACTS} row column on disabled example lines linesUpTo`],
   ["toggle.row.", `${FACTS} states wraps on disabled`],
   ["field.", `${FACTS} row column disabled lines linesUpTo takes`],
   ['field("Name").linesUpTo(5).', `${FACTS} row column disabled lines linesUpTo takes example`],
@@ -514,11 +516,11 @@ it.each([
   ["slider.", `${FACTS} disabled`],
   ["slider.wide(200).", `${FACTS} disabled`],
   // And only a text is for a field.
-  ['text("Hello").', `${FACTS} row column example for`],
+  ['text("Hello").', `${FACTS} row column example for lines linesUpTo`],
   // Once is enough, and without words there is none.
-  ['text("Hello").wide(90).example.', `${FACTS} row column for`],
-  ["text.", `${FACTS} row column for`],
-  ["text.row.", `${FACTS} states wraps for`],
+  ['text("Hello").wide(90).example.', `${FACTS} row column for lines linesUpTo`],
+  ["text.", `${FACTS} row column for lines linesUpTo`],
+  ["text.row.", `${FACTS} states wraps for lines linesUpTo`],
   ['screen("Home").', `${FACTS} states row`],
   ['screen("Home").row.', `${FACTS} states row wraps`],
   ["service.row.", `${FACTS} states wraps`],

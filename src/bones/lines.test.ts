@@ -692,7 +692,9 @@ describe("what somebody can use", () => {
     ["set Go now: link", '"Go now": link, disabled'],
     ["set Name: 6 lines", '"Name": field, 6 lines'],
     ["set Name: up to 5 lines", '"Name": field, up to 5 lines'],
-    ["set Magic: 6 lines", "", `\`6 lines\` is left out: ${ONLY_FIELD}`],
+    ["set Magic: 6 lines", '"Magic": button, up to 6 lines'],
+    ["set Magic: up to 1 line", '"Magic": button, 1 line'],
+    ["set Wifi: 6 lines", "", `\`6 lines\` is left out: ${ONLY_FIELD}`],
     [
       "set Magic: off",
       "",

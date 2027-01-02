@@ -28,6 +28,8 @@ test("the same lines in the same order for every kind, and what doesn't fit one 
       "Wide: as its words",
       "High",
       "High: as its words",
+      "At most",
+      "Lines",
       "Fills its room",
       "Somewhere else",
     ],

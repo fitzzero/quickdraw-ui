@@ -7,6 +7,7 @@ import {
   besideIn,
   type Columns,
   columnsIn,
+  fitsClampIn,
   isLow,
   leastBy,
   type Measured,
@@ -211,19 +212,21 @@ export class Widths {
     const inside = cell.along === 0 ? sum(sizes) + gapsOf(node) : most(sizes);
     return Math.max(cell.least ?? 0, this.sidesOf(cell) + inside);
   }
+  private slimLeaf(node: Node, isRestHere: boolean): number {
+    const { part, cell } = node;
+    const base = isRestHere ? 0 : cell.look.wide;
+    if (cell.clamp !== undefined) return Math.max(base, slimmest(cell, 0));
+    const { word = this.ruler.wide } = this.ruler;
+    const words = says(node) ? word(part, cell.at) : 0;
+    return Math.max(base, words + padsOf(cell, 0));
+  }
   /** How narrow a box can get before a word in it has no room. In a row, only some of its boxes give way. */
   private slim(node: Node): number {
     this.open(node);
-    const { part, cell, kids } = node;
+    const { cell, kids } = node;
     const isRestHere = takesRest(node, 0);
-    if ((!isRestHere && cell.size[0] >= 0) || cell.lined) {
-      return this.natural(node);
-    }
-    if (!cell.holds && !cell.rows) {
-      const { word = this.ruler.wide } = this.ruler;
-      const words = says(node) ? word(part, cell.at) : 0;
-      return Math.max(isRestHere ? 0 : cell.look.wide, words + padsOf(cell, 0));
-    }
+    if ((!isRestHere && cell.size[0] >= 0) || cell.lined) return this.natural(node);
+    if (!cell.holds && !cell.rows) return this.slimLeaf(node, isRestHere);
     const isInOne = cell.along === 0 && !cell.wraps;
     const isOpen = cell.box.scrolls !== undefined && cell.along === 0;
     const sizes = kids.map((kid) =>
@@ -267,7 +270,9 @@ export class Widths {
       const own = most(kids.map((kid) => this.natural(kid))) * kids.length + gaps;
       const least = sum(kids.map((kid) => this.slim(kid))) + gaps;
       widest[nth] = Math.max(widest[nth] ?? 0, own);
-      longest[nth] = Math.max(longest[nth] ?? 0, isLow(row) ? own : least);
+      const canClamp =
+        kids.length > 0 && kids.every((kid) => fitsClampIn(row, kid.cell, kid.part.list.cells));
+      longest[nth] = Math.max(longest[nth] ?? 0, isLow(row) && !canClamp ? own : least);
     };
     for (const { cell, kids: all } of rows) {
       for (const [nth, kids] of inColumns({ cell, kids: all }, { counts })) {
@@ -443,7 +448,15 @@ export class Widths {
     sizes: readonly number[],
     room: number,
   ): readonly number[] {
-    const leasts = kids.map((kid, k) => (kid.cell.gives ? this.slim(kid) : (sizes[k] ?? 0)));
+    const leasts = kids.map((kid, k) => {
+      const { cell } = kid;
+      if (!cell.gives) {
+        return sizes[k] ?? 0;
+      }
+      return cell.clamp !== undefined || cell.holdsClamp === true
+        ? Math.max(leastOf(cell, 0), slimmest(cell, 0))
+        : this.slim(kid);
+    });
     const bases = kids.map((kid, k) =>
       Math.max(0, (sizes[k] ?? 0) - (isHollow(kid.cell) ? 0 : padsOf(kid.cell, 0))),
     );

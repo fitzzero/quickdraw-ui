@@ -26,6 +26,7 @@ import {
   type Entry,
   type Facts,
   isSame,
+  normalizedLines,
   packedStates,
   type Tree,
 } from "#bones/tree";
@@ -312,12 +313,15 @@ function checkNames(others: readonly Box[], { name, inside = [] }: Box): void {
 }
 /** An empty list says nothing, so a tree never has one. */
 function tidy(box: Box): Box {
-  const { inside = [], near, moreWords } = box;
+  const { inside = [], near, moreWords, lines } = box;
+  const ownLines =
+    lines !== undefined && canHaveLines(box) ? normalizedLines(box.kind, lines) : lines;
   const clean =
-    near?.length === 0 || moreWords?.length === 0
+    near?.length === 0 || moreWords?.length === 0 || ownLines !== lines
       ? withFacts(box, {
           ...(near?.length === 0 && { near: undefined }),
           ...(moreWords?.length === 0 && { moreWords: undefined }),
+          ...(ownLines !== lines && { lines: ownLines }),
         })
       : box;
   return withInside(clean, keep(inside.map(tidy), inside));
@@ -387,7 +391,11 @@ const orderFacts = (next: Box, said: Changed): Changed => {
 const ofKind = (next: Box, said: Changed): Changed => ({
   on: canBeOn(next) ? next.on : said.on,
   disabled: canBeOff(next) ? next.disabled : said.disabled,
-  lines: canHaveLines(next) ? next.lines : said.lines,
+  lines: canHaveLines(next)
+    ? next.lines === undefined
+      ? undefined
+      : normalizedLines(next.kind, next.lines)
+    : said.lines,
   takes:
     canTake(next) ||
     (next.kind === "choice" && next.takes === "search" && !said.row && !said.column)

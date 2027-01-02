@@ -231,10 +231,14 @@ export function linesOn(part: Part, cell: Cell, lines: readonly Line[]): readonl
   const { padX, lead, middle, words } = cell.look;
   const { x, y, wide, high } = rectAt(part, cell.at);
   const top = y + topOf(cell, high, lines.length);
-  return lines.map((line, k) => ({
-    ...{ x: x + (middle ? (wide - line.wide) / 2 : padX + lead), y: top + k * words.line },
-    ...{ wide: line.wide, high: words.line },
-  }));
+  return lines.map((line, k) => {
+    const left = middle
+      ? cell.clamp === undefined
+        ? (wide - line.wide) / 2
+        : Math.max(padX + lead, (wide - line.wide) / 2)
+      : padX + lead;
+    return { x: x + left, y: top + k * words.line, wide: line.wide, high: words.line };
+  });
 }
 /** Those that one can read. A field shows no more of them than it has room for. */
 export function readOn(part: Part, cell: Cell, lines: readonly Line[]): readonly Rect[] {

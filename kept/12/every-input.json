@@ -1,0 +1,582 @@
+{
+  "start": {
+    "n": 0,
+    "text": "Every input: screen, 390 x 844, scrolls\n  Column: 480 wide, top middle\n    Heading: title \"Every input\"\n    Name label: text \"Your name\", for Name\n    Name: field \"Ada Byron\", takes name\n    Name hint: text \"As you want it shown.\", for Name\n    Name mistake: text \"We need a name.\", for Name, only in wrong\n    About label: text \"About you\", for About\n    About: field \"A few lines about your boat\", up to 5 lines\n    About hint: text \"Grows up to 5 lines.\", for About\n    About mistake: text \"Keep it under 300 letters.\", for About, only in wrong\n    Email label: text \"E-mail address\", for Email\n    Email: field \"you@example.com\", takes email\n    Email hint: text \"For booking notes only.\", for Email\n    Email mistake: text \"That's no address.\", for Email, only in wrong\n    Password label: text \"Password\", for Password\n    Password: field, takes new password\n    Password hint: text \"At least 8 letters or signs.\", for Password\n    Password mistake: text \"That's too short.\", for Password, only in wrong\n    Color label: text \"Sail color\", for Color\n    Color: field \"Choose a color\", takes color\n    Color hint: text \"Shown on the harbour map.\", for Color\n    Color mistake: text \"Pick a darker color.\", for Color, only in wrong\n    Photo label: text \"Boat photo\", for Photo\n    Photo: field \"Choose a picture, or drop one here\", takes picture, 120 high\n    Photo hint: text \"JPG or PNG, up to 10 MB.\", for Photo\n    Photo mistake: text \"That's larger than 10 MB.\", for Photo, only in wrong\n    Papers label: text \"Papers\", for Papers\n    Papers: field \"Add files\", takes files\n    Papers hint: text \"Insurance and registration.\", for Papers\n    Papers mistake: text \"Add at least one file.\", for Papers, only in wrong\n    Size label: text \"Shirt size\", for Size\n    Size: choice \"Choose a size\"\n    Size hint: text \"Runs true to size.\", for Size\n    Size mistake: text \"Pick a size.\", for Size, only in wrong\n    Fit label: text \"Fit\", for Fit\n    Fit: choice \"Slim\", \"Regular\", \"Loose\", row\n    Fit hint: text \"How the jacket sits.\", for Fit\n    Fit mistake: text \"Pick a fit.\", for Fit, only in wrong\n    Extras label: text \"Extras\", for Extras\n    Extras: choice \"Bag\", \"Tag\", \"Map\", \"Lamp\", row, wraps, several\n    Extras hint: text \"Take as many as you like.\", for Extras\n    Extras mistake: text \"Pick at least one.\", for Extras, only in wrong\n    Harbour label: text \"Home harbour\", for Harbour\n    Harbour: choice \"Search harbours\", takes search\n    Harbour hint: text \"Type a town or port.\", for Harbour\n    Harbour mistake: text \"Pick a harbour on the list.\", for Harbour, only in wrong\n    Crew label: text \"Crew\", for Crew\n    Crew: choice \"Add crew\", takes search, several\n    Crew hint: text \"Type to add more people.\", for Crew\n    Crew mistake: text \"Add at least one person.\", for Crew, only in wrong\n    Row: row\n      Storms label: text \"Storm alerts\", for Storms, rest\n      Storms: switch\n    Storms hint: text \"Warn me before a gale.\", for Storms\n    Storms mistake: text \"Turn alerts on to book.\", for Storms, only in wrong\n    Rules: tick \"I have read the harbour rules\"\n    Rules hint: text \"Applies to every berth.\", for Rules\n    Rules mistake: text \"Please tick to go on.\", for Rules, only in wrong\n    Loud label: text \"Quiet hours loudness\", for Loud\n    Loud: slider\n    Loud hint: text \"0 is silent, 100 is full.\", for Loud\n    Loud mistake: text \"Too loud for the harbour.\", for Loud, only in wrong\n    \"Recipes\": title\n    Scale label: text \"How likely are you to come back?\", for Scale\n    Scale: choice \"1\", \"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\", \"9\", \"10\", row, wraps\n    Row 2: row\n      Low: text \"Not at all\", rest\n      High: text \"For certain\"\n    Scale hint: text \"1 is lowest, 10 is highest.\", for Scale\n    Scale mistake: text \"Pick a number from 1 to 10.\", for Scale, only in wrong\n    Stars label: text \"How was your stay?\", for Stars\n    Stars: choice \"★\", \"★\", \"★\", \"☆\", \"☆\", row\n    Stars hint: text \"One to five stars.\", for Stars\n    Stars mistake: text \"Give it at least one star.\", for Stars, only in wrong\n    Guests label: text \"Guests\", for Guests\n    Row 3: row\n      One less: button \"−\"\n      Guests: field \"2\", takes number, rest\n      One more: button \"+\"\n    Guests hint: text \"Up to 8 people on one boat.\", for Guests\n    Guests mistake: text \"Enter a number from 1 to 8.\", for Guests, only in wrong\n    Code label: text \"Six-digit code\", for Code\n    Code: field \"000000\", takes code, 140 wide\n    Code hint: text \"Paste or let your phone fill it in.\", for Code\n    Code mistake: text \"That code has expired.\", for Code, only in wrong\n    Row 4: row\n      Column: rest\n        Day label: text \"Arrival day\", for Day\n        Day: field \"Choose a day\", takes date\n      Column 2: rest\n        Time label: text \"Arrival time\", for Time\n        Time: field \"Choose a time\", takes time\n    Day hint: text \"Harbour opens at 08:00.\", for Day\n    Day mistake: text \"Choose a day in the future.\", for Day, only in wrong\n    Time hint: text \"Local harbour time.\", for Time\n    Time mistake: text \"Harbour closes at 22:00.\", for Time, only in wrong\n    Row 5: row\n      Column: rest\n        From label: text \"From\", for From\n        From: field \"Choose a day\", takes date\n      Column 2: rest\n        To label: text \"To\", for To\n        To: field \"Choose a day\", takes date\n    To hint: text \"Up to 14 nights per stay.\", for To\n    To mistake: text \"That's before you arrive.\", for To, only in wrong\n    Grid label: title \"Rate the harbour\"\n    Grid: table\n      Head: row\n        \"Question\": text, rest\n        Answers: text \"Rating\"\n      Item: row, many\n        What: text \"The cabin\", example, for Answer, rest\n        Answer: choice \"Poor\", \"Fair\", \"Good\", row\n    Heard\n      Heard label: text \"How did you hear about us?\", for Source\n      Source: choice \"A friend\", \"A harbour\", \"Other\", column\n      Other source: field \"Where?\", only in other\n      Heard hint: text \"Pick Other to write your own.\", for Source\n      Heard mistake: text \"Tell us how you found us.\", for Source, only in wrong\n    Budget label: text \"Nightly budget\", for Budget\n    Budget field: row\n      Currency: text \"€\"\n      Budget: field \"40\", takes number, rest\n    Budget hint: text \"In euros, before harbour fees.\", for Budget\n    Budget mistake: text \"Enter an amount above 0.\", for Budget, only in wrong\n    Berth heading: title \"Choose a berth\"\n    Row 6: row, wraps\n      Berth: button, 140 wide, rest, many, on\n        Berth photo: picture, 72 high\n        Berth name: text \"Inner harbour\", example\n        Berth price: text \"€40 / night\", example\n    Phone label: text \"Phone number, optional\", for Phone\n    Phone: field \"+45 12 34 56 78\", takes phone\n    Phone hint: text \"Only used if we need to reach your boat.\", for Phone\n    Phone mistake: text \"Only numbers and +, please.\", for Phone, only in wrong\n    \"Save\": button\n",
+    "words": 12,
+    "beside": { "places": {}, "notes": [] },
+    "since": 0,
+    "moved": [],
+    "done": [],
+    "from": {},
+    "runs": [[0, "yiv3qs"]]
+  },
+  "boxes": {
+    "Every input": { "kind": "screen", "wide": 390, "high": 844, "scrolls": true },
+    "Every input.Column": { "wide": 480, "at": "top middle" },
+    "Every input.Column.Heading": { "kind": "title", "words": "Every input" },
+    "Every input.Column.Name label": {
+      "kind": "text",
+      "words": "Your name",
+      "for": "Every input.Column.Name"
+    },
+    "Every input.Column.Name": { "kind": "field", "words": "Ada Byron", "takes": "name" },
+    "Every input.Column.Name hint": {
+      "kind": "text",
+      "words": "As you want it shown.",
+      "for": "Every input.Column.Name"
+    },
+    "Every input.Column.Name mistake": {
+      "kind": "text",
+      "words": "We need a name.",
+      "for": "Every input.Column.Name",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.About label": {
+      "kind": "text",
+      "words": "About you",
+      "for": "Every input.Column.About"
+    },
+    "Every input.Column.About": {
+      "kind": "field",
+      "words": "A few lines about your boat",
+      "lines": { "upTo": 5 }
+    },
+    "Every input.Column.About hint": {
+      "kind": "text",
+      "words": "Grows up to 5 lines.",
+      "for": "Every input.Column.About"
+    },
+    "Every input.Column.About mistake": {
+      "kind": "text",
+      "words": "Keep it under 300 letters.",
+      "for": "Every input.Column.About",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Email label": {
+      "kind": "text",
+      "words": "E-mail address",
+      "for": "Every input.Column.Email"
+    },
+    "Every input.Column.Email": { "kind": "field", "words": "you@example.com", "takes": "email" },
+    "Every input.Column.Email hint": {
+      "kind": "text",
+      "words": "For booking notes only.",
+      "for": "Every input.Column.Email"
+    },
+    "Every input.Column.Email mistake": {
+      "kind": "text",
+      "words": "That's no address.",
+      "for": "Every input.Column.Email",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Password label": {
+      "kind": "text",
+      "words": "Password",
+      "for": "Every input.Column.Password"
+    },
+    "Every input.Column.Password": { "kind": "field", "takes": "new password" },
+    "Every input.Column.Password hint": {
+      "kind": "text",
+      "words": "At least 8 letters or signs.",
+      "for": "Every input.Column.Password"
+    },
+    "Every input.Column.Password mistake": {
+      "kind": "text",
+      "words": "That's too short.",
+      "for": "Every input.Column.Password",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Color label": {
+      "kind": "text",
+      "words": "Sail color",
+      "for": "Every input.Column.Color"
+    },
+    "Every input.Column.Color": { "kind": "field", "words": "Choose a color", "takes": "color" },
+    "Every input.Column.Color hint": {
+      "kind": "text",
+      "words": "Shown on the harbour map.",
+      "for": "Every input.Column.Color"
+    },
+    "Every input.Column.Color mistake": {
+      "kind": "text",
+      "words": "Pick a darker color.",
+      "for": "Every input.Column.Color",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Photo label": {
+      "kind": "text",
+      "words": "Boat photo",
+      "for": "Every input.Column.Photo"
+    },
+    "Every input.Column.Photo": {
+      "kind": "field",
+      "words": "Choose a picture, or drop one here",
+      "takes": "picture",
+      "high": 120
+    },
+    "Every input.Column.Photo hint": {
+      "kind": "text",
+      "words": "JPG or PNG, up to 10 MB.",
+      "for": "Every input.Column.Photo"
+    },
+    "Every input.Column.Photo mistake": {
+      "kind": "text",
+      "words": "That's larger than 10 MB.",
+      "for": "Every input.Column.Photo",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Papers label": {
+      "kind": "text",
+      "words": "Papers",
+      "for": "Every input.Column.Papers"
+    },
+    "Every input.Column.Papers": { "kind": "field", "words": "Add files", "takes": "files" },
+    "Every input.Column.Papers hint": {
+      "kind": "text",
+      "words": "Insurance and registration.",
+      "for": "Every input.Column.Papers"
+    },
+    "Every input.Column.Papers mistake": {
+      "kind": "text",
+      "words": "Add at least one file.",
+      "for": "Every input.Column.Papers",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Size label": {
+      "kind": "text",
+      "words": "Shirt size",
+      "for": "Every input.Column.Size"
+    },
+    "Every input.Column.Size": { "kind": "choice", "words": "Choose a size" },
+    "Every input.Column.Size hint": {
+      "kind": "text",
+      "words": "Runs true to size.",
+      "for": "Every input.Column.Size"
+    },
+    "Every input.Column.Size mistake": {
+      "kind": "text",
+      "words": "Pick a size.",
+      "for": "Every input.Column.Size",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Fit label": {
+      "kind": "text",
+      "words": "Fit",
+      "for": "Every input.Column.Fit"
+    },
+    "Every input.Column.Fit": {
+      "kind": "choice",
+      "words": "Slim",
+      "moreWords": ["Regular", "Loose"],
+      "row": true
+    },
+    "Every input.Column.Fit hint": {
+      "kind": "text",
+      "words": "How the jacket sits.",
+      "for": "Every input.Column.Fit"
+    },
+    "Every input.Column.Fit mistake": {
+      "kind": "text",
+      "words": "Pick a fit.",
+      "for": "Every input.Column.Fit",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Extras label": {
+      "kind": "text",
+      "words": "Extras",
+      "for": "Every input.Column.Extras"
+    },
+    "Every input.Column.Extras": {
+      "kind": "choice",
+      "words": "Bag",
+      "moreWords": ["Tag", "Map", "Lamp"],
+      "row": true,
+      "wraps": true,
+      "several": true
+    },
+    "Every input.Column.Extras hint": {
+      "kind": "text",
+      "words": "Take as many as you like.",
+      "for": "Every input.Column.Extras"
+    },
+    "Every input.Column.Extras mistake": {
+      "kind": "text",
+      "words": "Pick at least one.",
+      "for": "Every input.Column.Extras",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Harbour label": {
+      "kind": "text",
+      "words": "Home harbour",
+      "for": "Every input.Column.Harbour"
+    },
+    "Every input.Column.Harbour": {
+      "kind": "choice",
+      "words": "Search harbours",
+      "takes": "search"
+    },
+    "Every input.Column.Harbour hint": {
+      "kind": "text",
+      "words": "Type a town or port.",
+      "for": "Every input.Column.Harbour"
+    },
+    "Every input.Column.Harbour mistake": {
+      "kind": "text",
+      "words": "Pick a harbour on the list.",
+      "for": "Every input.Column.Harbour",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Crew label": {
+      "kind": "text",
+      "words": "Crew",
+      "for": "Every input.Column.Crew"
+    },
+    "Every input.Column.Crew": {
+      "kind": "choice",
+      "words": "Add crew",
+      "takes": "search",
+      "several": true
+    },
+    "Every input.Column.Crew hint": {
+      "kind": "text",
+      "words": "Type to add more people.",
+      "for": "Every input.Column.Crew"
+    },
+    "Every input.Column.Crew mistake": {
+      "kind": "text",
+      "words": "Add at least one person.",
+      "for": "Every input.Column.Crew",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Row": { "row": true },
+    "Every input.Column.Row.Storms label": {
+      "kind": "text",
+      "words": "Storm alerts",
+      "for": "Every input.Column.Row.Storms",
+      "rest": true
+    },
+    "Every input.Column.Row.Storms": { "kind": "toggle" },
+    "Every input.Column.Storms hint": {
+      "kind": "text",
+      "words": "Warn me before a gale.",
+      "for": "Every input.Column.Row.Storms"
+    },
+    "Every input.Column.Storms mistake": {
+      "kind": "text",
+      "words": "Turn alerts on to book.",
+      "for": "Every input.Column.Row.Storms",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Rules": { "kind": "tick", "words": "I have read the harbour rules" },
+    "Every input.Column.Rules hint": {
+      "kind": "text",
+      "words": "Applies to every berth.",
+      "for": "Every input.Column.Rules"
+    },
+    "Every input.Column.Rules mistake": {
+      "kind": "text",
+      "words": "Please tick to go on.",
+      "for": "Every input.Column.Rules",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Loud label": {
+      "kind": "text",
+      "words": "Quiet hours loudness",
+      "for": "Every input.Column.Loud"
+    },
+    "Every input.Column.Loud": { "kind": "slider" },
+    "Every input.Column.Loud hint": {
+      "kind": "text",
+      "words": "0 is silent, 100 is full.",
+      "for": "Every input.Column.Loud"
+    },
+    "Every input.Column.Loud mistake": {
+      "kind": "text",
+      "words": "Too loud for the harbour.",
+      "for": "Every input.Column.Loud",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Recipes": { "kind": "title", "words": "Recipes" },
+    "Every input.Column.Scale label": {
+      "kind": "text",
+      "words": "How likely are you to come back?",
+      "for": "Every input.Column.Scale"
+    },
+    "Every input.Column.Scale": {
+      "kind": "choice",
+      "words": "1",
+      "moreWords": ["2", "3", "4", "5", "6", "7", "8", "9", "10"],
+      "row": true,
+      "wraps": true
+    },
+    "Every input.Column.Row 2": { "row": true },
+    "Every input.Column.Row 2.Low": { "kind": "text", "words": "Not at all", "rest": true },
+    "Every input.Column.Row 2.High": { "kind": "text", "words": "For certain" },
+    "Every input.Column.Scale hint": {
+      "kind": "text",
+      "words": "1 is lowest, 10 is highest.",
+      "for": "Every input.Column.Scale"
+    },
+    "Every input.Column.Scale mistake": {
+      "kind": "text",
+      "words": "Pick a number from 1 to 10.",
+      "for": "Every input.Column.Scale",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Stars label": {
+      "kind": "text",
+      "words": "How was your stay?",
+      "for": "Every input.Column.Stars"
+    },
+    "Every input.Column.Stars": {
+      "kind": "choice",
+      "words": "★",
+      "moreWords": ["★", "★", "☆", "☆"],
+      "row": true
+    },
+    "Every input.Column.Stars hint": {
+      "kind": "text",
+      "words": "One to five stars.",
+      "for": "Every input.Column.Stars"
+    },
+    "Every input.Column.Stars mistake": {
+      "kind": "text",
+      "words": "Give it at least one star.",
+      "for": "Every input.Column.Stars",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Guests label": {
+      "kind": "text",
+      "words": "Guests",
+      "for": "Every input.Column.Row 3.Guests"
+    },
+    "Every input.Column.Row 3": { "row": true },
+    "Every input.Column.Row 3.One less": { "kind": "button", "words": "−" },
+    "Every input.Column.Row 3.Guests": {
+      "kind": "field",
+      "words": "2",
+      "takes": "number",
+      "rest": true
+    },
+    "Every input.Column.Row 3.One more": { "kind": "button", "words": "+" },
+    "Every input.Column.Guests hint": {
+      "kind": "text",
+      "words": "Up to 8 people on one boat.",
+      "for": "Every input.Column.Row 3.Guests"
+    },
+    "Every input.Column.Guests mistake": {
+      "kind": "text",
+      "words": "Enter a number from 1 to 8.",
+      "for": "Every input.Column.Row 3.Guests",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Code label": {
+      "kind": "text",
+      "words": "Six-digit code",
+      "for": "Every input.Column.Code"
+    },
+    "Every input.Column.Code": { "kind": "field", "words": "000000", "takes": "code", "wide": 140 },
+    "Every input.Column.Code hint": {
+      "kind": "text",
+      "words": "Paste or let your phone fill it in.",
+      "for": "Every input.Column.Code"
+    },
+    "Every input.Column.Code mistake": {
+      "kind": "text",
+      "words": "That code has expired.",
+      "for": "Every input.Column.Code",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Row 4": { "row": true },
+    "Every input.Column.Row 4.Column": { "rest": true },
+    "Every input.Column.Row 4.Column.Day label": {
+      "kind": "text",
+      "words": "Arrival day",
+      "for": "Every input.Column.Row 4.Column.Day"
+    },
+    "Every input.Column.Row 4.Column.Day": {
+      "kind": "field",
+      "words": "Choose a day",
+      "takes": "date"
+    },
+    "Every input.Column.Row 4.Column 2": { "rest": true },
+    "Every input.Column.Row 4.Column 2.Time label": {
+      "kind": "text",
+      "words": "Arrival time",
+      "for": "Every input.Column.Row 4.Column 2.Time"
+    },
+    "Every input.Column.Row 4.Column 2.Time": {
+      "kind": "field",
+      "words": "Choose a time",
+      "takes": "time"
+    },
+    "Every input.Column.Day hint": {
+      "kind": "text",
+      "words": "Harbour opens at 08:00.",
+      "for": "Every input.Column.Row 4.Column.Day"
+    },
+    "Every input.Column.Day mistake": {
+      "kind": "text",
+      "words": "Choose a day in the future.",
+      "for": "Every input.Column.Row 4.Column.Day",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Time hint": {
+      "kind": "text",
+      "words": "Local harbour time.",
+      "for": "Every input.Column.Row 4.Column 2.Time"
+    },
+    "Every input.Column.Time mistake": {
+      "kind": "text",
+      "words": "Harbour closes at 22:00.",
+      "for": "Every input.Column.Row 4.Column 2.Time",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Row 5": { "row": true },
+    "Every input.Column.Row 5.Column": { "rest": true },
+    "Every input.Column.Row 5.Column.From label": {
+      "kind": "text",
+      "words": "From",
+      "for": "Every input.Column.Row 5.Column.From"
+    },
+    "Every input.Column.Row 5.Column.From": {
+      "kind": "field",
+      "words": "Choose a day",
+      "takes": "date"
+    },
+    "Every input.Column.Row 5.Column 2": { "rest": true },
+    "Every input.Column.Row 5.Column 2.To label": {
+      "kind": "text",
+      "words": "To",
+      "for": "Every input.Column.Row 5.Column 2.To"
+    },
+    "Every input.Column.Row 5.Column 2.To": {
+      "kind": "field",
+      "words": "Choose a day",
+      "takes": "date"
+    },
+    "Every input.Column.To hint": {
+      "kind": "text",
+      "words": "Up to 14 nights per stay.",
+      "for": "Every input.Column.Row 5.Column 2.To"
+    },
+    "Every input.Column.To mistake": {
+      "kind": "text",
+      "words": "That's before you arrive.",
+      "for": "Every input.Column.Row 5.Column 2.To",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Grid label": { "kind": "title", "words": "Rate the harbour" },
+    "Every input.Column.Grid": { "table": true },
+    "Every input.Column.Grid.Head": { "row": true },
+    "Every input.Column.Grid.Head.Question": { "kind": "text", "rest": true, "words": "Question" },
+    "Every input.Column.Grid.Head.Answers": { "kind": "text", "words": "Rating" },
+    "Every input.Column.Grid.Item": { "row": true, "many": true },
+    "Every input.Column.Grid.Item.What": {
+      "kind": "text",
+      "words": "The cabin",
+      "example": true,
+      "for": "Every input.Column.Grid.Item.Answer",
+      "rest": true
+    },
+    "Every input.Column.Grid.Item.Answer": {
+      "kind": "choice",
+      "words": "Poor",
+      "moreWords": ["Fair", "Good"],
+      "row": true
+    },
+    "Every input.Column.Heard": {},
+    "Every input.Column.Heard.Heard label": {
+      "kind": "text",
+      "words": "How did you hear about us?",
+      "for": "Every input.Column.Heard.Source"
+    },
+    "Every input.Column.Heard.Source": {
+      "kind": "choice",
+      "words": "A friend",
+      "moreWords": ["A harbour", "Other"],
+      "column": true
+    },
+    "Every input.Column.Heard.Other source": {
+      "kind": "field",
+      "words": "Where?",
+      "onlyIn": "other"
+    },
+    "Every input.Column.Heard.Heard hint": {
+      "kind": "text",
+      "words": "Pick Other to write your own.",
+      "for": "Every input.Column.Heard.Source"
+    },
+    "Every input.Column.Heard.Heard mistake": {
+      "kind": "text",
+      "words": "Tell us how you found us.",
+      "for": "Every input.Column.Heard.Source",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Budget label": {
+      "kind": "text",
+      "words": "Nightly budget",
+      "for": "Every input.Column.Budget field.Budget"
+    },
+    "Every input.Column.Budget field": { "row": true },
+    "Every input.Column.Budget field.Currency": { "kind": "text", "words": "€" },
+    "Every input.Column.Budget field.Budget": {
+      "kind": "field",
+      "words": "40",
+      "takes": "number",
+      "rest": true
+    },
+    "Every input.Column.Budget hint": {
+      "kind": "text",
+      "words": "In euros, before harbour fees.",
+      "for": "Every input.Column.Budget field.Budget"
+    },
+    "Every input.Column.Budget mistake": {
+      "kind": "text",
+      "words": "Enter an amount above 0.",
+      "for": "Every input.Column.Budget field.Budget",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Berth heading": { "kind": "title", "words": "Choose a berth" },
+    "Every input.Column.Row 6": { "row": true, "wraps": true },
+    "Every input.Column.Row 6.Berth": {
+      "kind": "button",
+      "wide": 140,
+      "rest": true,
+      "many": true,
+      "on": true
+    },
+    "Every input.Column.Row 6.Berth.Berth photo": { "kind": "picture", "high": 72 },
+    "Every input.Column.Row 6.Berth.Berth name": {
+      "kind": "text",
+      "words": "Inner harbour",
+      "example": true
+    },
+    "Every input.Column.Row 6.Berth.Berth price": {
+      "kind": "text",
+      "words": "€40 / night",
+      "example": true
+    },
+    "Every input.Column.Phone label": {
+      "kind": "text",
+      "words": "Phone number, optional",
+      "for": "Every input.Column.Phone"
+    },
+    "Every input.Column.Phone": { "kind": "field", "words": "+45 12 34 56 78", "takes": "phone" },
+    "Every input.Column.Phone hint": {
+      "kind": "text",
+      "words": "Only used if we need to reach your boat.",
+      "for": "Every input.Column.Phone"
+    },
+    "Every input.Column.Phone mistake": {
+      "kind": "text",
+      "words": "Only numbers and +, please.",
+      "for": "Every input.Column.Phone",
+      "onlyIn": "wrong"
+    },
+    "Every input.Column.Save": { "kind": "button", "words": "Save" }
+  },
+  "arrows": [],
+  "pins": [],
+  "strokes": []
+}

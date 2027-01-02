@@ -200,8 +200,8 @@ it("says how many lines a field has, and what makes it so high", () => {
   // When something else says how high it is, that's as many as fit.
   expect(lines("Page.Note")).toEqual({ count: 8, grows: false });
   expect(lines("Page.Long")).toEqual({ count: 6, grows: false });
-  // A button has none, and neither has whatever repeats a field.
-  expect(lines("Page.Bar.Send")).toBeUndefined();
+  // A button has an optional line cap ("at most"), while whatever repeats a field has none.
+  expect(lines("Page.Bar.Send")).toEqual({ count: undefined, grows: true, isMost: true });
   expect(lines("Page.Again")).toBeUndefined();
   expect(says(laid, "Page.Name")[1]).toBe("44 as its words");
   expect(says(laid, "Page.About")[1]).toBe("154 as its lines");
@@ -232,12 +232,19 @@ it("gives a field as many lines as somebody wants, and nothing else says how hig
   // In a row, it still takes the rest of the width.
   expect(with_("Page.Bar.Message", 1)).toBe('Message: field "Write a message", rest');
   expect(with_("Page.Bar.Message", 3)).toBe('Message: field "Write a message", 3 lines, rest');
-  // It's like that already, or nobody can write in there.
+  // A button, title, text or link sets a line cap and normalizes to 1 line / up to N lines.
+  expect(with_("Page.Bar.Send", 1)).toBe('"Send": button, 1 line, bottom');
+  expect(with_("Page.Bar.Send", 3)).toBe('"Send": button, up to 3 lines, bottom');
+  const capped = after(laid, lined(laid, "Page.Bar.Send", 3));
+  expect(lineOf(after(capped, lined(capped, "Page.Bar.Send", undefined)), "Send")).toBe(
+    '"Send": button, bottom',
+  );
+  // It's like that already, or nobody can set lines there.
   for (const [path, lines] of [
     ["Page.Name", 1],
     ["Page.About", 6],
     ["Page.Bar.Message", { upTo: 5 }],
-    ["Page.Bar.Send", 3],
+    ["Page.Bar.Send", undefined],
     ["Page.Again", 3],
   ] as const) {
     expect(lined(laid, path, lines), path).toEqual([]);
@@ -296,9 +303,17 @@ class Tries {
   }
   private lines(): void {
     const { laid, path, now } = this;
-    for (const lines of now.lines ? [1, 3, { upTo: 4 }] : []) {
+    if (!now.lines) {
+      return;
+    }
+    const tries: readonly (Lines | undefined)[] = now.lines.isMost
+      ? [1, 3, { upTo: 4 }, undefined]
+      : [1, 3, { upTo: 4 }];
+    for (const lines of tries) {
       const next = this.does(lined(laid, path, lines)).lines;
-      const said = { count: mostOf(lines), grows: typeof lines !== "number" };
+      const said = now.lines.isMost
+        ? { count: lines === undefined ? undefined : mostOf(lines), grows: true, isMost: true }
+        : { count: mostOf(lines as Lines), grows: typeof lines !== "number" };
       expect(next, `${path} with ${JSON.stringify(lines)}`).toEqual(said);
     }
   }

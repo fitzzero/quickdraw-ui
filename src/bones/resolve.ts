@@ -27,6 +27,7 @@ import {
   isUsed,
   mostOf,
   type Near,
+  normalizedLines,
   packedStates,
   type Point,
   pointsOf,
@@ -160,6 +161,9 @@ function sound(boxes: readonly Box[], into: string, notes: Notes, around?: Box):
     for (const [why, gone] of wrongFacts(own, around)) {
       notes.fail({ box: path, what: why, of: box, gone });
       own = withFacts(own, none(Object.keys(gone)));
+    }
+    if (own.lines !== undefined) {
+      own = withFacts(own, { lines: normalizedLines(own.kind, own.lines) });
     }
     return [withInside(own, sound(box.inside ?? [], path, notes, box))];
   });
@@ -339,22 +343,21 @@ export function whyNoRest(
     ? undefined
     : ` and sit at the ${at}: it's as ${word} as all the room there is`;
 }
-export const ONLY_FIELD = "only a field can say how many lines it has";
-/** Whether a box can say how many lines it has. What one only reads is as high as its words. */
-export const canHaveLines = ({ kind }: Pick<Box, "kind">): boolean => kind === "field";
-/** Lines say how high a field is, so nothing else can say it there. */
+export const ONLY_FIELD =
+  "only a title, a text, a button, a link or a field can say how many lines it has";
+/** Whether a box can say how many lines it has. On a field that's its height; elsewhere, at most so many lines ending in "…". */
+export const canHaveLines = ({ kind }: Pick<Box, "kind">): boolean =>
+  kind === "title" || kind === "text" || kind === "button" || kind === "link" || kind === "field";
+/** Lines say how high a box is, so nothing else can say it there. */
 function* wrongLines(box: Box): Generator<Mistake> {
   const { name, high, lines } = box;
-  if (lines === undefined) {
-    return;
-  }
-  const isTwice = `"${name}" can't be ${high} high and ${sayLines(lines)} high`;
+  if (lines === undefined) return;
   const why =
     (canHaveLines(box) ? wrongSize("lines", mostOf(lines)) : ONLY_FIELD) ??
-    (high === undefined ? undefined : isTwice);
-  if (why !== undefined) {
-    yield [why, { lines }];
-  }
+    (high === undefined
+      ? undefined
+      : `"${name}" can't be ${high} high and ${sayLines(lines)} high`);
+  if (why !== undefined) yield [why, { lines }];
 }
 /** Every number is a whole one above 0. Which way it goes, a word says. */
 function* wrongSizes({ wide, high, thick, turned }: Box): Generator<Mistake> {

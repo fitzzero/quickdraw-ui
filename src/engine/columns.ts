@@ -3,7 +3,7 @@
 // way, by the tracks that src/twin/table.ts writes.
 import type { Part } from "#engine/given";
 import { fine, padsOf, sum } from "#engine/laying";
-import { type Cell, isRowList } from "#engine/page";
+import { type Cell, isRowList, showsWords } from "#engine/page";
 import { shareOut } from "#engine/shares";
 import { NO_ROWS } from "#engine/table";
 
@@ -31,6 +31,33 @@ export type Says = "rest" | number | undefined;
  */
 export const isLow = ({ size: [, high], look: { padY, words } }: Cell): boolean =>
   high >= 0 && high - padY * 2 < words.line * 2;
+/** Whether a cell's clamped lines fit inside a low table row, so its column can narrow past natural width. */
+export function fitsClampIn(row: Cell, cell: Cell, cells: readonly Cell[]): boolean {
+  const room = row.size[1] - row.look.padY * 2;
+  if (cell.clamp !== undefined) {
+    return cell.clamp * cell.look.words.line + cell.look.padY * 2 <= room;
+  }
+  if (!cell.holdsClamp) {
+    return false;
+  }
+  let hasClamped = false;
+  for (let at = cell.at + 1; at < cell.end; at++) {
+    const kid = cells[at];
+    if (!kid || kid.box.over !== undefined) {
+      if (kid) at = kid.end - 1;
+      continue;
+    }
+    if (kid.clamp !== undefined) {
+      hasClamped = true;
+      if (kid.clamp * kid.look.words.line + kid.look.padY * 2 > room) {
+        return false;
+      }
+    } else if (showsWords(kid) && kid.gives !== false) {
+      return false;
+    }
+  }
+  return hasClamped;
+}
 /** So many columns stand before a box of a row. */
 export const startOf = ({ column }: Pick<Cell, "column">, counts: Measured["counts"]): number =>
   (column?.nth ?? 0) + sum((column?.lists ?? []).map((list) => counts.get(list) ?? 0));

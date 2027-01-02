@@ -4,14 +4,25 @@
 //
 // Of a long list, only those rows count that somebody has seen. So a column can get wider while one scrolls, and never
 // narrower. When the items are others, it only counts those that are still in there.
-import { besideIn, isLow, leastBy, type Measured, saysOf, wantedBy } from "#engine/columns";
+import {
+  besideIn,
+  fitsClampIn,
+  isLow,
+  leastBy,
+  type Measured,
+  saysOf,
+  spanOf,
+  startOf,
+  wantedBy,
+} from "#engine/columns";
 import type { Part, Spot } from "#engine/given";
 import { type Id, idOf, type List } from "#engine/list";
-import type { Cell } from "#engine/page";
+import { type Cell, isRowList } from "#engine/page";
 import {
   BAR,
   countOf,
   filledBy,
+  kidsOf,
   LEAST,
   type Lined,
   linedAt,
@@ -343,17 +354,26 @@ export class Tables {
   }
   /** How narrow each column can get, by the rows that are there. All others say it once somebody sees them again. */
   private leastOf(known: Known, rows: readonly Lined[], all: readonly Row[]): Sizes {
+    const { counts } = known.measured;
     const open = rows.flatMap((row) => {
       const own = known.rows.get(row[0])?.get(row[1].at);
-      if (own && !own.least && isLow(row[1])) {
-        own.least = own.most;
+      if (!own || own.least) {
+        return [];
       }
-      return own && !own.least ? [{ row, own, isThere: own.most.map((size) => size >= 0) }] : [];
+      const low = isLow(row[1]);
+      const canClamp = low ? clampedInLowRow(row, counts, this.rowsAt) : undefined;
+      if (low && (!canClamp || !canClamp.some(Boolean))) {
+        own.least = own.most;
+        return [];
+      }
+      return [{ row, own, isThere: own.most.map((size) => size >= 0), canClamp }];
     });
     for (const [k, least] of sizesOf(this.twin, open, "min-content").entries()) {
-      const { own } = open[k] ?? {};
-      if (own) {
-        own.least = least;
+      const { own, canClamp } = open[k] ?? {};
+      if (own && least) {
+        own.least = canClamp
+          ? least.map((size, nth) => (canClamp[nth] ? size : (own.most[nth] ?? size)))
+          : least;
       }
     }
     const { length } = widest(all.map(({ most }) => most));
@@ -392,6 +412,31 @@ const newKnown = (): Known => ({
   ...{ isNarrow: false, isCut: false },
   measured: { most: [], least: [], counts: new Map() },
 });
+function clampedInLowRow(
+  [part, row]: Lined,
+  counts: Measured["counts"],
+  rowsAt: RowsAt,
+): readonly boolean[] {
+  const can: boolean[] = [];
+  for (const kid of kidsOf(part.list, row).filter(({ at }) => part.isThere[at])) {
+    const start = startOf(kid, counts);
+    const isList = isRowList(kid);
+    const own = isList ? rowsAt(part, kid).length : spanOf(kid, counts);
+    if (isList) {
+      for (const [k, item] of rowsAt(part, kid).entries()) {
+        const cell = item.list.cells[0];
+        const fits = cell !== undefined && fitsClampIn(row, cell, item.list.cells);
+        can[start + k] = (can[start + k] ?? true) && fits;
+      }
+    } else {
+      const fits = fitsClampIn(row, kid, part.list.cells);
+      for (let nth = start; nth < start + own; nth++) {
+        can[nth] = (can[nth] ?? true) && fits;
+      }
+    }
+  }
+  return can;
+}
 function keep({ rows }: Known, [part, { at }]: Lined, own: Row): void {
   rows.set(part, (rows.get(part) ?? new Map<number, Row>()).set(at, own));
 }

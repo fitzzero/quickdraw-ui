@@ -61,6 +61,7 @@ export function contrast(page: Page): string {
     rule(first ? [first, ...seen] : [], "background-image:none!important"),
     rule(seen.filter(isLifted), "background:Canvas!important"),
     rule(seen, edge(1, "CanvasText")),
+    `.qd-tip{background:Canvas!important;color:CanvasText!important;${edge(1, "CanvasText")}}`,
     `.qd [role=switch]::before{background:Canvas!important;${edge(1, "CanvasText")}}`,
     ".qd [role=switch]::after{background:CanvasText!important}",
     ".qd [aria-checked=true]::before{background:Highlight!important}",

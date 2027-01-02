@@ -121,6 +121,13 @@ interface Meant<F extends string, H extends boolean> {
    */
   for<const A extends string>(field: A): Next<"text", F | `for ${A}`, H>;
 }
+/** What can also follow a title, a text, a button or a link. */
+export interface Lined<K extends Start, F extends string, H extends boolean> {
+  /** At most so many lines. Words that don't fit end in "…". */
+  lines(count: number): Next<K, F | "high", H>;
+  /** At most so many lines. Words that don't fit end in "…". */
+  linesUpTo(most: number): Next<K, F | "high", H>;
+}
 /** What can also follow a field. */
 interface Typed<F extends string, H extends boolean> {
   /**
@@ -172,18 +179,26 @@ type Chained<K extends Start, F extends string, H extends boolean> = K extends "
           ? FieldWith<F>
           : K extends "text"
             ? TextWith<F>
-            : K extends Turning
-              ? ControlWith<K, F>
-              : Holder<K, F>
+            : K extends "title"
+              ? Holder<"title", F> & Lined<"title", F, true>
+              : K extends "button" | "link"
+                ? ControlWith<K, F> & Lined<K, F, true>
+                : K extends Turning
+                  ? ControlWith<K, F>
+                  : Holder<K, F>
         : K extends "part"
           ? Part<F>
           : K extends "field"
             ? PlainField<F>
             : K extends "text"
               ? PlainText<F>
-              : K extends Turning
-                ? Control<K, F>
-                : Plain<K, F>;
+              : K extends "title"
+                ? Plain<"title", F> & Lined<"title", F, false>
+                : K extends "button" | "link"
+                  ? Control<K, F> & Lined<K, F, false>
+                  : K extends Turning
+                    ? Control<K, F>
+                    : Plain<K, F>;
 type ChoiceChain<F extends string> = [Extract<F, "row" | "column">] extends [never]
   ? [Extract<F, `takes ${string}`>] extends [never]
     ? [Extract<F, "several">] extends [never]
@@ -275,8 +290,10 @@ export interface PlainSlider<F extends string = never>
   (nothing: typeof SHOWS_NOTHING): PlainSlider<F>;
 }
 /** And for a text, which can be for one of them. */
-export interface PlainText<F extends string> extends Plain<"text", F>, Meant<F, false> {}
-export interface TextWith<F extends string> extends Holder<"text", F>, Meant<F, true> {}
+export interface PlainText<F extends string>
+  extends Plain<"text", F>, Meant<F, false>, Lined<"text", F, false> {}
+export interface TextWith<F extends string>
+  extends Holder<"text", F>, Meant<F, true>, Lined<"text", F, true> {}
 
 /** A kind, which can show words. */
 export interface Says<K extends Start> extends Words<K, never, false>, Turns<K, never> {
@@ -296,7 +313,7 @@ export interface SaysChoice extends PlainChoice<never> {
    */
   <const V extends string>(first: V, ...more: readonly string[]): Next<"choice", "says", false>;
 }
-export interface SaysText extends Says<"text">, Meant<never, false> {}
+export interface SaysText extends Says<"text">, Meant<never, false>, Lined<"text", never, false> {}
 /** Some of the words that code gives to a text. */
 interface Among {
   /**
@@ -306,7 +323,7 @@ interface Among {
   (says: string | Written, to: string | Press): Linked<typeof AMONG>;
 }
 /** The same for a link, which can also stand in a text. That comes last, or the compiler would speak of it whatever is wrong with a box. */
-export interface SaysLink extends SaysTurned<"link">, Among {}
+export interface SaysLink extends SaysTurned<"link">, Lined<"link", never, false>, Among {}
 /** A part used again. */
 export interface Part<F extends string> extends Words<"part", F, false> {
   (nothing: typeof NOTHING_OWN): Part<F>;

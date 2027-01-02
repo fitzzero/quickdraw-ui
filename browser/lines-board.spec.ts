@@ -124,7 +124,7 @@ test("a field says how many lines it has, and whether it only grows up to that",
   await lines.fill("1");
   await page.keyboard.press("Enter");
   expect(await lineOf(board, "Note")).toBe('Note: field "What has the dragon done?"');
-  // Any field can get them, and only a field has them.
+  // Any field can get them; buttons and text also get "At most" lines, while plain containers do not.
   await board.press(await board.spot("Hoard.Bar.Message"));
   await expect(lines).toHaveValue("1");
   await grows.click();
@@ -132,6 +132,9 @@ test("a field says how many lines it has, and whether it only grows up to that",
     'Message: field "Write to the dragon", up to 5 lines, rest',
   );
   await board.press(await board.spot("Hoard.Bar.Send"));
+  await expect(lines).toBeVisible();
+  await expect(named(board, "At most")).toBeVisible();
+  await board.press(await board.spot("Hoard", 0.5, 0.9));
   await expect(lines).toBeHidden();
   // Whoever pulls the edge says a height. Then the editor shows how many fit.
   await board.press(await board.spot("Hoard.Note"));

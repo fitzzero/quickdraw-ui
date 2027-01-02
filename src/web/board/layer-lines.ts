@@ -103,7 +103,12 @@ export class Lines {
         zoom,
       );
     this.sizes = [number("W", "Wide", 0), number("H", "High", 1)];
-    this.count = new CountPart(this.asks((to) => ({ do: "lines", to })));
+    this.count = new CountPart(
+      this.asks<Extract<Want, { do: "lines" }>["to"] | null>((to) => ({
+        do: "lines",
+        to: to ?? undefined,
+      })),
+    );
     this.takes = new ListPart("What somebody types there", popup);
     for (const as of ["label", "mistake"] as const) {
       this.texts[as].addEventListener("click", () => want({ do: "text", as }));

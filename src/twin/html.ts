@@ -310,11 +310,11 @@ function wrap(cell: Cell, inside: string, more: Attributes = {}): string {
   if (isScroller(cell)) {
     return wrapScroller(cell, inside, more);
   }
-  if (!canSort(cell) && (!cell.isShared || hasInput(cell))) {
+  if (!canSort(cell) && cell.clamp === undefined && (!cell.isShared || hasInput(cell))) {
     return inside;
   }
   const tag = cell.holds ? "div" : "span";
-  return `<${tag}${written({ class: "in", ...(cell.tablist && more) })}>${inside}</${tag}>`;
+  return `<${tag}${written({ class: "in", ...(cell.clamp !== undefined && { dir: "auto" }), ...(cell.tablist && more) })}>${inside}</${tag}>`;
 }
 function moreInsideOf({ part, ahead }: Writing, cell: Cell): Attributes {
   const { roles, sheet } = tableKit();

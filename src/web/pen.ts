@@ -15,13 +15,14 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
   const names = { ...skin.words, ...skin.names };
   const [face, field] = [facePen(twin, pictures), fieldPen(twin, ruler, pictures, skin)];
   const writeWords = (part: Part, cell: Cell, ink: Color, shapes: Shapes): void => {
-    const { padX, padY, lead, words: letters } = cell.look;
+    const { padX, padY, lead, tail, words: letters } = cell.look;
     const all = ruler.linesOf(part, cell.at);
-    const { x, y, high } = rectOf(part, cell.at);
+    const { x, y, wide, high } = rectOf(part, cell.at);
     const spare = high - padY * 2 - all.lines.length * letters.line;
     const top = y + padY + Math.max(0, spare) / 2;
     const { by = 0 } = all.sign ?? {};
-    const spot = { x: x + padX + lead + (all.isRtl ? by : -by), y: top, place: cell.place };
+    const room = cell.clamp === undefined ? undefined : Math.max(0, wide - padX * 2 - lead - tail);
+    const spot = { x: x + padX + lead + (all.isRtl ? by : -by), y: top, place: cell.place, room };
     if (all.put) {
       all.put(pictures, { look: cell.look, ink, lit: twin.lit }, spot, shapes);
     } else {

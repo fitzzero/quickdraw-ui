@@ -159,27 +159,45 @@ function canFill(there: There, way: Way): boolean {
 export const canTakeRest = ({ cell, isEndless }: Home): boolean =>
   !isEndless && whyNoRest({ name: "" }, cell.box) === undefined;
 
-// --- the lines of a field
+// --- the lines of a field, title, text, button, or link
 
 const longIn = ({ cell, home }: There): ReturnType<typeof longOf> =>
   longOf(cell.box, home?.along === 0);
 function isByLines(there: There): boolean {
+  const { cell, home } = there;
+  if (cell.box.kind !== "field") {
+    return (
+      !cell.holds &&
+      cell.box.lines !== undefined &&
+      cell.size[1] < 0 &&
+      !(home?.along === 1 && cell.box.rest)
+    );
+  }
   const { lines, upTo } = longIn(there) ?? {};
   return (lines ?? upTo) !== undefined;
 }
-/** How many lines somebody can write into a field. */
+/** How many lines a field takes, or at most how many lines a text box takes. */
 export interface LinesNow {
-  /** Always so many, or at most. When something else says how high it is, so many fit. */
-  readonly count: number;
+  /** Always so many, or at most. When something else says how high a field is, so many fit. Undefined when a text has no cap. */
+  readonly count: number | undefined;
   /** It has one line at first, and gets more while somebody writes. */
   readonly grows: boolean;
+  /** On a title, text, button, or link: any count means "at most", and clearing it removes the cap. */
+  readonly isMost?: true | undefined;
 }
-/** Only a field has any. */
+/** A field, title, text, button, or link that holds no other boxes. */
 export function linesIn({ part }: Laid, there: There): LinesNow | undefined {
   const { box, cell } = there;
   const { padY, words } = cell.look;
-  if (!canHaveLines(box)) {
+  if (cell.holds || !canHaveLines(box)) {
     return undefined;
+  }
+  if (box.kind !== "field") {
+    return {
+      count: box.lines === undefined ? undefined : mostOf(box.lines),
+      grows: true,
+      isMost: true,
+    };
   }
   if (box.lines !== undefined) {
     return { count: mostOf(box.lines), grows: typeof box.lines !== "number" };

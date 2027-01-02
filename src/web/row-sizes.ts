@@ -55,7 +55,7 @@ function inPlace(
 }
 function wideIn(twin: Twin, part: Part, cell: Cell): number | undefined {
   const { at, column, look, size } = cell;
-  if (!showsWords(cell) || column?.isShared || size[0] >= 0) {
+  if (!showsWords(cell) || column?.isShared || size[0] >= 0 || cell.clamp !== undefined) {
     return undefined;
   }
   const words = part.words[at] === "" ? 0 : wordsIn(twin.elementAt(part, at));
@@ -74,12 +74,42 @@ function wordsIn(element: Element): number | undefined {
   return another ? undefined : line?.width;
 }
 
+function containClamped(
+  twin: Twin,
+  part: Part,
+  from: number,
+  to: number,
+  saved: [HTMLElement, string][],
+): void {
+  for (let at = from; at < to; at++) {
+    const cell = part.list.cells[at];
+    if (!cell || !part.isThere[at]) continue;
+    if (cell.rows) {
+      for (const item of twin.rowsAt(part, at)) {
+        containClamped(twin, item, 0, item.list.cells.length, saved);
+      }
+    } else if (cell.clamp !== undefined) {
+      const home = homeOf(twin.elementAt(part, at)) as HTMLElement;
+      saved.push([home, home.style.contain]);
+      home.style.contain = "inline-size";
+    }
+  }
+}
+
 /** How wide the things in these rows want to be, or how narrow they can get. First all of it is written, and then asked. */
 export function sizesOf(
   twin: Twin,
   rows: readonly Asked[],
   want: "max-content" | "min-content",
 ): readonly (Sizes | undefined)[] {
+  const clamped: [HTMLElement, string][] = [];
+  if (want === "min-content") {
+    for (const {
+      row: [part, row],
+    } of rows) {
+      containClamped(twin, part, row.at + 1, row.end, clamped);
+    }
+  }
   const asked = rows.map(({ row: [part, { at, lined }], isThere }) => {
     const element = twin.elementAt(part, at);
     const before = lined?.steps.length ?? 0;
@@ -96,6 +126,9 @@ export function sizesOf(
   for (const { element } of asked) {
     element.style.gridTemplateColumns = "";
     element.style.removeProperty(SHARE);
+  }
+  for (const [home, before] of clamped) {
+    home.style.contain = before;
   }
   return sizes;
 }

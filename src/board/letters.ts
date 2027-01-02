@@ -15,6 +15,8 @@ export interface Line {
   readonly from: number;
   readonly to: number;
   readonly wide: number;
+  /** Clamped words ran out of room here and end with "…". */
+  readonly hasEllipsis?: boolean | undefined;
 }
 export interface BoardRuler extends Ruler {
   /** The lines in which the words of a box stand, once it's laid out. */
@@ -45,13 +47,15 @@ export function newRuler(widths: Widths): BoardRuler {
   };
   return {
     linesOf: (part, at) => {
-      const { padX, lead, tail } = (part.list.cells[at] as Cell).look;
-      return wordsAt(part, at).linesIn((part.w[at] ?? 0) - padX * 2 - lead - tail);
+      const cell = part.list.cells[at] as Cell;
+      const { padX, lead, tail } = cell.look;
+      return wordsAt(part, at).linesIn((part.w[at] ?? 0) - padX * 2 - lead - tail, cell.clamp);
     },
     wide: (part, at) => wordsAt(part, at).wide,
     word: (part, at) => wordsAt(part, at).word,
     wideOf: widths,
-    lines: (part, at, room) => wordsAt(part, at).linesIn(room).length,
+    lines: (part, at, room) =>
+      wordsAt(part, at).linesIn(room, (part.list.cells[at] as Cell).clamp).length,
     // On a board nobody gives a list its rows, except the example options of an open choice, and nothing has a scroll bar.
     rows: (part, at) => rowsOf(part, at),
     bar: () => 0,
@@ -95,7 +99,8 @@ export const linesOf = (
   says: string,
   wideOf: (text: string) => number,
   room: number,
-): readonly Line[] => new Words(says, wideOf).linesIn(room);
+  clamp?: number,
+): readonly Line[] => new Words(says, wideOf).linesIn(room, clamp);
 /** Whoever types makes a new text with every letter. */
 const MOST = 5000;
 
@@ -129,7 +134,9 @@ class Words {
   /** The words themselves can ask for a new line. For each of those, its pieces. */
   private readonly rows: readonly (readonly Piece[])[];
   /** While somebody moves a box around, most of the others keep their room. */
-  private last: { readonly room: number; readonly lines: readonly Line[] } | undefined;
+  private last:
+    | { readonly room: number; readonly clamp: number | undefined; readonly lines: readonly Line[] }
+    | undefined;
 
   constructor(says: string, wideOf: (text: string) => number) {
     this.says = says;
@@ -159,11 +166,64 @@ class Words {
   get word(): number {
     return Math.max(...this.rows.flatMap((pieces) => pieces.map(({ wide }) => wide)));
   }
-  linesIn(room: number): readonly Line[] {
-    if (this.last?.room !== room) {
-      this.last = { room, lines: this.rows.flatMap((pieces) => this.fill(pieces, room)) };
+  linesIn(room: number, clamp?: number): readonly Line[] {
+    if (this.last?.room !== room || this.last.clamp !== clamp) {
+      this.last = { room, clamp, lines: this.measure(room, clamp) };
     }
     return this.last?.lines ?? [];
+  }
+  private measure(room: number, clamp?: number): readonly Line[] {
+    if (clamp === undefined) {
+      return this.rows.flatMap((pieces) => this.fill(pieces, room));
+    }
+    if (clamp === 1) {
+      const newline = this.says.indexOf("\n");
+      const end = newline < 0 ? this.says.length : newline;
+      const wide = this.wideOf(this.says.slice(0, end));
+      if (newline < 0 && wide <= room + NOTHING) {
+        return [{ from: 0, to: end, wide }];
+      }
+      return [this.ellipsize(0, end, room)];
+    }
+    const all = this.rows.flatMap((pieces) => this.fill(pieces, room));
+    if (all.length <= clamp) {
+      return all;
+    }
+    const kept = all.slice(0, clamp);
+    const last = kept[clamp - 1] as Line;
+    kept[clamp - 1] = this.ellipsize(last.from, last.to, room);
+    return kept;
+  }
+  /** Trims `[from, to)` by grapheme so `prefix + "…"` fits within `room + NOTHING`. */
+  private ellipsize(from: number, to: number, room: number): Line {
+    const ellW = this.wideOf("…");
+    const full = this.wideOf(this.says.slice(from, to));
+    if (full + ellW <= room + NOTHING) {
+      return { from, to, wide: full + ellW, hasEllipsis: true };
+    }
+    const stops = graphemeStops(this.says, from, to);
+    let low = 0;
+    let high = stops.length - 1;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      const cut = stops[mid] ?? from;
+      if (this.wideOf(this.says.slice(from, cut)) + ellW <= room + NOTHING) {
+        low = mid;
+      } else {
+        high = mid - 1;
+      }
+    }
+    if (low === 0 && stops.length > 1) {
+      const firstEnd = stops[1] ?? to;
+      return { from, to: firstEnd, wide: this.wideOf(this.says.slice(from, firstEnd)) };
+    }
+    const cut = stops[low] ?? from;
+    return {
+      from,
+      to: cut,
+      wide: this.wideOf(this.says.slice(from, cut)) + ellW,
+      hasEllipsis: true,
+    };
   }
   /** Puts as many pieces into each line as fit. */
   private fill(pieces: readonly Piece[], room: number): readonly Line[] {
@@ -203,4 +263,14 @@ class Words {
     }
     return [...lines, line];
   }
+}
+
+let segmenter: Intl.Segmenter | undefined;
+function graphemeStops(says: string, from: number, to: number): readonly number[] {
+  segmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const stops = [from];
+  for (const { index, segment } of segmenter.segment(says.slice(from, to))) {
+    stops.push(from + index + segment.length);
+  }
+  return stops;
 }

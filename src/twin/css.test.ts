@@ -457,3 +457,49 @@ it("keeps lifted many overlays positioned on row.wraps boxes and scales ahead-of
   );
   expect(ahead).not.toContain(`.b${headingId},.b${headingId}`);
 });
+
+it("emits line-clamp rules on .in, row shrinking with min-width:0, and print-hidden .qd-tip", () => {
+  const tree = drawing({
+    Home: screen({
+      Bar: row({
+        Menu: button.row({
+          Label: text("Chats and more").lines(1),
+          Icon: text("⌄"),
+        }),
+        Title: title("Weekend trip to the lighthouse").lines(1),
+        Side: button("Settings"),
+      }),
+      Notes: text("Milk, eggs, bread, coffee").linesUpTo(3),
+      Split: row({
+        Left: button("First shared button").rest.lines(1),
+        Right: button("Second shared button").rest.linesUpTo(2),
+      }),
+    }),
+  });
+  const one = prepare(tree, "Home", bones);
+  const sheet = sizes(one);
+  const idOf = (name: string): number =>
+    one.cells.find(({ box: { name: own } }) => own === name)?.id ?? -1;
+
+  // Non-shared clamped box puts display:flex + align-items:center + padding on outer and line-clamp on .in.
+  expect(ruleFor(one, "Title")).toContain("flex:0 1 auto;min-width:0;");
+  expect(ruleFor(one, "Title")).toContain("display:flex;align-items:center;");
+  expect(sheet).toContain(
+    `.b${idOf("Title")}>.in{flex:1 1 auto;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;white-space:pre;text-overflow:ellipsis}`,
+  );
+  expect(sheet).toContain(
+    `.b${idOf("Notes")}>.in{flex:1 1 auto;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}`,
+  );
+  // Container holding clamped text shrinks; unclamped icon and sibling keep width:max-content.
+  expect(ruleFor(one, "Menu")).toContain("flex:0 1 auto;min-width:0");
+  expect(ruleFor(one, "Icon")).toContain("flex:none;width:max-content");
+  expect(ruleFor(one, "Side")).toContain("flex:none;width:max-content");
+  // Shared clamped boxes keep padding off the outer box and use margin on .in so vertical overflow never leaks.
+  expect(ruleFor(one, "Left")).not.toContain("padding");
+  expect(sheet).toMatch(new RegExp(`\\.b${idOf("Left")}>\\.in\\{flex:1 1 0%;min-width:0;margin:`));
+  // Tooltip base rule and print suppression are present; hands(one) keeps color-only invariant.
+  expect(sheet).toContain(".qd-tip{position:absolute;z-index:4;");
+  expect(sheet).toContain(".qd-tip{display:none!important}");
+  expect(hands(one)).toContain(".qd-tip{background:");
+  expect(properties(hands(one) + colors(one)).filter((name) => !COLORS.test(name))).toEqual([]);
+});

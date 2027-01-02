@@ -20,8 +20,8 @@ export type Want =
   | { readonly do: "fill" }
   /** How the boxes in it follow each other. */
   | { readonly do: "order"; readonly to: Order }
-  /** So many lines for whoever writes into a field. */
-  | { readonly do: "lines"; readonly to: Lines }
+  /** So many lines for a field, or at most so many for a title, text, button, or link. `undefined` removes the cap. */
+  | { readonly do: "lines"; readonly to: Lines | undefined }
   | WantForField
   /** The other way round than it is. */
   | { readonly do: "flag"; readonly flag: Flag }

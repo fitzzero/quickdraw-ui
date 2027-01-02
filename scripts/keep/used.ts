@@ -467,4 +467,14 @@ export const USED: readonly Drawn[] = [
       ),
     ],
   },
+  {
+    // A title, a text, a button or a link stays in at most so many lines, and ends in "…".
+    ...{ since: "12", id: "a13", by: ada },
+    changes: [
+      { do: "set", box: "Home.Top.Title", facts: { lines: 1 } },
+      { do: "set", box: "Home.Menu.Dish.Name", facts: { lines: { upTo: 3 } } },
+      { do: "set", box: "Home.Menu.Dish.Vote", facts: { lines: 1 } },
+      { do: "set", box: "Home.Menu.More", facts: { lines: { upTo: 2 } } },
+    ],
+  },
 ];

@@ -36,10 +36,17 @@ interface Room {
   readonly zoom: number;
   readonly left: number;
   readonly top: number;
+  readonly wide: number;
   readonly high: number;
   /** How high each line is, whatever stands in it. */
   readonly line: number;
   readonly isRtl: boolean;
+}
+
+export interface ClampMeasure {
+  readonly lines: number;
+  readonly ellipsis: (element: HTMLElement) => number;
+  readonly stops: (words: string, from: number, to: number) => readonly number[];
 }
 
 /** Reads the lines in an element, text by text. All of them stand on the same height, whichever letters they have. */
@@ -48,10 +55,59 @@ export function read(
   home: HTMLElement,
   zoom: number,
   readOne: typeof readText,
+  clamp?: ClampMeasure,
 ): Lines {
   const room = roomIn(home, zoom);
   const nodes = textsIn(home);
   const words = nodes.map(({ data }) => data).join("");
+  const collected = collectRows(nodes, words, home, zoom, room, readOne);
+  const kept = clamp === undefined ? collected.rows : collected.rows.slice(0, clamp.lines);
+  const lastRow = kept.at(-1);
+  const isClipped = isRowClipped(home, collected.rows, lastRow, room, clamp);
+  const isBroken = collected.isBroken || isClipped;
+  addPatches(kept, home, nodes, room);
+  const isMixed = RIGHT_TO_LEFT.test(words);
+  const strips = kept.map(({ all }) => stripsOf(all, isMixed ? room : undefined));
+  const ellipsis =
+    isClipped && lastRow && clamp
+      ? trimLastRow(lastRow, strips, kept.length - 1, home, room, clamp)
+      : undefined;
+  let joins = isMixed ? undefined : NOWHERE;
+  const { isRtl } = room;
+  return {
+    ...{ words, isBroken, ...(isClipped && { isClipped }), isRtl },
+    lines: kept.map(({ middle, left, right }, k) => ({
+      ...{ from: 0, to: 0, x: left, wide: right - left, middle },
+      ...(ellipsis && k === kept.length - 1 && { hasEllipsis: true }),
+    })),
+    put: (pictures, how, spot, shapes) => {
+      const { look, ink, lit } = how;
+      const { stretches, kit } = marks;
+      const isLit = (nth: number): boolean => lit?.contains(nodes[nth] ?? null) === true;
+      const lettersOf = ({ nth }: Pick<Strip, "nth">): readonly [Letters, Color] =>
+        kit.lettersOf(look, stretches[nth] as Stretch, ink, isLit(nth));
+      joins ??= joinsIn(words, strips.flat(), (strip, some) => {
+        const [[letters], said] = [lettersOf(strip), sayIt(words, strip, isRtl, some)];
+        return Math.abs(pictures.wideOf(said.words, letters, said.isRtl) - strip.wide);
+      });
+      paintRows(
+        { marks, nodes, words, kept, strips, joins, isRtl, ellipsis, isLit, lettersOf },
+        pictures,
+        how,
+        spot,
+        shapes,
+      );
+    },
+  };
+}
+function collectRows(
+  nodes: readonly Text[],
+  words: string,
+  home: HTMLElement,
+  zoom: number,
+  room: Room,
+  readOne: typeof readText,
+): { readonly rows: Row[]; readonly isBroken: boolean } {
   const rows: Row[] = [];
   let [before, isBroken] = [0, false];
   for (const [nth, node] of nodes.entries()) {
@@ -64,65 +120,247 @@ export function read(
         widen(last, x, wide);
         last.all.push({ nth, node, before, line });
       } else {
-        // It ends between two stretches. That's as well because there was no more room, unless the words say so.
         isBroken ||= k === 0 && before > 0 && words[before - 1] !== "\n";
-        const all = [{ nth, node, before, line }];
-        rows.push({ middle, left: x, right: x + wide, all, patches: [] });
+        rows.push({
+          middle,
+          left: x,
+          right: x + wide,
+          all: [{ nth, node, before, line }],
+          patches: [],
+        });
       }
     }
     before += node.length;
   }
-  addPatches(rows, home, nodes, room);
-  const isMixed = RIGHT_TO_LEFT.test(words);
+  return { rows, isBroken };
+}
+const isRowClipped = (
+  home: HTMLElement,
+  rows: readonly Row[],
+  lastRow: Row | undefined,
+  room: Room,
+  clamp?: ClampMeasure,
+): boolean =>
+  clamp !== undefined &&
+  (rows.length > clamp.lines ||
+    home.scrollWidth > home.clientWidth + 0.5 ||
+    (lastRow !== undefined && lastRow.right - lastRow.left > room.wide + 0.25));
+
+interface Painted {
+  readonly marks: OwnWords;
+  readonly nodes: readonly Text[];
+  readonly words: string;
+  readonly kept: readonly Row[];
+  readonly strips: readonly (readonly Strip[])[];
+  readonly joins: Joins;
+  readonly isRtl: boolean;
+  readonly ellipsis: { readonly x: number } | undefined;
+  readonly isLit: (nth: number) => boolean;
+  readonly lettersOf: (strip: Pick<Strip, "nth">) => readonly [Letters, Color];
+}
+function paintRows(
+  {
+    marks: { stretches, kit },
+    words,
+    kept,
+    strips,
+    joins,
+    isRtl,
+    ellipsis,
+    isLit,
+    lettersOf,
+  }: Painted,
+  pictures: Pictures,
+  { look, ink }: Parameters<NonNullable<Lines["put"]>>[1],
+  { x, y, place, room: boxRoom }: Parameters<NonNullable<Lines["put"]>>[2],
+  shapes: Parameters<NonNullable<Lines["put"]>>[3],
+): void {
   const hasLetters = ({ from, to }: Strip): boolean => words.slice(from, to).trim() !== "";
-  const strips = rows.map(({ all }) => stripsOf(all, isMixed ? room : undefined));
-  let joins = isMixed ? undefined : NOWHERE;
-  const { isRtl } = room;
-  return {
-    ...{ words, isBroken, isRtl },
-    lines: rows.map(({ middle, left, right }) => ({
-      ...{ from: 0, to: 0, x: left, wide: right - left, middle },
-    })),
-    put: (pictures, { look, ink, lit }, { x, y, place }, shapes) => {
-      const { stretches, kit } = marks;
-      const isLit = (nth: number): boolean => lit?.contains(nodes[nth] ?? null) === true;
-      const lettersOf = ({ nth }: Pick<Strip, "nth">): readonly [Letters, Color] =>
-        kit.lettersOf(look, stretches[nth] as Stretch, ink, isLit(nth));
-      joins ??= joinsIn(words, strips.flat(), (strip, some) => {
-        const [[letters], said] = [lettersOf(strip), sayIt(words, strip, isRtl, some)];
-        return Math.abs(pictures.wideOf(said.words, letters, said.isRtl) - strip.wide);
-      });
-      for (const [k, { patches }] of rows.entries()) {
-        const top = y + k * look.words.line;
-        for (const { nth, tag, ...rect } of patches) {
-          const { fill, round } = kit.patchOf(
-            look,
-            stretches[nth] as Stretch,
-            tag,
-            ink,
-            isLit(nth),
-          );
-          if (fill % 256 > 0) {
-            shapes.box({ ...rect, x: x + rect.x, y: top + rect.y }, { place, fill, round });
-          }
-        }
-        // The line below a link lies below its letters, and goes on below a space.
-        for (const { nth, x: left, wide } of strips[k] ?? []) {
-          const under = kit.underOf(look, stretches[nth] as Stretch, ink, isLit(nth));
-          if (under) {
-            const [down, high] = belowIn(pictures, look.words, under);
-            shapes.box({ x: x + left, y: top + down, wide, high }, { place, fill: under.ink });
-          }
-        }
-        // Each strip is a picture of its own, in its own letters.
-        for (const strip of (strips[k] ?? []).filter(hasLetters)) {
-          const [letters, own] = lettersOf(strip);
-          const line = { ...sayIt(words, strip, isRtl, joins), letters, ink: own, on: look.words };
-          pictures.put(line, { x: x + strip.x, y: top, place }, shapes);
-        }
+  for (const [k, { patches }] of kept.entries()) {
+    const top = y + k * look.words.line;
+    for (const { nth, tag, ...rect } of patches) {
+      const { fill, round } = kit.patchOf(look, stretches[nth] as Stretch, tag, ink, isLit(nth));
+      if (fill % 256 > 0)
+        shapes.box({ ...rect, x: x + rect.x, y: top + rect.y }, { place, fill, round });
+    }
+    for (const { nth, x: left, wide } of strips[k] ?? []) {
+      const under = kit.underOf(look, stretches[nth] as Stretch, ink, isLit(nth));
+      if (under) {
+        const [down, high] = belowIn(pictures, look.words, under);
+        shapes.box({ x: x + left, y: top + down, wide, high }, { place, fill: under.ink });
       }
-    },
-  };
+    }
+    for (const strip of (strips[k] ?? []).filter(hasLetters)) {
+      const [letters, own] = lettersOf(strip);
+      const line = { ...sayIt(words, strip, isRtl, joins), letters, ink: own, on: look.words };
+      const stripRoom = boxRoom === undefined ? undefined : Math.max(0, boxRoom - strip.x);
+      pictures.put(line, { x: x + strip.x, y: top, place, room: stripRoom }, shapes);
+    }
+    if (ellipsis && k === kept.length - 1) {
+      const ellRoom = boxRoom === undefined ? undefined : Math.max(0, boxRoom - ellipsis.x);
+      pictures.put(
+        { words: "…", letters: look.words, ink, isRtl },
+        { x: x + ellipsis.x, y: top, place, room: ellRoom },
+        shapes,
+      );
+    }
+  }
+}
+type Span = { readonly left: number; readonly right: number };
+const edgeOf = (span: Span, room: Room): number =>
+  room.isRtl ? room.wide - span.left : span.right;
+
+function extendSpaces(own: Own, middle: number, room: Room): number {
+  const { node, line } = own;
+  let end = line.to;
+  while (
+    end < node.length &&
+    node.data[end] === " " &&
+    spanOnLine(node, end, end + 1, middle, room)
+  ) {
+    end++;
+  }
+  return end;
+}
+function cutStopIn(
+  node: Text,
+  from: number,
+  stops: readonly number[],
+  middle: number,
+  room: Room,
+  limit: number,
+  isTruncated: boolean,
+): number {
+  let [low, high] = [0, stops.length - 1];
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    const fits = isTruncated
+      ? spanOnLine(node, stops[mid - 1] ?? from, stops[mid] ?? from, middle, room) !== undefined
+      : (() => {
+          const part = spanOnLine(node, from, stops[mid] ?? from, middle, room);
+          return (part ? edgeOf(part, room) : 0) <= limit;
+        })();
+    if (fits) low = mid;
+    else high = mid - 1;
+  }
+  return low;
+}
+function trimPatches(patches: Patch[], maxWide: number): void {
+  for (let i = patches.length - 1; i >= 0; i--) {
+    const p = patches[i] as Patch;
+    const x = Math.max(0, p.x);
+    const right = Math.min(maxWide, p.x + p.wide);
+    if (right <= x + 0.1) patches.splice(i, 1);
+    else patches[i] = { ...p, x, wide: right - x };
+  }
+}
+function patchEdgeOf(patches: readonly Patch[], nth: number, room: Room): number | undefined {
+  let far: number | undefined;
+  for (const p of patches) {
+    if (p.nth === nth) {
+      const edge = room.isRtl ? room.wide - p.x : p.x + p.wide;
+      far = far === undefined ? edge : Math.max(far, edge);
+    }
+  }
+  return far;
+}
+function trimOwn(
+  own: Own,
+  middle: number,
+  room: Room,
+  ellW: number,
+  clamp: ClampMeasure,
+  isEmpty: boolean,
+  patchFar: number | undefined,
+): readonly [fit: boolean, to: number, span: Span | undefined, hasEllipsis: boolean] {
+  const { node, line } = own;
+  const end = extendSpaces(own, middle, room);
+  const span = spanOnLine(node, line.from, end, middle, room);
+  if (!span) {
+    // Hidden behind WebKit's ellipsis: stop before this stretch rather than scanning past it.
+    return end > line.from ? [false, line.from, undefined, true] : [true, end, undefined, true];
+  }
+  const stops = clamp.stops(node.data, line.from, end);
+  const isTruncated =
+    stops.length > 1 && !spanOnLine(node, stops[stops.length - 2] ?? line.from, end, middle, room);
+  const limit = room.wide - ellW + 0.01;
+  const fullEdge = Math.max(edgeOf(span, room), patchFar ?? 0);
+  if (!isTruncated && fullEdge <= limit) return [true, end, span, true];
+  const low = cutStopIn(node, line.from, stops, middle, room, limit, isTruncated);
+  const fellBack = low === 0 && isEmpty && stops.length > 1;
+  const cutTo = fellBack ? (stops[1] ?? end) : (stops[low] ?? line.from);
+  const part = cutTo > line.from ? spanOnLine(node, line.from, cutTo, middle, room) : undefined;
+  return [false, cutTo, part, isTruncated || !fellBack];
+}
+/** On WebKit, partial ranges round edges to whole CSS pixels; keep full-node `line` edges when they agree. */
+const exactSpan = (span: Span, line: Line, isRtl: boolean): readonly [x: number, right: number] => [
+  !isRtl && Math.abs(span.left - line.x) < 1 ? line.x : span.left,
+  isRtl && Math.abs(span.right - (line.x + line.wide)) < 1 ? line.x + line.wide : span.right,
+];
+function trimLastRow(
+  row: Row,
+  strips: (readonly Strip[])[],
+  idx: number,
+  home: HTMLElement,
+  room: Room,
+  clamp: ClampMeasure,
+): { readonly x: number } | undefined {
+  const { wide: maxWide, isRtl } = room;
+  const ellW = clamp.ellipsis(home);
+  const kept: Strip[] = [];
+  let [cutEdge, hasEllipsis] = [isRtl ? maxWide : 0, true];
+  for (const own of row.all) {
+    const patchFar = patchEdgeOf(row.patches, own.nth, room);
+    const [fit, to, span, ell] = trimOwn(
+      own,
+      row.middle,
+      room,
+      ellW,
+      clamp,
+      kept.length === 0,
+      patchFar,
+    );
+    if (span) {
+      const { nth, before, line } = own;
+      const [x, right] = exactSpan(span, line, isRtl);
+      kept.push({ ...line, from: before + line.from, to: before + to, x, wide: right - x, nth });
+      const end =
+        fit && patchFar !== undefined ? (isRtl ? maxWide - patchFar : patchFar) : undefined;
+      cutEdge = isRtl ? Math.min(cutEdge, x, end ?? x) : Math.max(cutEdge, right, end ?? right);
+    }
+    if (!fit) {
+      hasEllipsis = ell;
+      break;
+    }
+  }
+  strips[idx] = kept;
+  trimPatches(row.patches, maxWide);
+  const ellX = isRtl ? Math.max(0, cutEdge - ellW) : cutEdge;
+  const ends = [...kept.map((s) => s.x), ...(hasEllipsis ? [ellX] : [])];
+  const fars = [...kept.map((s) => s.x + s.wide), ...(hasEllipsis ? [ellX + ellW] : [])];
+  [row.left, row.right] = [Math.min(...ends, cutEdge), Math.max(...fars, cutEdge)];
+  return hasEllipsis ? { x: ellX } : undefined;
+}
+function spanOnLine(
+  node: Text,
+  from: number,
+  to: number,
+  middle: number,
+  { zoom, left, line }: Room,
+): { readonly left: number; readonly right: number } | undefined {
+  if (to <= from) {
+    return undefined;
+  }
+  const slack = Math.max(3, line / 2);
+  let low = Number.POSITIVE_INFINITY;
+  let high = Number.NEGATIVE_INFINITY;
+  for (const rect of rectsOf(node, from, to)) {
+    if (rect.width > 0 && Math.abs(middleOf(rect) / zoom - middle) < slack) {
+      low = Math.min(low, rect.left / zoom - left);
+      high = Math.max(high, rect.right / zoom - left);
+    }
+  }
+  return Number.isFinite(low) ? { left: low, right: high } : undefined;
 }
 /** How far down in its line of the text the one below a link begins, and how thick it is: as many whole pixels of the screen everywhere. */
 function belowIn(
@@ -135,14 +373,20 @@ function belowIn(
   return [(pictures.baseOf(letters) + down) / scale, Math.max(1, high) / scale];
 }
 function roomIn(home: HTMLElement, zoom: number): Room {
-  const { direction, paddingLeft, paddingTop, paddingBottom, lineHeight } = getComputedStyle(home);
-  const [padX, above, below, line] = [paddingLeft, paddingTop, paddingBottom, lineHeight].map(
-    Number.parseFloat,
-  ) as [number, number, number, number];
-  const { left, top, height } = home.getBoundingClientRect();
+  const { direction, paddingLeft, paddingRight, paddingTop, paddingBottom, lineHeight } =
+    getComputedStyle(home);
+  const [padL, padR, above, below, line] = [
+    paddingLeft,
+    paddingRight,
+    paddingTop,
+    paddingBottom,
+    lineHeight,
+  ].map(Number.parseFloat) as [number, number, number, number, number];
+  const { left, top, width, height } = home.getBoundingClientRect();
   return {
     ...{ zoom, line, isRtl: direction === "rtl" },
-    ...{ left: left / zoom + padX, top: top / zoom + above, high: height / zoom - above - below },
+    ...{ left: left / zoom + padL, top: top / zoom + above },
+    ...{ wide: Math.max(0, width / zoom - padL - padR), high: height / zoom - above - below },
   };
 }
 const isIn = ({ middle }: Row, other: number, { line }: Room): boolean =>

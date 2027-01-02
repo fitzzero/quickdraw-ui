@@ -107,8 +107,7 @@ export class Hands {
   private soon = 0;
 
   constructor(root: HTMLElement, stage: Stage, signal: AbortSignal) {
-    this.root = root;
-    this.stage = stage;
+    [this.root, this.stage] = [root, stage];
     this.own = new Own(root, stage, signal);
     this.turning = new Turning(signal);
     this.tops = new Tops(root, stage, signal);
@@ -122,13 +121,16 @@ export class Hands {
     };
     const use = (element: Element, tell: (given: Given) => void): void => {
       this.typing.finish();
-      // Whatever opens now has been opened from here, and a menu in a list stands at this row.
       this.tops.pressed = element;
       this.use(element, tell);
     };
     this.giving = new Giving(root, { rest, use }, signal);
     const choose: typeof use = (range, tell) => this.choose(range, tell);
     this.sliders = stage.twin.fields.sliders?.begin(root, stage, choose, signal);
+    this.listen(root, stage, signal);
+    this.look();
+  }
+  private listen(root: HTMLElement, stage: Stage, signal: AbortSignal): void {
     const on = <K extends keyof HTMLElementEventMap>(
       name: K,
       then: (event: HTMLElementEventMap[K]) => void,
@@ -139,56 +141,43 @@ export class Hands {
     on("compositionend", ({ target }) => stage.twin.fields.choices?.input(target, this.choiceHost));
     on("keydown", (event) => this.key(event));
     on("pointerdown", (event) => this.onPointerDown(event));
-    for (const name of ["pointerdown", "mousedown"] as const) {
-      on(name, (event) => this.keepField(event));
-    }
-    for (const name of ["pointerup", "pointercancel"] as const) {
-      addEventListener(name, () => stage.twin.fields.choices?.pointerUp(), { signal });
-    }
-    // A finger is on nothing before it presses.
-    on("pointerover", (event) => {
-      this.move(event);
-      this.over(this.mouse ? event.target : null);
-    });
-    on("pointermove", (event) => {
-      this.move(event);
-      stage.twin.fields.choices?.pointerMove(event, this.choiceHost);
-    });
-    on("pointerleave", () => {
-      this.mouse = null;
-      this.over(null);
-      this.point();
-    });
-    this.look();
-    on("animationstart", ({ target, animationName }) => {
-      if (isField(target) && stage.twin.fields.hears(animationName, target)) {
-        this.about(target, (spot) => stage.change(spot));
-      }
-    });
-    // Safari says nothing of `focusin` when a key leads to a day.
-    root.addEventListener("focus", ({ target }) => this.focus(target, true), {
-      signal,
-      capture: true,
-    });
-    on("focusout", (event) => this.focus(event.target, false, event.relatedTarget));
+    on("mousedown", (event) => this.keepField(event));
     for (const name of ["pointerup", "pointercancel"] as const) {
       window.addEventListener(
         name,
         (event) => {
+          stage.twin.fields.choices?.pointerUp();
           this.letGo(event);
           if (event.pointerType === "touch") this.point();
         },
         { signal },
       );
     }
-    // When nothing has the focus, a key goes to the whole document.
-    document.addEventListener(
-      "keydown",
-      (event) => event.target === document.body && this.key(event),
-      { signal },
-    );
+    on("pointerover", (event) => {
+      this.move(event);
+      this.over(this.mouse ? event.target : null);
+      if (this.mouse) this.tops.tip.over(event.target);
+    });
+    on("pointermove", (e) => {
+      this.move(e);
+      stage.twin.fields.choices?.pointerMove(e, this.choiceHost);
+    });
+    on("pointerleave", () => {
+      this.mouse = null;
+      this.over(null);
+      this.tops.tip.hide();
+      this.point();
+    });
+    on("animationstart", ({ target, animationName }) => {
+      if (isField(target) && stage.twin.fields.hears(animationName, target))
+        this.about(target, (spot) => stage.change(spot));
+    });
+    const onFocus = ({ target }: FocusEvent): void => this.focus(target, true);
+    root.addEventListener("focus", onFocus, { signal, capture: true });
+    on("focusout", (e) => this.focus(e.target, false, e.relatedTarget));
+    const onDocKey = (e: KeyboardEvent): void => void (e.target === document.body && this.key(e));
+    document.addEventListener("keydown", onDocKey, { signal });
   }
-  /** Only a mouse is somewhere before it presses, or a pen. */
   private onInput(target: EventTarget | null): void {
     if (!this.stage.twin.fields.choices?.input(target, this.choiceHost)) {
       this.hear(target);
@@ -197,9 +186,11 @@ export class Hands {
     }
   }
   private onPointerDown(event: PointerEvent): void {
+    this.tops.tip.hide();
     this.stage.twin.fields.choices?.pointerDown(event.target, this.choiceHost);
     this.touch(event);
     this.point(event);
+    this.keepField(event);
   }
   private move(event: PointerEvent): void {
     const { clientX, clientY, pointerType, buttons } = event;
@@ -252,6 +243,7 @@ export class Hands {
     const isWaiting = this.stage.twin.settle(this.own.isNow);
     this.own.settle();
     this.onward.settle();
+    this.tops.tip.sync();
     return isWaiting;
   }
   private about(element: Element, then: (spot: Spot) => void): void {
@@ -601,7 +593,8 @@ export class Hands {
     if (isIn && target instanceof HTMLElement) {
       this.tops.pressed = undefined;
       stopAt(target);
-    }
+      if (!this.isDown) this.tops.tip.focus(target);
+    } else if (!isIn) this.tops.tip.blur(target);
     this.stage.twin.fields.choices?.focus(target, isIn, related, this.choiceHost);
     this.typing.focus(target, isIn);
   }

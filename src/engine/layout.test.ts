@@ -12,6 +12,7 @@ import {
   row,
   screen,
   service,
+  table,
   text,
   title,
   toggle,
@@ -595,4 +596,79 @@ it("flattens non-rest many tags beside sibling buttons with no gap when empty, a
   expect([mounted[0]?.left, mounted[0]?.top, mounted[0]?.w[0]]).toEqual([0, 0, 180]);
   expect([mounted[1]?.left, mounted[1]?.top, mounted[1]?.w[0]]).toEqual([190, 0, 180]);
   expect([mounted[2]?.left, mounted[2]?.top, mounted[2]?.w[0]]).toEqual([0, 90, 180]);
+});
+
+it("shrinks clamped boxes and containers in rows, keeps intrinsic height, and lets clamped low table columns narrow", () => {
+  // Clamped boxes keep intrinsic height (1 line for "Hi" with up to 3 lines) and cap at clamp lines.
+  const clamped = lay({
+    Bar: row({
+      Menu: button.row({
+        Label: text("Chats and more chats").lines(1),
+        Icon: text("⌄"),
+      }),
+      Title: title("Weekend trip to the lighthouse").lines(1),
+      Side: button("Settings"),
+    }),
+    Short: text("Hi").linesUpTo(3),
+    Long: text("word ".repeat(30)).linesUpTo(3),
+    Pair: row({
+      A: text("a".repeat(30)).lines(1),
+      B: text("b".repeat(15)).lines(1),
+      Fixed: button("Go"),
+    }),
+    Field: field("Notes").lines(3),
+  });
+  expect(clamped.find("Label").clamp).toBe(1);
+  expect(clamped.find("Menu").holdsClamp).toBe(true);
+  expect(clamped.find("Menu").gives).toBe(true);
+  expect(clamped.find("Icon").gives).toBe(false);
+  expect(clamped.find("Side").gives).toBe(false);
+  expect(clamped.find("Field").clamp).toBeUndefined();
+  expect(clamped.find("Field").rolls).toBeDefined();
+
+  // "Settings" (8 chars * 8 = 64px) and "⌄" (8px) keep their full natural width while Menu and Title shrink.
+  expect(clamped.place("Side")[2]).toBe(64);
+  expect(clamped.place("Icon")[2]).toBe(8);
+  expect(clamped.place("Title")[2]).toBeLessThan(30 * 8);
+  // Short "Hi" with up to 3 lines is 1 line high (20px), not 60px.
+  expect(clamped.place("Short")[3]).toBe(20);
+  // Multiple clamped siblings share the deficit proportionally to their bases while Fixed stays 16px.
+  const narrow = layPage(
+    drawing({
+      Home: screen({
+        Pair: row({
+          A: text("a".repeat(30)).lines(1),
+          B: text("b".repeat(15)).lines(1),
+          Fixed: button("Go"),
+        }),
+      }),
+    }),
+    "Home",
+    { wide: 196, high: 200 },
+    { skin: BARE },
+  );
+  // Room 196 - Fixed(16) = 180 shared between 240 and 120 => 120 and 60!
+  expect(narrow.place("Fixed")[2]).toBe(16);
+  expect(narrow.place("A")[2]).toBeCloseTo(120, 1);
+  expect(narrow.place("B")[2]).toBeCloseTo(60, 1);
+
+  // In a low table row (high 30 < 2 * 20), a 1-line clamped column narrows while an unclamped column keeps natural width.
+  const tab = layPage(
+    drawing({
+      Home: screen({
+        Grid: table({
+          Row: row.high(30)({
+            Name: text("Weekend trip to the lighthouse").lines(1),
+            When: text("Jan 2"),
+          }),
+        }),
+      }),
+    }),
+    "Home",
+    { wide: 140, high: 200 },
+    { skin: BARE },
+  );
+  // When stays 40px (5 * 8), Name narrows to 100px (140 - 40) instead of forcing horizontal scroll at 240px.
+  expect(tab.place("When")[2]).toBe(40);
+  expect(tab.place("Name")[2]).toBe(100);
 });
