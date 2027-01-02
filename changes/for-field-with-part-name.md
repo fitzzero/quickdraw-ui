@@ -1,0 +1,1 @@
+- **A text `for` a repeated field finds the box on its own page even when the field's part has the same name.** When a page showed a field part under the part's own name (`Mail: same as Mail`), `for Mail` on that page pointed to the part on the board instead of the field on the page, so its label and mistake text missed the field.

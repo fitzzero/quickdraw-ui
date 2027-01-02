@@ -7,6 +7,7 @@ import type { State } from "../demo/join/screen";
 import { openTrees, place } from "./aloud";
 import { costs, countIn, NOTHING, PICTURE, rests } from "./counts";
 import { colorsAt, photoOf } from "./pictures";
+import { runApp } from "./run-app";
 import { focus, PATIENT, quiet } from "./waits";
 
 type Hatch = Window & { readonly set: Setter<State> };
@@ -67,6 +68,33 @@ for (const asked of ["", "?plain"]) {
       "At least 8 letters or signs. That's 8 too few.",
     );
     expect(said.filter((one) => one.includes("Join"))).toEqual([]);
+  });
+}
+
+for (const isPlain of [false, true]) {
+  const who = isPlain ? "the browser draws" : "the engine draws";
+  test(`for Mail finds the page's repeated field when the part has the same name: ${who}`, async ({
+    page,
+  }) => {
+    const said: string[] = [];
+    page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
+    page.on("console", (message) => said.push(message.text()));
+    await runApp(page, "fields-same-app.ts", [390, 420], isPlain);
+    const [reply, work] = [textbox(page, "Reply address"), textbox(page, "Work address")];
+    await expect(reply).toBeVisible();
+    await expect(reply).toHaveAccessibleDescription("");
+    await expect(work).toBeVisible();
+    await expect(work).toHaveAccessibleDescription("Used for alerts.");
+    await page.getByText("Work address", { exact: true }).click();
+    await expect(work).toBeFocused();
+    await expect(reply).not.toBeFocused();
+    await page.evaluate(() =>
+      (window as unknown as { app: { show: (mailWrong: boolean) => void } }).app.show(true),
+    );
+    await expect
+      .poll(() => wrongNow(page))
+      .toEqual(["Work address: Used for alerts. No post gets there."]);
+    expect(said).toEqual([]);
   });
 }
 

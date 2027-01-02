@@ -85,6 +85,17 @@ Mail: field, takes email
   ).toEqual([false, true]);
 });
 
+it("has that look when the repeated field has the same name as its part", () => {
+  const tree = read(`Join: screen
+  Mail label: text "E-mail", for Mail
+  Mail: same as Mail
+  Mail mistake: text "No post gets there", for Mail, only in wrong
+Mail: field, takes email
+`);
+  expect(looksIn(tree, "Join")).toEqual({ "": "E-mail", wrong: "E-mail, No post gets there" });
+  expect(looksIn(tree, "Mail")).toEqual({ "": "" });
+});
+
 it("has it on both pages when one of them shows a field of the other one", () => {
   const tree = read(`Home: screen
   Mail: field, takes email

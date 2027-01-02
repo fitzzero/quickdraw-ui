@@ -140,19 +140,24 @@ type Filled<B> =
 type Around<A, Before extends string = ""> = A extends `${infer N}.${infer R}`
   ? Around<R, Before extends "" ? N : `${Before}.${N}`>
   : Before;
+/** The top-level box that an address stands in, or the address itself when it stands at the top. */
+type TopOf<A extends string> = A extends `${infer T}.${string}` ? T : A;
 /** The fields with that name that are the nearest to a text: in the same box, or in one around it. */
 type Nearest<P, Home, A extends string> = Home extends ""
-  ? Fits<P, A>
+  ? A extends P
+    ? A
+    : Fits<P, A>
   : [Fits<Extract<P, `${Home & string}.${string}`>, A>] extends [never]
     ? Nearest<P, Around<Home>, A>
     : Fits<Extract<P, `${Home & string}.${string}`>, A>;
-type NoField<P, From extends string, A extends string> = A extends P
-  ? never
-  : [Fits<P, A>] extends [never]
-    ? `${From} -> ${A}: there is no such field, choice, slider or switch${Known<P>}`
-    : [Outer<Nearest<P, Around<From>, A>>] extends [never]
-      ? `${From} -> ${A}: two of them are called that`
-      : never;
+type NoField<P, From extends string, A extends string> =
+  A extends Extract<P, `${TopOf<From>}.${string}`>
+    ? never
+    : [Fits<P, A>] extends [never]
+      ? `${From} -> ${A}: there is no such field, choice, slider or switch${Known<P>}`
+      : [Outer<Nearest<P, Around<From>, A>>] extends [never]
+        ? `${From} -> ${A}: two of them are called that`
+        : never;
 /** Which ones there are. */
 type Known<P> = [P] extends [never] ? "" : `, only ${Listed<LastOf<P>>}`;
 type LastOf<A> = A extends `${string}.${infer R}` ? LastOf<R> : A;

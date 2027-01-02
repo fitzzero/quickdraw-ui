@@ -113,6 +113,34 @@ test("a mistake is a state of its field, and one looks at it with a press on its
   expect(board.errors).toEqual([]);
 });
 
+test("a repeated field with its part's name owns its label and mistake on the board", async ({
+  page,
+}) => {
+  const text = `Hoard: screen, 390 x 844
+  Reply: same as Mail
+  Mail label: text "Work address", for Mail
+  Mail: same as Mail
+  Mail mistake: text "That's no address", for Mail, only in wrong
+Mail: field "you@example.com", takes email
+`;
+  const board = await edit(page, "Hoard.Mail", text);
+  await expect(named(board, "Add a label")).toBeHidden();
+  await expect(named(board, "Add a mistake")).toBeHidden();
+  const wrong = layer(board)
+    .getByRole("group", { name: "States" })
+    .getByRole("button", { name: "wrong", exact: true });
+  await expect(wrong).toHaveAttribute("aria-pressed", "false");
+  expect(await board.isShown("Hoard.Mail mistake")).toBe(false);
+  await wrong.click();
+  await expect(wrong).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => board.isShown("Hoard.Mail mistake")).toBe(true);
+  expect((await board.where("Hoard.Mail mistake")).high).toBeGreaterThan(10);
+  await wrong.click();
+  await expect(wrong).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => board.isShown("Hoard.Mail mistake")).toBe(false);
+  expect(board.errors).toEqual([]);
+});
+
 test("a field can become a choice. That takes nothing, and has a label and a mistake as well", async ({
   page,
 }) => {
