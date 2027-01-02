@@ -71,6 +71,7 @@ function chainOf(box: Box, shorten: Shorten): Word[] {
     ...fact(field, "for"),
     ...fact(box.takes, "takes"),
     ...wayWord(box, way),
+    ...flag(box.wraps, "wraps"),
     ...flag(box.several, "several"),
     ...flag(box.rest, "rest"),
     ...flag(box.many, "many"),

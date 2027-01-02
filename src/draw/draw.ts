@@ -31,6 +31,7 @@ import type {
   SaysLink,
   SaysText,
   SaysTurned,
+  Wraps,
 } from "#draw/words";
 import { linked, type OwnLink } from "#engine/linked";
 
@@ -84,6 +85,7 @@ const WORDS = Object.create(null, {
   example: word((from) => add(from, { example: true })),
   on: word((from) => add(from, { on: true })),
   disabled: word((from) => add(from, { disabled: true })),
+  wraps: word((from) => add(from, { wraps: true })),
   several: word((from) => add(from, { several: true })),
   for: given((from, field: string) => add(from, { for: field })),
   takes: given((from, takes: NonNullable<Facts["takes"]>) => add(from, { takes })),
@@ -220,7 +222,7 @@ function withKit<T>(bring: () => void, facts: Facts, holds = false): T {
 /** A plain box that holds nothing. */
 export const box: Plain<"box"> = start({});
 /** A box that holds others, from left to right. */
-export const row: Holder<"row"> = start({ row: true }, true);
+export const row: Holder<"row"> & Wraps<"row", never, true> = start({ row: true }, true);
 /** A box that holds others, from top to bottom. */
 export const column: Holder<"column"> = start({}, true);
 /**

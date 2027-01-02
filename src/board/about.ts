@@ -32,6 +32,7 @@ export type Looks = Pick<Given, "is" | "with" | "states">;
 export type Order = "list" | "row" | "column" | "table";
 /** Something that is so or not. */
 export type Flag =
+  | "wraps"
   | "many"
   | "rest"
   | "scrolls"
@@ -184,21 +185,14 @@ function flagsOf(
     ? column.isTeller && column.canRest
     : home !== undefined && canTakeRest(home);
   return [
+    ...(canWrapRow(cell, holds) ? [flag("wraps", "Wraps")] : []),
     ...(isPage
       ? []
       : [
           { ...flag("many", "Many"), means: "One of many" },
           flag("rest", "Takes the rest", !box.rest && !hasRest),
         ]),
-    ...(holds && !isPage ? [flag("scrolls", "Scrolls")] : []),
-    ...(holds && !isPage && cell.box.scrolls
-      ? [
-          {
-            ...flag("from the end", "From the end"),
-            means: "It opens at its last entry, as a chat does",
-          },
-        ]
-      : []),
+    ...scrollFlags(cell, holds && !isPage, flag),
     ...(isPage ? [] : [flag("over", "On top")]),
     ...(!holds && cell.box.kind === "choice"
       ? [{ ...flag("several", "Several"), means: "More than one can be chosen" }]
@@ -206,6 +200,23 @@ function flagsOf(
     ...statesOf(box).map(({ state, says }) => flag(state, says)),
   ];
 }
+const canWrapRow = ({ box }: Cell, holds: boolean): boolean =>
+  Boolean(box.row && (holds || isOpenChoice(box)));
+const scrollFlags = (
+  { box }: Cell,
+  canScroll: boolean,
+  flag: (name: Flag, says: string) => Flagged,
+): readonly Flagged[] => [
+  ...(canScroll ? [flag("scrolls", "Scrolls")] : []),
+  ...(canScroll && box.scrolls
+    ? [
+        {
+          ...flag("from the end", "From the end"),
+          means: "It opens at its last entry, as a chat does",
+        },
+      ]
+    : []),
+];
 /** Whatever says nothing yet gets its words from the app anyway. */
 const exampleOf = ({ words, example }: Box): Flagged => ({
   ...{ flag: "example", says: "Only an example", means: "In the app, the real words stand here" },

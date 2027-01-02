@@ -4,6 +4,7 @@ import {
   button,
   column,
   drawing,
+  each,
   field,
   link,
   model,
@@ -18,6 +19,7 @@ import {
 import { BARE, type Fixture, layPage } from "#engine/fixture";
 import { type Part, rowsOf, take } from "#engine/given";
 import { type Known, layOut, layOutRow, type Ruler } from "#engine/layout";
+import { scrollWay } from "#engine/page";
 import { bones } from "#skin/bones";
 import type { Skin } from "#skin/skin";
 import { randomTree, randomValues } from "../../demo/same/random";
@@ -493,4 +495,104 @@ it("caps what lies on top at the window, shrinks its scrollers in equal shares, 
   // On a board there is no window, so a dialog grows with what is in it.
   const board = layPage(tree, "Home", { wide: 360, high: 560, isLeast: true }, { values });
   expect(board.place("Whole")[3]).toBe(964);
+});
+
+it("breaks a row.wraps onto top-packed lines, keeps uniform last-line card widths, and stretches 1 or 2 cards", () => {
+  const Cards = drawing({
+    Home: screen({
+      Deck: row.wraps.high(300)({
+        A: column.wide(100).rest({ X: box.high(30) }),
+        B: column.wide(100).rest({ Y: box.high(50) }),
+        C: column.wide(100).rest({ Z: box.high(30) }),
+        D: column.wide(100).rest({ W: box.high(40) }),
+      }),
+    }),
+  });
+  // Home inner = 390, Deck inner = 380 with gap 10: 3 columns fit ((380 - 20) / 3 = 120), sharing line 1's height (50 + 10 = 60).
+  const four = layPage(Cards, "Home", { wide: 400, high: 500 }, { skin: ROOMY });
+  expect(four.place("A")).toEqual([10, 10, 120, 60]);
+  expect(four.place("B")).toEqual([140, 10, 120, 60]);
+  // Line 2 packs straight under line 1 + gap (10 + 60 + 10 = 80, spare = 0), and keeps column 0's exact width (120).
+  expect(four.place("D")).toEqual([10, 80, 120, 50]);
+
+  // With only 2 cards in the same 380px room, empty tracks collapse and the 2 cards share the full line ((380 - 10) / 2 = 185).
+  const Two = drawing({
+    Home: screen({
+      Deck: row.wraps({
+        A: box.wide(100).rest.high(40),
+        B: box.wide(100).rest.high(40),
+      }),
+    }),
+  });
+  const two = layPage(Two, "Home", { wide: 400, high: 500 }, { skin: ROOMY });
+  expect(two.place("A")).toEqual([10, 10, 185, 40]);
+  expect(two.place("B")).toEqual([205, 10, 185, 40]);
+
+  // Narrower than a card's 100px width: clamps cleanly to inner width (90 - 20 = 70) without overflow.
+  const narrow = layPage(Cards, "Home", { wide: 90, high: 500 }, { skin: ROOMY });
+  expect(narrow.place("A")).toEqual([10, 10, 70, 40]);
+  expect(narrow.place("B")).toEqual([10, 60, 70, 60]);
+});
+
+it("flattens non-rest many tags beside sibling buttons with no gap when empty, and virtualizes 10,000 wrapped cards", () => {
+  const Page = drawing({
+    Home: screen({
+      Tags: row.wraps({
+        All: button("All"),
+        Tag: button.many,
+        Reset: button("Reset"),
+      }),
+      Recipes: row.wraps.rest.scrolls({
+        Recipe: column.wide(120).rest.high(80).many({ Name: text }),
+      }),
+    }),
+  });
+  const makeValues = (tags: readonly string[], count: number): object => ({
+    All: () => undefined,
+    Tag: each(
+      tags.map((id) => ({ id })),
+      ({ id }) => ({ says: id, onPress: () => undefined }),
+    ),
+    Reset: () => undefined,
+    Recipe: each(
+      Array.from({ length: count }, (_, id) => ({ id })),
+      ({ id }) => ({ Name: `Recipe ${id}` }),
+    ),
+  });
+  // Empty Tag list leaves zero phantom gap between All and Reset.
+  const empty = layPage(
+    Page,
+    "Home",
+    { wide: 400, high: 500 },
+    { skin: ROOMY, values: makeValues([], 5) },
+  );
+  const [allLeft = 0, , allWide = 0] = empty.place("All");
+  expect(empty.place("Reset")[0]).toBe(allLeft + allWide + 10);
+  expect(scrollWay(empty.find("Recipes"))).toBe(1);
+
+  // 10,000 virtualized cards in 400px wide (ROOMY inner = 400 - 10 - 10 = 380, BAR = 10 => 370; 2 cols of 180 + gap 10):
+  const long = layPage(
+    Page,
+    "Home",
+    { wide: 400, high: 500 },
+    { skin: ROOMY, values: makeValues(["Soup", "Bread and butter"], 3) },
+  );
+  const recipeCell = long.find("Recipe");
+  expect(recipeCell.pitch).toBe(90);
+  const virtualRuler: Ruler = {
+    ...long.ruler,
+    rows: (one, at) => (at === recipeCell.at ? 10_000 : long.ruler.rows(one, at)),
+  };
+  layOut(long.part, virtualRuler, { wide: 400, high: 500 });
+  // 10,000 cards across 2 columns = 5,000 lines * 90 - 10 = 449,990px list height.
+  expect(long.place("Recipe")[2]).toBe(370);
+  expect(long.place("Recipe")[3]).toBe(449_990);
+  const mounted = long.rowsAt(long.part, recipeCell.at);
+  for (const [k, rowPart] of mounted.entries()) {
+    rowPart.number = k;
+    layOutRow(rowPart, virtualRuler, long.part, recipeCell.at);
+  }
+  expect([mounted[0]?.left, mounted[0]?.top, mounted[0]?.w[0]]).toEqual([0, 0, 180]);
+  expect([mounted[1]?.left, mounted[1]?.top, mounted[1]?.w[0]]).toEqual([190, 0, 180]);
+  expect([mounted[2]?.left, mounted[2]?.top, mounted[2]?.w[0]]).toEqual([0, 90, 180]);
 });

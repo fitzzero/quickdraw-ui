@@ -168,6 +168,7 @@ What an app can import, and through which door. The door is what stands behind t
 /draw       Worded          type
 /draw       words           function
 /draw       Words           type
+/draw       Wraps           type
 /draw/choice bringChoices    function
 /draw/fill  Button          type
 /draw/fill  Choice          type

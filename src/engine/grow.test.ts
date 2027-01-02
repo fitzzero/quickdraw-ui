@@ -231,6 +231,22 @@ it("lets a page scroll that has nothing in it that does", () => {
   // One that only gets as high as what is in it can't keep any room, so nothing changes for that.
   const loose = { List: column.scrolls({ A: text("a") }) };
   expect([isScroller(loose, 1), isScroller(loose, 1.25)]).toEqual([false, false]);
+  // In a wrapping row, a down-scroller with a height of its own keeps room and lets the page scroll; one without a height doesn't.
+  const fixedInWraps = {
+    Head: title("a").high(200),
+    Panels: row.wraps({
+      Feed: column
+        .wide(200)
+        .high(200)
+        .rest.scrolls({ A: text("a") }),
+    }),
+  };
+  expect([isScroller(fixedInWraps, 1), isScroller(fixedInWraps, 2)]).toEqual([false, true]);
+  expect(lay(fixedInWraps, 2).place("Feed")[3]).toBe(320);
+  const looseInWraps = {
+    Panels: row.wraps({ Feed: column.wide(200).rest.scrolls({ A: text("a") }) }),
+  };
+  expect([isScroller(looseInWraps, 1), isScroller(looseInWraps, 2)]).toEqual([false, false]);
 });
 
 it("lets a page scroll as well when what stands above a list takes nearly all of it, and the list keeps some room", () => {

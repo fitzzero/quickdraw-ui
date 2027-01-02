@@ -34,7 +34,7 @@ import {
 import type { Faces } from "#web/faces";
 import { Fields } from "#web/fields";
 import { focusedIn, focusFirst, GONE, isMarked, moveBefore } from "#web/focus";
-import { makeRoom, setAll, setStop, setStops, sightOf } from "#web/rows";
+import { fitLists, makeRoom, nthOf, setAll, setStop, setStops, sightOf } from "#web/rows";
 import { holdIn, Sight } from "#web/still";
 import { newIn, writeWords } from "#web/words";
 
@@ -317,13 +317,7 @@ export class Twin {
     const list = this.listAt(part, cell.at) as List;
     const { children } = box;
     const from = isInHanging(part.list, cell) ? Math.max(0, list.count - children.length) : 0;
-    const found = new Map(
-      [...children].map((outside, at) => {
-        const nth = outside.getAttribute("aria-posinset") ?? outside.getAttribute("data-nth");
-        const number = Number(nth ?? from + at + 1) - 1;
-        return [number, outside];
-      }),
-    );
+    const found = new Map([...children].map((el, at) => [nthOf(el, from + at), el]));
     if (list.isLong) {
       this.run(home, list, list.come(...found.keys()), NOTHING);
     }
@@ -364,7 +358,7 @@ export class Twin {
         for (const row of known.rows) {
           this.dress(row, cell.rows);
         }
-        makeRoom(element, known, this.outsideOf);
+        makeRoom(element, cell, known, this.outsideOf, this.zoom);
       } else {
         // One skin shows the names of boxes, and another one doesn't.
         setAll(element, namesOf(part, cell));
@@ -398,11 +392,16 @@ export class Twin {
   settle(isOwn = false): boolean {
     const { came, went } = this;
     this.fields.fit();
+    this.fitLists();
     this.sight?.hold({ went, came, isOwn });
     this.sight = undefined;
     [this.moved, this.went] = [went, new Set()];
     came.clear();
     return this.reach();
+  }
+  /** Updates the column counts and row positions of long wrapped lists after their container changes width. */
+  fitLists(): void {
+    fitLists(this, this.longs, this.outsideOf);
   }
   /**
    * Makes sure that every row exists that one sees, and in each long list up to so many more around them.
@@ -410,6 +409,7 @@ export class Twin {
    */
   reach(more = 0): boolean {
     let isWaiting = false;
+    this.fitLists();
     for (const [list, home] of this.longs) {
       const box = this.elementAt(home.part, home.at);
       if (box.isConnected) {
@@ -606,12 +606,10 @@ export class Twin {
     if (focused && focusedIn(this.root) !== focused && box.contains(focused)) {
       focusFirst([focused]);
     }
-    makeRoom(box, list, this.outsideOf);
+    makeRoom(box, part.list.cells[at] as Cell, list, this.outsideOf, this.zoom);
     this.isUsedAnew = true;
-    setStop(
-      box,
-      seen.map((row) => this.elementAt(row, 0)),
-    );
+    const stops = seen.map((row) => this.elementAt(row, 0));
+    setStop(box, stops);
   }
 }
 const NOTHING: Change = { parts: new Set(), isMoved: false };

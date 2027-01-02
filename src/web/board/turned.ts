@@ -1,6 +1,6 @@
 // The boxes of a page that stand turned, for whoever looks from the side: where each of them is on the board, and how high
 // everything else is on them.
-import { type Copy, copiesOn, stepOf } from "#board/copies";
+import { type Copy, copiesOn, offsetOf } from "#board/copies";
 import { type Laid, pathOf, rectOf } from "#board/lay";
 import type { Point, Rect } from "#board/rect";
 import { heightsOn } from "#board/stands-out";
@@ -139,9 +139,9 @@ export function tiltOf(
   const { scale = 1 } = sheet.picture ?? {};
   const outer = turnedOn(sheet)[own.on];
   const { x, wide } = rectOf(part, own.at);
-  const [across] = own.copy ? stepOf(part, own.copy.at) : [0];
+  const [across] = own.copy ? offsetOf(part, own.copy.at, own.copy.nth) : [0];
   return {
-    middle: left + (x + wide / 2 + across * (own.copy?.nth ?? 0)) * scale,
+    middle: left + (x + wide / 2 + across) * scale,
     foot: footOf(all, sheet, own) * scale,
     thick: (heightsOn(sheet.glide.goal).thick[own.at] ?? 0) * scale,
     degrees: own.degrees,
@@ -189,10 +189,9 @@ export function rectAt(
 ): Rect {
   const { scale = 1 } = picture ?? {};
   const { x, y, wide, high } = rectOf(part, at);
-  const [across, down] = copy ? stepOf(part, copy.at) : [0, 0];
-  const by = copy?.nth ?? 0;
+  const [across, down] = copy ? offsetOf(part, copy.at, copy.nth) : [0, 0];
   return {
-    ...{ x: left + (x + across * by) * scale, y: top + (y + down * by) * scale },
+    ...{ x: left + (x + across) * scale, y: top + (y + down) * scale },
     ...{ wide: wide * scale, high: high * scale },
   };
 }

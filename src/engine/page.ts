@@ -56,6 +56,8 @@ export interface Cell {
   readonly carries: boolean;
   /** Another box beside it takes the rest as well, so they share. */
   readonly isShared: boolean;
+  /** Its width comes from outside, or from the drawing, and doesn't follow from what is in it. */
+  readonly isWide?: boolean;
   /** It lies over the screen and wants all of somebody's attention. So the page below it is darker, and can't be used. */
   readonly isDialog: boolean;
   /** What is in it can scroll: because the drawing says so, or because it lies on top without a scroller in it. */
@@ -372,8 +374,21 @@ function tellButtons(
 /** What an arrow does that takes something away. */
 const CLOSES = /clos|hid/;
 
+function isWideCell(cell: Cell, around: Around, parent: Cell | undefined): boolean {
+  const isRestInRow =
+    around.isInRow && !parent?.lined && cell.box.over === undefined && cell.box.rest === true;
+  return (around.isWide && fillsAcross(cell, parent)) || (cell.size[0] >= 0 && !isRestInRow);
+}
+
 /** Puts a box into the list, then what is inside of it, and last what lies over it. */
-function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?: Cell): void {
+function lineUp(
+  book: Book,
+  cells: Draft[],
+  node: Node,
+  around: Around,
+  parent?: Cell,
+  isAlone = false,
+): void {
   const at = cells.length;
   const { boxes } = tableKit();
   const cell =
@@ -381,16 +396,13 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
       ? boxes.belowOf(node, book.next(), at, around, parent)
       : cellOf(book, node, at, around, parent);
   node.at = cell.at;
-  const isWide = around.isWide && fillsAcross(cell, parent);
+  const isWide = isWideCell(cell, around, parent);
   if (parent && isList(node)) {
-    // A row counts its own boxes, so no number from out here means anything in there.
-    const inRow = { ...around, isShared: false, isKept: false, isWide, inkFrom: undefined };
-    const rows = listOf(book, node.box, node.needed, inRow, node.as);
-    const least = isHollow(cell) ? 0 : cell.look.padY * 2;
-    const list = wholeList(cell, rows, parent, { isWide: around.isWide, least });
-    cells.push(list);
-    letGrow(book.skin, list, rows.cells, [0], around.isTaking);
+    lineUpList(book, cells, node, cell, { around, parent, isWide, isAlone });
     return;
+  }
+  if (isWide) {
+    cell.isWide = true;
   }
   cells.push(cell);
   if (cell.table) {
@@ -430,14 +442,40 @@ function attachOptions(
     letGrow(book.skin, cell, cell.rows.cells, [0], isTaking);
   }
 }
+function lineUpList(
+  book: Book,
+  cells: Draft[],
+  node: Node,
+  cell: Cell,
+  {
+    around,
+    parent,
+    isWide,
+    isAlone,
+  }: {
+    readonly around: Around;
+    readonly parent: Cell;
+    readonly isWide: boolean;
+    readonly isAlone: boolean;
+  },
+): void {
+  // A row counts its own boxes, so no number from out here means anything in there.
+  const inRow = { ...around, isShared: false, isKept: false, isWide, inkFrom: undefined };
+  const rows = listOf(book, node.box, node.needed, inRow, node.as);
+  const least = isHollow(cell) ? 0 : cell.look.padY * 2;
+  const list = wholeList(cell, rows, parent, { isWide: around.isWide, least, isAlone });
+  cells.push(list);
+  letGrow(book.skin, list, rows.cells, [0], around.isTaking);
+}
 function lineUpInside(book: Book, cells: Draft[], node: Node, inner: Around, cell: Cell): void {
   // A part used again takes the rest when that part says so.
   const rests = node.inside.filter((kid) => kid.whole.rest).length;
+  const isAlone = node.inside.length === 1;
   for (const kid of node.inside) {
     const isHeld = holdsIn(book.skin, node, inner.isKept, kid);
     // A row of a table shares nothing out. Its columns do.
     const isShared = rests > 1 && kid.whole.rest === true && !cell.lined;
-    lineUp(book, cells, kid, { ...inner, isHeld, isShared }, cell);
+    lineUp(book, cells, kid, { ...inner, isHeld, isShared }, cell, isAlone);
   }
 }
 /** Tells a box what follows from all that stands in it. */
@@ -531,7 +569,7 @@ const holdsShrinking = (cell: Draft, { inside }: Node, cells: readonly Draft[]):
 export const isScroller = ({ scrolls }: Cell): boolean => scrolls;
 /** Which way that goes. What scrolls as a whole always goes down, and a table to the side. */
 export const scrollWay = ({ box, along, table }: Cell): Way =>
-  box.scrolls === undefined ? (table ? 0 : 1) : along;
+  box.scrolls === undefined ? (table ? 0 : 1) : box.wraps ? 1 : along;
 export const scrollsDown = (cell: Cell): boolean => isScroller(cell) && scrollWay(cell) === 1;
 /**
  * Whether it opens at its end. It hangs there from then on, and whatever doesn't fit lies before its beginning. A table never

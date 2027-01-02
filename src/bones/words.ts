@@ -39,7 +39,7 @@ const beside = (side: Side): readonly (readonly [says: string, means: Means])[] 
 const SIZES = ["wide", "high", "thick"] as const;
 /** These are there or not. */
 const FLAGS = [
-  ...(["row", "column", "several", "table", "rest", "many"] as const),
+  ...(["row", "wraps", "column", "several", "table", "rest", "many"] as const),
   ...(["scrolls", "on", "disabled", "placed"] as const),
 ] as const;
 /** One of them can be there in another way as well. */
@@ -98,7 +98,7 @@ export const bare = (address: string): string => address.replaceAll('"', "");
 /** These say that something isn't so. No drawing needs them, but whoever writes may say it all the same. */
 const WITHOUT = new Map<string, Said>([
   // A table puts its rows below each other as well, but a column is none.
-  ["column", { row: undefined, table: undefined }],
+  ["column", { row: undefined, wraps: undefined, table: undefined }],
   ["off", { on: undefined }],
   ["enabled", { disabled: undefined }],
   ["as usual", { as: undefined }],

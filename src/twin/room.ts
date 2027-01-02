@@ -2,10 +2,38 @@
 import type { Sits, Way } from "#bones/place";
 import { looksLikeField } from "#bones/tree";
 import { cutsOff } from "#engine/list";
-import { type Cell, isHollow, isLifted, isSlider, leastOf } from "#engine/page";
+import {
+  type Cell,
+  type Cells,
+  isHollow,
+  isLifted,
+  isRowList,
+  isSlider,
+  leastOf,
+} from "#engine/page";
 import { tableKit } from "#engine/table-kit";
+import { fillsLine, type Grid, gridOf, isFlatList, leastRest } from "#engine/wraps";
 
 const px = (size: number): string => `${size}px`;
+export const wideOf = (cell: number): string => `--qd-w${cell}`;
+export const isFlatRowList = (cell: Cell, around?: Cell): boolean => isFlatList(cell, around);
+
+/** CSS Grid rules for a uniform card container or card list, when `cell` forms one. */
+export function gridFlow(cell: Cell, list?: Cells): readonly string[] | undefined {
+  const grid = gridOf(cell, list);
+  return grid ? gridRules(cell, grid) : undefined;
+}
+function gridRules({ look: { gap } }: Cell, { wide, teller, isRest }: Grid): readonly string[] {
+  const min = `min(100%,var(${wideOf(teller.id)},${px(wide)}))`;
+  const tracks = isRest ? `repeat(auto-fit,minmax(${min},1fr))` : `repeat(auto-fill,${min})`;
+  return [
+    "display:grid",
+    `grid-template-columns:${tracks}`,
+    "grid-auto-rows:max-content",
+    "align-content:start",
+    ...(gap > 0 ? [`gap:${px(gap)}`] : []),
+  ];
+}
 
 const SIDE: Readonly<Record<Sits, string>> = {
   fill: "stretch",
@@ -27,7 +55,7 @@ export const longRow = ({ pitch, rows, look }: Cell): readonly string[] =>
     : [];
 
 /** How big a box is in the one around it, and where it sits there. */
-export function placeIn(cell: Cell, around: Cell): readonly string[] {
+export function placeIn(cell: Cell, around: Cell, list?: Cells): readonly string[] {
   if (cell.stands) {
     return [];
   }
@@ -36,6 +64,14 @@ export function placeIn(cell: Cell, around: Cell): readonly string[] {
     const across = acrossRules(cell, 0).map((says) => says.replace(/^align-self/, "justify-self"));
     const place = tableKit().sheet?.placeInRow(cell, around) ?? [];
     return [...place, ...across, ...acrossRules(cell, 1)];
+  }
+  if (!isLifted(cell) && gridOf(around, cell.up >= 0 ? list : undefined)) {
+    return [
+      "width:100%",
+      "min-width:0",
+      ...acrossRules(cell, 1, true),
+      ...(tableKit().sheet?.coverOf(cell) ?? []),
+    ];
   }
   const rules = ([0, 1] as const).flatMap((way) =>
     !isLifted(cell) && around.along === way
@@ -50,7 +86,7 @@ const isLoose = ({ box, rows }: Cell, way: Way): boolean =>
 
 /** `isInLines` says that the row around it goes on in a new line when it has no room left. */
 function alongRules(cell: Cell, way: Way, isInLines = false): string[] {
-  if (cell.box.rest) {
+  if (way === 0 ? fillsLine(cell) : cell.box.rest) {
     return restRules(cell, way, isInLines);
   }
   const [, , max] = WORDS[way];
@@ -79,15 +115,27 @@ const beyond = (cell: Cell, way: Way): number => tableKit().sheet?.beyond(cell, 
 function restRules(cell: Cell, way: Way, isInLines: boolean): string[] {
   const [, min] = WORDS[way];
   const { wants = 0, grows, holds } = cell;
-  const isWanted = wants > 0 && (isInLines || way === 1);
+  const isWanted = way === 0 ? isInLines && cell.box.rest === true : wants > 0;
   // Where the field stands one step further in, it says that itself, and the box around it is as wide as its padding.
   const width = isLoose(cell, way) && !isHollow(cell) ? ["width:0"] : [];
-  const own = (isWanted ? wants : 0) + beyond(cell, way);
-  const least = own > 0 ? (way === 0 ? `min(100%,${px(own)})` : px(own)) : "0";
+  const least = leastRestRule(cell, way, isWanted);
   // Where a column scrolls, nobody knows how high all of it is. A part of that would be as high as what is in the box. For a slider, that
   // would be its padding.
   const from = isWanted && way === 1 && (holds || isSlider(cell)) ? "0px" : "0%";
   return [`flex:${REST} 1 ${from}`, ...(way === 1 && grows ? [] : [`${min}:${least}`]), ...width];
+}
+function leastRestRule(cell: Cell, way: Way, isWanted: boolean): string {
+  const wanted = way === 0 ? leastRest(cell) : (cell.wants ?? 0);
+  const own = (isWanted ? wanted : 0) + beyond(cell, way);
+  if (own <= 0) {
+    return "0";
+  }
+  if (way === 1) {
+    return px(own);
+  }
+  const teller = (isRowList(cell) ? cell.rows?.cells[0] : undefined) ?? cell;
+  const minWide = teller.size[0] >= 0 ? `var(${wideOf(teller.id)},${px(own)})` : px(own);
+  return `min(100%,${minWide})`;
 }
 /** Neither a line nor a box that grows knows how high it may get. What lies on top does. */
 const isOpen = (cell: Cell, way: Way, isInLines = false): boolean =>

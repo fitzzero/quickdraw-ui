@@ -195,7 +195,7 @@ When your server is away for a moment, as with `node --watch` after each change,
 
 ## Finished files
 
-`quickdraw-ui build` puts them into `dist/`, and says how large the code of a page is, compressed with gzip: `A page needs 83 KB, and 31 KB come later.` When your pages have files of their own, that's a line for each of them. The first number is what has to come before a page works. The HTML itself isn't in there. With all that one sees of the page, that's some 5 to 10 KB more.
+`quickdraw-ui build` puts them into `dist/`, and says how large the code of a page is, compressed with gzip: `A page needs 88 KB, and 32 KB come later.` When your pages have files of their own, that's a line for each of them. The first number is what has to come before a page works. The HTML itself isn't in there. With all that one sees of the page, that's some 5 to 10 KB more.
 
 - **[Where an app runs](hosts.md) says which file belongs to which address,** and what you do with this folder at a host, on Cloudflare, in an image or in your own server.
 - **`quickdraw-ui build --at-most 90` says when a page gets too large.** With one that needs more than 90 KB before it works, it names that page and ends with 1, as with any mistake. So a job on CI is red then.

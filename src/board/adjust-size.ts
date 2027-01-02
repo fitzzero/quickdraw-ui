@@ -56,24 +56,25 @@ function sizeAmong(draft: Draft, home: Home, kid: Kid, way: Way, to: By): void {
   const { along } = home;
   const still = standsStill(kid, slotIn(home), 0);
   const isRest = box.rest === true;
+  const keepsSize = Boolean(home.cell.box.wraps);
   if (to === "rest") {
     // One word for the middle would mean both ways.
     const isMiddle = still.across === "middle" && !isSmallCell(cell, along);
     draft.settle(
       path,
       box,
-      again(kid, along, isMiddle ? { ...still, across: "start" } : still, true),
+      again(kid, along, isMiddle ? { ...still, across: "start" } : still, true, keepsSize),
     );
   } else if (to === "fill") {
     const stand = { ...still, across: "fill", isFull: true } as const;
-    draft.settle(path, box, again(kid, along, stand, isRest));
+    draft.settle(path, box, again(kid, along, stand, isRest, keepsSize));
   } else if (way === along) {
     draft.set(path, {}, saidIn(box, [...SAY_SIZE[way], "rest"]));
   } else {
     // Without a word, it would fill the room.
     const isOpen = still.across === "fill" && !isSmallCell(cell, along);
     const stand = { ...still, across: isOpen ? "start" : still.across, isFull: false } as const;
-    const { now, not = [] } = again(kid, along, stand, isRest);
+    const { now, not = [] } = again(kid, along, stand, isRest, keepsSize);
     draft.settle(path, box, { now, not: [...not, ...SAY_SIZE[way]] });
   }
 }

@@ -142,7 +142,7 @@ const mistakes: readonly Mistake[] = [
     "a row that is a column too",
     "Bar: row.column({ Save: button }),",
     1,
-    "Property 'column' does not exist on type 'Holder<\"row\", never>'.",
+    "Property 'column' does not exist on type 'Holder<\"row\", never> & Wraps<\"row\", never, true>'.",
   ],
   [
     "a table that is a row too",
@@ -334,7 +334,7 @@ const mistakes: readonly Mistake[] = [
     "a box of its own that is always in one state",
     `Home: screen({ Side: row.as("signed out") }),`,
     1,
-    `Property 'as' does not exist on type 'Holder<"row", never>'.`,
+    "Property 'as' does not exist on type 'Holder<\"row\", never> & Wraps<\"row\", never, true>'.",
   ],
   // It starts with one of them. Fixing that one brings up the other.
   [
@@ -487,14 +487,15 @@ it.each([
   ["box.", `${FACTS} row column`],
   // Only what somebody can use can be disabled, and a field is never on.
   ['button("Save").', `${FACTS} row column on disabled example`],
-  ["toggle.row.", `${FACTS} states on disabled`],
+  ["toggle.row.", `${FACTS} states wraps on disabled`],
   ["field.", `${FACTS} row column disabled lines linesUpTo takes`],
   ['field("Name").linesUpTo(5).', `${FACTS} row column disabled lines linesUpTo takes example`],
-  ["field.row.", `${FACTS} states disabled lines linesUpTo takes`],
+  ["field.row.", `${FACTS} states wraps disabled lines linesUpTo takes`],
   // A choice holds no boxes, and row, column and several lay its options open on the page.
   ["choice.", `${FACTS} row column several disabled`],
   ['choice("Choose a size").wide(90).', `${FACTS} row column several disabled example`],
-  ["choice.row.", `${FACTS} several disabled`],
+  ["choice.row.", `${FACTS} wraps several disabled`],
+  ["choice.row.wraps.", `${FACTS} several disabled`],
   ["choice.column.", `${FACTS} several disabled`],
   ["choice.several.", `${FACTS} row column disabled`],
   ["choice.column.several.", `${FACTS} disabled`],
@@ -507,9 +508,12 @@ it.each([
   // Once is enough, and without words there is none.
   ['text("Hello").wide(90).example.', `${FACTS} row column for`],
   ["text.", `${FACTS} row column for`],
-  ["text.row.", `${FACTS} states for`],
+  ["text.row.", `${FACTS} states wraps for`],
   ['screen("Home").', `${FACTS} states row`],
-  ["service.row.", `${FACTS} states`],
+  ['screen("Home").row.', `${FACTS} states row wraps`],
+  ["service.row.", `${FACTS} states wraps`],
+  ["row.", `${FACTS} states wraps`],
+  ["row.wraps.", `${FACTS} states`],
   ["column.", `${FACTS} states`],
   ["table.", `${FACTS} states`],
   ["screen.", `${FACTS} states row`],
@@ -1346,4 +1350,24 @@ it("asks for the same as running code, no more and no less", { timeout: 60_000 }
   expect(wrong.filter((_, at) => !said.has(right.length + at + 1))).toEqual([]);
   expect(right.length).toBeGreaterThanOrEqual(473);
   expect(wrong.length).toBeGreaterThanOrEqual(1738);
+});
+
+it("accepts rest and wide + rest in row.wraps.scrolls and refuses wraps on non-rows or horizontal at with rest", () => {
+  const valid = `const Cards = drawing({
+  Home: screen.row.wraps({
+    Deck: row.wraps.rest.scrolls({
+      Card: column.wide(300).rest.at("top").many({ Name: title("Soup") }),
+      Pick: choice("One", "Two").row.wraps.several,
+    }),
+  }),
+});`;
+  expect(check(valid)).toEqual([]);
+  const badAt = check(
+    `const Bad = drawing({ Home: screen({ Deck: row.wraps({ Card: box.wide(300).at("left").rest }) }) });`,
+  );
+  expect(badAt[0]?.says ?? "").toContain("can't take the rest and sit at the left");
+  const badCol = check(`const Bad = drawing({ Home: screen({ Col: column.wraps({ A: box }) }) });`);
+  expect(badCol[0]?.says ?? "").toContain("Property 'wraps' does not exist");
+  const badChoice = check(`const Bad = drawing({ Home: screen({ Pick: choice("A").wraps }) });`);
+  expect(badChoice[0]?.says ?? "").toContain("Property 'wraps' does not exist");
 });

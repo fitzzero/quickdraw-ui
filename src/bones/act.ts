@@ -320,7 +320,7 @@ function tidy(box: Box): Box {
 }
 /** What a part used again can't say for itself. */
 const OWN = none([
-  ...["kind", "words", "moreWords", "example", "row", "column", "several", "table"],
+  ...["kind", "words", "moreWords", "example", "row", "wraps", "column", "several", "table"],
   ...["lines", "on", "disabled", "for", "takes"],
 ]);
 const OWN_KEYS: readonly (keyof Changed)[] = [
@@ -328,6 +328,7 @@ const OWN_KEYS: readonly (keyof Changed)[] = [
   "words",
   "moreWords",
   "row",
+  "wraps",
   "column",
   "several",
   "table",
@@ -365,12 +366,16 @@ function statesFor(tree: Tree, box: Box, parts: Parts): Facts["as"] {
   const known = part && statesWithin(tree, part, parts);
   return packedStates(asOf(box).filter((state) => known?.has(state)));
 }
-const orderFacts = (next: Box, said: Changed): Changed => ({
+const orderFacts = (next: Box, said: Changed): Changed => {
   // It's one of the two. The one that was said now counts. And nothing stands in a slider, so it's never a row.
-  row: said.table || said.column || next.kind === "slider" ? said.row : next.row,
-  column: next.kind === "choice" && !said.row ? next.column : said.column,
-  table: canBeTable(next) && !said.row ? next.table : said.table,
-});
+  const row = said.table || said.column || next.kind === "slider" ? said.row : next.row;
+  return {
+    row,
+    wraps: row ? next.wraps : said.wraps,
+    column: next.kind === "choice" && !said.row ? next.column : said.column,
+    table: canBeTable(next) && !said.row ? next.table : said.table,
+  };
+};
 /** Only some kinds can be on, or disabled, or have lines, or be for a field. With another kind, that goes, unless a change says it. */
 const ofKind = (next: Box, said: Changed): Changed => ({
   on: canBeOn(next) ? next.on : said.on,
@@ -389,7 +394,13 @@ function makeRoom(box: Box, said: Changed, outer: Box | undefined): Box {
     // When a change says both, none of them is an old one. Then it's refused.
     next = withFacts(box, "high" in said ? { lines: said.lines } : { high: undefined });
   }
-  const old = said.rest ? (outer?.row ? IN_ROW : IN_COLUMN) : (["rest"] as const);
+  const old = said.rest
+    ? outer?.row
+      ? outer.wraps
+        ? (["at"] as const)
+        : IN_ROW
+      : IN_COLUMN
+    : (["rest"] as const);
   for (const fact of old) {
     const isInTheWay = outer && whyNoRest(next, outer) !== undefined;
     if (isInTheWay && !(fact in said)) {

@@ -22,7 +22,7 @@ import {
 import { type Given, givenTo, light, spotOf } from "#web/links";
 import { Onward } from "#web/onward";
 import { Own } from "#web/own";
-import { goFrom, stopAt } from "#web/rows";
+import { goFrom, isRowStop, stopAt } from "#web/rows";
 import { Tops } from "#web/tops";
 import { Turning } from "#web/turning";
 import type { Spot, Twin } from "#web/twin";
@@ -562,7 +562,7 @@ export class Hands {
       // In a field for many lines, one can still begin a new one when Enter does something else.
       const isLine = event.shiftKey && target instanceof HTMLTextAreaElement;
       isDone = key === "Enter" && !isLine && this.tell(target, "onEnter");
-    } else if (target instanceof HTMLElement && target.matches("[data-press]")) {
+    } else if (isRowStop(target)) {
       isDone = this.keyOn(target, event);
     }
     if (isDone) {
@@ -601,6 +601,9 @@ export class Hands {
   private keyOn(element: HTMLElement, { key, repeat }: KeyboardEvent): boolean {
     if (key !== "Enter" && key !== " ") {
       return this.stage.atRest(() => goFrom(this.stage.twin, element, key));
+    }
+    if (!element.matches("[data-press]")) {
+      return false;
     }
     if (!repeat) {
       element.click();

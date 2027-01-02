@@ -576,3 +576,36 @@ it("does it in any table", () => {
   }
   expect(count).toBeGreaterThan(3000);
 }, 60_000);
+
+it("offers Wraps on rows and open row choices, preserves wide + rest, and cleans up when turned off or switched", () => {
+  const laid = pageOf(`Page: screen, 390 x 844
+  Deck: row, wraps, scrolls
+    Card: 160 wide, rest, 80 high
+  Tags: choice "Wood", "Sail", row
+  Plain: 100 high
+`);
+  expect(about(laid, "Page.Deck").flags.map(({ flag }) => flag)).toContain("wraps");
+  expect(about(laid, "Page.Tags").flags.map(({ flag }) => flag)).toContain("wraps");
+  expect(about(laid, "Page.Plain").flags.map(({ flag }) => flag)).not.toContain("wraps");
+
+  // Typing a new width on a `wide, rest` card in `row, wraps` preserves `rest`.
+  const resized = after(laid, sized(laid, "Page.Deck.Card", 0, 200));
+  expect(lineOf(resized, "Card")).toBe("Card: 200 x 80, rest");
+
+  // Turning Wraps off on a scrolling row drops `rest` cleanly in one undoable stroke.
+  const unwrapped = after(resized, flagged(resized, "Page.Deck", "wraps"));
+  expect(lineOf(unwrapped, "Deck")).toBe("Deck: row, scrolls");
+  expect(lineOf(unwrapped, "Card")).not.toContain("rest");
+
+  // Turning Wraps off on a non-scrolling row keeps `rest` and strips `wide`.
+  const dry = pageOf(`Page: screen, 390 x 844
+  Deck: row, wraps
+    Card: 160 wide, rest, 80 high
+`);
+  const dryOff = after(dry, flagged(dry, "Page.Deck", "wraps"));
+  expect(lineOf(dryOff, "Card")).toBe("Card: 80 high, rest");
+
+  // Switching `row, wraps, scrolls` to a column strips `wraps` and drops incompatible `rest`.
+  const asCol = after(laid, inOrder(laid, "Page.Deck", "column"));
+  expect(lineOf(asCol, "Deck")).toBe("Deck: scrolls");
+});

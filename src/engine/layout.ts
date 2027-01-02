@@ -19,6 +19,7 @@ import type { Part } from "#engine/given";
 import {
   beyond,
   cellAt,
+  fine,
   gapsIn,
   gapsOf,
   givenSize,
@@ -41,9 +42,10 @@ import {
   isRowList,
   isScroller,
   leastOf,
+  scrollWay,
   scrollsDown,
 } from "#engine/page";
-import { lineHigh, rowHigh } from "#engine/row";
+import { colsIn, gridOf, isFlatList, lineHigh, rowHigh } from "#engine/row";
 import type { Ruler } from "#engine/ruler";
 import type { Rect } from "#engine/shape";
 import { heightsOf } from "#engine/shares";
@@ -88,8 +90,26 @@ export function layOutRow(row: Part, ruler: Ruler, part: Part, at: number): void
   const around = cellAt(list, at);
   layout.columns = row.lined;
   const node = layout.rowOf(row, around);
-  layout.widen(node, layout.widthAcross(node, wide));
-  row.left = shift(node.cell.sits[0], wide - node.wide);
+  const grid = around.wraps ? gridOf(around) : undefined;
+  if (grid) {
+    const { gap } = around.look;
+    const rows = ruler.rows(part, at);
+    const count = typeof rows === "number" ? rows : rows.length;
+    const cols = colsIn(wide, grid.wide, gap, count);
+    const col = row.number % cols;
+    const line = Math.floor(row.number / cols);
+    const track = grid.isRest
+      ? fine(Math.max(0, wide - (cols - 1) * gap) / cols)
+      : Math.min(wide, grid.wide);
+    layout.widen(node, Math.max(slimmest(node.cell, 0), track));
+    row.left = grid.isRest
+      ? fine((col * (wide + gap)) / cols)
+      : col * (Math.min(wide, grid.wide) + gap);
+    row.top = line * (around.pitch ?? 0);
+  } else {
+    layout.widen(node, layout.widthAcross(node, wide));
+    row.left = shift(node.cell.sits[0], wide - node.wide);
+  }
   layout.need(node);
   layout.place(node, 0, 0, (around.pitch ?? 0) - around.look.gap, true);
   row.isCut = cutsOff(row.list);
@@ -194,9 +214,9 @@ class Layout extends Widths {
   }
   /** The boxes of a row. */
   private placeAcross(node: Node, isSet: boolean): void {
-    const { cell, kids, lines, high } = node;
+    const { cell, kids, lines, cols, high } = node;
     const { padY, gap } = cell.look;
-    const isAcross = cell.box.scrolls !== undefined;
+    const isAcross = cell.box.scrolls !== undefined && scrollWay(cell) === 0;
     const inner = !isScroller(cell) || isAcross ? 0 : rowHigh(node);
     const room = Math.max(inner, high - padY * 2);
     if (!cell.wraps) {
@@ -205,11 +225,36 @@ class Layout extends Widths {
       this.placeLine(node, line, padY, room, isSet || isAcross);
       return;
     }
-    const spare = Math.max(0, room - rowHigh(node)) / Math.max(1, lines.length);
-    let top = padY;
+    standFlatLists(node);
+    const startTop = padY + before(cell, high - padsOf(cell, 1) - rowHigh(node));
+    if (cols !== undefined) {
+      this.placeGrid(node, cols, startTop);
+      return;
+    }
+    const spare = cell.box.wraps
+      ? 0
+      : Math.max(0, room - rowHigh(node)) / Math.max(1, lines.length);
+    let top = startTop;
     for (const line of lines) {
       const own = lineHigh(line) + spare;
       this.placeLine(node, line, top, own, false);
+      top += own + gap;
+    }
+  }
+  private placeGrid(node: Node, cols: number, startTop: number): void {
+    const { part, cell, lines, wide } = node;
+    const { padX, gap } = cell.look;
+    const grid = gridOf(cell, part.list);
+    const innerWide = Math.max(0, wide - this.sidesOf(cell));
+    let top = startTop;
+    for (const line of lines) {
+      const own = lineHigh(line);
+      for (const [col, kid] of line.kids.entries()) {
+        const offset = grid?.isRest
+          ? fine((col * (innerWide + gap)) / cols)
+          : col * (Math.min(innerWide, grid?.wide ?? 0) + gap);
+        this.putAcross(node, kid, padX + offset, top, own, false);
+      }
       top += own + gap;
     }
   }
@@ -231,7 +276,7 @@ class Layout extends Widths {
     const { padX, gap } = cell.look;
     const rest = wide - this.sidesOf(cell) - sum(kids.map((kid) => kid.wide)) - gapsIn(cell, kids);
     const spare = kids.some(isRest) ? 0 : Math.max(0, rest);
-    let left = padX + before(cell, rest);
+    let left = padX + (cell.wraps ? 0 : before(cell, rest));
     for (const [k, kid] of kids.entries()) {
       this.putAcross(node, kid, left + shift(sides[k] ?? "start", spare), top, room, isSet);
       left += kid.wide + gap;
@@ -285,7 +330,7 @@ class Layout extends Widths {
     high: number,
     isSet: boolean,
   ): void {
-    if (cell.rows) {
+    if (cell.rows || kid.around?.rows) {
       [kid.part.left, kid.part.top, kid.part.isCut] = [left, top, false];
       kid.part.lined = this.columns;
       this.place(kid, 0, 0, high, isSet);
@@ -365,6 +410,15 @@ class Layout extends Widths {
 
 /** How far before a box begins what is in it. `rest` says how much room is left, and it's below zero when there's too much. */
 const before = (cell: Cell, rest: number): number => (isHanging(cell) ? Math.min(0, rest) : 0);
+
+function standFlatLists({ part, cell, kids }: Node): void {
+  const [x, y] = [part.x[cell.at] ?? 0, part.y[cell.at] ?? 0];
+  for (const kid of kids) {
+    if (isFlatList(kid.cell, cell)) {
+      stand(part, kid.cell.at, { x, y, wide: 0, high: 0 });
+    }
+  }
+}
 
 /** Writes down where a box stands. Whoever drew the part has to know whether anything in it moved. */
 function stand(part: Part, at: number, rect: Rect): void {

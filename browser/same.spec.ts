@@ -51,6 +51,11 @@ for (const [what, asked] of [
     "screens=300&also=1052,1742&menus=30&tables=0&fields",
   ],
   ["150 random tables with labels and mistakes", "screens=0&menus=0&tables=150&fields"],
+  ["300 random screens with rows that wrap", "screens=300&menus=30&tables=0&wraps"],
+  [
+    "200 random screens with rows that wrap in letters twice as large",
+    "screens=200&menus=20&tables=0&letters=2&wraps",
+  ],
 ] as const) {
   test(`both lay out ${what} the same way`, async ({ page, browserName }) => {
     await page.goto(`/same/index.html?${asked}`);

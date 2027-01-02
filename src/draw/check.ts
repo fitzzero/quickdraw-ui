@@ -47,14 +47,16 @@ type Points<B> =
 /** In which direction a box can take the rest of this one. In one that scrolls, there is none. */
 type RestWay<K, F> = K extends "whole"
   ? never
-  : [Extract<F, "scrolls">] extends [never]
-    ? K extends "row"
-      ? "wide"
-      : [Extract<F, "row">] extends [never]
-        ? "high"
-        : "wide"
-    : "scrolls";
-type FreePlace<Way> = Way extends "wide" ? "top" | "bottom" : "left" | "right";
+  : [Extract<F, "wraps">] extends [never]
+    ? [Extract<F, "scrolls">] extends [never]
+      ? K extends "row"
+        ? "wide"
+        : [Extract<F, "row">] extends [never]
+          ? "high"
+          : "wide"
+      : "scrolls"
+    : "wraps";
+type FreePlace<Way> = Way extends "wide" | "wraps" ? "top" | "bottom" : "left" | "right";
 type BadRest<N extends string, Way extends string, B> = [Way] extends [never]
   ? never
   : B extends Drawn<unknown, infer F, unknown>
@@ -62,13 +64,13 @@ type BadRest<N extends string, Way extends string, B> = [Way] extends [never]
       ? never
       : Way extends "scrolls"
         ? `${N}: can't take the rest: in a box that scrolls, there is no end to the room`
-        : F extends Way
-          ? `${N}: can't take the rest and have a size: it's as ${Way} as all the room there is`
-          : F extends `at ${infer P}`
+        : [Extract<F, Way & ("wide" | "high")>] extends [never]
+          ? F extends `at ${infer P}`
             ? P extends FreePlace<Way>
               ? never
-              : `${N}: can't take the rest and sit at the ${P}: it's as ${Way} as all the room there is`
+              : `${N}: can't take the rest and sit at the ${P}: it's as ${Way extends "wraps" ? "wide" : Way} as all the room there is`
             : never
+          : `${N}: can't take the rest and have a size: it's as ${Way} as all the room there is`
     : never;
 type Wrong<N extends string> =
   | (N extends `${Small}${string}` ? `${N}: ${typeof IS_SMALL}` : never)

@@ -3,10 +3,10 @@
 // the page that runs, and so hardly anything moves when that takes over. Only rows go on in new lines then.
 import type { Way } from "#bones/place";
 import { widthBy } from "#engine/columns";
-import { type Cell, isChoice, isHollow, isRolling, type Page } from "#engine/page";
+import { type Cell, type Cells, isChoice, isHollow, isRolling, type Page } from "#engine/page";
+import { givenSize, gridOf } from "#engine/wraps";
 import { cellsOf, insideOf } from "#twin/css";
-import { mostAcross, sizeRule } from "#twin/room";
-import { wideOf } from "#twin/table";
+import { mostAcross, sizeRule, wideOf } from "#twin/room";
 
 /** What a look means by a pixel is a sixteenth of this. */
 const USUAL = 16;
@@ -29,26 +29,8 @@ export function inLetters(page: Page, large: Page): string {
     rules.set(says, [...(rules.get(says) ?? []), where]);
   };
   const others = [...cellsOf(large)];
-  for (const [k, [cell]] of [...cellsOf(page)].entries()) {
-    const me = `.b${cell.id}`;
-    if (hasLetters(cell)) {
-      add(insideOf(me, cell), fontIn(cell));
-      if (isChoice(cell) || cell.picks) {
-        add(`${me}>.${cell.picks ? "p" : "e"}`, fontIn(cell));
-      }
-    }
-    const [big, around, { cells }] = others[k] ?? [cell, undefined, page];
-    for (const says of isRolling(cell) ? linesIn(cell, big) : []) {
-      add(insideOf(me, cell), says);
-    }
-    // A row can't go on in a new line before its code comes. So a box only gets wider there when another one gives way.
-    // In a table it does, with all of its column.
-    const isInRow = around?.along === 0 && !around.lined && big.box.over === undefined;
-    const isFree = !isInRow || cells.some(({ up, box }) => up === big.up && box.rest);
-    const columns = columnsIn(cell, big);
-    for (const says of [...(isFree ? wideIn(cell, big) : []), ...highIn(cell, big), ...columns]) {
-      add(me, says);
-    }
+  for (const [k, entry] of [...cellsOf(page)].entries()) {
+    cellLetterRules(add, entry, others[k] ?? [entry[0], undefined, page]);
   }
   const all = [...rules].map(([says, where]) => `${where.join(",")}{${says}}`);
   return [
@@ -64,17 +46,56 @@ export function inLetters(page: Page, large: Page): string {
     "@supports (-webkit-touch-callout:none){.qd{font:-apple-system-body}.qd>*{font-size:max(16px,16em/17)}}",
   ].join("\n");
 }
+type CellEntry = readonly [Cell, Cell | undefined, Cells];
+function cellLetterRules(
+  add: (where: string, says: string) => void,
+  [cell, , list]: CellEntry,
+  [big, around, bigList]: CellEntry,
+): void {
+  const me = `.b${cell.id}`;
+  if (hasLetters(cell)) {
+    add(insideOf(me, cell), fontIn(cell));
+    if (isChoice(cell) || cell.picks) {
+      add(`${me}>.${cell.picks ? "p" : "e"}`, fontIn(cell));
+    }
+  }
+  for (const says of isRolling(cell) ? linesIn(cell, big) : []) {
+    add(insideOf(me, cell), says);
+  }
+  const isFree = canWidenInRow(big, around, bigList.cells);
+  const inGrid = Boolean(around && gridOf(around, cell.up >= 0 ? list : undefined));
+  for (const says of [
+    ...(isFree ? wideIn(cell, big, inGrid) : []),
+    ...highIn(cell, big),
+    ...columnsIn(cell, big),
+    ...gridTrackIn(cell, big, list, bigList),
+  ]) {
+    add(me, says);
+  }
+}
+/**
+ * A row can't go on in a new line before its code comes, unless the drawing says that it wraps.
+ * Otherwise a box only gets wider there when another one gives way. In a table it does, with all of its column.
+ */
+function canWidenInRow(big: Cell, around: Cell | undefined, cells: readonly Cell[]): boolean {
+  const isInRow = around?.along === 0 && !around.lined && big.box.over === undefined;
+  return (
+    !isInRow || around?.box.wraps === true || cells.some(({ up, box }) => up === big.up && box.rest)
+  );
+}
 const hasLetters = ({ holds, rows }: Cell): boolean => !holds && !rows;
 function fontIn({ look: { words } }: Cell): string {
   const { size, line, track = 0 } = words;
   const space = track === 0 ? "" : `;letter-spacing:${em(track, size)}`;
   return `font-size:${em(size)};line-height:${whole(line, size)}${space}`;
 }
+const ownLetters = (cell: Cell): number =>
+  hasLetters(cell) && !isHollow(cell) ? cell.look.words.size : USUAL;
 /** A size that is another one with larger letters. It never gets smaller than it's drawn. */
 function sizeIn(cell: Cell, way: Way, other: number): readonly string[] {
   const drawn = cell.size[way];
   // Where the words stand one step further in, the box around them has the letters of the page.
-  const own = hasLetters(cell) && !isHollow(cell) ? cell.look.words.size : USUAL;
+  const own = ownLetters(cell);
   return drawn < 0 || drawn === other ? [] : [sizeRule(cell, way, largest(drawn, own))];
 }
 const largest = (drawn: number, own = USUAL): string => `max(${drawn}px,${whole(drawn, own)})`;
@@ -87,10 +108,26 @@ function columnsIn({ table }: Cell, { table: big }: Cell): readonly string[] {
     drawn < 0 || drawn === others[k]?.[1] ? [] : [`${wideOf(cell.id)}:${largest(drawn)}`],
   );
 }
-const wideIn = (cell: Cell, big: Cell): readonly string[] => [
-  ...sizeIn(cell, 0, big.size[0]),
-  ...(big.over && cell.size[0] >= 0 ? [`max-width:${mostAcross(big, 0)}`] : []),
-];
+function gridTrackIn(cell: Cell, big: Cell, list: Cells, bigList: Cells): readonly string[] {
+  const [grid, bigGrid] = [gridOf(cell, list), gridOf(big, bigList)];
+  if (!grid || !bigGrid) {
+    return [];
+  }
+  const [drawn, other] = [grid.teller.size[0], bigGrid.teller.size[0]];
+  return drawn < 0 || drawn === other ? [] : [`${wideOf(grid.teller.id)}:${largest(grid.wide)}`];
+}
+const wideIn = (cell: Cell, big: Cell, inGrid: boolean): readonly string[] => {
+  if (cell.box.rest) {
+    if (inGrid || cell.size[0] < 0 || cell.size[0] === big.size[0]) {
+      return [];
+    }
+    return [`${wideOf(cell.id)}:${largest(givenSize(cell, 0), ownLetters(cell))}`];
+  }
+  return [
+    ...sizeIn(cell, 0, big.size[0]),
+    ...(big.over && cell.size[0] >= 0 ? [`max-width:${mostAcross(big, 0)}`] : []),
+  ];
+};
 /** A menu at its button has a rule of its own. */
 function highIn(cell: Cell, big: Cell): readonly string[] {
   const { stands, box, look } = cell;
