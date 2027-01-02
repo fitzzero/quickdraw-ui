@@ -21,6 +21,7 @@ paths:
   - "browser/picked*"
   - "browser/reach*"
   - "browser/redrawn*"
+  - "browser/tabs*"
   - "browser/ticks*"
   - "browser/written*"
 ---
@@ -32,12 +33,12 @@ paths:
 - **A box only gets `position` where the engine draws it later as well** (`isRaised` in `src/engine/page.ts`). A browser draws such a box after its neighbors, and boxes that lie over each other have to look alike.
 - **No CSS rule such as `* ~ *`.** With one, a browser looks at the whole page for every new row.
 - **A page whose drawing changes keeps the element of every box that is still there** (`src/web/stay.ts`), with the focus, the cursor and the scrolling. `browser/redrawn.spec.ts` says whether it's still what a new one would be.
-- **Once somebody else writes into the HTML, as a translator does, the browser draws the page** (`src/web/foreign.ts`). From then on, we only write what is new, and never what an element says otherwise than we would.
+- **Once somebody else writes into the HTML, as a translator does, the browser draws the page** (`src/web/foreign.ts`). From then on we only write what is new, never what an element says otherwise.
 
 ## The focus and a press
 
 - **Where the focus goes when something goes, only `src/web/onward.ts` says,** for a press of one's own and for what others change. So no other file gives it to a field that has just come. A new way to lose the focus belongs into `browser/onward-walk.ts`, which goes through a page at random.
-- **A row that goes elsewhere takes nobody along, not even whoever has the focus in it.** Chrome would scroll after it. So whoever moves an element does it with `moveBefore` of `src/web/focus.ts`, which takes that back at once. Only whoever types in the row goes along, and whoever has pressed it with a key (`goAlong` in `src/web/onward.ts`), as long as they see it. `browser/ticks.spec.ts` has all hands.
+- **A row that goes elsewhere takes nobody along, not even whoever has the focus in it.** Chrome would scroll after it. Whoever moves an element does it with `moveBefore` of `src/web/focus.ts`, which takes that back at once. Only whoever types in the row goes along, or has pressed it with a key (`goAlong` in `src/web/onward.ts`), while they see it. `browser/ticks.spec.ts` has all hands.
 - **What somebody uses with a press on an element, only `usedAt` says** (`src/web/focus.ts`). On a label, it's what that is for, and the browser presses that once more.
 - **What an arrow does on a page without code, only `stepsFrom` says** (`src/twin/steps.ts`), on a board and in the lab.
 

@@ -21,7 +21,7 @@ async function openAt(page: Page, { name }: Part, moment: Moment): Promise<void>
   for (const says of presses) {
     const by = { name: says, exact: true };
     const [button, link] = [app.getByRole("button", by), app.getByRole("link", by)];
-    await button.or(link).or(app.getByRole("switch", by)).click();
+    await button.or(link).or(app.getByRole("switch", by)).or(app.getByRole("tab", by)).click();
   }
   if (types !== undefined) {
     await page.keyboard.type(types);

@@ -223,7 +223,7 @@ function crossOf(side: string, line: number, color: string): string {
 const turnedOf = (cell: Cell): string =>
   hasCheck(cell)
     ? ":has(>.e:checked)"
-    : `[${cell.box.kind === "link" ? "aria-current" : "aria-pressed=true"}]`;
+    : `[${cell.tab ? "aria-selected=true" : cell.box.kind === "link" ? "aria-current" : "aria-pressed=true"}]`;
 /** While somebody presses it, and when it's the one that they have chosen. */
 const turnedRules = (me: string, cell: Cell): string => {
   const { look } = cell;

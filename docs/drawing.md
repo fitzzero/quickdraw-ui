@@ -472,6 +472,9 @@ export default drawing({
 
 `.to("Sure", "opens")` is an arrow from this box to another one. The second word is free: "opens", "closes", "goes there", "writes to". It's for whoever reads the drawing, and for whoever [tries it](by-hand.md#try-it) without any code. In an app, code says what a press does.
 
+- **Two or more buttons in one box whose arrows lead to different states of one other box become [tabs](parts.md#tabs):** `Mine: button("Mine").to("My name", "shows")` and `Team: button("Team").to("Members", "shows")`, where `My name` is `.onlyIn("mine")` and `Members` is `.onlyIn("team")` inside `Pane`. The button of what one sees is `on` by itself (when code passes `on`, that counts), Tab stops once at the row, and the arrow keys, Home and End switch tabs.
+- **A button whose arrow says `"unfolds"` (or `"folds"`) to a box that is only in a state becomes [something that folds](parts.md#something-that-folds):** `Question: button("What does it cost?").example.to("Answer", "unfolds")`. It tells a screen reader whether that part is open, also in each row of a `.many` list.
+
 From one box to another there is only one arrow, because two couldn't be told apart. An arrow also makes a box something that one can press. A row with an arrow needs an `onPress` from code, as a button does.
 
 An arrow in a part counts on every page that shows it, and each page means its own. In a bar that all pages show, `More: button("More").to("Home.Menu", "opens")` opens `Shop.Menu` on the page `Shop`, if there is one.

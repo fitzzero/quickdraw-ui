@@ -19,11 +19,12 @@ const isThere = (one: Element): boolean =>
   one.checkVisibility({ visibilityProperty: true }) && one.closest("[inert]") === null;
 const isOpen = (): boolean => document.querySelector("dialog[open]") !== null;
 /** Only the element that has the focus can have any of this. */
-const LENT = '[style*="outline"],[tabindex="-1"]:not(.v,.w,dialog,[data-press])';
+const LENT = '[style*="outline"],[tabindex="-1"]:not(.v,.w,dialog,[data-press],[role=tab])';
 /** These bring a field, and nobody has to press anything else to type into it. */
 const BRINGS = ["Edit", "Rename", "Add", "Add one", "Write"];
 const SPOTS = ["North", "South", "West"];
-const STOPS = 'button:enabled,a[href],input:enabled,textarea,select:enabled,[tabindex="0"]';
+const STOPS =
+  'button:enabled:not([tabindex="-1"]),a[href],input:enabled,textarea,select:enabled,[tabindex="0"]';
 /** Where the device opens something, or one pulls a knob, and the box of that. While nobody can choose there, the focus can wait on it. */
 const PICKED = ["[type=date]", "[type=color]", "[type=file]"];
 const CHOSEN = [...PICKED, "[type=range]"];

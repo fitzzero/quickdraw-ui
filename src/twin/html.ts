@@ -22,7 +22,16 @@ import {
 import { idIn, readHtml, typingOf, valueOf } from "#twin/field";
 import { imageHtml, namesOf, toldIn } from "#twin/image";
 import { listOf, placeOf, type RowsAt } from "#twin/lists";
-import { type Attributes, clean, hintIn, isInTable, mark, saidOf, written } from "#twin/says";
+import {
+  type Attributes,
+  clean,
+  hintIn,
+  isInTable,
+  mark,
+  saidOf,
+  tablistSays,
+  written,
+} from "#twin/says";
 
 export { imageHtml, imageOf, namesOf, tableHtml, TOLD } from "#twin/image";
 export { FIRST, firstOf, indexOf, keyOf, listNameOf, placeOf, roomBefore } from "#twin/lists";
@@ -137,6 +146,8 @@ function placesOf(cells: readonly Cell[]): ReadonlyMap<number, string> {
   const isPlain = (cell: Cell): boolean =>
     cell.up >= 0 &&
     (cell.box.kind === undefined || cell.box.kind === "screen") &&
+    !cell.tablist &&
+    !cell.tabpanel &&
     !isInTable(cell) &&
     !isInLifted(cells, cell) &&
     !isInMany(cells, cell);
@@ -283,47 +294,57 @@ function wordsIn(writing: Writing, cell: Cell): string {
  * Where boxes share the rest or scroll, what is inside of them stands a step further in, and so do the words in the head of a
  * column. `more` is for a table and its rows.
  */
+function wrapScroller(cell: Cell, inside: string, more: Attributes): string {
+  const { name, scrolls } = cell.box;
+  const isNamed = scrolls !== undefined && !isPlainName(name) && !cell.tablist && !cell.tabpanel;
+  const onInner = Boolean(cell.table || cell.tablist);
+  const about = {
+    class: scrolls ? "v" : "w",
+    ...(isNamed && { role: "group", "aria-label": name }),
+    ...(!onInner && more),
+  };
+  const own = written({ class: "in", ...(onInner && more) });
+  return `<div${written(about)}><div${own}>${inside}</div></div>`;
+}
 function wrap(cell: Cell, inside: string, more: Attributes = {}): string {
   if (isScroller(cell)) {
-    const { name, scrolls } = cell.box;
-    const isNamed = scrolls !== undefined && !isPlainName(name);
-    const about = {
-      class: scrolls ? "v" : "w",
-      ...(isNamed && { role: "group", "aria-label": name }),
-      ...(!cell.table && more),
-    };
-    const own = written({ class: "in", ...(cell.table && more) });
-    return `<div${written(about)}><div${own}>${inside}</div></div>`;
+    return wrapScroller(cell, inside, more);
   }
   if (!canSort(cell) && (!cell.isShared || hasInput(cell))) {
     return inside;
   }
   const tag = cell.holds ? "div" : "span";
-  return `<${tag} class="in">${inside}</${tag}>`;
+  return `<${tag}${written({ class: "in", ...(cell.tablist && more) })}>${inside}</${tag}>`;
+}
+function moreInsideOf({ part, ahead }: Writing, cell: Cell): Attributes {
+  const { roles, sheet } = tableKit();
+  return {
+    ...(cell.table && roles?.tableSays(part, cell)),
+    ...(cell.tablist && tablistSays(cell)),
+    ...(cell.isBetween && { role: "rowgroup" }),
+    style: ahead && sheet?.heightsInside(part, cell, spacersOf, ahead.rowsAt),
+  };
 }
 
 /** The boxes in a box, then those that lie over it. */
 function insideOf(writing: Writing, cell: Cell): string {
-  const { part, ahead } = writing;
+  const { part } = writing;
   const { list } = part;
-  const { roles, sheet } = tableKit();
   const spacers = cell.lined ? NO_SPACERS : spacersOf(list, cell);
-  let flow = roles?.cellsIn(part, cell, (kid) => boxHtml(writing, kid)) ?? "";
+  const spacer = cell.tablist ? TABLIST_SPACER : SPACER;
+  let flow = tableKit().roles?.cellsIn(part, cell, (kid) => boxHtml(writing, kid)) ?? "";
   let over = "";
   for (let at = cell.at + 1; at < cell.end; at = cellAt(list, at).end) {
     const kid = cellAt(list, at);
     if (isLifted(kid)) {
       over += overHtml(writing, kid);
     } else if (!kid.column) {
-      flow += `${spacers.has(at) ? SPACER : ""}${boxHtml(writing, kid)}`;
+      flow += `${spacers.has(at) ? spacer : ""}${boxHtml(writing, kid)}`;
     }
   }
-  const more = {
-    ...(cell.table && roles?.tableSays(part, cell)),
-    ...(cell.isBetween && { role: "rowgroup" }),
-    style: ahead && sheet?.heightsInside(part, cell, spacersOf, ahead.rowsAt),
-  };
-  return wrap(cell, flow + (spacers.has(cell.end) ? SPACER : ""), more) + over;
+  return (
+    wrap(cell, flow + (spacers.has(cell.end) ? spacer : ""), moreInsideOf(writing, cell)) + over
+  );
 }
 function overHtml(writing: Writing, cell: Cell): string {
   const { part } = writing;
@@ -337,6 +358,7 @@ function overHtml(writing: Writing, cell: Cell): string {
 }
 const NO_SPACERS: ReadonlySet<number> = new Set();
 const SPACER = '<i class="s"></i>';
+const TABLIST_SPACER = '<i class="s" role="none"></i>';
 /**
  * Before which boxes a spacer stands, and whether one stands at the end: that's the number behind
  * the last box. A box in the middle or at the end takes everything behind it along, and it does so
@@ -368,10 +390,15 @@ function attributesOf(tag: string, part: Part, cell: Cell): Attributes {
   // Where a field shares the rest, the input in it says all of that. And in a choice, a slider or a tick, that's the element in which one
   // chooses.
   const isAround = (isInput(box.kind) && tag !== "input") || hasCheck(cell);
+  const hasInnerId = isAround && cell.texts !== undefined;
   return {
     class: `b${id}`,
-    // By this, a button names its menu.
-    id: cell.isMenu ? idIn(part, id) : undefined,
+    // By this, a button names its menu, a tab or a fold what it shows, and a pane its tab.
+    id:
+      !hasInnerId &&
+      (cell.isMenu || cell.isFolded || cell.tab !== undefined || cell.tabpanel !== undefined)
+        ? idIn(part, id)
+        : undefined,
     ...namesOf(part, cell),
     hidden: mark(part.isThere[at] !== true && !isLifted(cell)),
     ...(tag === "button" && { type: "button" }),

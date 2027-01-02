@@ -52,6 +52,9 @@ export function contrast(page: Page): string {
   const signAt = (after: string, says: string): string =>
     signs.length === 0 ? "" : `${signs.map(({ id }) => `.b${id}${after}`).join(",")}{${says}}`;
   const hasOptionsPopup = others.some(({ isOptions }) => isOptions === true);
+  const chosen = others.some(({ tab }) => tab !== undefined)
+    ? "[aria-pressed=true],[aria-selected=true],[aria-current]"
+    : "[aria-pressed=true],[aria-current]";
   return [
     "@media (forced-colors:active){",
     // Colors that run into each other would stay, and through what lies on top, all below it would shine.
@@ -66,7 +69,7 @@ export function contrast(page: Page): string {
     signAt(":has(>.e:checked)::before", "background:Highlight!important"),
     signAt(":has(>.e:checked)::after", "background:HighlightText!important"),
     // What somebody has chosen. With another fill, a browser would put a patch behind its words.
-    `.qd :is([aria-pressed=true],[aria-current]):not(:focus-visible){${edge(3, "Highlight")}}`,
+    `.qd :is(${chosen}):not(:focus-visible){${edge(3, "Highlight")}}`,
     ...(hasOptionsPopup ? (choiceKit().twin?.CONTRAST ?? []) : []),
     ...bars.map(
       ({ id }) => `.b${id}:has(>.e:checked):not(:has(>.e:focus-visible)){${edge(3, "Highlight")}}`,

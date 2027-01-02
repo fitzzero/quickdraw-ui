@@ -12,6 +12,7 @@ import type { Book, Cell, Cells } from "#engine/page";
 import { tableKit } from "#engine/table-kit";
 
 export { choiceKit } from "#engine/choice-kit";
+export { type Fold, type Tab, tellStates } from "#engine/states";
 
 /** Whether a box is as wide as the one around it leaves room for, whatever is in it. */
 export function fillsAcross(

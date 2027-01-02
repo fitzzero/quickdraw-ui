@@ -1,6 +1,6 @@
 // For tests only: what each press on a page does, so that two drawings can be compared. It counts where one sees a box, and
 // not where it's written.
-import { entryAt, join, partAt } from "#bones/address";
+import { entryAt, join, partAt, writtenAt } from "#bones/address";
 import type { Tree } from "#bones/tree";
 import { choices } from "#twin/sample";
 import { stepsFrom } from "#twin/steps";
@@ -38,6 +38,14 @@ export function pressesOn(tree: Tree, page: string): ReadonlyMap<string, string>
     const all = seenOn(tree, on).filter(({ at }) => last(at) === path);
     return all.map((one) => one.path).join(" or ");
   };
+  const stateBoxOf = (on: string, box: string): string => {
+    const clean = box.replace(/\/\d+(?=\/|$)/g, "");
+    const all = seenOn(tree, on);
+    const exact = all.filter(({ at }) => at === clean);
+    const matched =
+      exact.length > 0 ? exact : all.filter(({ at }) => writtenAt(tree, last(at)) === clean);
+    return matched.map((one) => one.path).join(" or ") || box;
+  };
   return new Map(
     seenOn(tree, page).flatMap(({ path, at }) => {
       const from = entryAt(tree, last(at));
@@ -48,6 +56,13 @@ export function pressesOn(tree: Tree, page: string): ReadonlyMap<string, string>
             return `says ${step.says}`;
           case "go":
             return `goes to ${step.screen}${step.key === undefined ? "" : `, with ${topOf(step.screen, step.key)}`}`;
+          case "state":
+          case "fold": {
+            const state = Array.isArray(step.state)
+              ? step.state.join(" & ")
+              : (step.state ?? "none");
+            return `${step.does === "fold" ? "folds" : "sets"} ${stateBoxOf(page, step.box)} to ${state}`;
+          }
           default:
             return `${step.does}s ${topOf(page, step.key)}`;
         }

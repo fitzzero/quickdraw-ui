@@ -33,7 +33,7 @@ import {
 import type { Faces } from "#web/faces";
 import { Fields } from "#web/fields";
 import { focusedIn, focusFirst, GONE, isMarked, moveBefore } from "#web/focus";
-import { fitLists, makeRoom, nthOf, setAll, setStop, setStops, sightOf } from "#web/rows";
+import { fitLists, makeRoom, nthOf, setAll, setStop, setStops, showTabs, sightOf } from "#web/rows";
 import { holdIn, Sight } from "#web/still";
 import { heardOf, newIn, rankTitles, tellRowMenus, writeWords } from "#web/words";
 
@@ -84,6 +84,9 @@ export class Twin {
   moved: ReadonlySet<Element> = new Set();
   /** Boxes that are there since the last change and weren't before, and lists with a new row at their end. */
   private readonly came = new Set<Element>();
+  /** Tabs that have just become selected, and may need to be scrolled into sight. */
+  private readonly shownTabs = new Set<Element>();
+  private needsTabSight = false;
   /** Goes up with every change, and with every press. So it says which of two came first. */
   step = 0;
   /** With which step a box or a row has come that wasn't there before. What has always been there has none. */
@@ -132,37 +135,26 @@ export class Twin {
   get isLong(): boolean {
     return this.longs.size > 0;
   }
-  listAt(part: Part, at: number): List | undefined {
-    return this.held.get(part)?.lists.get(at);
-  }
+  listAt = (part: Part, at: number): List | undefined => this.held.get(part)?.lists.get(at);
   /** The rows that exist. */
-  rowsAt(part: Part, at: number): readonly Part[] {
-    return this.listAt(part, at)?.rows ?? [];
-  }
+  rowsAt = (part: Part, at: number): readonly Part[] => this.listAt(part, at)?.rows ?? [];
   /** The list that a row stands in. The page itself stands in none. */
-  homeOf(part: Part): Spot | undefined {
-    return this.held.get(part)?.home;
-  }
+  homeOf = (part: Part): Spot | undefined => this.held.get(part)?.home;
   /** The row of the item with this id. In a long list it comes right now, if it isn't there yet. */
   rowWith(home: Spot, id: Id): Part | undefined {
     const list = this.listAt(home.part, home.at);
     const number = list?.numberOf(id) ?? -1;
     return number >= 0 && this.rowTo(home, number) ? list?.there.get(number) : undefined;
   }
-  boxAt(element: Element | null | undefined): Spot | undefined {
-    return element ? this.boxes.get(element) : undefined;
-  }
-  elementAt(part: Part, at: number): HTMLElement {
-    return this.held.get(part)?.elements[at] as HTMLElement;
-  }
+  boxAt = (element: Element | null | undefined): Spot | undefined =>
+    element ? this.boxes.get(element) : undefined;
+  elementAt = (part: Part, at: number): HTMLElement =>
+    this.held.get(part)?.elements[at] as HTMLElement;
   /** What scrolls stands one step inside of its box. */
-  scrollerAt(part: Part, at: number): HTMLElement {
-    return this.elementAt(part, at).firstElementChild as HTMLElement;
-  }
+  scrollerAt = (part: Part, at: number): HTMLElement =>
+    this.elementAt(part, at).firstElementChild as HTMLElement;
   /** For whoever is about to change what stands in a box that scrolls. What comes back lets one see the same as before. */
-  hold(part: Part, at: number): () => void {
-    return holdIn(this, this.scrollerAt(part, at));
-  }
+  hold = (part: Part, at: number): (() => void) => holdIn(this, this.scrollerAt(part, at));
   /** How far a box is scrolled from where it opens. It only scrolls the one way or the other. */
   scrolledTo(part: Part, at: number): number {
     const view = this.scrollerAt(part, at);
@@ -395,17 +387,24 @@ export class Twin {
    * see it.
    */
   settle(isOwn = false): boolean {
-    const { came, went } = this;
+    const { came, went, shownTabs } = this;
     this.fields.fit();
     this.fitLists();
     this.sight?.hold({ went, came, isOwn });
+    this.needsTabSight = !showTabs(this, shownTabs, came) || this.needsTabSight;
     this.sight = undefined;
     [this.moved, this.went] = [went, new Set()];
     came.clear();
     return this.reach();
   }
+  /** Brings every selected tab that one can see into sight in its own scrolling tablist. */
+  showTabs(): void {
+    this.needsTabSight = !showTabs(this);
+    if (!this.needsTabSight) this.shownTabs.clear();
+  }
   /** Updates the column counts and row positions of long wrapped lists after their container changes width. */
   fitLists(): void {
+    if (this.needsTabSight && this.root.clientWidth > 0) this.showTabs();
     fitLists(this, this.longs, this.outsideOf);
   }
   /**
@@ -505,7 +504,11 @@ export class Twin {
     const { at } = cell;
     const isInput = hasInput(cell);
     const element = (isInput ? this.fields : this).elementAt(part, at);
+    const wasSelected = cell.tab !== undefined && element.getAttribute("aria-selected") === "true";
     const isOther = setAll(element, newIn(saidOf(part, cell), before));
+    if (cell.tab && !wasSelected && element.getAttribute("aria-selected") === "true") {
+      this.shownTabs.add(element);
+    }
     this.fields.tables?.sort(part, cell, this.elementAt(part, at));
     this.isUsedAnew ||= isOther;
     const isShown = isFace(cell) && this.faces?.follow(this, part, cell) === true;

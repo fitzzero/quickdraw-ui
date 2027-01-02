@@ -111,7 +111,7 @@ export interface Filling {
   /** What all rows share. With another one, they run again. */
   readonly shared?: unknown;
   /** The states that a box is in, also inside of a row. What somebody has picked counts more. */
-  readonly inState?: (one: Needed) => readonly string[] | undefined;
+  readonly inState?: (one: Needed, at?: string) => readonly string[] | undefined;
 }
 /** Values for a whole page, as code would give them to `fill`. */
 export function sample(
@@ -123,7 +123,7 @@ export function sample(
   const page = needs(tree, screen);
   const states = new Map<Box, readonly string[]>();
   const sampling = { tree, picked, states, give, rows, shared, inState };
-  const is = stateNow(sampling, page, "");
+  const is = stateNow(sampling, page, "", page.entry.path);
   return { ...valuesIn(sampling, page.inside, NOWHERE), ...is };
 }
 interface Sampling extends Required<Filling> {
@@ -161,20 +161,21 @@ function valueOf(sampling: Sampling, one: Needed, me: Around): unknown {
   if (one.group === "on top" && !isThere) {
     return null;
   }
-  const is = stateNow(sampling, one, me.key);
+  const is = stateNow(sampling, one, me.key, me.at);
   const values = Object.assign(give(one, me.at), valuesIn(sampling, one.inside, within(me)), is);
-  return withSearchState(sampling, one, me.key, values);
+  return withSearchState(sampling, one, me.key, me.at, values);
 }
 function withSearchState(
   { picked, inState }: Sampling,
   one: Needed,
   key: string,
+  at: string,
   values: Values,
 ): Values {
   if (!hasSearchList(one)) {
     return values;
   }
-  const pick = picked[`${key}/search`] ?? inState(one);
+  const pick = picked[`${key}/search`] ?? inState(one, at);
   const list = pick === undefined || pick === true ? undefined : pick;
   if (list?.includes("on its way")) {
     return openSample({ ...values, options: undefined });
@@ -186,34 +187,47 @@ function withSearchState(
 }
 /** No list has more of them. */
 const ROWS: readonly number[] = Array.from({ length: 20 }, (_, row) => row);
+/** Default states of a box or a row while nobody has chosen one yet. */
+export function defaultStatesOf(inside: readonly Box[], row?: number): readonly string[] {
+  const isAlways = inside.length > 0 && inside.every((kid) => kid.onlyIn !== undefined);
+  if (row !== undefined) {
+    const states = statesTogether(inside);
+    const all = isAlways ? states : [...states, []];
+    return all[row % all.length] ?? [];
+  }
+  return isAlways ? (inside.map(statesOf).find((all) => all.length > 0) ?? []) : [];
+}
 /** Each row is in the next one of its states, or in two that it takes to see something in there, and one of them is in none. */
 function rowOf(sampling: Sampling, one: Needed, { key, at }: Around, row: number): Values {
   // One that always shows a part in the same state has none of them.
   const inside = one.states.length === 0 ? [] : insideOf(sampling.tree, one);
   const states = statesTogether(inside).map(packedStates);
   const all = isAlwaysInOne(sampling.tree, one) ? states : [...states, null];
-  const is = states.length > 0 && { is: all[row % all.length] };
   const me = { key, at: `${at}/${row}` };
+  const own = states.length > 0 ? sampling.inState(one, me.at) : undefined;
+  const is = states.length > 0 && {
+    is: own === undefined ? all[row % all.length] : (packedStates(own) ?? null),
+  };
   return Object.assign(sampling.give(one, me.at), valuesIn(sampling, one.inside, within(me)), is);
 }
-function stateNow(sampling: Sampling, one: Needed, key: string): Values {
+function stateNow(sampling: Sampling, one: Needed, key: string, at: string): Values {
   const { tree, picked, states, inState } = sampling;
   if (one.states.length === 0) {
-    return faultNow(sampling, one, key);
+    return faultNow(sampling, one, key, at);
   }
   const pick = picked[`${key}/is`];
   const isPicked = pick !== undefined && pick !== true;
   const first = insideOf(tree, one)
     .map((kid) => statesOf(kid))
     .find((all) => all.length > 0);
-  const own = isPicked ? pick : inState(one);
+  const own = isPicked ? pick : inState(one, at);
   const is = own ?? (isAlwaysInOne(tree, one) ? (first ?? []) : []);
   states.set(one.box, is);
-  return { is, ...faultNow(sampling, one, key) };
+  return { is, ...faultNow(sampling, one, key, at) };
 }
 /** Whether something is wrong with a field. Then one sees the words that the drawing has for that. */
-function faultNow({ picked, inState }: Sampling, one: Needed, key: string): Values {
-  const pick = one.canBeWrong ? (picked[`${key}/wrong`] ?? inState(one)) : undefined;
+function faultNow({ picked, inState }: Sampling, one: Needed, key: string, at: string): Values {
+  const pick = one.canBeWrong ? (picked[`${key}/wrong`] ?? inState(one, at)) : undefined;
   return pick !== undefined && pick !== true && pick.includes(WRONG) ? { wrong: true } : {};
 }
 

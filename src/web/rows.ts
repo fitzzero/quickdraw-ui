@@ -7,16 +7,24 @@ import { type Cell, isLifted } from "#engine/page";
 import { colsIn, gridOf } from "#engine/wraps";
 import { isInput, isUsed } from "#bones/tree";
 import { type Attributes, saidOf } from "#twin/html";
+import { lying } from "#web/angles";
+import { focusFirst, isGone } from "#web/focus";
+import { Scroller } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
 /** Whether this is the element around a row. */
 export const isRow = (element: Element): boolean => element.className === "r";
+/** Whether `target` is a tab button inside a tablist. */
+export const isTab = (target: EventTarget | null): target is HTMLElement =>
+  target instanceof HTMLElement && target.getAttribute("role") === "tab";
 const ROW_PRESS = "[data-press],button:enabled,a[href]";
 /** Whether `target` is a pressable row element that arrow keys step from. */
 export const isRowStop = (target: EventTarget | null): target is HTMLElement =>
   target instanceof HTMLElement &&
   (target.matches("[data-press]") ||
     (target.parentElement?.className === "r" && target.matches(ROW_PRESS)));
+export const isKeyStop = (target: EventTarget | null): target is HTMLElement =>
+  isTab(target) || isRowStop(target);
 /** Which row number a server-rendered or previous `.r` element holds. */
 export const nthOf = (outside: Element, fallback: number): number =>
   Number(
@@ -112,6 +120,122 @@ export function stopAt(row: HTMLElement): void {
     stopIn(list)?.setAttribute("tabindex", "-1");
     row.tabIndex = 0;
   }
+}
+
+const tabTargetIndex = (count: number, at: number, key: string, on: string): number =>
+  key === "Home"
+    ? 0
+    : key === "End"
+      ? count - 1
+      : at < 0
+        ? 0
+        : (at + (key === on ? 1 : count - 1)) % count;
+
+function tablistScrollerOf(tab: Element): HTMLElement | undefined {
+  const list = tab.parentElement;
+  const view = list?.parentElement;
+  return list?.getAttribute("role") === "tablist" &&
+    view instanceof HTMLElement &&
+    view.matches(".v,.w")
+    ? view
+    : undefined;
+}
+function showTabInList(twin: Twin, tab: Element): void {
+  const view = tablistScrollerOf(tab);
+  if (view) {
+    new Scroller(twin, view).show(tab);
+  }
+}
+function nextTabOf(tab: HTMLElement, key: string): HTMLElement | null | undefined {
+  const list = tab.parentElement;
+  if (list?.getAttribute("role") !== "tablist") {
+    return null;
+  }
+  const [back, on] =
+    list.getAttribute("aria-orientation") === "vertical"
+      ? ["ArrowUp", "ArrowDown"]
+      : ["ArrowLeft", "ArrowRight"];
+  if (key !== back && key !== on && key !== "Home" && key !== "End") {
+    return null;
+  }
+  const tabs = [...list.querySelectorAll<HTMLElement>(":scope>[role=tab]:enabled:not([hidden])")];
+  return tabs[tabTargetIndex(tabs.length, tabs.indexOf(tab), key, on)];
+}
+
+/** Steps among the tabs of a tablist with the arrow keys, Home and End, and shows the chosen one at once. */
+export function goFromTab(
+  twin: Twin,
+  tab: HTMLElement,
+  key: string,
+  activate: (next: HTMLElement) => void,
+  atRest: <T>(then: () => T) => T = (then) => lying(twin, then),
+): boolean {
+  const next = nextTabOf(tab, key);
+  if (next === null) {
+    return false;
+  }
+  if (next && next !== tab) {
+    focusFirst([next], true);
+    activate(next);
+  }
+  if (next) {
+    atRest(() => showTabInList(twin, next));
+  }
+  return true;
+}
+/** Handles keyboard stepping and activation on a tab or a pressable row stop. */
+export function keyOnStop(
+  twin: Twin,
+  element: HTMLElement,
+  { key, repeat }: Pick<KeyboardEvent, "key" | "repeat">,
+  atRest: <T>(then: () => T) => T,
+  activateTab: (next: HTMLElement) => void,
+): boolean {
+  if (element.getAttribute("role") === "tab") {
+    return goFromTab(twin, element, key, activateTab, atRest);
+  }
+  if (key !== "Enter" && key !== " ") {
+    return atRest(() => goFrom(twin, element, key));
+  }
+  if (!element.matches("[data-press]")) {
+    return false;
+  }
+  if (!repeat) {
+    element.click();
+  }
+  return true;
+}
+/** Brings selected tabs that one can see into sight in their own scrolling tablist. */
+export function showTabs(twin: Twin, shown?: Set<Element>, came?: ReadonlySet<Element>): boolean {
+  for (const cover of came ?? []) {
+    cover.querySelectorAll('[role=tab][aria-selected="true"]').forEach((tab) => shown?.add(tab));
+  }
+  if (shown && shown.size === 0) {
+    return true;
+  }
+  const tabs = shown ?? twin.root.querySelectorAll('[role=tab][aria-selected="true"]');
+  const pending: (readonly [HTMLElement, Element])[] = [];
+  for (const tab of tabs) {
+    const view =
+      !isGone(tab) && tab.getAttribute("aria-selected") === "true"
+        ? tablistScrollerOf(tab)
+        : undefined;
+    if (view) {
+      if (twin.root.clientWidth === 0) {
+        return false;
+      }
+      pending.push([view, tab]);
+    }
+  }
+  if (pending.length > 0) {
+    lying(twin, () => {
+      for (const [view, tab] of pending) {
+        new Scroller(twin, view).show(tab);
+      }
+    });
+  }
+  shown?.clear();
+  return true;
 }
 
 /** Goes from one row to another, also to one that isn't there yet. Says whether the key is one for that. */
@@ -369,7 +493,8 @@ export function setAll(element: Element, attributes: Attributes): boolean {
     const before = element.getAttribute(name);
     // Which row Tab goes to is nothing that code gives. And without this, whatever has the focus right now would lose it.
     const isOurs = value !== undefined || element.matches(":focus");
-    const stays = name === "tabindex" && before !== null && isOurs;
+    const stays =
+      name === "tabindex" && before !== null && isOurs && element.getAttribute("role") !== "tab";
     if (stays && value === undefined) {
       element.addEventListener("blur", letGo, { once: true });
     }

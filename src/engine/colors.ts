@@ -6,14 +6,15 @@ import type { Paint } from "#engine/shape";
 
 /** When nobody can use it, or when it's on, it has other colors. And when something is wrong with it, a thicker edge as well. */
 export function colorsOf(
-  { given }: Part,
+  part: Part,
   cell: Cell,
 ): Pick<Cell["look"], "fill" | "edge" | "ink" | "line"> {
+  const { given } = part;
   const { at, look } = cell;
   if (isOff(cell, given[at])) {
     return { ...look.off, line: look.line };
   }
-  const isTurned = isOn(cell, given[at]);
+  const isTurned = isOn(cell, given[at], part);
   if ((isEntry(cell) || (hasCheck(cell) && !cell.sign)) && isWrong(given[at])) {
     return isTurned ? { ...look.on, edge: look.wrong.edge, line: look.wrong.line } : look.wrong;
   }

@@ -5,6 +5,7 @@ import type { Needed } from "#bones/needs";
 import type { Way } from "#bones/place";
 import { asIn, hasIn, hasNamed, type Inner, insideAs } from "#bones/shown-as";
 export { asIn, insideAs } from "#bones/shown-as";
+export { isClosing } from "#bones/leads";
 import {
   asOf,
   type Box,

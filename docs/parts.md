@@ -4,17 +4,20 @@ Whatever nearly every app needs in its first week, drawn once and right: a list 
 
 **[All of them run here](https://fitzzero.github.io/quickdraw-ui/parts/),** in the bones and in three other looks, with their code to copy. Whoever has a checkout finds them at http://localhost:3061/parts/ after `bun run dev`. With `&no` in the address, the server says no the first time, so one sees what happens then.
 
-| You want to                                                                 | Take                                          |
-| --------------------------------------------------------------------------- | --------------------------------------------- |
-| show what a server has, also while it's on its way and when it can't come   | [A list from a server](#a-list-from-a-server) |
-| ask before something goes for good                                          | [A question](#a-question)                     |
-| let somebody make something new, or give it a name                          | [Something new](#something-new)               |
-| offer what one can do with a row                                            | [A menu](#a-menu)                             |
-| hold all pages of an app together, on a desk and on a phone                 | [The frame of an app](#the-frame-of-an-app)   |
-| let somebody choose how your app behaves                                    | [Settings](#settings)                         |
-| have a button that only shows a sign, one with a number, or one that floats | [Buttons with a sign](#buttons-with-a-sign)   |
-| begin a page with its name, a way back and a message                        | [The head of a page](#the-head-of-a-page)     |
-| say why one doesn't see what one came for                                   | [Nothing here](#nothing-here)                 |
+| You want to                                                                 | Take                                            |
+| --------------------------------------------------------------------------- | ----------------------------------------------- |
+| show what a server has, also while it's on its way and when it can't come   | [A list from a server](#a-list-from-a-server)   |
+| ask before something goes for good                                          | [A question](#a-question)                       |
+| let somebody make something new, or give it a name                          | [Something new](#something-new)                 |
+| offer what one can do with a row                                            | [A menu](#a-menu)                               |
+| hold all pages of an app together, on a desk and on a phone                 | [The frame of an app](#the-frame-of-an-app)     |
+| let somebody choose how your app behaves                                    | [Settings](#settings)                           |
+| have a button that only shows a sign, one with a number, or one that floats | [Buttons with a sign](#buttons-with-a-sign)     |
+| begin a page with its name, a way back and a message                        | [The head of a page](#the-head-of-a-page)       |
+| say why one doesn't see what one came for                                   | [Nothing here](#nothing-here)                   |
+| switch between parts of one page                                            | [Tabs](#tabs)                                   |
+| hide details in their place until somebody asks for them                    | [Something that folds](#something-that-folds)   |
+| answer a list of questions, each in its own row                             | [Questions and answers](#questions-and-answers) |
 
 - **Each part is a small app of its own,** in two files. Put both into a folder, and `play(element, app, { skin: withoutNames(bones) })` runs it, as [the small app](../README.md#use-it-in-an-app) in the README does.
 - **What stands around a part is an example.** Below each heading, the text says which boxes are the part itself. In the code, those are the functions that end with `Of`, and all that they use. `app` at the end is the example.
@@ -912,6 +915,240 @@ export const app: Screen<State> = {
 - **Whoever goes on with the keyboard** has the focus on the next button, wherever a press leads.
 - **Each of the three titles is the main one of the page** while it's there.
 
+## Tabs
+
+Take them when one page has two or three parts that belong to the same thing, and nobody needs two of them at once. When each part has an address of its own, take `link`s as in [The frame of an app](#the-frame-of-an-app). When somebody picks a value for a form instead of switching what one sees, take [`choice.row`](forms.md#every-input). The part is `Ways` and `Pane`.
+
+`drawing.ts`:
+
+```ts
+import {
+  button,
+  column,
+  drawing,
+  field,
+  row,
+  screen,
+  text,
+  title,
+} from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Settings: screen.wide(390).high(844)({
+    Heading: title("Account"),
+    Ways: row({
+      Mine: button("Mine").to("My name", "shows"),
+      Team: button("Team").to("Members", "shows"),
+      Plan: button("Plan").to("Current plan", "shows"),
+    }),
+    Pane: column.rest.scrolls.states({
+      mine: {
+        "Name label": text("Your name").for("My name"),
+        "My name": field("Ada Moss").takes("name"),
+      },
+      team: {
+        Members: text("Five people share this place.").example,
+        Invite: button("Invite somebody").at("left"),
+      },
+      plan: {
+        "Current plan": text("Free for up to ten people."),
+      },
+    }),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+type Tab = "mine" | "team" | "plan";
+interface State {
+  readonly tab: Tab;
+  readonly name: string;
+  readonly people: number;
+}
+
+function tabsOf(
+  { tab }: State,
+  show: (next: Tab) => void,
+): Pick<Fill<typeof Drawing, "Settings">, "Mine" | "Team" | "Plan" | "Pane"> {
+  return {
+    Mine: () => show("mine"),
+    Team: () => show("team"),
+    Plan: () => show("plan"),
+    Pane: tab,
+  };
+}
+
+export const app: Screen<State> = {
+  start: () => ({ tab: "mine", name: "Ada Moss", people: 5 }),
+  show: (now, set) =>
+    fill(Drawing, "Settings", {
+      ...tabsOf(now, (tab) => set(() => ({ tab }))),
+      "My name": { value: now.name, onType: (name) => set(() => ({ name })) },
+      Members: `${now.people} people share this place.`,
+      Invite: () => set(({ people }) => ({ people: people + 1 })),
+    }),
+};
+```
+
+- **The arrows in `Ways` make them tabs.** The button of what one sees is `on` by itself (when code says something else with `on`, that counts). Tab stops once at the row, and Left, Right, Home and End switch tabs at once.
+- **With [`pages`](pages.md),** write `Page<Shared, "/settings?tab">` and pass `(tab) => step(() => ({ tab }))` to `tabsOf` so Back in the browser steps back through the tabs.
+- **When there can be more tabs than fit on a phone,** draw `Ways: row.scrolls({ ... })`. The chosen tab scrolls into sight by itself, when the page opens and whenever another tab is chosen.
+
+## Something that folds
+
+Take it for details that only some people want to read, right where they belong on the page. When something needs a decision first, take [A question](#a-question). The part is `More` and `Breakdown`.
+
+`drawing.ts`:
+
+```ts
+import { button, column, drawing, row, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Order: screen.scrolls.wide(390).high(844)({
+    Heading: title("Your berth"),
+    Summary: text("Two nights at the north pier, $48."),
+    More: button("How the price is made").at("left").to("Breakdown", "unfolds"),
+    Breakdown: column.onlyIn("open")({
+      Nights: row({
+        "What it is": text("Two nights").rest,
+        Amount: text("$42"),
+      }),
+      Harbour: row({
+        "Harbour fee": text("Harbour fee").rest,
+        Fee: text("$6"),
+      }),
+    }),
+    Book: button("Book this berth"),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+interface State {
+  readonly isOpen: boolean;
+  readonly isBooked: boolean;
+}
+
+const foldOf = (
+  isOpen: boolean,
+  turn: () => void,
+): Pick<Fill<typeof Drawing, "Order">, "is" | "More"> => ({
+  is: isOpen ? "open" : null,
+  More: turn,
+});
+
+export const app: Screen<State> = {
+  start: () => ({ isOpen: false, isBooked: false }),
+  show: ({ isOpen, isBooked }, set: Setter<State>) =>
+    fill(Drawing, "Order", {
+      ...foldOf(isOpen, () => set((now) => ({ isOpen: !now.isOpen }))),
+      Book: isBooked ? { says: "Booked", onPress: null } : () => set(() => ({ isBooked: true })),
+    }),
+};
+```
+
+- **`.to("Breakdown", "unfolds")` tells a screen reader whether `Breakdown` is open,** and which part of the page belongs to the button.
+- **It takes room only while it's open,** and what stands below it moves down without leaving the focus anywhere else.
+
+## Questions and answers
+
+Take it for a list of questions where each row unfolds its own answer, and opening one leaves the others as they were. The part is `List`.
+
+`drawing.ts`:
+
+```ts
+import { button, column, drawing, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Help: screen.wide(390).high(844)({
+    Heading: title("Questions"),
+    List: column.rest.scrolls({
+      Entry: column.many({
+        Question: button("What does it cost?").example.to("Answer", "unfolds"),
+        Answer: text("Nothing for up to ten people.").example.onlyIn("open"),
+      }),
+    }),
+  }),
+});
+```
+
+`app.ts`:
+
+```ts
+import { each, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+interface Entry {
+  readonly id: string;
+  readonly question: string;
+  readonly answer: string;
+  readonly isOpen: boolean;
+}
+interface State {
+  readonly entries: readonly Entry[];
+}
+
+const EntryRow = (
+  { id, question, answer, isOpen }: Entry,
+  set: Setter<State>,
+): Fill<typeof Drawing, "Help.List.Entry"> => ({
+  is: isOpen ? "open" : null,
+  Question: {
+    says: question,
+    onPress: () =>
+      set(({ entries }) => ({
+        entries: entries.map((one) => (one.id === id ? { ...one, isOpen: !one.isOpen } : one)),
+      })),
+  },
+  Answer: answer,
+});
+
+export const app: Screen<State> = {
+  start: () => ({
+    entries: [
+      {
+        id: "cost",
+        question: "What does it cost?",
+        answer: "Nothing for up to ten people.",
+        isOpen: false,
+      },
+      {
+        id: "leave",
+        question: "Can we take our lists with us?",
+        answer: "Yes, as a file at any time.",
+        isOpen: false,
+      },
+      {
+        id: "phone",
+        question: "Does it run on a phone?",
+        answer: "In every browser, without an install.",
+        isOpen: false,
+      },
+    ],
+  }),
+  show: (now, set) =>
+    fill(Drawing, "Help", {
+      Entry: { ...each(now.entries, EntryRow, set), says: "Questions" },
+    }),
+};
+```
+
+- **In a `.many` list, each row connects its own `Question` to its own `Answer`.** You write no IDs and no attributes for it.
+- **Several answers can stay open at once,** so somebody can compare two of them.
+
 ## A server to begin with
 
 It knows three people, and takes a second for each answer. So one sees everything that a real one can do to a page. `server.ts`, beside the folders of the parts:
@@ -955,6 +1192,9 @@ The names on the left are those of Material UI, MUI X, Joy UI and Base UI. What 
 | `Drawer`                                                           | [The frame of an app](#the-frame-of-an-app)                                                                                                         |
 | `Dialog`, `AlertDialog`, `Modal`, `ModalDialog`, `Backdrop`        | [A question](#a-question) and [Something new](#something-new)                                                                                       |
 | `Menu`, `MenuItem`, `Dropdown`                                     | [A menu](#a-menu)                                                                                                                                   |
+| `Tabs`, `TabList`, `Tab`, `TabPanel`                               | [Tabs](#tabs): buttons in one box whose arrows show different states of another                                                                     |
+| `Collapse`                                                         | [Something that folds](#something-that-folds): a button whose arrow says `"unfolds"`                                                                |
+| `Accordion`, `AccordionSummary`, `AccordionDetails`                | [Questions and answers](#questions-and-answers): the same in a `.many` list                                                                         |
 | `Popover`, `Popper`                                                | The same as a menu, with anything in it: `column.over("Page").below("More")`                                                                        |
 | `Snackbar`, `Toast`                                                | [A note that lies on top](drawing.md#what-lies-on-top). It stays until code takes it away                                                           |
 | `Alert`                                                            | The message in [The head of a page](#the-head-of-a-page)                                                                                            |

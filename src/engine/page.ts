@@ -19,13 +19,23 @@ import {
   type Tree,
 } from "#bones/tree";
 import { type Around, aroundIn, holdsIn, isKeeping, OUTSIDE } from "#engine/around";
-import { cellOf, choiceKit, fillsAcross, optionRowsOf, wholeList } from "#engine/cell";
+import {
+  cellOf,
+  choiceKit,
+  fillsAcross,
+  type Fold,
+  optionRowsOf,
+  type Tab,
+  tellStates,
+  wholeList,
+} from "#engine/cell";
 import { type Draft, keepRoom, letGrow } from "#engine/grow";
 import {
   asIn,
   fresh,
   hasSomethingToDo,
   insideAs,
+  isClosing,
   isIn,
   isList,
   type Node,
@@ -113,6 +123,16 @@ export interface Cell {
   readonly menus?: readonly Menu[];
   /** It's the only menu of its kind on the page, and a button names it. */
   readonly isMenu?: boolean;
+  /** It holds two or more buttons whose arrows lead into different states of one other box. */
+  readonly tablist?: true | undefined;
+  /** It's one of those buttons. */
+  readonly tab?: Tab | undefined;
+  /** Those buttons show its states: their numbers in this list. */
+  readonly tabpanel?: readonly number[] | undefined;
+  /** The state boxes that this button unfolds and folds in their place. */
+  readonly folds?: readonly Fold[] | undefined;
+  /** A button unfolds and folds it. */
+  readonly isFolded?: boolean | undefined;
   /** For a text: the number of the field or the switch that it's for. */
   readonly field?: number;
   /** And for that one: the numbers of all texts for it, in their order. */
@@ -201,6 +221,7 @@ export interface Menu {
   /** There is only one of it. In the rows of a list, each of them has its own. */
   readonly isOne: boolean;
 }
+export type { Fold, Tab };
 /** An object of `fill`: the page has one, and so has a part used again and what lies on top. */
 export interface Scope {
   /** The object it stands in, which always comes before it, and its key there. The first has -1. */
@@ -297,6 +318,7 @@ function listOf(
   lineUp(book, cells, nodes[0], { ...around, place: 0 });
   const placed = book.hasCode ? numberPlaced(cells) : [];
   linkCells(nodes, cells);
+  if (book.tree.arrows.length > 0) tellStates(book, nodes, cells);
   for (const node of standing) {
     stand(cells, node);
     if (!node.isOptions) {
@@ -391,7 +413,7 @@ function tellButtons(
   const opens = tree.arrows.filter(
     ({ to, does }) =>
       all.some(({ name }) => to.endsWith(name)) &&
-      !CLOSES.test(does) &&
+      !isClosing(does) &&
       all.includes(entryAt(tree, to)?.box as Box),
   );
   const starts = opens
@@ -410,8 +432,6 @@ function tellButtons(
     own.isMenu = !isRow;
   }
 }
-/** What an arrow does that takes something away. */
-const CLOSES = /clos|hid/;
 
 function isWideCell(cell: Cell, around: Around, parent: Cell | undefined): boolean {
   const isRestInRow =

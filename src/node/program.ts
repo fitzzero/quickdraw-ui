@@ -20,7 +20,7 @@ const HELP = `quickdraw-ui dev [http://localhost:4000]     shows the app, and ea
   --host                                     also for a phone in the same network, and behind a proxy
 quickdraw-ui build                           makes finished files, in dist/
   --to www                                   in this folder
-  --at-most 90                               only when no page needs more KB than that before it works
+  --at-most 100                              only when no page needs more KB than that before it works
 quickdraw-ui start [http://localhost:4000]   sends the finished files. That address answers what isn't the app's
   --port 3000                                this port, and not the one that PORT says
   --from www                                 out of this folder`;

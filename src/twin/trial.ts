@@ -20,6 +20,7 @@ import {
   type Choice,
   choiceOptionsFor,
   choices,
+  defaultStatesOf,
   filledOf,
   isInState,
   isStarChoice,
@@ -83,8 +84,8 @@ export class Trial {
   private pages: readonly string[];
   /** The addresses of what is open on top of it. The last one is in front. */
   private tops: readonly string[] = [];
-  /** The states that somebody has chosen here, by the address that `keptAt` gives. */
-  private states = new Map<string, string | undefined>();
+  /** The states that somebody has chosen here, by the address that `keptAt` gives or a scoped path. */
+  private states = new Map<string, string | readonly string[] | undefined>();
   /** What stands in the fields, what is chosen, and how switches are turned. The keys are those that `sample` gives. */
   private typed = new Map<string, string>();
   private chosen = new Map<string, number | string | readonly (string | number)[] | null>();
@@ -118,7 +119,9 @@ export class Trial {
       rows: (list) => this.rowsIn(list),
       // A row can show something else now, although its item is still the same one.
       shared: {},
-      inState: (one) => this.statesAt(keptAt(drawn, one)),
+      inState: (one, where) =>
+        (where !== undefined && this.states.has(where) ? this.statesAt(where) : undefined) ??
+        this.statesAt(keptAt(drawn, one)),
     });
     return { drawing: drawn as Drawing, screen: at, values };
   }
@@ -134,7 +137,7 @@ export class Trial {
           return [];
         }
         const chosen = states.get(kept);
-        return [[key, chosen ? [chosen] : []]];
+        return [[key, chosen === undefined ? [] : typeof chosen === "string" ? [chosen] : chosen]];
       },
     );
     return Object.fromEntries([...open, ...searched]);
@@ -151,8 +154,9 @@ export class Trial {
     return all.length > 0 || isChosen ? all : undefined;
   }
   /** What stands in there, or what can be wrong with it when it's a field. */
-  private insideOf(path: string): readonly Box[] {
+  private insideOf(key: string): readonly Box[] {
     const { drawn } = this;
+    const path = boxPathOf(key);
     const inside = insideOf(drawn, find(drawn, path).box);
     return [...inside.map((one) => whole(drawn, one)), ...statesBeside(drawn, path)];
   }
@@ -361,6 +365,13 @@ export class Trial {
     return [];
   }
   private take(step: Step): void {
+    if (step.does === "state" || step.does === "fold") {
+      const next =
+        step.does === "state" || !this.isFoldOpen(step.box, step.state) ? step.state : undefined;
+      this.states.set(step.box, next);
+      this.how.onChange();
+      return;
+    }
     if (step.does === "go") {
       this.go(step.screen);
     }
@@ -370,6 +381,15 @@ export class Trial {
     } else {
       this.turn(path, step.does !== "hide" && !this.tops.includes(path));
     }
+  }
+  private isFoldOpen(box: string, state: string | readonly string[] | undefined): boolean {
+    const wanted = state === undefined ? [] : typeof state === "string" ? [state] : state;
+    const row = /\/(\d+)$/.exec(box)?.[1];
+    const current =
+      this.statesAt(box) ??
+      this.statesAt(writtenAt(this.drawn, boxPathOf(box))) ??
+      defaultStatesOf(this.insideOf(box), row === undefined ? undefined : Number(row));
+    return wanted.length > 0 && wanted.every((one) => current.includes(one));
   }
   /** To the page that one came from, it's one step back. */
   private go(page: string): void {
@@ -436,7 +456,7 @@ export class Trial {
   private searchStatesAt(kept: string, path: string): readonly string[] {
     if (this.states.has(kept)) {
       const chosen = this.states.get(kept);
-      return chosen ? [chosen] : [];
+      return chosen === undefined ? [] : typeof chosen === "string" ? [chosen] : chosen;
     }
     const raw = this.how.stateOf?.(path) ?? [];
     return typeof raw === "string" ? [raw] : raw;
@@ -484,6 +504,12 @@ export class Trial {
         : { ...tree, boxes: tree.boxes.map((box) => scrolling(box, box.name, long)) };
   }
 }
+const boxPathOf = (key: string): string =>
+  key
+    .split("/")
+    .filter((part) => !/^\d+$/.test(part) && part !== "search" && part !== "wrong")
+    .at(-1) ?? key;
+
 function starValueOf(box: Box, stored: unknown, first: unknown): unknown {
   if (box.several) {
     return Array.isArray(stored) ? stored : Array.isArray(first) ? first : [];
