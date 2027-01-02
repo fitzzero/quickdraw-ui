@@ -106,7 +106,7 @@ const unsaid = (page: Page): Promise<readonly string[]> =>
       const name = one.ariaLabel ?? "";
       const words = [one, ...one.querySelectorAll("*")]
         .filter((box) => box.childElementCount === 0 && box.checkVisibility())
-        .map((box) => box.textContent.trim())
+        .map((box) => box.textContent.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
         .filter((says) => /[\p{L}\p{N}]/u.test(says));
       return words.filter((says) => !name.includes(says)).map((says) => `${name}: ${says}`);
     }),

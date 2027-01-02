@@ -2,7 +2,7 @@
 // HTML, which lies exactly where the engine draws. `bun run look` prints them.
 import type { Tree } from "@fitzzero/quickdraw-ui/bones";
 import type { Skin } from "@fitzzero/quickdraw-ui/skin";
-import { prepare } from "#engine/page";
+import { type Cell, prepare } from "#engine/page";
 import type { FieldElement } from "#web/focus";
 
 /** So many pixels each way, a finger hits. */
@@ -14,11 +14,12 @@ const px = (size: number): string => `${Math.round(size * 10) / 10}`;
 /** Knows the name of each box, by the class of its element. */
 export type Names = Readonly<Record<string, string>>;
 type Entry = FieldElement | HTMLSelectElement;
+const boxesIn = (cells: readonly Cell[]): readonly Cell[] =>
+  cells.flatMap((cell) => (cell.rows ? boxesIn(cell.rows.cells) : [cell]));
 /** All of them on a page of this drawing, also those in the rows of a list. */
 export function namesOn(tree: Tree, page: string, skin: Skin): Names {
   const { cells } = prepare(tree, page, skin);
-  const all = cells.flatMap((cell) => cell.rows?.cells ?? [cell]);
-  return Object.fromEntries(all.map(({ id, box }) => [`b${id}`, box.name]));
+  return Object.fromEntries(boxesIn(cells).map(({ id, box }) => [`b${id}`, box.name]));
 }
 class Room {
   private readonly root: HTMLElement;

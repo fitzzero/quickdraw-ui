@@ -10,6 +10,13 @@ const PEOPLE: readonly Person[] = [
   { id: "ben", name: "Ben Hale", wrote: "Wrote yesterday" },
   { id: "cleo", name: "Cleo Finn", wrote: "Never wrote" },
 ];
+const LOG: readonly string[] = [
+  "08:15 · North gate opened",
+  "09:40 · Nordlys tied up",
+  "11:05 · Fuel dock opened",
+  "13:20 · Low tide",
+  "15:10 · Buoy lamp checked",
+];
 
 let isDown: boolean | undefined;
 function answer<T>(gives: T): Promise<T> {
@@ -23,4 +30,5 @@ function answer<T>(gives: T): Promise<T> {
 export const server = {
   people: (): Promise<readonly Person[]> => answer(PEOPLE),
   delete: (id: string): Promise<string> => answer(id),
+  more: (from: number): Promise<readonly string[]> => answer(LOG.slice(from, from + 2)),
 };

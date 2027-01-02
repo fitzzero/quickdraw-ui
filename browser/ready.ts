@@ -9,7 +9,7 @@ import { focus } from "./waits";
 const HELD = 123_456;
 type Held = Window & { readonly answer: () => boolean };
 /** So many stops there are on the longest way with Tab, also through the list of all parts. */
-const STOPS = 60;
+const STOPS = 100;
 
 /** The sentences in which `watch` says what is wrong with the code of a part. Each begins with the name of a page. */
 const WRONG = new RegExp(

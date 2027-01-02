@@ -14,6 +14,108 @@ const [INTRO = "", ...SECTIONS] = readFileSync("docs/parts.md", "utf8").split(/^
 const below = (title: string): string =>
   SECTIONS.find((section) => section.startsWith(`${title}\n`)) ?? "";
 
+const OTHER_LIBRARIES = [
+  "Accordion",
+  "AccordionDetails",
+  "AccordionSummary",
+  "Alert",
+  "AlertDialog",
+  "AlertTitle",
+  "AppBar",
+  "AspectRatio",
+  "Autocomplete",
+  "Avatar",
+  "AvatarGroup",
+  "Backdrop",
+  "Badge",
+  "BottomNavigation",
+  "Box",
+  "Breadcrumbs",
+  "Button",
+  "Card",
+  "CardMedia",
+  "Chip",
+  "CircularProgress",
+  "ClickAwayListener",
+  "Collapse",
+  "Container",
+  "ContextMenu",
+  "CssBaseline",
+  "DataGrid",
+  "DateCalendar",
+  "DatePicker",
+  "DateRangePicker",
+  "DateTimePicker",
+  "Dialog",
+  "DigitalClock",
+  "Divider",
+  "Drawer",
+  "Dropdown",
+  "Fab",
+  "Fade",
+  "FocusTrap",
+  "Gauge",
+  "Grid",
+  "Grow",
+  "Icon",
+  "IconButton",
+  "ImageList",
+  "LineChart",
+  "LinearProgress",
+  "Link",
+  "List",
+  "ListItem",
+  "Masonry",
+  "Menu",
+  "MenuItem",
+  "Menubar",
+  "Meter",
+  "MobileStepper",
+  "Modal",
+  "ModalDialog",
+  "NativeSelect",
+  "NavigationMenu",
+  "NoSsr",
+  "Pagination",
+  "Paper",
+  "Popover",
+  "Popper",
+  "Portal",
+  "PreviewCard",
+  "ScrollArea",
+  "Select",
+  "Separator",
+  "Sheet",
+  "Skeleton",
+  "Slide",
+  "Slider",
+  "Snackbar",
+  "SparkLineChart",
+  "SpeedDial",
+  "Stack",
+  "Stepper",
+  "SvgIcon",
+  "SwipeableDrawer",
+  "Switch",
+  "Tab",
+  "TabList",
+  "TabPanel",
+  "Table",
+  "TablePagination",
+  "Tabs",
+  "TimePicker",
+  "Timeline",
+  "Toast",
+  "Toolbar",
+  "Tooltip",
+  "TreeView",
+  "Typography",
+  "VisuallyHiddenInput",
+  "Zoom",
+  "loading",
+  "useMediaQuery",
+] as const;
+
 describe("every folder is a part", () => {
   const names = PARTS.map(({ name }) => name);
   it("on the page and in the lab", async () => {
@@ -27,11 +129,21 @@ describe("every folder is a part", () => {
     expect(Object.entries(PART_DRAWINGS)).toEqual(drawings);
   });
   it("in docs/parts.md, in the same order, and each has a line in the table there", () => {
-    const titles = PARTS.map(({ title }) => title);
+    const titles = [...PARTS.map(({ title }) => title), "A chat"];
     const headings = SECTIONS.map((section) => section.split("\n")[0]);
     expect(headings.slice(0, titles.length)).toEqual(titles);
     const lines = [...INTRO.matchAll(/^\| .+ \| \[(.+)\]\(#\S+\) +\|$/gm)];
     expect(lines.map(([, title]) => title)).toEqual(titles);
+  });
+  it("points A chat at demo/talk", () => {
+    const chat = below("A chat");
+    expect(chat).toContain("https://fitzzero.github.io/quickdraw-ui/talk/");
+    expect(chat).toContain(
+      "https://github.com/fitzzero/quickdraw-ui/blob/main/demo/talk/drawing.ts",
+    );
+    expect(chat).toContain(
+      "https://github.com/fitzzero/quickdraw-ui/blob/main/demo/talk/screen.ts",
+    );
   });
 });
 
@@ -61,4 +173,10 @@ describe.each(PARTS)("$title", (part) => {
 
 it("What stands in for a server is in docs/parts.md as well, to the letter", () => {
   expect(codeOn(below("A server to begin with"))).toEqual([read("server.ts")]);
+});
+
+it("names every basic part and helper from Material UI, MUI X, Joy UI and Base UI", () => {
+  const table = below("If you know another library");
+  const missing = OTHER_LIBRARIES.filter((name) => !table.includes(`\`${name}\``));
+  expect(missing).toEqual([]);
 });
