@@ -16,7 +16,7 @@ export default drawing({
     List: row.wraps.rest.scrolls({
       Recipe: column.rest.many.wide(300)({
         Dish: picture.high(160),
-        Name: link("Potato soup").example,
+        Name: link("Rye bread").example,
         About: text("Half an hour, four people").example,
         Keep: button("Keep").at("left"),
       }),
