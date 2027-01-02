@@ -22,8 +22,10 @@ import { type Around, aroundIn, holdsIn, isKeeping, OUTSIDE } from "#engine/arou
 import { cellOf, choiceKit, fillsAcross, optionRowsOf, wholeList } from "#engine/cell";
 import { type Draft, keepRoom, letGrow } from "#engine/grow";
 import {
+  asIn,
   fresh,
   hasSomethingToDo,
+  insideAs,
   isIn,
   isList,
   type Node,
@@ -163,8 +165,12 @@ export interface Cell {
   readonly addresses?: readonly string[] | undefined;
   /** For a choice whose list we draw ourselves: the number of its `<Choice>.Options` popup box. */
   readonly optionsAt?: number | undefined;
-  /** For `<Choice>.Options` and what stands inside it: the number of its choice box. */
+  /** For a choice inside a `many` row: the number and listbox id of its `<Choice>.Options` popup on the page. */
+  readonly pageOptionsAt?: number | undefined;
+  readonly pageListboxId?: number | undefined;
+  /** For `<Choice>.Options` and what stands inside it: the number of its choice box on the page, or its path into a `many` row. */
   readonly choiceAt?: number | undefined;
+  readonly rowChoice?: readonly [number, ...number[]] | undefined;
   /** It's the `<Choice>.Options` popup list of a choice. */
   readonly isOptions?: true | undefined;
   /** It's the `<Choice>.Option` row list (or row) inside `<Choice>.Options`. */
@@ -280,7 +286,12 @@ function listOf(
   isPage = false,
 ): Cells {
   const { nodes, objects, standing } = read(book.tree, first, code, as, (root, all) =>
-    choiceKit().cells?.addAllOptions(book, isPage, root, all, { fresh, skinWantsOptions }),
+    choiceKit().cells?.addAllOptions(book, isPage, root, all, {
+      fresh,
+      skinWantsOptions,
+      asIn,
+      insideAs,
+    }),
   );
   const cells: Draft[] = [];
   lineUp(book, cells, nodes[0], { ...around, place: 0 });
@@ -308,13 +319,7 @@ function linkCells(nodes: readonly Node[], cells: readonly Draft[]): void {
     const cell = cells[node.at];
     if (cell) {
       cell.within = node.within?.at ?? -1;
-      const choice = node.choiceFor && cells[node.choiceFor.at];
-      if (choice) {
-        cell.choiceAt = choice.at;
-        if (node.isOptions) {
-          choice.optionsAt = cell.at;
-        }
-      }
+      choiceKit().cells?.linkChoiceCell(node, cell, cells, numbersIn);
     }
     const [text, own] = [cell, node.field && cells[node.field.at]];
     if (text && own) {

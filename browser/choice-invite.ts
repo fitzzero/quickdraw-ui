@@ -1,15 +1,18 @@
-// Searchable 10,000-option single and multi-chip (`several`) Invite screen, deterministic async
-// `onSearch` race harness, dynamic `Add "…"` option, and look-dressed desktop closed choice for
-// `choice-app.ts` and `choice.spec.ts`.
+// Searchable 10,000-option single and multi-chip (`several`) Invite screen, `many`-row search choices,
+// live drawing-change `stay()` harness, deterministic async `onSearch` race harness, dynamic `Add "…"`
+// option, and look-dressed desktop closed choices for `choice-app.ts` and `choice.spec.ts`.
+import { change } from "@fitzzero/quickdraw-ui/bones";
 import {
   box,
   button,
   choice,
   column,
   drawing,
+  each,
   fill,
   type Filled,
   type Option,
+  row,
   screen,
   text,
   title,
@@ -27,6 +30,13 @@ export const InviteDrawing = drawing({
     Guests: choice("Names").takes("search").several,
     "Venue label": text("Venue").for("Venue"),
     Venue: choice("Choose a venue"),
+    Tasks: column({
+      Task: row.many({
+        Duty: text.rest,
+        "Assignee label": text("Boats assignee").example.for("Assignee"),
+        Assignee: choice("Assign").takes("search").wide(160),
+      }),
+    }),
     Ask: button("Open dialog"),
     Rest: box.rest,
     Save: button("Save"),
@@ -38,9 +48,20 @@ export const InviteDrawing = drawing({
   }),
 });
 
+const { tree: ChangedInvite } = change(InviteDrawing, [
+  { do: "set", box: "Invite.Heading", facts: { high: 48 } },
+]) as unknown as { readonly tree: typeof InviteDrawing };
+
+const plainBones = withoutNames(bones);
+
 export const dressedChoicesSkin: Skin = {
-  ...withoutNames(bones),
-  options: { pad: 6 },
+  ...plainBones,
+  options: { pad: 12 },
+};
+
+export const nightOnlyDressedSkin: Skin = {
+  ...plainBones,
+  ...(plainBones.dark && { dark: { ...plainBones.dark, options: { fill: 0x1e2230ff } } }),
 };
 
 type Id = string | number;
@@ -70,9 +91,12 @@ const VENUES: readonly Option[] = [
 ];
 
 export interface InviteState {
+  readonly isInviteChanged: boolean;
   readonly who: Id | null;
   readonly whoWrong: string | boolean;
   readonly whoServer: boolean;
+  readonly whoSyncSetOnSearch: boolean;
+  readonly lastWhoQuery: string;
   readonly whoOptions: readonly Option[] | undefined;
   readonly allowCreate: boolean;
   readonly createQuery: string;
@@ -82,14 +106,20 @@ export interface InviteState {
   readonly guestsServer: boolean;
   readonly guestsOptions: readonly Option[] | undefined;
   readonly venue: Id | null;
+  readonly venueMany: boolean;
+  readonly inviteTasks: readonly string[];
+  readonly assignees: Readonly<Record<string, Id>>;
   readonly cohost: Id | null;
   readonly dialogOpen: boolean;
 }
 
 export const startInviteState = (): InviteState => ({
+  isInviteChanged: false,
   who: null,
   whoWrong: false,
   whoServer: false,
+  whoSyncSetOnSearch: false,
+  lastWhoQuery: "",
   whoOptions: PEOPLE_10K,
   allowCreate: false,
   createQuery: "",
@@ -99,6 +129,9 @@ export const startInviteState = (): InviteState => ({
   guestsServer: false,
   guestsOptions: PEOPLE_10K,
   venue: null,
+  venueMany: false,
+  inviteTasks: [],
+  assignees: {},
   cohost: null,
   dialogOpen: false,
 });
@@ -179,19 +212,52 @@ function optionsWithCreate(state: InviteState): readonly Option[] | undefined {
   return exact ? matches : [...matches, { id: `add:${trimmed}`, says: `Add "${trimmed}"` }];
 }
 
+function buildWhoValue(
+  state: InviteState,
+  set: Setter<InviteState>,
+  harness: SearchHarness,
+  hear: (what: string) => void,
+) {
+  const whoOnSearch = state.whoServer
+    ? (q: string, sig: AbortSignal) => {
+        if (state.whoSyncSetOnSearch) {
+          set(() => ({ lastWhoQuery: q }));
+        }
+        harness.recordWho(q, sig, hear);
+      }
+    : state.allowCreate
+      ? (q: string) => set(() => ({ createQuery: q }))
+      : undefined;
+  return {
+    value: state.who,
+    options: optionsWithCreate(state),
+    wrong: state.whoWrong,
+    empty: state.emptyWords,
+    waiting: state.waitingWords,
+    onSearch: whoOnSearch,
+    onChoose: (next: Id) => {
+      hear(`who ${JSON.stringify(next)}`);
+      if (typeof next === "string" && next.startsWith("add:")) {
+        const added = next.slice(4);
+        set(() => ({
+          who: next,
+          createQuery: "",
+          whoOptions: [{ id: next, says: added }, ...PEOPLE_10K],
+        }));
+      } else {
+        set(() => ({ who: next }));
+      }
+    },
+  };
+}
+
 export function showInvite(
   state: InviteState,
   set: Setter<InviteState>,
   harness: SearchHarness,
   hear: (what: string) => void,
 ): Filled {
-  const write = (what: string, id: Id | readonly Id[]): void =>
-    hear(`${what} ${JSON.stringify(id)}`);
-  const whoOnSearch = state.whoServer
-    ? (q: string, sig: AbortSignal) => harness.recordWho(q, sig, hear)
-    : state.allowCreate
-      ? (q: string) => set(() => ({ createQuery: q }))
-      : undefined;
+  const write = (what: string, id: unknown): void => hear(`${what} ${JSON.stringify(id)}`);
   const guestsOnSearch = state.guestsServer
     ? (q: string, sig: AbortSignal) => harness.recordGuests(q, sig, hear)
     : undefined;
@@ -199,28 +265,8 @@ export function showInvite(
     hear("dialog-closed");
     set(() => ({ dialogOpen: false }));
   };
-  return fill(InviteDrawing, "Invite", {
-    Who: {
-      value: state.who,
-      options: optionsWithCreate(state),
-      wrong: state.whoWrong,
-      empty: state.emptyWords,
-      waiting: state.waitingWords,
-      onSearch: whoOnSearch,
-      onChoose: (next: Id) => {
-        write("who", next);
-        if (typeof next === "string" && next.startsWith("add:")) {
-          const added = next.slice(4);
-          set(() => ({
-            who: next,
-            createQuery: "",
-            whoOptions: [{ id: next, says: added }, ...PEOPLE_10K],
-          }));
-        } else {
-          set(() => ({ who: next }));
-        }
-      },
-    },
+  return fill(state.isInviteChanged ? ChangedInvite : InviteDrawing, "Invite", {
+    Who: buildWhoValue(state, set, harness, hear),
     Guests: {
       value: state.guests,
       options: state.guestsServer ? state.guestsOptions : PEOPLE_10K,
@@ -232,12 +278,28 @@ export function showInvite(
     },
     Venue: {
       value: state.venue,
-      options: VENUES,
+      options: state.venueMany ? NAMED_PEOPLE : VENUES,
       onChoose: (next: Id) => {
         write("venue", next);
         set(() => ({ venue: next }));
       },
     },
+    Task: each(
+      state.inviteTasks,
+      (duty, assignees) => ({
+        Duty: duty,
+        "Assignee label": `${duty} assignee`,
+        Assignee: {
+          value: assignees[duty] ?? null,
+          options: NAMED_PEOPLE,
+          onChoose: (next: Id) => {
+            write("assignee", [duty, next]);
+            set((now) => ({ assignees: { ...now.assignees, [duty]: next } }));
+          },
+        },
+      }),
+      state.assignees,
+    ),
     Ask: () => set(() => ({ dialogOpen: true })),
     Save: () => hear("saved"),
     Dialog: state.dialogOpen

@@ -1,6 +1,6 @@
 // What there is to choose from, as code gives it. That can come from a server, so it can be anything.
 import { expect, it } from "vitest";
-import { choice, column, drawing, screen, text } from "#draw/index";
+import { choice, column, drawing, each, fill, row, screen, text } from "#draw/index";
 import { whyBlank } from "#engine/blank";
 import { optionsRoom } from "#engine/choice-cells";
 import { isOff, newPart, take } from "#engine/given";
@@ -15,7 +15,9 @@ import {
   openChoiceSample,
   openRowsOf,
   optionsIn,
+  popupStateOf,
   searchChosenIds,
+  setActiveRowChoice,
   setLiveChoice,
   toggledIds,
   toggledSearchIds,
@@ -165,6 +167,7 @@ it("synthesizes virtualized <Choice>.Options popups after dialogs and skips boar
   const optionsAt = who.optionsAt ?? -1;
   expect(optionsAt).toBeGreaterThanOrEqual(0);
   expect(plain?.optionsAt).toBeUndefined();
+  expect(optionsAt < dialog.at).toBe(true);
   expect((inside.optionsAt ?? -1) > dialog.at).toBe(true);
 
   const optedIn = prepare(Invite, "Invite", { ...bones, options: { pad: 8 } });
@@ -238,4 +241,72 @@ it("keeps search choices enabled when empty and shows custom empty or waiting st
     Who: { value: null, options: ["Ada"], onChoose: () => {} },
   });
   expect([part.isThere[optionsAt + 1], part.words[optionsAt + 2]]).toEqual([false, "One moment…"]);
+});
+
+it("synthesizes page-level <Choice>.Options for search choices inside many rows and memoizes popupStateOf", () => {
+  const Roster = drawing({
+    Roster: screen({
+      Tasks: column({
+        Task: row.many({
+          Duty: text.rest,
+          Assignee: choice("Assign").takes("search"),
+        }),
+      }),
+    }),
+  });
+  const page = prepare(Roster, "Roster", bones);
+  const popup = page.cells.find(({ isOptions }) => isOptions === true);
+  const tasksCell = page.cells.find(({ box }) => box.name === "Task");
+  const assigneeCell = tasksCell?.rows?.cells.find(({ box }) => box.name === "Assignee");
+  if (!popup || !tasksCell?.rows || !assigneeCell) {
+    throw new Error("missing row choice cells");
+  }
+  expect(popup.rowChoice).toEqual([tasksCell.at, assigneeCell.at]);
+  expect(assigneeCell.pageOptionsAt).toBe(popup.at);
+  expect(assigneeCell.pageListboxId).toBe(page.cells[popup.at + 1]?.id);
+
+  const pagePart = newPart(page);
+  const filled = fill(Roster, "Roster", {
+    Task: each(["Boats", "Lanterns"], (duty) => ({
+      Duty: duty,
+      Assignee: {
+        value: null,
+        options: [
+          { id: "ada", says: "Ada" },
+          { id: "cleo", says: "Cleo" },
+        ],
+        onChoose: () => {},
+      },
+    })),
+  });
+  take(pagePart, filled.values);
+  expect(pagePart.isThere[popup.at]).toBe(false);
+
+  const rowPart = newPart(tasksCell.rows);
+  rowPart.number = 1;
+  take(rowPart, {
+    Duty: "Lanterns",
+    Assignee: {
+      value: null,
+      options: [
+        { id: "ada", says: "Ada" },
+        { id: "cleo", says: "Cleo" },
+      ],
+      onChoose: () => {},
+    },
+  });
+  setLiveChoice(rowPart, assigneeCell.at, {
+    isOpen: true,
+    query: "cl",
+    markedIndex: 0,
+    isWaiting: false,
+  });
+  setActiveRowChoice(pagePart, popup.at, { part: rowPart, at: assigneeCell.at });
+  take(pagePart, filled.values);
+  expect([pagePart.isThere[popup.at], pagePart.isThere[popup.at + 1]]).toEqual([true, true]);
+
+  const first = popupStateOf(rowPart, assigneeCell, rowPart.given[assigneeCell.at]);
+  const second = popupStateOf(rowPart, assigneeCell, rowPart.given[assigneeCell.at]);
+  expect(second).toBe(first);
+  expect(first.items.map(({ id }) => id)).toEqual(["cleo"]);
 });

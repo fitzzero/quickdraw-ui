@@ -96,7 +96,11 @@ export class Tops {
     // A menu that has its button in a row has to know which one that is, before the focus goes elsewhere. When it goes to
     // another row, that's as if it had closed and opened again.
     const moved = this.stands.choose(twin, pressed);
-    const menus = new Map([...standing(twin)].map((spot) => [this.elementOf(spot), spot]));
+    const menus = new Map(
+      [...standing(twin)]
+        .filter(({ part, at }) => !part.list.cells[at]?.isOptions)
+        .map((spot) => [this.elementOf(spot), spot]),
+    );
     const now = [...twin.dialogs.filter((dialog) => dialog.open), ...menus.keys()];
     const isGone = (top: HTMLElement): boolean =>
       !now.includes(top) || !top.isConnected || moved.has(top);
@@ -104,6 +108,7 @@ export class Tops {
     const fresh = now.filter((top) => !open.has(top) || moved.has(top));
     // Also when none of them comes or goes: a box that is new on the page lies below them, too.
     shield(twin.dialogs);
+    twin.fields.choices?.closeShielded(stage);
     if (gone.length + fresh.length > 0) {
       const focused = focusedIn(root);
       // The last one that closes gives the focus back first, if what opened it can still take it.

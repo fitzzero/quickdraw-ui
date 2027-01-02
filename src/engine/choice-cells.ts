@@ -3,12 +3,12 @@
 // nothing for it, and free of runtime imports from `cell.ts` or `nodes.ts` so `draw` stays slim.
 import { partOf } from "#bones/address";
 import type { Needed } from "#bones/needs";
-import type { Inner } from "#bones/shown-as";
+import type { asIn as AsIn, Inner, insideAs as InsideAs } from "#bones/shown-as";
 import { type Box, isOpenChoice, isSearchChoice, type Near } from "#bones/tree";
 import type { Around } from "#engine/around";
 import { EDGE, OPTIONS_CAP, roomIn, type Spans } from "#engine/beside";
 import type { cellOf as CellOf } from "#engine/cell";
-import type { Node } from "#engine/nodes";
+import type { Found, Node } from "#engine/nodes";
 import type { Book, Cell, Cells } from "#engine/page";
 import type { Skin } from "#skin/skin";
 
@@ -17,6 +17,18 @@ const OPTIONS_FLIP = 120;
 export interface OptionsBuilder {
   readonly fresh: (one: Inner) => Omit<Node, "needed" | "scope">;
   readonly skinWantsOptions: (skin: Skin, addresses: readonly string[]) => boolean;
+  readonly asIn: typeof AsIn;
+  readonly insideAs: typeof InsideAs;
+}
+
+interface OptionsTarget {
+  readonly choiceBox: Box;
+  readonly optionPath: string;
+  readonly scope: number;
+  readonly to: Found;
+  readonly choiceFor?: Node | undefined;
+  readonly rowChoiceFor?: { readonly list: Node; readonly names: readonly string[] } | undefined;
+  readonly addresses: readonly string[];
 }
 
 export function addAllOptions(
@@ -30,39 +42,98 @@ export function addAllOptions(
     return;
   }
   const hasSkinOptions = book.skin.options !== undefined || book.skin.boxes !== undefined;
-  for (const choiceNode of nodes.slice(1)) {
-    const { whole, inside, over } = choiceNode;
-    if (
-      whole.kind !== "choice" ||
-      isOpenChoice(whole) ||
-      inside.length + over.length > 0 ||
-      (!isSearchChoice(whole) && !hasSkinOptions)
-    ) {
+  const wants = (whole: Box, addresses: readonly string[]): boolean =>
+    isSearchChoice(whole) || (hasSkinOptions && builder.skinWantsOptions(book.skin, addresses));
+  for (const node of nodes.slice(1)) {
+    if (node.needed?.group === "rows") {
+      addRowOptions(book, root, nodes, node, wants, builder);
       continue;
     }
-    const addresses = [partOf(book.tree, choiceNode.box), choiceNode.box].map(
+    const { whole, inside, over } = node;
+    if (whole.kind !== "choice" || isOpenChoice(whole) || inside.length + over.length > 0) {
+      continue;
+    }
+    const addresses = [partOf(book.tree, node.box), node.box].map(
       (one) => book.paths.get(one) ?? one.name,
     );
-    if (isSearchChoice(whole) || builder.skinWantsOptions(book.skin, addresses)) {
-      addOptionsNodes(root, nodes, choiceNode, addresses, builder.fresh);
+    if (wants(whole, addresses)) {
+      addOptionsNodes(
+        root,
+        nodes,
+        {
+          choiceBox: node.box,
+          optionPath: `${node.needed?.entry.path ?? node.box.name}.Option`,
+          scope: node.scope,
+          to: { node, names: [] },
+          choiceFor: node,
+          addresses,
+        },
+        builder.fresh,
+      );
     }
   }
+}
+
+function addRowOptions(
+  book: Book,
+  root: Node,
+  nodes: Node[],
+  listNode: Node,
+  wants: (whole: Box, addresses: readonly string[]) => boolean,
+  { fresh, asIn, insideAs }: OptionsBuilder,
+): void {
+  const walk = (
+    box: Box,
+    around: readonly string[],
+    known: readonly Needed[],
+    prefix: readonly string[],
+  ): void => {
+    for (const one of insideAs(book.tree, box, around).all) {
+      if (one.whole.over !== undefined) {
+        continue;
+      }
+      const names = [...prefix, one.box.name];
+      const needed = known.find(({ entry }) => entry.box === one.box);
+      if (one.whole.kind === "choice" && !isOpenChoice(one.whole)) {
+        const addresses = [partOf(book.tree, one.box), one.box].map(
+          (item) => book.paths.get(item) ?? item.name,
+        );
+        if (wants(one.whole, addresses)) {
+          addOptionsNodes(
+            root,
+            nodes,
+            {
+              choiceBox: one.box,
+              optionPath: `${needed?.entry.path ?? one.box.name}.Option`,
+              scope: 0,
+              to: { node: listNode, names },
+              rowChoiceFor: { list: listNode, names },
+              addresses,
+            },
+            fresh,
+          );
+        }
+      }
+      const nextKnown =
+        needed && (needed.group === "part" || needed.group === "rows") ? needed.inside : known;
+      walk(one.box, asIn(one.whole, around), nextKnown, names);
+    }
+  };
+  walk(listNode.box, listNode.as, listNode.needed?.inside ?? [], []);
 }
 
 function addOptionsNodes(
   root: Node,
   nodes: Node[],
-  choiceNode: Node,
-  choiceAddresses: readonly string[],
+  target: OptionsTarget,
   fresh: OptionsBuilder["fresh"],
 ): void {
-  const near: Near = { side: "below", to: choiceNode.box.name };
+  const near: Near = { side: "below", to: target.choiceBox.name };
   const optionsBox: Box = { name: "Options", over: root.box.name, near: [near], scrolls: true };
   const optionBox: Box = { name: "Option", kind: "text", many: true };
   const statusBox: Box = { name: "Status", kind: "text" };
-  const optionPath = `${choiceNode.needed?.entry.path ?? choiceNode.box.name}.Option`;
   const optionNeeded: Needed = {
-    entry: { box: optionBox, path: optionPath },
+    entry: { box: optionBox, path: target.optionPath },
     box: optionBox,
     key: "",
     group: "rows",
@@ -72,31 +143,32 @@ function addOptionsNodes(
     states: [],
     inside: [],
   };
+  const shared = { choiceFor: target.choiceFor, rowChoiceFor: target.rowChoiceFor };
   const optionsNode: Node = {
     ...fresh({ box: optionsBox, whole: optionsBox, as: [], always: undefined }),
+    ...shared,
     needed: undefined,
-    scope: choiceNode.scope,
-    beside: [{ near, to: { node: choiceNode, names: [] } }],
+    scope: target.scope,
+    beside: [{ near, to: target.to }],
     isOptions: true,
-    choiceFor: choiceNode,
-    addresses: choiceAddresses.map((address) => `${address}.Options`),
+    addresses: target.addresses.map((address) => `${address}.Options`),
   };
   const optionRowNode: Node = {
     ...fresh({ box: optionBox, whole: optionBox, as: [], always: undefined }),
+    ...shared,
     needed: optionNeeded,
     scope: 0,
     within: optionsNode,
     isListOption: true,
-    choiceFor: choiceNode,
-    addresses: choiceAddresses.map((address) => `${address}.Option`),
+    addresses: target.addresses.map((address) => `${address}.Option`),
   };
   const statusNode: Node = {
     ...fresh({ box: statusBox, whole: statusBox, as: [], always: undefined }),
+    ...shared,
     needed: undefined,
     scope: 0,
     within: optionsNode,
     isOptionsStatus: true,
-    choiceFor: choiceNode,
   };
   optionsNode.inside.push(optionRowNode, statusNode);
   nodes.push(optionsNode, optionRowNode, statusNode);
@@ -182,4 +254,39 @@ export function optionsRoom(
       ),
     },
   };
+}
+
+type MutableCell = { -readonly [K in keyof Cell]: Cell[K] };
+export function linkChoiceCell(
+  node: Node,
+  cell: MutableCell,
+  cells: readonly MutableCell[],
+  numbersIn: (rows: Cells, names: readonly string[]) => readonly number[],
+): void {
+  const choice = node.choiceFor && cells[node.choiceFor.at];
+  if (choice) {
+    cell.choiceAt = choice.at;
+    if (node.isOptions) {
+      choice.optionsAt = cell.at;
+    }
+    return;
+  }
+  const { rowChoiceFor } = node;
+  const listCell = rowChoiceFor && cells[rowChoiceFor.list.at];
+  if (!rowChoiceFor || !listCell?.rows) {
+    return;
+  }
+  const inner = numbersIn(listCell.rows, rowChoiceFor.names);
+  cell.rowChoice = [listCell.at, ...inner];
+  if (!node.isOptions) {
+    return;
+  }
+  let target: MutableCell | undefined = listCell;
+  for (const step of inner) {
+    target = target?.rows?.cells[step] as MutableCell | undefined;
+  }
+  if (target) {
+    target.pageOptionsAt = cell.at;
+    target.pageListboxId = cells[cell.at + 1]?.id;
+  }
 }

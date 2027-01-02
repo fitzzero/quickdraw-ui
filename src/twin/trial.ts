@@ -111,9 +111,21 @@ export class Trial {
     return { drawing: drawn as Drawing, screen: at, values };
   }
   private get picked(): Picked {
-    const { drawn, at, tops } = this;
-    const open = choices(drawn, at).filter(({ path, states }) => !states && tops.includes(path));
-    return Object.fromEntries(open.map(({ key }) => [key, true]));
+    const { drawn, at, tops, states } = this;
+    const all = choices(drawn, at);
+    const open = all
+      .filter(({ path, states: list }) => !list && tops.includes(path))
+      .map(({ key }): readonly [string, true] => [key, true]);
+    const searched = all.flatMap(
+      ({ key, kept }): readonly (readonly [string, readonly string[]])[] => {
+        if (!kept?.endsWith("/search") || !states.has(kept)) {
+          return [];
+        }
+        const chosen = states.get(kept);
+        return [[key, chosen ? [chosen] : []]];
+      },
+    );
+    return Object.fromEntries([...open, ...searched]);
   }
   /**
    * The states that hold in a box, once somebody has said so, by the address that `keptAt` gives. Without any words about that, it
@@ -304,19 +316,31 @@ export class Trial {
   }
   private statesOf(one: Choice): Looks {
     const { name, path, kept = path, states = [], isAlwaysInOne = false } = one;
-    const inside = this.insideOf(path);
+    const isSearch = kept.endsWith("/search");
+    const inside = isSearch ? [] : this.insideOf(path);
     const first = inside.map(statesOf).find((all) => all.length > 0);
-    const now = this.statesAt(kept) ?? (isAlwaysInOne ? first : undefined) ?? [];
+    const now = isSearch
+      ? this.searchStatesAt(kept, path)
+      : (this.statesAt(kept) ?? (isAlwaysInOne ? first : undefined) ?? []);
     const show = (state: string | undefined): void => {
       this.states.set(kept, state);
       this.how.onChange();
     };
     const all = states.map((says): Look => {
       // Where something is always there, one can also see that alone.
-      const isAgain = !isAlwaysInOne && isSame(statesWith(inside, says), now);
+      const isAgain =
+        !isAlwaysInOne && (isSearch ? now.includes(says) : isSame(statesWith(inside, says), now));
       return { says, isOn: now.includes(says), choose: () => show(isAgain ? undefined : says) };
     });
     return { name, all };
+  }
+  private searchStatesAt(kept: string, path: string): readonly string[] {
+    if (this.states.has(kept)) {
+      const chosen = this.states.get(kept);
+      return chosen ? [chosen] : [];
+    }
+    const raw = this.how.stateOf?.(path) ?? [];
+    return typeof raw === "string" ? [raw] : raw;
   }
 
   // --- the drawing changes

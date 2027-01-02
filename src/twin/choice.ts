@@ -18,6 +18,8 @@ import {
   optionsIn,
   type Part,
   popupStateOf,
+  resolveOptionsChoice,
+  staticRowChoiceOf,
 } from "#engine/options";
 import { type Full, SIGN, type Skin } from "#skin/skin";
 import { css } from "#twin/color";
@@ -58,11 +60,7 @@ export function choiceSays(part: Part, cell: Cell): Attributes {
     return {};
   }
   const popup = popupStateOf(part, cell, given);
-  const listCell = cell.optionsAt === undefined ? undefined : part.list.cells[cell.optionsAt + 1];
-  const activeId =
-    popup.isOpen && listCell && popup.markedIndex >= 0
-      ? optionRowId(listCell.id, popup.markedIndex)
-      : undefined;
+  const { controlsId, activeId } = comboboxControlsOf(part, cell, popup.isOpen, popup.markedIndex);
   if (isSearch) {
     const hasChips = Boolean(cell.box.several && chosenChipsOf(part, cell.at, given).length > 0);
     const hint = hasChips ? "" : hintIn(part, cell);
@@ -71,7 +69,7 @@ export function choiceSays(part: Part, cell: Cell): Attributes {
       "aria-autocomplete": "list",
       "aria-haspopup": "listbox",
       "aria-expanded": String(popup.isOpen),
-      "aria-controls": listCell ? idIn(part, listCell.id) : undefined,
+      "aria-controls": controlsId,
       "aria-activedescendant": activeId,
       placeholder: hint || undefined,
     };
@@ -80,10 +78,31 @@ export function choiceSays(part: Part, cell: Cell): Attributes {
     role: "combobox",
     "aria-haspopup": "listbox",
     "aria-expanded": String(popup.isOpen),
-    "aria-controls": listCell ? idIn(part, listCell.id) : undefined,
+    "aria-controls": controlsId,
     "aria-activedescendant": activeId,
     "data-empty": mark(chosenAt(given) < 0),
   };
+}
+
+function comboboxControlsOf(
+  part: Part,
+  cell: Cell,
+  isOpen: boolean,
+  markedIndex: number,
+): { readonly controlsId: string | undefined; readonly activeId: string | undefined } {
+  const listCell = cell.optionsAt === undefined ? undefined : part.list.cells[cell.optionsAt + 1];
+  const rawListId = listCell?.id ?? cell.pageListboxId;
+  const targetId = listCell
+    ? idIn(part, listCell.id)
+    : rawListId === undefined
+      ? undefined
+      : `qd-${rawListId}`;
+  const controlsId = isOpen || listCell ? targetId : undefined;
+  const activeId =
+    isOpen && rawListId !== undefined && markedIndex >= 0
+      ? optionRowId(rawListId, markedIndex, listCell ? part.key : "")
+      : undefined;
+  return { controlsId, activeId };
 }
 
 export function chipsHtmlOf(chips: readonly OptionNow[], disabled: boolean): string {
@@ -112,7 +131,7 @@ export function choiceHtml(part: Part, cell: Cell, says: string, isAhead: boolea
       const inner = chipsHtmlOf(chips, isOff(cell, given));
       return `<span class="in">${inner}<input class="ci" type="text" size="1" autocomplete="off"${says}${val}></span><i class="e" aria-hidden="true">${SIGN.says}</i>`;
     }
-    const shown = live ? live.query : chosenLabelOf(part, cell.at, given);
+    const shown = live?.isOpen ? live.query : chosenLabelOf(part, cell.at, given);
     const val = shown ? ` value="${clean(shown)}"` : "";
     return `<input class="in" type="text" size="1" autocomplete="off"${says}${val}><i class="e" aria-hidden="true">${SIGN.says}</i>`;
   }
@@ -160,7 +179,7 @@ export const ownRules = (me: string, cell: Cell): string => {
   const { padX, words } = look;
   const isSearch = isSearchChoice(cell.box);
   const customBtn =
-    !isSearch && cell.optionsAt !== undefined
+    !isSearch && (cell.optionsAt !== undefined || cell.pageOptionsAt !== undefined)
       ? `${me}>button.in[style]{font-size:calc(${px(words.size)}*var(--hint,1))}`
       : "";
   const base =
@@ -198,8 +217,9 @@ export function optionPlaceOf(row: Part, list: Cell, count: number): Attributes 
   const optionCell = list.rows?.cells[0];
   const isSelected = optionCell !== undefined && isOn(optionCell, row.given[0]);
   const isOne = isLong(list, count);
+  const parentKey = row.key.includes(".") ? row.key.slice(0, row.key.lastIndexOf(".")) : "";
   return {
-    id: optionRowId(list.id, row.number),
+    id: optionRowId(list.id, row.number, parentKey),
     role: "option",
     "aria-selected": String(isSelected),
     "aria-posinset": isOne ? String(row.number + 1) : undefined,
@@ -208,15 +228,22 @@ export function optionPlaceOf(row: Part, list: Cell, count: number): Attributes 
 }
 
 export function choiceListNameOf(part: Part, cell: Cell): Attributes {
-  const choice = part.list.cells[cell.choiceAt ?? -1];
-  return { "aria-label": choice ? heardName(part, choice) : cell.box.name };
+  const resolved = resolveOptionsChoice(part, cell);
+  const staticChoice = staticRowChoiceOf(part.list.cells, cell.rowChoice);
+  return {
+    "aria-label": resolved
+      ? heardName(resolved.part, resolved.choice)
+      : (staticChoice?.box.name ?? cell.box.name),
+  };
 }
 
 export function choiceListboxOf(part: Part, cell: Cell, room: string): Attributes {
-  const choice = part.list.cells[cell.choiceAt ?? -1];
+  const resolved = resolveOptionsChoice(part, cell);
+  const choice = resolved?.choice ?? staticRowChoiceOf(part.list.cells, cell.rowChoice);
   return {
     id: idIn(part, cell.id),
     role: "listbox",
+    tabindex: "-1",
     "aria-multiselectable": choice?.box.several ? "true" : undefined,
     ...choiceListNameOf(part, cell),
     style: room === "0px" ? undefined : `padding-bottom:${room}`,

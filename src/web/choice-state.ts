@@ -1,6 +1,7 @@
 // Runtime state, DOM synchronization, selection mutations, scrolling, and ARIA announcements for
 // searchable choices and look-styled desktop closed choices.
 import {
+  activeRowChoiceOf,
   type Cell,
   chosenAt,
   chosenChipsOf,
@@ -13,25 +14,38 @@ import {
   isSearchChoice,
   type LiveChoice,
   liveChoiceOf,
-  markCustomSelect,
   type OptionNow,
-  optionsIn,
   type Part,
-  type PopupState,
   popupStateOf,
+  setActiveRowChoice,
   setLiveChoice,
   type Spot,
   toggledSearchIds,
 } from "#engine/options";
-import { chipsHtmlOf } from "#twin/choice";
-import { hintIn, saidOf } from "#twin/says";
+import {
+  announcePopupWords,
+  applyChoiceChange,
+  type Change,
+  chipsSigOf,
+  choiceControlAt,
+  type Own,
+  resolvePopupOwner,
+  restoreControlValue,
+  restoreJoinedSearch,
+  rowChainOf,
+  scrollOptionIntoView,
+  selectLabelOf,
+  type Stage,
+  syncControlSaid,
+  syncSeveralChipsDom,
+  type Tops,
+  type Twin,
+  upgradeSelectDom,
+} from "#web/choice-popup";
 import { focusFirst, setCursor } from "#web/focus";
-import type { Stage } from "#web/hands";
 import { around, spotOf } from "#web/links";
-import type { Own } from "#web/own";
-import { setAll } from "#web/rows";
-import type { Tops } from "#web/tops";
-import type { Twin } from "#web/twin";
+
+export type { Stage } from "#web/choice-popup";
 
 export interface ChoiceHost {
   readonly stage: Stage;
@@ -44,6 +58,7 @@ export interface ChoiceEntry {
   isOpen: boolean;
   lastSampleOpen: boolean;
   query: string;
+  searchedQuery: string;
   markedIndex: number;
   isWaiting: boolean;
   controller: AbortController | undefined;
@@ -62,6 +77,8 @@ const isDesktopPointer = (): boolean =>
 export class ChoiceState {
   readonly twin: Twin;
   readonly entries = new WeakMap<Part, Map<number, ChoiceEntry>>();
+  readonly openEntries = new Set<ChoiceEntry>();
+  pressingEntry: ChoiceEntry | undefined;
   private syncing = false;
 
   constructor(twin: Twin) {
@@ -83,7 +100,7 @@ export class ChoiceState {
     const isOpen = isChoiceSampleOpen(given);
     const markedIndex = cell.box.several ? 0 : Math.max(0, chosenAt(given));
     const entry: ChoiceEntry = {
-      ...{ spot, isOpen, lastSampleOpen: isOpen, query: "", markedIndex },
+      ...{ spot, isOpen, lastSampleOpen: isOpen, query: "", searchedQuery: "", markedIndex },
       ...{ isWaiting: isOpen && handsOf(given).options === undefined, controller: undefined },
       ...{ staleOptions: undefined, awaitingFresh: false, chipsSignature: chipsSigOf(spot) },
       ...{ lastAnnounced: "", typeBuffer: "", typedAt: 0, pressingPopup: false },
@@ -93,6 +110,7 @@ export class ChoiceState {
   }
 
   toLive(entry: ChoiceEntry, host?: ChoiceHost): LiveChoice {
+    this.trackOpen(entry, host);
     const onPick = host
       ? (option: OptionNow) => this.pick(entry, option, host)
       : liveChoiceOf(entry.spot.part, entry.spot.at)?.onPick;
@@ -100,14 +118,45 @@ export class ChoiceState {
     return { isOpen, query, markedIndex, isWaiting, onPick };
   }
 
-  controlAt({ part, at }: Spot): HTMLElement {
-    const box = this.twin.elementAt(part, at);
-    const cell = part.list.cells[at] as Cell;
-    const inner =
-      isSearchChoice(cell.box) && cell.box.several
-        ? box.firstElementChild?.lastElementChild
-        : box.firstElementChild;
-    return (inner ?? box) as HTMLElement;
+  private trackOpen(entry: ChoiceEntry, host?: ChoiceHost): void {
+    const cell = entry.spot.part.list.cells[entry.spot.at];
+    const pageOptionsAt = cell?.pageOptionsAt;
+    if (entry.isOpen && entry.spot.part.number >= 0) {
+      if (pageOptionsAt !== undefined) {
+        this.activateRowChoice(entry, pageOptionsAt, host);
+      }
+      this.openEntries.add(entry);
+    } else {
+      this.openEntries.delete(entry);
+      if (pageOptionsAt !== undefined) {
+        const active = activeRowChoiceOf(this.twin.part, pageOptionsAt);
+        if (active?.part === entry.spot.part && active.at === entry.spot.at) {
+          setActiveRowChoice(this.twin.part, pageOptionsAt, undefined);
+        }
+      }
+    }
+  }
+
+  private activateRowChoice(entry: ChoiceEntry, pageOptionsAt: number, host?: ChoiceHost): void {
+    const prev = activeRowChoiceOf(this.twin.part, pageOptionsAt);
+    if (prev && (prev.part !== entry.spot.part || prev.at !== entry.spot.at)) {
+      const prevEntry = this.entryOf(prev);
+      if (prevEntry?.isOpen) {
+        if (host) {
+          this.closeAndRestore(prevEntry, host);
+        } else {
+          prevEntry.isOpen = false;
+          this.openEntries.delete(prevEntry);
+          setLiveChoice(prev.part, prev.at, this.toLive(prevEntry));
+        }
+      }
+    }
+    setActiveRowChoice(this.twin.part, pageOptionsAt, entry.spot);
+    this.twin.part.rowsFor.set(pageOptionsAt, rowChainOf(this.twin, entry.spot.part));
+  }
+
+  controlAt(spot: Spot): HTMLElement {
+    return choiceControlAt(this.twin, spot);
   }
 
   begin(spot: Spot): boolean {
@@ -116,10 +165,12 @@ export class ChoiceState {
       return false;
     }
     if (isSearchChoice(cell.box)) {
-      setLiveChoice(spot.part, spot.at, this.toLive(this.ensureEntry(spot)));
+      const entry = this.ensureEntry(spot);
+      restoreJoinedSearch(spot, cell, this.controlAt(spot), entry);
+      setLiveChoice(spot.part, spot.at, this.toLive(entry));
       return true;
     }
-    if (cell.optionsAt !== undefined && isDesktopPointer()) {
+    if ((cell.optionsAt !== undefined || cell.pageOptionsAt !== undefined) && isDesktopPointer()) {
       this.upgradeSelect(spot, cell);
       return true;
     }
@@ -127,17 +178,13 @@ export class ChoiceState {
   }
 
   private upgradeSelect(spot: Spot, cell: Cell): void {
-    markCustomSelect(spot.part, spot.at);
-    const select = this.twin.elementAt(spot.part, spot.at).firstElementChild;
-    if (select instanceof HTMLSelectElement) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "in";
-      button.textContent = selectLabelOf(spot.part, cell);
-      setAll(button, saidOf(spot.part, cell));
-      select.replaceWith(button);
+    const wasExpanded = this.controlAt(spot).getAttribute("aria-expanded") === "true";
+    upgradeSelectDom(this.twin, spot, cell);
+    const entry = this.ensureEntry(spot);
+    if (wasExpanded) {
+      entry.isOpen = true;
     }
-    setLiveChoice(spot.part, spot.at, this.toLive(this.ensureEntry(spot)));
+    setLiveChoice(spot.part, spot.at, this.toLive(entry));
   }
 
   write(spot: Spot): boolean {
@@ -191,7 +238,7 @@ export class ChoiceState {
     if (changed) {
       button.textContent = nextText;
     }
-    setAll(button, saidOf(spot.part, cell));
+    syncControlSaid(spot, cell, button);
     this.syncOpenPopup(entry, syncPopup);
     return changed;
   }
@@ -203,20 +250,9 @@ export class ChoiceState {
     const changed = sig !== entry.chipsSignature;
     if (changed) {
       entry.chipsSignature = sig;
-      const container = input.parentElement;
-      if (container) {
-        for (const chip of [...container.querySelectorAll(":scope>span.c")]) {
-          chip.remove();
-        }
-        const chips = chosenChipsOf(spot.part, spot.at, spot.part.given[spot.at]);
-        input.insertAdjacentHTML(
-          "beforebegin",
-          chipsHtmlOf(chips, isOff(cell, spot.part.given[spot.at])),
-        );
-      }
-      this.twin.fields.note(spot);
+      syncSeveralChipsDom(this.twin, spot, cell, input);
     }
-    setAll(input, saidOf(spot.part, cell));
+    syncControlSaid(spot, cell, input);
     this.syncOpenPopup(entry, syncPopup);
     return changed;
   }
@@ -234,18 +270,18 @@ export class ChoiceState {
         setCursor(input, chosen.length);
       }
     }
-    setAll(input, saidOf(spot.part, cell));
+    syncControlSaid(spot, cell, input);
     this.syncOpenPopup(entry, syncPopup);
     return changed && !this.twin.fields.showsItself(input);
   }
 
-  private syncChoiceOnce(spot: Spot): void {
+  private syncChoiceOnce(spot: Spot): Change | undefined {
     if (this.syncing) {
-      return;
+      return undefined;
     }
     this.syncing = true;
     try {
-      this.twin.syncChoice(spot);
+      return this.twin.syncChoice(spot);
     } finally {
       this.syncing = false;
     }
@@ -283,21 +319,17 @@ export class ChoiceState {
     }
     return this.isManagedChoice(boxSpot)
       ? { choiceSpot: boxSpot, inPopup: false }
-      : this.popupOwnerOf(boxSpot);
+      : resolvePopupOwner(this.twin, boxSpot);
   }
 
-  private popupOwnerOf(
-    boxSpot: Spot,
-  ): { readonly choiceSpot: Spot; readonly inPopup: true } | undefined {
-    const boxCell = boxSpot.part.list.cells[boxSpot.at];
-    if (boxCell?.choiceAt !== undefined) {
-      return { choiceSpot: { part: boxSpot.part, at: boxCell.choiceAt }, inPopup: true };
+  clearPressing(): void {
+    if (this.pressingEntry) {
+      this.pressingEntry.pressingPopup = false;
+      this.pressingEntry = undefined;
     }
-    const home = this.twin.homeOf(boxSpot.part);
-    const listCell = home?.part.list.cells[home.at];
-    return home && listCell?.choiceAt !== undefined
-      ? { choiceSpot: { part: home.part, at: listCell.choiceAt }, inPopup: true }
-      : undefined;
+    for (const entry of this.openEntries) {
+      entry.pressingPopup = false;
+    }
   }
 
   fireSearch(entry: ChoiceEntry, query: string, host: ChoiceHost): void {
@@ -312,40 +344,63 @@ export class ChoiceState {
       entry.isWaiting = beforeOptions === undefined;
       return;
     }
-    const beforeValues = spot.part.values;
+    entry.searchedQuery = query;
     const controller = new AbortController();
     entry.controller = controller;
     onSearch(query, controller.signal);
     host.stage.update();
     const afterOptions = handsOf(this.twin.givenTo(spot)).options;
-    const didUpdateSync = spot.part.values !== beforeValues;
-    const isStale = !didUpdateSync && afterOptions !== undefined && afterOptions === beforeOptions;
+    const isStale = afterOptions !== undefined && afterOptions === beforeOptions;
     entry.awaitingFresh = isStale;
     entry.staleOptions = isStale ? beforeOptions : undefined;
     entry.isWaiting = afterOptions === undefined || isStale;
   }
 
-  closeAndRestore(entry: ChoiceEntry, host: ChoiceHost): void {
-    const { spot } = entry;
-    const cell = spot.part.list.cells[spot.at];
-    if (!cell) {
-      return;
-    }
-    entry.isOpen = false;
-    entry.query = "";
-    entry.controller?.abort();
-    entry.controller = undefined;
-    entry.awaitingFresh = false;
-    entry.isWaiting = false;
-    const control = this.controlAt(spot);
-    if (control instanceof HTMLInputElement) {
-      const restored = cell.box.several
-        ? ""
-        : chosenLabelOf(spot.part, spot.at, spot.part.given[spot.at]);
-      if (control.value !== restored) {
-        control.value = restored;
+  closeShielded(stage: Stage): void {
+    for (const entry of [...this.openEntries]) {
+      if (!entry.isOpen || entry.spot.part.number < 0) {
+        this.openEntries.delete(entry);
+        continue;
+      }
+      const box = this.twin.elementAt(entry.spot.part, entry.spot.at);
+      if (!box?.isConnected || box.closest("[inert]") !== null) {
+        this.abortAndRestoreInput(entry);
+        setLiveChoice(entry.spot.part, entry.spot.at, this.toLive(entry));
+        const change = this.syncChoiceOnce(entry.spot);
+        if (change) {
+          applyChoiceChange(stage, entry.spot, change);
+        }
       }
     }
+  }
+
+  private abortAndRestoreInput(entry: ChoiceEntry): void {
+    const { spot } = entry;
+    const cell = spot.part.list.cells[spot.at];
+    [entry.isOpen, entry.query, entry.awaitingFresh, entry.isWaiting] = [false, "", false, false];
+    entry.controller?.abort();
+    entry.controller = undefined;
+    if (cell && spot.part.number >= 0) {
+      restoreControlValue(spot, cell, this.controlAt(spot));
+    }
+  }
+
+  resetSearchIfNeeded(entry: ChoiceEntry, host: ChoiceHost): void {
+    if (
+      entry.searchedQuery !== "" &&
+      typeof handsOf(this.twin.givenTo(entry.spot)).onSearch === "function"
+    ) {
+      this.fireSearch(entry, "", host);
+    }
+  }
+
+  closeAndRestore(entry: ChoiceEntry, host: ChoiceHost): void {
+    const { spot } = entry;
+    if (!spot.part.list.cells[spot.at]) {
+      return;
+    }
+    this.abortAndRestoreInput(entry);
+    this.resetSearchIfNeeded(entry, host);
     this.refresh(entry, host, false);
   }
 
@@ -412,6 +467,7 @@ export class ChoiceState {
     host.own.press(() => {
       (onChoose as (id: string | number) => void)(item.id);
     });
+    this.resetSearchIfNeeded(entry, host);
     this.refresh(entry, host, false);
   }
 
@@ -453,71 +509,28 @@ export class ChoiceState {
       entry.markedIndex = popup.items.length - 1;
       setLiveChoice(spot.part, spot.at, this.toLive(entry, host));
     }
-    this.syncChoiceOnce(spot);
+    const change = this.syncChoiceOnce(spot);
     host.tops.settle();
     host.tops.stand();
     this.scrollMarked(entry);
     this.twin.reach();
     host.stage.grow(spot);
-    host.stage.change(spot);
+    applyChoiceChange(host.stage, spot, change);
     if (announce && popup.isOpen) {
-      this.announcePopup(entry, popup, host);
+      entry.lastAnnounced = announcePopupWords(popup, entry.lastAnnounced, host.own);
     }
   }
 
   private scrollMarked(entry: ChoiceEntry): void {
     const { spot } = entry;
     const cell = spot.part.list.cells[spot.at];
-    const optionsAt = cell?.optionsAt;
+    const optionsAt = cell?.optionsAt ?? cell?.pageOptionsAt;
     if (!cell || optionsAt === undefined) {
       return;
     }
     const popup = popupStateOf(spot.part, cell, spot.part.given[spot.at]);
     if (popup.isOpen && popup.markedIndex >= 0 && popup.items.length > 0) {
-      this.scrollOptionIntoView(spot.part, optionsAt, popup.markedIndex);
+      scrollOptionIntoView(this.twin, this.twin.part, optionsAt, popup.markedIndex);
     }
   }
-
-  private scrollOptionIntoView(part: Part, optionsAt: number, markedIndex: number): void {
-    const listCell = part.list.cells[optionsAt + 1];
-    const view = this.twin.scrollerAt(part, optionsAt);
-    const pitch = listCell?.pitch ?? 46;
-    const rowHigh = listCell?.rows?.cells[0]?.size[1] ?? 44;
-    const rowTop = markedIndex * pitch;
-    const rowBottom = rowTop + rowHigh;
-    if (rowTop < view.scrollTop) {
-      view.scrollTop = rowTop;
-    } else if (view.clientHeight > 0 && rowBottom > view.scrollTop + view.clientHeight) {
-      view.scrollTop = rowBottom - view.clientHeight;
-    }
-    const rowEl = this.twin.rowTo({ part, at: optionsAt + 1 }, markedIndex);
-    if (rowEl?.parentElement) {
-      setAll(rowEl.parentElement, { "aria-selected": "true" });
-    }
-  }
-
-  private announcePopup(
-    entry: ChoiceEntry,
-    { statusWords, items }: PopupState,
-    host: ChoiceHost,
-  ): void {
-    const countWords = items.length === 1 ? "1 option" : `${items.length} options`;
-    const words = statusWords === "" ? countWords : statusWords;
-    if (words !== entry.lastAnnounced) {
-      entry.lastAnnounced = words;
-      host.own.say(words);
-    }
-  }
-}
-
-function selectLabelOf(part: Part, cell: Cell): string {
-  const given = part.given[cell.at];
-  const index = chosenAt(given);
-  return index >= 0 ? (optionsIn(given)[index]?.says ?? hintIn(part, cell)) : hintIn(part, cell);
-}
-
-function chipsSigOf({ part, at }: Spot): string {
-  const [cell, given] = [part.list.cells[at], part.given[at]];
-  const tags = chosenChipsOf(part, at, given).map(({ id, says }) => `${typeof id}:${id}=${says}`);
-  return `${cell ? isOff(cell, given) : false}:${tags.join("\u0000")}`;
 }

@@ -196,19 +196,22 @@ function isGiven(part: Part, cell: Cell, given: unknown): boolean {
   if (up < 0) {
     return true;
   }
-  if (cell.choiceAt !== undefined) {
+  if (cell.choiceAt !== undefined || cell.rowChoice !== undefined) {
     return choiceKit().options?.isOptionsPartGiven(part, cell, given) ?? false;
   }
   if (rows) {
-    if (isOpenChoice(box)) {
-      return needed === undefined || choiceKit().options?.hasOptions(given) === true;
-    }
-    return isObject(given) && Array.isArray(given["items"]) && given["items"].length > 0;
+    return isRowsGiven(box, needed !== undefined, given);
   }
   if (needed?.group !== "on top") {
     return true;
   }
   return given === undefined ? needed.isOptional : given !== null && given !== false;
+}
+function isRowsGiven(box: Cell["box"], hasNeeded: boolean, given: unknown): boolean {
+  if (isOpenChoice(box)) {
+    return !hasNeeded || choiceKit().options?.hasOptions(given) === true;
+  }
+  return isObject(given) && Array.isArray(given["items"]) && given["items"].length > 0;
 }
 /** Whether a box is in a state. Code says it as `is`, or alone when the box needs nothing else. */
 function isIn(given: unknown, state: string): boolean {
@@ -226,8 +229,7 @@ function mistakeIn({ box, field = -1 }: Cell, given: readonly unknown[]): string
 /** What code gave for the words of a box: alone, or beside something else. For a link, what stands alone is where that leads. */
 const ownOf = (part: Part | undefined, cell: Cell, given: unknown): unknown => {
   if (cell.isOptionsStatus && part) {
-    const choice = part.list.cells[cell.choiceAt ?? -1];
-    return choice ? (choiceKit().options?.optionsStatusOf(part, choice, given) ?? "") : "";
+    return choiceKit().options?.optionsStatusForCell(part, cell, given) ?? "";
   }
   const { needed } = cell;
   return isObject(given) && !isMarked(given)
@@ -268,8 +270,7 @@ export function rowsIn(cell: Cell, given: unknown, part?: Part): Each<unknown> |
     return undefined;
   }
   if (cell.isListOption) {
-    const choice = part?.list.cells[cell.choiceAt ?? -1];
-    return part && choice ? choiceKit().options?.listRowsOf(part, choice, given) : undefined;
+    return part ? choiceKit().options?.listRowsForCell(part, cell, given) : undefined;
   }
   if (isOpenChoice(box)) {
     return choiceKit().options?.openRowsOf(box, given);

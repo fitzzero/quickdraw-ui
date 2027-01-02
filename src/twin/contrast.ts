@@ -51,7 +51,7 @@ export function contrast(page: Page): string {
   const bars = others.filter((cell) => hasCheck(cell) && !cell.sign);
   const signAt = (after: string, says: string): string =>
     signs.length === 0 ? "" : `${signs.map(({ id }) => `.b${id}${after}`).join(",")}{${says}}`;
-  const hasOptionsPopup = others.some(({ optionsAt }) => optionsAt !== undefined);
+  const hasOptionsPopup = others.some(({ isOptions }) => isOptions === true);
   return [
     "@media (forced-colors:active){",
     // Colors that run into each other would stay, and through what lies on top, all below it would shine.

@@ -23,6 +23,7 @@ import { watch } from "@fitzzero/quickdraw-ui/checks";
 import {
   dressedChoicesSkin,
   type InviteState,
+  nightOnlyDressedSkin,
   SearchHarness,
   showInvite,
   startInviteState,
@@ -129,6 +130,8 @@ export interface App {
   readonly respondWho: (query: string, items: readonly Option[] | undefined) => boolean;
   readonly respondGuests: (query: string, items: readonly Option[] | undefined) => boolean;
   readonly wearDressed: (dressed: boolean) => void;
+  readonly wearSkin: (mode: "bones" | "dressed" | "night-only") => void;
+  readonly setPlain: (isPlain: boolean) => void;
 }
 export const SIZES = [
   { id: "s", says: "Small" },
@@ -352,5 +355,14 @@ const app: App = {
   respondGuests: (query, items) =>
     searchHarness.respondGuests(query, items, set as unknown as Setter<InviteState> | undefined),
   wearDressed: (dressed) => playing.wear(dressed ? dressedChoicesSkin : bones),
+  wearSkin: (mode) =>
+    playing.wear(
+      mode === "dressed"
+        ? dressedChoicesSkin
+        : mode === "night-only"
+          ? nightOnlyDressedSkin
+          : bones,
+    ),
+  setPlain: (isPlain) => playing.setPlain(isPlain),
 };
 Object.assign(window, { app });

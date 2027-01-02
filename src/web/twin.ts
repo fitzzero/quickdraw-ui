@@ -114,7 +114,7 @@ export class Twin {
       root.insertAdjacentHTML("beforeend", pageHtml(page, this.part, this.rowsHtml));
       this.join(this.part, this.main);
     }
-    this.rank();
+    rankTitles(this.part, (at) => this.elementAt(this.part, at));
     // A build has let the rows that it knew share their columns. So all of those count, and nothing moves.
     this.fields.tables?.fit(true);
     this.dialogs = page.cells
@@ -221,7 +221,7 @@ export class Twin {
     for (const cell of part.list.cells) {
       if (cell.rows) {
         lists.set(cell.at, new List(cell.rows, cell.pitch));
-        this.give(part, cell, NOTHING);
+        this.give(part, cell, emptyChange());
       }
       if (cell.table) {
         this.fields.tables?.begin(part, cell);
@@ -318,7 +318,7 @@ export class Twin {
     const from = isInHanging(part.list, cell) ? Math.max(0, list.count - children.length) : 0;
     const found = new Map([...children].map((el, at) => [nthOf(el, from + at), el]));
     if (list.isLong) {
-      this.run(home, list, list.come(...found.keys()), NOTHING);
+      this.run(home, list, list.come(...found.keys()), emptyChange());
     }
     let isWhole = true;
     for (const [number, outside] of found) {
@@ -367,16 +367,21 @@ export class Twin {
 
   // --- keeping them right
 
+  private activeChange: Change | undefined;
+
   /**
    * Shows other values. After that, `settle` makes the page right. What has to be drawn comes back. `sight` is what one
    * sees right now, if somebody has looked already.
    */
   follow(values: unknown, sight = new Sight(this)): Change {
-    const change: Change = { parts: new Set(), isMoved: false };
-    this.step += 1;
-    this.sight = sight;
-    this.followPart(this.part, values, change);
-    this.rank();
+    const [change, prev] = [emptyChange(), this.activeChange];
+    [this.step, this.sight, this.activeChange] = [this.step + 1, sight, change];
+    try {
+      this.followPart(this.part, values, change);
+    } finally {
+      this.activeChange = prev;
+    }
+    rankTitles(this.part, (at) => this.elementAt(this.part, at));
     // Code can write into a field that grows.
     change.isMoved = this.fields.hasGrown() || change.isMoved;
     return change;
@@ -416,15 +421,13 @@ export class Twin {
         this.bring(home, list, () => list.see(from, to, more, this.isHeld));
         isWaiting ||= list.isWaiting;
       } else {
-        // The row that it stood in is gone.
         this.longs.delete(list);
       }
     }
     this.fields.look(this.longs);
-    this.isUsedAnew ||= this.fields.tables?.hasTurned() === true;
+    this.isUsedAnew = this.fields.tables?.hasTurned() === true || this.isUsedAnew;
     if (this.isUsedAnew) {
-      this.isUsedAnew = false;
-      setStops(this);
+      [this.isUsedAnew] = [false, setStops(this)];
     }
     return isWaiting;
   }
@@ -470,17 +473,13 @@ export class Twin {
     }
     this.fields.tables?.count(part);
   }
-  /** The first title that is there is the main one. It can lose that without a change of its own, so this looks at all. */
-  private rank(): void {
-    rankTitles(this.part, (at) => this.elementAt(this.part, at));
-  }
   /** Whether a box is there, and its words. */
   private tell(part: Part, cell: Cell): void {
-    this.turn(this.coverOf(part, cell), part.isThere[cell.at] === true);
+    const { at } = cell;
+    this.turn(this.coverOf(part, cell), part.isThere[at] === true);
     if (showsWords(cell)) {
-      const { at } = cell;
-      const isOther = writeWords(this.elementAt(part, at), part.words[at], part.marks[at]);
-      this.isUsedAnew ||= isOther;
+      this.isUsedAnew =
+        writeWords(this.elementAt(part, at), part.words[at], part.marks[at]) || this.isUsedAnew;
     }
   }
   /** Lets a box come or go. */
@@ -534,19 +533,23 @@ export class Twin {
     }
   }
   /** Synchronously updates a choice's `<Choice>.Options` popup, option rows, status text, and combobox ARIA attributes. */
-  syncChoice({ part }: Spot): void {
-    this.followPart(part, part.values, NOTHING);
-    if (this.isUsedAnew) {
-      this.isUsedAnew = false;
-      setStops(this);
+  syncChoice(spot?: Spot): Change {
+    const change = this.activeChange ?? emptyChange();
+    if (spot && spot.part !== this.part && spot.part.number >= 0) {
+      this.followPart(spot.part, spot.part.values, change);
     }
+    this.followPart(this.part, this.part.values, change);
+    if (this.isUsedAnew) {
+      [this.isUsedAnew] = [false, setStops(this)];
+    }
+    return change;
   }
   /** Lets some rows come into a long list. As many others may go. */
   private bring(home: Spot, list: List, come: () => readonly Part[]): void {
     const { rows } = list;
     const fresh = come();
     if (list.rows !== rows) {
-      this.run(home, list, fresh, NOTHING);
+      this.run(home, list, fresh, emptyChange());
       this.make(home, fresh);
       this.arrange(home, list, rows, fresh);
     }
@@ -593,11 +596,7 @@ export class Twin {
     const { rows, seen } = list;
     const box = this.elementAt(part, at);
     const focused = focusedIn(this.root);
-    for (const row of before) {
-      if (row.number < 0) {
-        this.outsideOf(row)?.remove();
-      }
-    }
+    before.filter((row) => row.number < 0).forEach((row) => this.outsideOf(row)?.remove());
     const moves = new Set(others);
     // From the last one up. So the one behind it always stands there already.
     for (let k = rows.length - 1; k >= 0 && moves.size > 0; k--) {
@@ -615,4 +614,4 @@ export class Twin {
     setStop(box, stops);
   }
 }
-const NOTHING: Change = { parts: new Set(), isMoved: false };
+const emptyChange = (): Change => ({ parts: new Set(), isMoved: false });

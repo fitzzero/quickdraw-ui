@@ -36,7 +36,7 @@ import { Own } from "#web/own";
 import { goFrom, isRowStop, stopAt } from "#web/rows";
 import { Tops } from "#web/tops";
 import { Turning } from "#web/turning";
-import type { Spot, Twin } from "#web/twin";
+import type { Change, Spot, Twin } from "#web/twin";
 import { Giving, Typing } from "#web/typing";
 
 /** What the hands need of the player. */
@@ -47,6 +47,8 @@ export interface Stage {
   readonly update: () => void;
   /** Something in the part of this box looks different now. */
   readonly change: (spot: Spot) => void;
+  /** Applies a synchronous `Twin` change (including option row parts and standing popup layout) to the engine picture. */
+  readonly followChange?: (change: Change, moveStanding?: boolean) => void;
   /** A hand does something else now. What it doesn't say is as before. */
   readonly touch: (now: Partial<Touched>) => void;
   /** Somebody is about to type something, and that can make a field higher. */
@@ -139,6 +141,9 @@ export class Hands {
     on("pointerdown", (event) => this.onPointerDown(event));
     for (const name of ["pointerdown", "mousedown"] as const) {
       on(name, (event) => this.keepField(event));
+    }
+    for (const name of ["pointerup", "pointercancel"] as const) {
+      addEventListener(name, () => stage.twin.fields.choices?.pointerUp(), { signal });
     }
     // A finger is on nothing before it presses.
     on("pointerover", (event) => {
@@ -532,9 +537,9 @@ export class Hands {
       event.preventDefault();
       return;
     }
-    let isDone = target instanceof Element && this.tops.key(target, event);
+    let isDone = this.stage.twin.fields.choices?.key(target, event, this.choiceHost) === true;
     if (!isDone) {
-      isDone = this.stage.twin.fields.choices?.key(target, event, this.choiceHost) === true;
+      isDone = target instanceof Element && this.tops.key(target, event);
     }
     if (isDone) {
       // It went through a menu or a choice list.

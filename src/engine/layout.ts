@@ -119,8 +119,8 @@ export function layOutRow(row: Part, ruler: Ruler, part: Part, at: number): void
  * The same only for what stands at another box, such as an open menu. When its button is scrolled, it goes along, and
  * nothing else on the page is somewhere else.
  */
-export function layOutStanding(part: Part, ruler: Ruler): void {
-  new Layout(ruler).placeStanding(part);
+export function layOutStanding(part: Part, ruler: Ruler, seen?: number): void {
+  new Layout(ruler, false, seen).placeStanding(part);
 }
 
 /** Whether its height comes from outside, whatever is inside of it. A list never has one of its own. */

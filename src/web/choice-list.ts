@@ -15,13 +15,13 @@ import {
   setLiveChoice,
   type Spot,
 } from "#engine/options";
-import { type ChoiceEntry, type ChoiceHost, ChoiceState } from "#web/choice-state";
+import { type ChoiceEntry, type ChoiceHost, ChoiceState, type Stage } from "#web/choice-state";
 import { focusedIn, focusFirst } from "#web/focus";
 import { spotOf } from "#web/links";
 import { nthOf } from "#web/rows";
 import type { Twin } from "#web/twin";
 
-export type { ChoiceHost } from "#web/choice-state";
+export type { ChoiceHost, Stage } from "#web/choice-state";
 
 const PAGE_STEP = 6;
 const TYPEAHEAD_MS = 500;
@@ -47,6 +47,10 @@ export class ChoiceList {
     return this.state.write(spot);
   }
 
+  closeShielded(stage: Stage): void {
+    this.state.closeShielded(stage);
+  }
+
   keepFocus(event: MouseEvent): boolean {
     if (event.type !== "mousedown" || !(event.target instanceof Element)) {
       return false;
@@ -56,7 +60,9 @@ export class ChoiceList {
       return false;
     }
     if (found.inPopup) {
-      this.state.ensureEntry(found.choiceSpot).pressingPopup = true;
+      const entry = this.state.ensureEntry(found.choiceSpot);
+      entry.pressingPopup = true;
+      this.state.pressingEntry = entry;
       return !event.target.classList.contains("v");
     }
     return (
@@ -67,13 +73,21 @@ export class ChoiceList {
 
   pointerDown(target: EventTarget | null, host: ChoiceHost): void {
     const found = this.state.choiceSpotFor(target);
-    for (const [at, entry] of this.state.entries.get(this.twin.part) ?? []) {
-      const isSame = found?.choiceSpot.part === this.twin.part && found.choiceSpot.at === at;
+    this.state.pressingEntry = found?.inPopup
+      ? this.state.ensureEntry(found.choiceSpot)
+      : undefined;
+    for (const entry of [...this.state.openEntries]) {
+      const isSame =
+        found?.choiceSpot.part === entry.spot.part && found.choiceSpot.at === entry.spot.at;
       entry.pressingPopup = Boolean(isSame && found?.inPopup);
       if (entry.isOpen && !isSame) {
         this.state.closeAndRestore(entry, host);
       }
     }
+  }
+
+  pointerUp(): void {
+    this.state.clearPressing();
   }
 
   pointerMove(event: PointerEvent, host: ChoiceHost): void {
@@ -150,6 +164,9 @@ export class ChoiceList {
       entry.isOpen = true;
       entry.query = cell.box.several ? (control as HTMLInputElement).value : "";
       entry.markedIndex = cell.box.several ? 0 : Math.max(0, chosenAt(given));
+      if (entry.query === "") {
+        this.state.resetSearchIfNeeded(entry, host);
+      }
       this.state.refresh(entry, host);
     }
     return target !== control;
@@ -288,7 +305,7 @@ export class ChoiceList {
     host: ChoiceHost,
   ): boolean {
     if (key === "ArrowDown" || key === "ArrowUp") {
-      this.stepArrow(entry, cell, given, popup, key === "ArrowDown");
+      this.stepArrow(entry, cell, given, popup, key === "ArrowDown", host);
       this.state.refresh(entry, host);
       return true;
     }
@@ -300,6 +317,7 @@ export class ChoiceList {
     }
     if ((key === "Home" || key === "End") && (popup.isOpen || isCustom)) {
       entry.isOpen = true;
+      setLiveChoice(entry.spot.part, entry.spot.at, this.state.toLive(entry, host));
       const next = popupStateOf(entry.spot.part, cell, given);
       if (next.items.length > 0) {
         entry.markedIndex = key === "Home" ? 0 : next.items.length - 1;
@@ -316,11 +334,15 @@ export class ChoiceList {
     given: unknown,
     popup: PopupState,
     isDown: boolean,
+    host: ChoiceHost,
   ): void {
     if (!popup.isOpen) {
       entry.isOpen = true;
       const last = Math.max(0, optionsIn(given).length - 1);
       entry.markedIndex = cell.box.several ? (isDown ? 0 : last) : Math.max(0, chosenAt(given));
+      if (entry.query === "") {
+        this.state.resetSearchIfNeeded(entry, host);
+      }
       return;
     }
     if (popup.items.length === 0) {
@@ -387,7 +409,7 @@ export class ChoiceList {
     related: EventTarget | null | undefined,
     host: ChoiceHost,
   ): void {
-    if (!(target instanceof HTMLElement)) {
+    if (!(target instanceof HTMLElement) || !target.isConnected) {
       return;
     }
     if (isIn) {
@@ -415,6 +437,11 @@ export class ChoiceList {
   }
 
   private afterBlur(entry: ChoiceEntry, target: HTMLElement, host: ChoiceHost): void {
+    if (!target.isConnected) {
+      entry.controller?.abort();
+      entry.controller = undefined;
+      return;
+    }
     if (focusedIn(this.twin.root) === target) {
       return;
     }

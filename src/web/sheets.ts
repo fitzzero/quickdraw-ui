@@ -3,7 +3,7 @@
 import { isSearchChoice } from "#bones/tree";
 import type { Filled } from "#draw/fill";
 import type { MarksKit } from "#engine/marks";
-import { isChoice, type Page, prepare } from "#engine/page";
+import { type Cell, isChoice, type Page, prepare } from "#engine/page";
 import { inDark, inLight, larger, type Skin, skinWantsOptions } from "#skin/skin";
 import { MADE, madeBy } from "#twin/made";
 import { nightOf, sheetHtml, sheetsOf } from "#twin/sheets";
@@ -44,13 +44,7 @@ export class Sheets {
       return false;
     }
     const next = this.night.matches ? inDark(skin) : inLight(skin);
-    return cells.every(
-      (cell) =>
-        !isChoice(cell) ||
-        isSearchChoice(cell.box) ||
-        (cell.optionsAt !== undefined) ===
-          skinWantsOptions(next, cell.addresses ?? [cell.box.name]),
-    );
+    return choicesKeep(cells, next);
   }
   /** These are for nobody any more. So the page is written anew with the next state that it shows. */
   drop(): void {
@@ -169,3 +163,15 @@ export class Sheets {
   }
 }
 const sized = (skin: Skin, by: number): Skin => (by === 1 ? skin : larger(skin, by));
+const choicesKeep = (cells: readonly Cell[], next: Skin): boolean =>
+  cells.every((cell) => {
+    if (cell.rows) {
+      return choicesKeep(cell.rows.cells, next);
+    }
+    return (
+      !isChoice(cell) ||
+      isSearchChoice(cell.box) ||
+      (cell.optionsAt !== undefined || cell.pageOptionsAt !== undefined) ===
+        skinWantsOptions(next, cell.addresses ?? [cell.box.name])
+    );
+  });

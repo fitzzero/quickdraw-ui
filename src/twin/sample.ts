@@ -76,7 +76,9 @@ function stateOf(tree: Tree, one: Needed, name: string, key: string): readonly C
   const state = { key: `${key}/is`, name, path: entry.path, states, kept: keptAt(tree, one) };
   return [
     ...(states.length === 0 ? [] : [{ ...state, isAlwaysInOne: isAlwaysInOne(tree, one) }]),
-    ...(hasSearchList(one) ? [{ ...state, key: `${key}/search`, states: SEARCH_STATES }] : []),
+    ...(hasSearchList(one)
+      ? [{ ...state, key: `${key}/search`, kept: `${state.kept}/search`, states: SEARCH_STATES }]
+      : []),
     ...(canBeWrong ? [{ ...state, key: `${key}/wrong`, states: [WRONG] }] : []),
   ];
 }

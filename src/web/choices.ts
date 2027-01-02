@@ -15,7 +15,7 @@ import type { Color } from "#skin/skin";
 import { chipRoundOf, closed, type Listed, nowIn, wordsIn } from "#twin/choice";
 import { hintIn } from "#twin/says";
 import { lying } from "#web/angles";
-import { type ChoiceHost, ChoiceList } from "#web/choice-list";
+import { type ChoiceHost, ChoiceList, type Stage } from "#web/choice-list";
 import type { Pictures } from "#web/pictures";
 import type { Twin } from "#web/twin";
 import { Waiting } from "#web/waiting";
@@ -41,6 +41,10 @@ export class Choices {
 
   isSeveralSearch(cell: Cell): boolean {
     return isSearchChoice(cell.box) && cell.box.several === true;
+  }
+
+  closeShielded(stage: Stage): void {
+    this.list.closeShielded(stage);
   }
 
   severalHeight(part: Part, at: number): number | undefined {
@@ -280,6 +284,9 @@ export class Choices {
   }
   pointerDown(target: EventTarget | null, host: ChoiceHost): void {
     this.list.pointerDown(target, host);
+  }
+  pointerUp(): void {
+    this.list.pointerUp();
   }
   pointerMove(event: PointerEvent, host: ChoiceHost): void {
     this.list.pointerMove(event, host);

@@ -1,6 +1,6 @@
 // What stays of an open page when its drawing is another one: the element of each box that is still there. So whoever
 // types, scrolls or holds down a button in that moment goes on with it, and nobody has to put anything back.
-import type { Cells, Page } from "#engine/page";
+import type { Cell, Cells, Page } from "#engine/page";
 import {
   focusedIn,
   focusFirst,
@@ -63,21 +63,57 @@ function goOnIn(focused: Element | null, before: Keys, after: Keys): void {
 function namesOf(page: Page, to: Follow): ReadonlyMap<string, string> {
   const names = new Map<string, string>();
   const walk = ({ cells }: Cells, home: string): void => {
-    const pathOf = (at: number): string => {
+    const rawPathOf = (at: number): string => {
       const { within = -1, box } = cells[at] ?? {};
-      return within < 0 || !box ? home : `${pathOf(within)}.${box.name}`;
+      return within < 0 || !box ? home : `${rawPathOf(within)}.${box.name}`;
+    };
+    const mappedPathOf = (at: number): string => {
+      const cell = cells[at];
+      if (!cell) {
+        return to(home);
+      }
+      if (cell.isOptions) {
+        return `${optionsOwnerPath(cells, cell, rawPathOf, to, home)}.${cell.box.name}`;
+      }
+      const { within = -1, box } = cell;
+      return within >= 0 && cells[within]?.isOptions
+        ? `${mappedPathOf(within)}.${box.name}`
+        : to(rawPathOf(at));
     };
     for (const { id, at, rows } of cells) {
-      const path = pathOf(at);
+      const mapped = mappedPathOf(at);
       // A list has the address of the box that it has many of.
-      names.set(`b${id}`, rows ? `${to(path)} many` : to(path));
+      names.set(`b${id}`, rows ? `${mapped} many` : mapped);
       if (rows) {
-        walk(rows, path);
+        walk(rows, rawPathOf(at));
       }
     }
   };
   walk(page, page.screen);
   return names;
+}
+function optionsOwnerPath(
+  cells: readonly Cell[],
+  cell: Cell,
+  rawPathOf: (at: number) => string,
+  to: Follow,
+  fallback: string,
+): string {
+  if (cell.choiceAt !== undefined) {
+    return to(rawPathOf(cell.choiceAt));
+  }
+  if (!cell.rowChoice) {
+    return to(fallback);
+  }
+  let raw = rawPathOf(cell.rowChoice[0]);
+  let current: Cell | undefined = cells[cell.rowChoice[0]];
+  for (const step of cell.rowChoice.slice(1)) {
+    current = current?.rows?.cells[step];
+    if (current) {
+      raw = `${raw}.${current.box.name}`;
+    }
+  }
+  return to(raw);
 }
 /** What stands in an element, but for the words that stand out in a text. Those belong to the words around them. */
 const kidsOf = (element: Element): readonly Element[] =>

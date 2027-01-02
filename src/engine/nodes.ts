@@ -4,6 +4,7 @@ import { find, join, partOf, whole } from "#bones/address";
 import type { Needed } from "#bones/needs";
 import type { Way } from "#bones/place";
 import { asIn, hasIn, hasNamed, type Inner, insideAs } from "#bones/shown-as";
+export { asIn, insideAs } from "#bones/shown-as";
 import {
   asOf,
   type Box,
@@ -53,6 +54,7 @@ export interface Node {
   readonly isListOption?: true | undefined;
   readonly isOptionsStatus?: true | undefined;
   readonly choiceFor?: Node | undefined;
+  readonly rowChoiceFor?: { readonly list: Node; readonly names: readonly string[] } | undefined;
   readonly addresses?: readonly string[] | undefined;
 }
 /** A box on this page. One in the rows of a list is known by that list, and by the names on the way to it in a row. */
@@ -101,7 +103,11 @@ function connectTops(
   root: Node,
   others: readonly Node[],
 ): readonly Node[] {
-  const tops = others.filter((node) => node.whole.over !== undefined);
+  const rawTops = others.filter((node) => node.whole.over !== undefined);
+  const tops = [
+    ...rawTops.filter((node) => node.isOptions),
+    ...rawTops.filter((node) => !node.isOptions),
+  ];
   for (const node of tops) {
     if (node.isOptions) {
       node.carrier = root;

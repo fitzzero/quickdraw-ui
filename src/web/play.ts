@@ -304,12 +304,9 @@ export class Player implements Stage {
       repaint: () => this.drawNow(),
       pause: () => {
         if (!this.easel.painter) {
-          this.picture?.close();
-          this.picture = undefined;
+          [this.picture] = [undefined, this.picture?.close()];
         }
-        this.turn(false);
-        // What code draws gets its HTML in the next frame, and that's before the browser shows the page.
-        this.refresh();
+        [this.isDue] = [true, this.turn(false), this.ask()];
       },
     };
     return new Easel(model, this.over.signal);
@@ -317,6 +314,12 @@ export class Player implements Stage {
   change({ part }: Pick<Spot, "part">): void {
     this.picture?.redraw(part);
     this.draw();
+  }
+  followChange(change: Change, moveStanding = false): void {
+    this.picture?.follow(moveStanding ? { ...change, isMoved: true } : change);
+    if (change.parts.size > 0 || change.isMoved || moveStanding) {
+      this.draw();
+    }
   }
   touch(now: Partial<Touched>): void {
     this.touched = { ...this.touched, ...now };
@@ -391,11 +394,7 @@ export class Player implements Stage {
     }
   }
   private rows(isQuiet: boolean): boolean {
-    if (this.paper.isNow) {
-      this.twin.showAll();
-      return false;
-    }
-    return this.twin.reach(isQuiet ? MORE : 0);
+    return this.paper.isNow ? (this.twin.showAll(), false) : this.twin.reach(isQuiet ? MORE : 0);
   }
   private paint(painter: WebPainter, at: number): void {
     const picture = this.pictureNow();
@@ -470,17 +469,14 @@ export class Player implements Stage {
 
   /** Everything that the picture knows is out of date. The new one is there before anybody sees the page. */
   private renew(): void {
-    this.picture?.close();
-    this.picture = undefined;
+    [this.picture] = [undefined, this.picture?.close()];
     this.drawNow();
   }
   wear(skin: Skin, { from }: Parameters<Playing["wear"]>[1] = {}): void {
     this.update();
     const { twin, sheets, picture, page, arrival } = this;
     if (!sheets.keeps(twin.page, skin)) {
-      sheets.drop();
-      this.use(skin);
-      this.follow(page);
+      this.rebuildFor(skin);
       return;
     }
     const { painter } = this.easel;
@@ -502,8 +498,12 @@ export class Player implements Stage {
   }
   /** Whatever comes from now on wears this skin. `goesOn` says that the page glides there from the one before. */
   private use(skin: Skin, goesOn = false): void {
-    this.skin = skin;
-    this.easel.use(skin.flesh?.program, goesOn);
+    [this.skin] = [skin, this.easel.use(skin.flesh?.program, goesOn)];
+  }
+  private rebuildFor(skin = this.skin): void {
+    this.sheets.drop();
+    this.use(skin);
+    this.follow(this.page);
   }
   readonly light: WebPainter["light"] = (program) => this.easel.light(program);
   readonly mark: Sheets["mark"] = (kit) => this.sheets.mark(kit);
@@ -545,16 +545,18 @@ export class Player implements Stage {
     sheets.night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.setPlain(this.isPlain), { signal });
     calm.addEventListener("change", () => this.stand(), { signal });
-    document.fonts.addEventListener("loadingdone", () => this.onFonts(), { signal });
-  }
-  private onFonts(): void {
-    this.keep(true);
-    this.renew();
+    document.fonts.addEventListener("loadingdone", () => (this.keep(true), this.renew()), {
+      signal,
+    });
   }
   /** The HTML stays, and its style sheets know both sides already. */
   private changeSkin(): void {
     this.update();
-    const { sheets, page, skin, arrival } = this;
+    const { sheets, page, skin, arrival, twin } = this;
+    if (!sheets.keeps(twin.page, skin)) {
+      this.rebuildFor();
+      return;
+    }
     // Its picture begins anew. So whatever is on its way there has arrived, and nobody holds on to it elsewhere.
     this.picture?.gliding.rest();
     this.twin.wear(sheets.pageIn(page, skin), () => undefined, arrival.rest.look(this));

@@ -224,14 +224,21 @@ function standingSizeIn(
 
 /** Tells the page and the buttons in the rows which row a menu is open for. */
 function settleRows(twin: Twin, { part, at }: Spot, pressed: Element | undefined): void {
-  const { id, stands = [] } = cellOf({ part, at });
+  const cell = cellOf({ part, at });
+  const { id, stands = [] } = cell;
   const numbers = stands.find((one) => one.at.length > 1)?.at;
   if (!numbers) {
     return;
   }
   const before = part.rowsFor.get(at) ?? [];
+  const activeOptionSpot = cell.isOptions
+    ? choiceKit().options?.activeRowChoiceOf(part, at)
+    : undefined;
+  const activeEl = activeOptionSpot
+    ? twin.elementAt(activeOptionSpot.part, activeOptionSpot.at)
+    : undefined;
   const now = part.isThere[at]
-    ? (rowsWith(twin, part, numbers, pressed) ?? firstRows(twin, part, numbers))
+    ? (rowsWith(twin, part, numbers, activeEl ?? pressed) ?? firstRows(twin, part, numbers))
     : [];
   part.rowsFor.set(at, now);
   for (const row of new Set([...before, ...now])) {
