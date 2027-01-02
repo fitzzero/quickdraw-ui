@@ -31,8 +31,8 @@ export interface Clip {
   readonly bottom: number;
   readonly round: number;
   /**
-   * The same for whoever draws it. Where only the window cuts off a box, this goes on to where the box ends. Nobody sees that, but
-   * otherwise its round corners would stand at the edge of the window.
+   * The same for whoever draws it. Where the window or an outer box cuts off a box with round corners, this goes on to where
+   * the box ends, and slot 10 (`around`) cuts it off within the window. Otherwise its round corners would stand at the cut.
    */
   readonly drawn?: Clip;
 }
@@ -81,5 +81,13 @@ export class Places {
     const row = this.add(0, 0, 1, NOTHING);
     this.data.set(camera, row * PLACE);
     this.data[place * PLACE + 11] = row;
+  }
+  /** Whatever has this place is cut off by that other place from outside. */
+  around(place: number, outer: number): void {
+    this.data[place * PLACE + 10] = outer;
+  }
+  /** Adds a straight outer clip row with the same motion state as what it cuts off. */
+  cut({ left, top, right, bottom }: Clip, scale: number, isMoving = false): number {
+    return this.add(0, 0, scale, { left, top, right, bottom, round: 0 }, isMoving);
   }
 }

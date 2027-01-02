@@ -51,8 +51,7 @@ const STANDS_OUT = `  if (leans > 0 && what != ${MORE}u) {
       box += by;
       corner += by.xy;
       seen += by;
-      seen = vec4(max(seen.xy, cut.xy), min(seen.zw, cut.zw));
-      most = seen;
+      most = vec4(max(most.xy + by.xy, cut.xy), min(most.zw + by.zw, cut.zw));
     } else {
       if (what == ${PICTURE}u) {
         sizes.w = ${FADED}.0;
