@@ -178,7 +178,10 @@ function withoutUnreachable(seen: readonly SeenBox[]): readonly SeenBox[] {
       return mapped === to ? aliveSeen.has(to) || aliveWritten.has(to) : aliveSeen.has(mapped);
     };
     const next = kept.filter((one) => {
-      if (one.parentSeen !== undefined && !aliveSeen.has(one.parentSeen)) {
+      if (one.parentSeen === undefined) {
+        return true;
+      }
+      if (!aliveSeen.has(one.parentSeen)) {
         return false;
       }
       if (one.box.over === undefined || !one.box.near?.length) {
@@ -212,12 +215,15 @@ function fieldWhat(box: Box, parentIsRow: boolean): string {
   if (hasOneLine(box.takes)) {
     return base;
   }
-  if (box.lines !== undefined && mostOf(box.lines) > 1) {
-    return `${base}, ${sayLines(box.lines)}`;
+  if (box.rest === true && !parentIsRow && box.over === undefined) {
+    return `${base}, many lines`;
   }
-  const isTall =
-    (box.high ?? 0) > ONE_LINE || (box.rest === true && !parentIsRow && box.over === undefined);
-  return isTall ? `${base}, many lines` : base;
+  if (box.high !== undefined) {
+    return box.high > ONE_LINE ? `${base}, many lines` : base;
+  }
+  return box.lines !== undefined && mostOf(box.lines) > 1
+    ? `${base}, ${sayLines(box.lines)}`
+    : base;
 }
 
 function choiceWhat(box: Box): string {

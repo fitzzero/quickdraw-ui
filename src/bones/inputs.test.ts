@@ -119,6 +119,46 @@ Side
   expect(inputsOf(tree, "Mail")).toBe("Mail: email");
 });
 
+it("keeps a queried over/near root while still dropping unreachable nested menus", () => {
+  const tree = read(`Page: screen
+  Trigger: button "Open"
+  Menu: same as Panel, over Page, below Trigger, as closed
+Panel
+  Find: field "Find"
+  Hidden: button "Hidden", only in open
+  Sub: over Panel, below Hidden
+    Deep: field "Deep"
+  Closed: text "Closed", only in closed
+`);
+  expect(inputsOf(tree, "Page.Menu")).toBe("Find: words");
+});
+
+it("matches longOf precedence when reused fields override lines with high or rest", () => {
+  const tree = read(`Form: screen
+  Short: same as Long, 48 high
+  Edge: same as Long, 64 high
+  Tall: same as Grow, 90 high
+  Fill: same as Long, rest
+  Row: row
+    Inline: same as Long, rest
+    Inline grow: same as Grow, rest
+  Float: same as Grow, rest, over Form
+Long: field "Long", 6 lines
+Grow: field "Grow", up to 5 lines
+`);
+  expect(inputsOf(tree, "Form")).toBe(
+    [
+      "Long: words",
+      "Long: words",
+      "Grow: words, many lines",
+      "Long: words, many lines",
+      "Long: words, 6 lines",
+      "Grow: words, up to 5 lines",
+      "Grow: words, up to 5 lines",
+    ].join(" · "),
+  );
+});
+
 it("summarizes every screen of the starter drawing in src/board/app.txt", () => {
   const app = read(readFileSync("src/board/app.txt", "utf8"));
   const summary = Object.fromEntries(
@@ -174,6 +214,10 @@ it("summarizes the demo forms and settings drawings accurately", () => {
     "Chat title: words · Name: words · Write a message: words, up to 5 lines",
   );
   expect(inputsOf(Menus, "Plans")).toBe("Another name: words · What for?: words");
+  expect(inputsOf(Menus, "Plans.New plan")).toBe("What for?: words");
+  expect(inputsOf(Menus, "New plan")).toBe("What for?: words");
+  expect(inputsOf(Menus, "Plans.Plan menu")).toBe("Another name: words");
+  expect(inputsOf(Menus, "Plans.Order")).toBe("");
   expect(inputsOf(Things, "Repairs")).toBe("Only urgent ones: switch · A toaster, a bike: words");
   expect(inputsOf(Scores, "High scores")).toBe("Others play, too: switch");
   expect(inputsOf(PartDialog, "Lists")).toBe("What is it called?: words, can be wrong");

@@ -7,7 +7,7 @@ import { givenTo, handsOf, isMarked, isObject, isWrong, type Part, placeIn } fro
 import { BRINGS, bringsIn, choiceKit, sliderKit, tableKit } from "#engine/kits";
 import { isLinked } from "#engine/linked";
 import type { OwnWords } from "#engine/marks";
-import { canSort, type Cell, isRowList } from "#engine/page";
+import { canSort, type Cell, isRowList, wordsOf } from "#engine/page";
 
 /** The words `table`, `choice` and `slider` bring along what they need, and a drawing that comes as data or as a text has none. */
 function whyLoose({ box }: Cell): string | undefined {
@@ -299,7 +299,7 @@ function whyUnsaid(part: Part, cell: Cell): string | undefined {
   if (mistakes.length === 0) {
     return `${UNSAID} no text in the drawing is there for that, such as \`text("…").for("${box.name}").onlyIn("wrong")\``;
   }
-  if (wrong === true && mistakes.every((one) => !list.cells[one]?.box.words?.trim())) {
+  if (wrong === true && mistakes.every((one) => !wordsOf((list.cells[one] as Cell).box).trim())) {
     return `${UNSAID} its mistake text in the drawing has no words. Give \`wrong\` a sentence, or write one in the drawing`;
   }
   return `${UNSAID} its mistake text isn't shown in this state`;
