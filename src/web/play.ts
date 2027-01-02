@@ -117,6 +117,7 @@ export class Player implements Stage {
     // It begins with the first rows of a long list. One may see others, or more of them.
     twin.reach();
     twin.fields.fit();
+    twin.showTabs();
     return twin;
   }
   /** `isAnew` says that its state begins anew. */

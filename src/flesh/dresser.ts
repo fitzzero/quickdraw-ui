@@ -209,7 +209,7 @@ export class Tailor implements Dresser {
       return states?.off;
     }
     // Whatever somebody has chosen stays like that, also under the mouse. And so does what is wrong.
-    const isTurned = isOn(cell, part.given[at]);
+    const isTurned = isOn(cell, part.given[at], part);
     if (canBeWrong(cell) && isWrong(part.given[at])) {
       return isTurned ? states.wrongOn : states.wrong;
     }

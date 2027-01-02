@@ -346,9 +346,40 @@ export function isWrong(given: unknown): boolean {
   const { wrong } = handsOf(given);
   return typeof wrong === "string" ? wrong.trim() !== "" : Boolean(wrong);
 }
+function hasPaneState(given: unknown, state: string): boolean {
+  if (isIn(given, state)) {
+    return true;
+  }
+  const extra = isObject(given) ? given["with"] : undefined;
+  return Array.isArray(extra) && extra.includes(state);
+}
+function isTabActive(
+  { given, isThere }: Part,
+  { paneAt, shows, states }: NonNullable<Cell["tab"]>,
+): boolean {
+  return (
+    (states.length > 0 && states.every((state) => hasPaneState(given[paneAt], state))) ||
+    isThere[shows] === true
+  );
+}
 /** Whether a switch is on, or a button or a link the one that somebody has chosen. Code counts more than the drawing. */
-export const isOn = ({ box }: Cell, given: unknown): boolean =>
-  (handsOf(given).on ?? box.on) === true;
+export function isOn(cell: Cell, given: unknown, part?: Part): boolean {
+  const { on } = handsOf(given);
+  if (on !== undefined) {
+    return on === true;
+  }
+  if (cell.tab && part) {
+    if (isTabActive(part, cell.tab)) {
+      return true;
+    }
+    const hasPeer = cell.tab.tabs.some((at) => {
+      const peer = part.list.cells[at]?.tab;
+      return peer !== undefined && isTabActive(part, peer);
+    });
+    return hasPeer ? false : cell.box.on === true;
+  }
+  return cell.box.on === true;
+}
 /**
  * What stands in a field. One line has no other one below it, and a browser leaves out whatever ends one by itself. And where somebody gives
  * files, nothing ever stands.

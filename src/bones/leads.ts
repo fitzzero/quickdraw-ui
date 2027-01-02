@@ -12,6 +12,8 @@ export interface Lead {
 }
 /** Whether an arrow takes something away again. What stands behind the colon is free, so it goes by the word. */
 export const isClosing = (does: string): boolean => /clos|hid/i.test(does);
+/** Whether an arrow opens and closes a box in its place. */
+export const isFold = (does: string): boolean => /\b(?:un)?folds?\b/i.test(does);
 
 /** Whether a page shows the box that an arrow comes from. */
 export type IsOn = (page: Box) => boolean;

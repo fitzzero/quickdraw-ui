@@ -73,7 +73,11 @@ One line is one box.
 13 same as   same as Home.Sidebar: the same part once more. A box at the top that is no screen is a part for all pages.
              same as Sidebar, as signed out: here it always shows that part in its state "signed out", with all that is in it.
              In two states at once: as signed out, as empty. And as usual takes that back
-14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
+14 arrow     at the end of the drawing, one a line, from box to box: Save -> Confirm: opens.
+             What stands behind the colon is free.
+             Buttons in one box whose arrows lead to boxes in different states of another are tabs:
+             Mine -> My name: shows, where My name is only in mine.
+             unfolds opens and closes a box in its place: Question -> Answer: unfolds, where Answer is only in open
 15 field     a text that says "for Email" belongs to the field Email. Before it, it's the field's label. After it,
              it's a hint, or what is wrong with it: Mistake: text "That's no address", for Email, only in wrong.
              Such a text can be for a choice, a slider or a switch, too.

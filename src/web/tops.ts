@@ -271,7 +271,7 @@ const isDialog = (top: Element | null): top is HTMLDialogElement =>
 /** Whatever can take the focus in a dialog, before any box that only scrolls. */
 const stopsIn = (dialog: Element): readonly Element[] => [
   ...dialog.querySelectorAll(
-    'input,textarea,select,button,a,[tabindex]:not([tabindex="-1"],.v,.w)',
+    'input,textarea,select,button:not([tabindex="-1"]),a,[tabindex]:not([tabindex="-1"],.v,.w)',
   ),
   ...dialog.querySelectorAll('[tabindex="0"]:is(.v,.w)'),
 ];

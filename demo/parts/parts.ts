@@ -109,6 +109,32 @@ export const PARTS: readonly Part[] = [
       { sees: "This isn't open to you", presses: ["Home", "Sign in"] },
     ],
   },
+  {
+    ...{ name: "tabs", title: "Tabs", takes: ["Settings.Ways", "Settings.Pane"] },
+    moments: [
+      { sees: "Your name" },
+      { sees: "5 people share this place.", presses: ["Team"] },
+      { sees: "Free for up to ten people.", presses: ["Plan"] },
+    ],
+  },
+  {
+    ...{ name: "fold", title: "Something that folds", takes: ["Order.More", "Order.Breakdown"] },
+    moments: [
+      { sees: "Two nights at the north pier, $48." },
+      { sees: "Harbour fee", presses: ["How the price is made"] },
+    ],
+  },
+  {
+    ...{ name: "questions", title: "Questions and answers", takes: ["Help.List"] },
+    moments: [
+      { sees: "What does it cost?" },
+      { sees: "Nothing for up to ten people.", presses: ["What does it cost?"] },
+      {
+        sees: "Yes, as a file at any time.",
+        presses: ["What does it cost?", "Can we take our lists with us?"],
+      },
+    ],
+  },
 ];
 
 export interface Files {

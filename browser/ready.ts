@@ -3,7 +3,7 @@
 import { expect, type Locator, type Page, test } from "playwright/test";
 import { PART_DRAWINGS } from "../demo/parts/drawings";
 import { type Size, SIZES } from "./looks";
-import { enter } from "./waits";
+import { focus } from "./waits";
 
 /** With this time, the server of the parts answers when a test says so, and never by itself. */
 const HELD = 123_456;
@@ -63,6 +63,9 @@ export class Somebody {
   button(name: string): Locator {
     return this.app.getByRole("button", { name, exact: true });
   }
+  tab(name: string): Locator {
+    return this.app.getByRole("tab", { name, exact: true });
+  }
   link(name: string): Locator {
     return this.app.getByRole("link", { name, exact: true });
   }
@@ -74,18 +77,19 @@ export class Somebody {
     return this.app.getByRole("dialog", { name, exact: true });
   }
   /** Presses this. With keys, that's what the focus gets to with Tab from where it is right now. */
-  async presses(what: Locator, key = "Enter"): Promise<void> {
+  async presses(what: Locator, key = "Enter", way: "Tab" | "Shift+Tab" = "Tab"): Promise<void> {
     if (!this.hasKeys) {
       await what.click();
       return;
     }
     if (!this.hasTab) {
-      await enter(what);
+      await focus(what);
+      await this.page.keyboard.press(key);
       return;
     }
     const isThere = (): Promise<boolean> => what.evaluate((one) => one.matches(":focus"));
     for (let k = 0; k < STOPS && !(await isThere()); k++) {
-      await this.page.keyboard.press("Tab");
+      await this.page.keyboard.press(way);
     }
     await expect(what).toBeFocused();
     await this.page.keyboard.press(key);

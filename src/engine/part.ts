@@ -317,7 +317,7 @@ class Drawing {
     }
     const given = part.given[inkFrom];
     const isHeld = inkFrom === pressed && (!pen.dresser || from.look.crossed);
-    return isHeld || isOff(from, given) || isOn(from, given)
+    return isHeld || isOff(from, given) || isOn(from, given, part)
       ? (this.inks.get(inkFrom) ?? colorsOf(part, from).ink)
       : undefined;
   }

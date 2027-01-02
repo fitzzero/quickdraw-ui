@@ -33,7 +33,7 @@ import {
 } from "#web/links";
 import { Onward } from "#web/onward";
 import { Own } from "#web/own";
-import { goFrom, isRowStop, stopAt } from "#web/rows";
+import { isKeyStop, keyOnStop, stopAt } from "#web/rows";
 import { Tops } from "#web/tops";
 import { Turning } from "#web/turning";
 import type { Change, Spot, Twin } from "#web/twin";
@@ -537,10 +537,7 @@ export class Hands {
       event.preventDefault();
       return;
     }
-    let isDone = this.stage.twin.fields.choices?.key(target, event, this.choiceHost) === true;
-    if (!isDone) {
-      isDone = target instanceof Element && this.tops.key(target, event);
-    }
+    let isDone = this.overlayKey(target, event);
     if (isDone) {
       // It went through a menu or a choice list.
     } else if (key === "Escape") {
@@ -550,14 +547,29 @@ export class Hands {
       // In a field for many lines, one can still begin a new one when Enter does something else.
       const isLine = event.shiftKey && target instanceof HTMLTextAreaElement;
       isDone = key === "Enter" && !isLine && this.tell(target, "onEnter");
-    } else if (isRowStop(target)) {
-      isDone = this.keyOn(target, event);
+    } else if (isKeyStop(target)) {
+      isDone = keyOnStop(
+        this.stage.twin,
+        target,
+        event,
+        (then) => this.stage.atRest(then),
+        (next) => {
+          this.tops.isByKey = true;
+          this.press(next);
+        },
+      );
     }
     if (isDone) {
       event.preventDefault();
     } else {
       this.turning.hear(this.stage.twin, event);
     }
+  }
+  private overlayKey(target: EventTarget | null, event: KeyboardEvent): boolean {
+    return (
+      this.stage.twin.fields.choices?.key(target, event, this.choiceHost) === true ||
+      (target instanceof Element && this.tops.key(target, event))
+    );
   }
   /** Whoever still holds down the key that has pressed "Edit" doesn't mean the field that has come for it. */
   private isLeftOver({ key, target, repeat }: KeyboardEvent): boolean {
@@ -584,19 +596,6 @@ export class Hands {
       this.use(field, then);
     }
     return then !== undefined || (isOff && name === "onEnter");
-  }
-  /** The browser does this by itself for a button. */
-  private keyOn(element: HTMLElement, { key, repeat }: KeyboardEvent): boolean {
-    if (key !== "Enter" && key !== " ") {
-      return this.stage.atRest(() => goFrom(this.stage.twin, element, key));
-    }
-    if (!element.matches("[data-press]")) {
-      return false;
-    }
-    if (!repeat) {
-      element.click();
-    }
-    return true;
   }
   private focus(target: EventTarget | null, isIn: boolean, related?: EventTarget | null): void {
     if (isIn && target instanceof HTMLElement) {

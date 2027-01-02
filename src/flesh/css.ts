@@ -160,7 +160,13 @@ interface When {
 }
 const isSwitchCell = (cell: Cell): boolean => isToggle(cell) || hasCheck(cell);
 const onSelectorOf = (cell: Cell): string =>
-  isUsed(cell.box.kind) ? (hasCheck(cell) ? ":has(>.e:checked)" : ON) : CHOSEN;
+  cell.tab
+    ? "[aria-selected=true]"
+    : isUsed(cell.box.kind)
+      ? hasCheck(cell)
+        ? ":has(>.e:checked)"
+        : ON
+      : CHOSEN;
 /** The states of a box beside the one that it's in most of the time. Each counts more than those before it. */
 function statesOf(cell: Cell, states: States): readonly When[] {
   const isLive = isUsed(cell.box.kind);

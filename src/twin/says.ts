@@ -3,8 +3,8 @@ import { isPicture } from "#bones/place";
 import { isInput, isUsed } from "#bones/tree";
 import { faceOf } from "#engine/face";
 import { handsOf, holdsMore, isOff, isOn, type Part, typedIn } from "#engine/given";
-import { hasLabel, heardName, isMute, isToldInside, isUnit } from "#engine/heard";
-import { canSort, type Cell, hasCheck, isLifted } from "#engine/page";
+import { hasLabel, heardName, isMute, isPlainName, isToldInside, isUnit } from "#engine/heard";
+import { canSort, type Cell, hasCheck, isLifted, isScroller } from "#engine/page";
 import { choiceKit, sliderKit, tableKit } from "#engine/kits";
 import { sketchOf } from "#engine/sketch";
 import { fieldNow, idIn, isPressed, meantFor, toldBy, wrongIn } from "#twin/field";
@@ -46,9 +46,11 @@ export const isInTable = ({ lined, isBetween, column }: Cell): boolean =>
  * sign such as "%" only when a number does. Where other boxes stand in a field or a choice, or lie over a slider, there is nothing to type
  * into, to choose in or to pull, and its element says nothing.
  */
-export const canChange = ({ needed, box, field, holds }: Cell): boolean =>
+export const canChange = ({ needed, box, field, holds, tab, tabpanel, folds }: Cell): boolean =>
   !(holds && isInput(box.kind)) &&
-  ((needed ?? field) !== undefined || isPicture(box.kind) || isUnit(box));
+  ((needed ?? field ?? tab ?? tabpanel ?? folds) !== undefined ||
+    isPicture(box.kind) ||
+    isUnit(box));
 /** What one reads in a field or a choice as long as it's empty. Without words, the name of the box is better than nothing. */
 export function hintIn(part: Part, cell: Cell): string {
   const says = part.words[cell.at] ?? "";
@@ -88,6 +90,29 @@ function menuOf(part: Part, { menus }: Cell): Attributes {
 }
 /** There's only one of such a menu, so it stands in no row. */
 const PAGE = { key: "" };
+function foldOf(part: Part, { folds }: Cell): Attributes {
+  return folds
+    ? {
+        "aria-expanded": String(folds.some(({ at }) => part.isThere[at] === true)),
+        "aria-controls": folds.map(({ id }) => idIn(part, id)).join(" ") || undefined,
+      }
+    : {};
+}
+function isTabStop(part: Part, cell: Cell): boolean {
+  const tabs = (cell.tab?.tabs ?? [])
+    .map((at) => part.list.cells[at])
+    .filter(
+      (one): one is Cell =>
+        one !== undefined && part.isThere[one.at] === true && !isOff(one, part.given[one.at]),
+    );
+  const stop = tabs.find((one) => isOn(one, part.given[one.at], part)) ?? tabs[0];
+  return stop === cell;
+}
+export const tablistSays = ({ along, box: { name } }: Cell): Attributes => ({
+  role: "tablist",
+  "aria-label": isPlainName(name) ? undefined : name,
+  "aria-orientation": along === 1 ? "vertical" : undefined,
+});
 /** One that grows is one line high while it's empty, and Safari would end a line where the words do. */
 function lineOf(part: Part, cell: Cell): string | undefined {
   const hint = hintIn(part, cell);
@@ -114,11 +139,34 @@ function linkOf(given: unknown, isTurned: boolean, isDead: boolean): Attributes 
     ...(isDead ? DEAD_LINK : NO_LINK),
   };
 }
+function buttonOf(
+  part: Part,
+  cell: Cell,
+  isTurned: boolean,
+  disabled: string | undefined,
+): Attributes {
+  if (cell.tab) {
+    return {
+      role: "tab",
+      "aria-selected": String(isTurned),
+      "aria-controls": idIn(part, cell.tab.paneId),
+      tabindex: disabled === undefined ? (isTabStop(part, cell) ? "0" : "-1") : undefined,
+      "aria-pressed": undefined,
+      ...menuOf(part, cell),
+      disabled,
+    };
+  }
+  return {
+    "aria-pressed": isTurned ? "true" : undefined,
+    ...(cell.menus ? menuOf(part, cell) : foldOf(part, cell)),
+    disabled,
+  };
+}
 /** What somebody can use says how it is right now, too. */
 function usedOf(part: Part, cell: Cell, name: string | undefined): Attributes {
   const given = part.given[cell.at];
   const { onType } = handsOf(given);
-  const isTurned = isOn(cell, given);
+  const isTurned = isOn(cell, given, part);
   const disabled = mark(isOff(cell, given));
   if (hasCheck(cell)) {
     return { ...wrongIn(given), disabled };
@@ -141,7 +189,7 @@ function usedOf(part: Part, cell: Cell, name: string | undefined): Attributes {
     case "link":
       return { ...linkOf(given, isTurned, disabled !== undefined), ...menuOf(part, cell) };
     default:
-      return { "aria-pressed": isTurned ? "true" : undefined, ...menuOf(part, cell), disabled };
+      return buttonOf(part, cell, isTurned, disabled);
   }
 }
 /**
@@ -175,6 +223,20 @@ const boxRoleOf = (
 const stopIndexOf = (canPress: boolean, up: number): string | undefined =>
   canPress ? (up < 0 ? "-1" : "0") : undefined;
 
+function panelRoleOf(part: Part, cell: Cell): Attributes {
+  if (cell.tablist && !isScroller(cell) && !cell.isShared) {
+    return tablistSays(cell);
+  }
+  if (!cell.tabpanel) {
+    return {};
+  }
+  const activeAt = cell.tabpanel.find((tabAt) => {
+    const tab = part.list.cells[tabAt];
+    return tab !== undefined && part.isThere[tabAt] === true && isOn(tab, part.given[tabAt], part);
+  });
+  const active = activeAt === undefined ? undefined : part.list.cells[activeAt];
+  return { role: "tabpanel", "aria-labelledby": active ? idIn(part, active.id) : undefined };
+}
 function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes {
   const { at, up } = cell;
   const canPress = typeof handsOf(part.given[at]).onPress === "function";
@@ -189,6 +251,7 @@ function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes
   return {
     ...labelIf(isImage || (isButton && !isTold(part, cell, says, name)), name),
     role: boxRoleOf(role, isButton, isImage),
+    ...panelRoleOf(part, cell),
     "aria-hidden": isSilent ? "true" : undefined,
     ...chosenOf(part, cell),
     ...more,

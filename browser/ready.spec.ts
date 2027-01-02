@@ -322,3 +322,67 @@ both("where nothing is, one title says why, and there is one way on", async (one
   }
   await expect(app.getByRole("heading")).toHaveText(["There is no such page"]);
 });
+
+both("tabs switch panes at once and take one stop for Tab", async (one) => {
+  const { app } = one;
+  await one.opens("tabs", "desk");
+  const [mine, team, plan] = [one.tab("Mine"), one.tab("Team"), one.tab("Plan")];
+  await expect(mine).toHaveAttribute("aria-selected", "true");
+  await expect(team).toHaveAttribute("aria-selected", "false");
+  await expect(app.getByRole("textbox", { name: "Your name" })).toHaveValue("Ada Moss");
+  if (one.hasKeys) {
+    await one.presses(mine, "ArrowRight");
+    await expect(team).toBeFocused();
+    await expect(team).toHaveAttribute("aria-selected", "true");
+    await expect(one.words("5 people share this place.")).toBeVisible();
+    await one.presses(one.button("Invite somebody"));
+    await expect(one.words("6 people share this place.")).toBeVisible();
+    await one.presses(team, "End", "Shift+Tab");
+    await expect(plan).toHaveAttribute("aria-selected", "true");
+    await expect(one.words("Free for up to ten people.")).toBeVisible();
+    await one.key("Home");
+    await expect(mine).toHaveAttribute("aria-selected", "true");
+  } else {
+    await team.click();
+    await expect(team).toHaveAttribute("aria-selected", "true");
+    await expect(one.words("5 people share this place.")).toBeVisible();
+    await one.button("Invite somebody").click();
+    await expect(one.words("6 people share this place.")).toBeVisible();
+    await plan.click();
+    await expect(plan).toHaveAttribute("aria-selected", "true");
+    await expect(one.words("Free for up to ten people.")).toBeVisible();
+  }
+});
+
+both("a section unfolds in its place and folds shut again", async (one) => {
+  await one.opens("fold", "desk");
+  const more = one.button("How the price is made");
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(one.words("Harbour fee")).toBeHidden();
+  await one.presses(more);
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(one.words("Harbour fee")).toBeVisible();
+  await one.presses(more);
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(one.words("Harbour fee")).toBeHidden();
+});
+
+both("each question unfolds and folds its own answer without moving the others", async (one) => {
+  await one.opens("questions", "desk");
+  const cost = one.button("What does it cost?");
+  const leave = one.button("Can we take our lists with us?");
+  await expect(cost).toHaveAttribute("aria-expanded", "false");
+  await expect(leave).toHaveAttribute("aria-expanded", "false");
+  await one.presses(cost);
+  await expect(cost).toHaveAttribute("aria-expanded", "true");
+  await expect(one.words("Nothing for up to ten people.")).toBeVisible();
+  await one.presses(leave);
+  await expect(cost).toHaveAttribute("aria-expanded", "true");
+  await expect(leave).toHaveAttribute("aria-expanded", "true");
+  await expect(one.words("Yes, as a file at any time.")).toBeVisible();
+  await cost.click();
+  await expect(cost).toHaveAttribute("aria-expanded", "false");
+  await expect(leave).toHaveAttribute("aria-expanded", "true");
+  await expect(one.words("Nothing for up to ten people.")).toBeHidden();
+  await expect(one.words("Yes, as a file at any time.")).toBeVisible();
+});
