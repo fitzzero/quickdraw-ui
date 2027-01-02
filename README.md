@@ -134,14 +134,13 @@ Change a word in one of these files, and the open page has it. `npx --no-install
 - **`bones` is the plain look,** by day and by night. It draws an edge around a box, but not around one that is [called `Row` or `Column`](docs/drawing.md#names-and-addresses). [Looks](docs/looks.md) says how to write one of your own.
 - **You have a bundler already?** Then keep it, and leave `esbuild` out of the first line. With Vite, the second one is `npx vite`, and with esbuild alone `npx esbuild main.ts --bundle --outdir=. --servedir=. --watch=forever`.
 - **In a `tsconfig.json`,** TypeScript 6 and 7 need nothing but `"strict": true`. 5.9 also wants `"module": "esnext"`, `"moduleResolution": "bundler"` and `"target": "es2022"`. If you set `lib`, it has to hold `"ES2022"`, `"DOM"` and `"DOM.Iterable"`.
-- **`^0.6.0` takes fixes,** and never a release that asks something of your app. [CHANGELOG.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CHANGELOG.md) says what each one changes.
+- **`^0.7.0` takes fixes,** and never a release that asks something of your app. [CHANGELOG.md](https://github.com/fitzzero/quickdraw-ui/blob/main/CHANGELOG.md) says what each one changes.
 - **What isn't released yet** comes from GitHub, with the full commit: `npm install --allow-git=root github:fitzzero/quickdraw-ui#<commit>`. That's TypeScript as we write it, without a build, and your bundler compiles it like your own files. pnpm and bun take the same address without the flag.
 
 ## What it can't do yet
 
 - **There is no player for iOS.** Today it runs in browsers.
 - **In [a table](docs/drawing.md#tables), no cell goes over several columns,** and nobody can pull a column wider.
-- **[Whoever chooses out of a list](docs/drawing.md#choosing) gets the one of their browser,** which has no search.
 - **Of what appears, only notes on top, what others write in a chat and what is wrong with a field are read out** to whoever can't see the page. [An app says the rest itself](docs/accessibility.md#what-you-say-yourself).
 - **A page goes from left to right,** also in a language that goes the other way.
 - **A picture from code is at most 256 pixels large.** In a larger box, one only sees its letter.

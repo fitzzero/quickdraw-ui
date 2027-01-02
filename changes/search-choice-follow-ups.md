@@ -1,1 +1,0 @@
-- **Search choices in lists, live redraws, and build-time large text.** Open choice popups inside `many` rows now close cleanly when their active row is removed, live drawing edits keep open focused combobox popups with distinct per-choice option paths, and build-time `write()` CSS scales multi-chip search choices cleanly at 2x and 3x text sizes.

@@ -1,1 +1,0 @@
-- **A switch or a field with states of its own starts without its mistake.** When a switch held boxes for states such as `loading` and `loading, slow` and also had a mistake text `for` it, the board and the lab showed its `wrong` state as usual. Now `wrong` waits until somebody chooses it, as with any other field.

@@ -1,1 +1,0 @@
-- **A chat or list with thousands of rows starts quickly.** When words wrap across several lines, the player asks the browser how wide all of them are in one go instead of one by one: two layouts for the whole list, however many rows it has, and the same when many older messages come in at once.

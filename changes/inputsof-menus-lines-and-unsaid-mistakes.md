@@ -1,1 +1,0 @@
-- **Input summaries and mistake warnings.** `inputsOf` keeps a queried `over`/`near` menu root and matches engine height precedence when `rest` or `high` overrides `lines` on a reused field; `watch` now reports empty words when `wrong: true` targets an `.example` mistake text.
