@@ -1,0 +1,1 @@
+- **A text about a mistake becomes a plain text once its field is gone elsewhere.** When a page or a form went away while another page showed only its mistake text, the text kept `only in wrong` without a field to wait for. Now it drops `only in wrong` and keeps any states of its own.
