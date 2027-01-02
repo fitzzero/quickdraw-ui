@@ -69,7 +69,7 @@ it("loads what draws only behind the page, because the browser shows that by its
     ...["frame", "layout", "moves", "part", "places", "shader", "shape"].map(
       (name) => `src/engine/${name}.ts`,
     ),
-    ...["engine", "gliding", "painter", "pen", "picture", "pictures", "ruler"].map(
+    ...["engine", "gliding", "painter", "pen", "picture", "pictures", "ruler", "tip"].map(
       (name) => `src/web/${name}.ts`,
     ),
   ];

@@ -15,9 +15,11 @@ export class StepsPart {
   private tried: number | undefined;
   private hint = "";
   private readonly wants: Wants<number>;
+  private readonly onClear: (() => void) | undefined;
 
-  constructor(says: string, [step, fine]: Steps, wants: Wants<number>) {
+  constructor(says: string, [step, fine]: Steps, wants: Wants<number>, onClear?: () => void) {
     this.wants = wants;
+    this.onClear = onClear;
     this.field = new FieldPart(says, (words) => this.type(words));
     const { element } = this.field;
     element.inputMode = "numeric";
@@ -41,6 +43,12 @@ export class StepsPart {
     return this.now === undefined ? "" : `${this.now}`;
   }
   private type(words: string): void {
+    if (words.trim() === "") {
+      if (this.now !== undefined) {
+        this.onClear?.();
+      }
+      return;
+    }
     const to = Math.round(Number.parseFloat(words.replace(",", ".")));
     if (to > 0 && to !== this.now) {
       this.wants.onSet(to);

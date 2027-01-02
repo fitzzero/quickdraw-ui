@@ -1,0 +1,1 @@
+- **Clamped lines with "…".** Any `title`, `text`, `button`, or `link` can cap how many lines it takes with `.lines(1)` / `.linesUpTo(N)` (or `1 line` / `up to N lines` in short text), ending overflowing words in `"…"`, shrinking in rows so neighbors keep their room, and showing the full words in a hint on hover or keyboard focus when clipped.

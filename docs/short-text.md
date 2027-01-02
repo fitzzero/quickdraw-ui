@@ -14,7 +14,7 @@ One drawing, two notations. [Typed code](drawing.md) is what a repository keeps,
 | 4 side by side         | `row`, `row, wraps`. Without it, from top to bottom                                       | `row({ … })`, `row.wraps({ … })` or `column({ … })`, also `service.column({ … })`. Only a screen may leave it out |
 | 5 kind                 | `Save: button`, `Mute: switch, on`, `Loud: slider`, `Size: choice "S", "M", row`, `table` | `Save: button`, `Mute: toggle.on`, `Loud: slider`, `Size: choice("S", "M").row`, `table({ … })`                   |
 | 6 words                | `Save: button "Save changes"`, `Who: text "Ada", example`                                 | `Save: button("Save changes")`, `Who: text("Ada").example`                                                        |
-| 7 size                 | `280 wide`, `64 high`, `12 thick`, `rest`, `up to 5 lines`                                | `.wide(280)`, `.high(64)`, `.thick(12)`, `.rest`, `.linesUpTo(5)`                                                 |
+| 7 size                 | `280 wide`, `64 high`, `12 thick`, `rest`, `1 line`, `up to 5 lines`                      | `.wide(280)`, `.high(64)`, `.thick(12)`, `.rest`, `.lines(1)`, `.linesUpTo(5)`                                    |
 | 8 many                 | `many`                                                                                    | `.many`                                                                                                           |
 | 9 state                | `only in empty`                                                                           | `.onlyIn("empty")`, or `.states({ empty: { … } })` when all inside have one                                       |
 | 10 scrolls             | `scrolls`, `scrolls from the end`                                                         | `.scrolls`, `.scrollsFromTheEnd`                                                                                  |
@@ -54,6 +54,8 @@ One line is one box.
              Links, fields, choices, switches and ticks say something as well: "Mute": switch.
              example: whatever only the app knows, such as a name, a number or a time. Who: text "Ada", example.
              Count: text "12 people", example. In a list each row says its own. Without `example`, all of them say "Ada"
+             A long text gets as many lines as it needs. Title: text "Ada", 1 line stays in one line and ends in "…",
+             and with up to 3 lines, it does that after the third
  7 size      280 wide, 64 high, 12 thick (a solid slab). Without a size a box is as big as what is inside,
              and across it fills the box around it. But in a row, a button, link, field, choice, switch, tick or
              slider keeps its own height, in the middle, and so does a picture or 3D model with a height.

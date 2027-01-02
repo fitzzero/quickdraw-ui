@@ -17,7 +17,7 @@ import type { Rect, Shapes } from "#engine/shape";
 import { putSlide, slideIn } from "#engine/slider";
 import { type Color, signFor, type Skin } from "#skin/skin";
 import { hasSides, type Light, putLight, putLitSign, putSides } from "#web/board/sides";
-import { inContext } from "#web/context";
+import { inContext, RIGHT_TO_LEFT } from "#web/context";
 import type { Letters } from "#web/letters/letters";
 
 export { faded } from "#web/board/tint";
@@ -106,16 +106,22 @@ export class Ink implements Pen {
     if (words === "" || kind === "picture" || kind === "model") {
       return;
     }
-    const { padX, tail, words: letters } = look;
-    const whole: Line = { from: 0, to: words.length, wide: (part.w[at] ?? 0) - padX * 2 - tail };
+    const { padX, lead, tail, words: letters } = look;
+    const room = Math.max(0, (part.w[at] ?? 0) - padX * 2 - lead - tail);
+    const whole: Line = { from: 0, to: words.length, wide: room };
     const lines = canWrap(cell) ? this.ruler.linesOf(this.goalFor(part), at) : [whole];
     // A field shows what it asks for, and so does a choice. When nobody can use it, that's as gray as everything else.
     const color = isEntry(cell) && ink === look.ink ? this.skin.paper.hint : ink;
     for (const [k, { x, y }] of linesOn(part, cell, lines).entries()) {
-      const { from, to } = lines[k] ?? whole;
-      const said = inContext(words, from, to, false);
-      // They never run into the sign.
-      const spot = { x, y, place: rolls, ...(hasSign && { room: whole.wide }) };
+      const { from, to, hasEllipsis } = lines[k] ?? whole;
+      const own = hasEllipsis
+        ? inContext(words.slice(from, to), 0, to - from, false)
+        : inContext(words, from, to, false);
+      const mark = hasEllipsis && RIGHT_TO_LEFT.test(own) ? "\u200e" : "";
+      const said = hasEllipsis ? `${own}${mark}…` : own;
+      // They never run into the sign or past a clamped box's content edge.
+      const clip = hasSign || cell.clamp !== undefined ? room : undefined;
+      const spot = { x, y, place: rolls, ...(clip !== undefined && { room: clip }) };
       this.store.put({ words: said, letters, ink: color }, spot, shapes);
     }
   }

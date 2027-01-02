@@ -725,3 +725,29 @@ it('round-trips for("Mail") when a page repeats a same-named field part', () => 
   expect(entryAt(read.tree, "Join.Mail mistake")?.box.for).toBe("Join.Mail");
   expect(writeCode(read.tree)).toBe(code);
 });
+
+it("round-trips lines and linesUpTo on title, text, button, link, and field with canonical normalization", () => {
+  const tree = drawWords.drawing({
+    Chat: drawWords.screen({
+      Bar: drawWords.row.high(64)({
+        Title: drawWords.title("Weekend trip to the lighthouse").example.rest.linesUpTo(1),
+        Action: drawWords.button("Open settings").lines(2),
+      }),
+      Body: drawWords.text("Milk, eggs, bread, coffee").example.lines(3),
+      More: drawWords.link("Read more").linesUpTo(1),
+      Fixed: drawWords.field("Bio").lines(3),
+      Grows: drawWords.field("Note").linesUpTo(3),
+    }),
+  });
+  const code = writeCode(tree);
+  expect(code).toContain('Title: title("Weekend trip to the lighthouse").example.rest.lines(1)');
+  expect(code).toContain('Action: button("Open settings").linesUpTo(2)');
+  expect(code).toContain('Body: text("Milk, eggs, bread, coffee").example.linesUpTo(3)');
+  expect(code).toContain('More: link("Read more").lines(1)');
+  expect(code).toContain('Fixed: field("Bio").lines(3)');
+  expect(code).toContain('Grows: field("Note").linesUpTo(3)');
+  const read = readCode(ts, code);
+  expect(read.wrong).toEqual([]);
+  expect(equal(read.tree, tree)).toBe(true);
+  expect(writeCode(read.tree)).toBe(code);
+});

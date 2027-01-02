@@ -284,6 +284,7 @@ export class Player implements Stage {
   }
   /** What stands in the element is this page from now on, or nothing yet. */
   private takeOver(page: Filled): void {
+    this.hands.hideTip();
     this.sheets.close();
     this.picture?.close();
     this.picture = undefined;
@@ -522,6 +523,7 @@ export class Player implements Stage {
     this.keep();
     this.picture?.move();
     this.drawNow();
+    this.hands.syncTip();
   }
 
   // --- what happens around a page
@@ -530,6 +532,7 @@ export class Player implements Stage {
     const { root, sheets, faces, forced, calm } = this;
     const { signal } = this.over;
     const scrolled = ({ target }: Event): void => {
+      this.hands.hideTip();
       const isBox = target instanceof Element && !target.matches("input,textarea,select");
       const spot = this.twin.fields.rolled(target);
       if (spot) {
@@ -568,7 +571,7 @@ export class Player implements Stage {
     this.opened.close();
     this.arrival.close();
     this.over.abort();
-    this.hands.tops.end();
+    this.hands.end();
     this.watcher.disconnect();
     this.foreign.close();
     this.sheets.letters.close();

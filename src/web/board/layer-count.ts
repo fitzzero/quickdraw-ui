@@ -13,17 +13,33 @@ const USUAL = 5;
 export class CountPart {
   readonly element: HTMLElement;
   private readonly number: StepsPart;
-  private readonly grows: ChipsPart<"grows">;
+  private readonly grows: ChipsPart<"grows" | "most">;
   private now: LinesNow = { count: 1, grows: false };
 
-  constructor({ onTry, onSet }: Wants<Lines>) {
-    const own = (count: number): Lines => (this.now.grows ? { upTo: count } : count);
-    this.number = new StepsPart("Lines", [1, 1], {
-      onTry: (count) => onTry(count === undefined ? undefined : own(count)),
-      onSet: (count) => onSet(own(count)),
-    });
+  constructor({ onTry, onSet }: Wants<Lines | null>) {
+    const own = (count: number): Lines =>
+      this.now.isMost
+        ? count === 1
+          ? 1
+          : { upTo: count }
+        : this.now.grows
+          ? { upTo: count }
+          : count;
+    this.number = new StepsPart(
+      "Lines",
+      [1, 1],
+      {
+        onTry: (count) => onTry(count === undefined ? undefined : own(count)),
+        onSet: (count) => onSet(own(count)),
+      },
+      () => {
+        if (this.now.isMost) {
+          onSet(null);
+        }
+      },
+    );
     this.grows = new ChipsPart("Whether it grows", "chips", {
-      onTry: (to) => onTry(to && this.turned),
+      onTry: (to) => onTry(to ? this.turned : undefined),
       onSet: () => onSet(this.turned),
     });
     this.element = make("div", "so-many", this.grows.element, this.field.element);
@@ -32,13 +48,22 @@ export class CountPart {
     return this.number.field;
   }
   /** The other way round than it is now. */
-  private get turned(): Lines {
-    const { count, grows } = this.now;
-    return grows ? count : { upTo: count > 1 ? count : USUAL };
+  private get turned(): Lines | null {
+    const { count, grows, isMost } = this.now;
+    if (isMost) {
+      return count === undefined ? 1 : null;
+    }
+    const current = count ?? 1;
+    return grows ? current : { upTo: current > 1 ? current : USUAL };
   }
   show(now: LinesNow): void {
     this.now = now;
-    this.number.show(now.count);
+    this.number.show(now.count, now.count ?? 0, now.isMost ? "any" : "");
+    if (now.isMost) {
+      const means = 'At most so many lines, ending in "…" when words run out of room';
+      this.grows.show([{ id: "most", says: "At most", means, isOn: now.count !== undefined }]);
+      return;
+    }
     const means = "One line at first, and more while somebody writes";
     this.grows.show([{ id: "grows", says: "Up to", means, isOn: now.grows }]);
   }

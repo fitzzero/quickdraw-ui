@@ -86,3 +86,29 @@ it("measures a word together with the one before it, because that can pull it cl
   const pulled: Widths = (text) => text.length * 10 - (text.match(/\S \S/g)?.length ?? 0);
   expect(inRow("one two three", pulled)).toEqual({ wide: 128, lines: 1 });
 });
+
+it("clamps lines to 1 or up to N, ends overflowing lines with ellipsis, and keeps intrinsic height", () => {
+  const tens = (text: string): number => [...text].length * 10;
+  // 1 line overflows horizontally and trims to leave room for "…".
+  const one = linesOf("Weekend trip to the lighthouse", tens, 120, 1);
+  expect(one).toEqual([{ from: 0, to: 11, wide: 120, hasEllipsis: true }]);
+  expect("Weekend trip to the lighthouse".slice(one[0]?.from, one[0]?.to)).toBe("Weekend tri");
+  // 1 line with explicit newline caps at the first line and appends "…".
+  const nl = linesOf("First\nSecond", tens, 300, 1);
+  expect(nl).toEqual([{ from: 0, to: 5, wide: 60, hasEllipsis: true }]);
+  // 1 line that fits stays plain with no ellipsis.
+  expect(linesOf("Short", tens, 100, 1)).toEqual([{ from: 0, to: 5, wide: 50 }]);
+  // Up to 3 lines keeps intrinsic height (1 line for "Hi").
+  expect(linesOf("Hi", tens, 100, 3)).toEqual([{ from: 0, to: 2, wide: 20 }]);
+  // Up to 2 lines overflowing 3 lines caps at 2 and ellipsizes the second.
+  const two = linesOf("one two three four five", tens, 80, 2);
+  expect(two).toHaveLength(2);
+  expect(two[1]?.hasEllipsis).toBe(true);
+  // Grapheme boundaries: never splits a surrogate-pair emoji.
+  const emoji = "a 🏠 b c";
+  const cut = linesOf(emoji, (t) => [...new Intl.Segmenter().segment(t)].length * 10, 40, 1);
+  expect(cut[0]?.hasEllipsis).toBe(true);
+  const kept = emoji.slice(cut[0]?.from, cut[0]?.to);
+  expect(kept).toBe("a 🏠");
+  expect(/[\uD800-\uDFFF]/.test(kept.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, ""))).toBe(false);
+});

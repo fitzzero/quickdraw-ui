@@ -39,6 +39,7 @@ export type {
   Drawn,
   FieldWith,
   Holder,
+  Lined,
   OpenChoice,
   OpenSeveralChoice,
   Page,

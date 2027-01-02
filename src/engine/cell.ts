@@ -2,8 +2,8 @@
 // all that stands behind the head is in one that can scroll alone.
 import { partOf } from "#bones/address";
 import { isUndrawn } from "#bones/names";
-import { isSmall, type Sits, sitsAt } from "#bones/place";
-import { type Box, picksOf, type Tree } from "#bones/tree";
+import { isPicture, isSmall, type Sits, sitsAt } from "#bones/place";
+import { type Box, isInput, mostOf, picksOf, type Tree } from "#bones/tree";
 import { type Around, inkFor, movesOf } from "#engine/around";
 import { type Draft, letGrow } from "#engine/grow";
 import { lookAndSize, namedAt, NO_SIZE, NOTHING } from "#engine/looks";
@@ -91,6 +91,10 @@ export function cellOf(
   const inTable = boxes ? boxes.inTable(node, around, role, holds, looks.look) : { box };
   // A row of a table stands beside what scrolls there, and not in its place.
   const isHeld = around.isHeld && role !== "row";
+  const clamp =
+    !holds && !isInput(box.kind) && !isPicture(box.kind) && box.lines !== undefined
+      ? mostOf(box.lines)
+      : undefined;
   return {
     id: book.next(),
     at,
@@ -111,6 +115,7 @@ export function cellOf(
     isShared: around.isShared,
     isDialog: isDialogOf(book, node, sits, parent),
     ...movesOf(skin, node, { ...around, isHeld }, { up, sits }),
+    ...(clamp !== undefined && { clamp }),
     named: cellNameOf(skin, node, { ...seen, isWide, isBeside }, isPage),
     sits,
     place: around.place,
@@ -208,7 +213,8 @@ export function wholeList(
     along,
     ...(wraps && { wraps: true }),
     ...{ holds: false, carries: false, scrolls: false, shrinks: false },
-    ...{ rolls: undefined, upTo: undefined, picks: undefined, slide: undefined },
+    ...{ rolls: undefined, upTo: undefined, clamp: undefined, holdsClamp: undefined },
+    ...{ picks: undefined, slide: undefined },
     ...{ lined: undefined, isBetween: undefined },
     named: undefined,
     size: NO_SIZE,

@@ -95,6 +95,10 @@ export interface Cell {
   readonly rolls?: number | undefined;
   /** Such a field is one line high, and grows up to so many. Without this, its height comes from somewhere else. */
   readonly upTo?: number | undefined;
+  /** At most so many lines of words it shows. What goes past that ends in "…". */
+  readonly clamp?: number | undefined;
+  /** It holds something with `clamp` and can narrow in a row to let that clip. */
+  readonly holdsClamp?: boolean | undefined;
   /** The boxes that it stands at, such as a menu at its button: one for each direction at most. Only what lies on top has any. */
   readonly stands?: readonly Stand[];
   /** The menus that somebody opens with it. That's mostly one, or one for each state. */

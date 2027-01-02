@@ -506,3 +506,39 @@ it("refuses row or column on a choice that takes search", () => {
     ]);
   }
 });
+
+it("normalizes lines on title, text, button, and link while keeping field fixed vs growing distinct", () => {
+  const already = resolve(
+    home(
+      { name: "Bar", row: true, inside: [{ name: "Title", kind: "title", rest: true, lines: 1 }] },
+      { name: "Body", kind: "text", lines: { upTo: 3 } },
+      { name: "Action", kind: "button", lines: 1 },
+      { name: "More", kind: "link", lines: { upTo: 2 } },
+      { name: "Fixed", kind: "field", lines: 3 },
+      { name: "Grows", kind: "field", lines: { upTo: 3 } },
+    ),
+  );
+  expect(already.wrong).toEqual([]);
+  // Already-normalized trees return the exact same root reference.
+  expect(resolve(already.tree).tree).toBe(already.tree);
+
+  const raw = resolve(
+    home(
+      { name: "Title", kind: "title", lines: { upTo: 1 } },
+      { name: "Body", kind: "text", lines: 3 },
+      { name: "Action", kind: "button", lines: 2 },
+      { name: "More", kind: "link", lines: { upTo: 1 } },
+      { name: "Fixed", kind: "field", lines: 3 },
+      { name: "Grows", kind: "field", lines: { upTo: 3 } },
+    ),
+  );
+  expect(raw.wrong).toEqual([]);
+  expect(raw.tree.boxes[0]?.inside).toEqual([
+    { name: "Title", kind: "title", lines: 1 },
+    { name: "Body", kind: "text", lines: { upTo: 3 } },
+    { name: "Action", kind: "button", lines: { upTo: 2 } },
+    { name: "More", kind: "link", lines: 1 },
+    { name: "Fixed", kind: "field", lines: 3 },
+    { name: "Grows", kind: "field", lines: { upTo: 3 } },
+  ]);
+});

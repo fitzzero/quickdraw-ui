@@ -108,7 +108,9 @@ function leastRules(cell: Cell, way: Way): readonly string[] {
   if (least > 0) {
     return [`${isLoose(cell, way) ? size : min}:${px(least)}`];
   }
-  return way === 1 && cell.shrinks ? [`${min}:0`] : [];
+  const canZero =
+    way === 1 ? cell.shrinks : cell.clamp !== undefined || cell.holdsClamp === true;
+  return canZero ? [`${min}:0`] : [];
 }
 /** What scrolls below the head of a table is larger than its place. */
 const beyond = (cell: Cell, way: Way): number => tableKit().sheet?.beyond(cell, way) ?? 0;
@@ -151,13 +153,21 @@ function acrossRules(cell: Cell, way: Way, isInLines?: boolean): string[] {
     return givenAcross(cell, way, { isDown, least, most });
   }
   const isWide = isLoose(cell, way) && sits === "fill";
+  const canZero =
+    way === 0 && !isLoose(cell, way) && (cell.clamp !== undefined || cell.holdsClamp === true);
   const filled =
     isDown && sits === "fill" ? ["flex:1 1 0%", ...(least > 0 ? [] : [`${min}:0`])] : [];
   return [
     ...(sits === "fill" ? filled : [...most, ...(isDown ? downRules(sits) : [])]),
     ...(isLoose(cell, way) ? [`width:${px(least)}`] : []),
     // The other way round, Chrome would make a box that is as wide as what is in it as wide as the widest of all letters.
-    ...(isWide ? ["min-width:100%"] : least > 0 ? [`${min}:${px(least)}`] : []),
+    ...(isWide
+      ? ["min-width:100%"]
+      : least > 0
+        ? [`${min}:${px(least)}`]
+        : canZero
+          ? ["min-width:0"]
+          : []),
     ...(isDown ? [] : [`align-self:${SIDE[sits]}`]),
   ];
 }

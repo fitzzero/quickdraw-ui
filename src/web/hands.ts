@@ -34,6 +34,7 @@ import {
 import { Onward } from "#web/onward";
 import { Own } from "#web/own";
 import { isKeyStop, keyOnStop, stopAt } from "#web/rows";
+import type { Tip } from "#web/tip";
 import { Tops } from "#web/tops";
 import { Turning } from "#web/turning";
 import type { Change, Spot, Twin } from "#web/twin";
@@ -86,8 +87,14 @@ export class Hands {
   private readonly sliders: Sliders | undefined;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
+  private readonly signal: AbortSignal;
   private readonly turning: Turning;
   private readonly giving: Giving;
+  private tip: Tip | undefined;
+  private loadingTip: Promise<void> | undefined;
+  private tipWait:
+    | { readonly kind: "hover" | "focus"; readonly spot: Spot; readonly element: HTMLElement }
+    | undefined;
   /** What a finger or the mouse went down on last. */
   private down: Down | undefined;
   private isDown = false;
@@ -109,6 +116,7 @@ export class Hands {
   constructor(root: HTMLElement, stage: Stage, signal: AbortSignal) {
     this.root = root;
     this.stage = stage;
+    this.signal = signal;
     this.own = new Own(root, stage, signal);
     this.turning = new Turning(signal);
     this.tops = new Tops(root, stage, signal);
@@ -149,6 +157,9 @@ export class Hands {
     on("pointerover", (event) => {
       this.move(event);
       this.over(this.mouse ? event.target : null);
+      if (this.mouse) {
+        this.tipOver(event.target);
+      }
     });
     on("pointermove", (event) => {
       this.move(event);
@@ -157,6 +168,7 @@ export class Hands {
     on("pointerleave", () => {
       this.mouse = null;
       this.over(null);
+      this.hideTip();
       this.point();
     });
     this.look();
@@ -197,6 +209,7 @@ export class Hands {
     }
   }
   private onPointerDown(event: PointerEvent): void {
+    this.hideTip();
     this.stage.twin.fields.choices?.pointerDown(event.target, this.choiceHost);
     this.touch(event);
     this.point(event);
@@ -252,7 +265,65 @@ export class Hands {
     const isWaiting = this.stage.twin.settle(this.own.isNow);
     this.own.settle();
     this.onward.settle();
+    this.tip?.sync();
     return isWaiting;
+  }
+  hideTip(warm = true): void {
+    this.tipWait = undefined;
+    this.tip?.hide(warm);
+  }
+  syncTip(): void {
+    this.tip?.sync();
+  }
+  end(): void {
+    this.tops.end();
+    this.tipWait = undefined;
+    this.tip?.close();
+  }
+  private tipTarget(
+    target: EventTarget | null,
+  ): { readonly spot: Spot; readonly element: HTMLElement } | undefined {
+    const { twin } = this.stage;
+    for (
+      let el: Element | null = target instanceof Element ? target : null;
+      el && el !== this.root;
+      el = el.parentElement
+    ) {
+      if (el.classList.contains("qd-tip")) return undefined;
+      const spot = twin.boxAt(el);
+      if (spot) {
+        return spot.part.list.cells[spot.at]?.clamp !== undefined && el instanceof HTMLElement
+          ? { spot, element: el }
+          : undefined;
+      }
+    }
+    return undefined;
+  }
+  private tipOver(target: EventTarget | null): void {
+    if (target instanceof Element && target.closest(".qd-tip")) return;
+    const hit = this.tipTarget(target);
+    if (hit) this.withTip("hover", hit.spot, hit.element);
+    else ((this.tipWait = undefined), this.tip?.leave(target));
+  }
+  private withTip(kind: "hover" | "focus", spot: Spot, element: HTMLElement): void {
+    const run = (tip: Tip, how: "hover" | "focus", s: Spot, el: HTMLElement): void =>
+      how === "hover" ? tip.enter(s, el) : tip.focus(s, el);
+    if (this.tip) {
+      run(this.tip, kind, spot, element);
+      return;
+    }
+    this.tipWait = { kind, spot, element };
+    this.loadingTip ??= import("#web/tip")
+      .then(({ Tip: TipClass }) => {
+        if (this.signal.aborted) return;
+        this.tip = new TipClass(this.root, this.stage, this.signal);
+        const w = this.tipWait;
+        this.tipWait = undefined;
+        if (w?.element.isConnected) run(this.tip, w.kind, w.spot, w.element);
+      })
+      .catch(() => {
+        this.loadingTip = undefined;
+      });
   }
   private about(element: Element, then: (spot: Spot) => void): void {
     const spot = spotOf(this.stage.twin, element);
@@ -540,6 +611,9 @@ export class Hands {
     let isDone = this.overlayKey(target, event);
     if (isDone) {
       // It went through a menu or a choice list.
+    } else if (key === "Escape" && this.tip?.isOpen) {
+      this.hideTip(false);
+      isDone = true;
     } else if (key === "Escape") {
       this.tops.isByKey = true;
       isDone = this.tell(target, "onEscape") || this.tops.close(this.tops.front());
@@ -601,6 +675,18 @@ export class Hands {
     if (isIn && target instanceof HTMLElement) {
       this.tops.pressed = undefined;
       stopAt(target);
+      if (!this.isDown) {
+        const hit = this.tipTarget(target);
+        if (hit) {
+          this.withTip("focus", hit.spot, hit.element);
+        } else {
+          this.tipWait = undefined;
+          this.tip?.blur(null);
+        }
+      }
+    } else if (!isIn) {
+      this.tipWait = undefined;
+      this.tip?.blur(target);
     }
     this.stage.twin.fields.choices?.focus(target, isIn, related, this.choiceHost);
     this.typing.focus(target, isIn);

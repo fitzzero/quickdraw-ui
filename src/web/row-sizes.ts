@@ -55,7 +55,7 @@ function inPlace(
 }
 function wideIn(twin: Twin, part: Part, cell: Cell): number | undefined {
   const { at, column, look, size } = cell;
-  if (!showsWords(cell) || column?.isShared || size[0] >= 0) {
+  if (!showsWords(cell) || column?.isShared || size[0] >= 0 || cell.clamp !== undefined) {
     return undefined;
   }
   const words = part.words[at] === "" ? 0 : wordsIn(twin.elementAt(part, at));
@@ -80,6 +80,19 @@ export function sizesOf(
   rows: readonly Asked[],
   want: "max-content" | "min-content",
 ): readonly (Sizes | undefined)[] {
+  const clamped: [HTMLElement, string][] = [];
+  if (want === "min-content") {
+    for (const { row: [part, row] } of rows) {
+      for (let at = row.at + 1; at < row.end; at++) {
+        const cell = part.list.cells[at];
+        if (cell?.clamp !== undefined && part.isThere[at]) {
+          const home = homeOf(twin.elementAt(part, at)) as HTMLElement;
+          clamped.push([home, home.style.contain]);
+          home.style.contain = "inline-size";
+        }
+      }
+    }
+  }
   const asked = rows.map(({ row: [part, { at, lined }], isThere }) => {
     const element = twin.elementAt(part, at);
     const before = lined?.steps.length ?? 0;
@@ -96,6 +109,9 @@ export function sizesOf(
   for (const { element } of asked) {
     element.style.gridTemplateColumns = "";
     element.style.removeProperty(SHARE);
+  }
+  for (const [home, before] of clamped) {
+    home.style.contain = before;
   }
   return sizes;
 }

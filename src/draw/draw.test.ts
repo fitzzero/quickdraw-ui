@@ -243,7 +243,7 @@ it("says which box it is when words don't go together", () => {
   refuse(
     // @ts-expect-error: nor is it ever on, and it has one line
     choice("Choose a size").on.lines(2),
-    "only a field can say how many lines it has",
+    "only a title, a text, a button, a link or a field can say how many lines it has",
     "only a button, a link or a switch can be on",
   );
   refuse(
@@ -284,7 +284,7 @@ it("says which box it is when words don't go together", () => {
   refuse(
     // @ts-expect-error: a plain box can't be used, and has no lines
     box.disabled.on.lines(3),
-    "only a field can say how many lines it has",
+    "only a title, a text, a button, a link or a field can say how many lines it has",
     "only a button, a link or a switch can be on",
     "only a button, a link, a field, a choice, a slider or a switch can be disabled",
   );

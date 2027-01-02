@@ -7,6 +7,7 @@
 // some browsers would count twice.
 import type { Sits } from "#bones/place";
 import {
+  fitsClampIn,
   isLow,
   type Measured,
   type Says,
@@ -150,7 +151,7 @@ function signRules(me: string, cell: Cell): string {
   const [{ size, far, by }, behind] = [roomOf(cell), ">.in:not(:empty)::after"];
   const sign = (which: string): string => `content:"${which}" / ""`;
   return [
-    rule(`${me}>.in`, "display:block"),
+    cell.clamp === undefined ? rule(`${me}>.in`, "display:block") : "",
     rule(`${me}[${SORTED}]>.in`, "position:relative", `inset-inline-start:${-by}em`),
     // Anything else would go into a line of its own where not even a letter has room.
     rule(
@@ -199,14 +200,19 @@ export function measuredTracks(
 const hasRestIn = (says: readonly unknown[], isThere: readonly boolean[]): boolean =>
   isThere.some((is, nth) => is && says[nth] === "rest");
 /** What a table says while its rows share one grid. Each number has a name, so that it can grow with the letters. */
-export function sharedStyle(part: Part, table: Cell, { counts, isThere }: Filled): string {
+export function sharedStyle(
+  part: Part,
+  table: Cell,
+  { counts, isThere, clamped }: Filled,
+): string {
   const [says, tellers] = [saysOf(part, table, counts), tellersIn(part, table, counts)];
   const { gap } = table.table ?? NO_ROWS;
   const tracks = tracksOf(isThere, hasRestIn(says, isThere), gap, (nth) => {
     const said = says[nth];
+    const least = clamped?.[nth] ? "0" : "min-content";
     return typeof said === "number"
       ? `var(${wideOf(tellers[nth]?.id ?? 0)},${px(said)})`
-      : `minmax(min-content,${said === "rest" ? "1fr" : "max-content"})`;
+      : `minmax(${least},${said === "rest" ? "1fr" : "max-content"})`;
   });
   return [`${TRACKS}:${tracks}`, ...countsStyle(counts)].join(";");
 }
@@ -247,6 +253,7 @@ export const kidsOf = ({ cells }: Cells, row: Cell): readonly Cell[] =>
 /** How many columns each list has, and in which of all columns there is something. */
 export interface Filled extends Pick<Measured, "counts"> {
   readonly isThere: readonly boolean[];
+  readonly clamped?: readonly boolean[] | undefined;
 }
 /** `known` says how many columns the lists have in the whole table. */
 export function filledBy(
@@ -256,16 +263,28 @@ export function filledBy(
 ): Filled {
   const counts = known ?? countsIn(rows, rowsAt);
   const isThere: boolean[] = [];
+  const clamped: boolean[] = [];
   for (const [part, row] of rows) {
+    const low = isLow(row);
     for (const kid of kidsOf(part.list, row).filter(({ at }) => part.isThere[at])) {
       const start = startOf(kid, counts);
-      const own = isRowList(kid) ? rowsAt(part, kid).length : spanOf(kid, counts);
+      const isList = isRowList(kid);
+      const own = isList ? rowsAt(part, kid).length : spanOf(kid, counts);
+      const kidClamped =
+        !isList &&
+        kid.clamp !== undefined &&
+        (!low || fitsClampIn(row, kid, part.list.cells));
       for (let nth = start; nth < start + own; nth++) {
         isThere[nth] = true;
+        clamped[nth] = (clamped[nth] ?? true) && kidClamped;
       }
     }
   }
-  return { counts, isThere: Array.from(isThere, (is) => is === true) };
+  return {
+    counts,
+    isThere: Array.from(isThere, (is) => is === true),
+    clamped: Array.from(isThere, (is, nth) => is === true && clamped[nth] === true),
+  };
 }
 function countsIn(rows: readonly Lined[], rowsAt: RowsAt): Measured["counts"] {
   const counts = new Map<number, number>();

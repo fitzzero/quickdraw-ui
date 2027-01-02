@@ -22,6 +22,7 @@ import { HOLDS_NOTHING, NO_BOX, SAY_WHICH, TWIN, WORDS_FIRST } from "#draw/sente
 import type {
   EmptyScreen,
   Holder,
+  Lined,
   Part,
   Plain,
   PlainSlider,
@@ -235,13 +236,15 @@ export const table: Holder<"table"> = /* @__PURE__ */ withKit(bringTables, { tab
 export const screen: EmptyScreen = start({ kind: "screen" }, true);
 
 /** A heading: `title("Your chats")`. Without words, code gives them. */
-export const title = kind("title");
+export const title: Says<"title"> & Lined<"title", never, false> = start({ kind: "title" });
 /** Words to read: `text("No chats yet.")`. Without words, code gives them. */
 export const text: SaysText = start({ kind: "text" });
 /** A photo, an icon or a chart. */
 export const picture = kind("picture");
 /** Something to press: `button("Save")`. */
-export const button: SaysTurned<"button"> = start({ kind: "button" });
+export const button: SaysTurned<"button"> & Lined<"button", never, false> = start({
+  kind: "button",
+});
 /**
  * It leads to another page: `link("Home")`. Code says where, such as "/home". And in the words that code gives to a text, it's a part of
  * them: `words("See ", link("the plan", "/plans/7"))`.

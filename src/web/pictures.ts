@@ -6,7 +6,7 @@ import { TIE } from "#engine/places";
 import type { Piece, Rect, Shapes } from "#engine/shape";
 import type { Color, Full, Letters } from "#skin/skin";
 import { css } from "#twin/color";
-import { inContext } from "#web/context";
+import { inContext, RIGHT_TO_LEFT } from "#web/context";
 import type { Loaded, Size } from "#web/loaded";
 import { paintInto } from "#web/on-canvas";
 import type { Cut, Lines } from "#web/ruler";
@@ -38,6 +38,8 @@ export interface Spot {
   readonly place: number;
   /** What doesn't fit in here is cut off. */
   readonly room?: number;
+  /** Pixels clipped off the left before the box starts (e.g. an RTL clamped line overflowing left). */
+  readonly cut?: number;
 }
 /** A picture, with everything that its piece depends on. */
 export interface Shown {
@@ -167,7 +169,7 @@ export class Pictures {
       return words.toUpperCase();
     }
   }
-  put(line: Words, { x, y, place, room }: Spot, shapes: Shapes): void {
+  put(line: Words, { x, y, place, room, cut = 0 }: Spot, shapes: Shapes): void {
     if (line.words === "" || (line.ink & 255) === 0) {
       return;
     }
@@ -179,29 +181,43 @@ export class Pictures {
     const picture = this.pictureOf(line, Math.round((x * scale - whole) * 64) / 64);
     const { piece, left, up, isColor, isOnWhite } = picture;
     this.oldest = Math.min(this.oldest, picture.number);
+    const skip =
+      cut > 0 ? Math.min(piece.wide, Math.max(0, left + Math.round(cut * this.scale) * fine)) : 0;
     const end = (many: number): number => Math.round((x + many) * this.scale) * fine;
     const most = room === undefined ? piece.wide : left + end(room) - whole;
-    const wide = Math.max(0, Math.min(piece.wide, most));
+    const wide = Math.max(0, Math.min(piece.wide, most) - skip);
+    if (wide <= 0) {
+      return;
+    }
     const rect = {
-      x: (whole - left) / scale,
+      x: (whole + skip - left) / scale,
       y: y + (this.baseOf(line.on ?? line.letters) * fine - up) / scale,
       wide: wide / scale,
       high: piece.high / scale,
     };
     const mask = isColor ? undefined : { ink: line.ink, isOnWhite };
-    shapes.picture(rect, { ...piece, wide }, place, mask);
+    shapes.picture(rect, { ...piece, u: piece.u + skip, wide }, place, mask);
   }
 
   /** Puts lines below each other, the first one in this spot. */
   putLines(
     { words, lines, isRtl }: Lines,
     { letters, ink }: Pick<Words, "letters" | "ink">,
-    { x, y, place }: Spot,
+    { x, y, place, room }: Spot,
     shapes: Shapes,
   ): void {
-    for (const [k, { from, to, cuts, x: left }] of lines.entries()) {
-      const said = cuts ? words.slice(from, to) : inContext(words, from, to, isRtl);
-      const spot = { x: x + left, y: y + k * letters.line, place };
+    for (const [k, { from, to, cuts, x: left, hasEllipsis, joins }] of lines.entries()) {
+      const own = cuts
+        ? words.slice(from, to)
+        : hasEllipsis
+          ? inContext(words.slice(from, to), 0, to - from, isRtl)
+          : inContext(words, from, to, isRtl);
+      const join = joins ? "\u200d" : "";
+      const mark = hasEllipsis && RIGHT_TO_LEFT.test(own) ? (isRtl ? "\u200f" : "\u200e") : "";
+      const said = hasEllipsis ? `${own}${join}${mark}…` : own;
+      const cut = room !== undefined && left < 0 ? -left : 0;
+      const lineRoom = room === undefined ? undefined : Math.max(0, room - left);
+      const spot = { x: x + left, y: y + k * letters.line, place, room: lineRoom, cut };
       this.put({ words: said, letters, ink, isRtl, cuts }, spot, shapes);
     }
   }
@@ -255,11 +271,12 @@ export class Pictures {
   }
 
   private pictureOf(line: Words, part: number): Picture {
-    const { words, letters, ink, isRtl = false } = line;
+    const { words, letters, ink, isRtl = false, cuts } = line;
     const isColor = COLOR.test(words);
     const isOnWhite = isDarkInk(ink);
     const kind = isColor ? `c:${ink}` : isOnWhite ? "w" : "b";
-    const key = `${typeOf(letters)}|${kind}|${this.fine}|${part}|${isRtl}|${words}`;
+    const cutKey = cuts ? `|${cuts.map(([, at]) => Math.round(at * 64)).join(",")}` : "";
+    const key = `${typeOf(letters)}|${kind}|${this.fine}|${part}|${isRtl}|${words}${cutKey}`;
     return this.kept(key, () => this.draw(line, part, isColor, isOnWhite));
   }
   private kept(key: string, make: () => Picture): Picture {

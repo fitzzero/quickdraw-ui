@@ -2,6 +2,7 @@
 import type { Flag, Order } from "#board/about";
 import type { Want } from "#board/adjust";
 import type { Screen } from "#board/screens";
+import type { Lines as LineCap } from "#bones/tree";
 import { ChipsPart } from "#web/board/layer-chips";
 import { FieldPart } from "#web/board/layer-field";
 import { ListPart } from "#web/board/layer-list";
@@ -103,7 +104,9 @@ export class Lines {
         zoom,
       );
     this.sizes = [number("W", "Wide", 0), number("H", "High", 1)];
-    this.count = new CountPart(this.asks((to) => ({ do: "lines", to })));
+    this.count = new CountPart(
+      this.asks<LineCap | null>((to) => ({ do: "lines", to: to ?? undefined })),
+    );
     this.takes = new ListPart("What somebody types there", popup);
     for (const as of ["label", "mistake"] as const) {
       this.texts[as].addEventListener("click", () => want({ do: "text", as }));

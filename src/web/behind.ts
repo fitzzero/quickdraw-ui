@@ -19,7 +19,7 @@ export interface Page {
   readonly signal: AbortSignal;
 }
 /** What somebody can use, and what lies over a whole page. */
-const USED = "button,a,input,textarea,select,dialog,[data-press],[data-picture]";
+const USED = "button,a,input,textarea,select,dialog,[data-press],[data-picture],.qd-tip";
 export class Behind {
   private readonly page: Page;
   sketch: OwnSketch | undefined;
