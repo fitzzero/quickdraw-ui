@@ -99,8 +99,13 @@ export function setActiveRowChoice(
   }
 }
 export function activeRowChoiceOf(pagePart: Part, optionsAt: number): Spot | undefined {
-  const spot = activeRowChoices.get(pagePart)?.get(optionsAt);
-  return spot && spot.part.number >= 0 ? spot : undefined;
+  const byOptions = activeRowChoices.get(pagePart);
+  const spot = byOptions?.get(optionsAt);
+  if (spot && spot.part.number < 0) {
+    byOptions?.delete(optionsAt);
+    return undefined;
+  }
+  return spot;
 }
 
 export function staticRowChoiceOf(

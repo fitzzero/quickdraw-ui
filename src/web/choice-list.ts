@@ -47,6 +47,10 @@ export class ChoiceList {
     return this.state.write(spot);
   }
 
+  afterFollow(): void {
+    this.state.afterFollow();
+  }
+
   closeShielded(stage: Stage): void {
     this.state.closeShielded(stage);
   }

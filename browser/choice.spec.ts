@@ -2,6 +2,7 @@
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { App, State } from "./choice-app";
 import { registerSearchChoiceTests } from "./choice-search-tests";
+import { registerChoiceFollowUpTests } from "./choice-stay-tests";
 import { runApp } from "./run-app";
 import { focus, quiet } from "./waits";
 
@@ -530,3 +531,4 @@ always(
 );
 
 registerSearchChoiceTests(always);
+registerChoiceFollowUpTests(always);

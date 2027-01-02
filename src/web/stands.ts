@@ -237,9 +237,12 @@ function settleRows(twin: Twin, { part, at }: Spot, pressed: Element | undefined
   const activeEl = activeOptionSpot
     ? twin.elementAt(activeOptionSpot.part, activeOptionSpot.at)
     : undefined;
-  const now = part.isThere[at]
-    ? (rowsWith(twin, part, numbers, activeEl ?? pressed) ?? firstRows(twin, part, numbers))
-    : [];
+  let now: readonly Part[] = [];
+  if (part.isThere[at]) {
+    now = cell.isOptions
+      ? (rowsWith(twin, part, numbers, activeEl) ?? [])
+      : (rowsWith(twin, part, numbers, pressed) ?? firstRows(twin, part, numbers));
+  }
   part.rowsFor.set(at, now);
   for (const row of new Set([...before, ...now])) {
     const isOpen = now.includes(row);

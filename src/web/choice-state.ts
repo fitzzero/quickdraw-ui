@@ -3,7 +3,6 @@
 import {
   activeRowChoiceOf,
   type Cell,
-  chosenAt,
   chosenChipsOf,
   chosenLabelOf,
   handsOf,
@@ -26,9 +25,13 @@ import {
   announcePopupWords,
   applyChoiceChange,
   type Change,
+  type ChoiceEntry,
+  type ChoiceHost,
   chipsSigOf,
   choiceControlAt,
-  type Own,
+  clearRowOpen,
+  createChoiceEntry,
+  joinedMarkedIndexOf,
   resolvePopupOwner,
   restoreControlValue,
   restoreJoinedSearch,
@@ -38,38 +41,13 @@ import {
   type Stage,
   syncControlSaid,
   syncSeveralChipsDom,
-  type Tops,
   type Twin,
   upgradeSelectDom,
 } from "#web/choice-popup";
 import { focusFirst, setCursor } from "#web/focus";
 import { around, spotOf } from "#web/links";
 
-export type { Stage } from "#web/choice-popup";
-
-export interface ChoiceHost {
-  readonly stage: Stage;
-  readonly tops: Tops;
-  readonly own: Own;
-}
-
-export interface ChoiceEntry {
-  readonly spot: Spot;
-  isOpen: boolean;
-  lastSampleOpen: boolean;
-  query: string;
-  searchedQuery: string;
-  markedIndex: number;
-  isWaiting: boolean;
-  controller: AbortController | undefined;
-  staleOptions: unknown;
-  awaitingFresh: boolean;
-  chipsSignature: string;
-  lastAnnounced: string;
-  typeBuffer: string;
-  typedAt: number;
-  pressingPopup: boolean;
-}
+export type { ChoiceEntry, ChoiceHost, Stage } from "#web/choice-popup";
 
 const isDesktopPointer = (): boolean =>
   typeof matchMedia === "function" && matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -96,15 +74,7 @@ export class ChoiceState {
     if (existing) {
       return existing;
     }
-    const [given, cell] = [spot.part.given[spot.at], spot.part.list.cells[spot.at] as Cell];
-    const isOpen = isChoiceSampleOpen(given);
-    const markedIndex = cell.box.several ? 0 : Math.max(0, chosenAt(given));
-    const entry: ChoiceEntry = {
-      ...{ spot, isOpen, lastSampleOpen: isOpen, query: "", searchedQuery: "", markedIndex },
-      ...{ isWaiting: isOpen && handsOf(given).options === undefined, controller: undefined },
-      ...{ staleOptions: undefined, awaitingFresh: false, chipsSignature: chipsSigOf(spot) },
-      ...{ lastAnnounced: "", typeBuffer: "", typedAt: 0, pressingPopup: false },
-    };
+    const entry = createChoiceEntry(spot);
     byCell.set(spot.at, entry);
     return entry;
   }
@@ -130,8 +100,9 @@ export class ChoiceState {
       this.openEntries.delete(entry);
       if (pageOptionsAt !== undefined) {
         const active = activeRowChoiceOf(this.twin.part, pageOptionsAt);
-        if (active?.part === entry.spot.part && active.at === entry.spot.at) {
+        if (!active || (active.part === entry.spot.part && active.at === entry.spot.at)) {
           setActiveRowChoice(this.twin.part, pageOptionsAt, undefined);
+          clearRowOpen(this.twin, pageOptionsAt);
         }
       }
     }
@@ -139,7 +110,10 @@ export class ChoiceState {
 
   private activateRowChoice(entry: ChoiceEntry, pageOptionsAt: number, host?: ChoiceHost): void {
     const prev = activeRowChoiceOf(this.twin.part, pageOptionsAt);
-    if (prev && (prev.part !== entry.spot.part || prev.at !== entry.spot.at)) {
+    if (prev && prev.part === entry.spot.part && prev.at === entry.spot.at) {
+      return;
+    }
+    if (prev) {
       const prevEntry = this.entryOf(prev);
       if (prevEntry?.isOpen) {
         if (host) {
@@ -151,6 +125,7 @@ export class ChoiceState {
         }
       }
     }
+    clearRowOpen(this.twin, pageOptionsAt);
     setActiveRowChoice(this.twin.part, pageOptionsAt, entry.spot);
     this.twin.part.rowsFor.set(pageOptionsAt, rowChainOf(this.twin, entry.spot.part));
   }
@@ -178,11 +153,16 @@ export class ChoiceState {
   }
 
   private upgradeSelect(spot: Spot, cell: Cell): void {
-    const wasExpanded = this.controlAt(spot).getAttribute("aria-expanded") === "true";
+    const control = this.controlAt(spot);
+    const wasExpanded = control.getAttribute("aria-expanded") === "true";
+    const markedIndex = wasExpanded ? joinedMarkedIndexOf(control) : undefined;
     upgradeSelectDom(this.twin, spot, cell);
     const entry = this.ensureEntry(spot);
     if (wasExpanded) {
       entry.isOpen = true;
+      if (markedIndex !== undefined) {
+        entry.markedIndex = markedIndex;
+      }
     }
     setLiveChoice(spot.part, spot.at, this.toLive(entry));
   }
@@ -356,20 +336,38 @@ export class ChoiceState {
     entry.isWaiting = afterOptions === undefined || isStale;
   }
 
+  afterFollow(): void {
+    this.pruneOpen();
+  }
+
   closeShielded(stage: Stage): void {
+    this.pruneOpen(stage);
+  }
+
+  private pruneOpen(stage?: Stage): void {
     for (const entry of [...this.openEntries]) {
-      if (!entry.isOpen || entry.spot.part.number < 0) {
+      if (!entry.isOpen) {
         this.openEntries.delete(entry);
         continue;
       }
       const box = this.twin.elementAt(entry.spot.part, entry.spot.at);
-      if (!box?.isConnected || box.closest("[inert]") !== null) {
+      const isGone =
+        entry.spot.part.number < 0 ||
+        !box?.isConnected ||
+        (stage !== undefined && box.closest("[inert]") !== null);
+      if (isGone) {
         this.abortAndRestoreInput(entry);
         setLiveChoice(entry.spot.part, entry.spot.at, this.toLive(entry));
         const change = this.syncChoiceOnce(entry.spot);
-        if (change) {
+        if (stage && change) {
           applyChoiceChange(stage, entry.spot, change);
         }
+      } else if (!stage) {
+        const cell = entry.spot.part.list.cells[entry.spot.at];
+        if (cell) {
+          syncControlSaid(entry.spot, cell, this.controlAt(entry.spot));
+        }
+        this.scrollMarked(entry);
       }
     }
   }

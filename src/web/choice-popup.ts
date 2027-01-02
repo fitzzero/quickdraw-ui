@@ -6,6 +6,8 @@ import {
   chosenAt,
   chosenChipsOf,
   chosenLabelOf,
+  handsOf,
+  isChoiceSampleOpen,
   isOff,
   isSearchChoice,
   markCustomSelect,
@@ -19,6 +21,7 @@ import { hintIn, saidOf } from "#twin/says";
 import type { Stage } from "#web/hands";
 import type { Own } from "#web/own";
 import { setAll } from "#web/rows";
+import type { Tops } from "#web/tops";
 import type { Change, Twin } from "#web/twin";
 
 export type { Stage } from "#web/hands";
@@ -26,6 +29,42 @@ export type { Own } from "#web/own";
 export { setAll } from "#web/rows";
 export type { Tops } from "#web/tops";
 export type { Change, Twin } from "#web/twin";
+
+export interface ChoiceHost {
+  readonly stage: Stage;
+  readonly tops: Tops;
+  readonly own: Own;
+}
+
+export interface ChoiceEntry {
+  readonly spot: Spot;
+  isOpen: boolean;
+  lastSampleOpen: boolean;
+  query: string;
+  searchedQuery: string;
+  markedIndex: number;
+  isWaiting: boolean;
+  controller: AbortController | undefined;
+  staleOptions: unknown;
+  awaitingFresh: boolean;
+  chipsSignature: string;
+  lastAnnounced: string;
+  typeBuffer: string;
+  typedAt: number;
+  pressingPopup: boolean;
+}
+
+export function createChoiceEntry(spot: Spot): ChoiceEntry {
+  const [given, cell] = [spot.part.given[spot.at], spot.part.list.cells[spot.at] as Cell];
+  const isOpen = isChoiceSampleOpen(given);
+  const markedIndex = cell.box.several ? 0 : Math.max(0, chosenAt(given));
+  return {
+    ...{ spot, isOpen, lastSampleOpen: isOpen, query: "", searchedQuery: "", markedIndex },
+    ...{ isWaiting: isOpen && handsOf(given).options === undefined, controller: undefined },
+    ...{ staleOptions: undefined, awaitingFresh: false, chipsSignature: chipsSigOf(spot) },
+    ...{ lastAnnounced: "", typeBuffer: "", typedAt: 0, pressingPopup: false },
+  };
+}
 
 export function choiceControlAt(twin: Twin, { part, at }: Spot): HTMLElement {
   const box = twin.elementAt(part, at);
@@ -37,11 +76,16 @@ export function choiceControlAt(twin: Twin, { part, at }: Spot): HTMLElement {
   return (inner ?? box) as HTMLElement;
 }
 
+export function joinedMarkedIndexOf(control: HTMLElement): number | undefined {
+  const match = /-(\d+)$/.exec(control.getAttribute("aria-activedescendant") ?? "");
+  return match ? Number(match[1]) : undefined;
+}
+
 export function restoreJoinedSearch(
   spot: Spot,
   cell: Cell,
   control: HTMLElement,
-  entry: { query: string; isOpen: boolean },
+  entry: { query: string; isOpen: boolean; markedIndex: number },
 ): void {
   if (!(control instanceof HTMLInputElement)) {
     return;
@@ -54,6 +98,10 @@ export function restoreJoinedSearch(
   }
   if (control.getAttribute("aria-expanded") === "true") {
     entry.isOpen = true;
+    const markedIndex = joinedMarkedIndexOf(control);
+    if (markedIndex !== undefined) {
+      entry.markedIndex = markedIndex;
+    }
   }
 }
 
@@ -121,6 +169,19 @@ export function rowChainOf(twin: Twin, part: Part): readonly Part[] {
     cur = twin.homeOf(cur)?.part;
   }
   return chain;
+}
+
+export function clearRowOpen(twin: Twin, pageOptionsAt: number): void {
+  const id = twin.part.list.cells[pageOptionsAt]?.id;
+  const prevRows = twin.part.rowsFor.get(pageOptionsAt);
+  if (id !== undefined && prevRows) {
+    for (const row of prevRows) {
+      if (row.open.delete(id) && row.number >= 0) {
+        twin.tellMenus(row);
+      }
+    }
+  }
+  twin.part.rowsFor.delete(pageOptionsAt);
 }
 
 export function resolvePopupOwner(

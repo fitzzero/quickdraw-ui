@@ -1,10 +1,12 @@
 import { expect, it } from "vitest";
-import { box, column, drawing, field, picture, row, screen, text } from "#draw/index";
+import { isSearchChoice } from "#bones/tree";
+import { box, choice, column, drawing, field, picture, row, screen, text } from "#draw/index";
 import { highWith } from "#engine/lines";
-import { type Cell, isRolling, type Page, prepare } from "#engine/page";
+import { type Cell, isChoice, isRolling, type Page, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 import { larger, type Skin, withoutNames } from "#skin/skin";
 import { inLetters } from "#twin/ahead";
+import { chipPadYOf, chipRoundOf } from "#twin/choice";
 import { cellsOf, insideOf } from "#twin/css";
 import { write } from "#twin/write";
 import { DRAWINGS } from "../../demo/drawings";
@@ -12,7 +14,7 @@ import office from "../../garden/office";
 import quickdraw from "../../garden/quickdraw";
 
 /** Half a size, what a slider in a browser can say, and four and a half times as large. */
-const SIZES = [8, 13, 16, 17, 18, 19.5, 20, 22, 24, 28, 32, 40, 72];
+const SIZES = [8, 13, 16, 17, 18, 19.5, 20, 22, 24, 28, 32, 40, 48, 72];
 const LOOKS: Readonly<Record<string, Skin>> = { bones: withoutNames(bones), office, quickdraw };
 
 /** What the rules say about each box, by its selector and the name of a property. */
@@ -78,7 +80,55 @@ function compare(rules: ReadonlyMap<string, string>, cell: Cell, big: Cell, size
       size > 16 ? (big.tall ?? big.size[1]) : least,
     );
   }
+  if (isChoice(cell) && isSearchChoice(cell.box) && cell.box.several === true) {
+    compareSeveralChoice(rules, cell, big, own, size);
+  }
   return true;
+}
+
+function evalChipPadY(says: string, line: number): number {
+  const [, least = "0", high = "0"] =
+    /^max\(([\d.]+)px,round\(down,\(([\d.]+)px - 1lh\)\/2,1px\)\)$/.exec(says) ?? [];
+  return Math.max(Number(least), Math.floor((Number(high) - line) / 2));
+}
+
+function evalChipRound(says: string, line: number): number {
+  const [, min = "0", max = "0"] =
+    /^clamp\(([\d.]+)px,round\(\(1lh \+ 6px\)\/2,1px\),([\d.]+)px\)$/.exec(says) ?? [];
+  return Math.max(Number(min), Math.min(Number(max), Math.round((line + 6) / 2)));
+}
+
+function compareSeveralChoice(
+  rules: ReadonlyMap<string, string>,
+  cell: Cell,
+  big: Cell,
+  own: number,
+  size: number,
+): void {
+  const me = `.b${cell.id}`;
+  expect(valueOf(rules.get(`${me} .cx font-size`) ?? "", own)).toBe(
+    Math.round(big.look.words.size * 0.8),
+  );
+  expect(rules.get(`${me} .ci height`)).toBe("calc(1lh + 6px)");
+  if (size >= 16) {
+    const padRule = rules.get(`${me}>span.in padding-block`);
+    const actualPad =
+      padRule === undefined ? chipPadYOf(cell.look) : evalChipPadY(padRule, big.look.words.line);
+    expect(actualPad).toBe(chipPadYOf(big.look));
+    const roundVar = rules.get(`${me} span.c --qd-cr`);
+    const actualRound =
+      roundVar === undefined
+        ? chipRoundOf(cell.look)
+        : evalChipRound(roundVar, big.look.words.line);
+    expect(actualRound).toBe(chipRoundOf(big.look));
+    if (roundVar !== undefined) {
+      expect(rules.get(`${me} span.c border-radius`)).toBe("var(--qd-cr)");
+      expect(rules.get(`${me} .cx border-radius`)).toBe("max(3px,var(--qd-cr) - 2px)");
+      expect(Math.max(3, evalChipRound(roundVar, big.look.words.line) - 2)).toBe(
+        Math.max(3, chipRoundOf(big.look) - 2),
+      );
+    }
+  }
 }
 
 /** What only a field for many lines says. Both layouts count its lines in the same way (src/engine/lines.ts). */
@@ -192,4 +242,61 @@ it("stands behind the sizes of a page that a build writes, for browsers that can
   expect(first.rules.slice(at)).toContain(".qd>*{font:medium sans-serif}");
   expect(others.some(({ rules }) => rules.includes("round("))).toBe(false);
   expect(head).toContain(first.rules);
+});
+
+it("emits 2x and 3x scaling rules in write() for multi-chip search choices", () => {
+  const Multi = drawing({
+    Home: screen({
+      Crew: choice("Add people").takes("search").several,
+    }),
+  });
+  const pillSkin: Skin = {
+    ...bones,
+    kinds: {
+      ...bones.kinds,
+      field: { ...bones.kinds.field, round: 20 },
+    },
+  };
+  for (const skin of [bones, pillSkin]) {
+    const { sheets } = write(
+      {
+        drawing: Multi,
+        screen: "Home",
+        values: {
+          Crew: {
+            value: ["ada"],
+            options: [{ id: "ada", says: "Ada" }],
+            onChoose: () => undefined,
+          },
+        },
+      },
+      skin,
+    );
+    const rulesText = sheets[0]?.rules ?? "";
+    const aheadStart = rulesText.indexOf("@supports (line-height:round(1em,1px)){");
+    expect(aheadStart).toBeGreaterThan(-1);
+    const aheadRules = readRules(rulesText.slice(aheadStart));
+    const basePage = prepare(Multi, "Home", skin);
+    const crew = basePage.cells.find(({ box: item }) => item.name === "Crew");
+    if (!crew) {
+      throw new Error("missing Crew cell");
+    }
+    for (const size of [16, 32, 48]) {
+      const scaledPage = prepare(Multi, "Home", size === 16 ? skin : larger(skin, size / 16));
+      const big = scaledPage.cells[crew.at] as Cell;
+      const own = valueOf(aheadRules.get(`.b${crew.id}>.in font-size`) ?? "", size);
+      expect(own).toBeCloseTo(big.look.words.size, 2);
+      compareSeveralChoice(aheadRules, crew, big, own, size);
+    }
+    if (skin === pillSkin) {
+      expect(rulesText).toContain(
+        '@property --qd-cr{syntax:"<length>";inherits:true;initial-value:0px}',
+      );
+      expect(aheadRules.get(`.b${crew.id} span.c --qd-cr`)).toBe(
+        "clamp(4px,round((1lh + 6px)/2,1px),20px)",
+      );
+      expect(aheadRules.get(`.b${crew.id} span.c border-radius`)).toBe("var(--qd-cr)");
+      expect(aheadRules.get(`.b${crew.id} .cx border-radius`)).toBe("max(3px,var(--qd-cr) - 2px)");
+    }
+  }
 });
