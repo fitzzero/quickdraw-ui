@@ -98,18 +98,22 @@ export interface Saying {
   readonly states: ReadonlySet<string>;
   readonly parts: ReadonlySet<Box>;
 }
-export function sayingIn(tree: Tree, part: Box): Saying {
+export function sayingIn(
+  tree: Tree,
+  part: Box,
+  by: Pick<Parts, "partOf" | "whole"> = { partOf, whole },
+): Saying {
   const [states, parts] = [new Set<string>(), new Set<Box>()];
   const walk = ({ inside = [] }: Box): void => {
     for (const kid of inside) {
-      const all = whole(tree, kid);
+      const all = by.whole(tree, kid);
       // Here it counts as well that something is wrong with a field. All fields in there are like that then.
       saidStates(all).forEach((state) => states.add(state));
       if (kid.same === undefined) {
         walk(kid);
       } else if (all.as === undefined) {
         // One that says itself how one sees it listens to nobody else.
-        parts.add(partOf(tree, kid));
+        parts.add(by.partOf(tree, kid));
       }
     }
   };

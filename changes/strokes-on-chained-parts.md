@@ -1,0 +1,1 @@
+- **A stroke on a board server and parts around a long chain of parts also stay quick.** When hundreds of changes arrive in one board stroke, or hundreds of parts wrap a chain of parts that show each other, the stroke shares what it finds out about parts and finishes in under a second.
