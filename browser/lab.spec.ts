@@ -385,6 +385,13 @@ test("an app with a look for each drawing gives a function, and gets its page ba
     page.evaluate((which) => (window as unknown as { asked: string[] }).asked.join(which), name);
   expect(await ground(" ")).toContain("zoo");
   await expect(link(page, "Back to the app")).toHaveAttribute("href", "/home");
+  await link(page, "back, 2 states").click();
+  await expect(looks(page)).toHaveText(["as usual", "signed out"]);
+  await expect(look(page, "as usual").getByText("Signed in").first()).toBeVisible();
+  await expect(look(page, "signed out").getByText("Signed out").first()).toBeVisible();
+  await link(page, "signed out").click();
+  await expect(canvas(page)).toBeVisible();
+  await expect(page.locator(".alone").getByText("Signed out").first()).toBeVisible();
   await page.evaluate(() => (window as unknown as { lab: { close(): void } }).lab.close());
   await expect(page.locator("#app > *")).toHaveCount(0);
 });

@@ -1,5 +1,5 @@
-// The app for lab.spec.ts: two drawings, and a function that gives each of them a look.
-import { drawing, screen, text } from "@fitzzero/quickdraw-ui/draw";
+// The app for lab.spec.ts: drawings, and a function that gives each of them a look.
+import { column, drawing, same, screen, service, text } from "@fitzzero/quickdraw-ui/draw";
 import { bones, inked, ink } from "@fitzzero/quickdraw-ui/skin";
 import { openLab } from "@fitzzero/quickdraw-ui/web/lab";
 
@@ -10,9 +10,16 @@ const Zoo = drawing({
   }),
 });
 const Shop = drawing({ Shop: screen({ Open: text("Open") }) });
+const Back = drawing({
+  Api: service.column({ Login: same("Login") }),
+  Login: column({
+    In: text("Signed in").onlyIn("signed in"),
+    Out: text("Signed out").onlyIn("signed out"),
+  }),
+});
 const asked: string[] = [];
 const lab = openLab(document.getElementById("app") as HTMLElement, {
-  drawings: { zoo: Zoo, shop: Shop },
+  drawings: { zoo: Zoo, shop: Shop, back: Back },
   skins: {
     Own: (name) => {
       asked.push(name);

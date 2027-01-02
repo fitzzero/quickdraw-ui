@@ -1,0 +1,1 @@
+- **A back end in the lab keeps every address.** A drawing without a screen could break the lab and `statesAsText` when a box in it had the name of the part that it repeated, such as `Login: same as Login`, or had words for what can be wrong with a field. All of its looks and texts work now.

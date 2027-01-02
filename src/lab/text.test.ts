@@ -129,3 +129,24 @@ it("writes nothing that a drawing couldn't say, for each look of a whole app", (
     }
   }
 });
+it("writes valid drawings for a back end without a screen even when a box repeats a part of the same name", () => {
+  const back = read(`Api: service
+  Login: same as Login
+  Email label: text "E-mail", for Email
+  Email: field
+  Email mistake: text "No post gets there", for Email, only in wrong
+  More: button "More"
+  Menu: over Api, below More
+    Leave: button "Leave"
+Login
+  In: text "Signed in", only in signed in
+  Out: text "Signed out", only in signed out
+`);
+  const looks = statesAsText({ back }, "back");
+  expect(looks.map(({ says }) => says)).toEqual(["as usual", "signed out", "wrong", "Menu"]);
+  expect(looks.find(({ says }) => says === "wrong")?.text).toContain("for Email");
+  expect(looks.find(({ says }) => says === "Menu")?.text).toContain("over Api, below More");
+  for (const { says, text } of looks) {
+    expect(readText(text).wrong, says).toEqual([]);
+  }
+});

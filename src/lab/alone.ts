@@ -1,9 +1,10 @@
 // A part or a page as something that can be shown by itself: which drawing that takes, and how large a page is.
 import { freeName } from "#board/fit";
+import { mapBox } from "#board/follow";
 import type { Asked } from "#lab/address";
 import { type Look, looksOf } from "#lab/looks";
 import type { App, Piece } from "#lab/pieces";
-import { around, entryAt, nameIn, whole } from "#bones/address";
+import { around, entryAt, join, nameIn, whole } from "#bones/address";
 import type { Box, Facts, Tree } from "#bones/tree";
 
 export type Device = Asked["device"];
@@ -57,8 +58,12 @@ function madeOf(tree: Tree, path: string | undefined): Alone {
 }
 /** All boxes at the top of a drawing on one page. */
 function wholeOf({ boxes }: Tree): Alone {
-  const name = "All of it";
-  const inside = boxes.map(({ near: _near, ...box }): Box => ({ at: "top", ...box }));
+  const name = freeName("All of it", boxes);
+  const to = (address: string): string => join(name, address);
+  const inside = boxes.map((one): Box => {
+    const { near, rest: _rest, ...box } = mapBox(one, to);
+    return box.over === undefined ? { at: "top", ...box } : { ...box, ...(near && { near }) };
+  });
   const page: Box = { name, kind: "screen", scrolls: true, row: true, inside };
   return { tree: { boxes: [page], arrows: [] }, name, path: name };
 }

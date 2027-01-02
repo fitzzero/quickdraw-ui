@@ -1,14 +1,18 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { anyTree } from "#board/drawings";
 import { MEANS } from "#board/fixture";
 import { layPage } from "#board/lay";
+import { Dice } from "#board/robot";
 import type { Asked } from "#lab/address";
 import { aloneFor, looksFor, pageSize } from "#lab/alone";
+import { filledFor } from "#lab/filled";
 import { appOf, type Piece } from "#lab/pieces";
-import { entryAt } from "#bones/address";
-import { readText } from "#bones/text";
-import type { Tree } from "#bones/tree";
+import { entryAt, nameIn } from "#bones/address";
 import { needs } from "#bones/needs";
+import { resolve } from "#bones/resolve";
+import { readText } from "#bones/text";
+import { type Box, entries, type Tree } from "#bones/tree";
 
 function read(text: string): Tree {
   const { tree, wrong } = readText(text);
@@ -89,4 +93,77 @@ it("can show each part and each page of a whole app by itself", () => {
       expect(() => layPage(tree, name, MEANS)).not.toThrow();
     }
   }
+});
+it("keeps every address valid when a back end has no page, even with colliding names", () => {
+  const back = read(`Api: service
+  Login: same as Login
+  Email: field
+  Email mistake: text "No post gets there", for Email, only in wrong
+  More: button "More"
+  Menu: over Api, below Api.More
+    Leave: button "Leave"
+Worker: service
+  Api
+    More: button "Other"
+Login
+  In: text "Signed in", only in signed in
+  Out: text "Signed out", only in signed out
+`);
+  const named = read(`All of it: service
+  Login: same as Login
+Login
+  In: text "Signed in"
+`);
+  const app = appOf({ back, named });
+  const piece = app.called("back") as Piece;
+  for (const device of DEVICES) {
+    const alone = aloneFor(piece, device);
+    const looks = looksFor(app, piece, alone);
+    expect(looks.map((one) => one.says)).toEqual(["", "signed out", "wrong", "Menu"]);
+    expect(() => layPage(alone.tree, alone.name, MEANS)).not.toThrow();
+    for (const look of looks) {
+      expect(() => filledFor(alone, look, { fields: "filled" })).not.toThrow();
+    }
+  }
+  const colliding = app.called("named") as Piece;
+  for (const device of DEVICES) {
+    const alone = aloneFor(colliding, device);
+    expect(alone.name).not.toBe("All of it");
+    const looks = looksFor(app, colliding, alone);
+    expect(() => layPage(alone.tree, alone.name, MEANS)).not.toThrow();
+    for (const look of looks) {
+      expect(() => filledFor(alone, look, { fields: "filled" })).not.toThrow();
+    }
+  }
+});
+it("handles random backend-only drawings without throwing", () => {
+  const toService = (box: Box): Box => ({
+    ...box,
+    ...(box.kind === "screen" && { kind: "service" as const }),
+    ...(box.inside && { inside: box.inside.map(toService) }),
+  });
+  let sameName = 0;
+  for (let seed = 0; seed < 100; seed++) {
+    const raw = anyTree(new Dice(seed), seed);
+    const boxes = raw.boxes.map(toService);
+    if (!boxes.some(({ kind }) => kind === "service") && boxes[0]) {
+      boxes[0] = { ...boxes[0], kind: "service" };
+    }
+    const { tree } = resolve({ ...raw, boxes });
+    sameName += entries(tree).filter(
+      ({ box }) => box.same !== undefined && box.name === nameIn(box.same),
+    ).length;
+    const app = appOf({ back: tree });
+    for (const piece of app.pieces) {
+      for (const device of DEVICES) {
+        const alone = aloneFor(piece, device);
+        const looks = looksFor(app, piece, alone);
+        layPage(alone.tree, alone.name, MEANS);
+        for (const look of looks) {
+          filledFor(alone, look, { fields: "filled" });
+        }
+      }
+    }
+  }
+  expect(sameName).toBeGreaterThan(20);
 });
