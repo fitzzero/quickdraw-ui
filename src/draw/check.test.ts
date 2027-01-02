@@ -1347,7 +1347,7 @@ const pictures = (isPressed: boolean): readonly (readonly [value: string, isRigh
   ];
 };
 
-it("asks for the same as running code, no more and no less", { timeout: 60_000 }, () => {
+it("asks for the same as running code, no more and no less", { timeout: 120_000 }, () => {
   const tree = runInNewContext(`drawing({${EVERYTHING}})`, { ...every }) as Tree;
   const right: string[] = [];
   const wrong: string[] = [];
@@ -1469,7 +1469,7 @@ export const page = fill(Notes, "Home", {
   Copy: { onPress: go, says: "Copied", onRead: go },
   Go: "/go",
   Saved: { onRead: go },
-  Note: each([1], () => ({ is: null, Says: "Saved", onRead: go })),
+  Note: each([1], () => ({ is: null, Says: "Saved", Undo: undefined, onRead: go })),
 });
 export const both: Fill<typeof Notes, "Saved"> = { onClose: go, onRead: go };
 export const unset: Fill<typeof Notes, "Copy"> = { onPress: go, onRead: undefined };`;

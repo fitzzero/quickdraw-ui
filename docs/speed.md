@@ -2,7 +2,7 @@
 
 ## What an app downloads
 
-[The small app](../README.md#use-it-in-an-app) is about 78 KB, compressed, with all that its page needs to be there and to work. Right behind it comes [what draws the page](#what-comes-behind-the-page), with another 32 KB. An app loads only the parts that it imports:
+[The small app](../README.md#use-it-in-an-app) is about 82 KB, compressed, with all that its page needs to be there and to work. Right behind it comes [what draws the page](#what-comes-behind-the-page), with another 33 KB. An app loads only the parts that it imports:
 
 - **An app that stays in `bones`** loads nothing of what goes beyond flat colors. A dressed look adds about 15.5 KB, and one in which [things have a thickness](looks.md#things-that-one-can-press), or panels stand at an angle, 6 KB more.
 - **[Words that stand out](code.md#words-that-stand-out) in a text** add about 5 KB, and [what people type](code.md#what-people-type) 2.5 KB more.
