@@ -6,6 +6,7 @@ import { LOOKS, type Moment, type Part, PARTS } from "../demo/parts/parts";
 import { bringAxe, wrongOn } from "./axe";
 import { gather, QUICK, type Size, SIZES, type Wrong, wrongNow } from "./looks";
 import { expectNothingWrong } from "./ready";
+import { stretch } from "./waits";
 
 test.use(QUICK);
 
@@ -77,6 +78,10 @@ for (const { part, on } of both) {
     browserName,
   }) => {
     expectNothingWrong(page);
+    if (browserName === "chromium") {
+      await page.context().grantPermissions(["clipboard-write"]);
+    }
+    await stretch(page, 3000, 30_000);
     await page.setViewportSize(SIZES[on]);
     const found: Wrong[] = [];
     for (const moment of momentsOn(part, on)) {
@@ -111,7 +116,11 @@ test.describe("in the bones", () => {
     test.skip(browserName !== "chromium", "The HTML is the same everywhere");
   });
   for (const { part, on } of both) {
-    test(`“${part.title}” is in nobody's way on a ${on}`, async ({ page }) => {
+    test(`“${part.title}” is in nobody's way on a ${on}`, async ({ page, browserName }) => {
+      if (browserName === "chromium") {
+        await page.context().grantPermissions(["clipboard-write"]);
+      }
+      await stretch(page, 3000, 30_000);
       await page.setViewportSize(SIZES[on]);
       for (const moment of momentsOn(part, on)) {
         await openAt(page, part, moment);

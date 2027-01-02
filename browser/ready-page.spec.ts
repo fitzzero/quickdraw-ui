@@ -6,7 +6,7 @@ import { bringAxe, wrongOn } from "./axe";
 import { Chat } from "./chat";
 import { SIZES } from "./looks";
 import { expectNothingWrong } from "./ready";
-import { focus } from "./waits";
+import { focus, PATIENT } from "./waits";
 
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: SIZES.desk });
 test.beforeEach(({ page }) => expectNothingWrong(page));
@@ -126,7 +126,7 @@ test("“Copy” puts a file into the clipboard, to the letter", async ({ page, 
     expect(await chat.pasted()).toBe(read(file));
     await page.bringToFront();
     // After a while, one can see again what it's for.
-    await expect(copy).toHaveText("Copy");
+    await expect(copy).toHaveText("Copy", PATIENT);
   }
 });
 

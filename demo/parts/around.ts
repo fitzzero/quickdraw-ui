@@ -19,6 +19,7 @@ export interface Acts {
   readonly to: (part: Part) => string;
   readonly go: (next: Partial<Asked>) => void;
   readonly copy: (file: File) => void;
+  readonly read: (file: File) => void;
 }
 
 /** What an address asks for. What doesn't exist is the first part, or the bones. */
@@ -71,7 +72,7 @@ export function listFor(now: Now, acts: Acts, isPhone: boolean): Filled {
   return isPhone ? fill(Drawing, "List phone", values) : fill(Drawing, "List", values);
 }
 
-const FileRow = (file: File, [now, { copy }]: With): Fill<typeof Drawing, "File"> => {
+const FileRow = (file: File, [now, { copy, read }]: With): Fill<typeof Drawing, "File"> => {
   const isCopied = now.copied === file.id;
   return {
     "Its name": file.id,
@@ -79,6 +80,7 @@ const FileRow = (file: File, [now, { copy }]: With): Fill<typeof Drawing, "File"
       onPress: () => copy(file),
       says: isCopied ? "Copied" : "Copy",
       called: isCopied ? "Copied" : `Copy ${file.id}`,
+      ...(isCopied && { onRead: () => read(file) }),
     },
     Line: code(file.words),
   };

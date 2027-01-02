@@ -1,8 +1,10 @@
 // The parts to take do what docs/parts.md says, with a mouse and with keys alone. None of them has a line for a key or for the
 // focus, so whatever is wrong here is wrong in the engine. (parts.spec.ts is about the parts of a board.)
 import { expect, type Locator, type Page, test } from "playwright/test";
+import { Chat } from "./chat";
 import { placeOf } from "./menus";
 import { both, type Somebody } from "./ready";
+import { PATIENT } from "./waits";
 
 test.use({ contextOptions: { reducedMotion: "reduce" } });
 
@@ -386,3 +388,39 @@ both("each question unfolds and folds its own answer without moving the others",
   await expect(one.words("Nothing for up to ten people.")).toBeHidden();
   await expect(one.words("Yes, as a file at any time.")).toBeVisible();
 });
+
+both(
+  "notes stack above each other, undo restores a removed list, and Saved goes once read",
+  async (one) => {
+    await one.opens("note", "desk");
+    await one.presses(one.button("Save"));
+    await expect(one.words("Saved")).toBeVisible();
+    await one.presses(one.button("Remove Groceries"));
+    await expect(rows(one, "My lists")).toHaveText([/^Books/]);
+    await expect(one.words("“Groceries” removed")).toBeVisible();
+    await expect(one.words("Saved")).toBeVisible();
+    await one.presses(one.button("Undo"));
+    await expect(rows(one, "My lists")).toHaveText([/^Groceries/, /^Books/]);
+    await expect(one.words("“Groceries” removed")).toHaveCount(0);
+    await one.page.mouse.move(1, 1);
+    await expect(one.words("Saved")).toHaveCount(0, PATIENT);
+  },
+);
+
+both(
+  "a copy button puts the link into the clipboard, says Copied, and returns on its own",
+  async (one) => {
+    if (one.page.context().browser()?.browserType().name() === "chromium") {
+      await one.page.context().grantPermissions(["clipboard-write"]);
+    }
+    const chat = await Chat.open(one.page);
+    await one.page.bringToFront();
+    await one.opens("copy", "desk");
+    const copy = one.button("Copy the link");
+    await one.presses(copy);
+    await expect(one.button("Copied")).toBeVisible();
+    expect(await chat.pasted()).toBe("https://lists.example/groceries");
+    await one.page.bringToFront();
+    await expect(copy).toBeVisible(PATIENT);
+  },
+);
